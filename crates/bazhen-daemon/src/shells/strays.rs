@@ -13,19 +13,27 @@ use bazhen_store::ShellRow;
 use super::{RUNTIME, Shells};
 use crate::terminals::FoundShell;
 
-/// The longest wait, in ticks, before a holder whose close failed is tried again: five minutes of
-/// five-second ticks.
-const MAX_BACKOFF: u32 = 60;
+/// The ticks between sweeps nothing asked for: a minute of five-second ticks. A sweep says hello
+/// to every holder, and one that accepts but never answers holds the tick for its whole wait, so
+/// the tick sweeps only when something may have left a stray, and otherwise rarely.
+const SWEEP_EVERY: u32 = 12;
 
-/// What the sweep carries from one tick to the next: each stray it couldn't close, and the last
-/// failure of a whole read, so a lasting one is said once.
+/// The longest wait, in sweeps, before a holder whose close failed is tried again: five minutes
+/// of sweeps nothing asked for.
+const MAX_BACKOFF: u32 = 5;
+
+/// What the sweep carries from one sweep to the next: each stray it couldn't close, the last
+/// failure of a whole read, so a lasting one is said once, whether a sweep was asked for, and the
+/// ticks since the last one nothing asked for.
 #[derive(Debug, Default)]
 pub(crate) struct Strays {
     failed: HashMap<String, Failed>,
     fault: Option<String>,
+    asked: bool,
+    ticks: u32,
 }
 
-/// A stray whose last close failed: what that failure said, and the ticks before it is tried
+/// A stray whose last close failed: what that failure said, and the sweeps before it is tried
 /// again.
 #[derive(Debug)]
 struct Failed {
@@ -42,8 +50,27 @@ fn ended(shell: &ShellRow) -> bool {
 }
 
 impl Shells {
+    /// Asks the next tick to sweep: a shell was just recorded closed or failed while its holder may
+    /// still run.
+    pub(crate) fn sweep_strays_soon(&self) {
+        self.strays().asked = true;
+    }
+
+    /// Sweeps on the tick after one was asked for, and otherwise every `SWEEP_EVERY` ticks, for a
+    /// stray nothing asked about, such as one whose close failed or a holder that answers late.
+    pub(crate) async fn close_strays_on_tick(&self) {
+        let due = {
+            let mut strays = self.strays();
+            strays.ticks = (strays.ticks + 1) % SWEEP_EVERY;
+            std::mem::take(&mut strays.asked) || strays.ticks == 0
+        };
+        if due {
+            self.close_strays().await;
+        }
+    }
+
     /// Closes each holder the runtime lists for a shell this store records closed or failed,
-    /// ending what runs in it. The start runs it, and each tick.
+    /// ending what runs in it. The start runs it, and the tick when `close_strays_on_tick` says.
     ///
     /// A holder is closed only when the runtime lists it as its own: at that terminal's socket in
     /// this daemon's root, saying hello as that terminal, with this runtime's tags. Its shell must
@@ -57,7 +84,11 @@ impl Shells {
     /// own, and so is one of a shell still running, opening, closing or lost, which reconcile and
     /// the shell's commands answer for. One a command holds the turn of, one that couldn't be
     /// read, and one whose last close failed and is still waiting out its backoff are left for a
-    /// later tick.
+    /// later sweep.
+    ///
+    /// A stray the runtime lists as unreadable, one that accepts but never says hello, is never
+    /// closed here: it can't be told apart from a holder another store owns. It is only kept from
+    /// hiding the strays that can be read.
     pub(crate) async fn close_strays(&self) {
         let read = match self.deps.terminals.shells().await {
             Ok(read) => {
@@ -93,7 +124,7 @@ impl Shells {
         self.strays.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Whether the stray `id` names is tried this tick: one whose last close failed waits out its
+    /// Whether the stray `id` names is tried this sweep: one whose last close failed waits out its
     /// backoff first.
     fn stray_due(&self, id: &str) -> bool {
         match self.strays().failed.get_mut(id) {
@@ -122,7 +153,7 @@ impl Shells {
                 return;
             }
         };
-        let state = format!("{:?}", shell.state).to_lowercase();
+        let state = shell.state.as_str();
         match self.deps.terminals.close(&found.terminal).await {
             Ok(()) => {
                 self.strays().failed.remove(id);
@@ -472,6 +503,76 @@ mod tests {
             });
             h.shells.close_strays().await;
             assert_eq!((kept, h.strays_failed()), (1, 0));
+        });
+    }
+
+    #[test]
+    fn sweeps_on_the_tick_after_an_open_whose_create_may_have_started_a_holder_failed() {
+        let h = setup(100);
+        runtime().block_on(async {
+            h.fake.set(|state| state.answers_unknown = true);
+            let Err(ShellError::OpenFailed(id)) = h.open("open").await else {
+                panic!("an open whose create went unanswered didn't fail");
+            };
+            h.fake.set(|state| state.answers_unknown = false);
+            let before = h.runs(&id);
+            h.shells.close_strays_on_tick().await;
+            assert_eq!(
+                (before, h.runs(&id), h.closed_holders()),
+                (true, false, vec![id])
+            );
+        });
+    }
+
+    #[test]
+    fn sweeps_for_a_stray_nothing_asked_about_once_a_minute_of_ticks() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let id = h.closed_past_its_holder("open").await;
+            for _ in 1..SWEEP_EVERY {
+                h.shells.close_strays_on_tick().await;
+            }
+            let before = h.runs(&id);
+            h.shells.close_strays_on_tick().await;
+            assert_eq!(
+                (before, h.runs(&id), h.closed_holders()),
+                (true, false, vec![id])
+            );
+        });
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn sweeps_on_the_tick_after_a_close_by_force_leaves_a_holder_running() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let h = setup(100);
+        runtime().block_on(async {
+            let running = h.forced_past_its_holder("running").await;
+            let opening = h.opening_unanswered().await;
+            h.fake.set(|state| {
+                state.unproven.insert(opening.clone());
+            });
+            let plain = CloseShellRequest {
+                force: None,
+                ..forced("close")
+            };
+            let unconfirmed = h.shells.close(&opening, &plain).await;
+            assert!(
+                matches!(unconfirmed, Err(ShellError::ServerUnconfirmed(_))),
+                "{unconfirmed:?}"
+            );
+            h.shells.close(&opening, &forced("dismiss")).await.unwrap();
+            h.start_unrecorded(&opening, None);
+            let before = (h.runs(&running), h.runs(&opening));
+            h.shells.close_strays_on_tick().await;
+            let mut closed = h.closed_holders();
+            closed.sort();
+            let mut both = vec![running.clone(), opening.clone()];
+            both.sort();
+            assert_eq!(
+                (before, h.runs(&running), h.runs(&opening), closed),
+                ((true, true), false, false, both)
+            );
         });
     }
 }

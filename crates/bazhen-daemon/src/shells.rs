@@ -843,6 +843,7 @@ impl Shells {
             Err(cause) => {
                 tracing::error!("bazhen: shell {terminal} failed to open: {cause}");
                 self.retypes.drop(terminal.as_str());
+                self.sweep_strays_soon();
                 self.record(
                     &terminal,
                     Actor::User,
@@ -1159,6 +1160,7 @@ impl Shells {
         let id = &found.id;
         if force {
             tracing::warn!("bazhen: shell {id} closed by force; its holder may run, as {why}");
+            self.sweep_strays_soon();
             return Ok(());
         }
         Err(ShellError::ServerUnconfirmed(format!(
@@ -1181,6 +1183,7 @@ impl Shells {
                     found.id,
                     still_running(found)
                 );
+                self.sweep_strays_soon();
                 Ok(())
             }
             Err(cause) => Err(from_runtime(found.id.as_str(), Doing::Close, cause)),
