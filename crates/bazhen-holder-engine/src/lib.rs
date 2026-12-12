@@ -280,6 +280,12 @@ impl Engine {
 
     /// Resizes the terminal, reflowing it as alacritty does.
     ///
+    /// A narrowing to less than half the width reflows through the widths between, halving each
+    /// time, as a window dragged narrower would: in one step alacritty's memory grows with the
+    /// square of the old width over the new (see [`reflow`]). Every cell is kept as one step
+    /// keeps it, but the cursor beside a wide char a step moves to the next row can land a cell
+    /// from where one step would leave it.
+    ///
     /// Two ways the result can differ from a terminal that held all its history itself:
     /// - Blank cells and line breaks: the engine gives alacritty back the history a reflow pulls
     ///   from rewrapped from its text, where that terminal reflows its rows as they were. Every
@@ -317,7 +323,7 @@ impl Engine {
                 .min(MOST_RESIZE_ROOM)
         };
         self.set_scrollback(room);
-        self.term.resize(size);
+        reflow(&mut self.term, self.size, size);
         // Brought into reach and put back, which sets the primary's saved cursor to its cursor.
         drop(PrimaryShown::new(&mut self.term));
         mark_widened_rows(&mut self.term);
@@ -593,6 +599,49 @@ fn scrollback_line(scrolled: usize, n: usize) -> Line {
     Line(to_i32(n) - to_i32(scrolled))
 }
 
+/// Resizes `term` from `from` to `size`, a narrowing by at most half at a time.
+///
+/// alacritty narrows a row by splitting the cells past the new width off it, and each row it
+/// cuts keeps the capacity it had: a full row `w` cells wide narrowed to `w'` holds about
+/// `w² / 2w'` cells until it's dropped, gigabytes for a full screen narrowed to a few columns.
+/// A step of at most half costs at most half as much again as the cells it reflows, and the rows
+/// are compacted to their cells after each.
+fn reflow(term: &mut Term<Sink>, from: Size, size: Size) {
+    let mut cols = from.cols;
+    while cols > size.cols.saturating_mul(2) {
+        cols = cols.div_ceil(2);
+        term.resize(Size {
+            cols,
+            rows: size.rows,
+        });
+        compact_primary(term);
+    }
+    term.resize(size);
+    if size.cols < from.cols {
+        compact_primary(term);
+    }
+}
+
+/// Reallocates every row of the primary grid to hold only its cells.
+fn compact_primary(term: &mut Term<Sink>) {
+    if term.mode().contains(TermMode::ALT_SCREEN) {
+        if let Some(mut shown) = PrimaryShown::new(term) {
+            compact(shown.grid_mut());
+        }
+    } else {
+        compact(term.grid_mut());
+    }
+}
+
+fn compact(grid: &mut Grid<Cell>) {
+    let scrolled = grid.history_size();
+    for n in 0..scrolled + grid.screen_lines() {
+        let row = &mut grid[scrollback_line(scrolled, n)];
+        // A clone allocates the cells it holds and no more.
+        *row = row.clone();
+    }
+}
+
 /// alacritty's `Row::grow` widens a row with default cells but leaves its count of cells to
 /// clear as it was, so a row that was filled with a background colour keeps those cells when it
 /// is next cleared, and shows them when it is reused. Writing to a row's last cell makes the
@@ -663,6 +712,10 @@ impl<'a> PrimaryShown<'a> {
 
     pub(crate) fn grid(&self) -> &Grid<Cell> {
         self.term.grid()
+    }
+
+    fn grid_mut(&mut self) -> &mut Grid<Cell> {
+        self.term.grid_mut()
     }
 }
 
@@ -1345,5 +1398,41 @@ mod tests {
         let stats = engine.stats();
         assert_eq!(stats.overflows, 0);
         assert_eq!(stats.history_rows, 2000 / 2 - 5);
+    }
+
+    /// The most this process has held resident, in bytes. Meaningful as a measure of one test
+    /// only because nextest runs each test in a process of its own.
+    #[cfg(target_os = "linux")]
+    fn peak_resident_bytes() -> usize {
+        let status = std::fs::read_to_string("/proc/self/status").expect("read /proc/self/status");
+        let kib: usize = status
+            .lines()
+            .find_map(|line| line.strip_prefix("VmHWM:"))
+            .and_then(|value| value.trim().strip_suffix("kB"))
+            .expect("/proc/self/status has no VmHWM in kB")
+            .trim()
+            .parse()
+            .expect("VmHWM is a number of kB");
+        kib * 1024
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn narrowing_to_two_columns_takes_memory_in_proportion_to_the_cells_reflowed() {
+        let mut engine = Engine::new(
+            Size {
+                cols: 1000,
+                rows: 40,
+            },
+            HistoryRows(0),
+        );
+        // Every cell of the screen drawn: 40,000 cells, under a megabyte.
+        engine.advance("x".repeat(40 * 1000).as_bytes());
+        let before = peak_resident_bytes();
+        engine.resize(Size { cols: 2, rows: 1 });
+        // The kernel's count is approximate by a few pages a CPU: a peak that didn't move can
+        // read a little lower.
+        let grew = peak_resident_bytes().saturating_sub(before);
+        assert!(grew < 8 << 20, "narrowing grew the peak by {grew} bytes");
     }
 }
