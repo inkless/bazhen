@@ -84,23 +84,61 @@ fn is_ours(reference: &str) -> bool {
         .is_some_and(|tag| tag.starts_with(':'))
 }
 
-/// Container states in which a container has stopped, in Docker's words and in Podman's.
-const STOPPED: [&str; 5] = ["created", "configured", "exited", "stopped", "dead"];
+/// Container states in which a container has stopped, in Docker's words and in Podman's. A
+/// container left "removing" by a removal that was killed partway has stopped too.
+const STOPPED: [&str; 6] = [
+    "created",
+    "configured",
+    "exited",
+    "stopped",
+    "dead",
+    "removing",
+];
 
-/// The owner pid and host a container or image is labelled with, as the labels read.
-fn owner_labels(quiet: &mut Quiet<'_>, kind: &str, reference: &str) -> (Option<u32>, String) {
+/// The names of the containers labelled as made by the run `pid` on the host `id`, or nothing
+/// when docker couldn't list them. They are read from docker's list, not from each container's
+/// storage, which `inspect` needs and a half-done removal may already have taken.
+pub(crate) fn labelled_as(quiet: &mut Quiet<'_>, pid: u32, id: &str) -> Option<Vec<String>> {
+    let owner = format!("label={OWNER_LABEL}={pid}");
+    let host = format!("label={HOST_LABEL}={id}");
+    let result = quiet(
+        &[
+            "ps",
+            "--all",
+            "--filter",
+            &owner,
+            "--filter",
+            &host,
+            "--format",
+            "{{.Names}}",
+        ]
+        .map(str::to_owned),
+    );
+    (result.code == Some(0)).then(|| {
+        result
+            .out
+            .lines()
+            .filter(|line| !line.is_empty())
+            .map(str::to_owned)
+            .collect()
+    })
+}
+
+/// The owner pid and host an image is labelled with, as the labels read.
+fn image_owner(quiet: &mut Quiet<'_>, reference: &str) -> (Option<u32>, String) {
     let format = format!(
         "{{{{index .Config.Labels \"{OWNER_LABEL}\"}}}}\t{{{{index .Config.Labels \"{HOST_LABEL}\"}}}}"
     );
-    let found = lines(quiet, &[kind, "inspect", "--format", &format, reference]);
+    let found = lines(quiet, &["image", "inspect", "--format", &format, reference]);
     let first = found.first().map_or("", String::as_str);
     let (owner, id) = first.split_once('\t').unwrap_or((first, ""));
     (owner.trim().parse().ok(), id.to_owned())
 }
 
 /// Removes what runs on this host that died without cleaning up left behind: their stopped
-/// containers, then each image of this repository labelled by a run whose owner is gone and which
-/// no container uses, then their context dirs. A pid that was reused reads as alive, so the sweep
+/// containers, a container counting as a run's only when its name and its labels both name the
+/// run's pid and its labels this host, then each image of this repository labelled by a run whose
+/// owner is gone and which no container uses, then their context dirs. A pid that was reused reads as alive, so the sweep
 /// can only keep a dead run's leftovers longer, never take a live run's. Nothing is forced.
 pub fn remove_leftovers(host: &dyn Host, quiet: &mut Quiet<'_>) {
     let dead = |pid: Option<u32>| {
@@ -116,11 +154,12 @@ pub fn remove_leftovers(host: &dyn Host, quiet: &mut Quiet<'_>) {
     list.extend(["--format", "{{.Names}}\t{{.State}}"]);
     for line in lines(quiet, &list) {
         let (name, state) = line.split_once('\t').unwrap_or((&line, ""));
-        if owner_of(name).is_none() || !STOPPED.contains(&state) {
+        let owner = owner_of(name);
+        if !STOPPED.contains(&state) || !dead(owner) {
             continue;
         }
-        let (owner, id) = owner_labels(quiet, "container", name);
-        if id == host.id() && dead(owner) {
+        let labelled = owner.and_then(|pid| labelled_as(quiet, pid, host.id()));
+        if labelled.is_some_and(|names| names.iter().any(|listed| listed == name)) {
             lines(quiet, &["rm", name]);
         }
     }
@@ -129,7 +168,7 @@ pub fn remove_leftovers(host: &dyn Host, quiet: &mut Quiet<'_>) {
     list.extend(ours);
     list.extend(["--format", "{{.Repository}}:{{.Tag}}"]);
     for image in lines(quiet, &list).into_iter().filter(|r| is_ours(r)) {
-        let (owner, id) = owner_labels(quiet, "image", &image);
+        let (owner, id) = image_owner(quiet, &image);
         if id != host.id() || !dead(owner) {
             continue;
         }
@@ -185,7 +224,8 @@ mod tests {
             | "postgres-db" => {
                 format!("111\t{HOST}")
             }
-            LIVE | "bz-real-222-bbbbbb-api" => format!("222\t{HOST}"),
+            LIVE | "bz-real-222-bbbbbb-api" | "bz-real-222-bbbbbb-rust" => format!("222\t{HOST}"),
+            STRANDED_REMOVING | UNREADABLE | "bz-real-555-hhhhhh-rust" => format!("111\t{HOST}"),
             IN_USE => format!("333\t{HOST}"),
             UNLABELLED => "\t".to_owned(),
             INITS => format!("1\t{HOST}"),
@@ -205,10 +245,35 @@ mod tests {
         "postgres-db\texited",
     ];
 
+    /// A dead run's container a killed removal left "removing", its storage gone.
+    const STRANDED_REMOVING: &str = "bz-real-111-aaaaaa-rust";
+    /// A dead run's container whose layer is gone, so `inspect` can't read it.
+    const UNREADABLE: &str = "bz-real-111-aaaaaa-falsify";
+
+    /// Containers no `inspect` can read, as Podman leaves them, though its list still has them.
+    fn unreadable(name: &str) -> bool {
+        [STRANDED_REMOVING, UNREADABLE].contains(&name)
+    }
+
+    /// The containers a removal or a build left stranded, beside some the sweep must keep: one
+    /// of a live run, one with no labels, one labelled as another run's than its name says.
+    const STRANDED: [&str; 5] = [
+        "bz-real-111-aaaaaa-rust\tremoving",
+        "bz-real-111-aaaaaa-falsify\tcreated",
+        "bz-real-222-bbbbbb-rust\tremoving",
+        "bz-real-333-cccccc-rust\tremoving",
+        "bz-real-555-hhhhhh-rust\tremoving",
+    ];
+
     /// A container CLI as Docker or Podman answers the sweep. Podman refuses `status=dead` and
     /// the `.Label` template function, lists an image under `localhost/`, and calls a missing
     /// image "not known"; it answers a ref with or without that prefix.
     fn cli(podman: bool) -> impl Fn(&[String]) -> Answer {
+        listing(podman, &CONTAINERS)
+    }
+
+    /// [`cli`], listing `containers` and answering a query by owner and host from their labels.
+    fn listing(podman: bool, containers: &'static [&'static str]) -> impl Fn(&[String]) -> Answer {
         move |args: &[String]| {
             let has = |word: &str| args.iter().any(|arg| arg == word);
             let last = args
@@ -242,14 +307,38 @@ mod tests {
                 return result(0, &out, "");
             }
             if verb.get(1) == Some(&"inspect") {
+                if unreadable(&last) {
+                    return result(
+                        125,
+                        "",
+                        "Error: getting container from store: container not known",
+                    );
+                }
                 return result(0, &format!("{}\n", labels(&last)), "");
+            }
+            let owner = args
+                .iter()
+                .find_map(|arg| arg.strip_prefix(&format!("label={OWNER_LABEL}=")));
+            let host = args
+                .iter()
+                .find_map(|arg| arg.strip_prefix(&format!("label={HOST_LABEL}=")));
+            if verb.first() == Some(&"ps")
+                && let (Some(owner), Some(host)) = (owner, host)
+            {
+                let out: String = containers
+                    .iter()
+                    .filter_map(|line| line.split_once('\t').map(|(name, _)| name))
+                    .filter(|name| labels(name) == format!("{owner}\t{host}"))
+                    .flat_map(|name| [name, "\n"])
+                    .collect();
+                return result(0, &out, "");
             }
             if verb.first() == Some(&"ps") && has("--quiet") {
                 let used = last.ends_with(&format!("={IN_USE}"));
                 return result(0, if used { "f00d\n" } else { "" }, "");
             }
             if verb.first() == Some(&"ps") {
-                return result(0, &format!("{}\n", CONTAINERS.join("\n")), "");
+                return result(0, &format!("{}\n", containers.join("\n")), "");
             }
             result(0, "", "")
         }
@@ -282,7 +371,11 @@ mod tests {
             .iter()
             .filter(|c| {
                 c.starts_with(&call(&["image", "ls"]))
-                    || (c.first().is_some_and(|w| w == "ps") && !c.contains(&"--quiet".into()))
+                    || (c.first().is_some_and(|w| w == "ps")
+                        && !c.contains(&"--quiet".into())
+                        && !c
+                            .iter()
+                            .any(|a| a.starts_with(&format!("label={OWNER_LABEL}="))))
             })
             .collect();
         assert_eq!(lists.len(), 2);
@@ -321,6 +414,21 @@ mod tests {
             removals(&fake),
             [
                 call(&["rm", "bz-real-111-aaaaaa-api"]),
+                call(&["image", "rm", &format!("localhost/{DEAD}")]),
+            ]
+        );
+    }
+
+    #[test]
+    fn removes_a_gone_runs_containers_left_removing_or_unreadable_by_their_labels_then_their_image()
+    {
+        let fake = Fake::new(listing(true, &STRANDED)).alive(&[222]);
+        swept(&fake);
+        assert_eq!(
+            removals(&fake),
+            [
+                call(&["rm", STRANDED_REMOVING]),
+                call(&["rm", UNREADABLE]),
                 call(&["image", "rm", &format!("localhost/{DEAD}")]),
             ]
         );
