@@ -251,10 +251,12 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         // The script's child, not the script, says it was stopped. The script catches the
         // SIGINT its group gets too, as dash would otherwise end on it once the child has, and a
-        // caught signal is the default again in the child, which can catch it in turn.
+        // caught signal is the default again in the child, which can catch it in turn. The child
+        // sleeps in `wait`, as macOS's `/bin/sh` can lose a trapped signal during a foreground
+        // `sleep`.
         let (dir, env) = docker_running(
             "stop",
-            "trap true INT; sh -c 'trap \"echo stopped; exit 0\" INT; while :; do sleep 0.05; done'; exit 7",
+            "trap true INT; sh -c 'trap \"echo stopped; exit 0\" INT; while :; do sleep 0.05 & wait $!; done'; exit 7",
         );
         let mut call = start(&[], true, &env);
         std::thread::sleep(Duration::from_millis(300));
