@@ -284,14 +284,20 @@ impl Daemon {
 
     /// `e`, with the screen `terminal` shows and the row its cursor is on.
     fn with_cursor(&self, terminal: &str, e: &dyn std::fmt::Display) -> String {
-        match self.holder_shows(terminal) {
-            Ok(shown) => format!(
-                "{e}, the cursor on row {} of:\n{}",
-                shown.cursor.1,
-                shown.screen().join("\n")
-            ),
+        match self.cursor_and_screen(terminal) {
+            Ok(shown) => format!("{e}, {shown}"),
             Err(read) => format!("{e}, and the screen unread: {read}"),
         }
+    }
+
+    /// The row `terminal`'s cursor is on and the screen it shows.
+    fn cursor_and_screen(&self, terminal: &str) -> Res<String> {
+        let shown = self.holder_shows(terminal)?;
+        Ok(format!(
+            "the cursor on row {} of:\n{}",
+            shown.cursor.1,
+            shown.screen().join("\n")
+        ))
     }
 
     /// How many copies of `text` the row `terminal`'s cursor is on holds.
@@ -326,9 +332,11 @@ impl Daemon {
         Ok(path.map(PathBuf::from))
     }
 
-    /// The daemon's log, then from each Claude Code agent's debug log, written when the daemon
-    /// runs with `DEBUG=1`, the hooks it ran and its last lines. A hook missing from the debug
-    /// log never ran; for one there that the daemon didn't act on, its log says why.
+    /// The daemon's log, then for each Claude Code agent its screen, with the row its cursor is
+    /// on, and from its debug log, written when the daemon runs with `DEBUG=1`, the hooks it ran
+    /// and its last lines. A hook missing from the debug log never ran; for one there that the
+    /// daemon didn't act on, its log says why. The screen says what the TUI held: a prompt still
+    /// on the cursor's row was typed but never submitted.
     pub(crate) fn explanation(&self) -> String {
         let mut parts = vec![format!("---- the daemon's log\n{}", self.log())];
         let sessions = self.claude_sessions().unwrap_or_else(|e| {
@@ -336,6 +344,13 @@ impl Daemon {
             Vec::new()
         });
         for (agent, session) in sessions {
+            let screen = self
+                .terminal_of(&agent)
+                .and_then(|terminal| self.cursor_and_screen(&terminal));
+            parts.push(match screen {
+                Ok(shown) => format!("---- agent {agent}, its screen, {shown}"),
+                Err(e) => format!("---- agent {agent}, its screen unread: {e}"),
+            });
             let file = self.home.join(format!("claude/debug/{session}.txt"));
             let Ok(log) = fs::read_to_string(&file) else {
                 parts.push(format!(
