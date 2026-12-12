@@ -476,6 +476,38 @@ fn reads_no_title_of_a_running_agents_terminal_and_hands_its_change_to_the_follo
 }
 
 #[test]
+fn reads_again_once_its_agent_is_rebound_the_title_of_a_start_and_not_of_an_agent_up() {
+    let f = fixture();
+    let due_once_rebound = |running: bool| {
+        let titles = Titles::default();
+        let watch = Watch {
+            agent: f.agent.clone(),
+            harness: HarnessId::Codex,
+            generation: 0,
+            running,
+        };
+        runtime().block_on(async {
+            titles.watch(f.terminal.clone(), watch);
+            // What watching it made due.
+            within(LIMIT, titles.next()).await;
+            titles.rebound(&f.terminal);
+            let due = tokio::time::timeout(Duration::from_millis(100), titles.next()).await;
+            due.unwrap_or_default()
+        })
+    };
+    let starting = Watch {
+        agent: f.agent.clone(),
+        harness: HarnessId::Codex,
+        generation: 0,
+        running: false,
+    };
+    assert_eq!(
+        (due_once_rebound(false), due_once_rebound(true)),
+        (vec![(f.terminal.clone(), starting)], vec![])
+    );
+}
+
+#[test]
 fn lets_the_mail_held_at_start_go_once_its_agent_has_exited() {
     let f = fixture();
     let follows = Arc::clone(&f.shared.hooks.follows);

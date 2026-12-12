@@ -2622,6 +2622,11 @@ fn reads_at_start_the_title_of_each_running_agent_whose_tui_titles_its_terminal(
     assert_eq!(asked, Some(json!("thread/list")));
 }
 
+/// How long a starting agent's follow may take to settle: long for a move that settles in well
+/// under a second, and short of the 10 s falsify gives a test under a mutant, past which a
+/// failure is a timeout rather than the test's own assertion.
+const SETTLES: Duration = Duration::from_secs(5);
+
 /// The agent up on its channel but still starting, as one whose TUI's first title the daemon
 /// never read is, its terminal titled `title`, told to no one; then its start timed and its title
 /// read, as the daemon's start does: its terminal.
@@ -2660,7 +2665,7 @@ fn follows_a_starting_agent_to_the_thread_its_tui_moved_to_unread_then_records_i
         mailed(&f, &f.agent).await;
         tokio::select! {
             () = following_through(&mut server, &[OTHER]) => {}
-            _ = within_wait(Duration::from_secs(2), || !queues.threads().is_empty()) => {}
+            _ = within_wait(SETTLES, || !queues.threads().is_empty()) => {}
         }
         (f.bound_to(&f.agent), state_now(&f), queues.threads())
     });
@@ -2689,7 +2694,7 @@ fn follows_a_starting_agent_whose_tui_moved_before_any_title_naming_its_thread_w
         mailed(&f, &f.agent).await;
         tokio::select! {
             () = following_through(&mut server, &[OTHER]) => {}
-            _ = within_wait(Duration::from_secs(2), || !queues.threads().is_empty()) => {}
+            _ = within_wait(SETTLES, || !queues.threads().is_empty()) => {}
         }
         (f.bound_to(&f.agent), state_now(&f), queues.threads())
     });
@@ -2710,7 +2715,7 @@ fn never_moves_a_starting_agent_onto_a_thread_another_agent_is_bound_to() {
         let (mut server, _terminal) = starting_titled(&f, OTHER).await;
         tokio::select! {
             () = following_through(&mut server, &[OTHER]) => {}
-            _ = within_wait(Duration::from_secs(2), || detail(&f).is_some()) => {}
+            _ = within_wait(SETTLES, || detail(&f).is_some()) => {}
         }
         (f.bound_to(&f.agent), state_now(&f), detail(&f))
     });
@@ -2735,7 +2740,7 @@ fn never_moves_a_starting_agent_onto_a_thread_its_server_does_not_list() {
         mailed(&f, &f.agent).await;
         tokio::select! {
             () = following_through(&mut server, &[]) => {}
-            _ = within_wait(Duration::from_secs(3), || {
+            _ = within_wait(SETTLES, || {
                 detail(&f).as_deref() == Some(bazhen_harness::UNTRACKED)
             }) => {}
         }
