@@ -1415,8 +1415,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-hook/src/fork.rs::threads" = """\
   hands /proc/self/stat to stat_field, which bazhen-pid's proc_stat target fuzzes, and takes the \
   field only as a whole number"""
-"crates/bazhen-hook/src/shell_report.rs::send_prompt" = """\
-  posts a body prompt_body wrote, and reads nothing of the reply"""
+"crates/bazhen-hook/src/shell_report.rs::send" = """\
+  posts a body report_body or prompt_body wrote, and hands the reply to answered"""
+"crates/bazhen-hook/src/shell_report.rs::answered" = """\
+  posts a body report_body or prompt_body wrote, and reads the reply only through is_late, which \
+  the parse_reply target fuzzes"""
 "crates/bazhen-hook/src/statusline.rs::run" = """\
   reads stdin to hand the user's command and report, parsing none of it"""
 "crates/bazhen-peer/src/main.rs::main" = """\
