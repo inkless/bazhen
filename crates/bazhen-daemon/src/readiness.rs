@@ -12,9 +12,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use bazhen_harness::SessionRef;
 use bazhen_peer::Peer;
 use bazhen_protocol::agent_events::ReadySign;
-use bazhen_protocol::agents::HarnessId;
+use bazhen_protocol::agents::{HarnessId, Usage};
 use bazhen_protocol::ids::AgentId;
 use bazhen_store::{STARTS, StoredEvent, Waiting};
 use tokio::time::Instant;
@@ -33,6 +34,15 @@ const RETRY_MOST: Duration = Duration::from_secs(5);
 const SETTLES: [&str; 4] = ["agent.ready", "agent.exited", "agent.lost", "agent.closing"];
 /// The events after which an agent's process has gone, or is going.
 const GONE: [&str; 3] = ["agent.exited", "agent.lost", "agent.closing"];
+/// The events after which nothing kept for the agent's start is wanted: its process went, or the
+/// start failed or was refused. What is kept after one is for a later start.
+const UNKEPT: [&str; 5] = [
+    "agent.exited",
+    "agent.lost",
+    "agent.closing",
+    "agent.failed",
+    "agent.respawn_rejected",
+];
 /// The events after which no TUI of the agent's runs in its terminal, nor is starting there: its
 /// follow drops what it waited on.
 const LEFT: [&str; 4] = [
@@ -42,55 +52,90 @@ const LEFT: [&str; 4] = [
     "agent.respawn_rejected",
 ];
 
-/// A sign of life the agent's own TUI gave while no start of it waited, kept for the start that
-/// comes: a hook can come before its start is recorded.
+/// A sign of life the agent's own TUI gave, kept for its start.
 #[derive(Debug, Clone)]
-struct Remembered {
-    sign: ReadySign,
+pub(crate) struct Sign {
+    pub(crate) sign: ReadySign,
+    /// Who sent it, which the start's root process must have run.
+    pub(crate) peer: Peer,
+}
+
+/// The usage the agent's status line reported, kept for its start.
+#[derive(Debug, Clone)]
+pub(crate) struct StatusLine {
+    pub(crate) usage: Usage,
+    /// The session it came from, which the start must bind the agent to.
+    pub(crate) session: SessionRef,
+}
+
+/// What an agent's TUI said while its start wasn't recorded, kept for that start: a hook can come
+/// before its start is, and a launch binds its session only then. One item per agent, the newest.
+#[derive(Debug)]
+pub(crate) struct Kept<T> {
+    kept: StdMutex<HashMap<AgentId, Stamped<T>>>,
+}
+
+#[derive(Debug)]
+struct Stamped<T> {
+    item: T,
     /// The newest event committed when it was kept: a start requested after it isn't its.
     stamp: u64,
-    /// Who sent it, which the start's root process must have run.
-    peer: Peer,
 }
 
-/// The signs of life kept for starts not yet recorded, by agent.
-#[derive(Debug, Default)]
-pub(crate) struct Signs {
-    kept: StdMutex<HashMap<AgentId, Remembered>>,
+/// The signs of life kept for starts not yet recorded.
+pub(crate) type Signs = Kept<Sign>;
+/// The status lines kept for starts not yet recorded.
+pub(crate) type Reports = Kept<StatusLine>;
+
+impl<T> Default for Kept<T> {
+    fn default() -> Self {
+        Self {
+            kept: StdMutex::default(),
+        }
+    }
 }
 
-impl Signs {
-    fn kept(&self) -> MutexGuard<'_, HashMap<AgentId, Remembered>> {
+impl<T> Kept<T> {
+    fn kept(&self) -> MutexGuard<'_, HashMap<AgentId, Stamped<T>>> {
         self.kept.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Keeps `sign`, which `peer` gave once `stamp` was the newest event, for the agent's next
-    /// start; it replaces any kept before it.
-    pub(crate) fn remember(&self, agent: &AgentId, sign: ReadySign, stamp: u64, peer: Peer) {
-        self.kept()
-            .insert(agent.clone(), Remembered { sign, stamp, peer });
+    /// Keeps `item`, said once `stamp` was the newest event, for the agent's next start; it
+    /// replaces any kept before it.
+    pub(crate) fn remember(&self, agent: &AgentId, item: T, stamp: u64) {
+        self.kept().insert(agent.clone(), Stamped { item, stamp });
     }
 
-    /// Forgets the agent's sign kept before the event `before`, as its process went: one kept
-    /// since is a newer process's.
+    /// Forgets what was kept for the agent before the event `before`, as its process went: one
+    /// kept since is a newer process's.
     fn forget_before(&self, agent: &AgentId, before: u64) {
         let mut kept = self.kept();
-        if kept.get(agent).is_some_and(|sign| sign.stamp < before) {
+        if kept.get(agent).is_some_and(|kept| kept.stamp < before) {
             kept.remove(agent);
         }
     }
 
-    fn forget(&self, agent: &AgentId) {
+    pub(crate) fn forget(&self, agent: &AgentId) {
         self.kept().remove(agent);
     }
 
-    /// The agent's sign kept once its start was requested by the event `request`, which goes.
-    fn take_since(&self, agent: &AgentId, request: Option<u64>) -> Option<Remembered> {
+    /// Whether anything is kept for the agent.
+    #[cfg(test)]
+    pub(crate) fn holds(&self, agent: &AgentId) -> bool {
+        self.kept().contains_key(agent)
+    }
+
+    /// What was kept for the agent once its start was requested by the event `request`, which
+    /// goes.
+    fn take_since(&self, agent: &AgentId, request: Option<u64>) -> Option<T> {
         let mut kept = self.kept();
         let since = kept
             .get(agent)
-            .is_some_and(|sign| request.is_none_or(|request| sign.stamp >= request));
-        since.then(|| kept.remove(agent)).flatten()
+            .is_some_and(|kept| request.is_none_or(|request| kept.stamp >= request));
+        since
+            .then(|| kept.remove(agent))
+            .flatten()
+            .map(|kept| kept.item)
     }
 }
 
@@ -301,28 +346,42 @@ impl<S: Source> Follower<S> {
         }
         if GONE.contains(&kind) {
             hooks.limits.forget(&agent);
+        }
+        if UNKEPT.contains(&kind) {
             hooks.signs.forget_before(&agent, event.id);
+            hooks.reports.forget_before(&agent, event.id);
         }
         if kind == "agent.closed" {
             hooks.signs.forget(&agent);
+            hooks.reports.forget(&agent);
         }
     }
 
     /// Times the start `start_id`, recorded at `at`, unless its agent no longer waits on its
     /// harness, or a sign its TUI gave once the start was requested says it is up already, when
     /// its queued mail is pushed. A start whose harness's TUI says in its title what it shows has
-    /// its terminal watched.
+    /// its terminal watched. A status line its TUI reported once the start was requested, from
+    /// the session the start bound the agent to, is recorded, whether or not the agent waits.
     async fn arm(&mut self, agent: AgentId, start_id: u64, at: &str) {
-        let signs = Arc::clone(&self.shared.hooks.signs);
+        let hooks = &self.shared.hooks;
+        let (signs, reports) = (Arc::clone(&hooks.signs), Arc::clone(&hooks.reports));
+        let limits = Arc::clone(&hooks.limits);
         let id = agent.clone();
         let armed = self
             .shared
             .store
             .run(move |store| -> Result<Arming, bazhen_store::AppendError> {
+                let request = store.reads().start_request(id.as_str(), start_id)?;
+                if let Some(report) = reports.take_since(&id, request) {
+                    let binding = store.reads().agent_binding(id.as_str())?;
+                    if binding.is_some_and(|b| crate::hooks::binding::on(&b, &report.session)) {
+                        let now = jiff::Timestamp::now();
+                        store.write(|w| limits.usage(w, &id, &report.usage, now))?;
+                    }
+                }
                 if !store.reads().waiting(id.as_str())? {
                     return Ok(Arming::Settled);
                 }
-                let request = store.reads().start_request(id.as_str(), start_id)?;
                 let Some(kept) = signs.take_since(&id, request) else {
                     return Ok(Arming::Waits);
                 };
