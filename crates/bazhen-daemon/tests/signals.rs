@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use bazhen_client::paths::DRAIN;
 use bazhen_test_signal::Signal;
+use bazhen_testkit::port::{self, Start};
 
 /// Longer than any start or exit takes, short of the test's own timeout.
 const BOUND: Duration = Duration::from_secs(10);
@@ -62,14 +63,18 @@ fn daemon_binary(home: &Home) -> Res<PathBuf> {
 
 /// The daemon on `home`, in the foreground with its output piped, once its socket answers.
 fn daemon(home: &Home) -> Res<Child> {
-    daemon_by(home, Command::new(daemon_binary(home)?))
+    let binary = daemon_binary(home)?;
+    daemon_by(home, || Command::new(&binary))
 }
 
-/// `daemon`, run by `command`, which execs it.
-fn daemon_by(home: &Home, mut command: Command) -> Res<Child> {
-    let port = std::net::TcpListener::bind("127.0.0.1:0")?
-        .local_addr()?
-        .port();
+/// `daemon`, run by the command `command` makes, which execs it, and run again on another port
+/// each time it finds its port taken.
+fn daemon_by(home: &Home, command: impl Fn() -> Command) -> Res<Child> {
+    port::retrying(port::free()?, |[port]| daemon_on(home, command(), port))
+}
+
+/// `daemon_by` on `port`, once.
+fn daemon_on(home: &Home, mut command: Command, port: u16) -> Res<Start<Child>> {
     let mut child = command
         .env_clear()
         .env("HOME", &home.0)
@@ -82,7 +87,16 @@ fn daemon_by(home: &Home, mut command: Command) -> Res<Child> {
     let started = Instant::now();
     while UnixStream::connect(home.socket()).is_err() {
         if child.try_wait()?.is_some() {
-            return Err(format!("the daemon exited: {:?}", child.wait_with_output()?).into());
+            let output = child.wait_with_output()?;
+            let said = format!(
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            if port::taken(&said, port) {
+                return Ok(Start::Taken(said));
+            }
+            return Err(format!("the daemon exited: {output:?}").into());
         }
         if started.elapsed() > BOUND {
             let doing = doing(child.id(), home);
@@ -98,7 +112,7 @@ fn daemon_by(home: &Home, mut command: Command) -> Res<Child> {
         }
         thread::sleep(Duration::from_millis(20));
     }
-    Ok(child)
+    Ok(Start::Started(child))
 }
 
 /// The child's exit code and what it said on stderr, once it ends; `None` for the code if it
@@ -368,7 +382,7 @@ fn started_with_sigchld_ignored_it_gives_sigchld_its_default() {
     bazhen_test_signal::require_sandbox().unwrap();
     let home = Home::new("sigchld").unwrap();
     let daemon = daemon_binary(&home).unwrap();
-    let child = daemon_by(&home, ignoring_sigchld(daemon.to_str().unwrap())).unwrap();
+    let child = daemon_by(&home, || ignoring_sigchld(daemon.to_str().unwrap())).unwrap();
     let ignored = ignores_sigchld(child.id());
     bazhen_test_signal::signal(child.id(), Signal::TERM).unwrap();
     let (code, _) = ended_within_bound(child).unwrap();
@@ -389,11 +403,7 @@ fn refuses_to_start_with_no_holder_build_to_run_new_terminals_on() {
     let daemon = home.0.join("target/release/bazhen-daemon");
     std::fs::create_dir_all(daemon.parent().unwrap()).unwrap();
     std::fs::copy(env!("CARGO_BIN_EXE_bazhen-daemon"), &daemon).unwrap();
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let [port] = port::free().unwrap();
     let mut child = Command::new(&daemon)
         .env_clear()
         .env("HOME", &home.0)

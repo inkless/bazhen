@@ -170,13 +170,14 @@ fn follows_its_events_with_bazhen_events_follow_until_ctrl_c_which_ends_it_with_
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn starts_detached_says_it_runs_and_stops_it_then_fails_doctor_saying_it_isnt_running() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let daemon = Daemon::by_cli("").unwrap();
+    let mut daemon = Daemon::by_cli("").unwrap();
+    let started = daemon.cli_start(&[]).unwrap();
     let run = |args: &[&str]| {
         let ran = daemon.bazhen(args).unwrap();
         (ran.code, printed(&ran))
     };
     let runs = [
-        run(&["start"]),
+        (started.code, printed(&started)),
         run(&["start"]),
         run(&["status"]),
         run(&["stop"]),
@@ -209,15 +210,12 @@ fn runs_in_slash_keeps_a_parent_sessions_variables_from_agents_counts_them_in_do
     bazhen_test_signal::require_sandbox().unwrap();
     // From inside a parent Claude Code session, with a name the denylist drops unless passed
     // (not TERM_PROGRAM, which tmux sets in every pane itself).
-    let daemon = Daemon::by_cli("[agents.env]\npassthrough = [\"ITERM_PROFILE\"]\n").unwrap();
+    let mut daemon = Daemon::by_cli("[agents.env]\npassthrough = [\"ITERM_PROFILE\"]\n").unwrap();
     let started = daemon
-        .bazhen_with(
-            &["start"],
-            &[
-                ("CLAUDECODE", "sentinel-value-never-shown"),
-                ("ITERM_PROFILE", "kept-by-config"),
-            ],
-        )
+        .cli_start(&[
+            ("CLAUDECODE", "sentinel-value-never-shown"),
+            ("ITERM_PROFILE", "kept-by-config"),
+        ])
         .unwrap();
     assert_eq!(started.code, Some(0), "{}", printed(&started));
     let cwd = daemon.daemon_cwd().unwrap();
@@ -280,12 +278,12 @@ exec /bin/sh -c "$script" "$@"
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn starts_each_agent_through_the_users_login_shell_which_hands_over_to_the_tui() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let daemon = Daemon::by_cli("[agents]\nshell = \"login\"\n").unwrap();
+    let mut daemon = Daemon::by_cli("[agents]\nshell = \"login\"\n").unwrap();
     let shell = daemon.home.join("login-shell.sh");
     std::fs::write(&shell, LOGIN_SHELL).unwrap();
     std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
     let started = daemon
-        .bazhen_with(&["start"], &[("SHELL", &shell.display().to_string())])
+        .cli_start(&[("SHELL", &shell.display().to_string())])
         .unwrap();
     assert_eq!(started.code, Some(0), "{}", printed(&started));
     let launched = daemon.launch_agent("login").unwrap();
@@ -322,10 +320,8 @@ fn starts_each_agent_through_the_users_login_shell_which_hands_over_to_the_tui()
 fn gives_agents_started_after_bazhen_env_refresh_the_refreshing_shells_environment_and_says_so_in_doctor()
  {
     bazhen_test_signal::require_sandbox().unwrap();
-    let daemon = Daemon::by_cli("").unwrap();
-    let started = daemon
-        .bazhen_with(&["start"], &[("BZ_STALE", "from-start")])
-        .unwrap();
+    let mut daemon = Daemon::by_cli("").unwrap();
+    let started = daemon.cli_start(&[("BZ_STALE", "from-start")]).unwrap();
     assert_eq!(started.code, Some(0), "{}", printed(&started));
     let launch = |key: &str| -> Res<String> {
         let launched = daemon.launch_agent(key)?;

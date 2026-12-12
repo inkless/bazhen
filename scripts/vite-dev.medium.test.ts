@@ -16,6 +16,11 @@ const web = fileURLToPath(new URL("../apps/web/", import.meta.url));
 const vite = new URL("../apps/web/node_modules/vite/dist/node/index.js", import.meta.url).href;
 const LAN = "192.168.1.20";
 const STOP_MS = 5000;
+/**
+ * How many ports the dev server is started on before a taken one fails the suite: another test can
+ * bind the port drawn for it before the dev server does.
+ */
+const PORT_TRIES = 3;
 
 /** Whether `module` is Vite's Node API: what the web app's own vite exports. */
 const isVite = (module: unknown): module is Vite =>
@@ -201,12 +206,11 @@ describe("the web dev server", () => {
 
   beforeAll(async () => {
     const daemonPort = await listen(daemon);
-    port = await freePort();
     runnerEnv = setEnv({
       // As `make dev` runs it, not as the test runner it runs in.
       NODE_ENV: "development",
       BAZHEN_PORT: String(daemonPort),
-      BAZHEN_WEB_PORT: String(port),
+      BAZHEN_WEB_PORT: undefined,
     });
     const loaded: unknown = await import(vite);
     if (!isVite(loaded)) throw new Error(`${vite} isn't Vite's Node API`);
@@ -218,15 +222,27 @@ describe("the web dev server", () => {
     };
     // The repository's own config, but a dependency cache of the test's own: a `make dev` running
     // alongside shares the default one, and would find its optimized dependencies swapped under
-    // it.
-    server = await createDevServer({
-      root: web,
-      configFile: join(web, "vite.config.ts"),
-      cacheDir: cache,
-      clearScreen: false,
-      customLogger: logger,
-    });
-    await server.listen();
+    // it. The config reads its port as it loads, so each port tried is a dev server of its own.
+    for (let tried = 1; ; tried++) {
+      port = await freePort();
+      setEnv({ BAZHEN_WEB_PORT: String(port) });
+      const started = await createDevServer({
+        root: web,
+        configFile: join(web, "vite.config.ts"),
+        cacheDir: cache,
+        clearScreen: false,
+        customLogger: logger,
+      });
+      try {
+        await started.listen();
+        server = started;
+        break;
+      } catch (error) {
+        await started.close();
+        const taken = error instanceof Error && error.message === `Port ${port} is already in use`;
+        if (!taken || tried === PORT_TRIES) throw error;
+      }
+    }
     await ready(port, () => stderr);
   }, 40_000);
 
