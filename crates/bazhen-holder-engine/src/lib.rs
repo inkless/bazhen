@@ -23,8 +23,8 @@ mod differential;
 
 use std::fmt;
 
-use alacritty_terminal::grid::{Dimensions, Grid, Row};
-use alacritty_terminal::index::{Column, Line};
+use alacritty_terminal::grid::{Dimensions, Grid, GridCell, Row};
+use alacritty_terminal::index::{Column, Line, Point};
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
@@ -323,7 +323,7 @@ impl Engine {
                 .min(MOST_RESIZE_ROOM)
         };
         self.set_scrollback(room);
-        reflow(&mut self.term, self.size, size);
+        reflow(&mut self.term, self.size, size, room);
         // Brought into reach and put back, which sets the primary's saved cursor to its cursor.
         drop(PrimaryShown::new(&mut self.term));
         mark_widened_rows(&mut self.term);
@@ -605,32 +605,186 @@ fn scrollback_line(scrolled: usize, n: usize) -> Line {
 /// cuts keeps the capacity it had: a full row `w` cells wide narrowed to `w'` holds about
 /// `w² / 2w'` cells until it's dropped, gigabytes for a full screen narrowed to a few columns.
 /// A step of at most half costs at most half as much again as the cells it reflows, and the rows
-/// are compacted to their cells after each.
-fn reflow(term: &mut Term<Sink>, from: Size, size: Size) {
+/// are compacted to their cells after each. `room` is the primary's scrollback limit.
+fn reflow(term: &mut Term<Sink>, from: Size, size: Size, room: usize) {
     let mut cols = from.cols;
     while cols > size.cols.saturating_mul(2) {
         cols = cols.div_ceil(2);
-        term.resize(Size {
-            cols,
-            rows: size.rows,
-        });
+        narrow_keeping_cursor(
+            term,
+            Size {
+                cols,
+                rows: size.rows,
+            },
+            room,
+        );
         compact_primary(term);
     }
-    term.resize(size);
     if size.cols < from.cols {
+        narrow_keeping_cursor(term, size, room);
         compact_primary(term);
+    } else {
+        term.resize(size);
     }
+}
+
+/// Narrows `term` to `size`, keeping the primary's cursor on the cell it was on: as many cells
+/// into the same line. A narrowing splits no line, and joins only those
+/// [`runs_on_once_narrowed`] tells.
+///
+/// `alacritty_terminal` 0.26.0's `Grid::shrink_columns` loses the cursor in two places. Where the
+/// cells a wrapped row loses number fewer than the new width it moves them to the front of the
+/// next row, its `buffered` branch, and leaves the cursor on its own row, clamped to the last
+/// column. And where a wide char would straddle the new edge it moves the char to the next row
+/// and leaves the cursor on the spacer it puts in its place. Where alacritty keeps the cursor
+/// itself, this is `term.resize`.
+///
+/// Lines are counted from the oldest row, so where the narrowing fills the primary's `room` of
+/// scrollback, and alacritty may have dropped rows off its top, the cursor is left where
+/// alacritty put it.
+fn narrow_keeping_cursor(term: &mut Term<Sink>, size: Size, room: usize) {
+    let place = with_primary(term, |grid| PlaceInLine::of_cursor(grid, size.cols()));
+    term.resize(size);
+    with_primary(term, |grid| {
+        if grid.history_size() < room {
+            place.put_cursor(grid);
+        }
+    });
 }
 
 /// Reallocates every row of the primary grid to hold only its cells.
 fn compact_primary(term: &mut Term<Sink>) {
-    if term.mode().contains(TermMode::ALT_SCREEN) {
-        if let Some(mut shown) = PrimaryShown::new(term) {
-            compact(shown.grid_mut());
-        }
-    } else {
-        compact(term.grid_mut());
+    with_primary(term, compact);
+}
+
+/// Runs `f` on the primary grid, whichever screen is up.
+fn with_primary<R>(term: &mut Term<Sink>, f: impl FnOnce(&mut Grid<Cell>) -> R) -> R {
+    if let Some(mut shown) = PrimaryShown::new(term) {
+        return f(shown.grid_mut());
     }
+    f(term.grid_mut())
+}
+
+/// A place in a grid as its line, counted from the oldest row, and the cells into it that
+/// something can be drawn in: a spacer that ends a row before a wide char is none of them.
+/// Rows a resize adds come below the cursor, and rows it drops are below it or go into
+/// history, so the cursor's line keeps its count through one, as its line joins those before
+/// it that [`runs_on_once_narrowed`] says.
+#[derive(Debug, Clone, Copy)]
+struct PlaceInLine {
+    line: usize,
+    cells: usize,
+}
+
+impl PlaceInLine {
+    /// The cursor's place, in the lines a narrowing to `cols` will leave.
+    fn of_cursor(grid: &Grid<Cell>, cols: usize) -> Self {
+        let scrolled = grid.history_size();
+        let cursor = &grid.cursor;
+        let row = scrolled + usize::try_from(cursor.point.line.0).unwrap_or(0);
+        let mut place = Self { line: 0, cells: 0 };
+        for n in 0..row {
+            let row = &grid[scrollback_line(scrolled, n)];
+            place = match runs_on_once_narrowed(row, grid.columns(), cols) {
+                Some(cells) => Self {
+                    cells: place.cells + cells,
+                    ..place
+                },
+                None => Self {
+                    line: place.line + 1,
+                    cells: 0,
+                },
+            };
+        }
+        place.cells += cursor.point.column.0 + usize::from(cursor.input_needs_wrap);
+        place
+    }
+
+    /// Puts the cursor at this place, as alacritty would: past a line's last cell, or the
+    /// grid's, it waits there to wrap, and at a wrapped row's end it is on the next row's first
+    /// cell. Where the place is in history, the line grew taller than the screen and alacritty
+    /// holds the cursor on it, and where the grid has no such place, the cursor stays as it is.
+    fn put_cursor(self, grid: &mut Grid<Cell>) {
+        let scrolled = grid.history_size();
+        let rows = scrolled + grid.screen_lines();
+        let cols = grid.columns();
+        let mut row = 0;
+        let mut line = 0;
+        while line < self.line && row < rows {
+            if !wraps(&grid[scrollback_line(scrolled, row)]) {
+                line += 1;
+            }
+            row += 1;
+        }
+        if line < self.line {
+            return;
+        }
+        let mut cells = self.cells;
+        let (row, column, waits) = loop {
+            if row >= rows {
+                return;
+            }
+            let this = &grid[scrollback_line(scrolled, row)];
+            // A spacer a widening left inside a row keeps its cell through the narrowing, though
+            // it ends a row now: only one before the wide char starting the next row is none.
+            let wide_follows = row + 1 < rows
+                && grid[scrollback_line(scrolled, row + 1)][Column(0)]
+                    .flags
+                    .contains(Flags::WIDE_CHAR);
+            let room = if wide_follows {
+                cells_to_draw_in(this, cols)
+            } else {
+                cols
+            };
+            if cells < room {
+                break (row, cells, false);
+            }
+            let last = row + 1 == rows;
+            if !wraps(this) || last {
+                match room.checked_sub(1) {
+                    Some(column) if cells == room => break (row, column, true),
+                    _ => return,
+                }
+            }
+            cells -= room;
+            row += 1;
+        };
+        if row < scrolled {
+            return;
+        }
+        grid.cursor.point = Point::new(scrollback_line(scrolled, row), Column(column));
+        grid.cursor.input_needs_wrap = waits;
+    }
+}
+
+fn wraps(row: &Row<Cell>) -> bool {
+    row.last()
+        .is_some_and(|cell| cell.flags.contains(Flags::WRAPLINE))
+}
+
+/// The cells of its line `row`, `width` wide, holds once narrowed to `cols`, where its line goes
+/// on into the next row then. alacritty cuts a row at `cols` and trims what it cut of the cells
+/// it counts empty, and where that ends in the cell a wide char didn't fit in, it wraps the row
+/// there, without that cell, though an erase ended its line or a widening left the cell inside
+/// the row.
+fn runs_on_once_narrowed(row: &Row<Cell>, width: usize, cols: usize) -> Option<usize> {
+    if wraps(row) {
+        return Some(cells_to_draw_in(row, width));
+    }
+    let spacer = Flags::LEADING_WIDE_CHAR_SPACER;
+    (cols..row.len())
+        .rev()
+        .map(|column| (column, &row[Column(column)]))
+        .find(|(_, cell)| !cell.is_empty())
+        .filter(|(_, cell)| cell.flags.contains(spacer))
+        .map(|(column, _)| column)
+}
+
+fn cells_to_draw_in(row: &Row<Cell>, cols: usize) -> usize {
+    let spacer = row
+        .last()
+        .is_some_and(|cell| cell.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER));
+    cols - usize::from(spacer)
 }
 
 fn compact(grid: &mut Grid<Cell>) {

@@ -353,7 +353,7 @@ impl FullHistory {
 
     fn resize(&mut self, size: Size) {
         let from = self.size();
-        reflow(&mut self.term, from, size.usable());
+        reflow(&mut self.term, from, size.usable(), ALL_OF_IT);
         mark_widened_rows(&mut self.term);
         clear_wide_chars_cut_off(&mut self.term);
     }
@@ -888,6 +888,250 @@ fn a_spacer_a_resize_leaves_in_another_colour_parts_the_two_at_the_resize() {
     );
 }
 
+/// The cursor's place in the reference as the encoder writes it: the lines before its line,
+/// and the cells into that line before it.
+fn cursor_place(full: &FullHistory) -> (usize, usize) {
+    let grid = full.term.grid();
+    let mut text = String::new();
+    let mut lines = Lines::new(&mut text);
+    write_scrollback(grid, &mut lines);
+    for n in 0..grid.cursor.point.line.0 {
+        lines.grid_row(&grid[Line(n)]);
+    }
+    (
+        text.matches("\r\n").count(),
+        cursor_offset(&full.term, |lines| write_scrollback(grid, lines)),
+    )
+}
+
+/// The last row, history's oldest first, that starts before `place` as the encoder writes the
+/// rows: the row that holds it.
+fn row_starting_before(full: &FullHistory, place: (usize, usize)) -> usize {
+    let grid = full.term.grid();
+    let scrolled = grid.history_size();
+    let mut text = String::new();
+    let mut lines = Lines::new(&mut text);
+    let mut start = (0, 0);
+    let mut holder = 0;
+    for n in 0..scrolled + grid.screen_lines() {
+        if start > place {
+            break;
+        }
+        holder = n;
+        let seen = lines.text().len();
+        lines.grid_row(&grid[scrollback_line(scrolled, n)]);
+        let row = lines.text().get(seen..).unwrap_or_default();
+        start = match row.rsplit_once("\r\n") {
+            Some((_, last)) => (start.0 + row.matches("\r\n").count(), encode::cells(last)),
+            None => (start.0, start.1 + encode::cells(row)),
+        };
+    }
+    holder
+}
+
+/// A char no action writes, to find a cell by.
+const MARK: char = '\u{e000}';
+
+/// A wide char no action writes, to find a wide char's cell by.
+const WIDE_MARK: char = '龘';
+
+/// Marks the cell under `full`'s cursor with [`MARK`], or the wide char it is on, or the right
+/// half of, with [`WIDE_MARK`]. Returns whether the cursor is on a right half, or nothing where
+/// it waits to wrap or is on the cell a wide char didn't fit in.
+fn mark_the_cursor_s_cell(full: &mut FullHistory) -> Option<bool> {
+    let grid = full.term.grid_mut();
+    let point = grid.cursor.point;
+    if grid.cursor.input_needs_wrap {
+        return None;
+    }
+    let flags = grid[point.line][point.column].flags;
+    let (column, c, right) = if flags.contains(Flags::WIDE_CHAR_SPACER) {
+        (point.column.0.checked_sub(1)?, WIDE_MARK, true)
+    } else if flags.contains(Flags::WIDE_CHAR) {
+        (point.column.0, WIDE_MARK, false)
+    } else if flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) {
+        return None;
+    } else {
+        (point.column.0, MARK, false)
+    };
+    grid[point.line][Column(column)].c = c;
+    Some(right)
+}
+
+/// The char under `full`'s cursor, and whether it is a wide char or its spacer. A tab leaves
+/// its char in the cell it starts at, which alacritty and the encoder take for a blank, and a
+/// cursor waiting to wrap, or on the cell a wide char didn't fit in at a row's end, is on the
+/// cell that starts the next row of its line, or a blank.
+fn cell_under_the_cursor(full: &FullHistory) -> (char, Flags) {
+    let grid = full.term.grid();
+    let point = grid.cursor.point;
+    let rows = full.rows();
+    let at = grid.history_size() + usize::try_from(point.line.0).unwrap_or(0);
+    let on = &grid[point.line][point.column];
+    let past = grid.cursor.input_needs_wrap
+        || (point.column.0 + 1 == grid.columns()
+            && on.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER));
+    let cell = match (past, rows.get(at + 1)) {
+        (false, _) => Some(on),
+        (true, Some(next)) if wraps(&rows[at]) => next.first(),
+        (true, _) => None,
+    };
+    let wide = Flags::WIDE_CHAR | Flags::WIDE_CHAR_SPACER;
+    cell.map_or((' ', Flags::empty()), |cell| {
+        let c = if cell.c == '\t' { ' ' } else { cell.c };
+        (c, cell.flags & wide)
+    })
+}
+
+/// Whether a row of the cursor's line ends in the cell a wide char didn't fit in.
+fn the_cursor_s_line_moved_a_wide_char(full: &FullHistory) -> bool {
+    let rows = full.rows();
+    let grid = full.term.grid();
+    let at = grid.history_size() + usize::try_from(grid.cursor.point.line.0).unwrap_or(0);
+    let first = (0..at)
+        .rev()
+        .take_while(|&n| wraps(&rows[n]))
+        .last()
+        .unwrap_or(at);
+    let last = (at..rows.len())
+        .find(|&n| !wraps(&rows[n]))
+        .unwrap_or(rows.len() - 1);
+    rows[first..=last].iter().any(|row| {
+        row.last()
+            .is_some_and(|cell| cell.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER))
+    })
+}
+
+fn cells_into_its_line(engine: &Engine) -> usize {
+    cursor_offset(&engine.term, |lines| engine.write_lines(lines))
+}
+
+fn under_the_cursor(engine: &Engine) -> char {
+    let point = engine.term.grid().cursor.point;
+    engine.term.grid()[point.line][point.column].c
+}
+
+#[test]
+fn a_narrowing_keeps_the_cursor_on_a_cell_its_wrapped_row_moves_to_the_next() {
+    // Narrowed to 6, the row loses ghij, fewer cells than the new width, to the front of the
+    // row after it.
+    let mut engine = Engine::new(Size { cols: 10, rows: 2 }, HistoryRows(ENGINE_ROWS));
+    engine.advance(b"abcdefghijkl\x1b[1;9H");
+    assert_eq!(under_the_cursor(&engine), 'i');
+    engine.resize(Size { cols: 6, rows: 2 });
+    assert_eq!(
+        (cells_into_its_line(&engine), under_the_cursor(&engine)),
+        (8, 'i')
+    );
+}
+
+#[test]
+fn a_narrowing_in_steps_keeps_the_cursor_on_a_blank_its_wrapped_row_moves_to_the_next() {
+    // The shrunk case CI found. On one row a region of rows 2 to 3 is empty, so the text
+    // overwrites its row, leaving `f  de` marked as wrapping, with the cursor on its second
+    // blank. The step from 3 columns to 2 moves that blank to the front of the next row.
+    let mut engine = Engine::new(Size { cols: 5, rows: 1 }, HistoryRows(ENGINE_ROWS));
+    engine.advance(b"\x1b[2;3rdef def def ");
+    assert_eq!(cells_into_its_line(&engine), 2);
+    engine.resize(Size { cols: 1, rows: 2 });
+    assert_eq!(cells_into_its_line(&engine), 2);
+}
+
+#[test]
+fn a_narrowing_keeps_the_cursor_on_its_cell_beside_a_wide_char_it_moves_to_the_next_row() {
+    // At 6 columns 中 would straddle the edge, so it moves to the next row behind a spacer that
+    // draws nothing: on the char, on its second cell, and past it.
+    for (column, cells, under) in [(6, 5, '中'), (7, 6, ' '), (9, 8, 'g')] {
+        let mut engine = Engine::new(Size { cols: 10, rows: 2 }, HistoryRows(ENGINE_ROWS));
+        engine.advance(format!("abcde中fghkl\x1b[1;{column}H").as_bytes());
+        assert_eq!(cells_into_its_line(&engine), cells, "column {column}");
+        engine.resize(Size { cols: 6, rows: 2 });
+        assert_eq!(
+            (cells_into_its_line(&engine), under_the_cursor(&engine)),
+            (cells, under),
+            "column {column}"
+        );
+    }
+}
+
+#[test]
+fn a_narrowing_keeps_the_cursor_on_its_cell_in_a_line_it_joins_to_the_one_before() {
+    // 中 leaves `abcde` ending in the cell it didn't fit in, and erasing 中's row ends the line
+    // there. alacritty narrows a row ending in that cell as one that wraps, joining `xyz` to
+    // `abcde`, so `last` below is the second line after it, not the third.
+    let mut engine = Engine::new(Size { cols: 6, rows: 3 }, HistoryRows(ENGINE_ROWS));
+    engine.advance("abcde中\x1b[2K\rxyz\r\nlast\x1b[2;2H".as_bytes());
+    let grid = engine.term.grid();
+    assert_eq!(
+        (grid[Line(0)][Column(5)].flags, under_the_cursor(&engine)),
+        (Flags::LEADING_WIDE_CHAR_SPACER, 'y')
+    );
+    engine.resize(Size { cols: 5, rows: 3 });
+    assert_eq!(under_the_cursor(&engine), 'y');
+}
+
+#[test]
+fn a_narrowing_keeps_the_cursor_on_its_cell_in_a_line_joined_at_a_spacer_inside_a_row() {
+    // As above, then a widening leaves the cell 中 didn't fit in inside its row, where the
+    // narrowing to 4 cuts it off with the `e` before it: alacritty still joins the lines there.
+    let mut engine = Engine::new(Size { cols: 6, rows: 3 }, HistoryRows(ENGINE_ROWS));
+    engine.advance("abcde中\x1b[2K\rxyz\r\nlast\x1b[2;2H".as_bytes());
+    engine.resize(Size { cols: 8, rows: 3 });
+    let grid = engine.term.grid();
+    assert_eq!(
+        (grid[Line(0)][Column(5)].flags, under_the_cursor(&engine)),
+        (Flags::LEADING_WIDE_CHAR_SPACER, 'y')
+    );
+    engine.resize(Size { cols: 4, rows: 3 });
+    assert_eq!(under_the_cursor(&engine), 'y');
+}
+
+#[test]
+fn a_narrowing_keeps_the_cursor_on_its_cell_past_a_spacer_it_leaves_at_a_row_s_end() {
+    // The widening leaves the cell 中 didn't fit in inside a row, then `PQ` wraps the row. At 2
+    // wide that cell ends a row with no wide char after it, and is still a cell of the line.
+    let mut engine = Engine::new(Size { cols: 6, rows: 4 }, HistoryRows(ENGINE_ROWS));
+    engine.advance("abcde中\x1b[2K\rxy".as_bytes());
+    engine.resize(Size { cols: 8, rows: 4 });
+    engine.advance(b"\x1b[1;8HPQ");
+    assert_eq!(
+        (cells_into_its_line(&engine), under_the_cursor(&engine)),
+        (9, 'y')
+    );
+    engine.resize(Size { cols: 2, rows: 4 });
+    assert_eq!(
+        (cells_into_its_line(&engine), under_the_cursor(&engine)),
+        (9, 'y')
+    );
+}
+
+#[test]
+fn a_narrowing_that_fills_the_scrollback_leaves_the_cursor_where_alacritty_puts_it() {
+    // Two full rows of history, room for two: narrowed to 3 they split into four, and the
+    // oldest two fall off the top, one line with them. Counted from there, the cursor's line
+    // would be the next.
+    let size = Size { cols: 6, rows: 3 };
+    let mut term = Term::new(config(2), &size, Sink::default());
+    let mut parser: Processor<StdSyncHandler> = Processor::new();
+    parser.advance(&mut term, b"ABCDEF\r\nGHIJKL\r\nx\r\ny\r\nz\x1b[2;1H");
+    reflow(&mut term, size, Size { cols: 3, rows: 3 }, 2);
+    let grid = term.grid();
+    assert_eq!((grid.history_size(), grid[Line(-2)][Column(0)].c), (2, 'G'));
+    assert_eq!(
+        grid[grid.cursor.point.line][grid.cursor.point.column].c,
+        'y'
+    );
+}
+
+#[test]
+fn a_narrowing_under_the_alternate_screen_keeps_the_primary_s_cursor_on_its_cell() {
+    let mut engine = Engine::new(Size { cols: 10, rows: 2 }, HistoryRows(ENGINE_ROWS));
+    engine.advance(b"abcdefghijkl\x1b[1;9H\x1b[?1049h");
+    engine.resize(Size { cols: 6, rows: 2 });
+    engine.advance(b"\x1b[?1049l");
+    assert_eq!(under_the_cursor(&engine), 'i');
+}
+
 #[test]
 fn an_erase_from_a_wide_char_s_spacer_leaves_no_half_for_a_reflow_to_lose() {
     // The shrunk case CI found. The erase starts on the spacer of the 中 ending its row, and
@@ -993,16 +1237,13 @@ proptest! {
             stepped.advance(bytes.as_bytes());
             once.advance(bytes.as_bytes());
         }
-        let offset = |side: &FullHistory| {
-            cursor_offset(&side.term, |lines| write_scrollback(side.term.grid(), lines))
-        };
         let wide = once.rows().iter().flatten().any(|cell| cell.flags.contains(Flags::WIDE_CHAR));
         let primary = !once.alternate();
-        let before = offset(&once);
+        let before = cursor_place(&once);
         let to = Size { cols, rows }.usable();
         stepped.resize(to);
         once.resize_in_one(to);
-        let kept = primary && !wide && offset(&once) == before;
+        let kept = primary && !wide && cursor_place(&once) == before;
         for side in [&mut stepped, &mut once] {
             // Back to the primary, as the steps left it, so its lines are compared too: putting
             // the primary back sets its saved cursor to its cursor, as `Engine::resize` does, for
@@ -1017,16 +1258,107 @@ proptest! {
             text_of_lines(&ours),
             text_of_lines(&theirs)
         );
-        // alacritty doesn't always keep the cursor as far into its line: beside a wide char a
-        // step moves to the next row (see `Engine::resize`), and where its line grows taller than
-        // the screen it is held on the screen, as far into a row as each width leaves it. Where
-        // one reflow keeps it, without wide chars, the steps must too.
+        // alacritty doesn't always keep the cursor on its cell: beside a wide char a step moves
+        // to the next row (see `Engine::resize`), and where its line grows taller than the
+        // screen, or rows split below it push it into history, it is held on the screen, where
+        // each width leaves it. Where one reflow keeps it on its line and cell, without wide
+        // chars, the steps must too: on its cell, as many lines and cells in, wherever a row of
+        // blanks one keeps and the other doesn't leaves its row.
         if kept {
             let cursor = |side: &FullHistory| {
-                let cursor = &side.term.grid().cursor;
-                (cursor.point, cursor.input_needs_wrap)
+                (cursor_place(side), side.term.grid().cursor.input_needs_wrap)
             };
             prop_assert_eq!(cursor(&stepped), cursor(&once));
+        }
+    }
+
+    #[test]
+    fn one_narrowing_keeps_the_cursor_on_its_cell_unless_that_goes_into_history(
+        // To half the width at the least, which alacritty narrows in one reflow (see `reflow`).
+        (size, to) in (3u16..30, 1u16..12).prop_flat_map(|(cols, rows)| {
+            let narrower = (cols.div_ceil(2).max(2)..cols, 1u16..12);
+            (Just(Size { cols, rows }), narrower.prop_map(|(cols, rows)| Size { cols, rows }))
+        }),
+        actions in prop::collection::vec(output(), 0..80),
+    ) {
+        let mut full = FullHistory::new(size);
+        for bytes in actions.iter().filter_map(Action::bytes) {
+            full.advance(bytes.as_bytes());
+        }
+        prop_assume!(!full.alternate());
+        // The cell a wide char didn't fit in can be left without the char starting the next row:
+        // a line inserted between them or an erase that ended the line parts them, and a
+        // widening leaves the cell inside its row. The encoder writes that cell as a space, and
+        // alacritty narrows its row as one that wraps there, without the cell: the cursor's
+        // cell stays, its count of lines or cells doesn't.
+        let rows = full.rows();
+        let stray = rows.iter().enumerate().any(|(n, row)| {
+            let spacer = Flags::LEADING_WIDE_CHAR_SPACER;
+            let char_follows = rows
+                .get(n + 1)
+                .and_then(|next| next.first())
+                .is_some_and(|cell| cell.flags.contains(Flags::WIDE_CHAR));
+            row.split_last().is_some_and(|(last, inside)| {
+                inside.iter().any(|cell| cell.flags.contains(spacer))
+                    || (last.flags.contains(spacer) && !(wraps(row) && char_follows))
+            })
+        });
+        // There the counts can differ, so the cursor's cell is marked with a char no action
+        // writes, a wide one on a wide char, and its char for its right half: no narrowing
+        // drops a char.
+        let marked = if stray { mark_the_cursor_s_cell(&mut full) } else { None };
+        let before = cursor_place(&full);
+        let on = cell_under_the_cursor(&full);
+        full.resize(to);
+        // alacritty keeps the screen's last row where it was, so rows a narrowing splits push
+        // the rows above them into history, and holds the cursor on the screen.
+        let into_history = row_starting_before(&full, before) < full.term.grid().history_size();
+        // Past a wide char that moves to the next row, alacritty can drop the blanks that end a
+        // line, and with them the cell of a cursor past them: it waits at the line's end.
+        let after = cursor_place(&full);
+        let grid = full.term.grid();
+        let at_the_line_s_end = grid.cursor.input_needs_wrap
+            && !wraps(&cells(&grid[grid.cursor.point.line], grid.columns()))
+            && after.0 == before.0
+            && after.1 < before.1
+            && the_cursor_s_line_moved_a_wide_char(&full);
+        if stray {
+            // The counts can differ there, the cell can't.
+            if let Some(right) = marked {
+                let rows = full.rows();
+                let mark = rows.iter().enumerate().find_map(|(n, row)| {
+                    row.iter().position(|cell| cell.c == MARK || cell.c == WIDE_MARK)
+                        .map(|column| (n, column + usize::from(right)))
+                });
+                let grid = full.term.grid();
+                let scrolled = grid.history_size();
+                let cursor = (
+                    scrolled + usize::try_from(grid.cursor.point.line.0).unwrap_or(0),
+                    grid.cursor.point.column.0,
+                );
+                prop_assert!(
+                    mark.is_some_and(|mark| mark == cursor || mark.0 < scrolled),
+                    "the cursor's cell is at {:?}, the cursor at {:?}",
+                    mark,
+                    cursor
+                );
+                return Ok(());
+            }
+            prop_assert!(
+                cell_under_the_cursor(&full) == on || into_history || at_the_line_s_end,
+                "{:?} at {:?}, then {:?} at {:?}",
+                on,
+                before,
+                cell_under_the_cursor(&full),
+                after
+            );
+        } else {
+            prop_assert!(
+                after == before || into_history || at_the_line_s_end,
+                "{:?}, then {:?}",
+                before,
+                after
+            );
         }
     }
 
