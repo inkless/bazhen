@@ -196,7 +196,7 @@ impl Fixture {
     }
 
     /// A prompt from the TUI that `peer` reads, which says the harness is up.
-    async fn prompted(&self, peer: PeerRead) {
+    pub(super) async fn prompted(&self, peer: PeerRead) {
         let hook = self.request(
             HOOK_PROTOCOL_VERSION,
             "UserPromptSubmit",

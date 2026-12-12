@@ -1103,6 +1103,8 @@ struct Launching {
     held: crate::terminals::fake::Held,
     launch: tokio::task::JoinHandle<Result<LaunchAgentResponse, crate::agents::AgentError>>,
     f: Fixture,
+    /// The runtime the launch creates its terminal on.
+    fake: Fake,
 }
 
 /// The fixture's launch, held at its create, its hooks waiting at most `start_wait` on a start.
@@ -1110,7 +1112,7 @@ fn launching(start_wait: Duration) -> Launching {
     let held = crate::terminals::fake::Held::shut();
     let fake = Fake::default();
     fake.set(|state| state.hold_creates = Some(held.clone()));
-    let (shared, agents, dir, thread) = unlaunched(start_wait, fake);
+    let (shared, agents, dir, thread) = unlaunched(start_wait, fake.clone());
     let rt = runtime();
     let launch = rt.spawn(async move { agents.launch(&launch()).await });
     let agent = rt.block_on(async {
@@ -1130,6 +1132,7 @@ fn launching(start_wait: Duration) -> Launching {
         held,
         launch,
         f,
+        fake,
     }
 }
 
@@ -1162,6 +1165,7 @@ fn makes_a_first_launch_ready_on_a_prompt_its_tui_gave_before_the_launch_recorde
         held,
         launch,
         f,
+        ..
     } = launching(DEADLINE);
     let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
     let hook = f.request(
@@ -1228,6 +1232,7 @@ fn refuses_a_prompt_from_another_session_that_waited_on_the_start_once_the_agent
         held,
         launch,
         f,
+        ..
     } = launching(DEADLINE);
     let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
     let hook = f.request(

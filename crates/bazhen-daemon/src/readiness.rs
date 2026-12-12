@@ -34,6 +34,15 @@ const RETRY_MOST: Duration = Duration::from_secs(5);
 const SETTLES: [&str; 4] = ["agent.ready", "agent.exited", "agent.lost", "agent.closing"];
 /// The events after which an agent's process has gone, or is going.
 const GONE: [&str; 3] = ["agent.exited", "agent.lost", "agent.closing"];
+/// The events after which nothing kept for the agent's start is wanted: its process went, or the
+/// start failed or was refused. What is kept after one is for a later start.
+const UNKEPT: [&str; 5] = [
+    "agent.exited",
+    "agent.lost",
+    "agent.closing",
+    "agent.failed",
+    "agent.respawn_rejected",
+];
 /// The events after which no TUI of the agent's runs in its terminal, nor is starting there: its
 /// follow drops what it waited on.
 const LEFT: [&str; 4] = [
@@ -337,6 +346,8 @@ impl<S: Source> Follower<S> {
         }
         if GONE.contains(&kind) {
             hooks.limits.forget(&agent);
+        }
+        if UNKEPT.contains(&kind) {
             hooks.signs.forget_before(&agent, event.id);
             hooks.reports.forget_before(&agent, event.id);
         }

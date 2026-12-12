@@ -3,7 +3,7 @@
 
 use std::sync::atomic::Ordering;
 
-use bazhen_protocol::agent_events::AgentRestarted;
+use bazhen_protocol::agent_events::{AgentRespawnRejected, AgentRestarted, RespawnRejectedReason};
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_store::{AgentChange, NewEvent};
 use serde_json::{Value, json};
@@ -123,6 +123,7 @@ fn shows_the_status_line_its_tui_gave_before_the_launch_recorded_its_start_once_
         held,
         launch,
         f,
+        ..
     } = launching(DEADLINE);
     rt.block_on(async {
         let (following, progress) = watched(&f).await;
@@ -161,6 +162,7 @@ fn keeps_no_status_line_for_a_start_that_binds_the_agent_to_another_session() {
         held,
         launch,
         f,
+        ..
     } = launching(DEADLINE);
     rt.block_on(async {
         let (following, progress) = watched(&f).await;
@@ -181,6 +183,7 @@ fn shows_the_status_line_reported_once_the_start_is_recorded_over_one_kept_befor
         held,
         launch,
         f,
+        ..
     } = launching(DEADLINE);
     rt.block_on(async {
         f.reported("session-1", "Opus").await;
@@ -208,4 +211,60 @@ fn forgets_a_status_line_kept_for_a_start_once_the_agent_closes() {
         assert_eq!((kept, f.keeps(), f.model()), (true, false, None));
         assert!(following.stopped().await);
     });
+}
+
+/// Whether what the agent's TUI gave while its start was being recorded was kept, and whether
+/// any of it still is once `end` has ended that start without its running. Its TUI gives a status
+/// line and, with `prompts`, a ready sign: a prompt waits on a launch's start rather than leave one.
+async fn kept_past<E: Future<Output = ()>>(
+    f: &Fixture,
+    prompts: bool,
+    end: impl FnOnce() -> E,
+) -> (bool, bool) {
+    let (following, progress) = watched(f).await;
+    if prompts {
+        f.prompted(its_tui()).await;
+    }
+    f.reported("session-1", "Opus").await;
+    let signs = &f.shared.hooks.signs;
+    let kept = signs.holds(&f.agent) == prompts && f.keeps();
+    end().await;
+    f.followed(&progress).await;
+    let still = signs.holds(&f.agent) || f.keeps();
+    assert!(following.stopped().await);
+    (kept, still)
+}
+
+#[test]
+fn forgets_what_was_kept_for_a_launch_that_failed() {
+    let Launching {
+        rt,
+        held,
+        launch,
+        f,
+        fake,
+    } = launching(DEADLINE);
+    let failed = rt.block_on(kept_past(&f, false, || async {
+        fake.set(|state| state.creates_refused = Some(crate::terminals::fake::refused()));
+        held.go.add_permits(1);
+        assert!(launch.await.unwrap().is_err());
+        assert_eq!(f.of("agent.failed").len(), 1);
+    }));
+    assert_eq!(failed, (true, false));
+}
+
+#[test]
+fn forgets_what_was_kept_for_a_respawn_that_was_refused() {
+    let f = fixture();
+    let refused = runtime().block_on(async {
+        f.starting().await;
+        kept_past(&f, true, || {
+            f.changed(AgentChange::RespawnRejected(AgentRespawnRejected {
+                reason: RespawnRejectedReason::TerminalChanged,
+                detail: None,
+            }))
+        })
+        .await
+    });
+    assert_eq!(refused, (true, false));
 }
