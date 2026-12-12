@@ -276,10 +276,6 @@ codex.why = "the doctor reply's field for one harness's block"
 "crates/bazhen-standards/src/frozen.rs".why = """\
   holds the fixtures frozen when the Rust daemon took over, one folder of them what the TypeScript \
   daemon's Codex adapter made, and names the script that wrote it and the tests that read it"""
-"crates/bazhen-standards/src/configs.rs".names = ["\"codex"]
-"crates/bazhen-standards/src/configs.rs".why = """\
-  pins .config/nextest.toml, whose filter picks out the api tests that start a real Codex app-server, \
-  which nextest knows only by their names, to run a few at a time"""
 "crates/bazhen-standards/src/context.rs".names = ["\"claude", "\"CLAUDE", "\"Claude"]
 "crates/bazhen-standards/src/context.rs".why = """\
   checks this repository's agent context: CLAUDE.md, which must import AGENTS.md for Claude Code \

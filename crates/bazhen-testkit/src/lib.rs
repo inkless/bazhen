@@ -11,6 +11,7 @@ pub mod holders;
 pub mod port;
 pub mod run;
 pub mod sandbox;
+pub mod slots;
 
 use std::io;
 use std::path::Path;

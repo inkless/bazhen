@@ -6,7 +6,6 @@
 xtask-builds = { max-threads = 4 }
 chaos = { max-threads = 1 }
 make-dev = { max-threads = 1 }
-app-server-starts = { max-threads = 4 }
 
 [[profile.default.overrides]]
 filter = "binary_id(bazhen-xtask::wrapper)"
@@ -26,14 +25,6 @@ test-group = "xtask-builds"
 [[profile.default.overrides]]
 filter = "binary_id(bazhen-stand-in-daemon::chaos)"
 test-group = "chaos"
-
-# Each Codex test in crates/bazhen-daemon/tests/api starts a real Codex app-server for a home of its
-# own, and a launch waits for that start, which slows with how many run at once, not with the CPUs:
-# 9 at once on 16 CPUs took up to 23 s each, 16 at once on 2 CPUs up to 24 s, 2 at once on 2 CPUs
-# at most 3.5 s. So they run 4 at a time.
-[[profile.default.overrides]]
-filter = "binary_id(bazhen-daemon::api) & test(/codex/)"
-test-group = "app-server-starts"
 
 # crates/bazhen-capped/tests/namespace.rs runs capped in PID namespaces of its own, which only CI's
 # Linux runner makes (`make test-capped-namespace`). crates/bazhen-host-guard/tests/containment.rs

@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use bazhen_protocol::agents::LaunchAgentResponse;
 use bazhen_protocol::mail::Attention;
 use bazhen_testkit::fake_responses::FakeResponses;
+use bazhen_testkit::slots::{self, Slot};
 use serde_json::{Value, json};
 use tungstenite::{Message, WebSocket};
 
@@ -33,12 +34,27 @@ pub(super) const CODEX: &str = concat!(
 /// How long a run of the Codex CLI, such as its own stop of its app-server, may take.
 const CLI_WITHIN: Duration = Duration::from_secs(90);
 
+/// How many Codex app-servers the tests start at once, across every test of a run. Each test's home
+/// has a server of its own, and a start slows with how many run at once, not with the CPUs: 16 at
+/// once took up to 24 s each, 2 at once at most 3.5 s.
+const STARTS_AT_ONCE: usize = 4;
+
+/// How long a start waits for a slot: past a few rounds of starts each taking a launch's whole wait.
+const SLOT_WITHIN: Duration = Duration::from_secs(300);
+
 /// A dead port, for a model endpoint a test never means to reach.
 const NOWHERE: &str = "http://127.0.0.1:9";
 
 /// Where Codex reads the fake provider's dummy key from; never a `BAZHEN_` name, which the daemon
 /// strips from its agents.
 const KEY_VAR: &str = "FAKE_RESPONSES_KEY";
+
+/// A slot to start a Codex app-server in, held until it is dropped. The slots are files under the
+/// build's directory for integration tests, which every test process of a run shares.
+pub(super) fn start_slot() -> Res<Slot> {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("codex-app-server-starts");
+    Ok(slots::take(&dir, STARTS_AT_ONCE, SLOT_WITHIN)?)
+}
 
 /// Writes a Codex home under `dir`, with `trusted` trusted and a model provider where nothing
 /// listens, and gives the environment that points Codex at it. Credentials are file-backed, so
@@ -129,6 +145,15 @@ impl Daemon {
         let launched = self.launch_agent_with(fields)?;
         self.agent_shows(&launched, CODEX_READY)?;
         Ok(launched)
+    }
+
+    /// Starts Codex's managed app-server on this home with Codex's own command, in a start slot,
+    /// with `extra` over its environment.
+    pub(crate) fn start_codex_server(&self, extra: &[(&str, &str)]) -> Res<()> {
+        let slot = start_slot()?;
+        let started = self.codex(extra, &["app-server", "daemon", "start"]);
+        drop(slot);
+        started
     }
 
     /// The title `terminal`'s program set last, as its holder says.
