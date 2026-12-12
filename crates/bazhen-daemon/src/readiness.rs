@@ -377,6 +377,11 @@ impl<S: Source> Follower<S> {
                     if binding.is_some_and(|b| crate::hooks::binding::on(&b, &report.session)) {
                         let now = jiff::Timestamp::now();
                         store.write(|w| limits.usage(w, &id, &report.usage, now))?;
+                    } else {
+                        tracing::debug!(
+                            "dropped usage agent {id} reported while its start was recorded: the \
+                             start bound it to another session"
+                        );
                     }
                 }
                 if !store.reads().waiting(id.as_str())? {

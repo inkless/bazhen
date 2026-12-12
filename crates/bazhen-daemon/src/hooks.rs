@@ -11,6 +11,7 @@ pub(crate) mod approvals;
 pub(crate) mod binding;
 pub(crate) mod channel;
 pub(crate) mod limits;
+mod lines;
 pub(crate) mod mailbox;
 mod observed;
 mod waiters;
@@ -44,6 +45,7 @@ pub(crate) use self::activity::RESTARTED;
 use self::activity::{Change, Tracker};
 use self::approvals::{Approvals, Entry, Hold, Holding};
 use self::limits::Limits;
+use self::lines::Lines;
 use self::mailbox::{Deadlines, Mailbox};
 use self::waiters::{Waiters, Waiting};
 use crate::accept::Holdable;
@@ -65,6 +67,8 @@ const START_WAIT: Duration = Duration::from_secs(30);
 const CLIP_CHARS: usize = 80;
 
 const NO_SUCH_AGENT: &str = "the daemon runs no such agent";
+/// The hook a status line's report comes as.
+const STATUS_LINE: &str = "statusline";
 /// Why a hook from the agent's own TUI can't speak for it: its start, which binds its session,
 /// wasn't recorded within the start wait.
 const UNBOUND: &str = "the agent is on no session: its start wasn't recorded in time";
@@ -84,6 +88,8 @@ pub(crate) struct Hooks {
     pub(crate) signs: Arc<Signs>,
     /// The status lines kept for starts not yet recorded.
     pub(crate) reports: Arc<Reports>,
+    /// The status lines being handled, and the newest each agent's gave meanwhile.
+    lines: Lines<Line>,
     /// The terminals of starts that wait on their title.
     pub(crate) titles: Arc<crate::titles::Titles>,
     /// The agents whose queued mail is being pushed.
@@ -263,9 +269,11 @@ fn quoted(text: &str) -> String {
     serde_json::to_string(&clip(text)).unwrap_or_default()
 }
 
-/// Logs a hook dropped, but for the status line, which redraws too often to log.
+/// Logs a hook dropped; the status line, which redraws too often to warn of, at debug.
 fn dropped(event: &str, said: &str, why: &str) {
-    if event != "statusline" {
+    if event == STATUS_LINE {
+        tracing::debug!("dropped a status line of agent {said}: {why}");
+    } else {
         tracing::warn!("dropped the {} hook for agent {said}: {why}", quoted(event));
     }
 }
@@ -286,16 +294,148 @@ pub(crate) async fn hook(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let read = peer_of(&shared, socket).await;
-    match edge::<HookRequest>(&body) {
-        Ok(hook) => {
-            let token = presented_by(&headers).token;
-            let holdable = holdable.map(|Extension(holdable)| holdable);
-            taken(&shared, &hook, token, read, holdable.as_ref()).await
-        }
+    let hook = match edge::<HookRequest>(&body) {
+        Ok(hook) => hook,
         Err(refused) => {
             tracing::warn!("dropped a hook request it can't read: {}", clip(&refused.0));
-            framed(&quiet())
+            return framed(&quiet());
+        }
+    };
+    let token = presented_by(&headers).token;
+    if hook.event.as_str() == STATUS_LINE {
+        let reading = {
+            let shared = shared.clone();
+            async move { peer_of(&shared, socket).await }
+        };
+        return status_line(&shared, hook, token, reading).await;
+    }
+    let read = peer_of(&shared, socket).await;
+    let holdable = holdable.map(|Extension(holdable)| holdable);
+    taken(&shared, &hook, token, read, holdable.as_ref()).await
+}
+
+/// A status line's report, as it waits to be handled.
+#[derive(Debug)]
+struct Line {
+    hook: HookRequest,
+    peer: Option<Peer>,
+}
+
+/// Handles a status line's report, its caller read by `reading`, to its end on the agents'
+/// tracker, even once its client has stopped waiting. The client waits only a moment, and takes
+/// nothing from the answer; a report dropped with the request would be lost until the status line
+/// next redraws, which an idle TUI may never do. An agent's reports are handled one at a time,
+/// and of those given meanwhile only the newest after it, so a slow store can't pile them up.
+async fn status_line(
+    shared: &Shared,
+    hook: HookRequest,
+    token: Option<String>,
+    reading: impl Future<Output = Option<PeerRead>> + Send + 'static,
+) -> Response {
+    let handled = {
+        let shared = shared.clone();
+        async move {
+            let read = reading.await;
+            let Ok((agent, peer)) = caller(&shared, &hook, token, read).await else {
+                return;
+            };
+            let Some(handling) = shared.hooks.lines.hand(&agent, Line { hook, peer }) else {
+                return;
+            };
+            for line in handling {
+                let peer = line.peer.as_ref();
+                if let Err(why) = shared.hooks.ingest(&shared, &agent, &line.hook, peer).await {
+                    dropped(STATUS_LINE, agent.as_str(), &why);
+                }
+            }
+        }
+    };
+    match &shared.agents {
+        Some(agents) => {
+            if let Err(err) = agents.spawn(handled).await {
+                tracing::warn!("bazhen: a status line's report ended early: {err}");
+            }
+        }
+        None => handled.await,
+    }
+    framed(&quiet())
+}
+
+/// How a hook whose caller isn't identified as an agent is answered.
+enum Unidentified {
+    /// Told to try again, saying why.
+    Retry(String),
+    Quiet,
+}
+
+impl Unidentified {
+    fn answer(self) -> Response {
+        match self {
+            Self::Retry(why) => retry_soon(&why),
+            Self::Quiet => framed(&quiet()),
+        }
+    }
+}
+
+/// The agent `hook` comes from, as its caller is identified, and the process it was read as; or,
+/// for a hook that is dropped, how it is answered.
+async fn caller(
+    shared: &Shared,
+    hook: &HookRequest,
+    token: Option<String>,
+    read: Option<PeerRead>,
+) -> Result<(AgentId, Option<Peer>), Unidentified> {
+    let (event, said) = (hook.event.as_str(), hook.agent_id.as_str());
+    let version = hook.protocol_version.as_str();
+    if !compatible(version) {
+        let why = format!(
+            "its protocol {} isn't {HOOK_PROTOCOL_VERSION}'s",
+            clip(version)
+        );
+        dropped(event, said, &why);
+        return Err(Unidentified::Quiet);
+    }
+    let peer = match &read {
+        Some(PeerRead::Read(peer)) => Some(peer.clone()),
+        _ => None,
+    };
+    let presented = Presented {
+        token,
+        said: Some(said.to_owned()),
+        thread: None,
+    };
+    match identified(shared, read, presented).await {
+        Ok(Identity::Agent(agent)) => Ok((agent, peer)),
+        Ok(Identity::Refused {
+            reason,
+            retry: true,
+        }) => {
+            if event == "wait" {
+                tracing::warn!("late, the waiter retries: agent {said}");
+            } else {
+                dropped(event, said, &reason);
+            }
+            Err(Unidentified::Retry(reason))
+        }
+        Ok(Identity::Refused { reason, .. }) => {
+            dropped(event, said, &format!("refused, {reason}"));
+            Err(Unidentified::Quiet)
+        }
+        Ok(Identity::Human) => {
+            dropped(event, said, NO_SUCH_AGENT);
+            Err(Unidentified::Quiet)
+        }
+        Ok(Identity::Unheld) => {
+            dropped(
+                event,
+                said,
+                "refused, no process holding its socket can be read",
+            );
+            Err(Unidentified::Quiet)
+        }
+        Err(err) => {
+            dropped(event, said, &format!("its caller can't be read: {err}"));
+            Err(Unidentified::Quiet)
         }
     }
 }
@@ -307,58 +447,9 @@ async fn taken(
     read: Option<PeerRead>,
     holdable: Option<&Holdable>,
 ) -> Response {
-    let (event, said) = (hook.event.as_str(), hook.agent_id.as_str());
-    let version = hook.protocol_version.as_str();
-    if !compatible(version) {
-        let why = format!(
-            "its protocol {} isn't {HOOK_PROTOCOL_VERSION}'s",
-            clip(version)
-        );
-        dropped(event, said, &why);
-        return framed(&quiet());
-    }
-    let peer = match &read {
-        Some(PeerRead::Read(peer)) => Some(peer.clone()),
-        _ => None,
-    };
-    let presented = Presented {
-        token,
-        said: Some(said.to_owned()),
-        thread: None,
-    };
-    let agent = match identified(shared, read, presented).await {
-        Ok(Identity::Agent(agent)) => agent,
-        Ok(Identity::Refused {
-            reason,
-            retry: true,
-        }) => {
-            if event == "wait" {
-                tracing::warn!("late, the waiter retries: agent {said}");
-            } else {
-                dropped(event, said, &reason);
-            }
-            return retry_soon(&reason);
-        }
-        Ok(Identity::Refused { reason, .. }) => {
-            dropped(event, said, &format!("refused, {reason}"));
-            return framed(&quiet());
-        }
-        Ok(Identity::Human) => {
-            dropped(event, said, NO_SUCH_AGENT);
-            return framed(&quiet());
-        }
-        Ok(Identity::Unheld) => {
-            dropped(
-                event,
-                said,
-                "refused, no process holding its socket can be read",
-            );
-            return framed(&quiet());
-        }
-        Err(err) => {
-            dropped(event, said, &format!("its caller can't be read: {err}"));
-            return framed(&quiet());
-        }
+    let (agent, peer) = match caller(shared, hook, token, read).await {
+        Ok(caller) => caller,
+        Err(unidentified) => return unidentified.answer(),
     };
     match shared
         .hooks
@@ -384,7 +475,7 @@ async fn taken(
         Ok(Answering::Now(reply)) => framed(&reply),
         Ok(Answering::Quiet) => framed(&quiet()),
         Err(why) => {
-            dropped(event, said, &why);
+            dropped(hook.event.as_str(), hook.agent_id.as_str(), &why);
             framed(&quiet())
         }
     }
@@ -579,6 +670,7 @@ impl Hooks {
             limits: Arc::default(),
             signs: Arc::default(),
             reports: Arc::default(),
+            lines: Lines::default(),
             titles: Arc::default(),
             pushers: Arc::default(),
             follows: Arc::default(),
@@ -1292,29 +1384,37 @@ impl Hooks {
     ) -> Result<(), String> {
         let (reports, limits) = (Arc::clone(&self.reports), Arc::clone(&self.limits));
         let (id, origin, usage) = (agent.clone(), origin.clone(), usage.clone());
-        shared
+        let unused = shared
             .store
-            .run(move |store| -> Result<(), bazhen_store::AppendError> {
-                let Some(binding) = store.reads().agent_binding(id.as_str())? else {
-                    return Ok(());
-                };
-                if binding::starting(&binding) {
-                    if let (Some(session), None) = (origin.session, origin.subagent) {
+            .run(
+                move |store| -> Result<Option<&str>, bazhen_store::AppendError> {
+                    let Some(binding) = store.reads().agent_binding(id.as_str())? else {
+                        return Ok(Some(NO_SUCH_AGENT));
+                    };
+                    if binding::starting(&binding) {
+                        let (Some(session), None) = (origin.session, origin.subagent) else {
+                            return Ok(Some("it came from no session of its own during its start"));
+                        };
                         let stamp = store.reads().latest_event_id()?;
                         reports.remember(&id, StatusLine { usage, session }, stamp);
+                        return Ok(None);
                     }
-                    return Ok(());
-                }
-                if binding::in_session(&binding, &origin) {
+                    if !binding::in_session(&binding, &origin) {
+                        return Ok(Some("it came from a session the agent isn't on"));
+                    }
                     reports.forget(&id);
                     let now = jiff::Timestamp::now();
                     store.write(|w| limits.usage(w, &id, &usage, now))?;
-                }
-                Ok(())
-            })
+                    Ok(None)
+                },
+            )
             .await
             .map_err(|err| err.to_string())?
-            .map_err(|err| err.to_string())
+            .map_err(|err| err.to_string())?;
+        if let Some(why) = unused {
+            tracing::debug!("dropped usage agent {agent} reported: {why}");
+        }
+        Ok(())
     }
 
     /// Waits, at most the start wait and at most `within`, while `agent`'s start is still being

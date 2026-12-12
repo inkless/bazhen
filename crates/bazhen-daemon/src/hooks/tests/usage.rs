@@ -13,6 +13,21 @@ use super::*;
 
 /// How long a status line's client waits for its answer.
 const STATUS_LINE_CLIENT: Duration = Duration::from_millis(200);
+/// How long a test waits for what the hooks do once the store is let go: far past what that takes,
+/// and short enough that a test the change's break fails, fails on its own assertion within
+/// falsify's 10 s limit for a mutant.
+const SETTLES: Duration = Duration::from_secs(5);
+
+/// Whether `done` holds within [`SETTLES`].
+async fn settled(mut done: impl FnMut() -> bool) -> bool {
+    tokio::time::timeout(SETTLES, async {
+        while !done() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .is_ok()
+}
 
 fn statusline(session: &str, model: &str) -> Value {
     json!({ "session_id": session, "model": { "display_name": model } })
@@ -34,6 +49,49 @@ impl Fixture {
         tokio::time::timeout(STATUS_LINE_CLIENT, answered)
             .await
             .is_ok()
+    }
+
+    /// The status line the agent's own TUI reports from `session`, showing `model`, as the route
+    /// handles it, its client hanging up once its deadline passes. Whether it was answered by then.
+    async fn hung_up(&self, session: &str, model: &str) -> bool {
+        let hook = self.request(
+            HOOK_PROTOCOL_VERSION,
+            STATUS_LINE,
+            &statusline(session, model),
+        );
+        let token = Some(self.token());
+        let answered = status_line(&self.shared, hook, token, async { Some(its_tui()) });
+        tokio::time::timeout(STATUS_LINE_CLIENT, answered)
+            .await
+            .is_ok()
+    }
+
+    /// Holds the store's writer, once it has started the hold, until what is answered is sent.
+    async fn held_store(&self) -> std::sync::mpsc::Sender<()> {
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        let (holding, held) = tokio::sync::oneshot::channel();
+        let blocking = move |_: &mut bazhen_store::Store| {
+            let _ = holding.send(());
+            let _ = gate.recv();
+        };
+        self.shared.store.queue(blocking).unwrap();
+        held.await.unwrap();
+        release
+    }
+
+    /// Whether the status line that waits to be handled after the agent's current one shows
+    /// `model`.
+    fn waits_showing(&self, model: &str) -> bool {
+        let shows = |line: &Line| line.hook.payload.get().contains(model);
+        self.shared.hooks.lines.waiting(&self.agent, shows)
+    }
+
+    /// The model each usage recorded since the launch shows, oldest first.
+    fn models(&self) -> Vec<Value> {
+        self.of("agent.usage")
+            .into_iter()
+            .map(|usage| usage["model"].clone())
+            .collect()
     }
 
     /// The model the agent's usage shows.
@@ -267,4 +325,88 @@ fn forgets_what_was_kept_for_a_respawn_that_was_refused() {
         .await
     });
     assert_eq!(refused, (true, false));
+}
+
+#[test]
+fn shows_the_status_line_its_tui_gave_though_its_client_hung_up_before_the_store_took_it() {
+    let f = fixture();
+    runtime().block_on(async {
+        let release = f.held_store().await;
+        let answered = f.hung_up("session-1", "Opus").await;
+        release.send(()).unwrap();
+        assert!(settled(|| f.model().is_some()).await, "no model shown");
+        assert_eq!((answered, f.model().as_deref()), (false, Some("Opus")));
+    });
+}
+
+#[test]
+fn shows_the_status_line_its_tui_gave_before_the_launch_recorded_its_start_though_it_hung_up() {
+    let Launching {
+        rt,
+        held,
+        launch,
+        f,
+        ..
+    } = launching(DEADLINE);
+    rt.block_on(async {
+        let (following, progress) = watched(&f).await;
+        let release = f.held_store().await;
+        let answered = f.hung_up("session-1", "Opus").await;
+        release.send(()).unwrap();
+        assert!(settled(|| f.keeps()).await, "nothing kept for the start");
+        held.go.add_permits(1);
+        launch.await.unwrap().unwrap();
+        f.followed(&progress).await;
+        assert_eq!((answered, f.model().as_deref()), (false, Some("Opus")));
+        assert!(following.stopped().await);
+    });
+}
+
+/// Of the status lines given while one is handled, only the newest is recorded after it: a slow
+/// store holds no more than one report of the agent's in handling and one waiting.
+#[test]
+fn records_of_the_status_lines_given_while_one_is_handled_only_the_newest() {
+    let f = fixture();
+    runtime().block_on(async {
+        let release = f.held_store().await;
+        f.hung_up("session-1", "Opus").await;
+        let lines = &f.shared.hooks.lines;
+        assert!(settled(|| lines.handles(&f.agent)).await, "none handled");
+        for model in ["Sonnet", "Haiku"] {
+            f.hung_up("session-1", model).await;
+            assert!(
+                settled(|| f.waits_showing(model)).await,
+                "{model} doesn't wait"
+            );
+        }
+        release.send(()).unwrap();
+        assert!(settled(|| !lines.handles(&f.agent)).await, "still handled");
+        assert_eq!(f.models(), [json!("Opus"), json!("Haiku")]);
+    });
+}
+
+#[test]
+fn says_at_debug_why_it_dropped_a_status_line() {
+    let f = fixture();
+    let said = crate::shells::tests::Said::default();
+    let _logging = said.logging_everything();
+    runtime().block_on(async {
+        f.reported("session-9", "Opus").await;
+    });
+    let hook = f.request(
+        HOOK_PROTOCOL_VERSION,
+        STATUS_LINE,
+        &statusline("session-1", "Opus"),
+    );
+    let unread = PeerRead::Unread("its caller left".to_owned());
+    runtime().block_on(taken(&f.shared, &hook, Some(f.token()), Some(unread), None));
+    let text = said.text();
+    assert_eq!(
+        (
+            text.contains("DEBUG") && text.contains("a session the agent isn't on"),
+            text.contains("dropped a status line of agent"),
+            f.model()
+        ),
+        (true, true, None)
+    );
 }
