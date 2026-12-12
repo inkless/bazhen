@@ -353,7 +353,7 @@ impl FullHistory {
 
     fn resize(&mut self, size: Size) {
         let from = self.size();
-        reflow(&mut self.term, from, size.usable());
+        reflow(&mut self.term, from, size.usable(), ALL_OF_IT);
         mark_widened_rows(&mut self.term);
         clear_wide_chars_cut_off(&mut self.term);
     }
@@ -929,6 +929,79 @@ fn row_starting_before(full: &FullHistory, place: (usize, usize)) -> usize {
     holder
 }
 
+/// A char no action writes, to find a cell by.
+const MARK: char = '\u{e000}';
+
+/// A wide char no action writes, to find a wide char's cell by.
+const WIDE_MARK: char = '龘';
+
+/// Marks the cell under `full`'s cursor with [`MARK`], or the wide char it is on, or the right
+/// half of, with [`WIDE_MARK`]. Returns whether the cursor is on a right half, or nothing where
+/// it waits to wrap or is on the cell a wide char didn't fit in.
+fn mark_the_cursor_s_cell(full: &mut FullHistory) -> Option<bool> {
+    let grid = full.term.grid_mut();
+    let point = grid.cursor.point;
+    if grid.cursor.input_needs_wrap {
+        return None;
+    }
+    let flags = grid[point.line][point.column].flags;
+    let (column, c, right) = if flags.contains(Flags::WIDE_CHAR_SPACER) {
+        (point.column.0.checked_sub(1)?, WIDE_MARK, true)
+    } else if flags.contains(Flags::WIDE_CHAR) {
+        (point.column.0, WIDE_MARK, false)
+    } else if flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) {
+        return None;
+    } else {
+        (point.column.0, MARK, false)
+    };
+    grid[point.line][Column(column)].c = c;
+    Some(right)
+}
+
+/// The char under `full`'s cursor, and whether it is a wide char or its spacer. A tab leaves
+/// its char in the cell it starts at, which alacritty and the encoder take for a blank, and a
+/// cursor waiting to wrap, or on the cell a wide char didn't fit in at a row's end, is on the
+/// cell that starts the next row of its line, or a blank.
+fn cell_under_the_cursor(full: &FullHistory) -> (char, Flags) {
+    let grid = full.term.grid();
+    let point = grid.cursor.point;
+    let rows = full.rows();
+    let at = grid.history_size() + usize::try_from(point.line.0).unwrap_or(0);
+    let on = &grid[point.line][point.column];
+    let past = grid.cursor.input_needs_wrap
+        || (point.column.0 + 1 == grid.columns()
+            && on.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER));
+    let cell = match (past, rows.get(at + 1)) {
+        (false, _) => Some(on),
+        (true, Some(next)) if wraps(&rows[at]) => next.first(),
+        (true, _) => None,
+    };
+    let wide = Flags::WIDE_CHAR | Flags::WIDE_CHAR_SPACER;
+    cell.map_or((' ', Flags::empty()), |cell| {
+        let c = if cell.c == '\t' { ' ' } else { cell.c };
+        (c, cell.flags & wide)
+    })
+}
+
+/// Whether a row of the cursor's line ends in the cell a wide char didn't fit in.
+fn the_cursor_s_line_moved_a_wide_char(full: &FullHistory) -> bool {
+    let rows = full.rows();
+    let grid = full.term.grid();
+    let at = grid.history_size() + usize::try_from(grid.cursor.point.line.0).unwrap_or(0);
+    let first = (0..at)
+        .rev()
+        .take_while(|&n| wraps(&rows[n]))
+        .last()
+        .unwrap_or(at);
+    let last = (at..rows.len())
+        .find(|&n| !wraps(&rows[n]))
+        .unwrap_or(rows.len() - 1);
+    rows[first..=last].iter().any(|row| {
+        row.last()
+            .is_some_and(|cell| cell.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER))
+    })
+}
+
 fn cells_into_its_line(engine: &Engine) -> usize {
     cursor_offset(&engine.term, |lines| engine.write_lines(lines))
 }
@@ -1011,6 +1084,52 @@ fn a_narrowing_keeps_the_cursor_on_its_cell_in_a_line_joined_at_a_spacer_inside_
     );
     engine.resize(Size { cols: 4, rows: 3 });
     assert_eq!(under_the_cursor(&engine), 'y');
+}
+
+#[test]
+fn a_narrowing_keeps_the_cursor_on_its_cell_past_a_spacer_it_leaves_at_a_row_s_end() {
+    // The widening leaves the cell 中 didn't fit in inside a row, then `PQ` wraps the row. At 2
+    // wide that cell ends a row with no wide char after it, and is still a cell of the line.
+    let mut engine = Engine::new(Size { cols: 6, rows: 4 }, HistoryRows(ENGINE_ROWS));
+    engine.advance("abcde中\x1b[2K\rxy".as_bytes());
+    engine.resize(Size { cols: 8, rows: 4 });
+    engine.advance(b"\x1b[1;8HPQ");
+    assert_eq!(
+        (cells_into_its_line(&engine), under_the_cursor(&engine)),
+        (9, 'y')
+    );
+    engine.resize(Size { cols: 2, rows: 4 });
+    assert_eq!(
+        (cells_into_its_line(&engine), under_the_cursor(&engine)),
+        (9, 'y')
+    );
+}
+
+#[test]
+fn a_narrowing_that_fills_the_scrollback_leaves_the_cursor_where_alacritty_puts_it() {
+    // Two full rows of history, room for two: narrowed to 3 they split into four, and the
+    // oldest two fall off the top, one line with them. Counted from there, the cursor's line
+    // would be the next.
+    let size = Size { cols: 6, rows: 3 };
+    let mut term = Term::new(config(2), &size, Sink::default());
+    let mut parser: Processor<StdSyncHandler> = Processor::new();
+    parser.advance(&mut term, b"ABCDEF\r\nGHIJKL\r\nx\r\ny\r\nz\x1b[2;1H");
+    reflow(&mut term, size, Size { cols: 3, rows: 3 }, 2);
+    let grid = term.grid();
+    assert_eq!((grid.history_size(), grid[Line(-2)][Column(0)].c), (2, 'G'));
+    assert_eq!(
+        grid[grid.cursor.point.line][grid.cursor.point.column].c,
+        'y'
+    );
+}
+
+#[test]
+fn a_narrowing_under_the_alternate_screen_keeps_the_primary_s_cursor_on_its_cell() {
+    let mut engine = Engine::new(Size { cols: 10, rows: 2 }, HistoryRows(ENGINE_ROWS));
+    engine.advance(b"abcdefghijkl\x1b[1;9H\x1b[?1049h");
+    engine.resize(Size { cols: 6, rows: 2 });
+    engine.advance(b"\x1b[?1049l");
+    assert_eq!(under_the_cursor(&engine), 'i');
 }
 
 #[test]
@@ -1146,7 +1265,10 @@ proptest! {
         // chars, the steps must too: on its cell, as many lines and cells in, wherever a row of
         // blanks one keeps and the other doesn't leaves its row.
         if kept {
-            prop_assert_eq!(cursor_place(&stepped), cursor_place(&once));
+            let cursor = |side: &FullHistory| {
+                (cursor_place(side), side.term.grid().cursor.input_needs_wrap)
+            };
+            prop_assert_eq!(cursor(&stepped), cursor(&once));
         }
     }
 
@@ -1181,8 +1303,12 @@ proptest! {
                     || (last.flags.contains(spacer) && !(wraps(row) && char_follows))
             })
         });
-        prop_assume!(!stray);
+        // There the counts can differ, so the cursor's cell is marked with a char no action
+        // writes, a wide one on a wide char, and its char for its right half: no narrowing
+        // drops a char.
+        let marked = if stray { mark_the_cursor_s_cell(&mut full) } else { None };
         let before = cursor_place(&full);
+        let on = cell_under_the_cursor(&full);
         full.resize(to);
         // alacritty keeps the screen's last row where it was, so rows a narrowing splits push
         // the rows above them into history, and holds the cursor on the screen.
@@ -1194,13 +1320,46 @@ proptest! {
         let at_the_line_s_end = grid.cursor.input_needs_wrap
             && !wraps(&cells(&grid[grid.cursor.point.line], grid.columns()))
             && after.0 == before.0
-            && after.1 < before.1;
-        prop_assert!(
-            after == before || into_history || at_the_line_s_end,
-            "{:?}, then {:?}",
-            before,
-            after
-        );
+            && after.1 < before.1
+            && the_cursor_s_line_moved_a_wide_char(&full);
+        if stray {
+            // The counts can differ there, the cell can't.
+            if let Some(right) = marked {
+                let rows = full.rows();
+                let mark = rows.iter().enumerate().find_map(|(n, row)| {
+                    row.iter().position(|cell| cell.c == MARK || cell.c == WIDE_MARK)
+                        .map(|column| (n, column + usize::from(right)))
+                });
+                let grid = full.term.grid();
+                let scrolled = grid.history_size();
+                let cursor = (
+                    scrolled + usize::try_from(grid.cursor.point.line.0).unwrap_or(0),
+                    grid.cursor.point.column.0,
+                );
+                prop_assert!(
+                    mark.is_some_and(|mark| mark == cursor || mark.0 < scrolled),
+                    "the cursor's cell is at {:?}, the cursor at {:?}",
+                    mark,
+                    cursor
+                );
+                return Ok(());
+            }
+            prop_assert!(
+                cell_under_the_cursor(&full) == on || into_history || at_the_line_s_end,
+                "{:?} at {:?}, then {:?} at {:?}",
+                on,
+                before,
+                cell_under_the_cursor(&full),
+                after
+            );
+        } else {
+            prop_assert!(
+                after == before || into_history || at_the_line_s_end,
+                "{:?}, then {:?}",
+                before,
+                after
+            );
+        }
     }
 
     #[test]

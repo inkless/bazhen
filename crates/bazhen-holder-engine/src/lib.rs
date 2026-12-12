@@ -323,7 +323,7 @@ impl Engine {
                 .min(MOST_RESIZE_ROOM)
         };
         self.set_scrollback(room);
-        reflow(&mut self.term, self.size, size);
+        reflow(&mut self.term, self.size, size, room);
         // Brought into reach and put back, which sets the primary's saved cursor to its cursor.
         drop(PrimaryShown::new(&mut self.term));
         mark_widened_rows(&mut self.term);
@@ -605,8 +605,8 @@ fn scrollback_line(scrolled: usize, n: usize) -> Line {
 /// cuts keeps the capacity it had: a full row `w` cells wide narrowed to `w'` holds about
 /// `w² / 2w'` cells until it's dropped, gigabytes for a full screen narrowed to a few columns.
 /// A step of at most half costs at most half as much again as the cells it reflows, and the rows
-/// are compacted to their cells after each.
-fn reflow(term: &mut Term<Sink>, from: Size, size: Size) {
+/// are compacted to their cells after each. `room` is the primary's scrollback limit.
+fn reflow(term: &mut Term<Sink>, from: Size, size: Size, room: usize) {
     let mut cols = from.cols;
     while cols > size.cols.saturating_mul(2) {
         cols = cols.div_ceil(2);
@@ -616,11 +616,12 @@ fn reflow(term: &mut Term<Sink>, from: Size, size: Size) {
                 cols,
                 rows: size.rows,
             },
+            room,
         );
         compact_primary(term);
     }
     if size.cols < from.cols {
-        narrow_keeping_cursor(term, size);
+        narrow_keeping_cursor(term, size, room);
         compact_primary(term);
     } else {
         term.resize(size);
@@ -637,10 +638,18 @@ fn reflow(term: &mut Term<Sink>, from: Size, size: Size) {
 /// column. And where a wide char would straddle the new edge it moves the char to the next row
 /// and leaves the cursor on the spacer it puts in its place. Where alacritty keeps the cursor
 /// itself, this is `term.resize`.
-fn narrow_keeping_cursor(term: &mut Term<Sink>, size: Size) {
+///
+/// Lines are counted from the oldest row, so where the narrowing fills the primary's `room` of
+/// scrollback, and alacritty may have dropped rows off its top, the cursor is left where
+/// alacritty put it.
+fn narrow_keeping_cursor(term: &mut Term<Sink>, size: Size, room: usize) {
     let place = with_primary(term, |grid| PlaceInLine::of_cursor(grid, size.cols()));
     term.resize(size);
-    with_primary(term, |grid| place.put_cursor(grid));
+    with_primary(term, |grid| {
+        if grid.history_size() < room {
+            place.put_cursor(grid);
+        }
+    });
 }
 
 /// Reallocates every row of the primary grid to hold only its cells.
@@ -716,7 +725,17 @@ impl PlaceInLine {
                 return;
             }
             let this = &grid[scrollback_line(scrolled, row)];
-            let room = cells_to_draw_in(this, cols);
+            // A spacer a widening left inside a row keeps its cell through the narrowing, though
+            // it ends a row now: only one before the wide char starting the next row is none.
+            let wide_follows = row + 1 < rows
+                && grid[scrollback_line(scrolled, row + 1)][Column(0)]
+                    .flags
+                    .contains(Flags::WIDE_CHAR);
+            let room = if wide_follows {
+                cells_to_draw_in(this, cols)
+            } else {
+                cols
+            };
             if cells < room {
                 break (row, cells, false);
             }
