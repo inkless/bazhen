@@ -166,23 +166,22 @@ fn send(socket: String, path: String, body: Vec<u8>) {
         answered(
             |left| post(&socket, &path, &body, left),
             thread::sleep,
+            Instant::now,
             DEADLINE,
         );
     });
 }
 
 /// Posts with `post` until the daemon answers anything but 503, the post fails, or `deadline` has
-/// passed, pausing `LATE_PAUSE` after each 503. `post` sends within the time it is given.
+/// passed by `now`, pausing `LATE_PAUSE` after each 503. `post` sends within the time it is given.
 fn answered(
     mut post: impl FnMut(Duration) -> Result<Vec<u8>, Error>,
     mut sleep: impl FnMut(Duration),
+    now: impl Fn() -> Instant,
     deadline: Duration,
 ) {
-    let by = Instant::now() + deadline;
-    while let Some(left) = by
-        .checked_duration_since(Instant::now())
-        .filter(|d| !d.is_zero())
-    {
+    let by = now() + deadline;
+    while let Some(left) = by.checked_duration_since(now()).filter(|d| !d.is_zero()) {
         match post(left) {
             Ok(response) if is_late(&response) => sleep(LATE_PAUSE),
             _ => return,
@@ -330,6 +329,7 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
     use serde_json::Value;
+    use std::cell::Cell;
 
     fn decoded(body: &[u8]) -> Value {
         serde_json::from_slice(body).expect("the body is JSON")
@@ -530,56 +530,56 @@ mod tests {
         format!("HTTP/1.1 {code} X\r\nContent-Length: 0\r\n\r\n").into_bytes()
     }
 
-    /// How many posts `answered` sends, and the pauses between them, for `answers` in turn and
-    /// then 503 for as long as it keeps asking.
-    fn posts(answers: Vec<Result<Vec<u8>, Error>>, deadline: Duration) -> (usize, Vec<Duration>) {
+    /// The time each post `answered` sends is given, and the pauses between them, for `answers`
+    /// in turn and then 503 for as long as it keeps asking. Its clock moves only as it pauses.
+    fn posts(
+        answers: Vec<Result<Vec<u8>, Error>>,
+        deadline: Duration,
+    ) -> (Vec<Duration>, Vec<Duration>) {
         let mut answers = answers.into_iter();
-        let mut sent = 0;
+        let clock = Cell::new(Instant::now());
+        let mut given = Vec::new();
         let mut paused = Vec::new();
         answered(
-            |_| {
-                sent += 1;
+            |left| {
+                given.push(left);
                 answers.next().unwrap_or_else(|| Ok(status(503)))
             },
             |pause| {
                 paused.push(pause);
-                thread::sleep(pause);
+                clock.set(clock.get() + pause);
             },
+            || clock.get(),
             deadline,
         );
-        (sent, paused)
+        (given, paused)
     }
 
     #[test]
     fn posts_again_after_a_503_and_stops_at_the_answer_that_follows() {
         let deadline = Duration::from_secs(30);
+        let (answered_at_once, _) = posts(vec![Ok(status(204))], deadline);
+        let (given, paused) = posts(
+            vec![Ok(status(503)), Ok(status(503)), Ok(status(403))],
+            deadline,
+        );
         assert_eq!(
-            [
-                posts(vec![Ok(status(204))], deadline),
-                posts(
-                    vec![Ok(status(503)), Ok(status(503)), Ok(status(403))],
-                    deadline
-                ),
-            ],
-            [(1, vec![]), (3, vec![LATE_PAUSE, LATE_PAUSE])]
+            (answered_at_once.len(), given.len(), paused),
+            (1, 3, vec![LATE_PAUSE, LATE_PAUSE])
         );
     }
 
     #[test]
     fn stops_at_once_when_the_post_fails() {
         let failed = Err(Error::Truncated);
-        assert_eq!(posts(vec![failed], Duration::from_secs(30)), (1, vec![]));
+        let (given, paused) = posts(vec![failed], Duration::from_secs(30));
+        assert_eq!((given.len(), paused), (1, vec![]));
     }
 
     #[test]
     fn stops_posting_at_its_deadline_on_a_daemon_that_keeps_answering_503() {
-        let started = Instant::now();
-        let (sent, _) = posts(vec![], LATE_PAUSE * 3);
-        assert!(
-            (2..=4).contains(&sent) && started.elapsed() < Duration::from_secs(5),
-            "{sent} posts in {:?}",
-            started.elapsed()
-        );
+        let (given, _) = posts(vec![], LATE_PAUSE * 3);
+        assert_eq!(given, [LATE_PAUSE * 3, LATE_PAUSE * 2, LATE_PAUSE]);
     }
 
     #[test]
