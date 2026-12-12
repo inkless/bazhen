@@ -4,11 +4,12 @@
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Child, Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::env::{Env, EnvRules, hand_off};
 use crate::probe::{Answer, probe, silence};
+use crate::serve::HELD_EXIT;
 use crate::session::in_own_session;
 
 /// The argument the started daemon is run with: it serves only as the leader of the session it
@@ -36,8 +37,10 @@ pub(crate) struct Detach<'a> {
     pub(crate) rules: &'a EnvRules,
 }
 
-/// Starts the daemon unless one answers already, and says whether it came up. Output that can't
-/// be written has no one to tell.
+/// Starts the daemon unless one answers already, and says whether it came up: it fails as soon as
+/// the daemon exits with nothing answering, unless it exited because another daemon holds the
+/// start-up lock, and otherwise waits `READY_WITHIN` for an answer.
+/// Output that can't be written has no one to tell.
 pub(crate) fn detach(o: &Detach<'_>, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
     match probe(o.socket) {
         Answer::Nothing => {}
@@ -54,33 +57,62 @@ pub(crate) fn detach(o: &Detach<'_>, out: &mut dyn Write, err: &mut dyn Write) -
         }
     }
     let log = o.state.join("daemon.log");
-    if let Err(e) = spawn(o, &log) {
-        let _ = writeln!(err, "bazhen can't start the daemon: {e}");
-        return ExitCode::FAILURE;
-    }
+    let mut daemon = match spawn(o, &log) {
+        Ok(daemon) => daemon,
+        Err(e) => {
+            let _ = writeln!(err, "bazhen can't start the daemon: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
     let begun = Instant::now();
     while begun.elapsed() < READY_WITHIN {
+        // Read before the probe: a daemon that lost a race with another start exits only once
+        // the winner answers, so the probe after its exit finds the winner. One that found the
+        // lock held throughout its wait exits HELD_EXIT, and the holder may yet answer, so the
+        // start waits on for it. A wait that errs reads as no exit.
+        let exited = daemon
+            .try_wait()
+            .ok()
+            .flatten()
+            .filter(|status| status.code() != Some(HELD_EXIT.into()));
         if matches!(probe(o.socket), Answer::Daemon { .. }) {
             let _ = writeln!(out, "bazhen is running at {}", o.url);
             return ExitCode::SUCCESS;
         }
+        if let Some(status) = exited {
+            let _ = writeln!(
+                err,
+                "bazhen's daemon exited ({status}) before it answered; {}",
+                log_tail(&log)
+            );
+            return ExitCode::FAILURE;
+        }
         std::thread::sleep(POLL);
     }
-    let text = std::fs::read(&log).unwrap_or_default();
     let _ = writeln!(
         err,
-        "bazhen did not start within {} s; {} ends:\n{}",
+        "bazhen did not start within {} s; {}",
         READY_WITHIN.as_secs(),
-        log.display(),
-        tail(&String::from_utf8_lossy(&text), LOG_TAIL_LINES)
+        log_tail(&log)
     );
     ExitCode::FAILURE
 }
 
+/// `log`, named, then its last lines.
+fn log_tail(log: &Path) -> String {
+    let text = std::fs::read(log).unwrap_or_default();
+    format!(
+        "{} ends:\n{}",
+        log.display(),
+        tail(&String::from_utf8_lossy(&text), LOG_TAIL_LINES)
+    )
+}
+
 /// The daemon, run with its output appended to `log`, from `/` rather than the starting shell's
 /// directory, which it would otherwise hold open, in a session of its own from the fork, and with
-/// the environment handed off. It is left to run: it outlives this process.
-fn spawn(o: &Detach<'_>, log: &PathBuf) -> std::io::Result<()> {
+/// the environment handed off. It outlives this process, which drops the `Child` without waiting
+/// once the daemon answers.
+fn spawn(o: &Detach<'_>, log: &PathBuf) -> std::io::Result<Child> {
     let out = OpenOptions::new().create(true).append(true).open(log)?;
     let err = out.try_clone()?;
     let at = jiff::Timestamp::now();
@@ -93,7 +125,6 @@ fn spawn(o: &Detach<'_>, log: &PathBuf) -> std::io::Result<()> {
         .env_clear()
         .envs(hand_off(o.env, o.rules, at))
         .spawn()
-        .map(drop)
 }
 
 /// The last `lines` lines of `text`, without its trailing newlines.
@@ -167,6 +198,207 @@ mod tests {
             "{err}"
         );
         assert_eq!(out, b"");
+    }
+
+    const URL: &str = "http://127.0.0.1:1";
+    const PROTOCOL: &str = "this-build";
+
+    /// A daemon in `dir` that writes its pid to `dir/pid`, then runs `script` in place of serving,
+    /// which must end by itself.
+    fn stand_in(dir: &Path, script: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt as _;
+        let exe = dir.join("daemon");
+        let pid = dir.join("pid");
+        std::fs::write(
+            &exe,
+            format!("#!/bin/sh\necho $$ > '{}'\n{script}\n", pid.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        exe
+    }
+
+    /// A stand-in's wait, of at most 30 s, for `path` to appear.
+    fn until_there(path: &Path) -> String {
+        format!(
+            "i=0\nwhile [ ! -e '{}' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done",
+            path.display()
+        )
+    }
+
+    /// Waits for the stand-in in `dir` to end, which `detach` leaves to run once it answers, so
+    /// that no test leaves it running. One `detach` waited for already is no child to wait for.
+    fn ended(dir: &Path) {
+        let pid = std::fs::read_to_string(dir.join("pid")).unwrap();
+        let pid = Pid::from_raw(pid.trim().parse().unwrap()).unwrap();
+        let _ = rustix::process::waitpid(Some(pid), rustix::process::WaitOptions::empty());
+    }
+
+    fn appeared(path: &Path) {
+        while !path.exists() {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Answers every health probe on `socket` as a daemon of this build, from a thread, once
+    /// `first` returns, then creates `answering`.
+    fn answers(socket: PathBuf, answering: PathBuf, first: impl FnOnce() + Send + 'static) {
+        use std::io::Read as _;
+        std::thread::spawn(move || {
+            first();
+            let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+            std::fs::write(&answering, b"").unwrap();
+            let body = format!(r#"{{"status":"ok","protocolId":"{PROTOCOL}"}}"#);
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut asked = Vec::new();
+                let mut byte = [0; 1];
+                while !asked.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap() == 1 {
+                    asked.push(byte[0]);
+                }
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+    }
+
+    /// `detach` of `exe` with its state in `dir`: its exit, what it said on each stream, and how
+    /// long it took.
+    fn started(exe: &Path, dir: &Path) -> (ExitCode, String, String, Duration) {
+        let env: Env = [("PATH".into(), "/usr/bin:/bin".into())].into();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let begun = Instant::now();
+        let code = detach(
+            &Detach {
+                exe,
+                socket: &dir.join("bazhen.sock"),
+                state: dir,
+                url: URL,
+                protocol_id: PROTOCOL,
+                env: &env,
+                rules: &EnvRules::default(),
+            },
+            &mut out,
+            &mut err,
+        );
+        let took = begun.elapsed();
+        ended(dir);
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+        (code, text(out), text(err), took)
+    }
+
+    #[test]
+    fn fails_as_soon_as_its_daemon_exits_without_answering_with_the_reason_from_its_log() {
+        let dir = crate::testing::TempDir::new("detach-exited");
+        let exe = stand_in(
+            dir.path(),
+            "echo \"bazhen can't listen on http://127.0.0.1:1: Address already in use\" >&2\nexit 1",
+        );
+        let (code, out, err, took) = started(&exe, dir.path());
+        assert_eq!((code, out.as_str()), (ExitCode::FAILURE, ""));
+        assert!(took < Duration::from_secs(2), "took {took:?}: {err}");
+        assert_eq!(
+            err,
+            format!(
+                "bazhen's daemon exited (exit status: 1) before it answered; {} ends:\n\
+                 bazhen can't listen on http://127.0.0.1:1: Address already in use\n",
+                dir.path().join("daemon.log").display()
+            )
+        );
+    }
+
+    #[test]
+    fn waits_for_a_daemon_that_is_alive_but_slow_to_answer() {
+        let dir = crate::testing::TempDir::new("detach-slow");
+        let ready = dir.path().join("started");
+        let exe = stand_in(
+            dir.path(),
+            &format!(
+                "touch '{}'\n{}",
+                ready.display(),
+                until_there(&dir.path().join("answering"))
+            ),
+        );
+        answers(
+            dir.path().join("bazhen.sock"),
+            dir.path().join("answering"),
+            move || {
+                appeared(&ready);
+                std::thread::sleep(Duration::from_secs(1));
+            },
+        );
+        let (code, out, err, took) = started(&exe, dir.path());
+        assert_eq!(
+            (code, out, err),
+            (
+                ExitCode::SUCCESS,
+                format!("bazhen is running at {URL}\n"),
+                String::new()
+            )
+        );
+        assert!(took >= Duration::from_secs(1), "took {took:?}");
+    }
+
+    #[test]
+    fn says_running_when_its_daemon_exits_because_another_start_won_and_answers() {
+        let dir = crate::testing::TempDir::new("detach-lost");
+        let ready = dir.path().join("started");
+        let answering = dir.path().join("answering");
+        let exe = stand_in(
+            dir.path(),
+            &format!(
+                "touch '{}'\n{}\necho 'bazhen is already running on bazhen.sock' >&2\nexit 1",
+                ready.display(),
+                until_there(&answering)
+            ),
+        );
+        answers(dir.path().join("bazhen.sock"), answering, move || {
+            appeared(&ready);
+        });
+        let (code, out, err, _) = started(&exe, dir.path());
+        assert_eq!(
+            (code, out, err),
+            (
+                ExitCode::SUCCESS,
+                format!("bazhen is running at {URL}\n"),
+                String::new()
+            )
+        );
+    }
+
+    #[test]
+    fn waits_on_when_its_daemon_exits_because_another_holds_the_lock_and_answers_later() {
+        let dir = crate::testing::TempDir::new("detach-held");
+        let exited = dir.path().join("exited");
+        let exe = stand_in(
+            dir.path(),
+            &format!(
+                "echo \"bazhen won't start: another daemon holds bazhen.sock.lock\" >&2\n\
+                 touch '{}'\nexit {HELD_EXIT}",
+                exited.display()
+            ),
+        );
+        answers(
+            dir.path().join("bazhen.sock"),
+            dir.path().join("answering"),
+            move || {
+                appeared(&exited);
+                std::thread::sleep(POLL * 5);
+            },
+        );
+        let (code, out, err, took) = started(&exe, dir.path());
+        assert_eq!(
+            (code, out, err),
+            (
+                ExitCode::SUCCESS,
+                format!("bazhen is running at {URL}\n"),
+                String::new()
+            )
+        );
+        assert!(took >= POLL * 5, "took {took:?}");
     }
 
     #[test]

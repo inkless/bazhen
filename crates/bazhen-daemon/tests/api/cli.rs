@@ -202,6 +202,26 @@ fn starts_detached_says_it_runs_and_stops_it_then_fails_doctor_saying_it_isnt_ru
     );
 }
 
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn start_fails_as_soon_as_its_daemon_exits_on_a_taken_port_saying_so() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::by_cli("").unwrap();
+    let held = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = held.local_addr().unwrap().port();
+    let ran = daemon
+        .bazhen_within(
+            &["start"],
+            &[("BAZHEN_PORT", &port.to_string())],
+            Duration::from_secs(5),
+        )
+        .unwrap();
+    let out = printed(&ran);
+    assert_eq!(ran.code, Some(1), "{out}");
+    assert!(out.contains("bazhen's daemon exited"), "{out}");
+    assert!(bazhen_testkit::port::taken(&out, port), "{out}");
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
