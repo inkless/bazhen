@@ -54,13 +54,24 @@ impl Fixture {
     /// The status line the agent's own TUI reports from `session`, showing `model`, as the route
     /// handles it, its client hanging up once its deadline passes. Whether it was answered by then.
     async fn hung_up(&self, session: &str, model: &str) -> bool {
+        self.hung_up_read(session, model, async { Some(its_tui()) })
+            .await
+    }
+
+    /// As [`Fixture::hung_up`], its caller read once `reading` has.
+    async fn hung_up_read(
+        &self,
+        session: &str,
+        model: &str,
+        reading: impl Future<Output = Option<PeerRead>> + Send + 'static,
+    ) -> bool {
         let hook = self.request(
             HOOK_PROTOCOL_VERSION,
             STATUS_LINE,
             &statusline(session, model),
         );
         let token = Some(self.token());
-        let answered = status_line(&self.shared, hook, token, async { Some(its_tui()) });
+        let answered = status_line(&self.shared, hook, token, reading);
         tokio::time::timeout(STATUS_LINE_CLIENT, answered)
             .await
             .is_ok()
@@ -382,6 +393,35 @@ fn records_of_the_status_lines_given_while_one_is_handled_only_the_newest() {
         release.send(()).unwrap();
         assert!(settled(|| !lines.handles(&f.agent)).await, "still handled");
         assert_eq!(f.models(), [json!("Opus"), json!("Haiku")]);
+    });
+}
+
+/// Of two status lines whose callers are read out of the order they came in, the one that came
+/// last is recorded, and the other dropped, saying so: the older would overwrite the newer.
+#[test]
+fn records_of_two_status_lines_read_out_of_order_the_one_that_came_last() {
+    let f = fixture();
+    let said = crate::shells::tests::Said::default();
+    let _logging = said.logging_everything();
+    runtime().block_on(async {
+        let (read, slow) = tokio::sync::oneshot::channel::<()>();
+        let slow_read = async move {
+            let _ = slow.await;
+            Some(its_tui())
+        };
+        f.hung_up_read("session-1", "Opus", slow_read).await;
+        f.hung_up("session-1", "Haiku").await;
+        assert!(settled(|| f.model().is_some()).await, "no model shown");
+        read.send(()).unwrap();
+        let older = "one that came after it was handed on first";
+        assert!(
+            settled(|| said.text().contains(older) || f.models().len() > 1).await,
+            "the slow report never ended"
+        );
+        assert_eq!(
+            (f.models(), said.text().contains(older)),
+            (vec![json!("Haiku")], true)
+        );
     });
 }
 

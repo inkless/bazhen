@@ -325,13 +325,15 @@ struct Line {
 /// tracker, even once its client has stopped waiting. The client waits only a moment, and takes
 /// nothing from the answer; a report dropped with the request would be lost until the status line
 /// next redraws, which an idle TUI may never do. An agent's reports are handled one at a time,
-/// and of those given meanwhile only the newest after it, so a slow store can't pile them up.
+/// and of those given meanwhile only the newest after it, so a slow store can't pile them up. Each
+/// is numbered before its caller is read, so one read after a later report is dropped.
 async fn status_line(
     shared: &Shared,
     hook: HookRequest,
     token: Option<String>,
     reading: impl Future<Output = Option<PeerRead>> + Send + 'static,
 ) -> Response {
+    let came = shared.hooks.lines.came();
     let handled = {
         let shared = shared.clone();
         async move {
@@ -339,7 +341,7 @@ async fn status_line(
             let Ok((agent, peer)) = caller(&shared, &hook, token, read).await else {
                 return;
             };
-            let Some(handling) = shared.hooks.lines.hand(&agent, Line { hook, peer }) else {
+            let Some(handling) = shared.hooks.lines.hand(&agent, came, Line { hook, peer }) else {
                 return;
             };
             for line in handling {
@@ -1319,6 +1321,11 @@ impl Hooks {
             came,
             at_turn: false,
         }
+    }
+
+    /// Forgets the status lines of `agent`, which has closed.
+    pub(crate) fn forget_lines(&self, agent: &AgentId) {
+        self.lines.forget(agent);
     }
 
     /// Takes `agent`'s turn.

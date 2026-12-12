@@ -354,6 +354,7 @@ impl<S: Source> Follower<S> {
         if kind == "agent.closed" {
             hooks.signs.forget(&agent);
             hooks.reports.forget(&agent);
+            hooks.forget_lines(&agent);
         }
     }
 
