@@ -2,9 +2,10 @@
 //! a line, with the line on stdin, never as an argument, which `ps` would show. It reads the line,
 //! hands it to a fork of itself in a process group of its own, and exits at once, so the shell
 //! waits on nothing and its `$!` stays the user's. The fork sends the line to the daemon with the
-//! shell's token, and exits within `DEADLINE` whatever the daemon does, so that one started before
-//! every line can't pile up. Outside a Bazhen shell with the integration on, or on any failure, it
-//! sends nothing and exits 0.
+//! shell's token and waits for its answer, since the daemon reads who sent a report and refuses
+//! one whose sender has exited. It exits once answered, or within `DEADLINE` whatever the daemon
+//! does, so that one started before every line can't pile up. Outside a Bazhen shell with the
+//! integration on, or on any failure, it sends nothing and exits 0.
 //!
 //! A fork, never the hook run again by its path: a restart renames its own build over that path,
 //! so what runs by it may be another build, or, on Linux, nothing.
@@ -34,20 +35,29 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use bazhen_client::Error;
 use rustix::event::{PollFd, PollFlags, Timespec};
 use rustix::io::Errno;
 use rustix::process::Pid;
 use rustix::termios::{LocalModes, tcgetattr};
 
 use crate::fork::{Forked, detach};
-use crate::{is_token, post};
+use crate::{is_late, is_token, post};
 
 /// The most bytes of a line the daemon keeps, as `COMMAND_LINE_MAX_BYTES` in
 /// `packages/protocol/src/shells.ts`. A longer line is sent as null, never cut short.
 pub const MAX_LINE: usize = 2048;
 
-/// The longest the report may take, start to exit, however the daemon answers or doesn't.
-const DEADLINE: Duration = Duration::from_secs(1);
+/// The longest the hook waits for the line on stdin, which the shell waits on.
+const LINE_DEADLINE: Duration = Duration::from_secs(1);
+
+/// The longest the fork may take to have its report answered, however the daemon answers or
+/// doesn't: well past the 2 s the daemon may take to read who sent it.
+const DEADLINE: Duration = Duration::from_secs(5);
+
+/// How long the fork waits to post again after a 503, which the daemon answers when it couldn't
+/// read who sent the report in time.
+const LATE_PAUSE: Duration = Duration::from_millis(100);
 
 /// The longest `shell-prompt` waits for the shell's line editor to take the terminal: a prompt that
 /// takes longer to draw gets no line typed back, which the daemon logs.
@@ -115,7 +125,7 @@ pub(crate) fn run_prompt(args: impl Iterator<Item = String>) -> Option<i32> {
     }
     let path = prompt_path(&terminal, &asked);
     if asked == PromptArgs::NoRetype {
-        send_prompt(socket, path, body);
+        send(socket, path, body);
         return Some(0);
     }
     // Without a terminal to read, the editor can't be told ready: no report, and no line typed.
@@ -136,7 +146,7 @@ pub(crate) fn run_prompt(args: impl Iterator<Item = String>) -> Option<i32> {
         return Some(0);
     }
     drop(tty);
-    send_prompt(socket, path, body);
+    send(socket, path, body);
     Some(0)
 }
 
@@ -149,12 +159,35 @@ pub fn prompt_path(terminal: &str, asked: &PromptArgs) -> String {
     }
 }
 
-/// Posts a first-prompt report to `path`, within `DEADLINE`.
-fn send_prompt(socket: String, path: String, body: Vec<u8>) {
+/// Posts `body` to `path` until the daemon answers it, within `DEADLINE`. Kept, refused or never
+/// answered, the shell has nothing to do about it.
+fn send(socket: String, path: String, body: Vec<u8>) {
     within(DEADLINE, move || {
-        // Like a line's report, nothing the daemon answers changes what the shell does.
-        let _ = post(&socket, &path, &body, DEADLINE);
+        answered(
+            |left| post(&socket, &path, &body, left),
+            thread::sleep,
+            DEADLINE,
+        );
     });
+}
+
+/// Posts with `post` until the daemon answers anything but 503, the post fails, or `deadline` has
+/// passed, pausing `LATE_PAUSE` after each 503. `post` sends within the time it is given.
+fn answered(
+    mut post: impl FnMut(Duration) -> Result<Vec<u8>, Error>,
+    mut sleep: impl FnMut(Duration),
+    deadline: Duration,
+) {
+    let by = Instant::now() + deadline;
+    while let Some(left) = by
+        .checked_duration_since(Instant::now())
+        .filter(|d| !d.is_zero())
+    {
+        match post(left) {
+            Ok(response) if is_late(&response) => sleep(LATE_PAUSE),
+            _ => return,
+        }
+    }
 }
 
 /// Whether `shell` is still a process in the terminal's session `session`, as `sid_of` reads a
@@ -199,19 +232,15 @@ pub(crate) fn run(args: impl Iterator<Item = String>) -> Option<i32> {
     if detach()? == Forked::Parent {
         return Some(0);
     }
-    let path = format!("/v1/shells/{terminal}/report");
-    within(DEADLINE, move || {
-        // Kept, refused or never answered, the shell has nothing to do about it.
-        let _ = post(&socket, &path, &body, DEADLINE);
-    });
+    send(socket, format!("/v1/shells/{terminal}/report"), body);
     Some(0)
 }
 
 /// The line on stdin, up to one byte more than is kept, or None if it doesn't come within
-/// `DEADLINE`. Read on this thread, never on one of its own: the fork that follows needs a process
-/// with one thread, and a thread just joined can still be counted.
+/// `LINE_DEADLINE`. Read on this thread, never on one of its own: the fork that follows needs a
+/// process with one thread, and a thread just joined can still be counted.
 fn read_line() -> Option<Vec<u8>> {
-    let by = Instant::now() + DEADLINE;
+    let by = Instant::now() + LINE_DEADLINE;
     let stdin = rustix::stdio::stdin();
     let mut line = Vec::new();
     let mut chunk = [0; 4096];
@@ -495,6 +524,62 @@ mod tests {
     fn refuses_a_time_past_what_json_carries_exactly() {
         assert_eq!(micros("9007199254.740991"), Some(MAX_SAFE_INTEGER));
         assert_eq!(micros("9007199254.740992"), None);
+    }
+
+    fn status(code: u16) -> Vec<u8> {
+        format!("HTTP/1.1 {code} X\r\nContent-Length: 0\r\n\r\n").into_bytes()
+    }
+
+    /// How many posts `answered` sends, and the pauses between them, for `answers` in turn and
+    /// then 503 for as long as it keeps asking.
+    fn posts(answers: Vec<Result<Vec<u8>, Error>>, deadline: Duration) -> (usize, Vec<Duration>) {
+        let mut answers = answers.into_iter();
+        let mut sent = 0;
+        let mut paused = Vec::new();
+        answered(
+            |_| {
+                sent += 1;
+                answers.next().unwrap_or_else(|| Ok(status(503)))
+            },
+            |pause| {
+                paused.push(pause);
+                thread::sleep(pause);
+            },
+            deadline,
+        );
+        (sent, paused)
+    }
+
+    #[test]
+    fn posts_again_after_a_503_and_stops_at_the_answer_that_follows() {
+        let deadline = Duration::from_secs(30);
+        assert_eq!(
+            [
+                posts(vec![Ok(status(204))], deadline),
+                posts(
+                    vec![Ok(status(503)), Ok(status(503)), Ok(status(403))],
+                    deadline
+                ),
+            ],
+            [(1, vec![]), (3, vec![LATE_PAUSE, LATE_PAUSE])]
+        );
+    }
+
+    #[test]
+    fn stops_at_once_when_the_post_fails() {
+        let failed = Err(Error::Truncated);
+        assert_eq!(posts(vec![failed], Duration::from_secs(30)), (1, vec![]));
+    }
+
+    #[test]
+    fn stops_posting_at_its_deadline_on_a_daemon_that_keeps_answering_503() {
+        let started = Instant::now();
+        let (sent, _) = posts(vec![], LATE_PAUSE * 3);
+        assert!(
+            (2..=4).contains(&sent) && started.elapsed() < Duration::from_secs(5),
+            "{sent} posts in {:?}",
+            started.elapsed()
+        );
     }
 
     #[test]

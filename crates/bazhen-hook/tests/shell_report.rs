@@ -19,8 +19,13 @@ use rustix::process::{Pid, getpgrp};
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
 const BINARY: &str = env!("CARGO_BIN_EXE_bazhen-hook");
-/// Past the report's own one-second deadline, with room for a loaded runner.
-const BOUND: Duration = Duration::from_secs(5);
+/// Past the copy's own five-second deadline, with room for a loaded runner.
+const BOUND: Duration = Duration::from_secs(10);
+/// Past the one second a copy once gave the daemon to answer before it exited, after which a
+/// daemon reading who sent the report found no one.
+const SLOW_READ: Duration = Duration::from_millis(1500);
+/// The daemon's answer when it couldn't read who sent a request in time.
+const LATE: &str = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n";
 const TERMINAL: &str = "term_1";
 const TOKEN: &str = "tok-_1";
 
@@ -41,14 +46,19 @@ struct Request {
     sender_group: Option<Pid>,
 }
 
-/// A stub daemon that never answers, holding each request it takes.
+/// A stub daemon that waits on each connection before it reads who sent it, answers each request
+/// it takes with the next of its answers, and holds it unanswered once they run out.
 struct Stub {
     dir: Scratch,
-    taken: mpsc::Receiver<Request>,
+    taken: mpsc::Receiver<Result<Request>>,
 }
 
 impl Stub {
     fn start(name: &str) -> Result<Self> {
+        Self::answering(name, Duration::ZERO, &[])
+    }
+
+    fn answering(name: &str, stall: Duration, answers: &'static [&'static str]) -> Result<Self> {
         // Under /tmp: a socket path must fit in about 104 bytes.
         let dir = Scratch(PathBuf::from(format!(
             "/tmp/bz-hook-report-{}-{name}",
@@ -60,10 +70,16 @@ impl Stub {
         // Left blocked in accept when the test ends, which ends its process.
         thread::spawn(move || {
             let mut held = Vec::new();
-            for conn in listener.incoming().flatten() {
-                if let Ok(request) = read_request(&conn) {
-                    let _ = took.send(request);
+            let mut answers = answers.iter();
+            for mut conn in listener.incoming().flatten() {
+                thread::sleep(stall);
+                let request = read_request(&conn);
+                if request.is_ok()
+                    && let Some(answer) = answers.next()
+                {
+                    let _ = conn.write_all(answer.as_bytes());
                 }
+                let _ = took.send(request);
                 held.push(conn);
             }
         });
@@ -77,7 +93,7 @@ impl Stub {
     fn next(&self) -> Result<Request> {
         self.taken
             .recv_timeout(BOUND)
-            .map_err(|_| format!("no request reached the daemon within {BOUND:?}").into())
+            .map_err(|_| format!("no request reached the daemon within {BOUND:?}"))?
     }
 }
 
@@ -147,8 +163,12 @@ fn ended(child: &mut Child) -> Result<ExitStatus> {
 /// Starts the hook as `args` with `line` on stdin, and gives back how it ended and the request
 /// the stub took.
 fn report(args: &[&str], line: &[u8], name: &str) -> Result<(ExitStatus, Child, Request)> {
-    let stub = Stub::start(name)?;
-    let mut hook = start(Path::new(BINARY), args, &stub)?;
+    report_to(&Stub::start(name)?, args, line)
+}
+
+/// As `report`, to `stub`.
+fn report_to(stub: &Stub, args: &[&str], line: &[u8]) -> Result<(ExitStatus, Child, Request)> {
+    let mut hook = start(Path::new(BINARY), args, stub)?;
     hook.stdin.take().ok_or("no stdin")?.write_all(line)?;
     let status = ended(&mut hook)?;
     let request = stub.next()?;
@@ -234,4 +254,42 @@ fn hands_a_decline_to_a_copy_in_a_group_of_its_own() {
         sent_by_a_copy_in_a_group_of_its_own(&shell, &request),
         (true, true, true)
     );
+}
+
+#[test]
+fn hands_a_line_to_a_daemon_slow_to_read_who_sent_it() {
+    let stub = Stub::answering("slow-line", SLOW_READ, &[]).unwrap();
+    let (_, shell, request) = report_to(&stub, &["shell-report"], b"ls").unwrap();
+    assert_eq!(
+        (
+            request.path.as_str(),
+            sent_by_a_copy_in_a_group_of_its_own(&shell, &request)
+        ),
+        ("/v1/shells/term_1/report", (true, true, true))
+    );
+}
+
+#[test]
+fn hands_a_decline_to_a_daemon_slow_to_read_who_sent_it() {
+    let stub = Stub::answering("slow-decline", SLOW_READ, &[]).unwrap();
+    let (_, shell, request) = report_to(&stub, &["shell-prompt", "--no-retype"], b"").unwrap();
+    assert_eq!(
+        (
+            request.path.as_str(),
+            sent_by_a_copy_in_a_group_of_its_own(&shell, &request)
+        ),
+        ("/v1/shells/term_1/decline", (true, true, true))
+    );
+}
+
+#[test]
+fn sends_a_line_again_when_the_daemon_could_not_read_who_sent_it_in_time() {
+    let stub = Stub::answering("late", Duration::ZERO, &[LATE]).unwrap();
+    let (_, _, first) = report_to(&stub, &["shell-report"], b"ls").unwrap();
+    let again = stub.next().unwrap();
+    assert_eq!(
+        (first.path.as_str(), &first.body["command"]),
+        ("/v1/shells/term_1/report", &serde_json::Value::from("ls"))
+    );
+    assert_eq!((again.path, again.body), (first.path, first.body));
 }
