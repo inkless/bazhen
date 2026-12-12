@@ -346,7 +346,9 @@ jobs:
             exit 1
           fi
       # On main, off a pull request, when every target ran clean, the job hands its targets' corpora
-      # to the `corpus` job, with a mark for each target that ran, since a corpus can be empty.
+      # to its crate's `corpus` job, with a mark for each target that ran, since a corpus can be
+      # empty. Off a pull request a job holds one crate's targets, so its artifact is named by that
+      # crate, and each `corpus` job downloads its own crate's alone.
       - name: Collect the job's corpora
         id: collect
         if: >-
@@ -354,17 +356,22 @@ jobs:
           steps.run.outcome == 'success'
         run: |
           set -euo pipefail
-          while read -r crate crate_targets; do
-            mkdir -p "corpus-out/$crate/corpus" "corpus-out/$crate/ran"
-            for target in $crate_targets; do
-              cp -R "crates/$crate/fuzz/corpus/$target" "corpus-out/$crate/corpus/"
-              touch "corpus-out/$crate/ran/$target"
-            done
-          done < <(jq -r '.[] | "\(.crate) \(.targets)"' <<< "$CRATES")
+          if [ "$(jq length <<< "$CRATES")" -ne 1 ]; then
+            echo "::error::The artifact is named by the job's one crate, but the job holds $CRATES"
+            exit 1
+          fi
+          read -r crate crate_targets < <(jq -r '.[0] | "\(.crate) \(.targets)"' <<< "$CRATES")
+          mkdir -p "corpus-out/$crate/corpus" "corpus-out/$crate/ran"
+          for target in $crate_targets; do
+            cp -R "crates/$crate/fuzz/corpus/$target" "corpus-out/$crate/corpus/"
+            touch "corpus-out/$crate/ran/$target"
+          done
+          echo "crate=$crate" >> "$GITHUB_OUTPUT"
       - if: steps.collect.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
-          name: fuzz-corpus.${{ matrix.job.id }}
+          # The job's number too, since a crate's targets can be split across jobs.
+          name: fuzz-corpus.${{ steps.collect.outputs.crate }}.${{ matrix.job.id }}
           path: corpus-out/
           retention-days: 1
           if-no-files-found: error
@@ -394,10 +401,12 @@ jobs:
       CRATE: ${{ matrix.crate }}
       ALL_TARGETS: ${{ fromJSON(needs.crates.outputs.targets)[matrix.crate] }}
     steps:
-      # Every job's corpora, a few MB, since a job's artifact is named by its number, not its crate.
+      # This crate's corpora alone. The action downloads and extracts every artifact the pattern
+      # matches at once, and every crate's together, hundreds of thousands of files, stalled it
+      # past its retries. Names separate the crate with `.`, so `bazhen.*` matches no other crate.
       - uses: actions/download-artifact@v8
         with:
-          pattern: fuzz-corpus.*
+          pattern: fuzz-corpus.${{ matrix.crate }}.*
           path: corpus-in
           merge-multiple: true
       # A target job that failed or never ran leaves its marks out, and the crate saves nothing.
