@@ -241,8 +241,17 @@ fn past_a_subagent(
 ) -> Res<(Option<String>, Option<ActivityValue>, bool)> {
     let message = daemon.mail(agent, "subagent", "[[fake:agent]] Start a helper.")?;
     daemon.message_becomes(&message, MailboxState::Delivered, TURN)?;
-    daemon.doing_becomes(agent, ActivityValue::Working, UP)?;
-    let detail = daemon.shown_agent(agent)?.activity.and_then(|a| a.detail);
+    // A turn's end records its mail delivered before what the agent does after it, so the
+    // turn's own working, with no detail, can still show once the message is delivered.
+    let mut detail = None;
+    wait_within("what the agent does after its turn", UP, || {
+        let activity = daemon.shown_agent(agent)?.activity;
+        let after = activity
+            .as_ref()
+            .is_some_and(|a| a.value != ActivityValue::Working || a.detail.is_some());
+        detail = activity.and_then(|a| a.detail);
+        Ok(after)
+    })?;
     thread::sleep(Duration::from_secs(3));
     let later = daemon.doing(agent)?;
     // Its result starts one more main turn; when that stops, nothing is left running.
