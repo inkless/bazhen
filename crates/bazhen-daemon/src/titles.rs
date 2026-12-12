@@ -5,8 +5,13 @@
 //! the agent up, only while the process that set the title is still the agent's. Nothing is kept
 //! of a title: one set before its start, or by another process, records nothing.
 //!
-//! Once the agent is up its terminal stays watched, and each change is told to the follow clock
-//! ([`crate::channels::follow`]), which reads the title itself.
+//! A title naming another session than the one the starting agent is bound to is a move its TUI
+//! made before any sign of life was read, as a `/new` typed at once, or while the daemon was down,
+//! makes: it is told to the follow clock ([`crate::channels::follow`]), and once the follow binds
+//! the agent there the title is read again, now naming the agent's own session.
+//!
+//! Once the agent is up its terminal stays watched, and each change is told to the follow clock,
+//! which reads the title itself.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
@@ -30,7 +35,8 @@ const RETRIES: u32 = 3;
 const RETRY_AFTER: Duration = Duration::from_millis(250);
 
 /// The start a watched terminal's title is read for: its agent's process at `generation`, of
-/// `harness`; `running` once the agent is up, when a change is told to its follow clock.
+/// `harness`; `running` once the agent is up, when each change is told to its follow clock rather
+/// than read here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Watch {
     pub(crate) agent: AgentId,
@@ -90,6 +96,23 @@ impl Titles {
     pub(crate) fn told(&self, terminal: &TerminalId) {
         let mut state = self.state();
         if !state.watched.contains_key(terminal) {
+            return;
+        }
+        state.due.insert(terminal.clone());
+        drop(state);
+        self.due.notify_one();
+    }
+
+    /// The agent on `terminal` was bound to the session its title names: a start's title is read
+    /// again, as it names the agent's own session now. A running agent's isn't: its follow reads
+    /// the title itself.
+    pub(crate) fn rebound(&self, terminal: &TerminalId) {
+        let mut state = self.state();
+        if state
+            .watched
+            .get(terminal)
+            .is_none_or(|watch| watch.running)
+        {
             return;
         }
         state.due.insert(terminal.clone());
@@ -216,7 +239,8 @@ impl From<TerminalError> for Unread {
 
 /// Reads `terminal`'s title for `watch`'s start, and hands it to the agent's harness: a sign of
 /// life records the agent up, in the write that finds the process that set the title still the
-/// agent's, then its queued mail is pushed.
+/// agent's, then its queued mail is pushed. A title the start's own process set naming another
+/// session is told to the agent's follow clock.
 async fn read_one(
     shared: &Shared,
     agents: &Agents,
@@ -269,6 +293,14 @@ async fn read_one(
         Observed::Ready { sign } => Some(sign),
         _ => None,
     }) else {
+        let moved = ingested
+            .observed
+            .iter()
+            .any(|keyed| matches!(keyed.fact, Observed::TitleNames { .. }));
+        if moved && generation == watch.generation {
+            let follows = &shared.hooks.follows;
+            follows.changed(watch.harness, &watch.agent, terminal.clone(), generation);
+        }
         return Ok(());
     };
     if ready_at(shared, &watch.agent, terminal, generation, sign)

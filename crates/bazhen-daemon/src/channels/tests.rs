@@ -2622,6 +2622,141 @@ fn reads_at_start_the_title_of_each_running_agent_whose_tui_titles_its_terminal(
     assert_eq!(asked, Some(json!("thread/list")));
 }
 
+/// The agent up on its channel but still starting, as one whose TUI's first title the daemon
+/// never read is, its terminal titled `title`, told to no one; then its start timed and its title
+/// read, as the daemon's start does: its terminal.
+async fn starting_titled(f: &Fixture, title: &str) -> (Server, TerminalId) {
+    let (server, terminal, _generation) = up_on_thread(f).await;
+    set_now(f, "state = 'starting'").await;
+    f.fake.title_unseen(terminal.as_str(), title);
+    let source = crate::readiness::StoreSource::new(f.shared.store.clone());
+    f.tracker.spawn(crate::readiness::follow(
+        f.shared.clone(),
+        source,
+        NEVER,
+        f.stop.clone(),
+    ));
+    f.tracker
+        .spawn(crate::titles::follow(f.shared.clone(), f.stop.clone()));
+    (server, terminal)
+}
+
+/// The agent's state, as the store has it.
+fn state_now(f: &Fixture) -> String {
+    let reader = f.shared.store.reader().unwrap();
+    reader
+        .reads()
+        .agent_state(f.agent.as_str())
+        .unwrap()
+        .unwrap()
+}
+
+#[test]
+fn follows_a_starting_agent_to_the_thread_its_tui_moved_to_unread_then_records_it_up_there() {
+    let (f, queues) = queueing();
+    let after = runtime().block_on(async {
+        // Moved while the daemon was down, before it read the title naming the agent's thread.
+        let (mut server, _terminal) = starting_titled(&f, OTHER).await;
+        mailed(&f, &f.agent).await;
+        tokio::select! {
+            () = following_through(&mut server, &[OTHER]) => {}
+            _ = within_wait(LIMIT, || !queues.threads().is_empty()) => {}
+        }
+        (f.bound_to(&f.agent), state_now(&f), queues.threads())
+    });
+    assert_eq!(
+        after,
+        (
+            Some(OTHER.to_owned()),
+            "running".to_owned(),
+            vec![OTHER.to_owned()]
+        )
+    );
+}
+
+#[test]
+fn follows_a_starting_agent_whose_tui_moved_before_any_title_naming_its_thread_was_read() {
+    let (f, queues) = queueing();
+    let after = runtime().block_on(async {
+        // Not titled yet when its start is timed; then a /new typed at once, its title told.
+        let (mut server, terminal) = starting_titled(&f, "").await;
+        until("the blank title was never read", || {
+            !f.fake.state.lock().unwrap().titles_read.is_empty()
+        })
+        .await;
+        f.fake.title_unseen(terminal.as_str(), OTHER);
+        f.shared.hooks.titles.told(&terminal);
+        mailed(&f, &f.agent).await;
+        tokio::select! {
+            () = following_through(&mut server, &[OTHER]) => {}
+            _ = within_wait(LIMIT, || !queues.threads().is_empty()) => {}
+        }
+        (f.bound_to(&f.agent), state_now(&f), queues.threads())
+    });
+    assert_eq!(
+        after,
+        (
+            Some(OTHER.to_owned()),
+            "running".to_owned(),
+            vec![OTHER.to_owned()]
+        )
+    );
+}
+
+#[test]
+fn never_moves_a_starting_agent_onto_a_thread_another_agent_is_bound_to() {
+    let (f, bob) = with_bob_on_other("running");
+    let after = runtime().block_on(async {
+        let (mut server, _terminal) = starting_titled(&f, OTHER).await;
+        tokio::select! {
+            () = following_through(&mut server, &[OTHER]) => {}
+            _ = within_wait(LIMIT, || detail(&f).is_some()) => {}
+        }
+        (f.bound_to(&f.agent), state_now(&f), detail(&f))
+    });
+    assert_eq!(
+        after,
+        (
+            Some(THREAD.to_owned()),
+            "starting".to_owned(),
+            Some(format!(
+                "thread switches are not being tracked: thread {OTHER} is held by bob ({bob}), \
+                 which is running; closing it frees the thread"
+            ))
+        )
+    );
+}
+
+#[test]
+fn never_moves_a_starting_agent_onto_a_thread_its_server_does_not_list() {
+    let (f, queues) = quick(100, 500);
+    let after = runtime().block_on(async {
+        let (mut server, _terminal) = starting_titled(&f, OTHER).await;
+        mailed(&f, &f.agent).await;
+        tokio::select! {
+            () = following_through(&mut server, &[]) => {}
+            _ = within_wait(LIMIT, || {
+                detail(&f).as_deref() == Some(bazhen_harness::UNTRACKED)
+            }) => {}
+        }
+        (
+            f.bound_to(&f.agent),
+            state_now(&f),
+            detail(&f),
+            queues.threads(),
+        )
+    });
+    assert_eq!(
+        after,
+        (
+            Some(THREAD.to_owned()),
+            "starting".to_owned(),
+            Some(bazhen_harness::UNTRACKED.to_owned()),
+            vec![]
+        )
+    );
+}
+
 #[test]
 fn waits_with_a_move_told_before_the_channels_start_holding_its_mail_and_moves_once_they_have() {
     let (f, queues) = quick(100, 600_000);
