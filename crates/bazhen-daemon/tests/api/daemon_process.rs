@@ -44,15 +44,17 @@ fn starts_on_another_port_when_another_daemon_holds_the_one_it_was_given() {
 #[test]
 #[cfg(target_os = "linux")]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn serves_with_one_of_two_daemons_started_at_once_on_a_home_and_the_other_exits_1() {
+fn serves_with_one_of_two_daemons_started_at_once_on_a_home_the_other_exiting_running_or_held() {
     bazhen_test_signal::require_sandbox().unwrap();
     let (serving, mut exited) = Daemon::start_two_at_once().unwrap();
-    assert_eq!(exited.ended().unwrap(), Some(1));
-    assert!(
-        exited.log().contains("already running") || exited.log().contains("another daemon holds"),
-        "{}",
-        exited.log()
-    );
+    let code = exited.ended().unwrap();
+    let log = exited.log();
+    let said = match code {
+        Some(1) => "already running",
+        Some(75) => "another daemon holds",
+        _ => panic!("the other daemon exited {code:?}: {log}"),
+    };
+    assert!(log.contains(said), "exited {code:?}: {log}");
     assert_eq!(
         serving
             .call("GET", "/v1/health", None::<&()>)
