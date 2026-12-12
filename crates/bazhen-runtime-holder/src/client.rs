@@ -1357,6 +1357,7 @@ mod tests {
             generation: n(generation),
             child_pid: n(9),
             child_start: n(1),
+            scrolled: Some(n(3)),
         }
     }
 

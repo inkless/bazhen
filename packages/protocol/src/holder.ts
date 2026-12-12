@@ -36,7 +36,7 @@ import { ProtocolVersion } from "./version.ts";
  * This is the version this codec implements, and the one its `hello` claims: a test holds it to
  * bazhen-holder-proto's, so a bump there fails until the codec speaks what the bump adds.
  */
-export const HOLDER_PROTOCOL_VERSION = "1.6";
+export const HOLDER_PROTOCOL_VERSION = "1.7";
 
 /**
  * The frame limits, the most history lines and the error codes `error` carries are
@@ -506,11 +506,17 @@ export type HolderExited = z.infer<typeof HolderExited>;
  * screen, pushes the main screen's rows into history as `CSI 2 J` does, and resets as RIS does but
  * keeps its history. A mirror whose reset clears its history, as xterm.js's RIS and `reset()` do,
  * snapshots again instead of resetting, so it keeps the old child's last screen.
+ *
+ * `scrolled` (since 1.7) is how many of the main screen's rows, from its top, went into history.
+ * A mirror whose `CSI 2 J` erases in place, as xterm.js's does by default, line-feeds as many at
+ * the foot of its screen, after its margins are reset, before it erases the screen, to keep the
+ * same rows. A holder before 1.7 leaves it out, and its mirrors keep none.
  */
 export const HolderRespawned = z.object({
   generation: Count,
   childPid: Pid,
   childStart: StartTime,
+  scrolled: Rows.optional(),
 });
 export type HolderRespawned = z.infer<typeof HolderRespawned>;
 

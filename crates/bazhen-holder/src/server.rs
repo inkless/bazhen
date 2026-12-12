@@ -433,16 +433,19 @@ impl Server {
         };
         let started = child_start(child.pid(), self.shared.terminal.holder_start);
         let respawned = protocol_pid(child.pid()).and_then(|child_pid| {
+            let scrolled = holder.output_mut().engine_mut().respawned(spec.theme);
             Reply::Respawned(Respawned {
                 generation: spec.generation,
                 child_pid,
                 child_start: started,
+                scrolled: scrolled.and_then(|rows| body::Rows::new(u64::from(rows)).ok()),
             })
             .encode()
             .ok()
         });
         // Told to no one, the respawn can't happen: the new child and its session are ended, and
-        // the terminal stays as it was.
+        // the old child stays the terminal's. A pid the protocol can't carry stops it before the
+        // engine starts the new generation; the frame, bounded integers, then always encodes.
         let Some(frame) = respawned else {
             tracing::error!("could not say the respawn; ending its child");
             holder.retire(child);
@@ -459,7 +462,6 @@ impl Server {
         };
         let at = holder.output().ring().end();
         holder.respawn(pty, child, spec.generation);
-        holder.output_mut().engine_mut().respawned(spec.theme);
         tracing::info!(generation = spec.generation.get(), "child respawned");
         self.shared.base = at;
         self.shared.terminal.child_start = started;

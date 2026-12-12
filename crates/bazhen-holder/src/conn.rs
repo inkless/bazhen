@@ -982,6 +982,7 @@ mod tests {
             generation: bazhen_holder_proto::body::Generation::new(1).unwrap(),
             child_pid: bazhen_holder_proto::body::Pid::new(7).unwrap(),
             child_start: bazhen_holder_proto::body::StartTime::new(0).unwrap(),
+            scrolled: None,
         })
         .encode()
         .unwrap()

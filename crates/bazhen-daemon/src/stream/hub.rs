@@ -16,6 +16,7 @@ use std::pin::pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use bazhen_holder_engine::respawn_reset;
 use bazhen_holder_proto::body::{self, Exited, Size};
 use bazhen_protocol::agents;
 use bazhen_protocol::events::AttachmentEndReason;
@@ -30,7 +31,7 @@ use tokio_util::task::TaskTracker;
 
 use super::lease::{Epoch, Lease};
 use super::screen::{Opening, Snapshot};
-use super::seam::{Held, Position, RESPAWN_RESET, held_bytes, seam};
+use super::seam::{Held, Position, held_bytes, seam};
 use super::view::{Behind, Outbox};
 use crate::failure::failure_detail;
 
@@ -71,9 +72,11 @@ pub(crate) enum StreamEvent {
         at: Position,
         output: Vec<u8>,
     },
-    /// Another process started in the terminal; its output starts at offset 0.
+    /// Another process started in the terminal; its output starts at offset 0. The old screen's
+    /// top `scrolled` rows went into the terminal's history.
     Respawned {
         generation: u64,
+        scrolled: u16,
     },
     Exited(Exited),
     /// The terminal took this size, whoever asked for it.
@@ -824,10 +827,20 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
                 state.at = at.after(output.len());
                 self.deliver(watched, &mut state, &Held::Data { at, bytes: output });
             }
-            StreamEvent::Respawned { generation } => {
+            StreamEvent::Respawned {
+                generation,
+                scrolled,
+            } => {
                 state.at = Position::start(generation);
                 state.exited = None;
-                self.deliver(watched, &mut state, &Held::Reset { generation });
+                self.deliver(
+                    watched,
+                    &mut state,
+                    &Held::Reset {
+                        generation,
+                        scrolled,
+                    },
+                );
             }
             StreamEvent::Exited(exit) => {
                 state.exited = Some(exit.clone());
@@ -1443,7 +1456,7 @@ fn geometry_frame(size: Size) -> StreamServerFrame {
 fn pass(outbox: &Outbox, item: &Held) -> Result<(), Behind> {
     match item {
         Held::Data { bytes, .. } => outbox.send(bytes.clone()),
-        Held::Reset { .. } => outbox.send(RESPAWN_RESET.to_vec()),
+        Held::Reset { scrolled, .. } => outbox.send(respawn_reset(*scrolled)),
         Held::Geometry(size) => {
             outbox.notify(geometry_frame(*size));
             Ok(())
@@ -1501,6 +1514,9 @@ pub(crate) mod tests {
     use crate::testing::{paused, runtime};
 
     /// What a view is told when every snapshot being sent is still being read.
+    /// How many rows the fake runtime's holder pushes into history at a respawn.
+    const SCROLLED: u16 = 2;
+
     const STILL_LOADING: &str =
         "too many views are still loading their screens; reopen this terminal in a moment";
 
@@ -1719,13 +1735,17 @@ pub(crate) mod tests {
             t.tell(&StreamEvent::Exited(exit));
         }
 
-        /// The terminal's next process starts, as a respawn's does.
+        /// The terminal's next process starts, as a respawn's does, its holder having pushed
+        /// `SCROLLED` rows into history.
         fn respawned(&self, generation: u64) {
             let mut t = self.terminal();
-            t.printed.extend_from_slice(RESPAWN_RESET);
+            t.printed.extend(respawn_reset(SCROLLED));
             t.generation = generation;
             t.offset = 0;
-            t.tell(&StreamEvent::Respawned { generation });
+            t.tell(&StreamEvent::Respawned {
+                generation,
+                scrolled: SCROLLED,
+            });
         }
 
         pub(crate) fn vanish(&self) {
@@ -2697,6 +2717,19 @@ pub(crate) mod tests {
                         history_lines: Some(250)
                     })
                 );
+            });
+        }
+
+        #[test]
+        fn sends_a_view_open_through_a_respawn_the_reset_that_pushes_the_rows_its_holder_pushed() {
+            runtime().block_on(async {
+                let h = H::new();
+                let view = h.interactive().await;
+                h.print("crashed").await;
+                let before = view.seen.output().len();
+                h.rt.respawned(1);
+                settle().await;
+                assert_eq!(view.seen.output()[before..], respawn_reset(SCROLLED));
             });
         }
 

@@ -39,18 +39,33 @@ function terminal(cols: number, rows: number): Terminal {
 const written = (term: Terminal, data: Uint8Array | string) =>
   new Promise<void>((resolve) => term.write(data, resolve));
 
-/** The engine's snapshot of `stream` for a viewer, from the replay bin. */
-function snapshot(stream: Uint8Array, cols: number, rows: number): Uint8Array {
-  const recording = join(dir, "stream.bin");
-  writeFileSync(recording, stream);
+/**
+ * What the replay bin writes for `generations`, one process's output each with a respawn between
+ * them: the engine's snapshot for a viewer after them all, or what a live viewer was sent.
+ */
+function replayed(
+  mode: "snapshot" | "live",
+  generations: readonly (Uint8Array | string)[],
+  cols: number,
+  rows: number,
+): Uint8Array {
+  const recordings = generations.map((stream, n) => {
+    const recording = join(dir, `generation-${n}.bin`);
+    writeFileSync(recording, stream);
+    return recording;
+  });
   const run = spawnSync(
     BINARY,
-    ["snapshot", String(cols), String(rows), String(HISTORY_ROWS), recording],
+    [mode, String(cols), String(rows), String(HISTORY_ROWS), ...recordings],
     { maxBuffer: 256 << 20 },
   );
   if (run.status !== 0) throw new Error(`replay failed: ${run.stderr.toString()}`);
   return run.stdout;
 }
+
+/** The engine's snapshot of `stream` for a viewer, from the replay bin. */
+const snapshot = (stream: Uint8Array, cols: number, rows: number) =>
+  replayed("snapshot", [stream], cols, rows);
 
 /**
  * A field of xterm's own state that its typings leave out: underline style and colour, link ids,
@@ -156,9 +171,29 @@ const probe = (rows: number) => `p\x0eq\x0fq\r\tT\tT\tT\x1b[38;5;1mC${"\n".repea
 /** How a viewer given `stream` differs from one given the engine's snapshot of it, before and
  * after the probe. */
 async function differencesInAViewer(stream: Uint8Array, cols: number, rows: number) {
+  return differencesBetween(stream, snapshot(stream, cols, rows), cols, rows);
+}
+
+/** How a viewer of the stream of `generations`, a respawn between each, differs from one given
+ * the engine's snapshot after them, before and after the probe. */
+async function differencesAfterRespawns(
+  generations: readonly string[],
+  cols: number,
+  rows: number,
+) {
+  const live = replayed("live", generations, cols, rows);
+  return differencesBetween(live, replayed("snapshot", generations, cols, rows), cols, rows);
+}
+
+async function differencesBetween(
+  stream: Uint8Array,
+  restoring: Uint8Array,
+  cols: number,
+  rows: number,
+) {
   const [direct, restored] = [terminal(cols, rows), terminal(cols, rows)];
   await written(direct, stream);
-  await written(restored, snapshot(stream, cols, rows));
+  await written(restored, restoring);
   const before = differences(direct, restored).slice(0, 5);
   await written(direct, probe(rows));
   await written(restored, probe(rows));
@@ -298,5 +333,44 @@ describe("a viewer given the engine's snapshot draws what it would have drawn fr
     const styles = "\x1b[4:3;58;2;1;2;3mcurly\x1b[0m \x1b[4:2;58:5:9mdouble\x1b[0m \x1b[4:4mdotted";
     const stream = text(`${styles}\x1b[0m\x1b[1;3;48;5;22m\x1b[?25l\x1b[5 q`);
     expect(await differencesInAViewer(stream, 80, 24)).toEqual(SAME);
+  });
+});
+
+describe("a viewer of a respawned terminal's stream holds what one given the engine's snapshot holds", () => {
+  it("for a crashed program's full screen, its history included", async () => {
+    expect(await differencesAfterRespawns([lines(300), "$ "], 120, 40)).toEqual(SAME);
+  });
+
+  it("for a crashed program's few rows, the blank ones below them left out", async () => {
+    expect(await differencesAfterRespawns(["a\r\nb\r\nc", "$ "], 80, 24)).toEqual(SAME);
+  });
+
+  it("for printed spaces below the last text, which neither side keeps", async () => {
+    const crashed = `text\r\n${" ".repeat(10)}\r\n${" ".repeat(30)}`;
+    expect(await differencesAfterRespawns([crashed, "$ "], 80, 24)).toEqual(SAME);
+  });
+
+  it("for a crash on the alternate screen over a filled main screen", async () => {
+    const crashed = `${lines(300)}\x1b[?1049h${lines(50)}on the alternate screen`;
+    expect(await differencesAfterRespawns([crashed, "$ "], 120, 40)).toEqual(SAME);
+  });
+
+  it("for a scroll region and origin mode the crashed program left set", async () => {
+    const crashed = `${lines(60)}\x1b[5;12r\x1b[?6h\x1b[3;1Hin region`;
+    expect(await differencesAfterRespawns([crashed, "$ "], 80, 24)).toEqual(SAME);
+  });
+
+  it("for the crashed screen's last row wrapping into a blank one", async () => {
+    // The char that wrapped is erased, which leaves the row above it wrapping.
+    const crashed = `abc\r\n${" ".repeat(80)}x\r\x1b[X`;
+    expect(await differencesAfterRespawns([crashed, "$ "], 80, 24)).toEqual(SAME);
+  });
+
+  it("for two respawns in a row", async () => {
+    expect(await differencesAfterRespawns([lines(50), "first\r\n", "$ "], 80, 24)).toEqual(SAME);
+  });
+
+  it("for a respawn before the first process printed anything", async () => {
+    expect(await differencesAfterRespawns(["", "$ "], 80, 24)).toEqual(SAME);
   });
 });

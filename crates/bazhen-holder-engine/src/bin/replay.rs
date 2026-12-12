@@ -4,16 +4,18 @@
 //! can read its memory while the engines are alive. The bench-engine rail (`crates/bazhen-tools`)
 //! drives it.
 //!
-//! `bazhen-holder-replay snapshot <cols> <rows> <history-rows> <recording>` feeds a recording to
-//! one engine the same way and writes the engine's snapshot for a viewer, and nothing else.
-//! `scripts/engine-snapshot.medium.test.ts` drives it.
+//! `bazhen-holder-replay snapshot <cols> <rows> <history-rows> <recording>...` feeds the
+//! recordings to one engine the same way, one generation each with a respawn between them, and
+//! writes the engine's snapshot for a viewer, and nothing else. `bazhen-holder-replay live` with
+//! the same arguments writes what a live viewer is sent instead: each recording, and before each
+//! but the first the reset a respawn sends. `scripts/engine-snapshot.medium.test.ts` drives both.
 
 use std::fs::File;
 use std::io::{self, Read as _, Write as _};
 use std::process::ExitCode;
 use std::time::Instant;
 
-use bazhen_holder_engine::{Engine, HistoryRows, Size, Stats};
+use bazhen_holder_engine::{Engine, HistoryRows, Size, Stats, respawn_reset};
 
 const READ: usize = 64 * 1024;
 
@@ -30,10 +32,14 @@ fn main() -> ExitCode {
 
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if let [mode, cols, rows, history, recording] = args.as_slice()
-        && mode == "snapshot"
+    if let [mode, cols, rows, history, recordings @ ..] = args.as_slice()
+        && !recordings.is_empty()
     {
-        return snapshot(cols, rows, history, recording);
+        match mode.as_str() {
+            "snapshot" => return generations(cols, rows, history, recordings, false),
+            "live" => return generations(cols, rows, history, recordings, true),
+            _ => {}
+        }
     }
     let [cols, rows, history, engines, recording] = args.as_slice() else {
         return Err("usage: <cols> <rows> <history-rows> <engines> <recording>".into());
@@ -70,19 +76,35 @@ fn size_of(cols: &str, rows: &str) -> Result<Size, String> {
     })
 }
 
-fn snapshot(cols: &str, rows: &str, history: &str, recording: &str) -> Result<(), String> {
+/// Feeds `recordings` to one engine, respawning it between each, and writes its snapshot, or with
+/// `live` what a viewer of the stream was sent.
+fn generations(
+    cols: &str,
+    rows: &str,
+    history: &str,
+    recordings: &[String],
+    live: bool,
+) -> Result<(), String> {
     let history = history
         .parse::<usize>()
         .map_err(|e| format!("{history}: {e}"))?;
     let mut engine = Engine::new(size_of(cols, rows)?, HistoryRows(history));
-    replay(&mut engine, recording)?;
-    let mut out = String::new();
-    engine
-        .snapshot(usize::MAX, &mut out)
-        .map_err(|e| e.to_string())?;
-    io::stdout()
-        .write_all(out.as_bytes())
-        .map_err(|e| e.to_string())
+    let mut out = Vec::new();
+    for (n, recording) in recordings.iter().enumerate() {
+        if n > 0 {
+            out.extend(respawn_reset(engine.respawned()));
+        }
+        replay(&mut engine, recording)?;
+        out.extend(std::fs::read(recording).map_err(|e| format!("{recording}: {e}"))?);
+    }
+    if !live {
+        let mut snapshot = String::new();
+        engine
+            .snapshot(usize::MAX, &mut snapshot)
+            .map_err(|e| e.to_string())?;
+        out = snapshot.into_bytes();
+    }
+    io::stdout().write_all(&out).map_err(|e| e.to_string())
 }
 
 /// Feeds the recording at `path` to `engine` and returns how many bytes it was.

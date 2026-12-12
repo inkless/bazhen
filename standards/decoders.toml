@@ -1389,6 +1389,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   feeds a recording to Engine::advance, which its advance target fuzzes"""
 "crates/bazhen-holder-engine/src/bin/replay.rs::run" = """\
   reads stdin only to wait for its end, and discards it"""
+"crates/bazhen-holder-engine/src/bin/replay.rs::generations" = """\
+  hands each recording to replay, which feeds it to Engine::advance, which its advance target \
+  fuzzes, and copies the recordings to stdout unread"""
 "crates/bazhen-holder/src/process.rs::uid" = """\
   reads /proc/<pid>/status for status_uid, which proc_args fuzzes"""
 "crates/bazhen-holder/src/process.rs::credentials" = """\

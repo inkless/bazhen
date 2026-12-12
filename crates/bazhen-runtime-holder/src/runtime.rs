@@ -2955,7 +2955,7 @@ mod tests {
                     }
                     fixture.runtime.health(&recorded).await
                 });
-                assert_eq!(state.version, "holder/1.6");
+                assert_eq!(state.version, "holder/1.7");
                 (state.state, host.rebound.lock().unwrap().len())
             })
             .collect();

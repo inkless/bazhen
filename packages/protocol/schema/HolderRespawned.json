@@ -16,6 +16,11 @@
       "maximum": 9007199254740991,
       "minimum": 0,
       "type": "integer"
+    },
+    "scrolled": {
+      "maximum": 1000,
+      "minimum": 0,
+      "type": "integer"
     }
   },
   "required": [

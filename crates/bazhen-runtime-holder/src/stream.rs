@@ -20,7 +20,7 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use bazhen_holder_proto::MAX_REQUEST_BYTES;
-use bazhen_holder_proto::body::{Count, Exited, Generation, Offset, Size, Stats};
+use bazhen_holder_proto::body::{Bounded, Count, Exited, Generation, Offset, Size, Stats};
 use bazhen_protocol::ids::TerminalId;
 use futures_util::Stream as _;
 use futures_util::future::select;
@@ -65,9 +65,11 @@ pub enum StreamEvent {
         at: Position,
         bytes: Vec<u8>,
     },
-    /// A new process runs; output from here on is of `generation`, from offset 0.
+    /// A new process runs; output from here on is of `generation`, from offset 0. The holder
+    /// pushed the old screen's top `scrolled` rows into history, none when it didn't say.
     Respawned {
         generation: Generation,
+        scrolled: u16,
     },
     /// The process of the stream's generation exited, told once.
     Exited(Exited),
@@ -1337,8 +1339,10 @@ impl Pump {
                     offset: start,
                 });
                 lock(&self.view.state).exited = None;
+                let scrolled = respawned.scrolled.map_or(0, Bounded::get);
                 self.push(StreamEvent::Respawned {
                     generation: respawned.generation,
+                    scrolled: u16::try_from(scrolled).unwrap_or(u16::MAX),
                 });
             }
             HolderEvent::Exited(exited) => {
@@ -1457,7 +1461,7 @@ mod tests {
     use std::sync::atomic::AtomicUsize;
 
     use bazhen_holder_proto::body::{
-        Alternate, ExitCode, ExitStatus, Gap, HelloReply, OkBody, Pid, Resized, Respawned,
+        Alternate, ExitCode, ExitStatus, Gap, HelloReply, OkBody, Pid, Resized, Respawned, Rows,
         StartTime,
     };
     use bazhen_holder_proto::{Reply, Request, RequestId};
@@ -1878,10 +1882,16 @@ mod tests {
     }
 
     fn respawned(n: u64) -> Reply {
+        respawned_scrolling(n, Some(7))
+    }
+
+    /// A respawn that pushed `scrolled` rows into history, `None` from a holder before 1.7.
+    fn respawned_scrolling(n: u64, scrolled: Option<u64>) -> Reply {
         Reply::Respawned(Respawned {
             generation: generation(n),
             child_pid: Pid::new(4242).unwrap(),
             child_start: StartTime::new(START).unwrap(),
+            scrolled: scrolled.map(|rows| Rows::new(rows).unwrap()),
         })
     }
 
@@ -1894,7 +1904,10 @@ mod tests {
                 at.offset.get(),
                 String::from_utf8_lossy(bytes)
             ),
-            StreamEvent::Respawned { generation } => format!("respawned {}", generation.get()),
+            StreamEvent::Respawned {
+                generation,
+                scrolled,
+            } => format!("respawned {} scrolling {scrolled}", generation.get()),
             StreamEvent::Exited(exited) => format!("exited {}", exited.generation.get()),
             StreamEvent::Resized(size) => {
                 format!("resized {}x{}", size.cols.get(), size.rows.get())
@@ -1963,12 +1976,18 @@ mod tests {
                     Reply::Alternate(alternate),
                     respawned(1),
                     data(0, "new"),
+                    respawned_scrolling(2, None),
                 ];
             });
             let mut attached = fixture.attach(None).await;
             assert_eq!(
-                next(&mut attached.events, 3).await,
-                ["data 0:0 old", "respawned 1", "data 1:0 new"]
+                next(&mut attached.events, 4).await,
+                [
+                    "data 0:0 old",
+                    "respawned 1 scrolling 7",
+                    "data 1:0 new",
+                    "respawned 2 scrolling 0"
+                ]
             );
             attached.stream.close();
             assert_eq!(next(&mut attached.events, 1).await, ["closed Ended"]);
@@ -2307,7 +2326,7 @@ mod tests {
             reader.send(vec![respawned(1), Reply::Exited(exit(0)), data(0, "next")]);
             assert_eq!(
                 next(&mut attached.events, 2).await,
-                ["respawned 1", "data 1:0 next"]
+                ["respawned 1 scrolling 7", "data 1:0 next"]
             );
             assert_eq!(attached.stream.exited(), None);
             attached.stream.close();
@@ -2405,7 +2424,7 @@ mod tests {
             let taken = snapshot.await.unwrap();
             assert_eq!((taken.generation.get(), taken.offset.get()), (0, 4));
             let delivered = attached.events.try_recv().map(|e| told(&e));
-            assert_eq!(delivered.as_deref(), Some("respawned 1"));
+            assert_eq!(delivered.as_deref(), Some("respawned 1 scrolling 7"));
         });
     }
 
