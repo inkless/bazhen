@@ -114,8 +114,13 @@ fn startup(settings: Settings, uid: u32, home: String) -> Startup {
 
 fn start(settings: &Settings, uid: u32, err: &mut dyn Write) -> ExitCode {
     let paths = &settings.paths;
-    let ready = std::fs::create_dir_all(&paths.state)
-        .map_err(|e| format!("bazhen can't make {}: {e}", paths.state))
+    // So the kernel keeps the daemon once it exits, for the wait on it to see why the start failed.
+    let ready = bazhen_host_guard::keep_exited_children()
+        .map_err(|e| format!("bazhen can't keep its exited children: {e}"))
+        .and_then(|()| {
+            std::fs::create_dir_all(&paths.state)
+                .map_err(|e| format!("bazhen can't make {}: {e}", paths.state))
+        })
         .and_then(|()| ensure_private_dir(Path::new(&paths.run), uid).map_err(|e| e.to_string()));
     let exe = std::env::current_exe().map_err(|e| format!("bazhen can't find itself: {e}"));
     let exe = match ready.and(exe) {

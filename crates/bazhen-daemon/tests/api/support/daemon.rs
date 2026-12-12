@@ -1218,8 +1218,8 @@ impl Daemon {
 
     /// `bazhen start` with `env` over the daemon's environment, as a user starts it, run again on
     /// a port drawn afresh each time the daemon finds its port taken; gives the start that wasn't.
-    /// Each start may take `START`: `bazhen start` waits out its whole wait for a daemon that
-    /// exited at once before it prints why.
+    /// Each start may take `START`: `bazhen start` waits up to 10 s for a daemon that is alive but
+    /// slow to answer.
     pub(crate) fn cli_start(&mut self, env: &[(&str, &str)]) -> Res<Ran> {
         port::retrying([self.port], |[port]| {
             self.port = port;
