@@ -1207,6 +1207,7 @@ proptest! {
         engine.respawned();
         full.advance(b"\x1b[?1049l");
         Handler::clear_screen(&mut full.term, ClearMode::All);
+        capped::end_the_row_before(full.term.grid_mut(), Line(0));
         let mut history = String::new();
         engine.write_history(&mut history);
         let mut kept = String::new();

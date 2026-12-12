@@ -411,9 +411,11 @@ impl Engine {
             self.advance(b"\x1b[?1049l");
         }
         // A drain leaves alacritty's scrollback room for the screen, which goes past the parser:
-        // `Capped` erases it in place, as xterm.js does.
+        // `Capped` erases it in place, as xterm.js does. alacritty counts a blank row that wraps
+        // as text, so the row it pushes last may wrap into the new program's first.
         self.drain();
         Handler::clear_screen(&mut self.term, ClearMode::All);
+        capped::end_the_row_before(self.term.grid_mut(), Line(0));
         let grid = self.term.grid_mut();
         let scrolled = grid.history_size();
         for n in 0..scrolled {
@@ -1183,6 +1185,19 @@ mod tests {
         engine.advance(b"new\x1b[6n");
         assert_eq!(screen(&engine)[0], "new");
         assert_eq!(engine.take_replies(), b"\x1b[1;4R");
+    }
+
+    #[test]
+    fn a_respawn_ends_the_old_screen_s_last_row_where_it_wraps_into_a_blank_one() {
+        let mut engine = Engine::new(SIZE, HistoryRows(1000));
+        // The char that wrapped is erased, which leaves the blank row above it wrapping.
+        engine.advance(format!("abc\r\n{}x\r\x1b[X", " ".repeat(20)).as_bytes());
+        engine.respawned();
+        engine.advance(lines(0..10).as_bytes());
+        assert_eq!(
+            history(&mut engine),
+            "abc\r\n\r\n".to_owned() + &lines(0..6)
+        );
     }
 
     #[test]
