@@ -177,17 +177,6 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
           overwrite: true
-      # Main's push alone saves the cache, from a build that started clean and whose tests passed, so
-      # no pull request's build reaches another's. One leg saves it: they all build the same.
-      - name: Keep the third-party crates' builds alone
-        id: deps-only
-        if: github.event_name == 'push' && matrix.partition == '1/3' && steps.tests.outcome == 'success'
-        run: make clean-rust-workspace
-      - if: steps.deps-only.outcome == 'success'
-        uses: actions/cache/save@v6
-        with:
-          path: target/debug
-          key: ${{ steps.deps.outputs.key }}
       # capped in PID namespaces of its own, as a container's, with tini as pid 1
       # (crates/bazhen-capped/tests/namespace.rs). Only these tests run the copy of unshare that may
       # make them, given with no --kill-child: nothing is signalled, and each namespace ends when its
@@ -210,6 +199,21 @@ jobs:
         env:
           BZ_CAPPED_TEST_UNSHARE: ${{ runner.temp }}/bz-unshare
         run: make test-capped-namespace
+      # Main's push alone saves the cache, from a build that started clean and whose tests passed, so
+      # no pull request's build reaches another's. One leg saves it: they all build the same. Last of
+      # the job, as the clean takes the workspace's builds a later step would build again. Neither
+      # step can fail the leg: the cache is bookkeeping, and a red main must mean a red test.
+      - name: Keep the third-party crates' builds alone
+        id: deps-only
+        continue-on-error: true
+        if: github.event_name == 'push' && matrix.partition == '1/3' && steps.tests.outcome == 'success'
+        run: make clean-rust-workspace
+      - if: steps.deps-only.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: target/debug
+          key: ${{ steps.deps.outputs.key }}
 
   # Main's entries of the third-party crates' cache but its newest, which the push before saved or
   # this one did: a new key (lockfile, compiler, runner image) leaves the old entry unread, and the
@@ -223,7 +227,9 @@ jobs:
     permissions:
       actions: write
     steps:
+      # A failure leaves an old entry to the quota's eviction, and must not turn main's run red.
       - name: Delete main's third-party crates' caches but the newest
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
