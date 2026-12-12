@@ -814,7 +814,8 @@ async fn tried(shared: &Shared, agent: &AgentId, watched: &Watched) -> Result<Tr
 
 /// Follows `agent` to the session `candidate` names, under the channel's lock: bound to it, in
 /// one write that finds the agent still up where it was told of and on the session it left, and
-/// the session held by no other agent. What the follow found is told once that write commits.
+/// the session held by no other agent. What the follow found is told once that write commits, and
+/// a starting agent's title is read again, as the sign of life it now is.
 async fn moved(
     shared: &Shared,
     agent: &AgentId,
@@ -849,6 +850,7 @@ async fn moved(
             let refused = match rebound(shared, agent, watched, &from, &to).await? {
                 Rebound::Bound => {
                     pickup.ended(Some(facts));
+                    shared.hooks.titles.rebound(&watched.terminal);
                     return Ok(Tried::Settled(None));
                 }
                 Rebound::Refused => {
