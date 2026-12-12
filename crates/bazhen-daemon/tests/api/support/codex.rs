@@ -298,10 +298,7 @@ impl Daemon {
         launched: &LaunchAgentResponse,
         (command, tag): (&str, &str),
     ) -> Res<String> {
-        self.prompt(
-            launched,
-            &format!("[[fake:shell:{command}; echo {tag}=$?]]"),
-        )?;
+        self.prompt(launched, &shell_prompt(command, tag))?;
         let item = self.open_item_for(&format!("echo {tag}="))?;
         self.answer(&item, &format!("allow-{tag}"), "allow")?;
         let mut output = None;
@@ -342,16 +339,23 @@ fn names_a_thread(title: &str) -> bool {
         && rest.bytes().all(|b| b == b'-' || hex(b))
 }
 
-/// Whether the TUI on `screen` has ended its last turn: a `Worked for` line, which it draws only
-/// once it has ended the turn, below every item the turn shows (`• Ran`, the model's `• done`), so
-/// an earlier turn's line, above them, never counts.
-pub(crate) fn turn_over_on_screen(screen: &str) -> bool {
+/// The prompt `ran_allowed` types for `command` and `tag`.
+pub(crate) fn shell_prompt(command: &str, tag: &str) -> String {
+    format!("[[fake:shell:{command}; echo {tag}=$?]]")
+}
+
+/// Whether the TUI on `screen` has ended the turn it was prompted `asked` in: a `Worked for` line,
+/// which it draws only once it has ended a turn, below the line showing `asked` as sent. Anything
+/// else the TUI draws during the turn proves nothing: its approval dialog, for one, hides every
+/// line of the turn but the prompt. Only the sent prompt's own line counts, since the status line
+/// under the composer can name the thread after its first prompt.
+pub(crate) fn turn_over_on_screen(screen: &str, asked: &str) -> bool {
     let lines: Vec<&str> = screen.lines().collect();
-    let last_item = lines
+    let asked_at = lines
         .iter()
-        .rposition(|line| line.trim_start().starts_with("• "));
-    let last_end = lines.iter().rposition(|line| line.contains("Worked for"));
-    last_end > last_item
+        .rposition(|line| line.trim().strip_prefix("› ") == Some(asked));
+    let ended_at = lines.iter().rposition(|line| line.contains("Worked for"));
+    asked_at.is_some() && ended_at > asked_at
 }
 
 /// Asks the app-server on `ws` for `method` with `params`, as request `id`: its reply, past the

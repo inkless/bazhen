@@ -3,11 +3,13 @@
 
 use bazhen_holder_proto::body::Signal;
 use bazhen_protocol::agents::{ActivityValue, AgentState, ExternalRefKind, LaunchAgentResponse};
+use bazhen_protocol::stream::HISTORY_LINES;
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::{Value, json};
 
 use crate::support::{
-    CODEX_BANNER, Cursor, Daemon, Res, UP, shows_thread, terminal, turn_over_on_screen, wait_within,
+    CODEX_BANNER, Cursor, Daemon, Res, UP, shell_prompt, shows_thread, terminal,
+    turn_over_on_screen, wait_within,
 };
 
 /// The thread the daemon has the agent bound to.
@@ -95,20 +97,26 @@ fn resumes_its_thread_itself_after_a_kill_with_no_tui_and_respawns_on_it_with_th
     );
 }
 
-/// Has the TUI run `command`, a `/new` or `/fork`, once its turn is over, and a first prompt,
-/// which saves the thread it starts; returns once the agent is bound to that thread and the TUI
-/// shows it.
-fn switched(daemon: &Daemon, launched: &LaunchAgentResponse, command: &str) -> Res<()> {
+/// Has the TUI run `command`, a `/new` or `/fork`, once it has ended the turn `ran_allowed` ran
+/// `last` in, and a first prompt, which saves the thread it starts; returns once the agent is bound
+/// to that thread and the TUI shows it.
+fn switched(
+    daemon: &Daemon,
+    launched: &LaunchAgentResponse,
+    (last, tag): (&str, &str),
+    command: &str,
+) -> Res<()> {
     let terminal = terminal(launched)?;
     let before = thread_of(daemon, launched)?;
     // The TUI refuses a `/new` or `/fork` typed while a turn runs, and drops it. It hears the turn
-    // end on its own connection to the app-server, not through the daemon, so it can still be in
-    // the turn once the daemon has the agent idle.
+    // end, and its approval answered, on its own connection to the app-server, not through the
+    // daemon, so it can still be in the turn once the daemon has the agent idle.
     daemon.doing_becomes(launched.agent_id.as_str(), ActivityValue::Idle, UP)?;
+    let asked = shell_prompt(last, tag);
     let mut screen = String::new();
     wait_within(&format!("the TUI's turn over before {command}"), UP, || {
-        screen = daemon.screen(&terminal)?;
-        Ok(turn_over_on_screen(&screen))
+        screen = daemon.screen_after(&terminal, HISTORY_LINES)?;
+        Ok(turn_over_on_screen(&screen, &asked))
     })
     .map_err(|e| format!("{e}, showing:\n{screen}"))?;
     daemon.prompt(launched, command)?;
@@ -160,13 +168,10 @@ fn gives_a_thread_a_new_or_fork_starts_the_daemons_socket_keeping_the_users_shel
                  \n[shell_environment_policy.set]\nBZ_SET = \"kept\"\n"
             )
         })?;
-        switched(&daemon, &launched, "/new")?;
-        let new = daemon.ran_allowed(
-            &model,
-            &launched,
-            (&format!("{PROBE}; ../cli/bazhen agents whoami"), "pnew"),
-        )?;
-        switched(&daemon, &launched, "/fork")?;
+        switched(&daemon, &launched, (PROBE, "pold"), "/new")?;
+        let whoami = format!("{PROBE}; ../cli/bazhen agents whoami");
+        let new = daemon.ran_allowed(&model, &launched, (&whoami, "pnew"))?;
+        switched(&daemon, &launched, (&whoami, "pnew"), "/fork")?;
         let fork =
             daemon.ran_allowed(&model, &launched, ("../cli/bazhen agents whoami", "pfork"))?;
         Ok((
