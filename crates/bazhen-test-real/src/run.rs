@@ -12,7 +12,8 @@ use crate::budget::{CPUS_VAR, MEMORY_VAR, cpu_budget, memory_budget};
 use crate::context;
 use crate::slice::{Placement, Probe, slice_parent};
 use crate::sweep::{
-    HOST_LABEL, LABEL, OWNER_LABEL, REPOSITORY, gone, remove_leftovers, run_prefix,
+    HOST_LABEL, LABEL, OWNER_LABEL, REPOSITORY, errors, gone, labelled_as, remove_leftovers,
+    run_prefix,
 };
 use crate::{Call, DockerResult, Host, Refused, Stop};
 
@@ -356,22 +357,55 @@ fn suites(request: &Request, runner: &Runner<'_>, made: &mut Made) -> Result<i32
     Ok(i32::from(!failed.is_empty()))
 }
 
-/// Removes what the run made, and says what it couldn't.
+/// Removes what the run made, and says what it couldn't and why.
 fn clean_up(runner: &Runner<'_>, made: &Made) {
-    let mut left: Vec<String> = vec![];
+    let mut left: Vec<(String, String)> = vec![];
     // `--rm` usually got there first; a container whose docker client died did not.
     if !made.containers.is_empty() {
         let mut rm = owned(&["rm", "--force"]);
         rm.extend(made.containers.iter().cloned());
-        if !gone(&runner.quiet(&rm)) {
-            left.extend(made.containers.iter().cloned());
+        let forced = runner.quiet(&rm);
+        // A removal killed partway leaves a container listed, "removing", that one more `rm`
+        // finishes. Podman may call that `rm` "not known" yet still list it, so it lists again.
+        match still_listed(runner, made) {
+            Some(listed) => {
+                for name in &listed {
+                    let again = runner.quiet(&owned(&["rm", name]));
+                    if !gone(&again) {
+                        left.push((name.clone(), reason(&again)));
+                    }
+                }
+                if !listed.is_empty() {
+                    for name in still_listed(runner, made).unwrap_or_default() {
+                        if !left.iter().any(|(what, _)| *what == name) {
+                            left.push((name, "still listed after its rm".to_owned()));
+                        }
+                    }
+                }
+            }
+            None if !gone(&forced) => {
+                let why = reason(&forced);
+                left.extend(made.containers.iter().map(|c| (c.clone(), why.clone())));
+            }
+            None => {}
         }
     }
     // By tag, unforced: another run's tag on the same image keeps it.
-    if let Some(image) = &made.image
-        && !gone(&runner.quiet(&owned(&["image", "rm", image])))
-    {
-        left.push(image.clone());
+    if let Some(image) = &made.image {
+        let removed = runner.quiet(&owned(&["image", "rm", image]));
+        if !gone(&removed) {
+            // Podman removes the tag and its image, then fails on a parent layer the image
+            // shares with something else, such as a container an interrupted build left.
+            let tagged = runner.quiet(&owned(&["image", "inspect", "--format", "{{.Id}}", image]));
+            if tagged.code != Some(0) && gone(&tagged) {
+                runner.host.say(&format!(
+                    "test-real: removed {image}; docker kept a layer it shares: {}",
+                    reason(&removed)
+                ));
+            } else {
+                left.push((image.clone(), reason(&removed)));
+            }
+        }
     }
     if let Some(dir) = &made.dir {
         runner.host.remove_dir(Path::new(dir));
@@ -379,9 +413,48 @@ fn clean_up(runner: &Runner<'_>, made: &Made) {
     if !left.is_empty() {
         runner.host.say(&format!(
             "test-real: left {}; the next run's sweep removes them",
-            left.join(", ")
+            by_reason(&left)
         ));
     }
+}
+
+/// The containers the run made that docker still lists, or nothing when docker couldn't list
+/// them. Listed by the run's labels, not its image, which another run's tag may name, and kept to
+/// the names the run gave, since a run in another PID namespace may share its pid.
+fn still_listed(runner: &Runner<'_>, made: &Made) -> Option<Vec<String>> {
+    let host = runner.host;
+    let listed = labelled_as(&mut |args| runner.quiet(args), host.pid(), host.id())?;
+    Some(
+        listed
+            .into_iter()
+            .filter(|name| made.containers.contains(name))
+            .collect(),
+    )
+}
+
+/// What a failed docker command said went wrong, on one line.
+fn reason(result: &DockerResult) -> String {
+    let said = errors(&result.err).join("; ");
+    match result.code {
+        Some(code) if said.is_empty() => format!("exit status {code}"),
+        _ => said,
+    }
+}
+
+/// What was left, each reason once after everything it kept: `a, b (why); c (other)`.
+fn by_reason(left: &[(String, String)]) -> String {
+    let mut groups: Vec<(&str, Vec<&str>)> = vec![];
+    for (what, why) in left {
+        match groups.iter_mut().find(|(reason, _)| reason == why) {
+            Some((_, names)) => names.push(what),
+            None => groups.push((why, vec![what])),
+        }
+    }
+    groups
+        .iter()
+        .map(|(why, names)| format!("{} ({why})", names.join(", ")))
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 /// The name a dry run gives its run, its owner pid 0, which no sweep reads as an owner.
@@ -912,23 +985,43 @@ mod tests {
         assert_eq!(fake.stopped(), [Stop::Term]);
         assert_eq!(fake.removed(), [PathBuf::from(format!("/tmp/{RUN}"))]);
         assert!(
-            said(&fake).contains(&format!("left {IMAGE};")),
+            said(&fake).contains(&format!("left {IMAGE} (docker image rm timed out);")),
             "{}",
             said(&fake)
         );
     }
 
+    /// The query a run lists its own containers with, by its owner and host labels.
+    fn is_own_listing(args: &[String]) -> bool {
+        verb(args) == "ps --all"
+            && args.contains(&format!("label={OWNER_LABEL}={OWN_PID}"))
+            && args.contains(&format!("label={HOST_LABEL}={HOST}"))
+    }
+
     #[test]
     fn goes_on_cleaning_up_after_a_step_fails_and_reports_only_a_real_failure() {
-        let conflict = Fake::new(when(
-            "rm",
-            result(1, "", "Error response from daemon: conflict"),
-        ));
+        let conflict = Fake::new(|args: &[String]| {
+            if is_own_listing(args) {
+                result(0, &format!("{}\n{RUN}-api\n", PROBES.join("\n")), "")
+            } else {
+                when("rm", result(1, "", "Error response from daemon: conflict"))(args)
+            }
+        });
         assert_eq!(ran(&conflict, &["api"]), 0);
         let verbs: Vec<String> = cleanup(&conflict).iter().map(|c| verb(c)).collect();
-        assert_eq!(verbs, ["rm --force", "image rm"]);
+        let mut expected = vec!["rm --force".to_owned()];
+        expected.extend(PROBES.iter().map(|p| format!("rm {p}")));
+        expected.extend([format!("rm {RUN}-api"), "image rm".to_owned()]);
+        assert_eq!(verbs, expected);
         assert_eq!(conflict.removed(), [PathBuf::from(format!("/tmp/{RUN}"))]);
-        assert!(said(&conflict).contains(&format!("left {}, {RUN}-api;", PROBES.join(", "))));
+        assert!(
+            said(&conflict).contains(&format!(
+                "left {}, {RUN}-api (Error response from daemon: conflict);",
+                PROBES.join(", ")
+            )),
+            "{}",
+            said(&conflict)
+        );
         let nothing = Fake::new(when(
             "rm",
             result(
@@ -951,6 +1044,169 @@ mod tests {
             assert_eq!(ran(fake, &["api"]), 0);
             assert!(!said(fake).contains("left"), "{}", said(fake));
         }
+    }
+
+    /// What Podman says when it has removed a tag and its image, then can't remove a parent
+    /// layer the image shares with a container an interrupted build left.
+    const SHARED_LAYER: &str = "Emulate Docker CLI using podman. Create /etc/containers/nodocker \
+         to quiet msg.\nError: image used by c004db17b4cc: image is in use by a container: \
+         consider listing external containers and force-removing image\n";
+
+    fn image_rm_fails_on_a_shared_layer(tag: Answer) -> impl Fn(&[String]) -> Answer {
+        move |args: &[String]| match verb(args).as_str() {
+            "image rm" => result(2, "Untagged: x\nDeleted: y\n", SHARED_LAYER),
+            "image inspect" => tag.clone(),
+            _ => passing(args),
+        }
+    }
+
+    #[test]
+    fn doesnt_call_its_image_left_when_only_a_layer_it_shares_was_kept_and_says_why() {
+        let fake = Fake::new(image_rm_fails_on_a_shared_layer(result(
+            125,
+            "",
+            &format!("Error: {IMAGE}: image not known"),
+        )));
+        assert_eq!(ran(&fake, &["api"]), 0);
+        assert!(!said(&fake).contains("left"), "{}", said(&fake));
+        assert!(
+            said(&fake).contains(&format!(
+                "test-real: removed {IMAGE}; docker kept a layer it shares: Error: image used by \
+                 c004db17b4cc: image is in use by a container"
+            )),
+            "{}",
+            said(&fake)
+        );
+    }
+
+    #[test]
+    fn says_its_image_is_left_and_why_when_its_tag_still_names_it() {
+        let fake = Fake::new(image_rm_fails_on_a_shared_layer(result(
+            0,
+            "sha256:1cd0414db4f1\n",
+            "",
+        )));
+        assert_eq!(ran(&fake, &["api"]), 0);
+        assert!(
+            said(&fake).contains(&format!(
+                "left {IMAGE} (Error: image used by c004db17b4cc: image is in use by a container"
+            )),
+            "{}",
+            said(&fake)
+        );
+    }
+
+    #[test]
+    fn removes_a_container_its_rm_left_half_removed_before_its_image_and_only_its_own() {
+        let removed = Cell::new(false);
+        let half_removed = move |args: &[String]| {
+            if is_own_listing(args) {
+                let listed = if removed.get() {
+                    String::new()
+                } else {
+                    format!("{RUN}-api\n")
+                };
+                result(0, &listed, "")
+            } else if args == words(&["rm", &format!("{RUN}-api")]) {
+                removed.set(true);
+                result(
+                    2,
+                    "",
+                    &format!(
+                        "Error: cleaning up storage: removing container {RUN}-api root \
+                         filesystem: container not known"
+                    ),
+                )
+            } else {
+                passing(args)
+            }
+        };
+        let fake = Fake::new(half_removed);
+        assert_eq!(ran(&fake, &["api"]), 0);
+        assert_eq!(
+            cleanup(&fake),
+            [
+                removed_all(&["api"]),
+                words(&["rm", &format!("{RUN}-api")]),
+                words(&["image", "rm", IMAGE]),
+            ]
+        );
+        let listings: Vec<Vec<String>> = fake
+            .calls()
+            .into_iter()
+            .filter(|c| {
+                c.iter()
+                    .any(|a| a.starts_with(&format!("label={OWNER_LABEL}=")))
+            })
+            .collect();
+        assert_eq!(listings.len(), 2, "{listings:?}");
+        assert!(
+            listings
+                .iter()
+                .all(|c| is_own_listing(c) && !c.iter().any(|a| a.starts_with("ancestor="))),
+            "{listings:?}"
+        );
+        assert!(!said(&fake).contains("left"), "{}", said(&fake));
+    }
+
+    #[test]
+    fn leaves_a_container_another_run_with_its_pid_labelled_as_its_own() {
+        let other = format!("bz-real-{OWN_PID}-ZzZ999-api");
+        let listed = format!("{other}\n");
+        let fake = Fake::new(move |args: &[String]| {
+            if is_own_listing(args) {
+                result(0, &listed, "")
+            } else {
+                passing(args)
+            }
+        });
+        assert_eq!(ran(&fake, &["api"]), 0);
+        assert_eq!(
+            cleanup(&fake),
+            [removed_all(&["api"]), words(&["image", "rm", IMAGE])]
+        );
+        assert!(!said(&fake).contains("left"), "{}", said(&fake));
+    }
+
+    #[test]
+    fn says_a_container_docker_called_not_known_but_still_lists_is_left() {
+        let fake = Fake::new(|args: &[String]| {
+            if is_own_listing(args) {
+                result(0, &format!("{RUN}-api\n"), "")
+            } else if args == words(&["rm", &format!("{RUN}-api")]) {
+                result(2, "", "Error: container not known")
+            } else {
+                passing(args)
+            }
+        });
+        assert_eq!(ran(&fake, &["api"]), 0);
+        assert!(
+            said(&fake).contains(&format!("left {RUN}-api (still listed after its rm);")),
+            "{}",
+            said(&fake)
+        );
+    }
+
+    #[test]
+    fn says_which_container_is_still_there_after_its_second_rm_and_why() {
+        let stuck = |args: &[String]| {
+            if is_own_listing(args) {
+                result(0, &format!("{RUN}-api\n"), "")
+            } else if args == words(&["rm", &format!("{RUN}-api")]) {
+                result(2, "", "Error: container state improper")
+            } else {
+                passing(args)
+            }
+        };
+        let fake = Fake::new(stuck);
+        assert_eq!(ran(&fake, &["api"]), 0);
+        assert!(
+            said(&fake).contains(&format!(
+                "left {RUN}-api (Error: container state improper); the next run's sweep"
+            )),
+            "{}",
+            said(&fake)
+        );
     }
 
     #[test]
