@@ -365,15 +365,21 @@ fn clean_up(runner: &Runner<'_>, made: &Made) {
         let mut rm = owned(&["rm", "--force"]);
         rm.extend(made.containers.iter().cloned());
         let forced = runner.quiet(&rm);
-        let host = runner.host;
         // A removal killed partway leaves a container listed, "removing", that one more `rm`
-        // finishes. Listed by the run's own labels: another run's tag may name the same image.
-        match labelled_as(&mut |args| runner.quiet(args), host.pid(), host.id()) {
+        // finishes. Podman may call that `rm` "not known" yet still list it, so it lists again.
+        match still_listed(runner, made) {
             Some(listed) => {
-                for name in listed {
-                    let again = runner.quiet(&owned(&["rm", &name]));
+                for name in &listed {
+                    let again = runner.quiet(&owned(&["rm", name]));
                     if !gone(&again) {
-                        left.push((name, reason(&again)));
+                        left.push((name.clone(), reason(&again)));
+                    }
+                }
+                if !listed.is_empty() {
+                    for name in still_listed(runner, made).unwrap_or_default() {
+                        if !left.iter().any(|(what, _)| *what == name) {
+                            left.push((name, "still listed after its rm".to_owned()));
+                        }
                     }
                 }
             }
@@ -410,6 +416,20 @@ fn clean_up(runner: &Runner<'_>, made: &Made) {
             by_reason(&left)
         ));
     }
+}
+
+/// The containers the run made that docker still lists, or nothing when docker couldn't list
+/// them. Listed by the run's labels, not its image, which another run's tag may name, and kept to
+/// the names the run gave, since a run in another PID namespace may share its pid.
+fn still_listed(runner: &Runner<'_>, made: &Made) -> Option<Vec<String>> {
+    let host = runner.host;
+    let listed = labelled_as(&mut |args| runner.quiet(args), host.pid(), host.id())?;
+    Some(
+        listed
+            .into_iter()
+            .filter(|name| made.containers.contains(name))
+            .collect(),
+    )
 }
 
 /// What a failed docker command said went wrong, on one line.
@@ -1078,10 +1098,17 @@ mod tests {
 
     #[test]
     fn removes_a_container_its_rm_left_half_removed_before_its_image_and_only_its_own() {
-        let half_removed = |args: &[String]| {
+        let removed = Cell::new(false);
+        let half_removed = move |args: &[String]| {
             if is_own_listing(args) {
-                result(0, &format!("{RUN}-api\n"), "")
+                let listed = if removed.get() {
+                    String::new()
+                } else {
+                    format!("{RUN}-api\n")
+                };
+                result(0, &listed, "")
             } else if args == words(&["rm", &format!("{RUN}-api")]) {
+                removed.set(true);
                 result(
                     2,
                     "",
@@ -1112,7 +1139,7 @@ mod tests {
                     .any(|a| a.starts_with(&format!("label={OWNER_LABEL}=")))
             })
             .collect();
-        assert_eq!(listings.len(), 1, "{listings:?}");
+        assert_eq!(listings.len(), 2, "{listings:?}");
         assert!(
             listings
                 .iter()
@@ -1120,6 +1147,44 @@ mod tests {
             "{listings:?}"
         );
         assert!(!said(&fake).contains("left"), "{}", said(&fake));
+    }
+
+    #[test]
+    fn leaves_a_container_another_run_with_its_pid_labelled_as_its_own() {
+        let other = format!("bz-real-{OWN_PID}-ZzZ999-api");
+        let listed = format!("{other}\n");
+        let fake = Fake::new(move |args: &[String]| {
+            if is_own_listing(args) {
+                result(0, &listed, "")
+            } else {
+                passing(args)
+            }
+        });
+        assert_eq!(ran(&fake, &["api"]), 0);
+        assert_eq!(
+            cleanup(&fake),
+            [removed_all(&["api"]), words(&["image", "rm", IMAGE])]
+        );
+        assert!(!said(&fake).contains("left"), "{}", said(&fake));
+    }
+
+    #[test]
+    fn says_a_container_docker_called_not_known_but_still_lists_is_left() {
+        let fake = Fake::new(|args: &[String]| {
+            if is_own_listing(args) {
+                result(0, &format!("{RUN}-api\n"), "")
+            } else if args == words(&["rm", &format!("{RUN}-api")]) {
+                result(2, "", "Error: container not known")
+            } else {
+                passing(args)
+            }
+        });
+        assert_eq!(ran(&fake, &["api"]), 0);
+        assert!(
+            said(&fake).contains(&format!("left {RUN}-api (still listed after its rm);")),
+            "{}",
+            said(&fake)
+        );
     }
 
     #[test]
