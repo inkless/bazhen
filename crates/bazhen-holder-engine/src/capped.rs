@@ -32,6 +32,9 @@
 //! It keeps the last cell of a row an ED 0 erases from with a wrap pending, as xterm.js does,
 //! which erases from the column past it, where alacritty erases the cell the cursor waits on.
 //!
+//! It erases the whole screen in place at ED 2, as xterm.js does. alacritty scrolls the main
+//! screen into history first, which would leave a restore with rows the client never kept.
+//!
 //! It answers colour queries itself, as alacritty leaves them to a window that knows its colours:
 //! the program's own colour, if it set one, else what the engine was given.
 //!
@@ -500,12 +503,10 @@ impl Handler for Capped<'_> {
                 }
                 self.end_the_row_before(Line(0));
             }
-            // alacritty scrolls the screen into history up to its last row that isn't empty, and
-            // a blank row that wraps counts as one: the row it leaves newest in history would wrap
-            // into the cleared screen, where xterm.js resets its first row's wrap.
+            // xterm.js resets every row of the screen in place, its first row's wrap included,
+            // where alacritty scrolls the main screen into history first.
             ClearMode::All => {
-                <Term<Sink> as Handler>::clear_screen(self.0, a);
-                self.mend_wide_chars();
+                self.0.grid_mut().reset_region(Line(0)..);
                 self.end_the_row_before(Line(0));
             }
             ClearMode::Saved => {
@@ -667,6 +668,7 @@ impl Handler for Capped<'_> {
 
 #[cfg(test)]
 mod tests {
+    use alacritty_terminal::index::Point;
     use alacritty_terminal::term::cell::Cell;
     use alacritty_terminal::vte::ansi::{Color, NamedColor, Processor, StdSyncHandler};
 
@@ -1066,9 +1068,33 @@ mod tests {
     }
 
     #[test]
-    fn an_erase_of_the_screen_ends_the_row_it_leaves_newest_in_history() {
-        let term = fed(3, "abcdefgh\x1b[2;1H\x1b[2X\x1b[2J");
-        assert_eq!(cells(&term, -1), "abcdef");
+    fn an_erase_of_the_main_screen_erases_it_in_place_and_ends_history_s_newest_row() {
+        let term = fed(3, "012345abcdefghijklmn\x1b[41m\x1b[2;3H\x1b[2J");
+        assert_eq!(term.grid().history_size(), 1);
+        assert_eq!(
+            [-1, 0, 1, 2].map(|line| cells(&term, line)),
+            ["012345", "......", "......", "......"]
+        );
+        assert_eq!(term.grid().cursor.point, Point::new(Line(1), Column(2)));
+        assert_eq!(
+            term.grid()[Line(2)][Column(5)].bg,
+            Color::Named(NamedColor::Red)
+        );
+    }
+
+    #[test]
+    fn an_erase_of_the_alternate_screen_erases_it_in_place() {
+        let term = fed(3, "\x1b[?1049h012345abcdefghijklmn\x1b[41m\x1b[2;3H\x1b[2J");
+        assert_eq!(term.grid().history_size(), 0);
+        assert_eq!(
+            [0, 1, 2].map(|line| cells(&term, line)),
+            ["......", "......", "......"]
+        );
+        assert_eq!(term.grid().cursor.point, Point::new(Line(1), Column(2)));
+        assert_eq!(
+            term.grid()[Line(2)][Column(5)].bg,
+            Color::Named(NamedColor::Red)
+        );
     }
 
     #[test]

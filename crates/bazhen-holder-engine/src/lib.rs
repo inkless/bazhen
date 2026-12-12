@@ -27,7 +27,7 @@ use alacritty_terminal::grid::{Dimensions, Grid, GridCell, Row};
 use alacritty_terminal::index::{Column, Line, Point};
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::{Config, Term, TermMode};
-use alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
+use alacritty_terminal::vte::ansi::{ClearMode, Handler, Processor, StdSyncHandler};
 use alacritty_terminal::vte::{Parser, Perform as _};
 
 use crate::budget::{Budget, Stop};
@@ -402,15 +402,18 @@ impl Engine {
 
     /// Starts a new generation's output on this terminal, as a holder does when it respawns the
     /// terminal's child: the main screen, the default modes, no title, the colours the holder
-    /// gives, and the history kept. The old main screen's rows go into history first, as `CSI 2 J`
-    /// pushes them in alacritty, so a crashed program's last screen stays scrollable: tmux's
-    /// `respawn-pane` keeps the history but drops that screen. A sequence the old program left
-    /// half written ends here, and never swallows the new one's output.
+    /// gives, and the history kept. The old main screen's rows go into history first, as
+    /// alacritty's own `CSI 2 J` pushes them, so a crashed program's last screen stays scrollable:
+    /// tmux's `respawn-pane` keeps the history but drops that screen. A sequence the old program
+    /// left half written ends here, and never swallows the new one's output.
     pub fn respawned(&mut self) {
         if self.alternate() {
             self.advance(b"\x1b[?1049l");
         }
-        self.advance(b"\x1b[2J");
+        // A drain leaves alacritty's scrollback room for the screen, which goes past the parser:
+        // `Capped` erases it in place, as xterm.js does.
+        self.drain();
+        Handler::clear_screen(&mut self.term, ClearMode::All);
         let grid = self.term.grid_mut();
         let scrolled = grid.history_size();
         for n in 0..scrolled {
@@ -419,9 +422,9 @@ impl Engine {
             self.history.push(&self.encoded, wrapped);
         }
         // RIS, past the stretch that would clear the history with it. The parser takes it, so
-        // whatever the old program left half written ends, as its `CSI 2 J` ended it in the
-        // read-ahead. alacritty's RIS keeps the colours a program set, which a mirror's reset
-        // (`RESPAWN_RESET`) drops, so OSC 104, 110, 111 and 112 drop them here too.
+        // whatever the old program left half written ends. alacritty's RIS keeps the colours a
+        // program set, which a mirror's reset (`RESPAWN_RESET`) drops, so OSC 104, 110, 111 and
+        // 112 drop them here too.
         self.parse(b"\x1bc\x1b]104\x07\x1b]110\x07\x1b]111\x07\x1b]112\x07");
         self.kept = None;
         self.primary = Primary::default();
@@ -523,8 +526,9 @@ fn move_to_store(
     limit: usize,
 ) -> bool {
     let scrolled = grid.history_size();
-    // alacritty's clear screen looks back into history and, finding none, scrolls a row more
-    // than it does with some: the newest row stays.
+    // An erase from the first row ends history's newest row, and alacritty's clear screen at a
+    // respawn looks back into history and, finding none, scrolls a row more than it does with
+    // some: the newest row stays.
     let kept = scrolled.min(KEPT_ROWS);
     let moved = scrolled - kept;
     for n in 0..moved {
