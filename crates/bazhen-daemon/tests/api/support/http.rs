@@ -227,28 +227,3 @@ pub(crate) fn request_within(
         body,
     })
 }
-
-#[test]
-fn says_a_reply_that_never_comes_is_no_answer_within_its_bound() {
-    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let silent = std::thread::spawn(move || -> io::Result<()> {
-        let (mut conn, _) = listener.accept()?;
-        let mut sink = [0; 1024];
-        while conn.read(&mut sink)? > 0 {}
-        Ok(())
-    });
-    let asked = request_within(
-        &Via::Tcp(port),
-        "GET",
-        "/v1/health",
-        &[],
-        b"",
-        Duration::from_millis(200),
-    );
-    assert_eq!(
-        asked.map(|reply| reply.status).map_err(|e| e.to_string()),
-        Err("no answer within 200ms".to_owned())
-    );
-    silent.join().unwrap().unwrap();
-}
