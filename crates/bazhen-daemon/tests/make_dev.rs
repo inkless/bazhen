@@ -58,10 +58,17 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// A port free on loopback when asked.
-fn free_port() -> Res<u16> {
-    Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
+/// Two ports free on loopback when asked, one for each app. Both are held until both are drawn:
+/// a port drawn and let go may be drawn again at once.
+fn free_ports() -> Res<(u16, u16)> {
+    let daemon = TcpListener::bind("127.0.0.1:0")?;
+    let web = TcpListener::bind("127.0.0.1:0")?;
+    Ok((daemon.local_addr()?.port(), web.local_addr()?.port()))
 }
+
+/// How many times make dev is started, each on ports drawn afresh, when a port it was given was
+/// taken before its app could listen on it.
+const PORT_TRIES: u32 = 3;
 
 /// A home of the run's own under /tmp, by its real path.
 fn fresh_home() -> Res<PathBuf> {
@@ -221,6 +228,25 @@ fn build_what_make_dev_builds() -> Res<()> {
     Ok(())
 }
 
+/// Whether make reported a recipe that failed: one app's, which leaves make waiting on the other.
+fn failed_recipe(text: &str) -> bool {
+    text.lines()
+        .any(|line| line.contains("*** [") && line.contains("] Error"))
+}
+
+/// Whether an app said the port it was given is taken: the daemon by `Address already in use`,
+/// vite by `Port <n> is already in use`.
+fn port_taken(text: &str) -> bool {
+    text.contains("already in use")
+}
+
+/// How a launch of make dev ended, short of an error.
+enum Launched {
+    Started(DevRun),
+    /// An app found the port it was given taken, with what the terminal showed.
+    PortTaken(String),
+}
+
 /// Each app's processes: the daemon's binary and vite's node.
 struct Apps {
     daemon: Vec<u32>,
@@ -240,9 +266,36 @@ struct DevRun {
 }
 
 impl DevRun {
-    /// Started, once the daemon listens and vite is ready.
+    /// Started, once the daemon listens and vite is ready, on ports drawn afresh each time an app
+    /// finds one taken, `PORT_TRIES` in all.
     fn start() -> Res<Self> {
         build_what_make_dev_builds()?;
+        let mut tried = 1;
+        loop {
+            match Self::launch(free_ports()?)? {
+                Launched::Started(run) => return Ok(run),
+                Launched::PortTaken(text) if tried == PORT_TRIES => {
+                    return Err(format!(
+                        "make dev found a port taken on each of {PORT_TRIES} tries; the terminal \
+                         showed:\n{text}"
+                    )
+                    .into());
+                }
+                Launched::PortTaken(text) => {
+                    writeln!(
+                        std::io::stderr(),
+                        "make dev found a port taken; starting it on others. The terminal \
+                         showed:\n{text}"
+                    )?;
+                    tried += 1;
+                }
+            }
+        }
+    }
+
+    /// make dev with the daemon on `daemon_port` and vite on `web_port`, once both apps are up,
+    /// or once make has exited or reported a failed recipe.
+    fn launch((daemon_port, web_port): (u16, u16)) -> Res<Launched> {
         let home = fresh_home()?;
         let (keys_out, keys) = std::io::pipe()?;
         let (shown, shown_in) = std::io::pipe()?;
@@ -260,8 +313,8 @@ impl DevRun {
             )
             .env("BAZHEN_HOME", &home)
             .env("TERM", "xterm-256color")
-            .env("BAZHEN_PORT", free_port()?.to_string())
-            .env("BAZHEN_WEB_PORT", free_port()?.to_string())
+            .env("BAZHEN_PORT", daemon_port.to_string())
+            .env("BAZHEN_WEB_PORT", web_port.to_string())
             .stdin(keys_out)
             .stdout(shown_in.try_clone()?)
             .stderr(shown_in);
@@ -289,15 +342,21 @@ impl DevRun {
         let started = wait_within("make dev to start", STARTED, || {
             run.record();
             let text = run.text();
-            Ok(run.exited()? || (text.contains("listening on") && text.contains("ready in")))
+            Ok(run.exited()?
+                || failed_recipe(&text)
+                || (text.contains("listening on") && text.contains("ready in")))
         });
+        let text = run.text();
         if let Err(e) = started {
-            return Err(format!("{e}; the terminal showed:\n{}", run.text()).into());
+            return Err(format!("{e}; the terminal showed:\n{text}").into());
         }
-        if run.exited()? {
-            return Err(format!("make dev exited at start:\n{}", run.text()).into());
+        if run.exited()? || failed_recipe(&text) {
+            if port_taken(&text) {
+                return Ok(Launched::PortTaken(text));
+            }
+            return Err(format!("make dev failed at start:\n{text}").into());
         }
-        Ok(run)
+        Ok(Launched::Started(run))
     }
 
     fn exited(&self) -> Res<bool> {
