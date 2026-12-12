@@ -213,10 +213,11 @@ jobs:
 
   # Main's entries of the third-party crates' cache but its newest, which the push before saved or
   # this one did: a new key (lockfile, compiler, runner image) leaves the old entry unread, and the
-  # repository's caches are near their quota. Main's alone: pull requests save none.
+  # repository's caches are near their quota. Main's alone: pull requests save none. Only after
+  # every Linux leg passed, as a save comes after a pass.
   rust-deps-prune:
     needs: rust-linux
-    if: ${{ !cancelled() && github.event_name == 'push' }}
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
