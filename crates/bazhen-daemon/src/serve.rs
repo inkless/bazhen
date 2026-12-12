@@ -139,7 +139,21 @@ pub(crate) fn serve(startup: &Startup) -> ExitCode {
         }
         Err(refused) => {
             tracing::error!("{refused}");
-            ExitCode::FAILURE
+            refused.exit_code()
+        }
+    }
+}
+
+/// How a daemon exits when another daemon held the start-up lock throughout its wait, never
+/// answering. sysexits' `EX_TEMPFAIL`: a start that detached it waits on, since the holder may still
+/// be starting and answer.
+pub(crate) const HELD_EXIT: u8 = 75;
+
+impl Refused {
+    fn exit_code(&self) -> ExitCode {
+        match self {
+            Self::Held { .. } => ExitCode::from(HELD_EXIT),
+            _ => ExitCode::FAILURE,
         }
     }
 }
@@ -2469,6 +2483,31 @@ mod tests {
             "{refused:?}"
         );
         assert!(!Path::new(&startup.paths.data).join("bazhen.db").exists());
+    }
+
+    #[test]
+    fn exits_75_only_when_another_daemon_held_the_lock_and_1_for_every_other_refusal() {
+        let refused = [
+            Refused::Held {
+                lock: PathBuf::from("bazhen.sock.lock"),
+                socket: "bazhen.sock".to_owned(),
+            },
+            Refused::Running("bazhen.sock".to_owned()),
+            Refused::Silent {
+                socket: "bazhen.sock".to_owned(),
+                seen: "timed out".to_owned(),
+            },
+            Refused::Said("bazhen can't listen".to_owned()),
+        ];
+        assert_eq!(
+            refused.map(|r| r.exit_code()),
+            [
+                ExitCode::from(75),
+                ExitCode::FAILURE,
+                ExitCode::FAILURE,
+                ExitCode::FAILURE
+            ]
+        );
     }
 
     #[test]

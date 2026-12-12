@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use crate::env::{Env, EnvRules, hand_off};
 use crate::probe::{Answer, probe, silence};
+use crate::serve::HELD_EXIT;
 use crate::session::in_own_session;
 
 /// The argument the started daemon is run with: it serves only as the leader of the session it
@@ -37,7 +38,8 @@ pub(crate) struct Detach<'a> {
 }
 
 /// Starts the daemon unless one answers already, and says whether it came up: it fails as soon as
-/// the daemon exits with nothing answering, and otherwise waits `READY_WITHIN` for an answer.
+/// the daemon exits with nothing answering, unless it exited because another daemon holds the
+/// start-up lock, and otherwise waits `READY_WITHIN` for an answer.
 /// Output that can't be written has no one to tell.
 pub(crate) fn detach(o: &Detach<'_>, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
     match probe(o.socket) {
@@ -65,9 +67,14 @@ pub(crate) fn detach(o: &Detach<'_>, out: &mut dyn Write, err: &mut dyn Write) -
     let begun = Instant::now();
     while begun.elapsed() < READY_WITHIN {
         // Read before the probe: a daemon that lost a race with another start exits only once
-        // the winner answers, so the probe after its exit finds the winner. A wait that errs
-        // reads as no exit, and the start waits on as it would without one.
-        let exited = daemon.try_wait().ok().flatten();
+        // the winner answers, so the probe after its exit finds the winner. One that found the
+        // lock held throughout its wait exits HELD_EXIT, and the holder may yet answer, so the
+        // start waits on for it. A wait that errs reads as no exit.
+        let exited = daemon
+            .try_wait()
+            .ok()
+            .flatten()
+            .filter(|status| status.code() != Some(HELD_EXIT.into()));
         if matches!(probe(o.socket), Answer::Daemon { .. }) {
             let _ = writeln!(out, "bazhen is running at {}", o.url);
             return ExitCode::SUCCESS;
@@ -284,7 +291,10 @@ mod tests {
     fn waits_for_a_daemon_that_is_alive_but_slow_to_answer() {
         let dir = crate::testing::TempDir::new("detach-slow");
         let ready = dir.path().join("started");
-        let exe = stand_in(dir.path(), &format!("touch '{}'\nsleep 3", ready.display()));
+        let exe = stand_in(
+            dir.path(),
+            &format!("touch '{}'\nsleep 30", ready.display()),
+        );
         answers(
             dir.path().join("bazhen.sock"),
             dir.path().join("answering"),
@@ -313,7 +323,7 @@ mod tests {
         let exe = stand_in(
             dir.path(),
             &format!(
-                "touch '{}'\nwhile [ ! -e '{}' ]; do sleep 0.05; done\n\
+                "touch '{}'\ni=0\nwhile [ ! -e '{}' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done\n\
                  echo 'bazhen is already running on bazhen.sock' >&2\nexit 1",
                 ready.display(),
                 answering.display()
@@ -331,6 +341,38 @@ mod tests {
                 String::new()
             )
         );
+    }
+
+    #[test]
+    fn waits_on_when_its_daemon_exits_because_another_holds_the_lock_and_answers_later() {
+        let dir = crate::testing::TempDir::new("detach-held");
+        let exited = dir.path().join("exited");
+        let exe = stand_in(
+            dir.path(),
+            &format!(
+                "echo \"bazhen won't start: another daemon holds bazhen.sock.lock\" >&2\n\
+                 touch '{}'\nexit {HELD_EXIT}",
+                exited.display()
+            ),
+        );
+        answers(
+            dir.path().join("bazhen.sock"),
+            dir.path().join("answering"),
+            move || {
+                appeared(&exited);
+                std::thread::sleep(POLL * 5);
+            },
+        );
+        let (code, out, err, took) = started(&exe, dir.path());
+        assert_eq!(
+            (code, out, err),
+            (
+                ExitCode::SUCCESS,
+                format!("bazhen is running at {URL}\n"),
+                String::new()
+            )
+        );
+        assert!(took >= POLL * 5, "took {took:?}");
     }
 
     #[test]
