@@ -203,13 +203,35 @@ mod tests {
     const URL: &str = "http://127.0.0.1:1";
     const PROTOCOL: &str = "this-build";
 
-    /// A daemon in `dir` that runs `script` in place of serving, and ends by itself.
+    /// A daemon in `dir` that writes its pid to `dir/pid`, then runs `script` in place of serving,
+    /// which must end by itself.
     fn stand_in(dir: &Path, script: &str) -> PathBuf {
         use std::os::unix::fs::PermissionsExt as _;
         let exe = dir.join("daemon");
-        std::fs::write(&exe, format!("#!/bin/sh\n{script}\n")).unwrap();
+        let pid = dir.join("pid");
+        std::fs::write(
+            &exe,
+            format!("#!/bin/sh\necho $$ > '{}'\n{script}\n", pid.display()),
+        )
+        .unwrap();
         std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
         exe
+    }
+
+    /// A stand-in's wait, of at most 30 s, for `path` to appear.
+    fn until_there(path: &Path) -> String {
+        format!(
+            "i=0\nwhile [ ! -e '{}' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done",
+            path.display()
+        )
+    }
+
+    /// Waits for the stand-in in `dir` to end, which `detach` leaves to run once it answers, so
+    /// that no test leaves it running. One `detach` waited for already is no child to wait for.
+    fn ended(dir: &Path) {
+        let pid = std::fs::read_to_string(dir.join("pid")).unwrap();
+        let pid = Pid::from_raw(pid.trim().parse().unwrap()).unwrap();
+        let _ = rustix::process::waitpid(Some(pid), rustix::process::WaitOptions::empty());
     }
 
     fn appeared(path: &Path) {
@@ -263,6 +285,7 @@ mod tests {
             &mut err,
         );
         let took = begun.elapsed();
+        ended(dir);
         let text = |bytes| String::from_utf8(bytes).unwrap();
         (code, text(out), text(err), took)
     }
@@ -293,7 +316,11 @@ mod tests {
         let ready = dir.path().join("started");
         let exe = stand_in(
             dir.path(),
-            &format!("touch '{}'\nsleep 30", ready.display()),
+            &format!(
+                "touch '{}'\n{}",
+                ready.display(),
+                until_there(&dir.path().join("answering"))
+            ),
         );
         answers(
             dir.path().join("bazhen.sock"),
@@ -323,10 +350,9 @@ mod tests {
         let exe = stand_in(
             dir.path(),
             &format!(
-                "touch '{}'\ni=0\nwhile [ ! -e '{}' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done\n\
-                 echo 'bazhen is already running on bazhen.sock' >&2\nexit 1",
+                "touch '{}'\n{}\necho 'bazhen is already running on bazhen.sock' >&2\nexit 1",
                 ready.display(),
-                answering.display()
+                until_there(&answering)
             ),
         );
         answers(dir.path().join("bazhen.sock"), answering, move || {
