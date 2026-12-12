@@ -18,6 +18,10 @@ use super::{Res, wait_until, wait_within};
 /// Past what Claude Code takes to come up, and to answer a turn, on a loaded runner.
 pub(crate) const UP: Duration = Duration::from_secs(30);
 
+/// How long a launch's answer may take: as long as `bazhen agent launch` waits for it. A Codex
+/// launch starts its home's app-server first, which takes tens of seconds when many start at once.
+const LAUNCHED: Duration = Duration::from_secs(60);
+
 /// What Claude Code's TUI shows once it is up.
 pub(crate) const BANNER: &str = "Claude Code";
 
@@ -41,7 +45,7 @@ impl Daemon {
         }
         // The daemon answers once the harness has set the agent up: for Codex, a thread on its
         // app-server, which the first launch on a home starts.
-        let reply = self.call_within("POST", "/v1/agents", Some(&request), UP)?;
+        let reply = self.call_within("POST", "/v1/agents", Some(&request), LAUNCHED)?;
         if reply.status != 200 {
             return Err(format!("launching answered {}: {}", reply.status, reply.text()).into());
         }

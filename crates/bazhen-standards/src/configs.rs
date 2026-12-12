@@ -121,6 +121,7 @@ const NEXTEST_CONFIG: &str = r#"
 xtask-builds = { max-threads = 4 }
 chaos = { max-threads = 1 }
 make-dev = { max-threads = 1 }
+app-server-starts = { max-threads = 4 }
 [[profile.default.overrides]]
 filter = "binary_id(bazhen-xtask::wrapper)"
 test-group = "xtask-builds"
@@ -130,6 +131,9 @@ test-group = "xtask-builds"
 [[profile.default.overrides]]
 filter = "binary_id(bazhen-stand-in-daemon::chaos)"
 test-group = "chaos"
+[[profile.default.overrides]]
+filter = "binary_id(bazhen-daemon::api) & test(/codex/)"
+test-group = "app-server-starts"
 [profile.default]
 default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon::make_dev))"
 [profile.default.junit]
