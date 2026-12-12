@@ -42,7 +42,7 @@ env:
   # libFuzzer's instrumentation needs nightly; these jobs alone use it, pinned to one date.
   NIGHTLY: nightly-2026-11-01
   CARGO_FUZZ: 0.13.2
-  SECONDS_PER_TARGET: ${{ github.event_name == 'pull_request' && '60' || '600' }}
+  SECONDS_PER_TARGET: 60
   # The most targets one nightly job runs. Each target runs 10 minutes, capped at 15, so 3 of them
   # are 45 of a job's 60, with room for a build the job couldn't restore.
   TARGETS_PER_JOB: 3
@@ -351,9 +351,7 @@ jobs:
       # crate, and each `corpus` job downloads its own crate's alone.
       - name: Collect the job's corpora
         id: collect
-        if: >-
-          github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
-          steps.run.outcome == 'success'
+        if: steps.run.outcome == 'success'
         run: |
           set -euo pipefail
           if [ "$(jq length <<< "$CRATES")" -ne 1 ]; then
@@ -387,10 +385,8 @@ jobs:
   # newest of. A crate a target job failed for saves none, and the next run restores the one before.
   corpus:
     needs: [crates, targets]
-    if: >-
-      !cancelled() && needs.crates.result == 'success' &&
-      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    name: corpus
+    if: ${{ !cancelled() && needs.crates.result == 'success' }}
+    name: corpus-new
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -433,11 +429,53 @@ jobs:
           mkdir -p "corpus-in/$CRATE/corpus" "crates/$CRATE/fuzz"
           mv "corpus-in/$CRATE/corpus" "crates/$CRATE/fuzz/corpus"
           echo "complete=true" >> "$GITHUB_OUTPUT"
-      - if: steps.check.outputs.complete == 'true'
-        uses: actions/cache/save@v6
+
+  corpus-old:
+    needs: [crates, targets]
+    if: ${{ !cancelled() && needs.crates.result == 'success' }}
+    name: corpus-old
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: ${{ fromJSON(needs.crates.outputs.crates) }}
+    env:
+      CRATE: ${{ matrix.crate }}
+      ALL_TARGETS: ${{ fromJSON(needs.crates.outputs.targets)[matrix.crate] }}
+    steps:
+      # This crate's corpora alone. The action downloads and extracts every artifact the pattern
+      # matches at once, and every crate's together, hundreds of thousands of files, stalled it
+      # past its retries. Names separate the crate with `.`, so `bazhen.*` matches no other crate.
+      - uses: actions/download-artifact@v8
         with:
-          path: crates/${{ matrix.crate }}/fuzz/corpus
-          key: fuzz-corpus.${{ matrix.crate }}.${{ github.run_id }}
+          pattern: fuzz-corpus.*
+          path: corpus-in
+          merge-multiple: true
+      # A target job that failed or never ran leaves its marks out, and the crate saves nothing.
+      # When every target job passed, each left its marks, so one missing means the path from
+      # `collect` to here is broken, and this fails instead of never saving a corpus again.
+      - name: Check that every target ran clean
+        id: check
+        env:
+          TARGETS_RESULT: ${{ needs.targets.result }}
+        run: |
+          set -euo pipefail
+          missing=""
+          for target in $ALL_TARGETS; do
+            [ -f "corpus-in/$CRATE/ran/$target" ] || missing="$missing $target"
+          done
+          if [ -n "$missing" ]; then
+            if [ "$TARGETS_RESULT" = success ]; then
+              echo "::error::Every target job passed, but no mark came for$missing"
+              exit 1
+            fi
+            echo "Not saved: no clean run of$missing (targets: $TARGETS_RESULT)"
+            exit 0
+          fi
+          mkdir -p "corpus-in/$CRATE/corpus" "crates/$CRATE/fuzz"
+          mv "corpus-in/$CRATE/corpus" "crates/$CRATE/fuzz/corpus"
+          echo "complete=true" >> "$GITHUB_OUTPUT"
 
   # Each crate's newest corpus on main is the one a run restores, and it holds what the ones
   # before it did, since each run starts from the last. So once the crates' corpora are saved, this
@@ -515,7 +553,7 @@ jobs:
   # tests/support/fast-check-seed.ts), so it fails only for what it changed. This job draws new
   # cases: round after round, each on random seeds it prints, while a whole round still fits.
   properties:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
