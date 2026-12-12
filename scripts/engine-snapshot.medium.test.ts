@@ -272,6 +272,27 @@ describe("a viewer given the engine's snapshot draws what it would have drawn fr
     expect(await differencesInAViewer(stream, 80, 24)).toEqual(SAME);
   });
 
+  it("for a main screen cleared but not its history, as Ctrl-L clears it", async () => {
+    const stream = text(`${lines(300)}\x1b[H\x1b[2J$ `);
+    expect(await differencesInAViewer(stream, 120, 40)).toEqual(SAME);
+  });
+
+  it("for a main screen cleared in a background colour", async () => {
+    const stream = text(`${lines(300)}\x1b[44m\x1b[H\x1b[2J\x1b[0m$ `);
+    expect(await differencesInAViewer(stream, 120, 40)).toEqual(SAME);
+  });
+
+  it("for an alternate screen cleared in a background colour", async () => {
+    const stream = text(`${lines(300)}\x1b[?1049h${lines(50)}\x1b[44m\x1b[2J\x1b[0malternate`);
+    expect(await differencesInAViewer(stream, 120, 40)).toEqual(SAME);
+  });
+
+  it("for an erase above from the last column after a clear of a main screen with no history", async () => {
+    // xterm.js ends the row's wrap only with no scrollback, which the clear mustn't give it.
+    const stream = text(`${lines(5)}\x1b[H\x1b[2J${"x".repeat(130)}\x1b[1;120H\x1b[1J`);
+    expect(await differencesInAViewer(stream, 120, 40)).toEqual(SAME);
+  });
+
   it("for underline styles and colours, a pen left set, and a hidden bar cursor", async () => {
     // alacritty keeps no blink or overline, so a snapshot carries neither: not drawn here.
     const styles = "\x1b[4:3;58;2;1;2;3mcurly\x1b[0m \x1b[4:2;58:5:9mdouble\x1b[0m \x1b[4:4mdotted";

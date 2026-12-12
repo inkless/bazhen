@@ -32,6 +32,9 @@
 //! It keeps the last cell of a row an ED 0 erases from with a wrap pending, as xterm.js does,
 //! which erases from the column past it, where alacritty erases the cell the cursor waits on.
 //!
+//! It erases the whole screen in place at ED 2, as xterm.js does. alacritty scrolls the main
+//! screen into history first, which would leave a restore with rows the client never kept.
+//!
 //! It answers colour queries itself, as alacritty leaves them to a window that knows its colours:
 //! the program's own colour, if it set one, else what the engine was given.
 //!
@@ -41,11 +44,11 @@
 //! OSC 22's mouse pointer shape, which a terminal with no window has no use for, and whose type
 //! vte doesn't export.
 
-use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::grid::{Dimensions, Grid};
 use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::Term;
 use alacritty_terminal::term::TermMode;
-use alacritty_terminal::term::cell::Flags;
+use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::color;
 use alacritty_terminal::vte::ansi::{
     Attr, CharsetIndex, ClearMode, CursorShape, CursorStyle, Handler, Hyperlink, KeyboardModes,
@@ -191,19 +194,6 @@ impl Capped<'_> {
         cursor.point.column.0 == 0 && !cursor.input_needs_wrap
     }
 
-    /// Ends the row before `line`, history's newest for the first, as xterm.js ends it when an
-    /// erase takes in a whole row, or one from its start: that row no longer wraps into `line`.
-    fn end_the_row_before(&mut self, line: Line) {
-        let grid = self.0.grid_mut();
-        let before = Line(line.0 - 1);
-        if before < grid.topmost_line() {
-            return;
-        }
-        if let Some(cell) = grid[before][..].last_mut() {
-            cell.flags.remove(Flags::WRAPLINE);
-        }
-    }
-
     /// Writes the cell a wide char that doesn't fit leaves blank, as alacritty does, so that the
     /// cursor waits to wrap like any other. Only on a row as wide as the char: the char then fills
     /// the next row, its last cell included, and that row's line ending has to be kept too.
@@ -245,6 +235,18 @@ impl Capped<'_> {
             }
             _ => {}
         }
+    }
+}
+
+/// Ends the row before `line`, history's newest for the first, as xterm.js ends it when an erase
+/// takes in a whole row, or one from its start: that row no longer wraps into `line`.
+pub(crate) fn end_the_row_before(grid: &mut Grid<Cell>, line: Line) {
+    let before = Line(line.0 - 1);
+    if before < grid.topmost_line() {
+        return;
+    }
+    if let Some(cell) = grid[before][..].last_mut() {
+        cell.flags.remove(Flags::WRAPLINE);
     }
 }
 
@@ -458,7 +460,8 @@ impl Handler for Capped<'_> {
         self.mend_wide_chars();
         self.keep_line_ending(ending, true);
         if whole {
-            self.end_the_row_before(self.0.grid().cursor.point.line);
+            let line = self.0.grid().cursor.point.line;
+            end_the_row_before(self.0.grid_mut(), line);
         }
     }
 
@@ -480,7 +483,7 @@ impl Handler for Capped<'_> {
                 }
                 self.mend_wide_chars();
                 if whole {
-                    self.end_the_row_before(line);
+                    end_the_row_before(self.0.grid_mut(), line);
                 }
             }
             ClearMode::Above => {
@@ -498,15 +501,13 @@ impl Handler for Capped<'_> {
                 if keeps {
                     self.keep_line_ending(ending, true);
                 }
-                self.end_the_row_before(Line(0));
+                end_the_row_before(self.0.grid_mut(), Line(0));
             }
-            // alacritty scrolls the screen into history up to its last row that isn't empty, and
-            // a blank row that wraps counts as one: the row it leaves newest in history would wrap
-            // into the cleared screen, where xterm.js resets its first row's wrap.
+            // xterm.js resets every row of the screen in place, its first row's wrap included,
+            // where alacritty scrolls the main screen into history first.
             ClearMode::All => {
-                <Term<Sink> as Handler>::clear_screen(self.0, a);
-                self.mend_wide_chars();
-                self.end_the_row_before(Line(0));
+                self.0.grid_mut().reset_region(Line(0)..);
+                end_the_row_before(self.0.grid_mut(), Line(0));
             }
             ClearMode::Saved => {
                 <Term<Sink> as Handler>::clear_screen(self.0, a);
@@ -667,7 +668,7 @@ impl Handler for Capped<'_> {
 
 #[cfg(test)]
 mod tests {
-    use alacritty_terminal::term::cell::Cell;
+    use alacritty_terminal::index::Point;
     use alacritty_terminal::vte::ansi::{Color, NamedColor, Processor, StdSyncHandler};
 
     use super::*;
@@ -1066,9 +1067,33 @@ mod tests {
     }
 
     #[test]
-    fn an_erase_of_the_screen_ends_the_row_it_leaves_newest_in_history() {
-        let term = fed(3, "abcdefgh\x1b[2;1H\x1b[2X\x1b[2J");
-        assert_eq!(cells(&term, -1), "abcdef");
+    fn an_erase_of_the_main_screen_erases_it_in_place_and_ends_history_s_newest_row() {
+        let term = fed(3, "012345abcdefghijklmn\x1b[41m\x1b[2;3H\x1b[2J");
+        assert_eq!(term.grid().history_size(), 1);
+        assert_eq!(
+            [-1, 0, 1, 2].map(|line| cells(&term, line)),
+            ["012345", "......", "......", "......"]
+        );
+        assert_eq!(term.grid().cursor.point, Point::new(Line(1), Column(2)));
+        assert_eq!(
+            term.grid()[Line(2)][Column(5)].bg,
+            Color::Named(NamedColor::Red)
+        );
+    }
+
+    #[test]
+    fn an_erase_of_the_alternate_screen_erases_it_in_place() {
+        let term = fed(3, "\x1b[?1049h012345abcdefghijklmn\x1b[41m\x1b[2;3H\x1b[2J");
+        assert_eq!(term.grid().history_size(), 0);
+        assert_eq!(
+            [0, 1, 2].map(|line| cells(&term, line)),
+            ["......", "......", "......"]
+        );
+        assert_eq!(term.grid().cursor.point, Point::new(Line(1), Column(2)));
+        assert_eq!(
+            term.grid()[Line(2)][Column(5)].bg,
+            Color::Named(NamedColor::Red)
+        );
     }
 
     #[test]

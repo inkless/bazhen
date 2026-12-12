@@ -180,7 +180,6 @@ impl Perform for Budget {
             // SGR moves nothing.
             'm' => return,
             'S' | 'M' if handled => self.scroll(first.max(1)),
-            'J' if handled && first == 2 => self.scroll(self.rows),
             'J' if handled && first == 3 => self.stop = Some(Stop::ClearHistory),
             // CHT: tabs forward, which wraps as HT does.
             'I' if handled => self.may_wrap(),
@@ -264,9 +263,8 @@ mod tests {
     }
 
     #[test]
-    fn a_clear_screen_counts_the_whole_screen_and_a_partial_clear_nothing() {
-        assert_eq!(stretch(b"\x1b[2Jmore").0, 4);
-        assert_eq!(stretch(b"\x1b[J\x1b[1J\x1b[K"), (10, 0, None));
+    fn a_clear_screen_counts_nothing() {
+        assert_eq!(stretch(b"\x1b[2J\x1b[J\x1b[1J\x1b[K"), (14, 0, None));
     }
 
     #[test]

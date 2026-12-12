@@ -25,7 +25,7 @@ use alacritty_terminal::index::Line;
 use alacritty_terminal::term::cell::Cell;
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{Term, TermMode};
-use alacritty_terminal::vte::ansi::Processor;
+use alacritty_terminal::vte::ansi::{ClearMode, Handler, Processor};
 use alacritty_terminal::vte::ansi::{Color, NamedColor};
 use proptest::prelude::*;
 
@@ -1205,7 +1205,9 @@ proptest! {
     ) {
         let (mut engine, mut full) = run(size, &actions, &cuts);
         engine.respawned();
-        full.advance(b"\x1b[?1049l\x1b[2J");
+        full.advance(b"\x1b[?1049l");
+        Handler::clear_screen(&mut full.term, ClearMode::All);
+        capped::end_the_row_before(full.term.grid_mut(), Line(0));
         let mut history = String::new();
         engine.write_history(&mut history);
         let mut kept = String::new();

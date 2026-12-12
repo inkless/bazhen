@@ -188,8 +188,9 @@ fn every_line_ending(term: &Term<Sink>) -> Vec<bool> {
 /// cursor's row's, unless it is ED 0, which also clears the rows below it. One that takes in the
 /// whole row, or one from its start, ends the row before. ED 1 from the last column ends the
 /// cursor's row only with no scrollback: with any, xterm.js's clear lands on another line, which
-/// the engine leaves alone. ED 2 and ED 3 move rows, so they have none. No erase scrolls, so a
-/// row keeps its place from the oldest whatever the screen, region or origin.
+/// the engine leaves alone. ED 2 ends every row of the screen and the one before it. ED 3 drops
+/// rows, so it has none. No other erase moves a row, so a row keeps its place from the oldest
+/// whatever the screen, region or origin.
 fn ended_by_erase(action: &Action, full: &FullHistory) -> Option<Range<usize>> {
     let grid = full.term.grid();
     let cursor = &grid.cursor;
@@ -206,6 +207,7 @@ fn ended_by_erase(action: &Action, full: &FullHistory) -> Option<Range<usize>> {
         Action::EraseDisplay(0) => row..rows,
         Action::EraseDisplay(1) if scrolled == 0 && in_the_last_column => 0..row + 1,
         Action::EraseDisplay(1) => scrolled.saturating_sub(1)..row,
+        Action::EraseDisplay(2) => scrolled.saturating_sub(1)..rows,
         _ => return None,
     };
     Some(ended)
