@@ -158,6 +158,12 @@ test-rust: ## The Rust tests, less those that signal processes
 test-rust-all: ## The Rust tests, those that signal processes too: a sandbox only
 	exec scripts/xtask.sh capped --memory 6G --time 30m -- scripts/xtask.sh xtask gate test-all $(value ARGS)
 
+# What CI keeps of a test build between runs: the third-party crates' builds alone, so every run
+# builds the workspace's own crates afresh.
+.PHONY: clean-rust-workspace
+clean-rust-workspace: ## Remove the workspace's own crates' builds from target/, keeping third-party crates'
+	exec cargo clean --quiet --locked --workspace $(value ARGS)
+
 .PHONY: coverage-rust
 coverage-rust: ## Which code the Rust tests run, less those that signal processes, in target/coverage/rust: on demand, no gate
 	$(MAKE) install

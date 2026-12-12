@@ -66,7 +66,9 @@ jobs:
   # (`--partition`, crates/bazhen-xtask/src/gate.rs), which between them run each test once:
   # three on each OS. With two, a Linux leg was the longest job of a pull request's run, and on
   # macOS's usual runner, a 3-core M1, two legs don't stay clear of the 30-minute timeout.
-  # Each leg builds what it runs afresh. `rust (linux)` and `rust (macos)` below pass only when
+  # Each leg builds the workspace's own crates afresh. A pull request's Linux test legs restore the
+  # third-party crates' builds from the cache main's push saves (`rust-deps-` below); main's runs
+  # build from clean. `rust (linux)` and `rust (macos)` below pass only when
   # every leg of their OS did, so the legs can change without the checks' names changing.
   # macOS runs clippy alone of the gates: rustfmt, cargo-deny and the Rust schema don't depend on
   # the OS (deny.toml checks every target triple), so Linux covers them.
@@ -114,6 +116,27 @@ jobs:
         run: sudo touch /etc/bazhen-disposable-host
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
+      # The third-party crates' test builds, which depend on nothing of the workspace's own crates.
+      # The key holds all that cargo doesn't check when it reuses them: the runner's image, whose C
+      # compiler builds bundled C libraries, and the compiler. With the lockfile and the build's
+      # configs too, a pull request that changes any of them builds from clean, as main does.
+      # RUST_DEPS_CACHE is the key's version: raise it to drop every entry, as deleting them does.
+      - name: Name the third-party crates' cache
+        if: matrix.partition
+        id: deps
+        env:
+          RUST_DEPS_CACHE: v1
+          INPUTS: ${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}
+        run: |
+          : "${ImageOS:?no runner image named}" "${ImageVersion:?no runner image version}"
+          compiler=$(rustc -vV | sha256sum | cut -c 1-16)
+          echo "key=rust-deps-$RUST_DEPS_CACHE-$ImageOS-$ImageVersion-$compiler-$INPUTS" >> "$GITHUB_OUTPUT"
+      # Only an exact key: a near one would keep builds of crates the lockfile no longer names.
+      - if: github.event_name == 'pull_request' && matrix.partition
+        uses: actions/cache/restore@v6
+        with:
+          path: target/debug
+          key: ${{ steps.deps.outputs.key }}
       # A leg with no tool would hand install-action an empty list, which it takes as nothing to do.
       - name: Check the leg names its tool
         env:
@@ -154,6 +177,17 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
           overwrite: true
+      # Main's push alone saves the cache, from a build that started clean and whose tests passed, so
+      # no pull request's build reaches another's. One leg saves it: they all build the same.
+      - name: Keep the third-party crates' builds alone
+        id: deps-only
+        if: github.event_name == 'push' && matrix.partition == '1/3' && steps.tests.outcome == 'success'
+        run: make clean-rust-workspace
+      - if: steps.deps-only.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: target/debug
+          key: ${{ steps.deps.outputs.key }}
       # capped in PID namespaces of its own, as a container's, with tini as pid 1
       # (crates/bazhen-capped/tests/namespace.rs). Only these tests run the copy of unshare that may
       # make them, given with no --kill-child: nothing is signalled, and each namespace ends when its
@@ -176,6 +210,35 @@ jobs:
         env:
           BZ_CAPPED_TEST_UNSHARE: ${{ runner.temp }}/bz-unshare
         run: make test-capped-namespace
+
+  # Main's entries of the third-party crates' cache but its newest, which the push before saved or
+  # this one did: a new key (lockfile, compiler, runner image) leaves the old entry unread, and the
+  # repository's caches are near their quota. Main's alone: pull requests save none.
+  rust-deps-prune:
+    needs: rust-linux
+    if: ${{ !cancelled() && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete main's third-party crates' caches but the newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ids=$(gh cache list --ref refs/heads/main --key rust-deps- \
+            --sort created_at --order desc --limit 1000 --json id --jq '.[1:][].id')
+          for id in $ids; do
+            # One already gone, evicted or deleted by hand, is done.
+            if ! out=$(gh api --method DELETE "repos/$GH_REPO/actions/caches/$id" 2>&1); then
+              case $out in
+                *"HTTP 404"*) echo "cache $id was already gone" ;;
+                *) echo "::error::couldn't delete cache $id: $out"; exit 1 ;;
+              esac
+            fi
+          done
 
   rust-macos:
     name: rust (macos, ${{ matrix.leg }})
