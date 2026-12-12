@@ -1,6 +1,7 @@
 //! The daemon a run soaks: built beside this binary, laid out on a home of the run's own, and
 //! started as the leader of a process group, which a restart kills outright, as a crash would.
 
+use std::collections::VecDeque;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{BufRead as _, BufReader, Read, Write as _};
 use std::os::unix::fs::DirBuilderExt as _;
@@ -13,6 +14,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use bazhen_client::{Caller, Method};
 use bazhen_host_guard::{Leads, SpawnedGroup};
 use bazhen_protocol::agents::StateSnapshot;
+use bazhen_testkit::port::{self, Start};
 use rustix::process::Signal;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -21,6 +23,8 @@ use serde::de::DeserializeOwned;
 const START: Duration = Duration::from_secs(60);
 /// How long a killed daemon may take to be reaped.
 const REAP: Duration = Duration::from_secs(10);
+/// How many of the daemon's last lines are kept to read why a start failed.
+const TAIL: usize = 32;
 
 /// The config every soak daemon runs on: its terminals on holders.
 const CONFIG: &str = "[runtime]\ndefault = \"holder\"\n";
@@ -114,10 +118,18 @@ fn built(name: &str) -> Result<PathBuf, String> {
 #[derive(Debug)]
 struct Kept {
     file: Mutex<Option<File>>,
+    /// The current daemon process's last `TAIL` lines.
+    tail: Mutex<VecDeque<String>>,
 }
 
 impl Kept {
     fn line(&self, line: &str) {
+        let mut tail = locked(&self.tail);
+        if tail.len() == TAIL {
+            tail.pop_front();
+        }
+        tail.push_back(line.to_owned());
+        drop(tail);
         let mut file = self.file.lock().unwrap_or_else(PoisonError::into_inner);
         let stamp = jiff::Timestamp::now();
         if let Some(open) = file.as_mut()
@@ -129,7 +141,7 @@ impl Kept {
 }
 
 /// Reads `from` a line at a time into `kept` on a thread of its own until it closes.
-fn keep(kept: &Arc<Kept>, from: impl Read + Send + 'static) {
+fn keep(kept: &Arc<Kept>, from: impl Read + Send + 'static) -> thread::JoinHandle<()> {
     let kept = Arc::clone(kept);
     thread::spawn(move || {
         let mut lines = BufReader::new(from);
@@ -139,7 +151,7 @@ fn keep(kept: &Arc<Kept>, from: impl Read + Send + 'static) {
             kept.line(text.trim_end_matches('\n'));
             line.clear();
         }
-    });
+    })
 }
 
 /// A daemon on a home of its own, started and restarted as the run asks.
@@ -227,6 +239,7 @@ impl Daemon {
             group: Mutex::new(None),
             kept: Arc::new(Kept {
                 file: Mutex::new(Some(log)),
+                tail: Mutex::new(VecDeque::new()),
             }),
             started: Mutex::new(SystemTime::now()),
         })
@@ -259,15 +272,19 @@ impl Daemon {
         locked(&self.started).elapsed().unwrap_or_default()
     }
 
-    /// Starts the daemon on its home, on a port of its own, and waits until it answers.
+    /// Starts the daemon on its home, on a port of its own, and waits until it answers; started
+    /// again on another port each time it finds its port taken.
     pub(crate) fn start(&self) -> Result<(), String> {
         if locked(&self.group).is_some() {
             return Err("the daemon is still running".to_owned());
         }
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|l| l.local_addr())
-            .map_err(|e| format!("finding a free port: {e}"))?
-            .port();
+        let first = port::free().map_err(|e| format!("finding a free port: {e}"))?;
+        port::retrying(first, |[port]| self.start_on(port))
+    }
+
+    /// `start` on `port`, once. A daemon that exited saying its port was taken is reaped, so
+    /// another can start.
+    fn start_on(&self, port: u16) -> Result<Start<()>, String> {
         let piped = |e: std::io::Error| format!("piping the daemon's output: {e}");
         // Both streams on one pipe, in the order the daemon wrote them.
         let (output, input) = std::io::pipe().map_err(piped)?;
@@ -283,10 +300,27 @@ impl Daemon {
             .map_err(|e| format!("starting the daemon: {e}"))?;
         // The pipe's writing end is the daemon's alone, so its exit closes it.
         drop(command);
-        keep(&self.kept, output);
+        locked(&self.kept.tail).clear();
+        let reading = keep(&self.kept, output);
         *locked(&self.started) = SystemTime::now();
         *locked(&self.group) = Some(group);
-        self.answering()
+        let refused = match self.answering() {
+            Ok(()) => return Ok(Start::Started(())),
+            Err(refused) if self.exited().is_some() => refused,
+            Err(refused) => return Err(refused),
+        };
+        // Its last lines are all kept once its output closes, which its exit does.
+        let asked = Instant::now();
+        while !reading.is_finished() && asked.elapsed() < REAP {
+            thread::sleep(Duration::from_millis(20));
+        }
+        let said = Vec::from(locked(&self.kept.tail).clone()).join("\n");
+        if !port::taken(&said, port) {
+            return Err(refused);
+        }
+        let group = locked(&self.group).take().ok_or("no daemon is running")?;
+        reaped(group)?;
+        Ok(Start::Taken(said))
     }
 
     /// Waits for the daemon to answer over its socket.

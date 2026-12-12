@@ -1,7 +1,7 @@
 //! The daemon under test, run as `make build` lays it out, on a home of the test's own.
 
 use std::fs::{self, DirBuilder};
-use std::io::{Read, Write as _};
+use std::io::Read;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -18,6 +18,7 @@ use bazhen_protocol::shells::{Shell, ShellCommandResponse};
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_protocol::terminals::TerminalScreen;
 use bazhen_test_signal::Signal;
+use bazhen_testkit::port::{self, Start};
 use serde::Serialize;
 
 #[cfg(target_os = "linux")]
@@ -34,10 +35,6 @@ use super::{BOUND, Res, holder, wait_within};
 
 /// Past any start a daemon under test makes, slow as a debug build hashing its holder is.
 const START: Duration = Duration::from_secs(30);
-
-/// How many ports a start tries. Another test's daemon can bind the port a start picked before its
-/// own daemon does.
-const PORT_TRIES: usize = 3;
 
 /// How much of what the daemon prints `log` keeps: its latest.
 const LOG_KEPT: usize = 256 * 1024;
@@ -57,21 +54,6 @@ fn beside_daemon(name: &str) -> Res<PathBuf> {
         )
         .into())
     }
-}
-
-/// A port nothing listens on now, which any process may still take before the daemon does.
-fn free_port() -> Res<u16> {
-    Ok(std::net::TcpListener::bind("127.0.0.1:0")?
-        .local_addr()?
-        .port())
-}
-
-/// How a launched daemon's start ended, short of an error.
-#[derive(Debug, PartialEq, Eq)]
-enum Started {
-    Answering,
-    /// It exited because another process holds the port it was given.
-    PortTaken,
 }
 
 /// A directory under `/tmp` of this process's own: short, as a socket's path must be.
@@ -190,7 +172,7 @@ impl Daemon {
         let link = daemon.home.join("cli/bazhen");
         fs::remove_file(&link)?;
         std::os::unix::fs::symlink(&daemon.cli, link)?;
-        daemon.port = free_port()?;
+        [daemon.port] = port::free()?;
         daemon.by_cli = true;
         Ok(daemon)
     }
@@ -287,9 +269,16 @@ impl Daemon {
     /// Two daemons on one fresh home, started at once. Their config file is a FIFO until both have
     /// opened it, so both read it, and go on to start, at the same moment, before either can take
     /// the home; then it is gone. Once one of them has exited, gives the other once it answers,
-    /// then the one that exited.
+    /// then the one that exited. Both start again, on a fresh home and ports, if either found its
+    /// port taken.
     #[cfg(target_os = "linux")]
     pub(crate) fn start_two_at_once() -> Res<(Self, Self)> {
+        port::retrying(port::free()?, Self::two_at_once)
+    }
+
+    /// `start_two_at_once`, with `ports` one each.
+    #[cfg(target_os = "linux")]
+    fn two_at_once(ports: [u16; 2]) -> Res<Start<(Self, Self)>> {
         let first = Self::prepared(&[])?;
         let second = first.beside();
         let mut both = [first, second];
@@ -308,8 +297,8 @@ impl Daemon {
             .read(true)
             .write(true)
             .open(&config)?;
-        for daemon in &mut both {
-            daemon.launch(free_port()?)?;
+        for (daemon, port) in both.iter_mut().zip(ports) {
+            daemon.launch(port)?;
         }
         super::wait_until("both daemons to open their config", || {
             Ok(both.iter().all(|d| d.holds_open(&config)))
@@ -321,18 +310,31 @@ impl Daemon {
         loop {
             if first.exited()?.is_some() {
                 (first.owns_home, second.owns_home) = (false, true);
-                second.answered()?;
-                return Ok((second, first));
+                return Self::one_of_two(second, first);
             }
             if second.exited()?.is_some() {
-                first.answered()?;
-                return Ok((first, second));
+                return Self::one_of_two(first, second);
             }
             if started.elapsed() > START {
                 return Err(format!("both daemons still ran after {START:?}").into());
             }
             thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    /// Of two daemons started at once, `serving` once it answers and `exited`, which has; a port
+    /// taken if either found its own so.
+    #[cfg(target_os = "linux")]
+    fn one_of_two(mut serving: Self, mut exited: Self) -> Res<Start<(Self, Self)>> {
+        exited.ended()?;
+        let log = exited.log();
+        if port::taken(&log, exited.port) {
+            return Ok(Start::Taken(log));
+        }
+        Ok(match serving.answering()? {
+            Start::Started(()) => Start::Started((serving, exited)),
+            Start::Taken(log) => Start::Taken(log),
+        })
     }
 
     /// Whether the daemon process has `path` open, from `/proc`.
@@ -401,40 +403,24 @@ impl Daemon {
 
     /// Starts the daemon on its home, on a port it is free to take, and waits until it answers.
     pub(crate) fn restart(&mut self) -> Res<()> {
-        self.start_on(free_port()?)
+        self.start_on(port::free()?)
     }
 
     /// A daemon on a fresh home, started first on the port `other` holds, as one is when another
     /// test's daemon takes the port it picked before it can.
     pub(crate) fn start_on_port_of(other: &Self) -> Res<Self> {
         let mut daemon = Self::prepared(&[])?;
-        daemon.start_on(other.port)?;
+        daemon.start_on([other.port])?;
         Ok(daemon)
     }
 
-    /// Starts the daemon on its home on `port`, then on a newly picked port each time it finds
-    /// its port taken, `PORT_TRIES` in all, and waits until it answers.
-    fn start_on(&mut self, port: u16) -> Res<()> {
-        let (mut port, mut tried) = (port, 1);
-        loop {
+    /// Starts the daemon on its home on `first`, then on a port drawn afresh each time it finds
+    /// its port taken, and waits until it answers.
+    fn start_on(&mut self, first: [u16; 1]) -> Res<()> {
+        port::retrying(first, |[port]| {
             self.launch(port)?;
-            if self.answering()? == Started::Answering {
-                return Ok(());
-            }
-            if tried == PORT_TRIES {
-                return Err(format!(
-                    "the daemon found its port taken on each of {PORT_TRIES} tries:\n{}",
-                    self.log()
-                )
-                .into());
-            }
-            writeln!(
-                std::io::stderr(),
-                "the daemon on {} found port {port} taken; starting it on another",
-                self.home.display()
-            )?;
-            (port, tried) = (free_port()?, tried + 1);
-        }
+            self.answering()
+        })
     }
 
     /// Starts the daemon on its home, on `port`.
@@ -463,21 +449,21 @@ impl Daemon {
     /// Waits for the daemon to answer on its socket. The socket is in its own home, so only it
     /// can answer there, and it binds the socket only once it holds its port. Over TCP, another
     /// test's daemon could answer on a port this one found taken.
-    fn answering(&mut self) -> Res<Started> {
+    fn answering(&mut self) -> Res<Start<()>> {
         let started = Instant::now();
         loop {
             if let Some(status) = self.exited()? {
                 self.ended()
                     .map_err(|e| format!("{e}; it exited, {status}:\n{}", self.log()))?;
                 let log = self.log();
-                if log.contains(&format!("can't listen on {}: ", self.url())) {
-                    return Ok(Started::PortTaken);
+                if port::taken(&log, self.port) {
+                    return Ok(Start::Taken(log));
                 }
                 return Err(format!("the daemon exited, {status}:\n{log}").into());
             }
             let health = self.call("GET", "/v1/health", None::<&()>);
             if health.is_ok_and(|r| r.status == 200) {
-                return Ok(Started::Answering);
+                return Ok(Start::Started(()));
             }
             if started.elapsed() > START {
                 return Err(
@@ -485,17 +471,6 @@ impl Daemon {
                 );
             }
             thread::sleep(Duration::from_millis(50));
-        }
-    }
-
-    /// As `answering`, with its port taken an error.
-    #[cfg(target_os = "linux")]
-    fn answered(&mut self) -> Res<()> {
-        match self.answering()? {
-            Started::Answering => Ok(()),
-            Started::PortTaken => {
-                Err(format!("port {} was taken:\n{}", self.port, self.log()).into())
-            }
         }
     }
 
@@ -1239,6 +1214,23 @@ impl Daemon {
         let mut command = self.cli_command(args);
         command.envs(env.iter().copied());
         ran(&mut command, bound, &format!("bazhen {}", args.join(" ")))
+    }
+
+    /// `bazhen start` with `env` over the daemon's environment, as a user starts it, run again on
+    /// a port drawn afresh each time the daemon finds its port taken; gives the start that wasn't.
+    /// Each start may take `START`: `bazhen start` waits out its whole wait for a daemon that
+    /// exited at once before it prints why.
+    pub(crate) fn cli_start(&mut self, env: &[(&str, &str)]) -> Res<Ran> {
+        port::retrying([self.port], |[port]| {
+            self.port = port;
+            let ran = self.bazhen_within(&["start"], env, START)?;
+            let out = ran.out();
+            Ok(if port::taken(&out, port) {
+                Start::Taken(out)
+            } else {
+                Start::Started(ran)
+            })
+        })
     }
 
     /// The CLI with `args`, reaching this daemon, from its home, not yet run.
