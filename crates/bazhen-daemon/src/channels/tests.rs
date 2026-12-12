@@ -2789,6 +2789,10 @@ fn waits_with_a_move_told_before_the_channels_start_holding_its_mail_and_moves_o
             f.stop.clone(),
         ));
         titled(&f, &terminal, generation, OTHER);
+        until("the move never held the agent's mail", || {
+            f.shared.hooks.follows.held(&f.agent)
+        })
+        .await;
         mailed(&f, &f.agent).await;
         within_wait(Duration::from_millis(500), || detail(&f).is_some()).await;
         let before = (detail(&f), queues.threads());
