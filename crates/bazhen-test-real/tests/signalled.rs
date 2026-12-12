@@ -21,7 +21,9 @@ const PATIENCE: Duration = Duration::from_secs(60);
 
 /// docker, as a script: it logs each call; it fails the slice probe, so on this disposable host
 /// the run goes on outside the slice; and the suite whose name `FAKE_SUITE` holds runs until a
-/// SIGINT, which it logs, or 30 s at most, or until the test leaves a `stop` file beside it.
+/// SIGINT, which it logs, or 30 s at most, or until the test leaves a `stop` file beside it. The
+/// suite sleeps in `wait`, which a trapped signal ends at once: macOS's `/bin/sh` can lose one that
+/// arrives while a foreground `sleep` runs, and the run's grace then kills the suite unlogged.
 const DOCKER: &str = r#"#!/bin/sh
 echo "$*" >> "$FAKE_DIR/log"
 case "$1 $2" in
@@ -32,7 +34,7 @@ case "$1 $2" in
         trap 'echo stopped >> "$FAKE_DIR/log"; exit 130' INT
         echo started >> "$FAKE_DIR/log"
         i=0
-        while [ "$i" -lt 600 ] && [ ! -e "$FAKE_DIR/stop" ]; do sleep 0.05; i=$((i + 1)); done
+        while [ "$i" -lt 600 ] && [ ! -e "$FAKE_DIR/stop" ]; do sleep 0.05 & wait $!; i=$((i + 1)); done
         exit 0 ;;
     esac ;;
 esac
