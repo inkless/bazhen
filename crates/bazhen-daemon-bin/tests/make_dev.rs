@@ -170,7 +170,7 @@ fn alive(pid: u32) -> bool {
 /// The builds make dev's `daemon-dev` runs before the daemon starts: the daemon and hook client,
 /// the CLI, and the holder.
 const MAKE_DEV_BUILDS: [&[&str]; 3] = [
-    &["--release", "-p", "bazhen-daemon", "-p", "bazhen-hook"],
+    &["--release", "-p", "bazhen-daemon-bin", "-p", "bazhen-hook"],
     &["--release", "-p", "bazhen"],
     &["--profile", "release-holder", "-p", "bazhen-holder"],
 ];

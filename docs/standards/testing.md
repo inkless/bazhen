@@ -44,8 +44,8 @@ Engineering at Google_.
 | medium | `crates/bazhen-holder/tests/binary/**`          | holders and real PTYs                  | `make test-real ARGS=holder`                       |
 | medium | `crates/bazhen-stand-in-daemon/tests/chaos.rs`  | holders under a daemon's faults        | `make test-real ARGS=holder`                       |
 | medium | `crates/bazhen-host-guard/tests/containment.rs` | holders in real systemd scopes         | `make test-containment`, CI's containment job only |
-| large  | `crates/bazhen-daemon/tests/make_dev.rs`        | `make dev`'s daemon and vite, a pty    | `make test-real ARGS=api`                          |
-| large  | `crates/bazhen-daemon/tests/api`                | the daemon as a process, holders, CLI  | `make test-real ARGS=rust`                         |
+| large  | `crates/bazhen-daemon-bin/tests/make_dev.rs`    | `make dev`'s daemon and vite, a pty    | `make test-real ARGS=api`                          |
+| large  | `crates/bazhen-daemon-bin/tests/api`            | the daemon as a process, holders, CLI  | `make test-real ARGS=rust`                         |
 | large  | `tests/e2e/*.spec.ts`                           | a daemon on holders, web, browser      | `make test-real ARGS=e2e`                          |
 | large  | `bazhen-soak smoke` (`crates/bazhen-soak`)      | a daemon on holders, for minutes       | `make test-real ARGS=soak`                         |
 
@@ -56,7 +56,7 @@ and runs in `make test-real ARGS=rust` (§ Hermeticity).
 
 `make check` runs the small and medium tests, the benchmarks' tests and the Rust tests that
 signal nothing (`make test-rust`) on the host. None of them runs an agent or signals a process it
-didn't start, and only one runs the daemon: `crates/bazhen-daemon/tests/refusals.rs`, which
+didn't start, and only one runs the daemon: `crates/bazhen-daemon-bin/tests/refusals.rs`, which
 starts it on a home it must refuse, so it exits before it serves. The Rust tests that start a
 holder, close a child or sweep the ledger do signal such processes, as a closing holder signals its
 child's session, so they run only on a disposable host: `make test-real ARGS=holder` (the holder's
@@ -101,7 +101,7 @@ crosses processes; a behaviour that a medium test can reach belongs in a medium 
 Behaviour tests are written against the daemon's public surfaces, never its internals, so a
 suite holds the daemon to its behaviour whatever language either is written in.
 
-- **The black-box suite is a test binary of its own,** `crates/bazhen-daemon/tests/api`. It uses
+- **The black-box suite is a test binary of its own,** `crates/bazhen-daemon-bin/tests/api`. It uses
   none of the daemon's own code: the wire's types from `bazhen-protocol`, `bazhen-holder-proto` and
   `bazhen-client`, `bazhen-holder-engine` as the screen a terminal's output draws, and
   `bazhen-test-signal` and `bazhen-testkit` to signal and close what it started. It starts the daemon as a separate process, and drives it only over its socket, HTTP,
@@ -116,7 +116,7 @@ suite holds the daemon to its behaviour whatever language either is written in.
 - **Unit and medium tests may be internal.** They import the packages they test, and
   would be rewritten with the code.
 - **The release daemon runs the rest.** The e2e config, the soak and `make dev`'s suite in
-  `crates/bazhen-daemon/tests/make_dev.rs` start the daemon's release build, which their make targets build first with
+  `crates/bazhen-daemon-bin/tests/make_dev.rs` start the daemon's release build, which their make targets build first with
   `make build-daemon`, and `bazhen start` starts the `bazhen-daemon` beside the CLI.
 - **The e2e suite's process work is `bazhen-testkit`'s** (`crates/bazhen-testkit`), which
   `make build-testkit` builds: the sandbox gate, starting each web server with exactly the
@@ -712,7 +712,7 @@ A test owns everything it touches and leaves nothing behind.
 - **Paths.** Medium and api runs get a temporary `BAZHEN_HOME`. Unit runs point
   it at a path that doesn't exist. A Rust test builds the paths it needs from a temporary
   directory of its own; one that starts a binary clears the child's environment and gives it
-  `HOME` and `BAZHEN_HOME` there (`crates/bazhen-daemon/tests/refusals.rs`). Never read or write
+  `HOME` and `BAZHEN_HOME` there (`crates/bazhen-daemon-bin/tests/refusals.rs`). Never read or write
   the real Bazhen directories.
 - **tmux.** Bazhen runs no tmux, but an agent or a shell under test may. Each api and e2e run
   gets its own `TMUX_TMPDIR` and runs outside any tmux client (`TMUX` unset), so a tmux command

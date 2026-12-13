@@ -204,12 +204,10 @@ dependencies = [
  "bazhen-runtime-holder",
  "bazhen-store",
  "bazhen-test-signal",
- "bazhen-testkit",
  "futures-util",
  "hyper",
  "hyper-util",
  "jiff",
- "libc",
  "proptest",
  "regex-automata",
  "rusqlite",
@@ -228,6 +226,28 @@ dependencies = [
  "tracing-subscriber",
  "tungstenite",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "bazhen-daemon-bin"
+version = "0.1.0"
+dependencies = [
+ "bazhen-client",
+ "bazhen-daemon",
+ "bazhen-holder-engine",
+ "bazhen-holder-proto",
+ "bazhen-host-guard",
+ "bazhen-json",
+ "bazhen-protocol",
+ "bazhen-test-signal",
+ "bazhen-testkit",
+ "jiff",
+ "libc",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tungstenite",
 ]
 
 [[package]]

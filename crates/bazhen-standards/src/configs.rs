@@ -130,7 +130,7 @@ test-group = "xtask-builds"
 filter = "binary_id(bazhen-stand-in-daemon::chaos)"
 test-group = "chaos"
 [profile.default]
-default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon::make_dev))"
+default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev))"
 [profile.default.junit]
 path = "junit.xml"
 [profile.namespace]
@@ -138,10 +138,10 @@ default-filter = "binary_id(bazhen-capped::namespace)"
 [profile.containment]
 default-filter = "binary_id(bazhen-host-guard::containment) | binary_id(bazhen-capped::scope)"
 [profile.make-dev]
-default-filter = "binary_id(bazhen-daemon::make_dev)"
+default-filter = "binary_id(bazhen-daemon-bin::make_dev)"
 success-output = "final"
 [[profile.make-dev.overrides]]
-filter = "binary_id(bazhen-daemon::make_dev)"
+filter = "binary_id(bazhen-daemon-bin::make_dev)"
 test-group = "make-dev"
 "#;
 

@@ -146,6 +146,8 @@ bazhen-capped = """\
   tokio, but Cargo.lock, which this reads, lists an optional dependency all the same"""
 bazhen-daemon = """\
   the Rust daemon: its async runtime and HTTP stack serve the API, and it opens the store"""
+bazhen-daemon-bin = """\
+  the daemon's binary: it builds the daemon, whose async runtime and HTTP stack serve the API"""
 bazhen-falsify = """\
   builds no runtime: it takes bazhen-host-guard without the holders feature, for its liveness \
   check alone, but Cargo.lock, which this reads, lists an optional dependency all the same"""
@@ -332,7 +334,7 @@ bazhen-cgroup = "the cgroups a holder joins, which the holder and the signal cho
 bazhen-malloc = "the allocator settings the daemon and each holder start with"
 bazhen-fs-trust = "the checks on files the daemon and its holder runtime trust"
 bazhen-test-signal = "test tooling the core's tests build: the guard on tests that signal"
-bazhen-testkit = "test tooling the daemon's tests build: the daemon under test"
+bazhen-testkit = "test tooling the daemon's black-box tests build: the daemon under test"
 bazhen-rails = "test tooling the test kit builds: the gates' rails"
 
 # Every workspace member CORE_CRATES doesn't list, each with why it is outside the core. Every
@@ -341,6 +343,9 @@ bazhen-rails = "test tooling the test kit builds: the gates' rails"
 [OUTSIDE_CORE]
 bazhen = "the command-line client: it calls the daemon over its socket and builds none of it"
 bazhen-capped = "test tooling: runs a test command under a memory and a time cap"
+bazhen-daemon-bin = """\
+  the daemon's binary and the black-box tests that start it: where layers outside the core join \
+  it"""
 bazhen-falsify = "test tooling: proves the tests can fail, from nextest, cargo-mutants and vitest"
 bazhen-soak = "test tooling: judges a soak run of real agents against the daemon"
 bazhen-stand-in-daemon = "test tooling: the daemon's side of holder terminals, for the chaos tests"

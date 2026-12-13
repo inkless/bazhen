@@ -294,7 +294,7 @@ build-cli: ## The CLI's release build
 # The hook client beside it, which the daemon installs for agents and shells to run.
 .PHONY: build-daemon
 build-daemon: ## The Rust daemon's release build
-	exec cargo build --release --quiet --locked -p bazhen-daemon -p bazhen-hook $(value ARGS)
+	exec cargo build --release --quiet --locked -p bazhen-daemon-bin -p bazhen-hook $(value ARGS)
 
 # The browser suite's process work: its sandbox gate, its servers' start, and its teardown.
 .PHONY: build-testkit
