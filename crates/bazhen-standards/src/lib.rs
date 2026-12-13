@@ -21,6 +21,7 @@ pub mod heavy;
 pub mod history;
 pub mod includes;
 pub mod joined;
+pub mod layers;
 pub mod lists;
 pub mod macros;
 pub mod make;
@@ -91,6 +92,14 @@ pub fn check(
         &sources,
         &test_only,
         &lists.crates,
+    ));
+    out.extend(layers::failures(
+        tree,
+        &sources,
+        &test_only,
+        &lists.crates,
+        metadata.ok(),
+        base,
     ));
     out.extend(compiled::failures(&sources, &test_only));
     out.extend(protocol_objects::failures(&sources, &test_only));

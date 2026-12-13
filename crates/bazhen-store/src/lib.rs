@@ -33,6 +33,8 @@ mod tasks;
 mod terminals;
 #[cfg(test)]
 mod testing;
+#[cfg(test)]
+mod workflow_schema;
 
 use std::cell::Cell;
 use std::collections::BTreeSet;

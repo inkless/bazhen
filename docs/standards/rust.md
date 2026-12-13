@@ -86,6 +86,27 @@ dependencies, but not its dev-dependencies, which only its tests build, through 
 names the chain that reaches one. A member that depends on a listed one reaches what that one
 reaches, so it needs an entry of its own: the daemon's crates go there, and the CLI never does.
 
+**The core knows no AI workflow.** The core serves terminals and harness sessions. Tasks, roles,
+projects, delegation, prompts, pull requests and the notebook belong to the work layer, a crate
+the core can't build. `CORE_CRATES` in `standards/crates.toml` lists the core, with why: the
+daemon, the store, the protocol, the holder and every workspace crate they build. A core crate
+may depend only on crates listed there. That covers a normal, build or dev dependency, an optional
+one, one for a single target, and a renamed one. So a new crate, the work layer's above all, is
+outside the core until a reviewed line says otherwise. The workflow the core still holds is
+listed so it can only leave:
+
+- `WORKFLOW_NAMED` lists, by crate, each name a core crate's product code defines that holds a
+  `WORKFLOW_WORDS` word: a type, trait, variant, field, const, static or module.
+- `WORKFLOW_TABLES` lists the store's tables and columns that do; bazhen-store's own test reads
+  them from a migrated database.
+
+`make check` holds both lists to the merge base with main: they lose entries and never gain one,
+and they end empty. `WORKFLOW_FREE` takes a name that only looks like workflow, such as a tokio
+`task`, with why. `WORKFLOW_RENAMED` exists for renames only: it lets a new name take the place of
+an old one that main's list holds, one new name for one old, and its entry is dropped once the
+rename is on main. Function names, locals and the text of strings aren't read. A core field that
+means something to only one workflow becomes a label or an event instead, which review checks.
+
 The crates this gives, by what builds them:
 
 - **What starts on every call.** `bazhen`, the CLI: a client of the daemon's API, which holds no
