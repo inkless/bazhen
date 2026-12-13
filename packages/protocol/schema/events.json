@@ -1671,6 +1671,20 @@
       "type": "object"
     }
   },
+  "terminal.cwd_changed": {
+    "entity": "terminal",
+    "payload": {
+      "properties": {
+        "cwd": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cwd"
+      ],
+      "type": "object"
+    }
+  },
   "terminal.failed": {
     "entity": "terminal",
     "payload": {

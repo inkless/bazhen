@@ -88,10 +88,21 @@ fn row(store: &Store, sql: &str) -> Vec<Value> {
         .collect()
 }
 
+/// The event types registered since the golden was frozen, each in the registry's order, and each
+/// held to tests of its own: the golden can't know them.
+const PAST_THE_GOLDEN: &[&str] = &["terminal.cwd_changed"];
+
 #[test]
 fn registers_every_event_type_the_typescript_daemon_does_streaming_the_same_keys() {
+    let since: Vec<&str> = EVENT_KINDS
+        .iter()
+        .map(|kind| kind.name)
+        .filter(|name| PAST_THE_GOLDEN.contains(name))
+        .collect();
+    assert_eq!(since, PAST_THE_GOLDEN);
     let registry: Vec<Value> = EVENT_KINDS
         .iter()
+        .filter(|kind| !PAST_THE_GOLDEN.contains(&kind.name))
         .map(|kind| {
             serde_json::json!({ "type": kind.name, "entity": kind.entity, "streamed": kind.streamed })
         })

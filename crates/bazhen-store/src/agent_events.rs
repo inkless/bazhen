@@ -251,6 +251,7 @@ fn respawned(moving: &Moving<'_, '_>, payload: &AgentRestarted) -> Result<(), Ap
     let mut agent =
         bound_to(tx, id, payload.external_ref.as_ref()).map_err(|r| moving.refuse(r))?;
     agent.push(("usage", Value::Null));
+    agent.push(("last_started_event_id", Value::Integer(int(moving.at.id)?)));
     agent.extend(started_as(payload.harness_name.as_deref()));
     let mut terminal = incarnation(&payload.runtime_ref, payload.theme)?;
     terminal.insert(2, ("exit", Value::Null));
@@ -268,6 +269,7 @@ fn relaunched(moving: &Moving<'_, '_>, payload: &AgentRestarted) -> Result<(), A
     delivered_prompt(tx, id, payload.prompt_hash.as_deref())?;
     let mut agent =
         bound_to(tx, id, payload.external_ref.as_ref()).map_err(|r| moving.refuse(r))?;
+    agent.push(("last_started_event_id", Value::Integer(int(moving.at.id)?)));
     agent.extend(started_as(payload.harness_name.as_deref()));
     moving.advance(
         AgentEvent::LaunchConfirmed,
@@ -357,6 +359,7 @@ fn launched(
             (value, id),
         )
     };
+    set("last_started_event_id", Value::Integer(event))?;
     if let Some(by) = &payload.launched_by {
         set("launched_by", text(by.as_str()))?;
     }
@@ -768,6 +771,10 @@ mod tests {
             "transcript" => AgentChange::TranscriptRecorded(serde_json::from_str(payload).unwrap()),
             "closing" => AgentChange::Closing,
             "closed" => AgentChange::Closed,
+            "exited" => AgentChange::Exited(serde_json::from_str(payload).unwrap()),
+            "respawn" => AgentChange::RespawnRequested,
+            "respawned" => AgentChange::Respawned(serde_json::from_str(payload).unwrap()),
+            "refused" => AgentChange::RespawnRejected(serde_json::from_str(payload).unwrap()),
             other => panic!("no change {other}"),
         }
     }
@@ -814,6 +821,91 @@ mod tests {
             .unwrap()
             .collect::<rusqlite::Result<_>>()
             .unwrap()
+    }
+
+    /// A daemon that knows nothing of any harness.
+    struct Unknowing;
+
+    impl crate::AgentView for Unknowing {
+        fn resumes(&self, _: &crate::Evidence<'_>) -> bool {
+            false
+        }
+
+        fn themes(
+            &self,
+            _: bazhen_protocol::agents::HarnessId,
+        ) -> Vec<bazhen_protocol::shells::TuiTheme> {
+            Vec::new()
+        }
+
+        fn listening(&self, _: &crate::Listener<'_>) -> bool {
+            false
+        }
+
+        fn prompt_hash(&self, _: Option<&bazhen_protocol::names::Role>) -> String {
+            String::new()
+        }
+    }
+
+    #[test]
+    fn dates_an_agent_s_last_start_from_its_launch_until_a_respawn_it_asked_for_is_answered() {
+        let dir = TempDir::new("agent-last-start");
+        let mut store = running(&dir, 0);
+        let me = agent(1);
+        let holder = |generation: u8| {
+            format!(
+                r#"{{"externalRef":null,"runtimeRef":{{"runtime":"holder","locator":{{"socket":"/s","generation":"{generation}"}}}}}}"#
+            )
+        };
+        let terminal = "term_01900000000070008000000000000001";
+        let launched = format!(
+            r#"launched {{"environmentId":"{ENV}","harness":"codex","project":"p","cwd":"/","terminalId":"{terminal}"}}"#
+        );
+        append(&mut store, &me, &launched).unwrap();
+        append(&mut store, &me, &format!("running {}", holder(0))).unwrap();
+        append(
+            &mut store,
+            &me,
+            r#"exited {"exit":{"type":"exited","code":1}}"#,
+        )
+        .unwrap();
+        store
+            .db
+            .execute("UPDATE events SET ts = '2026-01-01T00:00:00.000Z'", ())
+            .unwrap();
+        let started = |store: &Store| {
+            store
+                .reads()
+                .snapshot_with_agents(&crate::testing::view(), &Unknowing, None)
+                .unwrap()
+                .agents[0]
+                .last_started_at
+                .clone()
+        };
+        let mut seen = Vec::new();
+        for step in [
+            "respawn {}".to_owned(),
+            r#"refused {"reason":"not_resumable"}"#.to_owned(),
+            "respawn {}".to_owned(),
+        ] {
+            append(&mut store, &me, &step).unwrap();
+            seen.push(started(&store));
+        }
+        let respawned = append(&mut store, &me, &format!("respawned {}", holder(1))).unwrap();
+        let answered: String = store
+            .db
+            .query_row(
+                "SELECT ts FROM events WHERE id = ?",
+                [i64::try_from(respawned).unwrap()],
+                |row| row.get(0),
+            )
+            .unwrap();
+        seen.push(started(&store));
+        let launch = Some("2026-01-01T00:00:00.000Z".to_owned());
+        assert_eq!(
+            seen,
+            [launch.clone(), launch.clone(), launch, Some(answered)]
+        );
     }
 
     #[test]

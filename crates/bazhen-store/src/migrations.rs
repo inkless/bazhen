@@ -163,6 +163,10 @@ pub const MIGRATIONS: &[Migration] = &[
         "2026-11-25-device-forwarded",
         include_str!("migrations/2026-11-25-device-forwarded.sql"),
     ),
+    sql(
+        "2026-12-13-agent-last-start",
+        include_str!("migrations/2026-12-13-agent-last-start.sql"),
+    ),
 ];
 
 /// The migrations the runner that numbered them knew, in its order: a database it left at version

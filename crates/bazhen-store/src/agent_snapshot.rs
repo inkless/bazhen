@@ -105,6 +105,7 @@ struct AgentRow {
     restart_protocol: Option<String>,
     note: Option<(String, String, String)>,
     start_requested_at: Option<String>,
+    last_started_at: Option<String>,
 }
 
 /// Every agent, oldest first.
@@ -121,7 +122,8 @@ pub(crate) fn agents(
            (SELECT ts FROM events WHERE id = (
               SELECT max(id) FROM events WHERE entity_type = 'agent' AND entity_id = a.id
                 AND type IN ('agent.launched', 'agent.respawn_requested',
-                             'agent.relaunch_requested')))
+                             'agent.relaunch_requested'))),
+           (SELECT ts FROM events WHERE id = a.last_started_event_id)
          FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
          LEFT JOIN activity_latest s ON s.agent_session_id = a.id
          LEFT JOIN task_notes n ON n.event_id = (
@@ -170,6 +172,7 @@ pub(crate) fn agents(
                 restart_protocol: row.get(20)?,
                 note,
                 start_requested_at: row.get(24)?,
+                last_started_at: row.get(25)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -274,6 +277,7 @@ fn agent(
         role,
         prompt_changed,
         start_requested_at,
+        last_started_at: row.last_started_at,
         external_ref,
         id,
     })

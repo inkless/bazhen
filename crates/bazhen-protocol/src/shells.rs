@@ -140,7 +140,7 @@ pub struct Foreground {
     pub since: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "Shell", rename_all = "camelCase")]
 pub struct Shell {
@@ -170,6 +170,70 @@ pub struct Shell {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
     pub creating_since: Option<String>,
+    /// When it was opened. Null only from a daemon older than it.
+    #[serde(default)]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "Option<crate::schema::Timestamp>")
+    )]
+    pub opened_at: Option<String>,
+    /// The line a restart would type back, exactly while it is `retypeable`, to the user's own
+    /// clients; null otherwise, and always to an agent. Never in an event: it may hold a secret
+    /// typed at the shell's prompt.
+    #[serde(default)]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "Option<crate::schema::ShellCommandLine>")
+    )]
+    pub last_command: Option<String>,
+    /// The directory its shell was last seen in, `cwd` until the daemon first reads one. Null only
+    /// from a daemon older than it.
+    #[serde(default)]
+    pub current_cwd: Option<String>,
+}
+
+/// Its last command is only said to be kept or not: the line may hold a secret typed at its prompt.
+impl std::fmt::Debug for Shell {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self {
+            id,
+            environment_id,
+            state,
+            generation,
+            cwd,
+            linked_agent_id,
+            name,
+            foreground,
+            theme,
+            attach_command,
+            commands,
+            retypeable,
+            needs_restart,
+            creating_since,
+            opened_at,
+            last_command,
+            current_cwd,
+        } = self;
+        f.debug_struct("Shell")
+            .field("id", id)
+            .field("environment_id", environment_id)
+            .field("state", state)
+            .field("generation", generation)
+            .field("cwd", cwd)
+            .field("linked_agent_id", linked_agent_id)
+            .field("name", name)
+            .field("foreground", foreground)
+            .field("theme", theme)
+            .field("attach_command", attach_command)
+            .field("commands", commands)
+            .field("retypeable", retypeable)
+            .field("needs_restart", needs_restart)
+            .field("creating_since", creating_since)
+            .field("opened_at", opened_at)
+            .field("last_command_kept", &last_command.is_some())
+            .field("current_cwd", current_cwd)
+            .finish()
+    }
 }
 
 /// `POST /v1/shells`: a shell beside an agent, in its directory, or a shell of its own in `cwd`.

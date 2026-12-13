@@ -53,6 +53,12 @@ fn read<T: DeserializeOwned>(name: &str) -> T {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
+/// What the store keeps since the fixture was frozen: a table's column, or an agent's field in the
+/// snapshot, each tested in Rust. The fixture can't know them, so its tests set each aside, once
+/// they have seen it there.
+const COLUMNS_SINCE: &[(&str, &str)] = &[("agent_sessions", "last_started_event_id")];
+const AGENT_FIELDS_SINCE: &[&str] = &["lastStartedAt"];
+
 fn fixture() -> Fixture {
     read("events.json")
 }
@@ -256,6 +262,9 @@ fn rows(store: &Store, table: &str) -> Vec<Value> {
                 };
                 columns.insert(name.clone(), value);
             }
+            for (_, column) in COLUMNS_SINCE.iter().filter(|(t, _)| *t == table) {
+                assert!(columns.remove(*column).is_some(), "{table}.{column}");
+            }
             Ok(Value::Object(columns))
         })
         .unwrap()
@@ -332,7 +341,13 @@ fn snapshots_agents_and_their_items_as_the_typescript_store_did_under_the_same_v
         .snapshot_with_agents(&view, &FixtureView, Some(&FixtureView))
         .unwrap();
     got.epoch = want.epoch;
-    let got = serde_json::to_value(got).unwrap();
+    let mut got = serde_json::to_value(got).unwrap();
+    for agent in got["agents"].as_array_mut().unwrap() {
+        for field in AGENT_FIELDS_SINCE {
+            let agent = agent.as_object_mut().unwrap();
+            assert!(agent.remove(*field).is_some(), "agents' {field}");
+        }
+    }
     for section in ["agents", "attention"] {
         let (got, want) = (&got[section], &want.snapshot[section]);
         let rows = want.as_array().unwrap();

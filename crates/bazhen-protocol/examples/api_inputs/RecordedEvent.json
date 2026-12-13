@@ -3855,5 +3855,29 @@
         "any": [1]
       }
     }
+  },
+  {
+    "name": "a shell's directory changed",
+    "wire": {
+      "type": "terminal.cwd_changed",
+      "payload": {
+        "cwd": "/w/sub"
+      }
+    }
+  },
+  {
+    "name": "a shell's directory changed, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "terminal.cwd_changed",
+      "payload": {
+        "cwd": "/w/sub",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
   }
 ]

@@ -172,6 +172,7 @@ pub const EVENT_KINDS: &[EventKind] = &[
     registered("terminal.closing", "terminal", &[]),
     registered("terminal.closed", "terminal", &["reason"]),
     registered("terminal.foreground_changed", "terminal", &["command"]),
+    registered("terminal.cwd_changed", "terminal", &["cwd"]),
     registered("terminal.needs_restart", "terminal", &["protocol"]),
     registered("terminal.restart_cleared", "terminal", &[]),
     registered("terminal.unlinked", "terminal", &[]),
@@ -520,6 +521,15 @@ pub struct TerminalForegroundChanged {
     pub command: Option<String>,
 }
 
+/// The payload of `terminal.cwd_changed`: the directory the shell was seen in, once it differs
+/// from the one last seen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "TerminalCwdChanged")]
+pub struct TerminalCwdChanged {
+    pub cwd: String,
+}
+
 /// The payload of `terminal.needs_restart`: the versions the terminal's holder speaks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -616,6 +626,7 @@ crate::object::objects!(
     TerminalFailed,
     TerminalClosed,
     TerminalForegroundChanged,
+    TerminalCwdChanged,
     TerminalNeedsRestart,
     TerminalRenamed,
     TerminalNoted,

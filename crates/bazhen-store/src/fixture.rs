@@ -57,7 +57,10 @@ const IN_THE_GOLDEN: &[&str] = &[
 /// Each migration after the golden's, in `MIGRATIONS`' order, with the `#[test]` in
 /// `migrations/tests.rs` that upgrades through it: a statement of its body calls
 /// `crate::fixture::upgrades_through` with the migration's name.
-const PAST_THE_GOLDEN: &[(&str, &str)] = &[];
+const PAST_THE_GOLDEN: &[(&str, &str)] = &[(
+    "2026-12-13-agent-last-start",
+    "dates_each_agent_s_last_start_from_its_newest_launch_or_answered_respawn_or_relaunch",
+)];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");
 

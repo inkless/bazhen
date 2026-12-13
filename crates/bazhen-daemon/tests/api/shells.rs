@@ -42,6 +42,35 @@ fn runs_the_user_s_shell_in_the_directory_asked_for_told_its_terminal_but_no_age
     );
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn shows_the_directory_an_idle_shell_moved_to_and_when_it_opened() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start().unwrap();
+    let terminal = daemon.open_shell(json!({})).unwrap();
+    let view = driving(&daemon, &terminal).unwrap();
+    let moved = format!("{}/moved-into", daemon.work());
+    view.type_text("mkdir moved-into && cd moved-into\r")
+        .unwrap();
+    wait_until("the shell's new directory", || {
+        Ok(daemon
+            .shell_of(&terminal)?
+            .and_then(|shell| shell.current_cwd)
+            .is_some_and(|cwd| cwd == moved))
+    })
+    .unwrap();
+    let shell = daemon.shell_of(&terminal).unwrap().unwrap();
+    assert_eq!(
+        (
+            shell.opened_at.is_some(),
+            shell.foreground,
+            shell.last_command
+        ),
+        (true, None, None)
+    );
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn refuses_to_close_while_a_program_runs_naming_it_and_ends_it_once_confirmed() {

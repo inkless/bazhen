@@ -1,12 +1,13 @@
 //! What each running shell's foreground holds, kept current from process facts, never from its
 //! screen: one read of the running shells on each tick, and none while no shell runs. An event is
-//! recorded only when what runs changes, and it names the program alone, never its command line:
-//! that is the shell's own expansion of what the user typed, secrets included.
+//! recorded only when what runs, or the directory it runs in, changes. It names the program alone,
+//! never its command line: that is the shell's own expansion of what the user typed, secrets
+//! included.
 
 use std::collections::HashMap;
 use std::sync::PoisonError;
 
-use bazhen_protocol::events::TerminalForegroundChanged;
+use bazhen_protocol::events::{TerminalCwdChanged, TerminalForegroundChanged};
 use bazhen_protocol::shells::TerminalState;
 use bazhen_store::{Actor, NewEvent, ShellRow, TerminalChange};
 
@@ -90,8 +91,12 @@ impl Shells {
                 if now.state != TerminalState::Running || now.generation != generation {
                     return Ok(());
                 }
-                if let Some(cwd) = &cwd {
-                    w.note_shell_cwd(now.id.as_str(), cwd)?;
+                if let Some(cwd) = cwd.filter(|cwd| *cwd != now.current_cwd) {
+                    w.append(&NewEvent::Terminal {
+                        terminal: now.id.clone(),
+                        actor: Actor::System,
+                        change: TerminalChange::CwdChanged(TerminalCwdChanged { cwd }),
+                    })?;
                 }
                 if command == now.foreground {
                     return Ok(());
@@ -142,11 +147,16 @@ mod tests {
 
         /// The payload of each foreground change recorded, oldest first.
         fn foreground_changes(&self) -> Vec<String> {
+            self.payloads("terminal.foreground_changed")
+        }
+
+        /// The payload of each event of `kind` recorded, oldest first.
+        fn payloads(&self, kind: &str) -> Vec<String> {
             let reader = self.store.reader().unwrap();
             let events = reader.reads().events(0, 1000).unwrap();
             events
                 .into_iter()
-                .filter(|e| e.kind == "terminal.foreground_changed")
+                .filter(|e| e.kind == kind)
                 .map(|e| e.payload)
                 .collect()
         }
@@ -376,6 +386,31 @@ mod tests {
                     h.foreground_shown().map(|f| f.command)
                 ),
                 (Some("/srv/work".to_owned()), Some("x".repeat(199)))
+            );
+        });
+    }
+
+    #[test]
+    fn records_a_move_of_an_idle_shell_s_directory_once_and_no_change_of_its_program() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let id = h.open("open").await.unwrap();
+            h.fake.set(|state| {
+                state.running.get_mut(&id).unwrap().cwd = Some("/srv/work".to_owned());
+            });
+            h.shells.refresh_foregrounds().await;
+            h.shells.refresh_foregrounds().await;
+            assert_eq!(
+                (
+                    h.payloads("terminal.cwd_changed"),
+                    h.foreground_changes(),
+                    h.listed().into_iter().next().and_then(|s| s.current_cwd)
+                ),
+                (
+                    vec![r#"{"cwd":"/srv/work"}"#.to_owned()],
+                    Vec::<String>::new(),
+                    Some("/srv/work".to_owned())
+                )
             );
         });
     }

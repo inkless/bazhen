@@ -85,6 +85,7 @@ pub(crate) fn agent(id: &str, name: &str, over: Value) -> Value {
             "role": null,
             "promptChanged": false,
             "startRequestedAt": null,
+            "lastStartedAt": null,
         }),
         over,
     )
@@ -107,6 +108,9 @@ pub(crate) fn shell(id: &str, over: Value) -> Value {
             "commands": ["close", "rename"],
             "retypeable": false,
             "needsRestart": null,
+            "openedAt": null,
+            "lastCommand": null,
+            "currentCwd": null,
         }),
         over,
     )

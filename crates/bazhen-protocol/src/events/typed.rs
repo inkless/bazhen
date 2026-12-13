@@ -104,6 +104,7 @@ pub const PAYLOADS: &[(&str, Payload)] = &[
         "terminal.foreground_changed",
         of::<super::TerminalForegroundChanged>(),
     ),
+    ("terminal.cwd_changed", of::<super::TerminalCwdChanged>()),
     (
         "terminal.needs_restart",
         of::<super::TerminalNeedsRestart>(),

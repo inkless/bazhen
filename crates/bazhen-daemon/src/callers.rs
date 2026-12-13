@@ -490,6 +490,14 @@ pub(crate) fn caller_of(caller: Option<axum::Extension<Caller>>) -> Option<Agent
     caller.and_then(|axum::Extension(Caller(caller))| caller)
 }
 
+/// `shell` as `caller` may see it: the line a restart would type back goes only to the human's own
+/// clients. An agent, which a prompt can steer, is never shown what the human typed.
+pub(crate) fn shell_for(caller: Option<&AgentId>, shell: &mut bazhen_protocol::shells::Shell) {
+    if caller.is_some() {
+        shell.last_command = None;
+    }
+}
+
 /// `GET /v1/caller`: who the daemon takes the request for.
 pub(crate) async fn caller(caller: Option<axum::Extension<Caller>>) -> Response {
     axum::Json(bazhen_protocol::agents::CallerResponse {

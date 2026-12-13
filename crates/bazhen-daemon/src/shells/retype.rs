@@ -386,6 +386,68 @@ mod tests {
         });
     }
 
+    /// What `response` answered, as JSON.
+    async fn answered(response: axum::response::Response) -> serde_json::Value {
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        serde_json::from_slice(&body).unwrap()
+    }
+
+    #[test]
+    fn shows_a_lost_shell_s_line_to_the_human_and_never_to_an_agent_by_the_state_or_a_wait() {
+        let h = setup_with(100, Some(integration()));
+        runtime().block_on(async {
+            let (lost, _) = lost_shell(&h, Some(LINE)).await;
+            let mut shared = crate::routes::Shared::new(
+                &"f".repeat(64),
+                crate::routes::Stop::default(),
+                h.store.clone(),
+            );
+            shared.shells = Some(Arc::clone(&h.shells));
+            let agent =
+                bazhen_protocol::ids::AgentId::parse("agent_01a2163cb40d7443b57a1c9332a0ea64");
+            let caller = |agent: &Option<bazhen_protocol::ids::AgentId>| {
+                Some(axum::Extension(crate::callers::Caller(agent.clone())))
+            };
+            let wait = serde_json::json!({
+                "condition": { "on": "shell", "shellId": lost, "until": "ended" },
+                "timeoutMs": 0,
+            })
+            .to_string();
+            let mut seen = Vec::new();
+            for asking in [None, agent] {
+                let state = crate::routes::state(
+                    axum::extract::State(shared.clone()),
+                    caller(&asking),
+                    None,
+                )
+                .await;
+                seen.push(answered(state).await["shells"][0]["lastCommand"].clone());
+                let waited = crate::waits::condition::wait(
+                    axum::extract::State(shared.clone()),
+                    axum::Extension(crate::waits::On::Socket),
+                    caller(&asking),
+                    None,
+                    None,
+                    axum::body::Bytes::from(wait.clone()),
+                )
+                .await;
+                seen.push(answered(waited).await["shell"]["lastCommand"].clone());
+            }
+            let null = serde_json::Value::Null;
+            assert_eq!(
+                seen,
+                [
+                    serde_json::json!(LINE),
+                    serde_json::json!(LINE),
+                    null.clone(),
+                    null
+                ]
+            );
+        });
+    }
+
     #[test]
     fn types_the_line_exactly_only_once_the_new_shell_reports_its_first_prompt_and_once() {
         let h = setup_with(100, Some(integration()));

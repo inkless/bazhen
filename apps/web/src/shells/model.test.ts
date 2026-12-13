@@ -18,6 +18,9 @@ const shell = (over: Partial<Shell> = {}): Shell => ({
   commands: ["close", "rename"],
   retypeable: false,
   needsRestart: null,
+  openedAt: "2026-11-13T00:00:00.000Z",
+  lastCommand: null,
+  currentCwd: "/work/api",
   ...over,
 });
 const running = (command: string) => ({ command, since: "2026-11-13T00:00:00.000Z" });

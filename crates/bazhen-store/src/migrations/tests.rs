@@ -19,3 +19,61 @@ fn a_base_is_the_project_cleaned_trimmed_and_cut_to_32_or_agent() {
         assert_eq!(base_at_24(project), base, "{project:?}");
     }
 }
+
+#[test]
+fn dates_each_agent_s_last_start_from_its_newest_launch_or_answered_respawn_or_relaunch() {
+    crate::fixture::upgrades_through("2026-12-13-agent-last-start");
+    let dir = crate::testing::TempDir::new("agent-last-start");
+    let path = dir.db("bazhen.db");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-13-agent-last-start")
+        .unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    let events = [
+        ("environment.registered", "environment", "env_1"),
+        ("agent.launched", "agent", "agent_1"),
+        ("agent.launched", "agent", "agent_2"),
+        ("agent.respawned", "agent", "agent_1"),
+        ("agent.renamed", "agent", "agent_1"),
+        ("agent.relaunched", "agent", "agent_2"),
+        ("agent.launched", "agent", "agent_3"),
+        ("agent.respawn_requested", "agent", "agent_3"),
+    ];
+    for (id, (kind, entity, entity_id)) in (1_i64..).zip(events) {
+        db.execute(
+            "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+             SELECT ?, id, '2026-11-01T00:00:00.000Z', ?, ?, ?, 'system', '{}' FROM host",
+            (id, kind, entity, entity_id),
+        )
+        .unwrap();
+    }
+    db.execute_batch(
+        "INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, created_event_id, updated_event_id)
+         VALUES ('agent_1', 'env_1', 'codex', 'p', '/', 'running', 2, 5),
+           ('agent_2', 'env_1', 'codex', 'p', '/', 'starting', 3, 6),
+           ('agent_3', 'env_1', 'codex', 'p', '/', 'running', 7, 7);",
+    )
+    .unwrap();
+    drop(db);
+    drop(crate::Store::open(&path).unwrap());
+    let db = Connection::open(&path).unwrap();
+    let started: Vec<(String, i64)> = db
+        .prepare("SELECT id, last_started_event_id FROM agent_sessions ORDER BY id")
+        .unwrap()
+        .query_map((), |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        started,
+        [
+            ("agent_1".to_owned(), 4),
+            ("agent_2".to_owned(), 6),
+            ("agent_3".to_owned(), 7)
+        ]
+    );
+}
