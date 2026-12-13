@@ -1239,6 +1239,11 @@ impl Daemon {
         })
     }
 
+    /// `bazhen start` on `port`, once, with `START` to end in.
+    pub(crate) fn cli_start_on(&self, port: u16) -> Res<Ran> {
+        self.bazhen_within(&["start"], &[("BAZHEN_PORT", &port.to_string())], START)
+    }
+
     /// The CLI with `args`, reaching this daemon, from its home, not yet run.
     pub(crate) fn cli_command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(&self.cli);

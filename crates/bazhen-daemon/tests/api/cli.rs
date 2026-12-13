@@ -209,17 +209,29 @@ fn start_fails_as_soon_as_its_daemon_exits_on_a_taken_port_saying_so() {
     let daemon = Daemon::by_cli("").unwrap();
     let held = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = held.local_addr().unwrap().port();
-    let ran = daemon
-        .bazhen_within(
-            &["start"],
-            &[("BAZHEN_PORT", &port.to_string())],
-            Duration::from_secs(5),
-        )
-        .unwrap();
+    let ran = daemon.cli_start_on(port).unwrap();
     let out = printed(&ran);
     assert_eq!(ran.code, Some(1), "{out}");
     assert!(out.contains("bazhen's daemon exited"), "{out}");
     assert!(bazhen_testkit::port::taken(&out, port), "{out}");
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_daemon_refused_its_port_installs_no_holder_build() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::by_cli("").unwrap();
+    let held = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = held.local_addr().unwrap().port();
+    let ran = daemon.cli_start_on(port).unwrap();
+    let out = printed(&ran);
+    assert!(bazhen_testkit::port::taken(&out, port), "{out}");
+    let installed: Vec<_> = match std::fs::read_dir(daemon.home.join("state/holder")) {
+        Ok(entries) => entries.map(|e| e.unwrap().file_name()).collect(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => panic!("{e}"),
+    };
+    assert_eq!(installed, Vec::<std::ffi::OsString>::new(), "{out}");
 }
 
 #[cfg(target_os = "linux")]

@@ -249,8 +249,9 @@ fn run(
         .map_err(|err| Refused::Said(format!("bazhen can't start its runtime: {err}")))
         .and_then(|runtime| {
             runtime.block_on(async {
+                let http = bind_http(startup).await?;
                 let runner = runner::holders(startup).await?;
-                listen(startup, serving, store, Some(runner)).await
+                listen(startup, serving, store, Some(runner), http).await
             })
         });
     writer.finish();
@@ -628,13 +629,30 @@ async fn run_on(
     Ok((shared, watched, commands))
 }
 
-/// Serves the socket and loopback HTTP until a stop, then drains them, and says why it stopped.
-/// With `runner`, it runs shells on its terminals, and ends the runtime's watches at the drain.
+/// The HTTP listener on the daemon's port. It is bound before any other start-up work, so a taken
+/// port refuses the start before it installs, reconciles or resumes anything; connections made
+/// before the daemon serves wait in the backlog, since readiness is asked of the Unix socket.
+async fn bind_http(startup: &Startup) -> Result<TcpListener, Refused> {
+    TcpListener::bind((guard::LOOPBACK, startup.port))
+        .await
+        .map_err(|err| {
+            Refused::Said(format!(
+                "bazhen can't listen on http://{}:{}: {err}",
+                guard::LOOPBACK,
+                startup.port
+            ))
+        })
+}
+
+/// Serves the socket and loopback HTTP, on `http`, until a stop, then drains them, and says why it
+/// stopped. With `runner`, it runs shells on its terminals, and ends the runtime's watches at the
+/// drain.
 async fn listen(
     startup: &Startup,
     serving: Serving,
     store: Writer,
     runner: Option<Runner>,
+    http: TcpListener,
 ) -> Result<Reason, Refused> {
     let stop = Stop::default();
     let hurry = CancellationToken::new();
@@ -668,9 +686,6 @@ async fn listen(
         pairing_required: startup.pairing_required,
     };
     let url = format!("http://{}:{}", guard::LOOPBACK, startup.port);
-    let http = TcpListener::bind((guard::LOOPBACK, startup.port))
-        .await
-        .map_err(|err| Refused::Said(format!("bazhen can't listen on {url}: {err}")))?;
     let web = match shared.web.clone() {
         Some(bundle) => {
             let read = Arc::clone(&bundle);
@@ -861,6 +876,16 @@ mod tests {
     use super::*;
     use crate::testing::{TempDir, runtime};
 
+    /// `listen` on the HTTP listener `run` binds first.
+    async fn bound_listen(
+        startup: &Startup,
+        serving: Serving,
+        store: Writer,
+        runner: Option<Runner>,
+    ) -> Result<Reason, Refused> {
+        listen(startup, serving, store, runner, bind_http(startup).await?).await
+    }
+
     /// An agent's process that exits while no view watches its terminal is recorded exited, as
     /// the runtime tells it, while the shells take only their own terminals' events.
     #[test]
@@ -1013,7 +1038,8 @@ mod tests {
         let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
         runtime().block_on(async {
             let tracker = TaskTracker::new();
-            let serving = tracker.spawn(async move { listen(&startup, QUICK, store, None).await });
+            let serving =
+                tracker.spawn(async move { bound_listen(&startup, QUICK, store, None).await });
             let answer = ask(&socket, STOP).await;
             let asked = Instant::now();
             let reason = tokio::time::timeout(Duration::from_secs(5), serving).await;
@@ -1991,7 +2017,7 @@ mod tests {
         runtime().block_on(async {
             let tracker = TaskTracker::new();
             let serving =
-                tracker.spawn(async move { listen(&startup, QUICK, store, Some(runner)).await });
+                tracker.spawn(async move { bound_listen(&startup, QUICK, store, Some(runner)).await });
             let open = b"POST /v1/shells HTTP/1.1\r\nhost: x\r\ncontent-type: application/json\r\ncontent-length: 22\r\nconnection: close\r\n\r\n{\"idempotencyKey\":\"o\"}";
             let opened = body_of(&ask(&socket, open).await);
             let doctor = body_of(
@@ -2076,7 +2102,7 @@ mod tests {
         runtime().block_on(async {
             let tracker = TaskTracker::new();
             let serving =
-                tracker.spawn(async move { listen(&startup, ticking, store, Some(runner)).await });
+                tracker.spawn(async move { bound_listen(&startup, ticking, store, Some(runner)).await });
             let open = b"POST /v1/shells HTTP/1.1\r\nhost: x\r\ncontent-type: application/json\r\ncontent-length: 22\r\nconnection: close\r\n\r\n{\"idempotencyKey\":\"o\"}";
             ask(&socket, open).await;
             let deadline = Instant::now() + Duration::from_secs(5);
@@ -2168,7 +2194,8 @@ mod tests {
         let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
         runtime().block_on(async {
             let tracker = TaskTracker::new();
-            let serving = tracker.spawn(async move { listen(&startup, QUICK, store, None).await });
+            let serving =
+                tracker.spawn(async move { bound_listen(&startup, QUICK, store, None).await });
             let mut held = connect(&socket).await;
             held.write_all(b"GET /v1/health HTTP/1.1\r\n")
                 .await
