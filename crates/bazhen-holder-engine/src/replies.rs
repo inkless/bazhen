@@ -59,7 +59,7 @@ pub struct Colours {
     pub background: Rgb,
 }
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 struct Replies {
     text: String,
     dropped: u64,
@@ -67,6 +67,18 @@ struct Replies {
     /// sees a later answer without the earlier one, as DA1 without the XTVERSION it follows.
     dropping: bool,
     colours: Option<Colours>,
+}
+
+/// Replies may echo a title the program set, or what it asked: they show only how long they are.
+impl std::fmt::Debug for Replies {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Replies")
+            .field("text", &self.text.len())
+            .field("dropped", &self.dropped)
+            .field("dropping", &self.dropping)
+            .field("colours", &self.colours)
+            .finish()
+    }
 }
 
 /// Collects the replies: alacritty's through its events, the engine's through [`Sink::push`].
@@ -314,5 +326,19 @@ mod tests {
             "\x1b[?u\x1b[?4m",
         ];
         assert_eq!(replies(&mut engine, &asks), "");
+    }
+
+    #[test]
+    fn replies_show_how_long_they_are_but_never_the_text() {
+        let replies = Replies {
+            text: "\x1b]l export TOKEN=s3cret\x1b\\".to_owned(),
+            dropped: 3,
+            ..Replies::default()
+        };
+        for shown in [format!("{replies:?}"), format!("{replies:#?}")] {
+            assert!(!shown.contains("s3cret"), "{shown}");
+            assert!(shown.contains("dropped: 3"), "{shown}");
+        }
+        assert!(format!("{replies:?}").contains("text: 25"), "{replies:?}");
     }
 }
