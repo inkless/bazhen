@@ -211,7 +211,7 @@ fn answers_a_respawn_codex_refuses_with_codexs_own_reason_and_records_it() {
     let run = || -> Res<_> {
         let quitter = daemon.launch_codex("codex-refused", None)?;
         let agent = quitter.agent_id.as_str();
-        daemon.prompt(&quitter, "/quit")?;
+        daemon.prompt_in(&terminal(&quitter)?, "/quit")?;
         daemon.agent_becomes(agent, AgentState::Exited)?;
         // The provider the thread started on is taken out of the user's config, and a server
         // started after that must load the thread from disk to resume it.

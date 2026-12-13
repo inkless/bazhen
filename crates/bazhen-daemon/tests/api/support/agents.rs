@@ -4,7 +4,7 @@
 use std::fs;
 use std::os::unix::fs::{FileTypeExt as _, PermissionsExt as _};
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bazhen_protocol::agents::{
     ActivityValue, Agent, AgentState, ExternalRef, ExternalRefKind, LaunchAgentResponse,
@@ -13,10 +13,15 @@ use bazhen_protocol::mail::{Attention, AttentionState, MailboxState, SendMessage
 use bazhen_protocol::stream::AttachmentMode;
 
 use super::daemon::{Daemon, Ran};
+use super::view::View;
 use super::{Res, wait_until, wait_within};
 
 /// Past what Claude Code takes to come up, and to answer a turn, on a loaded runner.
 pub(crate) const UP: Duration = Duration::from_secs(30);
+
+/// Past the longest a TUI was seen to take from a typed prompt to the model's request, 2.4 s on
+/// an overloaded runner: a prompt still on the cursor's row this long after its Enter lost it.
+const AGAIN: Duration = Duration::from_secs(3);
 
 /// How long a launch's answer may take: as long as `bazhen agent launch` waits for it. A Codex
 /// launch starts its home's app-server first, which takes seconds, tens of them when many start at
@@ -263,26 +268,58 @@ impl Daemon {
     /// the text it may still hold it as a paste and take an Enter for a newline in it, so Enter
     /// waits for one more copy of `text` on the cursor's row, where the TUI takes input; a copy
     /// on another row, such as a startup tip, never counts. `text` must fit on one row.
+    ///
+    /// A drawn prompt can still lose its Enter: Claude Code, booting, holds a Return back while it
+    /// settles a paste and can drop it. So Enter goes again every `AGAIN` until the copy leaves
+    /// the cursor's row, which the TUI empties on a submit. Another Enter goes only while the
+    /// text is unsent, so it can't submit it twice: a held Return is one flag, and an empty
+    /// composer, Claude Code's or Codex's, ignores an Enter. A prompt that ends the TUI, which
+    /// leaves no row to read, goes through `prompt_in`.
     pub(crate) fn prompt(&self, launched: &LaunchAgentResponse, text: &str) -> Res<()> {
-        self.prompt_in(&terminal(launched)?, text)
+        let terminal = terminal(launched)?;
+        let view = self.view(&terminal, AttachmentMode::Interactive)?;
+        view.drive()?;
+        let before = self.typed(&view, &terminal, text)?;
+        let mut pressed: Option<Instant> = None;
+        wait_until("the typed prompt submitted", || {
+            if self.at_cursor(&terminal, text)? <= before {
+                return Ok(true);
+            }
+            if pressed.is_none_or(|at| at.elapsed() >= AGAIN) {
+                view.type_text("\r")?;
+                pressed = Some(Instant::now());
+            }
+            Ok(false)
+        })
+        .map_err(|e| self.with_cursor(&terminal, &e))?;
+        view.close();
+        Ok(())
     }
 
-    /// As `prompt`, in `terminal`, whatever program runs there.
+    /// As `prompt`, in `terminal`, whatever program runs there, with one Enter and no check that
+    /// it was taken.
     pub(crate) fn prompt_in(&self, terminal: &str, text: &str) -> Res<()> {
         let view = self.view(terminal, AttachmentMode::Interactive)?;
         view.drive()?;
+        self.typed(&view, terminal, text)?;
+        view.type_text("\r")?;
+        view.close();
+        Ok(())
+    }
+
+    /// Types `text` through `view` and waits until one more copy of it is on `terminal`'s
+    /// cursor's row: how many were there before.
+    fn typed(&self, view: &View, terminal: &str, text: &str) -> Res<usize> {
         let before = self.at_cursor(terminal, text)?;
         view.type_text(text)?;
         wait_until("the typed prompt on the cursor's row", || {
             Ok(self.at_cursor(terminal, text)? > before)
         })
         .map_err(|e| self.with_cursor(terminal, &e))?;
-        view.type_text("\r")?;
-        view.close();
-        Ok(())
+        Ok(before)
     }
 
-    /// As `prompt`, typed straight at the terminal's holder over a writer connection of its own:
+    /// As `prompt_in`, typed straight at the terminal's holder over a writer connection of its own:
     /// for while no daemon holds the writer slot.
     pub(crate) fn prompt_on_holder(&self, terminal: &str, text: &str) -> Res<()> {
         let before = self.at_cursor(terminal, text)?;

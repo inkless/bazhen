@@ -4,7 +4,7 @@
 
 use bazhen_holder_proto::body::Signal;
 use bazhen_protocol::agents::{
-    AgentCommand, AgentCommandResponse, AgentState, LaunchAgentResponse,
+    ActivityValue, AgentCommand, AgentCommandResponse, AgentState, LaunchAgentResponse,
 };
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
@@ -34,6 +34,17 @@ fn killed_after_a_turn(daemon: &Daemon, key: &str, prompt: &str) -> Res<LaunchAg
     wait_within("the turn in its transcript", UP, || {
         Ok(daemon.transcript(&agent)?.contains(r#""type":"assistant""#))
     })?;
+    // `prompt` presses Enter again while a prompt stays unsent, which must never send it twice.
+    // Counted once the turn has stopped, so a second submit held until then is counted too.
+    daemon.doing_becomes(&agent, ActivityValue::Idle, UP)?;
+    let submitted = daemon
+        .transcript(&agent)?
+        .lines()
+        .filter(|entry| entry.contains(r#""type":"user""#) && entry.contains(prompt))
+        .count();
+    if submitted != 1 {
+        return Err(format!("{prompt:?} submitted {submitted} times").into());
+    }
     daemon.signal_agent(&agent, Signal::Sigkill)?;
     daemon.agent_becomes(&agent, AgentState::Exited)?;
     Ok(launched)
