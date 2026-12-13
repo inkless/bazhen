@@ -10,7 +10,8 @@ use std::os::unix::fs::FileExt as _;
 
 /// The least a mapping holds to count as a block.
 pub(crate) const LEAST_BYTES: u64 = 4 << 20;
-/// glibc puts each thread arena's heap on a boundary of its own size, which is this on 64-bit.
+/// glibc reserves each thread arena's heap at this size, on a boundary of the same, on 64-bit, and
+/// maps what the heap hasn't grown into yet `---p` right after it.
 const ARENA_HEAP_BYTES: u64 = 64 << 20;
 /// How much of a block's start is copied: enough to tell VT text, JSON, a protocol frame or a fill
 /// apart, and little enough to carry nothing more of what the process held.
@@ -71,6 +72,14 @@ fn anonymous(m: &Mapping<'_>) -> bool {
     m.perms == "rw-p" && (m.path.is_empty() || m.path.starts_with("[anon:"))
 }
 
+/// Whether `block`, with `next` the mapping after it, is a thread arena's heap: on the boundary,
+/// and either grown to its whole reservation or with the rest of it reserved right after.
+fn arena_heap(block: &Block, next: Option<&Mapping<'_>>) -> bool {
+    block.start.is_multiple_of(ARENA_HEAP_BYTES)
+        && (block.bytes() == ARENA_HEAP_BYTES
+            || next.is_some_and(|next| next.perms == "---p" && next.start == block.end))
+}
+
 /// The blocks in a process's smaps, in address order.
 pub(crate) fn large_blocks(smaps: &str) -> Vec<Block> {
     let mut blocks = Vec::new();
@@ -79,10 +88,9 @@ pub(crate) fn large_blocks(smaps: &str) -> Vec<Block> {
     let mut open: Option<Block> = None;
     for line in smaps.lines() {
         if let Some(m) = mapping(line) {
-            blocks.extend(open.take());
+            blocks.extend(open.take().filter(|block| !arena_heap(block, Some(&m))));
             let block = anonymous(&m)
                 && m.end.saturating_sub(m.start) >= LEAST_BYTES
-                && !m.start.is_multiple_of(ARENA_HEAP_BYTES)
                 && guard_end != Some(m.start);
             if block {
                 open = Some(Block {
@@ -96,7 +104,7 @@ pub(crate) fn large_blocks(smaps: &str) -> Vec<Block> {
             block.rss = rss;
         }
     }
-    blocks.extend(open);
+    blocks.extend(open.filter(|block| !arena_heap(block, None)));
     blocks
 }
 
@@ -147,6 +155,7 @@ mod tests {
             ),
             entry("7a42f1480000-7a42f1df4000", "rw-p", "0", "", 9680),
             entry("7a42f4000000-7a42f4400000", "rw-p", "0", "", 3992),
+            entry("7a42f4400000-7a42f8000000", "---p", "0", "", 0),
         ]
         .concat();
         assert_eq!(
@@ -165,7 +174,15 @@ mod tests {
         let passed = [
             (
                 "an arena heap",
-                entry("7a42e4000000-7a42e4f41000", "rw-p", "0", "", 15784),
+                [
+                    entry("7a42e4000000-7a42e4f41000", "rw-p", "0", "", 15784),
+                    entry("7a42e4f41000-7a42e8000000", "---p", "0", "", 0),
+                ]
+                .concat(),
+            ),
+            (
+                "an arena heap grown to its whole reservation",
+                entry("7a42e4000000-7a42e8000000", "rw-p", "0", "", 65536),
             ),
             (
                 "a thread's stack on its guard page",
@@ -208,6 +225,31 @@ mod tests {
     }
 
     #[test]
+    fn keeps_a_block_on_an_arena_boundary_with_nothing_reserved_after_it() {
+        let block = entry("7a42e4000000-7a42e4900000", "rw-p", "0", "", 9216);
+        let after = entry("7a42e4900000-7a42e4a00000", "rw-p", "0", "", 1024);
+        let gap = entry("7a42e4a00000-7a42e8000000", "---p", "0", "", 0);
+        let unaligned = entry("7a42f1480000-7a42f1df4000", "rw-p", "0", "", 9680);
+        let reserved = entry("7a42f1df4000-7a42f4000000", "---p", "0", "", 0);
+        assert_eq!(large_blocks(&block).len(), 1, "last in the file");
+        assert_eq!(
+            large_blocks(&[block.clone(), gap].concat()).len(),
+            1,
+            "with a reservation after, but not right after"
+        );
+        assert_eq!(
+            large_blocks(&[unaligned, reserved].concat()).len(),
+            1,
+            "off the boundary, with a reservation right after"
+        );
+        assert_eq!(
+            large_blocks(&[block, after].concat()).len(),
+            1,
+            "with a mapping after"
+        );
+    }
+
+    #[test]
     fn counts_a_mapping_glibc_names_as_anonymous() {
         let smaps = entry(
             "7a42f1480000-7a42f1df4000",
@@ -222,21 +264,39 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn reads_the_head_of_a_child_s_memory_as_its_parent() {
+        use std::io::{BufRead as _, BufReader, Write as _};
         use std::process::{Command, Stdio};
+        // A parent may read its child's memory under yama's scope 0 or 1, the default; 2 and 3
+        // keep that to root, so this test can't pass on such a host.
+        let scope = std::fs::read_to_string("/proc/sys/kernel/yama/ptrace_scope")
+            .map_or_else(|_| "no yama".to_owned(), |s| s.trim().to_owned());
+        assert!(
+            ["no yama", "0", "1"].contains(&scope.as_str()),
+            "kernel.yama.ptrace_scope is {scope}, which lets no parent read its child's memory: \
+             the soak's heads need 0 or 1, as on its VM"
+        );
         let mut child = Command::new("cat")
             .stdin(Stdio::piped())
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .spawn()
             .unwrap();
         let pid = child.id();
+        // Once it echoes a line it runs its own program, mapped where its maps say.
+        let mut input = child.stdin.take().unwrap();
+        input.write_all(b"up\n").unwrap();
+        let mut echoed = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut echoed)
+            .unwrap();
+        assert_eq!(echoed, "up\n");
         let maps = std::fs::read_to_string(format!("/proc/{pid}/maps")).unwrap();
         // Its first mapping is its program's ELF header.
         let first = maps.lines().find_map(mapping).unwrap();
         let head = read_head(pid, first.start);
         // Closing its input ends it.
-        drop(child.stdin.take());
+        drop(input);
         assert!(child.wait().unwrap().success());
-        let head = head.unwrap();
+        let head = head.unwrap_or_else(|why| panic!("under ptrace_scope {scope}: {why}"));
         assert_eq!(head.len(), HEAD_BYTES);
         assert_eq!(head.get(..4), Some(&b"\x7fELF"[..]));
     }

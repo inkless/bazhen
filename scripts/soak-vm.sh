@@ -591,6 +591,7 @@ if [[ ! -d "/proc/$pid" ]]; then
   echo "The soak exited at once; its log:" >&2; tail -n 40 "$HOME/$name.log" >&2; exit 1
 fi
 echo "Started pid $pid: make soak ARGS='--profile $profile --hours $hours --out ~/$name' (log ~/$name.log)"
+echo "Heads of the daemon's large blocks go to ~/$name-heads, which stays on the VM: collect leaves it"
 echo "Commit under test: $(cat "$HOME/soak-commit")"
 REMOTE
 )

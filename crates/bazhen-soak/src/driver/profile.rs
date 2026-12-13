@@ -165,7 +165,8 @@ pub(crate) enum Asked {
 pub(crate) const USAGE: &str = "usage: bazhen-soak run [--profile gate|long-life|smoke] \
      [--hours n] [--out dir] [--fault close-holder|slow-probe]… [--mapping-heads dir]";
 
-/// The command line's run, its directory named for `stamp` unless `--out` names one.
+/// The command line's run, its directory named for `stamp` unless `--out` names one, and refused
+/// with a heads directory inside it.
 pub(crate) fn parse(args: &[String], stamp: &str) -> Result<Asked, String> {
     let mut name = "gate".to_owned();
     let mut hours = None;
@@ -201,6 +202,9 @@ pub(crate) fn parse(args: &[String], stamp: &str) -> Result<Asked, String> {
         .ok_or("--hours takes a positive number")?;
     let profile = profile(&name, hours).ok_or_else(|| format!("no profile {name}; {USAGE}"))?;
     let out = out.unwrap_or_else(|| PathBuf::from(format!("soak-{name}-{stamp}")));
+    let heads = heads
+        .map(|heads| super::outside_the_run(&out, &heads))
+        .transpose()?;
     Ok(Asked::Run {
         profile: Box::new(profile),
         out,
@@ -289,7 +293,7 @@ mod tests {
         assert_eq!((profile.name, profile.hours), ("smoke", 0.2));
         assert_eq!(out, PathBuf::from("d"));
         assert_eq!(faults, [Fault::SlowProbe, Fault::CloseHolder]);
-        assert_eq!(heads, Some(PathBuf::from("h")));
+        assert_eq!(heads, std::path::absolute("h").ok());
         assert_eq!(parse(&["--judge", "d"]), Ok(Asked::Judge("d".into())));
         for refused in [
             &["--profile", "nightly"][..],
@@ -297,6 +301,7 @@ mod tests {
             &["--hours", "0"],
             &["--hours", "x"],
             &["--hours"],
+            &["--out", "d", "--mapping-heads", "d/h"],
             &["stray"],
         ] {
             assert!(parse(refused).is_err(), "{refused:?}");
