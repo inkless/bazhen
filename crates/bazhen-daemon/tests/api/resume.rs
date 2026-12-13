@@ -34,6 +34,15 @@ fn killed_after_a_turn(daemon: &Daemon, key: &str, prompt: &str) -> Res<LaunchAg
     wait_within("the turn in its transcript", UP, || {
         Ok(daemon.transcript(&agent)?.contains(r#""type":"assistant""#))
     })?;
+    // `prompt` presses Enter again while a prompt stays unsent, which must never send it twice.
+    let submitted = daemon
+        .transcript(&agent)?
+        .lines()
+        .filter(|entry| entry.contains(r#""type":"user""#) && entry.contains(prompt))
+        .count();
+    if submitted != 1 {
+        return Err(format!("{prompt:?} submitted {submitted} times").into());
+    }
     daemon.signal_agent(&agent, Signal::Sigkill)?;
     daemon.agent_becomes(&agent, AgentState::Exited)?;
     Ok(launched)
