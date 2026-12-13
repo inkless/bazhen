@@ -149,12 +149,20 @@ struct Out {
     ends_page: bool,
 }
 
-/// A frame carries an event's payload, which may hold a brief, a note or mail: it is never shown.
-/// The check on derived Debug reads field names and types, and sees neither here.
+/// A frame by its kind and length alone: it carries an event's payload, which may hold a brief, a
+/// note or mail. The check on derived Debug doesn't read a field named `message`, so it can't see
+/// this one.
 impl std::fmt::Debug for Out {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (kind, len) = match &self.message {
+            Message::Text(text) => ("Text", text.len()),
+            Message::Binary(bytes) => ("Binary", bytes.len()),
+            Message::Ping(bytes) => ("Ping", bytes.len()),
+            Message::Pong(bytes) => ("Pong", bytes.len()),
+            Message::Close(frame) => ("Close", frame.as_ref().map_or(0, |c| c.reason.len())),
+        };
         f.debug_struct("Out")
-            .field("message", &format_args!("<withheld>"))
+            .field("message", &format_args!("{kind}({len})"))
             .field("ends_page", &self.ends_page)
             .finish()
     }
@@ -1284,11 +1292,16 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_for_the_writer_never_shows_its_message() {
-        let out = super::Out {
+    fn a_frame_for_the_writer_shows_its_kind_and_length_but_never_its_message() {
+        let text = super::Out {
             message: axum::extract::ws::Message::Text(r#"{"brief":"export TOKEN=s3cret"}"#.into()),
             ends_page: true,
         };
-        hides_the_secret(&out, &["message: <withheld>", "ends_page: true"]);
+        hides_the_secret(&text, &["message: Text(31)", "ends_page: true"]);
+        let binary = super::Out {
+            message: axum::extract::ws::Message::Binary(b"export TOKEN=s3cret".as_slice().into()),
+            ends_page: false,
+        };
+        hides_the_secret(&binary, &["message: Binary(19)", "ends_page: false"]);
     }
 }

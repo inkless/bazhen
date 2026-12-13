@@ -102,12 +102,25 @@ impl std::fmt::Debug for Inbound {
 }
 
 /// A JSON-RPC error, as the server sent it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ServerError {
     pub code: Number,
     pub message: String,
     /// The `data.reason` some servers add, when it is text.
     pub reason: Option<String>,
+}
+
+/// The code, and the message and reason by their length alone: a server's error may quote the
+/// request's params, which hold what a person or an agent wrote. The check on derived Debug
+/// doesn't read a field named `message`, so it can't see this one.
+impl std::fmt::Debug for ServerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServerError")
+            .field("code", &self.code)
+            .field("message", &self.message.len())
+            .field("reason", &self.reason.as_ref().map(String::len))
+            .finish()
+    }
 }
 
 /// One text frame from the server, as [`decode`] reads it.
@@ -1194,5 +1207,26 @@ mod tests {
             outcome: Ok(json!({ "text": "export TOKEN=s3cret" })),
         };
         hides_the_secret(&reply, &["outcome: Ok(<withheld>)", "id: 3"]);
+    }
+
+    #[test]
+    fn a_server_error_shows_its_code_but_never_its_message_or_reason() {
+        let error = ServerError {
+            code: Number::from(-32602),
+            message: "bad params: export TOKEN=s3cret".to_owned(),
+            reason: Some("s3cret".to_owned()),
+        };
+        hides_the_secret(
+            &error,
+            &["code: Number(-32602)", "message: 31", "reason: Some(6)"],
+        );
+        let reply = Frame::Reply {
+            id: 4,
+            outcome: Err(error),
+        };
+        hides_the_secret(
+            &reply,
+            &["Err(ServerError { code: Number(-32602), message: 31"],
+        );
     }
 }
