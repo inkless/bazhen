@@ -17,6 +17,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use rustix::process::Pid;
 
 use bazhen_holder::start_time;
+use bazhen_pid::listener::socket_inode;
 
 use crate::{MAX_HOLDERS, Peer, Refused};
 
@@ -149,13 +150,6 @@ pub fn end_of(rows: impl IntoIterator<Item = Row>, client: SocketAddr, server: S
         uid: first.uid,
         inode: first.inode,
     }
-}
-
-/// The socket inode a descriptor's `/proc/<pid>/fd/<n>` link names, `socket:[<inode>]`, or `None`
-/// for a descriptor of anything else.
-pub fn socket_inode(link: &[u8]) -> Option<u64> {
-    let inode = link.strip_prefix(b"socket:[")?.strip_suffix(b"]")?;
-    decimal(std::str::from_utf8(inode).ok()?)
 }
 
 /// One TCP socket as macOS's `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)` describes it in a `struct
@@ -1093,23 +1087,6 @@ mod tests {
                     inode: 7
                 }
             ]
-        );
-    }
-
-    #[test]
-    fn reads_a_socket_inode_from_a_socket_link_only() {
-        let links: [&[u8]; 7] = [
-            b"socket:[418491568]",
-            b"socket:[]",
-            b"socket:[12a]",
-            b"socket:[-1]",
-            b"pipe:[418491568]",
-            b"/dev/null",
-            b"socket:[1]x",
-        ];
-        assert_eq!(
-            links.map(socket_inode),
-            [Some(418_491_568), None, None, None, None, None, None]
         );
     }
 

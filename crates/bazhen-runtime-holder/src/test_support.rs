@@ -50,3 +50,29 @@ pub(crate) fn block_on<F: Future>(future: F) -> F::Output {
         .block_on(async { tokio::time::timeout(STUCK, future).await })
         .expect("the test waited on something that never came")
 }
+
+/// Connections queued at the listener at `path` until it takes no more, as a stopped holder's
+/// queue fills once enough looks have queued theirs; each is held open until the result drops. A
+/// holder's queue is `somaxconn` long, so the soft limit on descriptors is raised to the hard one.
+#[cfg(target_os = "linux")]
+pub(crate) async fn queue_filled(path: &Path) -> Vec<std::os::unix::net::UnixStream> {
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+    let limit = getrlimit(Resource::Nofile);
+    setrlimit(
+        Resource::Nofile,
+        Rlimit {
+            current: limit.maximum,
+            maximum: limit.maximum,
+        },
+    )
+    .unwrap();
+    let mut queued = Vec::new();
+    loop {
+        match tokio::net::UnixStream::connect(path).await {
+            Ok(stream) => queued.push(stream.into_std().unwrap()),
+            Err(full) if full.kind() == std::io::ErrorKind::WouldBlock => return queued,
+            Err(other) => panic!("connecting to {}: {other}", path.display()),
+        }
+        assert!(queued.len() <= 1 << 16, "the queue never filled");
+    }
+}

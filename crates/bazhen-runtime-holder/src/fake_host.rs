@@ -1,6 +1,7 @@
 //! A `Host` that reaches no process: what it starts, probes and finds is what a test sets.
 
 use std::ffi::OsString;
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -8,7 +9,7 @@ use bazhen_holder_proto::Request;
 use bazhen_host_guard::holder::{HolderProcess, StartError, StartHolderOptions};
 use bazhen_host_guard::scope::{CapsRefused, Containment, TerminalCaps};
 
-use crate::host::{Boxed, Host, Leader, Started};
+use crate::host::{Boxed, Host, Leader, Started, Unnamed, sock_diag_listener};
 
 /// The pid and start of every holder it starts, as `fake_hello` names them, and its mark.
 pub(crate) const PID: i32 = 4242;
@@ -34,6 +35,11 @@ pub(crate) struct FakeHost {
     pub(crate) asked: Arc<Mutex<Vec<Request>>>,
     /// How many requests had been asked as each mark was read.
     pub(crate) asked_at_mark: Mutex<Vec<usize>>,
+    /// What naming a socket's listener comes to, or `None` to ask this machine's `sock_diag` of the
+    /// test's own sockets.
+    pub(crate) listener: Option<Result<Option<rustix::process::Pid>, Unnamed>>,
+    /// How many times a socket's listener was asked for.
+    pub(crate) listeners_asked: AtomicUsize,
 }
 
 impl Default for FakeHost {
@@ -51,6 +57,8 @@ impl Default for FakeHost {
             mark: Some(MARK),
             asked: Arc::default(),
             asked_at_mark: Mutex::default(),
+            listener: None,
+            listeners_asked: AtomicUsize::default(),
         }
     }
 }
@@ -100,6 +108,17 @@ impl Host for FakeHost {
         let asked = self.asked.lock().unwrap().len();
         self.asked_at_mark.lock().unwrap().push(asked);
         self.mark
+    }
+
+    fn listener(
+        &self,
+        socket: &Path,
+        candidates: &[rustix::process::Pid],
+    ) -> Result<Option<rustix::process::Pid>, Unnamed> {
+        self.listeners_asked.fetch_add(1, Ordering::Relaxed);
+        self.listener
+            .clone()
+            .unwrap_or_else(|| sock_diag_listener(socket, candidates))
     }
 
     fn process(&self, _: rustix::process::Pid) -> Option<(u64, Vec<OsString>)> {

@@ -34,7 +34,7 @@ use crate::client::{
     Answer, ClientOptions, ConnectError, HolderClient, HolderEvent, HolderEvents, HolderRefusal,
     RequestError, connect,
 };
-use crate::host::{Host, System};
+use crate::host::{Host, System, Unnamed};
 use crate::locator::{HolderLocator, HolderRef, os_pid};
 use crate::sockets::HolderRoot;
 use crate::stream::{
@@ -1279,26 +1279,20 @@ impl HolderRuntime {
             (_, Reached::Not(Unreached::None { .. })) => return Ok(Unanswering::Gone),
             (_, Reached::Not(Unreached::Unreadable { .. } | Unreached::Outdated { .. })) => {}
         }
-        let listener = match self.listener_at(&socket).await {
-            Ok(pid) => pid,
-            Err(why) => return Ok(Unanswering::Left(why)),
-        };
         let started = self
             .unanswered
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(terminal_id)
             .copied();
-        let Some(holder) = recorded
+        let candidates: Vec<HolderProcess> = recorded
             .and_then(HolderRef::holder)
             .into_iter()
             .chain(started)
-            .find(|holder| holder.pid == listener)
-        else {
-            return Ok(Unanswering::Left(format!(
-                "pid {} listens at its socket, and no holder recorded or started for it has that pid",
-                listener.as_raw_pid()
-            )));
+            .collect();
+        let holder = match self.proven_holder(&socket, &candidates).await {
+            Ok(holder) => holder,
+            Err(why) => return Ok(Unanswering::Left(why)),
         };
         Ok(match self.host.kill(holder) {
             Ok(true) => {
@@ -1310,13 +1304,75 @@ impl HolderRuntime {
             }
             Ok(false) => Unanswering::Left(format!(
                 "pid {} isn't the holder recorded for it: its name, start or mark differ",
-                listener.as_raw_pid()
+                holder.pid.as_raw_pid()
             )),
             Err(err) => Unanswering::Left(format!(
                 "pid {} couldn't be sent SIGKILL: {err}",
-                listener.as_raw_pid()
+                holder.pid.as_raw_pid()
             )),
         })
+    }
+
+    /// The one of `candidates` the kernel shows listening at `socket`; why not, where it shows
+    /// none. `sock_diag` names it without connecting, so a holder whose queue is full is named too;
+    /// only where `sock_diag` can't be asked at all is the socket connected to.
+    async fn proven_holder(
+        &self,
+        socket: &Path,
+        candidates: &[HolderProcess],
+    ) -> Result<HolderProcess, String> {
+        let pids: Vec<rustix::process::Pid> = candidates.iter().map(|holder| holder.pid).collect();
+        let host = Arc::clone(&self.host);
+        let at = socket.to_owned();
+        let asked = tokio::time::timeout(
+            self.options.request,
+            tokio::task::spawn_blocking(move || host.listener(&at, &pids)),
+        )
+        .await;
+        let named = match asked {
+            Err(_) => return Err("sock_diag named no listener at its socket in time".to_owned()),
+            Ok(Err(failed)) => return Err(format!("sock_diag couldn't be asked: {failed}")),
+            Ok(Ok(Ok(Some(pid)))) => {
+                tracing::debug!(
+                    socket = %socket.display(),
+                    pid = pid.as_raw_pid(),
+                    "sock_diag names the listener"
+                );
+                pid
+            }
+            Ok(Ok(Ok(None))) => {
+                return Err(
+                    "no holder recorded or started for it holds the socket listening at its file"
+                        .to_owned(),
+                );
+            }
+            Ok(Ok(Err(Unnamed::Failed(why)))) => {
+                return Err(format!("what listens at its socket can't be named: {why}"));
+            }
+            Ok(Ok(Err(Unnamed::Unavailable(why)))) => {
+                let pid = self.listener_at(socket).await?;
+                tracing::debug!(
+                    socket = %socket.display(),
+                    pid = pid.as_raw_pid(),
+                    %why,
+                    "a connection names the listener"
+                );
+                pid
+            }
+        };
+        if named.as_raw_pid() <= 1 {
+            return Err(format!("pid {} listens at its socket", named.as_raw_pid()));
+        }
+        candidates
+            .iter()
+            .copied()
+            .find(|holder| holder.pid == named)
+            .ok_or_else(|| {
+                format!(
+                    "pid {} listens at its socket, and no holder recorded or started for it has that pid",
+                    named.as_raw_pid()
+                )
+            })
     }
 
     /// The pid the kernel names as listening at `socket`, from a connection it accepts; why not,
@@ -1332,12 +1388,8 @@ impl HolderRuntime {
             Ok(Err(e)) => return Err(format!("its socket can't be connected to: {e}")),
             Err(_) => return Err("its socket accepted no connection in time".to_owned()),
         };
-        let pid = bazhen_pid::peer_pid(std::os::fd::AsFd::as_fd(&stream))
-            .map_err(|e| format!("what listens at its socket can't be named: {e}"))?;
-        if pid.as_raw_pid() <= 1 {
-            return Err(format!("pid {} listens at its socket", pid.as_raw_pid()));
-        }
-        Ok(pid)
+        bazhen_pid::peer_pid(std::os::fd::AsFd::as_fd(&stream))
+            .map_err(|e| format!("what listens at its socket can't be named: {e}"))
     }
 
     /// How long a found holder has to prove its mark: `MARK_ANSWER`, or a request's bound where
@@ -3154,6 +3206,111 @@ mod tests {
             "{came:?}"
         );
         assert_eq!(host.killed.lock().unwrap().clone(), vec![ours_at(own)]);
+    }
+
+    /// A listener at `path` that never accepts, its queue filled until a connection to it fails,
+    /// as a stopped holder's is once enough looks have queued theirs.
+    #[cfg(target_os = "linux")]
+    fn hung_at(
+        path: &Path,
+    ) -> (
+        std::os::unix::net::UnixListener,
+        Vec<std::os::unix::net::UnixStream>,
+    ) {
+        let listener = std::os::unix::net::UnixListener::bind(path).unwrap();
+        rustix::net::listen(&listener, 0).unwrap();
+        let queued = block_on(crate::test_support::queue_filled(path));
+        (listener, queued)
+    }
+
+    /// A stopped holder's queue fills, and then a connection to it fails, so it is named by
+    /// `sock_diag`, which connects to nothing.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn ends_an_unanswering_holder_whose_queue_is_full() {
+        let (fixture, host) = Fixture::new(FakeHost::default(), |_| {});
+        let own = rustix::process::getpid();
+        let _held = hung_at(&fixture.socket(&id(1)));
+        let recorded = recorded_at(&fixture, &id(1), own.as_raw_pid());
+        let came = block_on(async {
+            let came = fixture
+                .runtime
+                .end_unanswering(&id(1), Some(&recorded))
+                .await
+                .unwrap();
+            fixture.runtime.shutdown().await;
+            came
+        });
+        assert_eq!(came, Unanswering::Ended(ours_at(own)));
+        assert_eq!(host.killed.lock().unwrap().clone(), vec![ours_at(own)]);
+    }
+
+    /// Where `sock_diag` can't be asked at all, a connection names the listener, as it can while
+    /// the holder's queue has room; where it was asked and couldn't say, or said no candidate
+    /// holds the socket, nothing is connected to or sent.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn connects_to_name_a_listener_only_where_sock_diag_is_unavailable() {
+        type Named = Result<Option<rustix::process::Pid>, Unnamed>;
+        let own = rustix::process::getpid();
+        let unavailable = Err(Unnamed::Unavailable("no unix_diag".to_owned()));
+        let malformed = Err(Unnamed::Failed("a malformed sock_diag reply".to_owned()));
+        let cases: [(Named, bool, &str); 4] = [
+            (unavailable.clone(), false, "ended"),
+            (unavailable, true, "can't be connected to"),
+            (
+                malformed,
+                false,
+                "can't be named: a malformed sock_diag reply",
+            ),
+            (
+                Ok(None),
+                false,
+                "no holder recorded or started for it holds",
+            ),
+        ];
+        for (listener, full, expected) in cases {
+            let (mut fixture, host) = Fixture::new(
+                FakeHost {
+                    listener: Some(listener),
+                    ..FakeHost::default()
+                },
+                |_| {},
+            );
+            let recorded = recorded_at(&fixture, &id(1), own.as_raw_pid());
+            let _held = full.then(|| hung_at(&fixture.socket(&id(1))));
+            let came = block_on(async {
+                if !full {
+                    fixture.serve(&id(1), Answering::Silent);
+                }
+                let came = fixture
+                    .runtime
+                    .end_unanswering(&id(1), Some(&recorded))
+                    .await
+                    .unwrap();
+                fixture.runtime.shutdown().await;
+                came
+            });
+            let killed = host.killed.lock().unwrap().clone();
+            match &came {
+                Unanswering::Ended(holder) => {
+                    assert_eq!(
+                        (expected, *holder, killed),
+                        ("ended", ours_at(own), vec![ours_at(own)])
+                    );
+                }
+                Unanswering::Left(why) => {
+                    assert!(why.contains(expected), "{expected}: {why}");
+                    assert_eq!(killed, Vec::new(), "{expected}");
+                }
+                other => panic!("{expected}: {other:?}"),
+            }
+            assert_eq!(
+                host.listeners_asked.load(Ordering::Relaxed),
+                1,
+                "{expected}"
+            );
+        }
     }
 
     /// A listing names the terminals whose holders speak no protocol this build does apart from

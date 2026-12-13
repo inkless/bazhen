@@ -21,4 +21,11 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "unix_diag"
+path = "fuzz_targets/unix_diag.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]
