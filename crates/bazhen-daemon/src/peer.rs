@@ -695,6 +695,9 @@ pub(crate) struct TerminalPids {
     pub(crate) shells: HashSet<i32>,
     /// The processes that run terminals: holders.
     pub(crate) runtimes: HashSet<i32>,
+    /// The holders of agent terminals being respawned, each with its agent: the new process may
+    /// run under one before the store records it.
+    pub(crate) respawning: HashMap<i32, AgentId>,
 }
 
 /// The pids `terminals` record, as the TypeScript store read them.
@@ -702,13 +705,19 @@ pub(crate) fn terminal_pids(terminals: &[LiveTerminal]) -> TerminalPids {
     let mut pids = TerminalPids::default();
     for terminal in terminals {
         let (root, runtime) = pids_of(&terminal.locator);
+        let agent = (terminal.kind != "shell")
+            .then(|| terminal.agent_id.as_deref().and_then(AgentId::parse))
+            .flatten();
         if let Some(runtime) = runtime {
             pids.runtimes.insert(runtime);
+            if let Some(agent) = agent.clone().filter(|_| terminal.respawning) {
+                pids.respawning.insert(runtime, agent);
+            }
         }
         let Some(root) = root else { continue };
         if terminal.kind == "shell" {
             pids.shells.insert(root);
-        } else if let Some(agent) = terminal.agent_id.as_deref().and_then(AgentId::parse) {
+        } else if let Some(agent) = agent {
             pids.agents.insert(root, agent);
         }
     }
@@ -769,6 +778,8 @@ pub(crate) enum Via {
 /// with its environment unread, so only the thread the call presents can say it is Codex's.
 /// `Unheld` is a TCP caller whose socket no readable process holds, though each process that may
 /// hold it unseen reads as the human's: only a credential the request carries can say it is.
+/// `Respawning` is under the holder of the agent's terminal, which is being respawned, in no
+/// process the store records yet: it names whom to wait for, never who the caller is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Reading {
     Agent(AgentId, How),
@@ -778,6 +789,7 @@ pub(crate) enum Reading {
     Unheld,
     Refused(String),
     Late,
+    Respawning(AgentId),
 }
 
 /// How a caller reads as an agent's: the process read, the caller's own or one holding its socket,
@@ -862,6 +874,13 @@ impl Reading {
 /// process for a tool call. An agent's root there needs no check: the caller is read by it, or
 /// refused, before it is taken for a tool call. Nor does the daemon: a line that holds it holds
 /// the daemon's own line above it.
+///
+/// A respawn's holder starts the new process before it answers, and the store records the
+/// process only once it has, so the process can call in between from under a recorded holder
+/// and no recorded root. A caller under the holder of a terminal being respawned is told to
+/// wait for it, as `Respawning`, rather than refused: once the new process is recorded it reads
+/// as the agent, or is refused, by the rules above. It is never read as the agent before then,
+/// since anything else under that holder looks the same.
 pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids, probes: Probes<'_>) -> Reading {
     let line: Vec<i32> = std::iter::once(peer.pid)
         .chain(peer.ancestors.iter().copied())
@@ -934,7 +953,10 @@ pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids, probes: Probes<'
     if line.iter().any(|pid| terminals.shells.contains(pid)) {
         return outside;
     }
-    if line.iter().any(|pid| terminals.runtimes.contains(pid)) {
+    if let Some(runtime) = line.iter().find(|pid| terminals.runtimes.contains(pid)) {
+        if let Some(agent) = terminals.respawning.get(runtime) {
+            return Reading::Respawning(agent.clone());
+        }
         return Reading::Refused(
             "the caller runs under Bazhen's runtime, in no terminal".to_owned(),
         );
@@ -1123,7 +1145,7 @@ fn unheld(
                 "no process holding the caller's socket can be read, and pid {pid}, which may \
                  hold it, can't be read for sure: {why}"
             )),
-            Reading::Unheld | Reading::Late => Some(format!(
+            Reading::Unheld | Reading::Late | Reading::Respawning(_) => Some(format!(
                 "no process holding the caller's socket can be read, and pid {pid}, which may \
                  hold it, wasn't read"
             )),
@@ -1203,6 +1225,7 @@ mod tests {
             agents: HashMap::from([(100, id(AGENT)), (200, id(OTHER))]),
             shells: HashSet::from([300]),
             runtimes: HashSet::from([10]),
+            respawning: HashMap::new(),
         }
     }
 
@@ -1624,6 +1647,61 @@ mod tests {
     }
 
     #[test]
+    fn tells_a_caller_under_a_terminal_being_respawned_to_wait_and_refuses_one_under_any_other() {
+        let pids = TerminalPids {
+            runtimes: HashSet::from([10, 20]),
+            respawning: HashMap::from([(20, id(OTHER))]),
+            ..terminals()
+        };
+        let read = |peer: Peer| reading_of(&peer, &pids, UNPROBED);
+        let refused =
+            Reading::Refused("the caller runs under Bazhen's runtime, in no terminal".to_owned());
+        assert_eq!(
+            [
+                read(chain(25, 25, &[20, 1])),
+                read(chain(26, 25, &[25, 20, 1])),
+                read(withheld(chain(26, 25, &[25, 20, 1]))),
+                read(chain(15, 15, &[10, 1])),
+            ],
+            [
+                Reading::Respawning(id(OTHER)),
+                Reading::Respawning(id(OTHER)),
+                Reading::Respawning(id(OTHER)),
+                refused,
+            ]
+        );
+    }
+
+    #[test]
+    fn reads_a_recorded_root_or_a_shell_under_a_terminal_being_respawned_as_it_would_any_other() {
+        let pids = TerminalPids {
+            respawning: HashMap::from([(10, id(AGENT))]),
+            ..terminals()
+        };
+        let read = |peer: Peer| reading_of(&peer, &pids, UNPROBED);
+        assert_eq!(
+            [
+                read(chain(150, 150, &[100, 10, 1])),
+                read(chain(250, 200, &[200, 10, 1])),
+                read(chain(350, 300, &[300, 10, 1])),
+                read(via(900, chain(950, 950, &[900, 1]))),
+            ],
+            [
+                agent(150, By::Ancestry),
+                Reading::Agent(
+                    id(OTHER),
+                    How {
+                        pid: 250,
+                        by: By::Ancestry
+                    }
+                ),
+                Reading::Outside,
+                SERVER,
+            ]
+        );
+    }
+
+    #[test]
     fn reads_a_caller_whose_environment_was_withheld_as_withheld_only_outside_every_agents_terminal()
      {
         let refused =
@@ -1653,6 +1731,7 @@ mod tests {
             kind: kind.to_owned(),
             agent_id: agent_id.map(str::to_owned),
             locator: locator.to_owned(),
+            respawning: false,
         }
     }
 
@@ -1677,7 +1756,42 @@ mod tests {
                 agents: HashMap::from([(100, id(AGENT)), (701, id(OTHER))]),
                 shells: HashSet::from([300]),
                 runtimes: HashSet::from([10, 700, 702]),
+                respawning: HashMap::new(),
             }
+        );
+    }
+
+    #[test]
+    fn names_the_holder_of_each_agent_terminal_being_respawned_and_no_other() {
+        let respawning = |kind: &str, agent: Option<&str>, locator: &str| LiveTerminal {
+            respawning: true,
+            ..live(kind, agent, locator)
+        };
+        let pids = terminal_pids(&[
+            respawning(
+                "agent",
+                Some(AGENT),
+                r#"{"childPid":"100","holderPid":"10"}"#,
+            ),
+            respawning("agent", Some(OTHER), r#"{"childPid":"201"}"#),
+            respawning("agent", Some("agent_x"), r#"{"holderPid":"30"}"#),
+            respawning(
+                "shell",
+                Some(AGENT),
+                r#"{"childPid":"300","holderPid":"40"}"#,
+            ),
+            live(
+                "agent",
+                Some(OTHER),
+                r#"{"childPid":"200","holderPid":"20"}"#,
+            ),
+        ]);
+        assert_eq!(
+            (pids.respawning, pids.agents),
+            (
+                HashMap::from([(10, id(AGENT))]),
+                HashMap::from([(100, id(AGENT)), (201, id(OTHER)), (200, id(OTHER))])
+            )
         );
     }
 

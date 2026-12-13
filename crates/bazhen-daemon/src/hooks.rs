@@ -413,7 +413,7 @@ async fn caller(
             retry: true,
         }) => {
             if event == "wait" {
-                tracing::warn!("late, the waiter retries: agent {said}");
+                tracing::warn!("the waiter retries: agent {said}: {reason}");
             } else {
                 dropped(event, said, &reason);
             }

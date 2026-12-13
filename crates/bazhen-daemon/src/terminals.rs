@@ -494,6 +494,8 @@ pub(crate) mod fake {
         pub(crate) hold_compatibility: Option<Held>,
         /// Each close is held here once its terminal is gone, before it answers.
         pub(crate) hold_closes: Option<Held>,
+        /// Each respawn is held here once its process has started, before it is told or answered.
+        pub(crate) hold_respawns: Option<Held>,
         /// The mark every holder's locator carries as the fake reads it now: none unless a test
         /// sets one, as a listing whose proof of it timed out reads none.
         pub(crate) mark: Option<u64>,
@@ -1119,29 +1121,34 @@ pub(crate) mod fake {
             restart: Restart,
         ) -> Answer<'a, Result<Record<String>, TerminalError>> {
             Box::pin(async move {
-                let mut state = self.state.lock().unwrap();
                 let id = terminal.terminal_id.as_str().to_owned();
-                if let Some(refused) = &state.respawns_refused {
-                    return Err(refused.clone());
-                }
                 let generation = restart.generation;
-                match state.running.get_mut(&id) {
-                    None => return Err(TerminalError::Stale("no such terminal".to_owned())),
-                    Some(running) if running.gone => {
-                        return Err(TerminalError::Gone("its holder is gone".to_owned()));
+                let held = {
+                    let mut state = self.state.lock().unwrap();
+                    if let Some(refused) = &state.respawns_refused {
+                        return Err(refused.clone());
                     }
-                    Some(running) if !running.exited => {
-                        return Err(TerminalError::ProcessState(format!(
-                            "terminal {id}'s process is still running"
-                        )));
+                    match state.running.get_mut(&id) {
+                        None => return Err(TerminalError::Stale("no such terminal".to_owned())),
+                        Some(running) if running.gone => {
+                            return Err(TerminalError::Gone("its holder is gone".to_owned()));
+                        }
+                        Some(running) if !running.exited => {
+                            return Err(TerminalError::ProcessState(format!(
+                                "terminal {id}'s process is still running"
+                            )));
+                        }
+                        Some(running) => {
+                            running.exited = false;
+                            running.generation = generation;
+                            running.title.clear();
+                        }
                     }
-                    Some(running) => {
-                        running.exited = false;
-                        running.generation = generation;
-                        running.title.clear();
-                    }
-                }
-                state.respawned.push((id.clone(), restart));
+                    state.respawned.push((id.clone(), restart));
+                    state.hold_respawns.clone()
+                };
+                Held::pass(held).await;
+                let mut state = self.state.lock().unwrap();
                 if state.answers_unknown {
                     return Err(TerminalError::Unknown("the fake didn't answer".to_owned()));
                 }

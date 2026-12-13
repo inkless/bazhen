@@ -18,8 +18,8 @@ use crate::writer::Writer;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Caller(pub(crate) Option<AgentId>);
 
-/// Who a socket caller is: the human, an agent, or refused, `retry` when it wasn't read in time,
-/// so the same call may yet be answered.
+/// Who a socket caller is: the human, an agent, or refused, `retry` when it wasn't read in time
+/// or runs where a respawn isn't recorded yet, so the same call may yet be answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Identity {
     Human,
@@ -121,6 +121,15 @@ pub(crate) fn identify(
         Some(Reading::Late) => {
             return Ok(Identity::Refused {
                 reason: LATE_REASON.to_owned(),
+                retry: true,
+            });
+        }
+        Some(Reading::Respawning(agent)) => {
+            return Ok(Identity::Refused {
+                reason: format!(
+                    "the caller runs under agent {agent}'s terminal, whose new process isn't \
+                     recorded yet; try again"
+                ),
                 retry: true,
             });
         }
@@ -887,6 +896,7 @@ mod tests {
             agents: HashMap::from([(100, tokened())]),
             shells: HashSet::from([300]),
             runtimes: HashSet::from([10]),
+            respawning: HashMap::new(),
         };
         let probes = peer::Probes {
             daemon_line: &|| Ok(vec![600, 900, 1]),

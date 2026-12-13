@@ -55,6 +55,9 @@ pub struct LiveTerminal {
     pub agent_id: Option<String>,
     /// Where its runtime keeps it, as the JSON text the runtime recorded.
     pub locator: String,
+    /// An agent's terminal whose respawn is asked for and not yet recorded: its runtime may run
+    /// the new process already, while `locator` still names the one that exited.
+    pub respawning: bool,
 }
 
 impl Reads<'_> {
@@ -390,21 +393,25 @@ impl Reads<'_> {
     }
 
     /// Every terminal not yet ended that a runtime holds, a lost one included: what ran it isn't
-    /// proved gone.
+    /// proved gone. A respawn leaves its agent starting on its exited terminal from when it is
+    /// asked for until its new process is recorded, rejected or settled, and nothing else does.
     ///
     /// # Errors
     ///
     /// `SQLite`'s.
     pub fn live_terminals(self) -> rusqlite::Result<Vec<LiveTerminal>> {
         let mut rows = self.0.prepare(
-            "SELECT kind, agent_session_id, locator FROM terminals
-             WHERE state NOT IN ('closed', 'failed') AND locator IS NOT NULL",
+            "SELECT t.kind, t.agent_session_id, t.locator,
+               COALESCE(t.state = 'exited' AND a.state = 'starting' AND a.terminal_id = t.id, 0)
+             FROM terminals t LEFT JOIN agent_sessions a ON a.id = t.agent_session_id
+             WHERE t.state NOT IN ('closed', 'failed') AND t.locator IS NOT NULL",
         )?;
         rows.query_map((), |row| {
             Ok(LiveTerminal {
                 kind: row.get(0)?,
                 agent_id: row.get(1)?,
                 locator: row.get(2)?,
+                respawning: row.get(3)?,
             })
         })?
         .collect()
@@ -1298,14 +1305,94 @@ mod tests {
                 LiveTerminal {
                     kind: "agent".into(),
                     agent_id: Some("agent_01".into()),
-                    locator: r#"{"panePid":10}"#.into()
+                    locator: r#"{"panePid":10}"#.into(),
+                    respawning: false,
                 },
                 LiveTerminal {
                     kind: "shell".into(),
                     agent_id: None,
-                    locator: r#"{"childPid":11}"#.into()
+                    locator: r#"{"childPid":11}"#.into(),
+                    respawning: false,
                 }
             ]
+        );
+    }
+
+    /// Whether `live_terminals` reads the one agent's terminal as respawning after each of
+    /// `changes` of the agent, appended in turn to a running agent on its terminal.
+    fn respawning_after(changes: Vec<crate::AgentChange>) -> Vec<bool> {
+        let dir = TempDir::new("respawning");
+        let mut store = store(&dir);
+        let agent = "agent_01900000000070008000000000000001";
+        terminal(
+            &store,
+            "term_1",
+            "agent",
+            "running",
+            None,
+            Some(r#"{"childPid":40,"holderPid":30}"#),
+        );
+        seed(&store, &Agent { id: agent, ..AGENT });
+        store
+            .db
+            .execute_batch(&format!(
+                "UPDATE agent_sessions SET terminal_id = 'term_1' WHERE id = '{agent}';
+                 UPDATE terminals SET agent_session_id = '{agent}' WHERE id = 'term_1';"
+            ))
+            .unwrap();
+        changes
+            .into_iter()
+            .map(|change| {
+                let event = crate::NewEvent::Agent {
+                    agent: AgentId::parse(agent).unwrap(),
+                    actor: "system".to_owned(),
+                    change,
+                };
+                store.write(|w| w.append(&event)).unwrap();
+                let live = store.reads().live_terminals().unwrap();
+                assert_eq!(live.len(), 1);
+                live[0].respawning
+            })
+            .collect()
+    }
+
+    #[test]
+    fn reads_an_agents_terminal_as_respawning_from_its_respawns_ask_until_it_is_recorded_or_rejected()
+     {
+        use crate::AgentChange::{Exited, RespawnRejected, RespawnRequested, Respawned};
+        use bazhen_protocol::agent_events::{
+            AgentExited, AgentRespawnRejected, AgentRestarted, RespawnRejectedReason,
+        };
+        use bazhen_protocol::agents::ExitStatus;
+        use bazhen_protocol::events::RuntimeRefPayload;
+        let rejected = AgentRespawnRejected {
+            reason: RespawnRejectedReason::TerminalChanged,
+            detail: None,
+        };
+        let respawned = AgentRestarted {
+            external_ref: None,
+            runtime_ref: RuntimeRefPayload {
+                runtime: "holder".to_owned(),
+                locator: serde_json::from_str(r#"{"childPid":"41","holderPid":"30"}"#).unwrap(),
+            },
+            theme: None,
+            harness_name: None,
+            prompt_hash: None,
+        };
+        let exited = || {
+            Exited(AgentExited {
+                exit: ExitStatus::Unknown,
+            })
+        };
+        assert_eq!(
+            respawning_after(vec![
+                exited(),
+                RespawnRequested,
+                RespawnRejected(rejected),
+                RespawnRequested,
+                Respawned(respawned),
+            ]),
+            [false, true, false, true, false]
         );
     }
 
