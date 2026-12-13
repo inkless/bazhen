@@ -3,14 +3,12 @@
 
 use std::collections::HashMap;
 
-/// One changed path: `status` is git's letter, `old_path` the base's path of a rename or copy, and
-/// `similarity` how much of its content git found the same there, in percent.
+/// One changed path: `status` is git's letter, and `old_path` the base's path of a rename or copy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {
     pub status: char,
     pub path: String,
     pub old_path: Option<String>,
-    pub similarity: Option<u8>,
 }
 
 impl Change {
@@ -26,11 +24,7 @@ impl Change {
 pub fn parse_name_status(out: &str) -> Vec<Change> {
     let mut fields = out.split('\0');
     let mut changes = Vec::new();
-    while let Some(field) = fields.next() {
-        let Some(status) = field.chars().next() else {
-            break;
-        };
-        let similarity = field.get(1..).and_then(|score| score.parse().ok());
+    while let Some(status) = fields.next().and_then(|field| field.chars().next()) {
         let mut next = || fields.next().unwrap_or_default().to_owned();
         if status == 'R' || status == 'C' {
             let old_path = next();
@@ -38,14 +32,12 @@ pub fn parse_name_status(out: &str) -> Vec<Change> {
                 status,
                 path: next(),
                 old_path: Some(old_path),
-                similarity,
             });
         } else {
             changes.push(Change {
                 status,
                 path: next(),
                 old_path: None,
-                similarity,
             });
         }
     }
@@ -286,14 +278,6 @@ mod tests {
             status,
             path: path.to_owned(),
             old_path: old_path.map(str::to_owned),
-            similarity: None,
-        }
-    }
-
-    fn scored(status: char, path: &str, old_path: &str, similarity: u8) -> Change {
-        Change {
-            similarity: Some(similarity),
-            ..change(status, path, Some(old_path))
         }
     }
 
@@ -304,8 +288,8 @@ mod tests {
             parse_name_status(out),
             [
                 change('M', "a.ts", None),
-                scored('R', "new.ts", "old.ts", 87),
-                scored('C', "copy.ts", "src.ts", 100),
+                change('R', "new.ts", Some("old.ts")),
+                change('C', "copy.ts", Some("src.ts")),
                 change('D', "gone.ts", None),
             ]
         );
