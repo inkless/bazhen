@@ -273,8 +273,8 @@ impl Daemon {
     /// settles a paste and can drop it. So Enter goes again every `AGAIN` until the copy leaves
     /// the cursor's row, which the TUI empties on a submit. Another Enter goes only while the
     /// text is unsent, so it can't submit it twice: a held Return is one flag, and an empty
-    /// composer ignores an Enter. A prompt that ends the TUI, which leaves no row to read, goes
-    /// through `prompt_in`.
+    /// composer, Claude Code's or Codex's, ignores an Enter. A prompt that ends the TUI, which
+    /// leaves no row to read, goes through `prompt_in`.
     pub(crate) fn prompt(&self, launched: &LaunchAgentResponse, text: &str) -> Res<()> {
         let terminal = terminal(launched)?;
         let view = self.view(&terminal, AttachmentMode::Interactive)?;
