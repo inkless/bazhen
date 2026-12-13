@@ -142,6 +142,10 @@ impl Host for Machine {
         let _ = fs::remove_dir_all(dir);
     }
 
+    fn read(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+        fs::read(path)
+    }
+
     fn prepare(&self, base: &str, prefix: &str) -> Result<Prepared, context::Error> {
         let (dir, skipped) =
             build_context(&self.git, &self.top, base, &std::env::temp_dir(), prefix)?;

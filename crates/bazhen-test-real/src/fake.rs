@@ -34,6 +34,47 @@ pub(crate) fn user_slice() -> String {
     format!("/user.slice/user-{UID}.slice/user@{UID}.service/bazhen.slice/{SLICE}")
 }
 
+/// The container storage the fake's `info` names: its graph root, and its driver.
+pub(crate) const STORE: &str = "/home/u/.local/share/containers/storage";
+pub(crate) const DRIVER: &str = "overlay";
+
+/// A working container's id, its 64 hex digits all `digit`.
+pub(crate) fn working_id(digit: char) -> String {
+    digit.to_string().repeat(64)
+}
+
+/// Where a working container's `buildah.json` is in the fake's storage.
+pub(crate) fn buildah_json(id: &str) -> String {
+    format!("{STORE}/{DRIVER}-containers/{id}/userdata/buildah.json")
+}
+
+/// A `buildah.json` whose build arguments are `args`, as JSON.
+pub(crate) fn with_args(args: &str) -> Vec<u8> {
+    format!(r#"{{"type":"buildah 0.0.1","container-name":"node-working-container","Args":{args}}}"#)
+        .into_bytes()
+}
+
+/// A docker whose `ps --external` lists `listed`, each an id and its state, whose `info` names
+/// the fake's storage, and which answers anything else as `otherwise` does.
+pub(crate) fn with_storage(
+    listed: Vec<(String, &'static str)>,
+    otherwise: impl Fn(&[String]) -> Answer,
+) -> impl Fn(&[String]) -> Answer {
+    move |args: &[String]| {
+        if args.iter().any(|arg| arg == "--external") {
+            let out: String = listed
+                .iter()
+                .flat_map(|(id, state)| [id.as_str(), "\t", state, "\n"])
+                .collect();
+            result(0, &out, "")
+        } else if args.first().is_some_and(|word| word == "info") {
+            result(0, &format!("{STORE}\t{DRIVER}\n"), "")
+        } else {
+            otherwise(args)
+        }
+    }
+}
+
 /// What the fake answers one docker command with. A pending call ends when it is stopped, as
 /// docker does when a signal reaches it; a wedged one never ends, as on a stuck daemon.
 #[derive(Debug, Clone)]
@@ -82,6 +123,7 @@ pub(crate) struct Fake {
     arrived: RefCell<Vec<i32>>,
     clock: Cell<Duration>,
     total_memory: Option<u64>,
+    files: BTreeMap<PathBuf, Vec<u8>>,
 }
 
 impl std::fmt::Debug for Fake {
@@ -116,6 +158,7 @@ impl Fake {
             arrived: RefCell::default(),
             clock: Cell::new(START),
             total_memory: Some(64 * GIB),
+            files: BTreeMap::new(),
         }
     }
 
@@ -145,6 +188,26 @@ impl Fake {
         self.cgroup = Some(cgroup.to_owned());
         self.slice_cap = slice_cap;
         self
+    }
+
+    /// A file the host has, for its `read`.
+    pub(crate) fn file(mut self, path: &str, bytes: &[u8]) -> Self {
+        self.files.insert(PathBuf::from(path), bytes.to_vec());
+        self
+    }
+
+    /// A working container in storage whose build was tagged `tag`, or wasn't tagged.
+    pub(crate) fn working(self, id: &str, tag: Option<&str>) -> Self {
+        let args = tag.map_or_else(
+            || r#"{"NODE_VERSION":"26"}"#.to_owned(),
+            |tag| {
+                format!(
+                    r#"{{"NODE_VERSION":"26","{}":"{tag}"}}"#,
+                    crate::working::RUN_ARG
+                )
+            },
+        );
+        self.file(&buildah_json(id), &with_args(&args))
     }
 
     pub(crate) fn unpreparable(mut self) -> Self {
@@ -284,6 +347,13 @@ impl Host for Fake {
     fn remove_dir(&self, dir: &Path) {
         self.arrive("remove_dir");
         self.removed.borrow_mut().push(dir.to_path_buf());
+    }
+
+    fn read(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+        self.files
+            .get(path)
+            .cloned()
+            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))
     }
 
     fn prepare(&self, _base: &str, _prefix: &str) -> Result<Prepared, context::Error> {

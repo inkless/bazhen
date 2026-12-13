@@ -1922,6 +1922,15 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   hands /proc/meminfo to mem_total, which host-guard's containment target fuzzes"""
 "crates/bazhen-test-real/src/host.rs::Machine::cgroup_of" = """\
   hands /proc/<pid>/cgroup to cgroup_of, which bazhen-cgroup's cgroup_of target fuzzes"""
+"crates/bazhen-test-real/src/host.rs::Machine::read" = """\
+  reads a file whole and parses nothing; working::working_containers hands a working container's \
+  buildah.json from it to working::tag_of"""
+"crates/bazhen-test-real/src/working.rs::tag_of" = """\
+  reads a working container's buildah.json only through serde_json, and takes one string from its \
+  Args"""
+"crates/bazhen-test-real/src/working.rs::working_containers" = """\
+  reads what docker ps and docker info printed as text, through str::split_once and a check of \
+  each id's bytes, which take any text, and hands each buildah.json it reads to tag_of"""
 "crates/bazhen-standards/src/tree.rs::RepoTree::read" = """\
   reads a file of the repository's own, which the standards check reads; parses nothing"""
 "crates/bazhen-standards/src/tree.rs::MemTree::read" = """\

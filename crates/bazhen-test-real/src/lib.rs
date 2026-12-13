@@ -18,6 +18,7 @@ pub mod run;
 pub mod slice;
 pub mod stop;
 pub mod sweep;
+pub mod working;
 
 #[cfg(test)]
 mod fake;
@@ -115,6 +116,12 @@ pub trait Host {
     /// Every run's context dir on this host.
     fn run_dirs(&self) -> Vec<PathBuf>;
     fn remove_dir(&self, dir: &Path);
+    /// A file's bytes, as the sweep reads a working container's `buildah.json`.
+    ///
+    /// # Errors
+    ///
+    /// Why the file couldn't be read.
+    fn read(&self, path: &Path) -> std::io::Result<Vec<u8>>;
     /// Makes this run's build context, a dir named by `prefix`, and its build arguments.
     ///
     /// # Errors

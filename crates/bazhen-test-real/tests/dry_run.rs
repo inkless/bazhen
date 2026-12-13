@@ -146,9 +146,11 @@ fn printed(suites: &[(&str, &str)]) -> Result<String> {
          --build-arg NODE_VERSION=26.13.0 --build-arg PNPM_VERSION=12.16.1 \
          --build-arg PLAYWRIGHT_VERSION=1.65.1 --build-arg NEXTEST_VERSION={} \
          --build-arg CARGO_MUTANTS_VERSION={} --build-arg BASE_REF=refs/remotes/origin/main \
+         --build-arg BZ_TEST_REAL_RUN={}/bz-real-0-dry-run \
          -f '<context>/tests/real/Dockerfile' '<context>'",
         pinned("cargo-nextest")?,
         pinned("cargo-mutants")?,
+        host(),
     )];
     for (suite, command) in suites {
         lines.push(format!(

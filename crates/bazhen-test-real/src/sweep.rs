@@ -2,6 +2,7 @@
 //! container, image and context dir a run makes is named `bz-real-<owner pid>-<random>`, and its
 //! containers and image are labelled with the owner pid and this host.
 
+use crate::working::{remove, tag_owner, working_containers};
 use crate::{DockerResult, Host};
 
 /// The repository every run's image is tagged in.
@@ -137,10 +138,13 @@ fn image_owner(quiet: &mut Quiet<'_>, reference: &str) -> (Option<u32>, String) 
 
 /// Removes what runs on this host that died without cleaning up left behind: their stopped
 /// containers, a container counting as a run's only when its name and its labels both name the
-/// run's pid and its labels this host, then each image of this repository labelled by a run whose
-/// owner is gone and which no container uses, then their context dirs. A pid that was reused reads as alive, so the sweep
-/// can only keep a dead run's leftovers longer, never take a live run's. Nothing is forced.
-pub fn remove_leftovers(host: &dyn Host, quiet: &mut Quiet<'_>) {
+/// run's pid and its labels this host, then the working containers their builds left, by the tag
+/// each build gave them, then each image of this repository labelled by a run whose owner is gone
+/// and which no container uses, then their context dirs. A pid that was reused reads as alive, so
+/// the sweep can only keep a dead run's leftovers longer, never take a live run's. Only the working
+/// containers are forced, as a dead build leaves them mounted. What made it blind to the working
+/// containers, if anything did.
+pub fn remove_leftovers(host: &dyn Host, quiet: &mut Quiet<'_>) -> Option<String> {
     let dead = |pid: Option<u32>| {
         pid.is_some_and(|pid| pid > 1 && pid != host.pid() && !host.is_alive(pid))
     };
@@ -163,6 +167,10 @@ pub fn remove_leftovers(host: &dyn Host, quiet: &mut Quiet<'_>) {
             lines(quiet, &["rm", name]);
         }
     }
+    let working = working_containers(host, quiet);
+    remove(&working, quiet, |tag| {
+        tag_owner(tag).is_some_and(|(id, pid)| id == host.id() && dead(Some(pid)))
+    });
     let reference = format!("reference={REPOSITORY}");
     let mut list = vec!["image", "ls", "--filter", &reference];
     list.extend(ours);
@@ -195,6 +203,7 @@ pub fn remove_leftovers(host: &dyn Host, quiet: &mut Quiet<'_>) {
             host.remove_dir(&dir);
         }
     }
+    working.blind
 }
 
 #[cfg(test)]
@@ -202,7 +211,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::fake::{Answer, Fake, HOST, OWN_PID, result};
+    use crate::fake::{Answer, Fake, HOST, OWN_PID, result, with_storage, working_id};
 
     const DEAD: &str = "bazhen-test-real:bz-real-111-aaaaaa";
     const LIVE: &str = "bazhen-test-real:bz-real-222-bbbbbb";
@@ -344,8 +353,8 @@ mod tests {
         }
     }
 
-    fn swept(fake: &Fake) {
-        remove_leftovers(fake, &mut |args| fake.quiet(args));
+    fn swept(fake: &Fake) -> Option<String> {
+        remove_leftovers(fake, &mut |args| fake.quiet(args))
     }
 
     fn removals(fake: &Fake) -> Vec<Vec<String>> {
@@ -363,15 +372,18 @@ mod tests {
     }
 
     #[test]
-    fn asks_docker_only_for_what_this_script_labelled_on_this_host() {
+    fn lists_by_this_hosts_labels_all_but_the_working_containers_no_label_reaches() {
         let fake = Fake::new(cli(false)).alive(&[222]);
         swept(&fake);
         let calls = fake.calls();
+        let external = |c: &Vec<String>| c.contains(&"--external".into());
+        assert_eq!(calls.iter().filter(|c| external(c)).count(), 1);
         let lists: Vec<&Vec<String>> = calls
             .iter()
             .filter(|c| {
                 c.starts_with(&call(&["image", "ls"]))
                     || (c.first().is_some_and(|w| w == "ps")
+                        && !external(c)
                         && !c.contains(&"--quiet".into())
                         && !c
                             .iter()
@@ -429,6 +441,44 @@ mod tests {
             [
                 call(&["rm", STRANDED_REMOVING]),
                 call(&["rm", UNREADABLE]),
+                call(&["image", "rm", &format!("localhost/{DEAD}")]),
+            ]
+        );
+    }
+
+    #[test]
+    fn force_removes_the_working_containers_of_this_hosts_gone_runs_before_their_images() {
+        let tagged = [
+            ('a', Some(format!("{HOST}/bz-real-111-aaaaaa"))),
+            ('b', Some(format!("{HOST}/bz-real-222-bbbbbb"))),
+            ('c', Some(format!("{HOST}/bz-real-{OWN_PID}-cccccc"))),
+            ('d', Some(format!("{HOST}/bz-real-1-dddddd"))),
+            ('e', Some("devcontainer/bz-real-111-aaaaaa".to_owned())),
+            ('f', None),
+            ('0', Some(format!("{HOST}/bz-real-111-aaaaaa"))),
+        ];
+        let listed: Vec<(String, &str)> = tagged
+            .iter()
+            .map(|(digit, _)| {
+                (
+                    working_id(*digit),
+                    if *digit == '0' { "exited" } else { "storage" },
+                )
+            })
+            .collect();
+        let fake = tagged
+            .iter()
+            .fold(
+                Fake::new(with_storage(listed, cli(true))),
+                |fake, (digit, tag)| fake.working(&working_id(*digit), tag.as_deref()),
+            )
+            .alive(&[222]);
+        assert_eq!(swept(&fake), None);
+        assert_eq!(
+            removals(&fake),
+            [
+                call(&["rm", "bz-real-111-aaaaaa-api"]),
+                call(&["rm", "--force", &working_id('a')]),
                 call(&["image", "rm", &format!("localhost/{DEAD}")]),
             ]
         );
