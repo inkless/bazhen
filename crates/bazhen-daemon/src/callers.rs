@@ -278,6 +278,7 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
     ("/v1/attention/:id/resend", "resend an attention item"),
     ("/v1/notices/:id/dismiss", "dismiss a notice"),
     ("/v1/agents", "launch an agent but by delegating"),
+    ("/v1/agents/default-name", "preview an agent's default name"),
     ("/v1/agents/:id/close", "close an agent"),
     ("/v1/agents/:id/respawn", "respawn an agent"),
     ("/v1/agents/:id/relaunch", "relaunch an agent"),

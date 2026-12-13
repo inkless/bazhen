@@ -212,6 +212,20 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
         LONE,
     ),
     (
+        "DefaultAgentNameRequest",
+        "/cwd",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
+    (
+        "DefaultAgentNameRequest",
+        "/project",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
+    (
         "LaunchAgentRequest",
         "/cwd",
         "loneSurrogate",

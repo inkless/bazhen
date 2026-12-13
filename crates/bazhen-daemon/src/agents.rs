@@ -18,7 +18,8 @@ use std::sync::{Arc, OnceLock};
 use bazhen_harness::{ChannelPort, Harness, Harnesses, LaunchRequest, LaunchSpec};
 use bazhen_protocol::agent_events::{AgentFailed, AgentFailedReason, AgentLaunched, AgentRunning};
 use bazhen_protocol::agents::{
-    ExternalRef, ExternalRefKind, HarnessId, LaunchAgentRequest, LaunchAgentResponse,
+    DefaultAgentNameRequest, DefaultAgentNameResponse, ExternalRef, ExternalRefKind, HarnessId,
+    LaunchAgentRequest, LaunchAgentResponse,
 };
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
@@ -166,6 +167,11 @@ struct LaunchRecord {
     request: Asked,
     response: LaunchAgentResponse,
     failed: bool,
+}
+
+/// The project a launch records: the one asked for, or else the resolved folder's last part.
+fn project_of(asked: Option<String>, cwd: &str) -> String {
+    asked.unwrap_or_else(|| basename(cwd).to_owned())
 }
 
 /// The last part of `path`, as Node's `basename` gives it: a trailing slash is no part.
@@ -572,6 +578,25 @@ impl Agents {
         self.launch_as(req, None).await
     }
 
+    /// The name a launch in `req`'s folder asking for no name would take now, and its project,
+    /// found as the launch finds them. Nothing is held for it.
+    pub(crate) async fn default_name(
+        &self,
+        req: DefaultAgentNameRequest,
+    ) -> Result<DefaultAgentNameResponse, AgentError> {
+        let (store, home) = (self.deps.store.clone(), self.deps.home.clone());
+        self.deps
+            .tracker
+            .spawn_blocking(move || {
+                let cwd = resolve_directory(&req.cwd, &home)?;
+                let project = project_of(req.project, &cwd);
+                let (name, _) = store.reader()?.reads().next_default_name(&project)?;
+                Ok(DefaultAgentNameResponse { name, project })
+            })
+            .await
+            .map_err(|err| AgentError::Internal(format!("a default name's read ended: {err}")))?
+    }
+
     /// Launches one agent, as `launch` does, for `by` when an agent launches it: the launch
     /// records its launcher, and is refused past `by`'s limits.
     async fn launch_as(
@@ -646,10 +671,7 @@ impl Agents {
             Some(by) => self.beneath_launcher(cwd, by).await?,
             None => cwd,
         };
-        let project = req
-            .project
-            .clone()
-            .unwrap_or_else(|| basename(&cwd).to_owned());
+        let project = project_of(req.project.clone(), &cwd);
         let agent: AgentId = minted()?;
         let terminal: TerminalId = minted()?;
         // Written before the launch is recorded, so a write that fails records nothing.
@@ -2110,6 +2132,65 @@ pub(crate) mod tests {
             ],
             ["", "b", "~", "x"]
         );
+    }
+
+    #[test]
+    fn previews_the_name_and_project_a_launch_asking_for_no_name_then_takes() {
+        let f = setup();
+        let preview = |cwd: &str, project: Option<&str>| {
+            let req = DefaultAgentNameRequest {
+                cwd: cwd.to_owned(),
+                project: project.map(str::to_owned),
+            };
+            let answer = runtime().block_on(f.agents.default_name(req)).unwrap();
+            (answer.name, answer.project)
+        };
+        let owned = |name: &str, project: &str| (name.to_owned(), project.to_owned());
+        let first = preview("~/repo/", None);
+        runtime().block_on(f.launch(request("k-1"))).unwrap();
+        let after_a_launch = preview("~/repo", None);
+        runtime()
+            .block_on(f.launch(named("k-2", "repo-2")))
+            .unwrap();
+        let past_a_live_name = preview("~/repo", None);
+        let asked_for_a_project = preview("~/repo", Some("bazhen"));
+        let launched: Vec<_> = f
+            .events()
+            .into_iter()
+            .filter(|(kind, _)| kind == "agent.launched")
+            .map(|(_, p)| p["name"].clone())
+            .collect();
+        assert_eq!(
+            [first, after_a_launch, past_a_live_name, asked_for_a_project],
+            [
+                owned("repo-1", "repo"),
+                owned("repo-2", "repo"),
+                owned("repo-3", "repo"),
+                owned("bazhen-1", "bazhen"),
+            ]
+        );
+        assert_eq!(launched, ["repo-1", "repo-2"]);
+    }
+
+    #[test]
+    fn refuses_a_default_name_for_a_folder_a_launch_would_refuse_and_records_nothing() {
+        let f = setup();
+        for cwd in ["~/no-such-folder", "repo"] {
+            let previewed = runtime().block_on(f.agents.default_name(DefaultAgentNameRequest {
+                cwd: cwd.to_owned(),
+                project: None,
+            }));
+            let launched = runtime().block_on(f.launch(LaunchAgentRequest {
+                cwd: cwd.to_owned(),
+                ..request(cwd)
+            }));
+            assert!(
+                matches!(&previewed, Err(AgentError::Invalid(_))),
+                "{cwd}: {previewed:?}"
+            );
+            assert_eq!(previewed.err(), launched.err(), "{cwd}");
+        }
+        assert!(!f.types().iter().any(|kind| kind.starts_with("agent.")));
     }
 
     /// The stub, served as each harness in turn, for each way mail reaches it, is launched the

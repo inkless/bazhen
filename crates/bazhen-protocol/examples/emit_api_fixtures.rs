@@ -19,9 +19,10 @@ use std::process::ExitCode;
 use std::sync::LazyLock;
 
 use bazhen_protocol::agents::{
-    AgentCommandResponse, CallerResponse, CloseAgentRequest, FleetAgent, HarnessId,
-    LaunchAgentRequest, LaunchAgentResponse, RelaunchAgentRequest, RenameAgentRequest,
-    RespawnAgentRequest, SignalAgentRequest, StateSnapshot,
+    AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
+    DefaultAgentNameResponse, FleetAgent, HarnessId, LaunchAgentRequest, LaunchAgentResponse,
+    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
+    StateSnapshot,
 };
 use bazhen_protocol::daemon::{
     DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse, HealthResponse,
@@ -145,6 +146,11 @@ const MESSAGES: &[Message] = &[
     message("HookAck", read::<HookAck>),
     message("HookReply", read::<HookReply>),
     message("HookRequest", read::<HookRequest>),
+    message(
+        "DefaultAgentNameRequest",
+        at_edge::<DefaultAgentNameRequest>,
+    ),
+    message("DefaultAgentNameResponse", read::<DefaultAgentNameResponse>),
     message("LaunchAgentRequest", read::<LaunchAgentRequest>),
     message("LaunchAgentResponse", read::<LaunchAgentResponse>),
     message("OpenShellRequest", at_edge::<OpenShellRequest>),

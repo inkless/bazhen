@@ -10,8 +10,8 @@
 use serde::de::DeserializeOwned;
 
 use crate::agents::{
-    COMPACT_WINDOW_TOKENS, CloseAgentRequest, LaunchAgentRequest, RelaunchAgentRequest,
-    RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
+    COMPACT_WINDOW_TOKENS, CloseAgentRequest, DefaultAgentNameRequest, LaunchAgentRequest,
+    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
 };
 use crate::daemon::EnvRefreshRequest;
 use crate::ids::{AssignmentId, TaskId};
@@ -471,6 +471,14 @@ impl EdgeCheck for LaunchAgentRequest {
                 .is_none_or(|tokens| COMPACT_WINDOW_TOKENS.contains(&tokens)),
             "compactWindowTokens is from 100000 to 10000000",
         )?;
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for DefaultAgentNameRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        holds(!self.cwd.is_empty(), "cwd is a path")?;
+        holds(self.project.as_deref() != Some(""), "project is a name")?;
         Ok(self)
     }
 }
@@ -1233,6 +1241,46 @@ mod tests {
             .map(|launch| launch.compact_window_tokens),
             Ok(Some(300_000))
         );
+    }
+
+    #[test]
+    fn a_default_name_s_folder_and_project_are_held_as_a_launch_holds_them() {
+        let asked = [
+            json!({ "cwd": "~/r" }),
+            json!({ "cwd": "/r", "project": "p" }),
+            json!({ "cwd": "" }),
+            json!({ "cwd": "/r", "project": "" }),
+        ];
+        let previewed = asked
+            .iter()
+            .map(|body| verdict::<DefaultAgentNameRequest>(body).err())
+            .collect::<Vec<_>>();
+        let launched = asked
+            .iter()
+            .map(|body| {
+                let mut launch = json!({ "idempotencyKey": KEY, "harness": "codex" });
+                launch
+                    .as_object_mut()
+                    .unwrap()
+                    .extend(body.as_object().unwrap().clone());
+                verdict::<LaunchAgentRequest>(&launch).err()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(previewed, launched);
+        assert_eq!(
+            previewed,
+            [
+                None,
+                None,
+                Some("cwd is a path".to_owned()),
+                Some("project is a name".to_owned()),
+            ]
+        );
+        assert!(refused::<DefaultAgentNameRequest>(
+            &json!({ "cwd": "/r", "project": null })
+        ));
+        assert!(refused::<DefaultAgentNameRequest>(&json!({})));
+        assert!(refused::<DefaultAgentNameRequest>(&json!({ "cwd": 1 })));
     }
 
     #[test]

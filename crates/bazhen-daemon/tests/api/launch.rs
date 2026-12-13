@@ -1,6 +1,7 @@
 //! Launching Claude Code: the directory it runs in, what it is started with, and the launches
 //! refused.
 
+use bazhen_protocol::agents::DefaultAgentNameResponse;
 #[cfg(target_os = "linux")]
 use bazhen_protocol::agents::{AgentCommand, AgentState, ExternalRefKind, HarnessId};
 #[cfg(target_os = "linux")]
@@ -178,5 +179,50 @@ fn launches_once_for_a_repeated_key_streaming_its_events_and_nothing_for_a_page_
         "the launch's events {:?}, one agent.launched, streamed in order: {:?}",
         first.event_ids,
         seen.ids()
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn previews_the_name_the_next_launch_asking_for_none_takes_and_refuses_a_folder_it_would() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start().unwrap();
+    let preview = |cwd: &str| {
+        daemon.call(
+            "POST",
+            "/v1/agents/default-name",
+            Some(&json!({ "cwd": cwd })),
+        )
+    };
+    let named = |agent: &str| -> Res<String> {
+        let state = daemon.state()?;
+        let found = state.agents.iter().find(|a| a.id.as_str() == agent);
+        Ok(found
+            .ok_or("the launched agent isn't in the state")?
+            .name
+            .clone())
+    };
+    let before: DefaultAgentNameResponse = preview(&daemon.work()).unwrap().json().unwrap();
+    let launched = daemon.launch_agent("first").unwrap();
+    let after: DefaultAgentNameResponse = preview(&daemon.work()).unwrap().json().unwrap();
+    let missing = preview("~/bazhen-api-no-such-dir").unwrap();
+    let project = before.project.clone();
+    assert_eq!(
+        (
+            named(launched.agent_id.as_str()).unwrap(),
+            before.name,
+            after.name,
+            after.project,
+        ),
+        (
+            format!("{project}-1"),
+            format!("{project}-1"),
+            format!("{project}-2"),
+            project,
+        )
+    );
+    assert_eq!(
+        (missing.status, missing.error().unwrap().error),
+        (400, ErrorCode::InvalidRequest)
     );
 }

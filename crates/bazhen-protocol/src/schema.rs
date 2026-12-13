@@ -9,9 +9,10 @@ use schemars::transform::{Transform, transform_subschemas};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 
 use crate::agents::{
-    AgentCommandResponse, CallerResponse, CloseAgentRequest, FleetAgent, LaunchAgentRequest,
-    LaunchAgentResponse, RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest,
-    SignalAgentRequest, StateSnapshot,
+    AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
+    DefaultAgentNameResponse, FleetAgent, LaunchAgentRequest, LaunchAgentResponse,
+    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
+    StateSnapshot,
 };
 use crate::daemon::{
     DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse, HealthResponse,
@@ -132,6 +133,8 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<HookAck>(),
         generator.subschema_for::<HookReply>(),
         generator.subschema_for::<HookRequest>(),
+        generator.subschema_for::<DefaultAgentNameRequest>(),
+        generator.subschema_for::<DefaultAgentNameResponse>(),
         generator.subschema_for::<LaunchAgentRequest>(),
         generator.subschema_for::<LaunchAgentResponse>(),
         generator.subschema_for::<OpenShellRequest>(),
@@ -614,6 +617,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "EnvRefreshRequest" => given(edge::<EnvRefreshRequest>(body)),
         "CloseAgentRequest" => given(edge::<CloseAgentRequest>(body)),
         "LaunchAgentRequest" => given(edge::<LaunchAgentRequest>(body)),
+        "DefaultAgentNameRequest" => given(edge::<DefaultAgentNameRequest>(body)),
         "CloseShellRequest" => given(edge::<CloseShellRequest>(body)),
         "CreateTaskRequest" => given(edge::<CreateTaskRequest>(body)),
         "DelegateTaskRequest" => given(edge::<DelegateTaskRequest>(body)),

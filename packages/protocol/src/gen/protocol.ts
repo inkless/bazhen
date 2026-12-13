@@ -93,6 +93,12 @@ export type ConfigFile = z.infer<typeof ConfigFile>;
 export const DaemonHolderStats = z.object({ engineBytes: z.number().int().min(0).max(9007199254740991), engineResets: z.number().int().min(0).max(9007199254740991).optional(), historyLines: z.number().int().min(0).max(9007199254740991), ringBytes: z.number().int().min(0).max(9007199254740991), rss: z.number().int().min(0).max(9007199254740991).nullable() });
 export type DaemonHolderStats = z.infer<typeof DaemonHolderStats>;
 
+export const DefaultAgentNameRequest = z.object({ cwd: z.string().min(1), project: z.string().min(1).optional() });
+export type DefaultAgentNameRequest = z.infer<typeof DefaultAgentNameRequest>;
+
+export const DefaultAgentNameResponse = z.object({ name: z.string(), project: z.string() });
+export type DefaultAgentNameResponse = z.infer<typeof DefaultAgentNameResponse>;
+
 export const EndedReason = z.enum(["evicted_slow", "disconnected"]);
 export type EndedReason = z.infer<typeof EndedReason>;
 
