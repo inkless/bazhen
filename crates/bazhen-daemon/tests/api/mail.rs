@@ -471,48 +471,76 @@ fn folds_mail_sent_during_a_turn_into_it_and_leaves_mail_too_long_to_fold_for_a_
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
     let daemon = daemon(&model).unwrap();
+    let short_body = "A message for the running turn.";
     // Claude Code cuts a fold's text at about 10,000 characters; a wake's arrives whole.
     let long_body = format!("{} END-OF-LONG", "z".repeat(12_000));
     let run = || -> Res<_> {
         let agent = agent(&daemon)?.agent_id.to_string();
         let events = stream(&daemon)?;
-        let folded =
-            during_a_tool_call(&daemon, &agent, "fold", "A message for the running turn.")?;
-        let folded = about(&daemon, &events, &folded)?;
-        let beside_the_result = model
-            .requests()
+        let short = during_a_tool_call(&daemon, &agent, "fold", short_body)?;
+        let came = came(&about(&daemon, &events, &short)?)?;
+        let requests = model.requests();
+        let copies = requests.iter().map(|r| r.matches(short_body).count()).max();
+        let beside_the_result = requests
             .iter()
-            .filter(|r| r.contains("tool_result"))
-            .any(|r| r.contains("A message for the running turn."));
+            .find(|r| r.contains("tool_result"))
+            .is_some_and(|r| r.contains(short_body));
         let long = during_a_tool_call(&daemon, &agent, "long", &long_body)?;
         let long = about(&daemon, &events, &long)?;
         let whole = model.requests().iter().any(|r| r.contains(&long_body));
         Ok((
-            kinds(&folded)
-                .into_iter()
-                .map(str::to_owned)
-                .collect::<Vec<_>>(),
+            came,
+            copies,
             beside_the_result,
-            kinds(&long).contains(&"mailbox.seen"),
-            whole,
+            (kinds(&long).contains(&"mailbox.seen"), whole),
         ))
     };
+    let (came, copies, beside_the_result, long) = daemon.explained(run()).unwrap();
     assert_eq!(
-        daemon.explained(run()).unwrap(),
-        (
-            // Folded, not woken: no prompt carried it, so it was never `seen`.
-            vec![
-                "mailbox.queued".to_owned(),
-                "mailbox.offered".to_owned(),
-                "mailbox.emitted".to_owned(),
-                "mailbox.delivered".to_owned()
-            ],
-            true,
-            true,
-            true
-        ),
-        "short mail folded beside the tool's result, and long mail woken and whole"
+        (came.is_ok(), copies, beside_the_result, long),
+        (true, Some(1), came == Ok(Came::Folded), (true, true)),
+        "short mail folded beside the tool's result, or woken after a missed fold, and read once \
+         either way; long mail woken and whole. The short mail came {came:?}"
     );
+}
+
+/// How mail sent while a tool call ran reached the agent.
+#[derive(Debug, PartialEq, Eq)]
+enum Came {
+    /// Folded into the turn at the tool call's end: no prompt carried it, so it was never seen.
+    Folded,
+    /// The fold's hook client gave up on a slow daemon and wrote nothing, so the ack deadline took
+    /// the offer back and the Stop's waiter woke the agent with it. A fold written and then acked
+    /// too late gives these same events, and the model reads the message twice.
+    WokenAfterAMissedFold,
+}
+
+/// How the message whose events these are came, or its events' kinds when neither way fits.
+fn came(events: &[Event]) -> Res<Result<Came, Vec<String>>> {
+    const FOLDED: [&str; 4] = [
+        "mailbox.queued",
+        "mailbox.offered",
+        "mailbox.emitted",
+        "mailbox.delivered",
+    ];
+    const WOKEN_AFTER_A_MISSED_FOLD: [&str; 7] = [
+        "mailbox.queued",
+        "mailbox.offered",
+        "mailbox.requeued",
+        "mailbox.offered",
+        "mailbox.emitted",
+        "mailbox.seen",
+        "mailbox.delivered",
+    ];
+    let kinds = kinds(events);
+    Ok(if kinds == FOLDED {
+        Ok(Came::Folded)
+    } else if kinds == WOKEN_AFTER_A_MISSED_FOLD && requeues(events)? == [RequeueReason::NotWritten]
+    {
+        Ok(Came::WokenAfterAMissedFold)
+    } else {
+        Err(kinds.into_iter().map(str::to_owned).collect())
+    })
 }
 
 /// Sends `body` while the agent's turn runs a tool call that waits for a task, then finishes the
