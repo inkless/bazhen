@@ -1358,6 +1358,7 @@ impl HolderRuntime {
             Ok(Ok(Ok(Listener::Unlisted))) => {
                 return Err(UNLISTED.to_owned());
             }
+            #[cfg(target_os = "linux")]
             Ok(Ok(Err(Unnamed::Failed(why)))) => {
                 return Err(format!("what listens at its socket can't be named: {why}"));
             }

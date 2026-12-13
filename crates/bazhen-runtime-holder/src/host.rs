@@ -41,6 +41,7 @@ pub(crate) enum Unnamed {
     /// `sock_diag` can't be asked on this host, so it says nothing about the socket.
     Unavailable(String),
     /// It was asked, and its answer couldn't be had or read.
+    #[cfg(target_os = "linux")]
     Failed(String),
 }
 
