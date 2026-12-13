@@ -128,7 +128,7 @@ impl Lists {
     /// # Errors
     ///
     /// A file under `standards/` is missing, isn't TOML, holds a table no rule reads or lacks
-    /// one, or holds an entry of the wrong shape: the finding names the file and why.
+    /// one, or holds an entry of the wrong shape: the finding names the file without quoting it.
     pub fn read(tree: &dyn Tree) -> Result<Self, Finding> {
         Ok(Self {
             signals: one(tree, "standards/signals.toml")?,
@@ -150,8 +150,13 @@ fn one<T: DeserializeOwned>(tree: &dyn Tree, file: &str) -> Result<T, Finding> {
         .read(file)
         .map_err(|error| unreadable(format!("can't be read: {error}")))?;
     let text = String::from_utf8(bytes).map_err(|_| unreadable("isn't UTF-8.".into()))?;
-    toml::from_str(&text)
-        .map_err(|error| unreadable(format!("isn't a list the checks can read: {error}")))
+    toml::from_str(&text).map_err(|error| {
+        // Both the TOML error excerpt and the deserializer's message can contain input.
+        let where_at = error
+            .span()
+            .map_or_else(String::new, |span| format!(" at byte {}", span.start));
+        unreadable(format!("isn't a list the checks can read{where_at}."))
+    })
 }
 
 #[cfg(test)]
@@ -255,12 +260,9 @@ COUNTED_KILLS_TARGETS = ["test-falsify"]
     fn refuses_a_table_no_rule_reads_and_a_missing_one() {
         let extra = tree(|t| t.insert("standards/tests.toml", format!("{TESTS}[ELSEWHERE]\n")));
         let short = tree(|t| t.insert("standards/tests.toml", "COUNTED_KILLS_TARGETS = []\n"));
-        assert!(refusal(&extra).contains("ELSEWHERE"), "{}", refusal(&extra));
-        assert!(
-            refusal(&short).contains("COVERED_ELSEWHERE"),
-            "{}",
-            refusal(&short)
-        );
+        for invalid in [&extra, &short] {
+            assert!(refusal(invalid).starts_with("standards/tests.toml: isn't a list"));
+        }
     }
 
     #[test]
@@ -296,6 +298,19 @@ COUNTED_KILLS_TARGETS = ["test-falsify"]
                 refusal(&tree).starts_with(&format!("{file}: isn't a list")),
                 "{to}"
             );
+        }
+    }
+
+    #[test]
+    fn reports_invalid_lists_without_copying_input() {
+        for source in [
+            "COUNTED_KILLS_TARGETS = [fixture_marker",
+            "COUNTED_KILLS_TARGETS = \"fixture_marker\"\n[COVERED_ELSEWHERE]\n",
+        ] {
+            let tree = tree(|t| t.insert("standards/tests.toml", source));
+            let finding = refusal(&tree);
+            assert!(finding.starts_with("standards/tests.toml: isn't a list"));
+            assert!(!finding.contains("fixture_marker"));
         }
     }
 

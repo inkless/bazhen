@@ -8,6 +8,8 @@ license.workspace = true
 
 [dependencies]
 bazhen-rails = { workspace = true }
+cap-std = { workspace = true }
+libc = { workspace = true }
 proc-macro2 = { workspace = true }
 quote = { workspace = true }
 regex-automata = { workspace = true }

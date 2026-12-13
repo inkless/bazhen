@@ -1,8 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
-use std::io;
-use std::path::{Path, PathBuf};
+use std::io::{self, Read as _};
+use std::path::Path;
 use std::process::Command;
+
+use cap_std::ambient_authority;
+use cap_std::fs::{Dir, OpenOptions, OpenOptionsExt as _};
 
 /// The files a check reads, by their paths from the repository's root.
 pub trait Tree {
@@ -84,10 +86,11 @@ impl Tree for MemTree {
 }
 
 /// The repository's files as git sees them, tracked or not yet added but not ignored, that are
-/// files on disk: a tracked file since deleted, and a link to a folder, are left out.
+/// regular files within the root: deleted files and links to folders are left out of `paths`.
+/// Relative links that stay within the root can be read; absolute and escaping links cannot.
 #[derive(Debug)]
 pub struct RepoTree {
-    root: PathBuf,
+    root: Dir,
     paths: BTreeSet<String>,
     links: BTreeSet<String>,
 }
@@ -95,8 +98,9 @@ pub struct RepoTree {
 impl RepoTree {
     /// # Errors
     ///
-    /// git can't list the files, or names one in bytes that aren't UTF-8.
+    /// The root can't be opened, git can't list the files, or it names one in bytes that aren't UTF-8.
     pub fn list(root: &Path) -> io::Result<Self> {
+        let directory = Dir::open_ambient_dir(root, ambient_authority())?;
         let out = Command::new("git")
             .args(["ls-files", "-z", "-co", "--exclude-standard"])
             .current_dir(root)
@@ -112,16 +116,20 @@ impl RepoTree {
         let listed: Vec<&str> = listed.split('\0').filter(|path| !path.is_empty()).collect();
         let paths = listed
             .iter()
-            .filter(|path| fs::metadata(root.join(path)).is_ok_and(|m| m.is_file()))
+            .filter(|path| directory.is_file(path))
             .map(|path| (*path).to_owned())
             .collect();
         let links = listed
             .iter()
-            .filter(|path| fs::symlink_metadata(root.join(path)).is_ok_and(|m| m.is_symlink()))
+            .filter(|path| {
+                directory
+                    .symlink_metadata(path)
+                    .is_ok_and(|m| m.is_symlink())
+            })
             .map(|path| (*path).to_owned())
             .collect();
         Ok(Self {
-            root: root.to_path_buf(),
+            root: directory,
             paths,
             links,
         })
@@ -137,11 +145,22 @@ impl Tree for RepoTree {
         if !self.paths.contains(path) {
             return Err(io::Error::new(io::ErrorKind::NotFound, "not in the tree"));
         }
-        fs::read(self.root.join(path))
+        // Open beneath the held directory even if the listed file or an ancestor was replaced.
+        // NONBLOCK keeps a replacement FIFO from hanging the check before metadata can reject it.
+        let mut file = self.root.open_with(
+            path,
+            OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK),
+        )?;
+        if !file.metadata()?.is_file() {
+            return Err(io::Error::other("not a regular file"));
+        }
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)?;
+        Ok(bytes)
     }
 
     fn link(&self, path: &str) -> Option<String> {
-        let target = fs::read_link(self.root.join(path)).ok()?;
+        let target = self.root.read_link_contents(path).ok()?;
         target.to_str().map(str::to_owned)
     }
 
@@ -151,7 +170,7 @@ impl Tree for RepoTree {
                 c,
                 std::path::Component::Normal(_) | std::path::Component::CurDir
             )
-        }) && self.root.join(path).exists()
+        }) && self.root.exists(path)
     }
 
     fn links(&self) -> BTreeSet<String> {
@@ -161,7 +180,9 @@ impl Tree for RepoTree {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::os::unix::fs::symlink;
+    use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::*;
@@ -221,6 +242,7 @@ mod tests {
             [".gitignore", "d/new file", "file-link", "tracked"]
         );
         assert_eq!(tree.read("d/new file").unwrap(), b"x");
+        assert_eq!(tree.read("file-link").unwrap(), b"x");
         assert!(tree.read("ignored").is_err());
         // What is on disk, listed or not, links and folders included, is there; what is outside
         // the root isn't, however it is named.
@@ -236,6 +258,31 @@ mod tests {
         for path in ["gone", "nothing", "../d", "/tmp", "d/../tracked"] {
             assert!(!tree.exists(path), "{path}");
         }
+    }
+
+    #[test]
+    fn refuses_reads_through_replaced_repository_paths() {
+        let scratch = Scratch::new();
+        let root = scratch.0.join("repo");
+        let outside = scratch.0.join("outside");
+        fs::create_dir_all(root.join("standards")).unwrap();
+        fs::create_dir(&outside).unwrap();
+        git(&root, &["init", "--quiet"]);
+        for dir in [root.join("standards"), outside.clone()] {
+            fs::write(dir.join("signals.toml"), "fixture").unwrap();
+            fs::write(dir.join("tests.toml"), "fixture").unwrap();
+        }
+        let tree = RepoTree::list(&root).unwrap();
+
+        let policy = root.join("standards/signals.toml");
+        fs::remove_file(&policy).unwrap();
+        symlink("../../outside/signals.toml", &policy).unwrap();
+        let leaf = tree.read("standards/signals.toml");
+
+        fs::rename(root.join("standards"), root.join("old-standards")).unwrap();
+        symlink(&outside, root.join("standards")).unwrap();
+        let ancestor = tree.read("standards/tests.toml");
+        assert!(leaf.is_err() && ancestor.is_err(), "{leaf:?}, {ancestor:?}");
     }
 
     #[test]
