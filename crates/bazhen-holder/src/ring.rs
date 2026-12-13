@@ -7,7 +7,6 @@ pub const RING_BYTES: usize = 1 << 20;
 
 /// Every byte written, at offset `end − n` for the byte written `n` bytes ago, keeping the last
 /// `capacity` of them: `[start, end)`.
-#[derive(Debug)]
 pub struct Ring {
     bytes: Box<[u8]>,
     end: u64,
@@ -84,11 +83,33 @@ impl Ring {
     }
 }
 
+/// The bytes by how many it can hold alone: they are the child's output, which echoes what a
+/// human typed, and may hold a secret.
+impl std::fmt::Debug for Ring {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Ring")
+            .field("bytes", &self.bytes.len())
+            .field("end", &self.end)
+            .finish()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    #[test]
+    fn shows_how_many_bytes_it_holds_but_never_a_byte() {
+        let mut ring = Ring::new(64);
+        ring.push(b"export TOKEN=s3cret");
+        for shown in [format!("{ring:?}"), format!("{ring:#?}")] {
+            assert!(!shown.contains("101"), "{shown}");
+            assert!(shown.contains("bytes: 64"), "{shown}");
+            assert!(shown.contains("end: 19"), "{shown}");
+        }
+    }
 
     /// Everything a subscriber at `from` would read, a slice at a time.
     fn read_all(ring: &Ring, mut from: u64) -> Option<Vec<u8>> {

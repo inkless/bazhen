@@ -19,6 +19,7 @@ pub mod paste;
 pub mod process;
 mod ptmx;
 pub mod pty;
+mod read_buffer;
 pub mod ring;
 pub mod rss;
 pub mod server;

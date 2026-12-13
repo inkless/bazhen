@@ -84,7 +84,7 @@ impl Default for ClientOptions {
 }
 
 /// A snapshot, with the generation it is of: the one current as the holder answered.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct HolderSnapshot {
     pub offset: Offset,
     pub dropped_lines: u32,
@@ -93,10 +93,22 @@ pub struct HolderSnapshot {
     pub generation: Generation,
 }
 
+/// The VT by its length alone: it draws the terminal's screen, which shows what a human typed.
+impl std::fmt::Debug for HolderSnapshot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HolderSnapshot")
+            .field("offset", &self.offset)
+            .field("dropped_lines", &self.dropped_lines)
+            .field("bytes", &self.bytes.len())
+            .field("generation", &self.generation)
+            .finish()
+    }
+}
+
 /// What the holder sends unasked, in the order it sent it. `Snapshot` is an `attach`'s, in its
 /// place ahead of the output that follows it; `Refused` is an `input` the holder turned down.
 /// `Ended` comes last, once, after which the stream has nothing more.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum HolderEvent {
     Data {
         offset: Offset,
@@ -114,6 +126,35 @@ pub enum HolderEvent {
         refusal: HolderRefusal,
     },
     Ended(HolderEnd),
+}
+
+/// Output by its length alone: it echoes what a human typed, and may hold a secret.
+impl std::fmt::Debug for HolderEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let one = |f: &mut std::fmt::Formatter<'_>, name: &str, inner: &dyn std::fmt::Debug| {
+            f.debug_tuple(name).field(inner).finish()
+        };
+        match self {
+            Self::Data { offset, bytes } => f
+                .debug_struct("Data")
+                .field("offset", offset)
+                .field("bytes", &bytes.len())
+                .finish(),
+            Self::Gap(gap) => one(f, "Gap", gap),
+            Self::Resized(resized) => one(f, "Resized", resized),
+            Self::Title(title) => one(f, "Title", title),
+            Self::Alternate(alternate) => one(f, "Alternate", alternate),
+            Self::Exited(exited) => one(f, "Exited", exited),
+            Self::Respawned(respawned) => one(f, "Respawned", respawned),
+            Self::Snapshot(snapshot) => one(f, "Snapshot", snapshot),
+            Self::Refused { id, refusal } => f
+                .debug_struct("Refused")
+                .field("id", id)
+                .field("refusal", refusal)
+                .finish(),
+            Self::Ended(end) => one(f, "Ended", end),
+        }
+    }
 }
 
 /// The holder answered a request with `error`. A code newer than this build reads as `Failed`.
@@ -1293,6 +1334,40 @@ mod tests {
     use tokio::net::UnixListener;
 
     use super::*;
+
+    /// "s3cret" as a derived `Debug` of its bytes would show them, spaces aside.
+    fn shows_no_secret(shown: &str) {
+        let squashed: String = shown.split_whitespace().collect();
+        assert!(!squashed.contains("115,51,99,114,101,116"), "{shown}");
+    }
+
+    #[test]
+    fn a_snapshot_and_output_show_how_many_bytes_they_hold_but_never_a_byte() {
+        let snapshot = HolderSnapshot {
+            offset: Offset::new(9).unwrap(),
+            dropped_lines: 3,
+            bytes: b"$ export TOKEN=s3cret".to_vec(),
+            generation: Generation::new(2).unwrap(),
+        };
+        let data = HolderEvent::Data {
+            offset: Offset::new(9).unwrap(),
+            bytes: b"export TOKEN=s3cret\r\n".to_vec(),
+        };
+        let held = HolderEvent::Snapshot(snapshot.clone());
+        for shown in [format!("{snapshot:?}"), format!("{snapshot:#?}")] {
+            shows_no_secret(&shown);
+            assert!(shown.contains("bytes: 21"), "{shown}");
+            assert!(shown.contains("dropped_lines: 3"), "{shown}");
+        }
+        for shown in [format!("{data:?}"), format!("{data:#?}")] {
+            shows_no_secret(&shown);
+            assert!(shown.contains("bytes: 21"), "{shown}");
+        }
+        for shown in [format!("{held:?}"), format!("{held:#?}")] {
+            shows_no_secret(&shown);
+            assert!(shown.contains("Snapshot(HolderSnapshot") || shown.contains("Snapshot(\n"));
+        }
+    }
     use crate::fake_holder::{Breakable, Connected, FakeHolder};
     use crate::test_support::{TempDir, block_on};
 

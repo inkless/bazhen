@@ -189,10 +189,19 @@ pub(crate) enum Out {
 }
 
 /// Output for a view, counted unsent until what [`Output::into_parts`] gives with it is dropped.
-#[derive(Debug)]
 pub(crate) struct Output {
     output: Vec<u8>,
     sent: Sent,
+}
+
+/// The output by its length alone: it echoes what a human typed, and may hold a secret.
+impl std::fmt::Debug for Output {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Output")
+            .field("output", &self.output.len())
+            .field("sent", &self.sent)
+            .finish()
+    }
 }
 
 impl Output {
@@ -278,6 +287,30 @@ mod tests {
 
     use super::*;
     use crate::testing::runtime;
+
+    /// "s3cret" as a derived `Debug` of its bytes would show them, spaces aside.
+    fn shows_no_secret(shown: &str) {
+        let squashed: String = shown.split_whitespace().collect();
+        assert!(!squashed.contains("115,51,99,114,101,116"), "{shown}");
+    }
+
+    #[test]
+    fn output_for_a_view_shows_how_many_bytes_it_holds_but_never_a_byte() {
+        let typed = b"export TOKEN=s3cret\r\n".to_vec();
+        let out = Out::Output(Output {
+            sent: Sent {
+                len: typed.len(),
+                unsent: Arc::new(AtomicUsize::new(typed.len())),
+                written: None,
+            },
+            output: typed,
+        });
+        for shown in [format!("{out:?}"), format!("{out:#?}")] {
+            shows_no_secret(&shown);
+            assert!(shown.contains("output: 21"), "{shown}");
+            assert!(shown.contains("len: 21"), "{shown}");
+        }
+    }
 
     /// A socket whose sends of output, and of frames, finish only once the test lets each go.
     #[derive(Default)]
