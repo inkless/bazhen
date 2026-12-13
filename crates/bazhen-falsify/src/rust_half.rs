@@ -32,6 +32,7 @@ use crate::port::{
     test_binary_of, test_name,
 };
 use crate::runner::{Ran, Runner};
+use crate::shard::Shard;
 use crate::test_code::{TestCode, failed_on_assertion};
 use crate::worktrees::Worktree;
 
@@ -137,6 +138,8 @@ pub struct Judgement {
     /// New tests the default filter leaves out, which no run of the default profile runs, so
     /// they are neither run nor judged.
     pub skipped: Vec<RustTest>,
+    /// New tests another shard judges.
+    pub elsewhere: Vec<RustTest>,
 }
 
 /// Why the branch's Rust tests weren't judged.
@@ -194,6 +197,8 @@ pub struct Branch {
     pub base: String,
     pub head: String,
     pub env: Env,
+    /// The shard of the new tests this run judges, or `None` for all of them.
+    pub shard: Option<Shard>,
 }
 
 /// The caller's environment less git's location variables.
@@ -795,20 +800,68 @@ pub fn judge_within(
     if let Some(refused) = breaks::too_many(&breaks) {
         return Err(Unjudged::Refused(refused));
     }
-    let judged = mutate(
-        &runner,
-        branch,
-        &after,
-        (&added, &breaks),
-        &at_base,
-        (max_mutants, deadline, elapsed),
-    );
+    let share = share_of(branch.shard, added, breaks, skipped);
+    let judged = if share.added.is_empty() {
+        Ok(Judgement::default())
+    } else {
+        mutate(
+            &runner,
+            branch,
+            &after,
+            (&share.added, &share.breaks),
+            &at_base,
+            (max_mutants, deadline, elapsed),
+        )
+    };
     drop(worktree);
     judged.map(|judged| Judgement {
         base: fallback,
-        skipped,
+        skipped: share.skipped,
+        elsewhere: share.elsewhere,
         ..judged
     })
+}
+
+/// What one run of the Rust half judges of the branch's new tests.
+struct Share {
+    added: Vec<RustTest>,
+    breaks: Vec<breaks::RustBreak>,
+    /// The new tests another shard judges.
+    elsewhere: Vec<RustTest>,
+    /// The new tests the default filter leaves out, which the first shard alone tells of.
+    skipped: Vec<RustTest>,
+}
+
+/// `shard`'s share of the new tests `added`, their `breaks` and the `skipped`: all of them
+/// without a shard.
+fn share_of(
+    shard: Option<Shard>,
+    added: Vec<RustTest>,
+    breaks: Vec<breaks::RustBreak>,
+    skipped: Vec<RustTest>,
+) -> Share {
+    let Some(shard) = shard else {
+        return Share {
+            added,
+            breaks,
+            elsewhere: Vec::new(),
+            skipped,
+        };
+    };
+    let (added, breaks, elsewhere) = breaks::of_shard(shard, added, breaks);
+    if added.is_empty() {
+        say("falsify: no new Rust test is this shard's to judge");
+    }
+    Share {
+        added,
+        breaks,
+        elsewhere,
+        skipped: if shard.is_first() {
+            skipped
+        } else {
+            Vec::new()
+        },
+    }
 }
 
 /// The new tests of a branch that can be judged by name, and which of them a control judges.

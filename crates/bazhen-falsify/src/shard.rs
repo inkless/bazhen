@@ -1,0 +1,159 @@
+//! `--shard k/n`: one of `n` runs of falsify that between them judge each of the branch's new Rust
+//! tests once, each verdict as a run without `--shard` reaches it.
+//!
+//! A test's verdict depends only on runs of that test: the breaks its `Control:` lines name, and
+//! the mutants, which run in a fixed order whatever tests wait on them. So tests that share a
+//! break go to one shard together, and the tests the mutants judge go to shard 1, which alone runs
+//! the mutants, the TypeScript half and what falsify says of the branch as a whole. The other
+//! groups go, most breaks first, to the shard with the fewest breaks so far.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Shards one run is split into, at most.
+pub const MAX_SHARDS: usize = 8;
+
+/// The shard a run judges: the `index`th of `count`, counted from 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shard {
+    pub index: usize,
+    pub count: usize,
+}
+
+impl Shard {
+    /// `k/n`, with 1 <= k <= n <= [`MAX_SHARDS`].
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let (index, count) = text.split_once('/')?;
+        let number = |s: &str| {
+            (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| s.parse::<usize>().ok())
+                .flatten()
+        };
+        let (index, count) = (number(index)?, number(count)?);
+        (1 <= index && index <= count && count <= MAX_SHARDS).then_some(Self { index, count })
+    }
+
+    /// Whether this is the shard that judges the branch as a whole.
+    #[must_use]
+    pub fn is_first(self) -> bool {
+        self.index == 1
+    }
+}
+
+/// The shard, from 1, that judges each of `tests`, by key, where `breaks` holds the keys each
+/// break judges. Every shard computes the same assignment from the same branch.
+#[must_use]
+pub fn assign(
+    tests: &[String],
+    breaks: &[BTreeSet<String>],
+    count: usize,
+) -> BTreeMap<String, usize> {
+    let count = count.max(1);
+    // Tests that share a break, merged: each group with how many breaks it runs.
+    let mut groups: Vec<(BTreeSet<String>, usize)> = Vec::new();
+    for judged in breaks {
+        let mut merged = (judged.clone(), 1);
+        groups.retain(|(keys, runs)| {
+            if keys.is_disjoint(judged) {
+                return true;
+            }
+            merged.0.extend(keys.iter().cloned());
+            merged.1 += runs;
+            false
+        });
+        groups.push(merged);
+    }
+    groups.sort_by(|(a, a_runs), (b, b_runs)| {
+        b_runs.cmp(a_runs).then_with(|| a.first().cmp(&b.first()))
+    });
+    // Each shard's breaks so far, by shard from 1; the least loaded is the first of the least.
+    let mut load: Vec<(usize, usize)> = (1..=count).map(|shard| (0, shard)).collect();
+    let mut shard_of = BTreeMap::new();
+    for (keys, runs) in groups {
+        let Some(least) = load.iter_mut().min() else {
+            break;
+        };
+        least.0 += runs;
+        let shard = least.1;
+        for key in keys {
+            shard_of.insert(key, shard);
+        }
+    }
+    for test in tests {
+        shard_of.entry(test.clone()).or_insert(1);
+    }
+    shard_of.retain(|key, _| tests.contains(key));
+    shard_of
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn keys(words: &[&str]) -> BTreeSet<String> {
+        words.iter().map(|w| (*w).to_owned()).collect()
+    }
+
+    fn tests(words: &[&str]) -> Vec<String> {
+        words.iter().map(|w| (*w).to_owned()).collect()
+    }
+
+    #[test]
+    fn reads_k_of_n_with_k_from_one_to_n() {
+        let shard = |index, count| Some(Shard { index, count });
+        assert_eq!(Shard::parse("1/3"), shard(1, 3));
+        assert_eq!(Shard::parse("3/3"), shard(3, 3));
+        assert_eq!(Shard::parse("1/1"), shard(1, 1));
+        assert_eq!(Shard::parse("8/8"), shard(8, 8));
+        for bad in [
+            "0/3", "4/3", "1/9", "1/0", "/3", "1/", "13", "a/3", "1/3x", "+1/3", " 1/3", "",
+        ] {
+            assert_eq!(Shard::parse(bad), None, "{bad:?}");
+        }
+        assert!(Shard::parse("1/2").is_some_and(Shard::is_first));
+        assert!(!Shard::parse("2/2").is_some_and(Shard::is_first));
+    }
+
+    #[test]
+    fn puts_tests_that_share_a_break_on_one_shard_and_the_mutants_tests_on_the_first() {
+        let all = tests(&["a", "b", "c", "d", "m"]);
+        // a and b share the first break, b and c the second: one group of three tests.
+        let breaks = [keys(&["a", "b"]), keys(&["b", "c"]), keys(&["d"])];
+        let shard_of = assign(&all, &breaks, 3);
+        assert_eq!(shard_of["a"], shard_of["b"]);
+        assert_eq!(shard_of["b"], shard_of["c"]);
+        assert_ne!(shard_of["a"], shard_of["d"]);
+        assert_eq!(shard_of["m"], 1);
+        assert_eq!(shard_of.len(), all.len());
+    }
+
+    #[test]
+    fn gives_each_group_most_breaks_first_to_the_shard_with_fewest_breaks_ties_to_the_lower() {
+        let all = tests(&["p", "q", "r", "s", "t"]);
+        let breaks = [
+            keys(&["p"]),
+            keys(&["q"]),
+            keys(&["q"]),
+            keys(&["r"]),
+            keys(&["s"]),
+            keys(&["t"]),
+        ];
+        // q runs two breaks and goes first, to shard 1; p, r, s and t one each, by key: p to 2,
+        // r to 3, s to 2 and t to 3, where shard 1's two breaks make it the fullest.
+        let shard_of = assign(&all, &breaks, 3);
+        assert_eq!(
+            shard_of,
+            [("p", 2), ("q", 1), ("r", 3), ("s", 2), ("t", 3)]
+                .map(|(k, v)| (k.to_owned(), v))
+                .into()
+        );
+        // One shard takes everything.
+        assert!(assign(&all, &breaks, 1).values().all(|&s| s == 1));
+    }
+
+    #[test]
+    fn names_only_the_tests_it_was_given() {
+        let shard_of = assign(&tests(&["a"]), &[keys(&["a", "gone"])], 2);
+        assert_eq!(shard_of, [("a".to_owned(), 1)].into());
+    }
+}

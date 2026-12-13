@@ -538,9 +538,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # The head half in three shards, each judging its share of the new Rust tests
+        # (crates/bazhen-falsify/src/shard.rs): the first also judges the TypeScript and the branch
+        # as a whole. The standards check holds the legs to every shard once.
         include:
-          - half: head
+          - half: head 1/3
             task: test-falsify
+            shard: 1/3
+          - half: head 2/3
+            task: test-falsify
+            shard: 2/3
+          - half: head 3/3
+            task: test-falsify
+            shard: 3/3
           - half: base
             task: test-falsify-base
     steps:
@@ -582,7 +592,8 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
           TASK: ${{ matrix.task }}
-        run: make "$TASK" ARGS="--base origin/$BASE_REF"
+          SHARD: ${{ matrix.shard }}
+        run: make "$TASK" ARGS="--base origin/$BASE_REF${SHARD:+ --shard $SHARD}"
 
   # The check branch protection requires. It runs whatever became of the halves, because a skipped
   # required check counts as passed, and passes only when both succeeded: a failed, timed-out or
@@ -599,5 +610,5 @@ jobs:
         env:
           RESULT: ${{ needs.falsify-half.result }}
         run: |
-          echo "falsify (head) and falsify (base): $RESULT"
+          echo "falsify (head 1/3, 2/3, 3/3) and falsify (base): $RESULT"
           test "$RESULT" = success

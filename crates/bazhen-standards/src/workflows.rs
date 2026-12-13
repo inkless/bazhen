@@ -28,10 +28,50 @@ pub const OUTLASTS_CAP: [(&str, &str); 2] = [
 /// Minutes a job allows beyond its target's cap: the setup before the step, and a margin.
 pub const CAP_MARGIN_MINUTES: u64 = 5;
 
-struct Patterns {
-    partition: Regex,
+/// A matrix key whose legs split one run between them, as `--<key>` takes it: `partition`, a
+/// slice of the Rust tests (crates/bazhen-xtask/src/gate.rs), or `shard`, a share of falsify's new
+/// Rust tests (crates/bazhen-falsify/src/shard.rs).
+struct Split {
+    key: &'static str,
+    /// What its legs name, said in the findings: `partitions` or `shards`.
+    family: &'static str,
+    /// The findings' rules: a fixed value, and not every slice.
+    rules: [&'static str; 2],
+    /// The rule for a job that passes `--<key>` with no matrix naming `<key>: <k>/<n>`, if one
+    /// does. Shards have none: the e2e shards and the holder's mutants hand `--shard` a number
+    /// from a list and its count, which this doesn't read, so only the legs that name
+    /// `shard: <k>/<n>`, falsify's, are held.
+    no_matrix: Option<&'static str>,
+    given: Regex,
     carrier: Regex,
     from_matrix: Regex,
+}
+
+impl Split {
+    fn new(
+        key: &'static str,
+        family: &'static str,
+        rules: [&'static str; 2],
+        no_matrix: Option<&'static str>,
+    ) -> Result<Self, String> {
+        Ok(Self {
+            key,
+            family,
+            rules,
+            no_matrix,
+            given: regex(&format!(
+                r#"^\s+(?:-\s+)?{key}:\s*["']?(\d+)/(\d+)["']?\s*$"#
+            ))?,
+            carrier: regex(&format!(
+                r"^\s+(\w+):\s*\$\{{\{{\s*matrix\.{key}\s*\}}\}}\s*$"
+            ))?,
+            from_matrix: regex(&format!(r"\$\{{\{{\s*matrix\.{key}\s*\}}\}}"))?,
+        })
+    }
+}
+
+struct Patterns {
+    splits: [Split; 2],
     timeout: Regex,
     matrix_value: Regex,
     cap_time: Regex,
@@ -39,9 +79,20 @@ struct Patterns {
 
 static PATTERNS: LazyLock<Result<Patterns, String>> = LazyLock::new(|| {
     Ok(Patterns {
-        partition: regex(r#"^\s+(?:-\s+)?partition:\s*["']?(\d+)/(\d+)["']?\s*$"#)?,
-        carrier: regex(r"^\s+(\w+):\s*\$\{\{\s*matrix\.partition\s*\}\}\s*$")?,
-        from_matrix: regex(r"\$\{\{\s*matrix\.partition\s*\}\}")?,
+        splits: [
+            Split::new(
+                "partition",
+                "partitions",
+                ["partitions.fixed", "partitions.not-every-slice"],
+                Some("partitions.no-matrix"),
+            )?,
+            Split::new(
+                "shard",
+                "shards",
+                ["shards.fixed", "shards.not-every-slice"],
+                None,
+            )?,
+        ],
         timeout: regex(r"^ {4}timeout-minutes:\s*(\d+)\s*$")?,
         matrix_value: regex(r"^\s+(?:-\s+)?[\w-]+:\s*([a-z][a-z0-9-]*)\s*$")?,
         cap_time: regex(r"scripts/xtask\.sh capped --memory \d+G --time (\d+)m")?,
@@ -96,15 +147,18 @@ fn names_variable(line: &str, name: &str) -> bool {
         })
 }
 
-/// Why a job's legs would not run each of its test partitions once. A job whose matrix names
-/// `partition: <k>/<n>` hands each leg's to `--partition`, which runs that slice alone, so between
-/// them its legs must name each of 1..n for one n, once: a leg left out drops its slice of the
-/// tests, with every check still green.
-fn partition_failures(p: &Patterns, file: &str, job: &str, lines: &[&str]) -> Vec<Finding> {
+/// Why a job's legs would not run each of its test partitions, or falsify's shards, once. A job
+/// whose matrix names `partition: <k>/<n>` hands each leg's to `--partition`, which runs that slice
+/// alone, so between them its legs must name each of 1..n for one n, once: a leg left out drops
+/// its slice of the tests, with every check still green. `shard: <k>/<n>` and `--shard` likewise.
+fn split_failures(split: &Split, file: &str, job: &str, lines: &[&str]) -> Vec<Finding> {
+    let (key, family) = (split.key, split.family);
+    let [fixed, not_every_slice] = split.rules;
+    let flag = format!("--{key}");
     let mut out = Vec::new();
     let given: Vec<(u64, u64)> = lines
         .iter()
-        .filter_map(|line| groups(&p.partition, line))
+        .filter_map(|line| groups(&split.given, line))
         .filter_map(|caps| {
             let number = |i: usize| caps.get(i).copied().flatten()?.parse().ok();
             Some((number(1)?, number(2)?))
@@ -115,37 +169,37 @@ fn partition_failures(p: &Patterns, file: &str, job: &str, lines: &[&str]) -> Ve
         .copied()
         .filter(|line| !line.trim_start().starts_with('#'))
         .collect();
-    let passing: Vec<&str> = code
-        .iter()
-        .copied()
-        .filter(|l| l.contains("--partition"))
-        .collect();
+    let passing: Vec<&str> = code.iter().copied().filter(|l| l.contains(&flag)).collect();
     if given.is_empty() {
-        if !passing.is_empty() {
+        if let Some(no_matrix) = split.no_matrix
+            && !passing.is_empty()
+        {
             out.push(Finding::new(
-                "partitions.no-matrix",
+                no_matrix,
                 file,
                 format!(
-                    "job {job} passes --partition but its matrix names no `partition: <k>/<n>`, \
-                     so nothing shows its legs run every slice."
+                    "job {job} passes {flag} but its matrix names no `{key}: <k>/<n>`, so nothing \
+                     shows its legs run every {key}."
                 ),
             ));
         }
         return out;
     }
-    // The variables the job sets to the leg's partition, which a step may pass as `$NAME`.
+    // The variables the job sets to the leg's value, which a step may pass as `$NAME`.
     let carriers: Vec<&str> = code
         .iter()
-        .filter_map(|line| groups(&p.carrier, line)?.get(1).copied().flatten())
+        .filter_map(|line| groups(&split.carrier, line)?.get(1).copied().flatten())
         .collect();
     for line in passing {
-        if !found(&p.from_matrix, line) && !carriers.iter().any(|name| names_variable(line, name)) {
+        if !found(&split.from_matrix, line)
+            && !carriers.iter().any(|name| names_variable(line, name))
+        {
             out.push(Finding::new(
-                "partitions.fixed",
+                fixed,
                 file,
                 format!(
-                    "job {job} passes --partition other than its leg's `matrix.partition`: `{}`, \
-                     so every leg could run one slice.",
+                    "job {job} passes {flag} other than its leg's `matrix.{key}`: `{}`, so every \
+                     leg could run one {key}.",
                     line.trim()
                 ),
             ));
@@ -158,11 +212,11 @@ fn partition_failures(p: &Patterns, file: &str, job: &str, lines: &[&str]) -> Ve
     if counts.len() != 1 || indexes != whole {
         let named: Vec<String> = given.iter().map(|(k, n)| format!("{k}/{n}")).collect();
         out.push(Finding::new(
-            "partitions.not-every-slice",
+            not_every_slice,
             file,
             format!(
-                "job {job}'s legs name the partitions {}: they must be 1/n to n/n for one n, each \
-                 once, or a slice of the tests runs nowhere.",
+                "job {job}'s legs name the {family} {}: they must be 1/n to n/n for one n, each \
+                 once, or a share of the tests runs nowhere.",
                 named.join(", ")
             ),
         ));
@@ -275,7 +329,9 @@ pub fn failures(tree: &dyn Tree, targets: &BTreeMap<String, Target>) -> Vec<Find
             continue;
         };
         for (job, lines) in jobs(&text) {
-            out.extend(partition_failures(p, file, &job, &lines));
+            for split in &p.splits {
+                out.extend(split_failures(split, file, &job, &lines));
+            }
             out.extend(cap_timeout_failures(p, file, &job, &lines, targets));
         }
     }
@@ -338,6 +394,37 @@ mod tests {
             rules(&job(&["1/2", "2/2"], r#"x --partition "${P}""#)),
             Vec::<&str>::new()
         );
+    }
+
+    #[test]
+    fn holds_falsify_s_shards_to_every_share_once_as_it_holds_partitions() {
+        // Each leg a falsify half, its shard handed to `--shard` through a variable.
+        let shards = |legs: &[&str], step: &str| {
+            let legs: String = legs
+                .iter()
+                .flat_map(|leg| ["          - half: head\n            shard: ", leg, "\n"])
+                .collect();
+            format!(
+                "name: CI\non: push\njobs:\n  f:\n    timeout-minutes: 30\n    strategy:\n      \
+                 matrix:\n        include:\n{legs}    steps:\n      - env:\n          S: \
+                 ${{{{ matrix.shard }}}}\n        run: {step}\n"
+            )
+        };
+        let run = r#"x --base main --shard "$S""#;
+        assert_eq!(
+            rules(&shards(&["1/3", "2/3", "3/3"], run)),
+            Vec::<&str>::new()
+        );
+        assert_eq!(
+            rules(&shards(&["1/3", "3/3"], run)),
+            ["shards.not-every-slice"]
+        );
+        assert_eq!(
+            rules(&shards(&["1/2", "2/2"], "x --shard 1/2")),
+            ["shards.fixed"]
+        );
+        // A `--shard` with no `shard: <k>/<n>` legs is another job's, which this doesn't hold.
+        assert_eq!(rules(&job(&[], "x --shard 1/2")), Vec::<&str>::new());
     }
 
     #[test]

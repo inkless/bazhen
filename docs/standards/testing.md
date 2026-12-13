@@ -443,6 +443,14 @@ fetches what the base's lockfiles name as well as HEAD's, so a branch touching t
 is judged there with no network, the base's falsify included. When falsify can't install a
 worktree's dependencies, it prints the end of what pnpm said.
 
+`--shard <k>/<n>` judges one share of the branch's new Rust tests, which is how CI splits
+falsify (head) into three legs (`crates/bazhen-falsify/src/shard.rs`). Tests that share a
+control's break go to one shard together. The tests the mutants judge go to shard 1. Shard 1 also
+judges the TypeScript and reports the findings about the branch as a whole, such as a `Control:`
+line that names no new test. Each test's verdict depends only on runs of that test, so the shards
+together reach the verdicts a run without `--shard` does, and a run fails when any shard does.
+Local runs and `make test-real` don't shard.
+
 Falsify reverts and mutates code that signals processes, which is why the rail judges only in a
 sandbox. The rail also runs the Rust tests ignored as signalling, which a plain nextest run skips.
 Stryker-style mutation scores are not a gate, because their cost and equivalent mutants make the
