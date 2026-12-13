@@ -577,7 +577,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -600,7 +603,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -619,7 +625,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -638,7 +647,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -660,7 +672,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [
@@ -1229,7 +1244,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [],
@@ -7409,7 +7427,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [],
@@ -7492,7 +7513,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [],
@@ -7575,7 +7599,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [],
@@ -7658,7 +7685,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [],
@@ -7741,7 +7771,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [],
@@ -7824,7 +7857,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [],
@@ -7907,7 +7943,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [],
@@ -7990,7 +8029,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [],
@@ -8073,7 +8115,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [],
@@ -8156,7 +8201,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [],
@@ -8239,7 +8287,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [],
@@ -8322,7 +8373,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [],
@@ -8405,7 +8459,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [],
@@ -8488,7 +8545,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [],
@@ -9831,7 +9891,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -9850,7 +9913,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -9869,7 +9935,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -9891,7 +9960,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [
@@ -10580,7 +10652,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [],
@@ -11456,7 +11531,10 @@
           "openedAt": "2026-11-16T12:00:00.000Z",
           "lastCommand": null,
           "currentCwd": "/w/sub",
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -11485,7 +11563,10 @@
           "openedAt": "2026-11-16T12:00:00.000Z",
           "lastCommand": "pnpm storybook",
           "currentCwd": "/w/sub",
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -11508,7 +11589,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -11527,7 +11611,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -11546,7 +11633,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -11568,7 +11658,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [
@@ -12258,7 +12351,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -12281,7 +12377,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -12300,7 +12399,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -12319,7 +12421,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -12341,7 +12446,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [
@@ -12647,7 +12755,9 @@
           "openedAt": "2026-11-16T12:00:00.000Z",
           "currentCwd": "/w/sub",
           "lastCommand": null,
-          "failure": null
+          "failure": null,
+          "started": true,
+          "givesUpAt": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -12670,7 +12780,8 @@
           "lastCommand": null,
           "failure": {
             "reason": "open_rejected"
-          }
+          },
+          "started": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -12695,6 +12806,46 @@
             "reason": "daemon_restart",
             "fieldFromANewerDaemon": 1
           }
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "creating",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "dark",
+          "attachCommand": null,
+          "commands": [
+            "close",
+            "rename"
+          ],
+          "creatingSince": "2026-11-16T12:00:00.000Z",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "currentCwd": "/w",
+          "failure": null,
+          "started": false,
+          "givesUpAt": "2026-11-16T12:02:00.000Z",
+          "givenUp": false
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closing",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "dark",
+          "attachCommand": null,
+          "commands": [
+            "close"
+          ],
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "currentCwd": "/w",
+          "failure": null,
+          "started": false,
+          "givesUpAt": null,
+          "givenUp": true
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -13079,7 +13230,10 @@
           "openedAt": "2026-11-16T12:00:00.000Z",
           "lastCommand": null,
           "currentCwd": "/w/sub",
-          "failure": null
+          "failure": null,
+          "started": true,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -13102,7 +13256,10 @@
           "currentCwd": "/w/sub",
           "failure": {
             "reason": "open_rejected"
-          }
+          },
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -13125,7 +13282,60 @@
           "currentCwd": "/w/sub",
           "failure": {
             "reason": "daemon_restart"
-          }
+          },
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "creating",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "name": null,
+          "foreground": null,
+          "theme": "dark",
+          "attachCommand": null,
+          "commands": [
+            "close",
+            "rename"
+          ],
+          "retypeable": false,
+          "needsRestart": null,
+          "creatingSince": "2026-11-16T12:00:00.000Z",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "lastCommand": null,
+          "currentCwd": "/w",
+          "failure": null,
+          "started": false,
+          "givesUpAt": "2026-11-16T12:02:00.000Z",
+          "givenUp": false
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closing",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "name": null,
+          "foreground": null,
+          "theme": "dark",
+          "attachCommand": null,
+          "commands": [
+            "close"
+          ],
+          "retypeable": false,
+          "needsRestart": null,
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "lastCommand": null,
+          "currentCwd": "/w",
+          "failure": null,
+          "started": false,
+          "givesUpAt": null,
+          "givenUp": true
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -13148,7 +13358,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -13167,7 +13380,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -13186,7 +13402,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -13208,7 +13427,10 @@
           "openedAt": null,
           "lastCommand": null,
           "currentCwd": null,
-          "failure": null
+          "failure": null,
+          "started": null,
+          "givesUpAt": null,
+          "givenUp": false
         }
       ],
       "tasks": [

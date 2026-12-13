@@ -2142,6 +2142,7 @@ mod tests {
                         host: "h".to_owned(),
                         restart_holders: std::collections::HashMap::new(),
                         shells_report: true,
+                        opening_give_up: None,
                     };
                     let reader = self.store.reader().unwrap();
                     let state =

@@ -6,7 +6,10 @@
 //! other was opened by this daemon, which settles it itself. A shell a daemon died opening, which
 //! recorded nowhere it runs, is proved never started by its own socket, needing no read of the
 //! runtime's whole listing; one neither listed nor proved for long is given up, recorded closing,
-//! so it holds no start while whatever may yet answer for it is still closed.
+//! so it holds no start while whatever may yet answer for it is still closed. A shell this daemon
+//! opened whose start left it opening, its record of running or failing lost, joins them once
+//! past its deadline, and is given up and closed the same way, but only while no holder is
+//! recorded for it.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::PoisonError;
@@ -27,7 +30,11 @@ use crate::terminals::{FoundShell, ShellsFound, TerminalError};
 #[derive(Debug, Default)]
 pub(crate) struct Unreconciled {
     kept: BTreeSet<String>,
+    /// Of `kept`, the shells this daemon opened and its start left opening.
+    abandoned: BTreeSet<String>,
     said: Vec<String>,
+    /// Why the last look for abandoned shells couldn't read them, said once.
+    unswept: Option<String>,
 }
 
 /// Why a shell wasn't settled.
@@ -107,15 +114,78 @@ impl Shells {
         Ok(())
     }
 
-    /// Tries again each shell the start's reconcile couldn't settle, saying once when the last
-    /// of them is.
+    /// Tries again each shell the start's reconcile couldn't settle, and each this daemon's start
+    /// left opening past its deadline, saying once when the last of them is.
     pub(crate) async fn reconcile_again(&self) {
+        self.sweep_abandoned().await;
         if self.unreconciled_ids().is_empty() {
             return;
         }
         if self.settle_kept().await {
             tracing::info!("bazhen: reconcile: settled the shells it couldn't at start");
         }
+    }
+
+    /// Keeps each shell this daemon opened that is still opening past its deadline with no
+    /// holder recorded: its start ended without recording it running or failed. Each is timed
+    /// from when this daemon began opening it, on a clock no step of the wall clock moves.
+    async fn sweep_abandoned(&self) {
+        let read = self
+            .deps
+            .store
+            .run(|store| store.reads().recoverable_shells())
+            .await
+            .map_err(ShellError::from)
+            .and_then(|read| read.map_err(ShellError::from));
+        let abandoned: Vec<String> = match &read {
+            Ok(shells) => {
+                let mut opening = self.opening.lock().unwrap_or_else(PoisonError::into_inner);
+                opening.retain(|id, _| {
+                    shells.iter().any(|shell| {
+                        shell.id.as_str() == id && shell.state == TerminalState::Creating
+                    })
+                });
+                shells
+                    .iter()
+                    .filter(|shell| {
+                        shell.runtime_kind == RUNTIME
+                            && shell.state == TerminalState::Creating
+                            && recorded(shell).is_none()
+                            && opening
+                                .get(shell.id.as_str())
+                                .is_some_and(|began| began.elapsed() >= self.give_up)
+                    })
+                    .map(|shell| shell.id.as_str().to_owned())
+                    .collect()
+            }
+            Err(_) => Vec::new(),
+        };
+        let mut unreconciled = self
+            .unreconciled
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let unswept = read
+            .err()
+            .map(|err| format!("could not read the shells to find those left opening: {err}"));
+        if let Some(said) = &unswept
+            && unreconciled.unswept.as_ref() != Some(said)
+        {
+            tracing::warn!("bazhen: reconcile: {said}");
+        }
+        unreconciled.unswept = unswept;
+        for id in abandoned {
+            if unreconciled.kept.insert(id.clone()) {
+                unreconciled.abandoned.insert(id);
+            }
+        }
+    }
+
+    fn abandoned_ids(&self) -> BTreeSet<String> {
+        self.unreconciled
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .abandoned
+            .clone()
     }
 
     fn unreconciled_ids(&self) -> Vec<String> {
@@ -154,7 +224,9 @@ impl Shells {
     /// Settles the kept shells it can, keeping the rest, and says what the last try didn't.
     /// Whether none is left.
     async fn settle_kept(&self) -> bool {
-        let tried = self.try_kept(self.unreconciled_ids()).await;
+        let tried = self
+            .try_kept(self.unreconciled_ids(), &self.abandoned_ids())
+            .await;
         let mut unreconciled = self
             .unreconciled
             .lock()
@@ -165,11 +237,15 @@ impl Shells {
             }
         }
         unreconciled.kept = tried.kept;
+        let Unreconciled {
+            kept, abandoned, ..
+        } = &mut *unreconciled;
+        abandoned.retain(|id| kept.contains(id));
         unreconciled.said = tried.said;
         unreconciled.kept.is_empty()
     }
 
-    async fn try_kept(&self, ids: Vec<String>) -> Tried {
+    async fn try_kept(&self, ids: Vec<String>, abandoned: &BTreeSet<String>) -> Tried {
         let all = ids.iter().cloned().collect();
         let read = self
             .deps
@@ -245,7 +321,10 @@ impl Shells {
                     continue;
                 }
             };
-            match self.settle_now(&shell.id, found).await {
+            match self
+                .settle_now(&shell.id, found, abandoned.contains(id))
+                .await
+            {
                 Ok(()) => {}
                 Err(Unsettled::Again(err)) => {
                     tried.kept.insert(id.to_owned());
@@ -270,23 +349,31 @@ impl Shells {
     }
 
     /// Settles the shell `id` names as it is now, under its turn: a command or an event on it
-    /// meanwhile went first, and one it closed, lost or failed is left as it is.
+    /// meanwhile went first, and one it closed, lost or failed is left as it is. One `abandoned`
+    /// by this daemon's start is left as it is too once a holder is recorded for it.
     async fn settle_now(
         &self,
         id: &TerminalId,
         found: Option<&FoundShell>,
+        abandoned: bool,
     ) -> Result<(), Unsettled> {
         let _turn = self.deps.turns.take(id.as_str()).await;
         match self.shell(id.as_str()).await? {
-            Some(shell) if recoverable(shell.state) => self.settle(&shell, found).await,
+            Some(shell) if abandoned && recorded(&shell).is_some() => Ok(()),
+            Some(shell) if recoverable(shell.state) => self.settle(&shell, found, abandoned).await,
             _ => Ok(()),
         }
     }
 
-    async fn settle(&self, shell: &ShellRow, found: Option<&FoundShell>) -> Result<(), Unsettled> {
+    async fn settle(
+        &self,
+        shell: &ShellRow,
+        found: Option<&FoundShell>,
+        abandoned: bool,
+    ) -> Result<(), Unsettled> {
         let id = &shell.id;
         if shell.state == TerminalState::Creating {
-            return self.settle_opening(shell, found).await;
+            return self.settle_opening(shell, found, abandoned).await;
         }
         if recorded(shell).is_none() && shell.state == TerminalState::Closing {
             return self.settle_unrecorded_close(shell, found).await;
@@ -346,11 +433,14 @@ impl Shells {
     /// Settles a shell a daemon died opening: the terminal tagged with it is the shell, or none
     /// started once its own socket proves it. One neither seen nor proved by the time the daemon
     /// gives up is recorded closing, so its start no longer holds a slot while whatever may run
-    /// it is still closed once it answers.
+    /// it is still closed once it answers. One this daemon's start left opening, `abandoned`, is
+    /// already past its own deadline: it is never recorded failed by a restart, but given up at
+    /// once, and closed as such a one is.
     async fn settle_opening(
         &self,
         shell: &ShellRow,
         found: Option<&FoundShell>,
+        abandoned: bool,
     ) -> Result<(), Unsettled> {
         let id = &shell.id;
         if let Some(found) = found {
@@ -362,13 +452,13 @@ impl Shells {
             }
             return Ok(());
         }
-        if self.unstarted(id).await {
+        if !abandoned && self.unstarted(id).await {
             let failed = TerminalChange::Failed(TerminalFailed {
                 reason: TerminalFailedReason::DaemonRestart,
             });
             return Ok(self.record(id, Actor::System, failed).await.map(drop)?);
         }
-        if self.started.elapsed() >= self.give_up {
+        if abandoned || self.started.elapsed() >= self.give_up {
             self.record(id, Actor::System, TerminalChange::Closing)
                 .await?;
             tracing::warn!(
@@ -1059,6 +1149,153 @@ mod tests {
                     Some(TerminalState::Closed),
                     false
                 )
+            );
+        });
+    }
+
+    /// A start that ended without recording its shell running or failed leaves it opening:
+    /// past its deadline it is given up in the same run, and a holder that answers for it late
+    /// is closed, as after a restart.
+    #[test]
+    fn gives_up_in_its_run_a_shell_its_start_left_opening_and_closes_a_holder_answering_late() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let now = h.again(None).giving_up(std::time::Duration::ZERO);
+            let id = h.opening_unanswered().await;
+            now.began_opening(&id);
+            now.reconcile_again().await;
+            let given_up = (h.state_of(&id), h.starting());
+            h.start_unrecorded(&id, None);
+            now.reconcile_again().await;
+            assert_eq!(
+                (given_up, h.state_of(&id), h.fake.carries(&id)),
+                (
+                    (Some(TerminalState::Closing), 0),
+                    Some(TerminalState::Closed),
+                    false
+                )
+            );
+        });
+    }
+
+    /// A shell opened through `open` whose running record is lost is given up in the same run,
+    /// timed from when the start began opening it, and its holder closed once it answers.
+    #[test]
+    fn gives_up_in_its_run_a_shell_opened_whose_running_record_failed() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let now = h.again(None).giving_up(std::time::Duration::ZERO);
+            crate::testing::failing_appends(&h.store, "terminal.running").await;
+            let opened = now
+                .open(&crate::shells::tests::opening("lost-record"), None)
+                .await;
+            let id = h
+                .listed()
+                .into_iter()
+                .map(|shell| shell.id.as_str().to_owned())
+                .next()
+                .unwrap();
+            h.fake.set(|state| {
+                state.reach = Reach::Unreachable;
+                state.unproven.insert(id.clone());
+            });
+            now.reconcile_again().await;
+            let given_up = (h.state_of(&id), h.starting());
+            h.fake.set(|state| {
+                state.reach = Reach::Answers;
+                state.unproven.clear();
+            });
+            now.reconcile_again().await;
+            assert_eq!(
+                (
+                    opened.is_err(),
+                    given_up,
+                    h.state_of(&id),
+                    h.fake.carries(&id)
+                ),
+                (
+                    true,
+                    (Some(TerminalState::Closing), 0),
+                    Some(TerminalState::Closed),
+                    false
+                )
+            );
+        });
+    }
+
+    /// Its start recording it running while the give-up waited for its turn, the shell is left
+    /// as it is: one that ever ran is never given up.
+    #[test]
+    fn never_gives_up_a_shell_its_start_recorded_running_while_the_give_up_waited() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let now = h.again(None).giving_up(std::time::Duration::ZERO);
+            let id = h.opening_unanswered().await;
+            now.began_opening(&id);
+            let turn = now.turns().take(&id).await;
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            tokio::join!(now.reconcile_again(), async {
+                while !now.turns().waiting(&id) {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "nothing waited for shell {id}'s turn within 10 s"
+                    );
+                    tokio::task::yield_now().await;
+                }
+                h.record_running(&id).await;
+                drop(turn);
+            });
+            now.reconcile_again().await;
+            let kinds: Vec<String> = h.events_of(&id).into_iter().map(|(kind, _)| kind).collect();
+            assert_eq!(
+                (h.state_of(&id), kinds),
+                (
+                    Some(TerminalState::Running),
+                    vec!["terminal.opened".to_owned(), "terminal.running".to_owned()]
+                )
+            );
+        });
+    }
+
+    /// Only a shell still opening is said to be given up on, and when; only one a holder was
+    /// recorded for is said to have started; and only one the daemon closed on its own finding,
+    /// not one the user closed while it opened, is said to be given up.
+    #[test]
+    fn says_when_a_shell_opening_is_given_up_whether_it_started_and_whether_it_was() {
+        let h = setup(100);
+        runtime().block_on(async {
+            h.opening_unanswered().await;
+            h.open("open").await.unwrap();
+            let given_up = h.opening_unanswered().await;
+            h.mark(&given_up, TerminalChange::Closing).await;
+            let user_closed = h.opening_unanswered().await;
+            h.shells
+                .record(
+                    &TerminalId::parse(&user_closed).unwrap(),
+                    Actor::User,
+                    TerminalChange::Closing,
+                )
+                .await
+                .unwrap();
+            let time = |at: &str| at.parse::<jiff::Timestamp>().unwrap();
+            let listed: Vec<(TerminalState, Option<bool>, Option<i64>, bool)> = h
+                .listed()
+                .into_iter()
+                .map(|shell| {
+                    let margin = shell.gives_up_at.as_deref().map(|at| {
+                        (time(at) - time(shell.opened_at.as_deref().unwrap())).get_seconds()
+                    });
+                    (shell.state, shell.started, margin, shell.given_up)
+                })
+                .collect();
+            assert_eq!(
+                listed,
+                vec![
+                    (TerminalState::Creating, Some(false), Some(120), false),
+                    (TerminalState::Running, Some(true), None, false),
+                    (TerminalState::Closing, Some(false), None, true),
+                    (TerminalState::Closing, Some(false), None, false),
+                ]
             );
         });
     }

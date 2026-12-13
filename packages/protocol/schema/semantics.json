@@ -50,6 +50,6 @@
     },
     "VISIBILITY_HEARTBEAT_MS": 30000
   },
-  "reason": "The state lists a shell that failed to start until it is closed, and close takes a failed shell off the list: a client that read every listed shell as one still opening would show it starting for ever.",
-  "revision": 3
+  "reason": "A shell this daemon was opening when its start ended without recording it running or failed is given up while the daemon runs, once past its deadline, not only after a restart: a client may see a shell it opened go to closing, and then closed, with no close asked for.",
+  "revision": 4
 }

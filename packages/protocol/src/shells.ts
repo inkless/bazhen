@@ -127,6 +127,22 @@ export const Shell = z.object({
    * offering only `close`, until the user closes it.
    */
   failure: ShellFailure.nullable().default(null),
+  /**
+   * Whether a holder was ever recorded for it: false while it is opening, and for one closing
+   * that never started, as one given up on opening is; null only from a daemon older than it.
+   */
+  started: z.boolean().nullable().default(null),
+  /**
+   * When the daemon gives up opening it, while it is still being opened: it is then closed, once
+   * whatever may yet answer for it is. Null otherwise, and from a daemon older than it.
+   */
+  givesUpAt: z.iso.datetime().nullable().default(null),
+  /**
+   * Whether Bazhen gave up opening it: it is closing, never having started, on the daemon's own
+   * finding, not on a close the user or its agent's close asked for. False from a daemon older
+   * than it.
+   */
+  givenUp: z.boolean().default(false),
 });
 export type Shell = z.infer<typeof Shell>;
 

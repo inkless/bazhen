@@ -112,6 +112,9 @@ pub(crate) fn shell(id: &str, over: Value) -> Value {
             "lastCommand": null,
             "currentCwd": null,
             "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
         }),
         over,
     )

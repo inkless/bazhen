@@ -1470,6 +1470,7 @@ mod tests {
             host: "host".to_owned(),
             restart_holders: std::collections::HashMap::new(),
             shells_report: false,
+            opening_give_up: None,
         };
         let snapshot = reader
             .reads()

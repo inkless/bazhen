@@ -64,7 +64,7 @@ pub use mail_events::{AttentionChange, MailChange};
 pub use mailbox::{Mail, Message, MessageState, ObservedSend, Sender, Sent, TurnAfterMail};
 pub use migrations::{MIGRATIONS, Migration, NUMBERED_MIGRATIONS};
 pub use readiness::{STARTS, Waiting};
-pub use snapshot::{SnapshotError, SnapshotView};
+pub use snapshot::{OpeningGiveUp, SnapshotError, SnapshotView};
 pub use task_events::{AssignmentChange, TaskChange};
 pub use task_reads::{Stranded, TaskReadError};
 pub use task_verbs::{NewGrant, NewNote, TaskVerbError};

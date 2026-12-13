@@ -18,8 +18,14 @@ const FAILED: Record<ShellFailure["reason"], string> = {
   daemon_restart: "Bazhen restarted while it was opening.",
 };
 
-/** What a shell that failed to start says in place of its terminal; null for any other. */
+/**
+ * What a shell that failed to start says in place of its terminal, as one Bazhen gave up opening
+ * and is still closing does; null for any other, as one closed while it opened.
+ */
 export function failedToStart(shell: Shell): string | null {
+  if (shell.state === "closing" && shell.givenUp) {
+    return "Failed to start: Bazhen gave up opening it.";
+  }
   if (shell.state !== "failed") return null;
   return shell.failure === null
     ? "Failed to start."

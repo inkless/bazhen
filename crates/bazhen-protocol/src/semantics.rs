@@ -12,7 +12,7 @@
 //! way a client of the build before would misread.
 
 /// How many times the protocol has changed in a way its schema doesn't show.
-pub const REVISION: u32 = 3;
+pub const REVISION: u32 = 4;
 
 /// Why `REVISION` last moved.
-pub const REASON: &str = "The state lists a shell that failed to start until it is closed, and close takes a failed shell off the list: a client that read every listed shell as one still opening would show it starting for ever.";
+pub const REASON: &str = "A shell this daemon was opening when its start ended without recording it running or failed is given up while the daemon runs, once past its deadline, not only after a restart: a client may see a shell it opened go to closing, and then closed, with no close asked for.";

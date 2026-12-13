@@ -203,6 +203,23 @@ pub struct Shell {
     /// offering only `close`, until the user closes it.
     #[serde(default)]
     pub failure: Option<ShellFailure>,
+    /// Whether a holder was ever recorded for it: false while it is opening, and for one closing
+    /// that never started, as one given up on opening is. Null only from a daemon older than it.
+    #[serde(default)]
+    pub started: Option<bool>,
+    /// When the daemon gives up opening it, while it is still being opened: it is then closed,
+    /// once whatever may yet answer for it is. Null otherwise, and from a daemon older than it.
+    #[serde(default)]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "Option<crate::schema::Timestamp>")
+    )]
+    pub gives_up_at: Option<String>,
+    /// Whether Bazhen gave up opening it: it is closing, never having started, on the daemon's
+    /// own finding, not on a close the user or its agent's close asked for. False from a daemon
+    /// older than it.
+    #[serde(default)]
+    pub given_up: bool,
 }
 
 /// Its last command is only said to be kept or not: the line may hold a secret typed at its prompt.
@@ -227,6 +244,9 @@ impl std::fmt::Debug for Shell {
             last_command,
             current_cwd,
             failure,
+            started,
+            gives_up_at,
+            given_up,
         } = self;
         f.debug_struct("Shell")
             .field("id", id)
@@ -247,6 +267,9 @@ impl std::fmt::Debug for Shell {
             .field("last_command_kept", &last_command.is_some())
             .field("current_cwd", current_cwd)
             .field("failure", failure)
+            .field("started", started)
+            .field("gives_up_at", gives_up_at)
+            .field("given_up", given_up)
             .finish()
     }
 }

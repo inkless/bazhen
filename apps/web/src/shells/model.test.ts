@@ -22,6 +22,9 @@ const shell = (over: Partial<Shell> = {}): Shell => ({
   lastCommand: null,
   currentCwd: "/work/api",
   failure: null,
+  started: true,
+  givesUpAt: null,
+  givenUp: false,
   ...over,
 });
 const running = (command: string) => ({ command, since: "2026-11-13T00:00:00.000Z" });
@@ -59,6 +62,14 @@ describe("shells in the UI", () => {
       null,
       null,
     ]);
+  });
+
+  it("says a shell Bazhen gave up opening failed to start, but not one closed while it opened", () => {
+    expect([
+      failedToStart(shell({ state: "closing", started: false, givenUp: true })),
+      failedToStart(shell({ state: "closing", started: false, givenUp: false })),
+      failedToStart(shell({ state: "creating", started: false, givenUp: false })),
+    ]).toEqual(["Failed to start: Bazhen gave up opening it.", null, null]);
   });
 
   it("groups standalone shells by directory, by name, leaving linked ones out", () => {

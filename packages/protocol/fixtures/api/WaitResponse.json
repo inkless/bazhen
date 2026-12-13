@@ -411,7 +411,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -460,7 +463,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -501,7 +507,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -545,7 +554,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -592,7 +604,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -3708,7 +3723,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -3749,7 +3767,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -3790,7 +3811,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -3831,7 +3855,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -3872,7 +3899,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -3913,7 +3943,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -3954,7 +3987,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -3995,7 +4031,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -4036,7 +4075,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -4077,7 +4119,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -4144,7 +4189,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -4211,7 +4259,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -4278,7 +4329,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -4345,7 +4399,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -4962,7 +5019,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -5013,7 +5073,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -5067,7 +5130,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -5129,7 +5195,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -5672,7 +5741,10 @@
         "openedAt": "2026-11-16T12:00:00.000Z",
         "lastCommand": "pnpm storybook",
         "currentCwd": "/w/sub",
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -5742,7 +5814,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -5772,7 +5847,10 @@
         "currentCwd": "/w/sub",
         "failure": {
           "reason": "open_rejected"
-        }
+        },
+        "started": false,
+        "givesUpAt": null,
+        "givenUp": false
       }
     },
     "parsed": {
@@ -5799,7 +5877,10 @@
         "currentCwd": "/w/sub",
         "failure": {
           "reason": "open_rejected"
-        }
+        },
+        "started": false,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -5857,7 +5938,10 @@
         "currentCwd": "/w/sub",
         "failure": {
           "reason": "daemon_restart"
-        }
+        },
+        "started": null,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -5894,7 +5978,9 @@
         "openedAt": null,
         "currentCwd": null,
         "lastCommand": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": "2026-11-16T12:02:00.000Z"
       }
     },
     "parsed": {
@@ -5928,7 +6014,10 @@
         "openedAt": null,
         "lastCommand": null,
         "currentCwd": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": "2026-11-16T12:02:00.000Z",
+        "givenUp": false
       }
     }
   }
