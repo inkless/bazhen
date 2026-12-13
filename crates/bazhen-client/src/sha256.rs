@@ -82,12 +82,22 @@ const H0: [u32; 8] = [
 ];
 
 /// A digest taking its input in pieces, so a file is hashed as it streams past and never held.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Sha256 {
     state: [u32; 8],
     block: [u8; 64],
     filled: usize,
     len: u64,
+}
+
+/// How much it has taken alone: its block holds the input's last bytes, which may be a role's
+/// prompt or a token.
+impl std::fmt::Debug for Sha256 {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Sha256")
+            .field("len", &self.len)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Default for Sha256 {
@@ -234,6 +244,18 @@ fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_digest_under_way_shows_how_much_it_took_but_never_a_byte() {
+        let mut hasher = Sha256::new();
+        hasher.update(b"TOKEN=s3cret");
+        for shown in [format!("{hasher:?}"), format!("{hasher:#?}")] {
+            assert!(!shown.contains("s3cret"), "{shown}");
+            let squashed: String = shown.split_whitespace().collect();
+            assert!(!squashed.contains("115,51,99,114,101,116"), "{shown}");
+            assert!(squashed.contains("len:12"), "{shown}");
+        }
+    }
 
     fn digest(data: &[u8]) -> String {
         hex(&sha256(data))
