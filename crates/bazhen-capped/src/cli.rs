@@ -171,10 +171,7 @@ pub fn run(invocation: &Invocation, say: impl Fn(&str)) -> Result<Status, RunErr
         cap,
         !test_binary,
         owned,
-        Around {
-            mark: &mark,
-            reaper: reaper.as_ref(),
-        },
+        Around::new(&mark, reaper.as_ref()),
     )?;
     let mut ended = ended.unseen_for(unseen);
     // Only an owner holds `Owns`, so only an owner kills what escaped it: the host only counts.

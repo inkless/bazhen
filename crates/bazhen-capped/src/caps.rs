@@ -8,6 +8,7 @@ use bazhen_host_guard::scope::scope_args;
 use bazhen_rails::SLICE;
 
 use crate::args::Cap;
+use crate::leaves::LEAVES;
 use crate::probe::MIN_SYSTEMD;
 
 const UNIT_PREFIX: &str = "bazhen-capped-";
@@ -97,17 +98,22 @@ fn is_capped_unit(name: &str) -> bool {
         })
 }
 
+/// The capped scope this process runs in, in either of its two cgroups, as `/proc/self/cgroup`
+/// names it; none outside one.
+pub(crate) fn scope_cgroup(read: Read<'_>) -> Option<String> {
+    let path = own_cgroup(read)?;
+    let scope = LEAVES.scope_of(&path);
+    let mut parts = scope.rsplit('/');
+    let (unit, slice) = (parts.next()?, parts.next()?);
+    (is_capped_unit(unit) && slice == SLICE).then(|| scope.to_owned())
+}
+
 /// The memory cap of the capped scope this process runs in, read from the kernel rather than the
 /// environment, which anything can set; none outside one.
 #[must_use]
 pub fn capped_scope(read: Read<'_>) -> Option<u64> {
-    let path = own_cgroup(read)?;
-    let mut parts = path.rsplit('/');
-    let (unit, slice) = (parts.next()?, parts.next()?);
-    if !is_capped_unit(unit) || slice != SLICE {
-        return None;
-    }
-    limit(read(&format!("/sys/fs/cgroup{path}/memory.max")))
+    let scope = scope_cgroup(read)?;
+    limit(read(&format!("/sys/fs/cgroup{scope}/memory.max")))
 }
 
 /// systemd-run's argv for `command` in a capped scope `unit` in the shared slice. The command runs
@@ -118,6 +124,8 @@ pub fn scope_argv(unit: &str, cap: Cap, command: &str, args: &[String]) -> Vec<S
     let properties = [
         format!("MemoryMax={}", cap.memory),
         "MemorySwapMax=0".to_owned(),
+        // The scope's cgroup is this user's to split, into the runner's and its tests'.
+        "Delegate=yes".to_owned(),
         "OOMPolicy=continue".to_owned(),
         format!("RuntimeMaxSec={runtime}"),
         "TimeoutStopSec=10".to_owned(),
@@ -225,6 +233,7 @@ mod tests {
             &memory,
             "MemorySwapMax=0",
             "OOMPolicy=continue",
+            "Delegate=yes",
             "RuntimeMaxSec=1200",
             "CollectMode=inactive-or-failed",
         ] {
@@ -283,6 +292,22 @@ mod tests {
             ])),
             None
         );
+    }
+
+    #[test]
+    fn reads_the_scopes_cap_from_either_of_its_cgroups_and_no_other() {
+        let max = format!("/sys/fs/cgroup{SCOPE}/memory.max");
+        let cap = |cgroup: &str| {
+            let cgroup = format!("0::{cgroup}\n");
+            capped_scope(&reader(&[
+                ("/proc/self/cgroup", &cgroup),
+                (&max, "8589934592\n"),
+            ]))
+        };
+        assert_eq!(cap(&format!("{SCOPE}/runner")), Some(8 * GIB));
+        assert_eq!(cap(&format!("{SCOPE}/tests")), Some(8 * GIB));
+        assert_eq!(cap(&format!("{SCOPE}/tests/deeper")), None);
+        assert_eq!(cap(&format!("{SCOPE}/holder")), None);
     }
 
     #[test]

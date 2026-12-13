@@ -157,8 +157,13 @@ while time.monotonic() < until:
 print('the runner lived', flush=True)";
 
 /// The last part of the cgroup path a `/proc/self/cgroup` line names.
+/// The scope a run's command ran in, from its line of `/proc/self/cgroup`: the command runs in the
+/// scope's `runner/`, and a line that names anything else names no unit.
 fn unit_of(cgroup_line: &str) -> &str {
-    cgroup_line.rsplit('/').next().unwrap_or_default()
+    cgroup_line
+        .strip_suffix("/runner")
+        .and_then(|scope| scope.rsplit('/').next())
+        .unwrap_or_default()
 }
 
 fn is_capped_unit(unit: &str) -> bool {

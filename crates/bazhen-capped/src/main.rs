@@ -1,5 +1,6 @@
 use std::io::Write as _;
-use std::process::ExitCode;
+use std::os::unix::process::CommandExt as _;
+use std::process::{Command, ExitCode};
 
 use bazhen_capped::Status;
 use bazhen_rails::{Env, remove_own_link, root_of};
@@ -7,6 +8,26 @@ use bazhen_rails::{Env, remove_own_link, root_of};
 fn say(line: &str) {
     // Nothing is left to tell of a stderr that can't be written.
     let _ = writeln!(std::io::stderr(), "{line}");
+}
+
+/// The scope's first process: makes its two cgroups, moves into the runner's, and becomes the
+/// command, with this pid, which the run waits on. Nothing runs uncapped if a step refuses.
+fn in_scope(tests_max: u64, command: &[String]) -> ExitCode {
+    let made = bazhen_capped::enter_leaves(
+        tests_max,
+        bazhen_cgroup::own_cgroup,
+        |scope, leaves, caps| bazhen_cgroup::make_leaves(scope, leaves, caps).map(drop),
+    );
+    if let Err(why) = made {
+        say(&format!("capped: {why}"));
+        return ExitCode::from(bazhen_capped::REFUSED);
+    }
+    let Some((program, args)) = command.split_first() else {
+        return ExitCode::from(2);
+    };
+    let error = Command::new(program).args(args).exec();
+    say(&format!("capped: couldn't run {program}: {error}"));
+    ExitCode::from(127)
 }
 
 fn main() -> ExitCode {
@@ -48,6 +69,16 @@ fn main() -> ExitCode {
         ));
         remove_link();
         return ExitCode::from(1);
+    }
+    if let Some(split) = bazhen_capped::split_in_scope(argv) {
+        remove_link();
+        return match split {
+            Ok((tests_max, command)) => in_scope(tests_max, command),
+            Err(usage) => {
+                say(&usage.to_string());
+                ExitCode::from(2)
+            }
+        };
     }
     if argv == [bazhen_capped::ENCLOSED_FLAG] {
         remove_link();
