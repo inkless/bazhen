@@ -1116,6 +1116,17 @@ pub struct Respawned {
     pub generation: Generation,
     pub child_pid: Pid,
     pub child_start: StartTime,
+    /// How many of the old main screen's rows, from its top, went into history. A mirror whose
+    /// ED 2 erases in place pushes as many with line feeds at the foot of its screen before it
+    /// erases it, to keep the same rows. Since 1.7; a holder before it says nothing, and its
+    /// mirrors keep none.
+    #[serde(
+        default,
+        deserialize_with = "json::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Rows"))]
+    pub scrolled: Option<Rows>,
 }
 
 /// The `request` of `ok` and `error` names the request answered, for logs: its id says which.

@@ -12,6 +12,7 @@ bazhen-client = { workspace = true }
 bazhen-core = { workspace = true }
 bazhen-fs-trust = { workspace = true }
 bazhen-harness = { workspace = true }
+bazhen-holder-engine = { workspace = true }
 bazhen-holder-proto = { workspace = true }
 bazhen-host-guard = { workspace = true, features = ["holders"] }
 bazhen-json = { workspace = true }
@@ -43,7 +44,6 @@ unicode-segmentation = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
-bazhen-holder-engine = { workspace = true }
 bazhen-test-signal = { workspace = true }
 bazhen-testkit = { workspace = true }
 proptest = { workspace = true }

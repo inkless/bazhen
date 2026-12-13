@@ -602,6 +602,46 @@ const REPLIES: &[Entry] = &[
         ),
     ),
     One(
+        "respawned with the rows it scrolled into history",
+        Valid,
+        Event(
+            rep::RESPAWNED,
+            r#"{"generation":3,"childPid":50,"childStart":1763000002,"scrolled":40}"#,
+        ),
+    ),
+    One(
+        "respawned scrolling the most rows",
+        Valid,
+        Event(
+            rep::RESPAWNED,
+            r#"{"generation":3,"childPid":50,"childStart":1763000002,"scrolled":1000}"#,
+        ),
+    ),
+    One(
+        "respawned with a field from a later minor",
+        Valid,
+        Event(
+            rep::RESPAWNED,
+            r#"{"generation":3,"childPid":50,"childStart":1763000002,"later":{"x":1}}"#,
+        ),
+    ),
+    One(
+        "respawned scrolling null, as optional is never null",
+        Refused,
+        Event(
+            rep::RESPAWNED,
+            r#"{"generation":3,"childPid":50,"childStart":1763000002,"scrolled":null}"#,
+        ),
+    ),
+    One(
+        "respawned scrolling past the most rows",
+        Refused,
+        Event(
+            rep::RESPAWNED,
+            r#"{"generation":3,"childPid":50,"childStart":1763000002,"scrolled":1001}"#,
+        ),
+    ),
+    One(
         "stats",
         Valid,
         Id(

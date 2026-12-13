@@ -1,14 +1,8 @@
 //! The seam between a snapshot and the live output held for a view while it was taken: what the
 //! view still needs after the snapshot, with nothing missed or repeated.
 
+use bazhen_holder_engine::respawn_reset_len;
 use bazhen_holder_proto::body::{Exited, Size};
-
-/// What a respawn does to a view's terminal before the next process starts: back to its main
-/// screen, every mode and colour as a fresh terminal has it, and the screen cleared, its history
-/// kept.
-pub(crate) const RESPAWN_RESET: &[u8] =
-    b"\x1b[?1049l\x1b[!p\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\
-\x1b[?1004l\x1b[?2004l\x1b]104\x07\x1b]110\x07\x1b]111\x07\x1b]112\x07\x1b[H\x1b[2J";
 
 /// Where a stream is: the next byte the process of `generation` prints is at `offset`. Ordered
 /// by generation, then offset.
@@ -39,14 +33,15 @@ impl Position {
     }
 }
 
-/// Output held for a view while its snapshot is on its way. A respawn's reset is held at the new
-/// generation's offset 0, before that process's first byte, and takes up no offsets itself. An
+/// Output held for a view while its snapshot is on its way. A respawn's reset, which pushes the
+/// `scrolled` rows the holder pushed into history, is held at the new generation's offset 0,
+/// before that process's first byte, and takes up no offsets itself. An
 /// exit is held in order with the output around it, and takes up none either.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Held {
     Geometry(Size),
     Data { at: Position, bytes: Vec<u8> },
-    Reset { generation: u64 },
+    Reset { generation: u64, scrolled: u16 },
     Exited(Exited),
 }
 
@@ -55,7 +50,7 @@ pub(crate) enum Held {
 pub(crate) fn held_bytes(item: &Held) -> usize {
     match item {
         Held::Data { bytes, .. } => bytes.len(),
-        Held::Reset { .. } => RESPAWN_RESET.len(),
+        Held::Reset { scrolled, .. } => respawn_reset_len(*scrolled),
         Held::Geometry(_) | Held::Exited(_) => 0,
     }
 }
@@ -88,7 +83,7 @@ pub(crate) fn seam(
         .enumerate()
         .filter_map(|(index, item)| match item {
             Held::Geometry(_) => (index >= queued_before).then_some(item),
-            Held::Reset { generation } => (generation > taken.generation).then_some(item),
+            Held::Reset { generation, .. } => (generation > taken.generation).then_some(item),
             // A snapshot shows no exit, so one of its own process still follows it; a respawn's
             // is newer.
             Held::Exited(ref exit) => (exit.generation.get() >= taken.generation).then_some(item),
@@ -116,6 +111,7 @@ pub(crate) fn seam(
 
 #[cfg(test)]
 mod tests {
+    use bazhen_holder_engine::respawn_reset;
     use bazhen_holder_proto::body::{ExitCode, ExitStatus, Generation};
     use proptest::prelude::*;
 
@@ -140,7 +136,16 @@ mod tests {
     }
 
     fn reset(generation: u64) -> Held {
-        Held::Reset { generation }
+        Held::Reset {
+            generation,
+            scrolled: 3,
+        }
+    }
+
+    #[test]
+    fn a_held_reset_counts_the_bytes_of_the_reset_for_its_rows() {
+        assert_eq!(held_bytes(&reset(1)), respawn_reset(3).len());
+        assert!(held_bytes(&reset(1)) > respawn_reset(0).len());
     }
 
     /// What a reset stands for in a run of output: no byte, so never mistaken for one.

@@ -148,8 +148,12 @@ fn told(event: holder::StreamEvent) -> StreamEvent {
             },
             output: bytes,
         },
-        holder::StreamEvent::Respawned { generation } => StreamEvent::Respawned {
+        holder::StreamEvent::Respawned {
+            generation,
+            scrolled,
+        } => StreamEvent::Respawned {
             generation: generation.get(),
+            scrolled,
         },
         holder::StreamEvent::Exited(exit) => StreamEvent::Exited(exit),
         holder::StreamEvent::Resized(size) => StreamEvent::Resized(size),

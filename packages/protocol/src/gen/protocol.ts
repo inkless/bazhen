@@ -174,7 +174,7 @@ export type HolderRequestName = z.infer<typeof HolderRequestName>;
 export const HolderResized = z.object({ cols: z.number().int().min(0).max(1000), offset: z.number().int().min(0).max(9007199254740991), rows: z.number().int().min(0).max(1000) });
 export type HolderResized = z.infer<typeof HolderResized>;
 
-export const HolderRespawned = z.object({ childPid: z.number().int().min(1).max(9007199254740991), childStart: z.number().int().min(0).max(9007199254740991), generation: z.number().int().min(0).max(9007199254740991) });
+export const HolderRespawned = z.object({ childPid: z.number().int().min(1).max(9007199254740991), childStart: z.number().int().min(0).max(9007199254740991), generation: z.number().int().min(0).max(9007199254740991), scrolled: z.number().int().min(0).max(1000).optional() });
 export type HolderRespawned = z.infer<typeof HolderRespawned>;
 
 export const HolderScreen = z.object({ history: z.number().int().min(0).max(9007199254740991), text: z.string().refine(checks.wellFormed, checks.wellFormed.message).refine(checks.screenText, checks.screenText.message) });

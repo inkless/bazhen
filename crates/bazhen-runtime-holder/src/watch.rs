@@ -574,6 +574,7 @@ mod tests {
             generation: generation(1),
             child_pid: Pid::new(4300).unwrap(),
             child_start: StartTime::new(1_700_000_100).unwrap(),
+            scrolled: None,
         }
     }
 

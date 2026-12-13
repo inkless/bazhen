@@ -98,6 +98,10 @@ pub(crate) const FROZEN_HOLDER_FIXTURES: &[(&str, &str)] = &[
         "1.5",
         "0c5e429b259b306661d7654a2c61a8fe6a775e8a9163d9d3c5f8a5ee90065610",
     ),
+    (
+        "1.6",
+        "06134a04dfc16b1e9119fbd0d5f515a68a4ada4a9bfb978992f50424cef67754",
+    ),
 ];
 
 /// One folder of fixtures one example writes.

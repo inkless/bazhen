@@ -207,7 +207,7 @@ test-file: ## vitest on the files and filters in ARGS
 
 .PHONY: test-holder
 test-holder: ## The holder's Rust tests and the stand-in daemon's chaos tests: a sandbox only
-	exec scripts/xtask.sh capped --memory 4G --time 30m -- scripts/xtask.sh xtask gate test-holder $(value ARGS)
+	exec scripts/xtask.sh capped --memory 6G --time 30m -- scripts/xtask.sh xtask gate test-holder $(value ARGS)
 
 .PHONY: test-containment
 test-containment: ## Holders and capped in real systemd scopes: CI's containment job

@@ -75,6 +75,47 @@ impl Size {
 
 const MOST_CELLS_A_SIDE: u16 = 1000;
 
+/// What a mirror of a terminal's output, such as the web client's xterm.js, is sent when the
+/// terminal respawns, to hold what [`Engine::respawned`] leaves the engine: the main screen,
+/// every mode and colour as a fresh terminal has them, the old screen's top `scrolled` rows pushed
+/// into history, and the rest of the screen erased.
+///
+/// Line feeds at the foot of the screen push the rows, once DECSTR has reset the scroll margins
+/// and origin mode: a scroll up (`CSI n S`) discards them. ED 2 then erases the screen in place,
+/// as xterm.js does by default, and unwraps its top row, which ends history's newest row as the
+/// engine ends it. No engine screen is taller than `MOST_CELLS_A_SIDE`, so no count is either.
+#[must_use]
+pub fn respawn_reset(scrolled: u16) -> Vec<u8> {
+    let mut out = Vec::with_capacity(respawn_reset_len(scrolled));
+    out.extend_from_slice(RESET_MODES);
+    let scrolled = usize::from(scrolled.min(MOST_CELLS_A_SIDE));
+    if scrolled > 0 {
+        out.extend_from_slice(TO_THE_FOOT);
+        out.resize(out.len() + scrolled, b'\n');
+    }
+    out.extend_from_slice(ERASE);
+    out
+}
+
+/// How many bytes [`respawn_reset`] of `scrolled` is, without building it.
+#[must_use]
+pub fn respawn_reset_len(scrolled: u16) -> usize {
+    let scrolled = usize::from(scrolled.min(MOST_CELLS_A_SIDE));
+    let feeds = if scrolled > 0 {
+        TO_THE_FOOT.len() + scrolled
+    } else {
+        0
+    };
+    RESET_MODES.len() + feeds + ERASE.len()
+}
+
+/// The modes and colours [`respawn_reset`] sets as a fresh terminal has them.
+const RESET_MODES: &[u8] = b"\x1b[?1049l\x1b[!p\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\
+\x1b[?1004l\x1b[?2004l\x1b]104\x07\x1b]110\x07\x1b]111\x07\x1b]112\x07";
+/// Row `MOST_CELLS_A_SIDE`, which a cursor move clamps to the last row of any engine's screen.
+const TO_THE_FOOT: &[u8] = b"\x1b[1000H";
+const ERASE: &[u8] = b"\x1b[H\x1b[2J";
+
 /// How many rows of history an engine keeps, as tmux's `history-limit` counts them: wrapped rows
 /// each count, so one long line can't take more than its share, and 0 keeps none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -406,7 +447,10 @@ impl Engine {
     /// alacritty's own `CSI 2 J` pushes them, so a crashed program's last screen stays scrollable:
     /// tmux's `respawn-pane` keeps the history but drops that screen. A sequence the old program
     /// left half written ends here, and never swallows the new one's output.
-    pub fn respawned(&mut self) {
+    ///
+    /// Returns how many of the old screen's rows, from its top, went into history: a mirror is
+    /// sent [`respawn_reset`] of it to push the same rows.
+    pub fn respawned(&mut self) -> u16 {
         if self.alternate() {
             self.advance(b"\x1b[?1049l");
         }
@@ -414,10 +458,12 @@ impl Engine {
         // `Capped` erases it in place, as xterm.js does. alacritty counts a blank row that wraps
         // as text, so the row it pushes last may wrap into the new program's first.
         self.drain();
+        let before = self.term.grid().history_size();
         Handler::clear_screen(&mut self.term, ClearMode::All);
         capped::end_the_row_before(self.term.grid_mut(), Line(0));
         let grid = self.term.grid_mut();
         let scrolled = grid.history_size();
+        let pushed = u16::try_from(scrolled - before).unwrap_or(MOST_CELLS_A_SIDE);
         for n in 0..scrolled {
             self.encoded.clear();
             let wrapped = encode_row(&grid[scrollback_line(scrolled, n)], &mut self.encoded);
@@ -425,12 +471,13 @@ impl Engine {
         }
         // RIS, past the stretch that would clear the history with it. The parser takes it, so
         // whatever the old program left half written ends. alacritty's RIS keeps the colours a
-        // program set, which a mirror's reset (`RESPAWN_RESET`) drops, so OSC 104, 110, 111 and
+        // program set, which a mirror's reset ([`respawn_reset`]) drops, so OSC 104, 110, 111 and
         // 112 drop them here too.
         self.parse(b"\x1bc\x1b]104\x07\x1b]110\x07\x1b]111\x07\x1b]112\x07");
         self.kept = None;
         self.primary = Primary::default();
         self.drain();
+        pushed
     }
 
     /// Gives alacritty back the newest lines of the store a resize to `size` may pull from
@@ -1185,6 +1232,36 @@ mod tests {
         engine.advance(b"new\x1b[6n");
         assert_eq!(screen(&engine)[0], "new");
         assert_eq!(engine.take_replies(), b"\x1b[1;4R");
+    }
+
+    #[test]
+    fn a_respawn_says_how_many_of_the_old_screen_s_rows_it_pushed_into_history() {
+        let pushed = |output: &str| {
+            let mut engine = Engine::new(SIZE, HistoryRows(1000));
+            engine.advance(output.as_bytes());
+            engine.respawned()
+        };
+        assert_eq!(pushed(&(lines(0..50) + "$")), SIZE.rows);
+        assert_eq!(pushed(&lines(0..50)), SIZE.rows - 1);
+        assert_eq!(pushed("a\r\nb"), 2);
+        assert_eq!(pushed("a\r\n   \r\n"), 1);
+        // With no history, alacritty's clear scrolls the top row even when it is blank.
+        assert_eq!(pushed(""), 1);
+        let alternate = lines(0..50) + "$\x1b[?1049h\x1b[2Jon the alternate screen";
+        assert_eq!(pushed(&alternate), SIZE.rows);
+    }
+
+    #[test]
+    fn a_respawn_s_reset_line_feeds_its_rows_into_history_after_the_margins_reset() {
+        let reset = |scrolled| String::from_utf8(respawn_reset(scrolled)).unwrap();
+        let modes = reset(0).strip_suffix("\x1b[H\x1b[2J").unwrap().to_owned();
+        assert!(modes.contains("\x1b[!p"));
+        assert_eq!(reset(3), modes.clone() + "\x1b[1000H\n\n\n\x1b[H\x1b[2J");
+        assert_eq!(reset(u16::MAX), reset(MOST_CELLS_A_SIDE));
+        assert_eq!(reset(u16::MAX).matches('\n').count(), 1000);
+        for scrolled in [0, 1, 3, 999, 1000, 1001, u16::MAX] {
+            assert_eq!(respawn_reset_len(scrolled), respawn_reset(scrolled).len());
+        }
     }
 
     #[test]

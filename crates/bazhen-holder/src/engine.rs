@@ -24,7 +24,7 @@ pub trait Vt: fmt::Debug {
     fn take_replies(&mut self) -> Vec<u8>;
     fn resize(&mut self, size: Size);
     fn set_colours(&mut self, colours: Option<Colours>);
-    fn respawned(&mut self);
+    fn respawned(&mut self) -> u16;
     /// # Errors
     ///
     /// As [`Engine::snapshot`].
@@ -57,8 +57,8 @@ impl Vt for Engine {
         Self::set_colours(self, colours);
     }
 
-    fn respawned(&mut self) {
-        Self::respawned(self);
+    fn respawned(&mut self) -> u16 {
+        Self::respawned(self)
     }
 
     fn snapshot(&mut self, most: usize, out: &mut String) -> Result<usize, TooLarge> {
@@ -164,10 +164,13 @@ impl Walled {
         self.call("resize", |vt| vt.resize(size));
     }
 
-    /// Starts a new generation's output (`Engine::respawned`), drawn in `theme`'s colours.
-    pub fn respawned(&mut self, theme: Option<Theme>) {
-        self.call("respawned", |vt| vt.respawned());
+    /// Starts a new generation's output (`Engine::respawned`), drawn in `theme`'s colours, and
+    /// says how many of the old screen's rows went into history; `None` with no engine, or when it
+    /// failed meanwhile.
+    pub fn respawned(&mut self, theme: Option<Theme>) -> Option<u16> {
+        let scrolled = self.call("respawned", |vt| vt.respawned());
         self.set_theme(theme);
+        scrolled
     }
 
     /// Tells programs that ask they are drawn in `theme`'s colours, dark with none.
@@ -380,9 +383,9 @@ pub(crate) mod tests {
             self.engine.set_colours(colours);
         }
 
-        fn respawned(&mut self) {
+        fn respawned(&mut self) -> u16 {
             self.check();
-            self.engine.respawned();
+            self.engine.respawned()
         }
 
         fn snapshot(&mut self, most: usize, out: &mut String) -> Result<usize, TooLarge> {
