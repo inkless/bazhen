@@ -966,8 +966,12 @@
         gap: 20px;
         margin-left: auto;
       }
-      footer nav a {
+      footer nav a,
+      footer .licence a {
         color: var(--d-muted) !important;
+      }
+      footer .licence a {
+        text-underline-offset: 3px;
       }
 
       .rise {
@@ -1578,7 +1582,12 @@
             ><i></i></span
           >bazhen</a
         >
-        <span>Open source under MIT or Apache-2.0, at your choice.</span>
+        <span class="licence"
+          >&copy; 2026 The Bazhen authors &middot; Licensed under
+          <a href="https://github.com/inkless/bazhen/blob/main/LICENSE-MIT">MIT</a> or
+          <a href="https://github.com/inkless/bazhen/blob/main/LICENSE-APACHE">Apache-2.0</a>, at
+          your option</span
+        >
         <nav aria-label="Footer">
           <a href="https://github.com/inkless/bazhen">GitHub</a>
           <a href="https://github.com/inkless/bazhen#readme">Docs</a>
