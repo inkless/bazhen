@@ -15,12 +15,26 @@ pub const LIMITS: Limits = Limits {
 };
 
 /// An answer this CLI can't read as the message it asked for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Unread {
     /// Not an HTTP response at all: the connection carried something else, or broke.
     Garbled,
     /// A response that isn't a success, or whose body isn't the message.
     Refused { status: u16, body: String },
+}
+
+/// A body this CLI couldn't read may be the message it asked for: it shows only how long it is.
+impl std::fmt::Debug for Unread {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Garbled => f.write_str("Garbled"),
+            Self::Refused { status, body } => f
+                .debug_struct("Refused")
+                .field("status", status)
+                .field("body", &body.len())
+                .finish(),
+        }
+    }
 }
 
 /// The message in `response`, its body read as `limits` read it.
@@ -46,6 +60,7 @@ pub fn decode<T: DeserializeOwned>(response: &[u8], limits: Limits) -> Result<T,
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::redaction::hides_the_secret;
     use bazhen_protocol::daemon::StopResponse;
     use bazhen_protocol::tasks::TaskCommandResponse;
 
@@ -90,5 +105,14 @@ mod tests {
                 Err(Unread::Garbled),
             ]
         );
+    }
+
+    #[test]
+    fn an_unread_answer_shows_how_long_its_body_is_but_never_the_body() {
+        let unread = Unread::Refused {
+            status: 200,
+            body: r#"{"brief":"export TOKEN=s3cret"}"#.to_owned(),
+        };
+        hides_the_secret(&unread, &["body: 31", "status: 200"]);
     }
 }

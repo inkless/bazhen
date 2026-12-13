@@ -19,6 +19,8 @@ mod lifecycle;
 mod out;
 mod paths;
 mod printers;
+#[cfg(test)]
+mod redaction;
 pub mod reply;
 mod screen;
 mod shells;

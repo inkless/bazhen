@@ -33,7 +33,7 @@ const RECHECK: Duration = Duration::from_secs(2);
 const READ_AT_ONCE: usize = 64 << 10;
 
 /// One thing to do.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Step {
     /// A request for the holder.
     Send(Request),
@@ -44,6 +44,19 @@ pub enum Step {
     /// Something the person should read once their terminal is theirs again.
     Note(String),
     End(Ending),
+}
+
+/// Bytes for the person's terminal are its output: they show only how many there are.
+impl std::fmt::Debug for Step {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Send(value) => f.debug_tuple("Send").field(value).finish(),
+            Self::Show(value) => f.debug_tuple("Show").field(&value.len()).finish(),
+            Self::Clear => f.write_str("Clear"),
+            Self::Note(value) => f.debug_tuple("Note").field(value).finish(),
+            Self::End(value) => f.debug_tuple("End").field(value).finish(),
+        }
+    }
 }
 
 /// A direct attachment's state between steps: whether it holds the writer slot, and the ids its
@@ -398,6 +411,7 @@ fn write_whole(stream: &mut UnixStream, frame: &[u8]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::redaction::hides_the_secret;
     use crate::testing::Dir;
     use bazhen_holder_proto::body::{ErrorBody, ErrorCode};
     use bazhen_holder_proto::request_decoder;
@@ -609,5 +623,11 @@ mod tests {
             matches!(&none, Failed::Refused(m) if m.starts_with("no holder answers for term_x")),
             "{none:?}"
         );
+    }
+
+    #[test]
+    fn output_for_the_terminal_shows_how_many_bytes_there_are_but_never_a_byte() {
+        let show = Step::Show(b"$ export TOKEN=s3cret\r\n".to_vec());
+        hides_the_secret(&show, &["Show(23)"]);
     }
 }
