@@ -2,6 +2,7 @@
 //! already inside a capped run.
 
 use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 use bazhen_cgroup::cgroup_of;
 use bazhen_host_guard::scope::scope_args;
@@ -106,6 +107,16 @@ pub(crate) fn scope_cgroup(read: Read<'_>) -> Option<String> {
     let mut parts = scope.rsplit('/');
     let (unit, slice) = (parts.next()?, parts.next()?);
     (is_capped_unit(unit) && slice == SLICE).then(|| scope.to_owned())
+}
+
+/// The capped scope this process runs in itself, in neither of its two cgroups yet, as a
+/// directory: the one cgroup `--in-scope` may split. None anywhere else, so run outside a capped
+/// scope it makes no cgroup in whatever cgroup it was started in.
+#[must_use]
+pub fn unsplit_scope(read: Read<'_>) -> Option<PathBuf> {
+    let scope = scope_cgroup(read)?;
+    (own_cgroup(read)? == scope)
+        .then(|| Path::new(bazhen_cgroup::CGROUP_ROOT).join(scope.trim_start_matches('/')))
 }
 
 /// The memory cap of the capped scope this process runs in, read from the kernel rather than the
@@ -308,6 +319,28 @@ mod tests {
         assert_eq!(cap(&format!("{SCOPE}/tests")), Some(8 * GIB));
         assert_eq!(cap(&format!("{SCOPE}/tests/deeper")), None);
         assert_eq!(cap(&format!("{SCOPE}/holder")), None);
+    }
+
+    #[test]
+    fn splits_only_a_capped_scope_it_runs_in_itself() {
+        let unsplit = |cgroup: &str| {
+            let cgroup = format!("0::{cgroup}\n");
+            unsplit_scope(&reader(&[("/proc/self/cgroup", &cgroup)]))
+        };
+        assert_eq!(
+            unsplit(SCOPE),
+            Some(PathBuf::from(format!("/sys/fs/cgroup{SCOPE}")))
+        );
+        assert_eq!(unsplit(&format!("{SCOPE}/runner")), None);
+        assert_eq!(unsplit(&format!("{SCOPE}/tests")), None);
+        assert_eq!(
+            unsplit("/user.slice/user-1000.slice/user@1000.service/app.slice/term.scope"),
+            None
+        );
+        assert_eq!(
+            unsplit(&SCOPE.replace("bazhen-tests.slice", "app.slice")),
+            None
+        );
     }
 
     #[test]

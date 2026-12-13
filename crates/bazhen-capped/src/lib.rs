@@ -29,7 +29,7 @@ pub use args::{
 };
 pub use caps::{
     CAPPED_ENV, Read, capped_scope, cgroup_limit, clamp_memory, fallback_watchdog, is_ancestor,
-    read_file, scope_argv, slice_memory,
+    read_file, scope_argv, slice_memory, unsplit_scope,
 };
 pub use cli::{KILLS_ENV, enclosed_here, run};
 pub use cover::{

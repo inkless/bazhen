@@ -1,4 +1,4 @@
-use std::io::Write as _;
+use std::io::{self, Write as _};
 use std::os::unix::process::CommandExt as _;
 use std::process::{Command, ExitCode};
 
@@ -15,7 +15,10 @@ fn say(line: &str) {
 fn in_scope(tests_max: u64, command: &[String]) -> ExitCode {
     let made = bazhen_capped::enter_leaves(
         tests_max,
-        bazhen_cgroup::own_cgroup,
+        || {
+            bazhen_capped::unsplit_scope(&bazhen_capped::read_file)
+                .ok_or_else(|| io::Error::other("it runs in no capped scope of its own"))
+        },
         |scope, leaves, caps| bazhen_cgroup::make_leaves(scope, leaves, caps).map(drop),
     );
     if let Err(why) = made {

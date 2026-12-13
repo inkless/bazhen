@@ -87,8 +87,9 @@ pub fn split_in_scope(argv: &[String]) -> Option<Result<(u64, &[String]), Usage>
 }
 
 /// Makes the scope's two cgroups, with `tests/` capped at `tests_max` with no swap, and moves this
-/// process into `runner/`. `scope` names the cgroup this process runs in, and `make` makes the
-/// two in it, as [`bazhen_cgroup::make_leaves`] does.
+/// process into `runner/`. `scope` names the capped scope this process runs in itself, and fails
+/// anywhere else ([`crate::unsplit_scope`]); `make` makes the two in it, as
+/// [`bazhen_cgroup::make_leaves`] does.
 ///
 /// # Errors
 ///
