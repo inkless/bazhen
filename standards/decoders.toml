@@ -1458,6 +1458,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   daemon wrote, then closes the terminal through HolderRuntime::close, whose answers \
   FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decodes, and forgets it in \
   what each events receiver keeps; parses nothing"""
+"crates/bazhen-daemon/src/holder.rs::Holder::end_unanswering" = """\
+  reads the recorded locator through holder_ref's HolderLocator::decode, serde_json of text the \
+  daemon wrote, then asks HolderRuntime::end_unanswering, and maps what it came to; parses \
+  nothing"""
 "crates/bazhen-daemon/src/holder.rs::Holder::health" = """\
   maps the report HolderRuntime::health reads from hellos, which FrameDecoder::next_frame (the \
   proto crate's frame target fuzzes it) decodes, to the daemon's; parses nothing"""
@@ -1708,6 +1712,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::acquire" = """\
   builds the control connection's Opening from the runtime's options and asks Controls::acquire \
   for a guard; reads no bytes"""
+"crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::end_unanswering" = """\
+  reads a hello through reach, whose frames FrameDecoder::next_frame decodes, which the proto \
+  crate's frame target fuzzes, and the listener's pid through bazhen_pid::peer_pid, a kernel \
+  SO_PEERCRED read; parses nothing"""
 "crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::close" = """\
   closes the holder through its client, whose answers FrameDecoder::next_frame (the proto crate's \
   frame target fuzzes it) decodes, forgetting its control connection through Forgetting however it \

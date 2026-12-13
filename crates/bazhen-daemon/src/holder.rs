@@ -21,7 +21,7 @@ use bazhen_protocol::terminals::TerminalScreen;
 use bazhen_runtime_holder::{
     HealthState, HolderBuild, HolderLocator, HolderRef, HolderRuntime, InstallOptions,
     InstalledHolder, ProcessLaunch, RuntimeError, RuntimeEvent, StaleReason, TerminalSpec,
-    TerminalTags,
+    TerminalTags, Unanswering as Ended,
 };
 use tokio::sync::broadcast;
 
@@ -29,6 +29,7 @@ use crate::failure::detail;
 use crate::terminals::{
     AgentsFound, Answer, Compatibility, Event, Events, Exit, FoundAgent, FoundShell, Kind,
     NewTerminal, Recorded, Restart, ShellForeground, ShellsFound, TerminalError, Terminals,
+    Unanswering,
 };
 
 /// The size a terminal starts at, until a view attaches and sets its own.
@@ -663,6 +664,7 @@ impl Terminals for Holder {
             Ok(ShellsFound {
                 found,
                 unreadable: listing.unreadable,
+                unservable: listing.unservable,
             })
         })
     }
@@ -701,6 +703,31 @@ impl Terminals for Holder {
             Ok(AgentsFound {
                 found,
                 unreadable: listing.unreadable,
+                unservable: listing.unservable,
+            })
+        })
+    }
+
+    fn end_unanswering<'a>(
+        &'a self,
+        terminal: &'a TerminalId,
+        recorded: Option<&'a Recorded>,
+    ) -> Answer<'a, Result<Unanswering, TerminalError>> {
+        Box::pin(async move {
+            // A locator that can't be read names no holder, so proves none ours.
+            let recorded = recorded.and_then(|recorded| holder_ref(recorded).ok());
+            let came = self
+                .runtime
+                .end_unanswering(terminal, recorded.as_ref())
+                .await
+                .map_err(|e| terminal_error(&e))?;
+            Ok(match came {
+                Ended::Ended(holder) => Unanswering::Ended {
+                    pid: holder.pid.as_raw_pid().unsigned_abs().into(),
+                },
+                Ended::Answers => Unanswering::Answers,
+                Ended::Gone => Unanswering::Gone,
+                Ended::Left(why) => Unanswering::Left(why),
             })
         })
     }

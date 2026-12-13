@@ -24,6 +24,9 @@ pub(crate) struct FakeHost {
     pub(crate) running: Option<bool>,
     pub(crate) rebinds: bool,
     pub(crate) rebound: Mutex<Vec<HolderProcess>>,
+    /// Whether a kill is taken as sent.
+    pub(crate) kills: bool,
+    pub(crate) killed: Mutex<Vec<HolderProcess>>,
     pub(crate) leader: Option<Leader>,
     /// What a mark is read as, of any holder.
     pub(crate) mark: Option<u64>,
@@ -42,6 +45,8 @@ impl Default for FakeHost {
             running: Some(false),
             rebinds: false,
             rebound: Mutex::default(),
+            kills: true,
+            killed: Mutex::default(),
             leader: None,
             mark: Some(MARK),
             asked: Arc::default(),
@@ -72,6 +77,11 @@ impl Host for FakeHost {
     fn rebind(&self, holder: HolderProcess) -> Boxed<Result<bool, bazhen_host_guard::Error>> {
         self.rebound.lock().unwrap().push(holder);
         Box::pin(std::future::ready(Ok(self.rebinds)))
+    }
+
+    fn kill(&self, holder: HolderProcess) -> Result<bool, bazhen_host_guard::Error> {
+        self.killed.lock().unwrap().push(holder);
+        Ok(self.kills)
     }
 
     fn running(&self, _: HolderProcess) -> Option<bool> {

@@ -11,7 +11,8 @@ use bazhen_protocol::shells::TerminalState;
 use bazhen_store::ShellRow;
 
 use super::{RUNTIME, Shells};
-use crate::terminals::FoundShell;
+use crate::terminals::{FoundShell, Recorded, Unanswering};
+use crate::unanswered::{Look, Unanswered};
 
 /// The ticks between sweeps nothing asked for: a minute of five-second ticks. A sweep says hello
 /// to every holder, and one that accepts but never answers holds the tick for its whole wait, so
@@ -22,12 +23,14 @@ const SWEEP_EVERY: u32 = 12;
 /// of sweeps nothing asked for.
 const MAX_BACKOFF: u32 = 5;
 
-/// What the sweep carries from one sweep to the next: each stray it couldn't close, the last
-/// failure of a whole read, so a lasting one is said once, whether a sweep was asked for, and the
-/// ticks since the last one nothing asked for.
+/// What the sweep carries from one sweep to the next: each stray it couldn't close, each whose
+/// holder hasn't answered since first seen so, the last failure of a whole read, so a lasting one
+/// is said once, whether a sweep was asked for, and the ticks since the last one nothing asked
+/// for.
 #[derive(Debug, Default)]
 pub(crate) struct Strays {
     failed: HashMap<String, Failed>,
+    unanswered: Unanswered,
     fault: Option<String>,
     asked: bool,
     ticks: u32,
@@ -86,9 +89,13 @@ impl Shells {
     /// read, and one whose last close failed and is still waiting out its backoff are left for a
     /// later sweep.
     ///
-    /// A stray the runtime lists as unreadable, one that accepts but never says hello, is never
-    /// closed here: it can't be told apart from a holder another store owns. It is only kept from
-    /// hiding the strays that can be read.
+    /// A stray the runtime lists as unreadable, one that accepts but never says hello, or as
+    /// unservable, one that speaks no protocol this build does, can't be asked to close. It is
+    /// ended by the runtime's signal instead, on the same terms as to its shell, and only once it
+    /// is still listed so on a sweep `UNANSWERED_FOR` after the one that first saw it so: a holder
+    /// only slow to answer isn't ended for one missed hello. The runtime sends it only to the pid the kernel
+    /// names as listening at that terminal's socket, and only when that pid is the holder this
+    /// store recorded for the shell, or one the runtime's create started there, and still is.
     pub(crate) async fn close_strays(&self) {
         let read = match self.deps.terminals.shells().await {
             Ok(read) => {
@@ -105,17 +112,29 @@ impl Shells {
                 return;
             }
         };
-        let listed: HashSet<String> = read
+        let unanswering: Vec<&TerminalId> =
+            read.unreadable.iter().chain(&read.unservable).collect();
+        let listed: HashSet<&str> = read
             .found
             .iter()
             .map(|found| found.terminal.terminal_id.as_str())
-            .chain(read.unreadable.iter().map(TerminalId::as_str))
-            .map(str::to_owned)
+            .chain(unanswering.iter().map(|id| id.as_str()))
             .collect();
-        self.strays().failed.retain(|id, _| listed.contains(id));
+        {
+            let mut strays = self.strays();
+            strays.failed.retain(|id, _| listed.contains(id.as_str()));
+            strays
+                .unanswered
+                .retain(|id| unanswering.iter().any(|listed| listed.as_str() == id));
+        }
         for found in &read.found {
             if self.stray_due(found.terminal.terminal_id.as_str()) {
                 self.close_stray(found).await;
+            }
+        }
+        for id in unanswering {
+            if self.stray_due(id.as_str()) {
+                self.end_stray(id).await;
             }
         }
     }
@@ -170,6 +189,76 @@ impl Shells {
         }
     }
 
+    /// Ends the holder of `id` that can't be read or spoken to if its shell has ended, in the
+    /// shell's turn unless a command holds it, once it has gone unanswered long enough.
+    async fn end_stray(&self, terminal: &TerminalId) {
+        let id = terminal.as_str();
+        let Some(_turn) = self.deps.turns.try_take(id) else {
+            return;
+        };
+        let shell = match self.shell(id).await {
+            Ok(Some(shell)) if ended(&shell) => shell,
+            Ok(_) => {
+                self.stray_forgotten(id);
+                return;
+            }
+            Err(err) => {
+                self.stray_failed(id, format!("shell {id} couldn't be read: {err}"));
+                return;
+            }
+        };
+        let state = shell.state.as_str();
+        let look = self.strays().unanswered.look(id);
+        match look {
+            Look::First => {
+                tracing::warn!(
+                    "bazhen: shells: shell {id} was recorded {state} while its holder still runs, and that holder doesn't answer; it is ended if it still doesn't in a minute"
+                );
+                return;
+            }
+            Look::Waiting => return,
+            Look::Due => {}
+        }
+        let recorded = shell.locator.map(|locator| Recorded {
+            terminal_id: terminal.clone(),
+            locator,
+        });
+        match self
+            .deps
+            .terminals
+            .end_unanswering(terminal, recorded.as_ref())
+            .await
+        {
+            Ok(Unanswering::Ended { pid }) => {
+                self.stray_forgotten(id);
+                tracing::warn!(
+                    "bazhen: shells: sent SIGKILL to holder pid {pid} of shell {id}, which was recorded {state}: it went a minute unanswered, and the kernel showed it as the holder recorded or started for that shell"
+                );
+            }
+            Ok(Unanswering::Answers | Unanswering::Gone) => self.stray_forgotten(id),
+            Ok(Unanswering::Left(why)) => self.stray_failed(
+                id,
+                format!(
+                    "shell {id} was recorded {state} while its holder still runs and doesn't answer, and that holder is left running: {why}"
+                ),
+            ),
+            Err(err) => self.stray_failed(
+                id,
+                format!(
+                    "shell {id} was recorded {state} while its holder still runs and doesn't answer, and that holder can't be ended: {err}"
+                ),
+            ),
+        }
+    }
+
+    /// Forgets the stray `id` names: its shell is no longer ended, or its holder answers or has
+    /// gone.
+    fn stray_forgotten(&self, id: &str) {
+        let mut strays = self.strays();
+        strays.failed.remove(id);
+        strays.unanswered.forget(id);
+    }
+
     /// Notes that the stray `id` names couldn't be closed, saying why unless that was said last,
     /// and waits twice as long as last time, up to `MAX_BACKOFF`, before trying it again.
     fn stray_failed(&self, id: &str, said: String) {
@@ -197,7 +286,18 @@ mod tests {
     use super::*;
     use crate::shells::ShellError;
     use crate::shells::tests::{Harness, Said, setup};
+    use std::time::Duration;
+
+    use crate::terminals::fake::HOLDER_PID;
     use crate::testing::runtime;
+    use crate::unanswered::UNANSWERED_FOR;
+
+    /// Sweeps a moment apart, then one `UNANSWERED_FOR` after the first.
+    const TWO_LOOKS: [Duration; 3] = [
+        Duration::ZERO,
+        Duration::from_secs(5),
+        Duration::from_secs(55),
+    ];
 
     fn forced(key: &str) -> CloseShellRequest {
         CloseShellRequest {
@@ -258,6 +358,32 @@ mod tests {
 
         fn closed_holders(&self) -> Vec<String> {
             self.fake.state.lock().unwrap().closed.clone()
+        }
+
+        /// The holders the runtime was asked to end as unanswering, and did.
+        fn ended_unanswering(&self) -> Vec<String> {
+            self.fake.state.lock().unwrap().unanswering_ended.clone()
+        }
+
+        /// Whether `id` runs after each sweep, each `after` the last.
+        async fn runs_after_sweeps(&self, id: &str, after: &[Duration]) -> Vec<bool> {
+            let mut runs = Vec::new();
+            for by in after {
+                self.aged(*by);
+                self.shells.close_strays().await;
+                runs.push(self.runs(id));
+            }
+            runs
+        }
+
+        /// Ages every unanswering holder's first look `by`.
+        fn aged(&self, by: Duration) {
+            self.shells
+                .strays
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .unanswered
+                .backdate(by);
         }
 
         /// A shell the store records opening on `runtime`.
@@ -458,6 +584,115 @@ mod tests {
             h.fake.set(|state| state.unreadable.clear());
             h.shells.close_strays().await;
             assert_eq!((first, h.runs(&unread)), ((true, false), false));
+        });
+    }
+
+    #[test]
+    fn ends_the_unanswering_holder_of_a_shell_closed_past_it_once_it_goes_a_minute_unanswered() {
+        let h = setup(100);
+        let said = Said::default();
+        let _logging = said.logging();
+        runtime().block_on(async {
+            let id = h.closed_past_its_holder("open").await;
+            h.fake.set(|state| {
+                state.unreadable.insert(id.clone());
+            });
+            let runs = h.runs_after_sweeps(&id, &TWO_LOOKS).await;
+            assert_eq!(
+                (
+                    runs,
+                    h.ended_unanswering(),
+                    h.closed_holders(),
+                    said.times(&format!(
+                        "sent SIGKILL to holder pid {HOLDER_PID} of shell {id}, which was recorded closed"
+                    )),
+                    h.strays_failed(),
+                ),
+                (vec![true, true, false], vec![id], Vec::<String>::new(), 1, 0)
+            );
+        });
+    }
+
+    #[test]
+    fn ends_the_outdated_holder_of_a_shell_closed_past_it_once_it_goes_a_minute_unanswered() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let id = h.closed_past_its_holder("open").await;
+            h.fake.set(|state| {
+                state.unservable.insert(id.clone());
+            });
+            let runs = h.runs_after_sweeps(&id, &TWO_LOOKS).await;
+            assert_eq!(
+                (runs, h.ended_unanswering()),
+                (vec![true, true, false], vec![id])
+            );
+        });
+    }
+
+    #[test]
+    fn sends_nothing_to_a_stray_for_one_missed_hello_and_closes_it_once_it_answers() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let id = h.closed_past_its_holder("open").await;
+            h.fake.set(|state| {
+                state.unreadable.insert(id.clone());
+            });
+            let first = h.runs_after_sweeps(&id, &[Duration::ZERO]).await;
+            h.fake.set(|state| state.unreadable.clear());
+            let then = h.runs_after_sweeps(&id, &[UNANSWERED_FOR]).await;
+            assert_eq!(
+                (first, then, h.ended_unanswering(), h.closed_holders()),
+                (vec![true], vec![false], Vec::<String>::new(), vec![id])
+            );
+        });
+    }
+
+    #[test]
+    fn leaves_unanswering_holders_it_cant_prove_belong_to_an_ended_shell() {
+        let h = setup(100);
+        let said = Said::default();
+        let _logging = said.logging();
+        runtime().block_on(async {
+            let running = h.open("running").await.unwrap();
+            let unrecorded = h.opening_unanswered().await;
+            h.record_closed(&unrecorded).await;
+            h.start_unrecorded(&unrecorded, None);
+            let unknown = TerminalId::mint(1, [7; 16]).as_str().to_owned();
+            h.start_unrecorded(&unknown, None);
+            let all = [running, unrecorded.clone(), unknown];
+            h.fake.set(|state| state.unreadable.extend(all.iter().cloned()));
+            for _ in 0..8 {
+                h.aged(UNANSWERED_FOR);
+                h.shells.close_strays().await;
+            }
+            assert_eq!(
+                (
+                    h.ended_unanswering(),
+                    h.closed_holders(),
+                    all.iter().filter(|id| h.runs(id)).count(),
+                    said.times(&format!("shell {unrecorded} was recorded closed while its holder still runs and doesn't answer, and that holder is left running")),
+                ),
+                (Vec::<String>::new(), Vec::<String>::new(), all.len(), 1)
+            );
+        });
+    }
+
+    #[test]
+    fn leaves_an_unanswering_stray_a_command_holds_the_turn_of_until_it_is_let_go() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let id = h.closed_past_its_holder("open").await;
+            h.fake.set(|state| {
+                state.unreadable.insert(id.clone());
+            });
+            let turn = h.shells.deps.turns.try_take(&id).unwrap();
+            let held = h.runs_after_sweeps(&id, &[UNANSWERED_FOR; 3]).await;
+            drop(turn);
+            let let_go = h.runs_after_sweeps(&id, &TWO_LOOKS).await;
+            assert_eq!(
+                (held, let_go),
+                (vec![true, true, true], vec![true, true, false])
+            );
         });
     }
 

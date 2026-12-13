@@ -56,7 +56,7 @@ pub use locator::{HolderLocator, HolderRef, LocatorError};
 pub use runtime::{
     Compatibility, ForegroundProcess, HELLO, HealthState, HolderBuild, HolderRuntime,
     InventoryEntry, Listing, Needs, ProcessLaunch, REQUEST, RuntimeError, RuntimeHealth,
-    RuntimeOptions, StaleReason, TerminalSpec,
+    RuntimeOptions, StaleReason, TerminalSpec, Unanswering,
 };
 pub use sockets::{HolderRoot, UnsafeHolderDir};
 pub use stream::{
