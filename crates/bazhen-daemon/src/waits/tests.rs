@@ -265,7 +265,10 @@ impl Daemon {
         self.write(move |w| {
             bodies
                 .iter()
-                .map(|body| w.queue_mail(&agent(), body, None).map(|(id, _)| id))
+                .map(|body| {
+                    w.queue_mail(&agent(), bazhen_store::NewMail::human(body))
+                        .map(|(id, _)| id)
+                })
                 .collect()
         })
     }

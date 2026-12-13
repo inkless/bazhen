@@ -1359,6 +1359,26 @@ mod tests {
         }
 
         #[test]
+        fn refuses_an_agent_any_agents_messages_its_own_too_and_serves_them_to_the_human() {
+            let (_dir, store, thread) = daemon();
+            let one = agent('1');
+            let asking = [("bazhen-agent-token", TOKEN)];
+            let path = format!("/v1/agents/{one}/messages");
+            let ask = |headers: &[(&str, &str)]| {
+                ask(router(&store, None), "GET", &path, headers, None, false)
+            };
+            assert_eq!(
+                (ask(&asking), ask(&[]).0),
+                (
+                    refused("forbidden", &format!("an agent can't use GET {path}")),
+                    200
+                ),
+                "an agent refused even its own mail, which may hold what the human typed"
+            );
+            thread.finish();
+        }
+
+        #[test]
         fn makes_an_agents_task_and_its_subtask_owned_by_it_and_refuses_one_under_a_task_not_its_own()
          {
             let (dir, store, thread) = daemon();

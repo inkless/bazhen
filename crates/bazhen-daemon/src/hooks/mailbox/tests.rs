@@ -357,7 +357,7 @@ fn wakes_a_held_waiter_with_mail_sent_to_it_and_takes_the_ack_of_that_offer_only
             vec![
                 step(
                     "queued",
-                    json!({ "agentId": f.agent.as_str(), "body": "hello" })
+                    json!({ "agentId": f.agent.as_str(), "body": "hello", "composed": false })
                 ),
                 step("offered", json!({})),
                 step("emitted", json!({})),

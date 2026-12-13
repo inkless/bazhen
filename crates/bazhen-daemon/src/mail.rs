@@ -19,10 +19,12 @@ use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, MessageId};
-use bazhen_protocol::mail::{MailboxState, SendMessageRequest, SendMessageResponse};
+use bazhen_protocol::mail::{
+    AgentMessagesResponse, MailboxState, MessageSender, SendMessageRequest, SendMessageResponse,
+};
 use bazhen_protocol::mail_events::{MailAccepted, MailUndeliverable, UndeliverableReason};
 use bazhen_protocol::text::{literal, quote_note};
-use bazhen_store::{AppendError, MailChange, OnceError, Store, Writer as StoreWriter};
+use bazhen_store::{AppendError, MailChange, NewMail, OnceError, Store, Writer as StoreWriter};
 use serde::Serialize;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -210,6 +212,36 @@ pub(crate) struct Queued {
 /// Unbounded, so a write at start, before anything drains it, neither waits nor loses mail.
 pub(crate) type Handing = mpsc::UnboundedSender<Queued>;
 
+/// The most messages `GET /v1/agents/:id/messages` answers: the newest.
+pub(crate) const MESSAGES_SHOWN: u32 = 200;
+
+/// `GET /v1/agents/:id/messages`: the newest messages to and from the agent, oldest first, with
+/// who wrote each and their words. Only the human's: the caller guard refuses an agent, as it
+/// does every route `AGENT_OPEN` doesn't name, since the words may hold what someone typed.
+pub(crate) async fn messages(State(shared): State<Shared>, PathId(reference): PathId) -> Response {
+    let store = shared.store.clone();
+    let read = tokio::task::spawn_blocking(move || {
+        let reader = store.reader()?;
+        let reads = reader.reads();
+        let Some(agent) = reads.resolve_agent(&reference)? else {
+            return Ok(Err(reference));
+        };
+        let messages = reads.agent_messages(&agent, MESSAGES_SHOWN)?;
+        Ok::<_, rusqlite::Error>(Ok(AgentMessagesResponse { messages }))
+    })
+    .await;
+    match read {
+        Ok(Ok(Ok(messages))) => axum::Json(messages).into_response(),
+        Ok(Ok(Err(reference))) => fail(
+            StatusCode::NOT_FOUND,
+            ErrorCode::NotFound,
+            &format!("no agent {reference}"),
+        ),
+        Ok(Err(err)) => internal(&err),
+        Err(err) => internal(&err),
+    }
+}
+
 /// `POST /v1/agents/:id/messages`: the human sends as Bazhen, an agent as itself to another. The
 /// path names the agent by its id or its live name, resolved before the key is replayed.
 pub(crate) async fn send(
@@ -298,7 +330,7 @@ fn sent(
         None => {
             let kept = kept(agent, &req.body, None)?;
             store.once(&req.idempotency_key, &kept, |w| {
-                queue_written(w, harnesses, agent, &req.body, None, &mut fresh)
+                queue_written(w, harnesses, agent, NewMail::human(&req.body), &mut fresh)
             })?
         }
         Some(caller) => store.write(|w| {
@@ -368,7 +400,14 @@ pub(crate) fn send_in(
     let response = if let Some(prior) = w.replay(&sent_key, &kept)? {
         prior
     } else {
-        let response = queue_written(w, harnesses, agent, &text, Some(caller), fresh)?;
+        let mail = NewMail {
+            body: &text,
+            sender: MessageSender::Agent {
+                agent_id: caller.clone(),
+            },
+            words: Some(said.body),
+        };
+        let response = queue_written(w, harnesses, agent, mail, fresh)?;
         w.answered(&sent_key, &kept, &response)?;
         response
     };
@@ -387,22 +426,36 @@ pub(crate) fn send_under(
     fresh: &mut Vec<Queued>,
 ) -> Result<SendMessageResponse, Sending> {
     once_under(w, agent, key, body, || {
-        queue(w, harnesses, agent, body, None, fresh)
+        queue(w, harnesses, agent, bazhen(body), fresh)
     })
 }
 
-/// The human's own words to `agent`, as `send_under` sends Bazhen's, but past the limit too
-/// (`queue_written`).
+/// Mail Bazhen composed: `body` is its own words.
+pub(crate) fn bazhen(body: &str) -> NewMail<'_> {
+    NewMail {
+        body,
+        sender: MessageSender::Bazhen,
+        words: None,
+    }
+}
+
+/// The human's own `words` to `agent`, framed as `body`, as `send_under` sends Bazhen's, but past
+/// the limit too (`queue_written`).
 pub(crate) fn send_written_under(
     w: &StoreWriter<'_>,
     harnesses: &Harnesses,
     agent: &AgentId,
     key: &str,
-    body: &str,
+    (body, words): (&str, &str),
     fresh: &mut Vec<Queued>,
 ) -> Result<SendMessageResponse, Sending> {
     once_under(w, agent, key, body, || {
-        queue_written(w, harnesses, agent, body, None, fresh)
+        let mail = NewMail {
+            body,
+            sender: MessageSender::Human,
+            words: Some(words),
+        };
+        queue_written(w, harnesses, agent, mail, fresh)
     })
 }
 
@@ -447,12 +500,11 @@ pub(crate) fn queue(
     w: &StoreWriter<'_>,
     harnesses: &Harnesses,
     agent: &AgentId,
-    body: &str,
-    from: Option<&AgentId>,
+    mail: NewMail<'_>,
     fresh: &mut Vec<Queued>,
 ) -> Result<SendMessageResponse, Sending> {
-    within_limit(body)?;
-    queue_written(w, harnesses, agent, body, from, fresh)
+    within_limit(mail.body)?;
+    queue_written(w, harnesses, agent, mail, fresh)
 }
 
 /// Queues mail carrying what a sender wrote, the human or an agent, for `agent`, as `queue` does
@@ -463,8 +515,7 @@ pub(crate) fn queue_written(
     w: &StoreWriter<'_>,
     harnesses: &Harnesses,
     agent: &AgentId,
-    body: &str,
-    from: Option<&AgentId>,
+    mail: NewMail<'_>,
     fresh: &mut Vec<Queued>,
 ) -> Result<SendMessageResponse, Sending> {
     let takes_none = || Sending::NoAgent(format!("no agent {agent} that takes mail"));
@@ -492,7 +543,7 @@ pub(crate) fn queue_written(
             session: session.as_ref(),
         })
         .map_err(|refusal| Sending::NoAgent(format!("no agent {agent} {}", refusal.reason)))?;
-    let (message_id, event) = w.queue_mail(agent, body, from)?;
+    let (message_id, event) = w.queue_mail(agent, mail)?;
     fresh.push(Queued {
         agent: agent.clone(),
         message: message_id.clone(),

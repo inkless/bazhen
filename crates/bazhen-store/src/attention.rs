@@ -514,7 +514,7 @@ mod tests {
         let mut store = store(&dir, "running");
         let give_up = |store: &mut Store, reason: UndeliverableReason| {
             let message = store
-                .write(|w| w.queue_mail(&agent(), "hi", None))
+                .write(|w| w.queue_mail(&agent(), crate::NewMail::human("hi")))
                 .unwrap()
                 .0;
             store

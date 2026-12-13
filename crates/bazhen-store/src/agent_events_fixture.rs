@@ -59,6 +59,8 @@ fn read<T: DeserializeOwned>(name: &str) -> T {
 const COLUMNS_SINCE: &[(&str, &str)] = &[
     ("agent_sessions", "last_started_event_id"),
     ("attention_items", "detail"),
+    ("mailbox", "words"),
+    ("mailbox", "composed"),
 ];
 const AGENT_FIELDS_SINCE: &[&str] = &["lastStartedAt"];
 const ATTENTION_FIELDS_SINCE: &[&str] = &["detail"];

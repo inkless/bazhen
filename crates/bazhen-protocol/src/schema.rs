@@ -21,10 +21,10 @@ use crate::daemon::{
 use crate::events::typed::{TypedEventFrame, TypedRecordedEvent};
 use crate::events::{ClientEventFrame, EventFrame, EventStreamQuery};
 use crate::mail::{
-    AnswerAttentionRequest, AnswerAttentionResponse, DismissAttentionRequest,
-    DismissAttentionResponse, HookAck, HookReply, HookRequest, ReplyAttentionRequest,
-    ReplyAttentionResponse, ResendAttentionRequest, ResendAttentionResponse, SendMessageRequest,
-    SendMessageResponse, WaitMessagesRequest, WaitMessagesResponse,
+    AgentMessagesResponse, AnswerAttentionRequest, AnswerAttentionResponse,
+    DismissAttentionRequest, DismissAttentionResponse, HookAck, HookReply, HookRequest,
+    ReplyAttentionRequest, ReplyAttentionResponse, ResendAttentionRequest, ResendAttentionResponse,
+    SendMessageRequest, SendMessageResponse, WaitMessagesRequest, WaitMessagesResponse,
 };
 use crate::notices::{
     DevicesResponse, DismissNoticeRequest, DismissNoticeResponse, PairRequest, PairResponse,
@@ -99,6 +99,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
     let messages = [
         generator.subschema_for::<AddTaskNoteRequest>(),
         generator.subschema_for::<AgentCommandResponse>(),
+        generator.subschema_for::<AgentMessagesResponse>(),
         generator.subschema_for::<AssignTaskRequest>(),
         generator.subschema_for::<AssignTaskResponse>(),
         generator.subschema_for::<BroadcastMessageRequest>(),

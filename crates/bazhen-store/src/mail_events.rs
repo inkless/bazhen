@@ -104,8 +104,8 @@ pub(crate) fn project_mail(
         MailChange::Queued(payload) => {
             tx.execute(
                 "INSERT INTO mailbox (id, agent_session_id, from_agent_id, body, state,
-                   created_event_id, updated_event_id)
-                 VALUES (?, ?, ?, ?, 'queued', ?, ?)",
+                   created_event_id, updated_event_id, words, composed)
+                 VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?)",
                 (
                     id,
                     payload.agent_id.as_str(),
@@ -113,6 +113,8 @@ pub(crate) fn project_mail(
                     &payload.body,
                     int(at.id)?,
                     int(at.id)?,
+                    &payload.words,
+                    payload.composed,
                 ),
             )?;
             Ok(())

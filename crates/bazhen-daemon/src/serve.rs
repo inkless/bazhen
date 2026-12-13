@@ -1256,7 +1256,7 @@ mod tests {
         boot_mail(&f);
         let peer = (
             "mailbox.queued".to_owned(),
-            serde_json::json!({ "agentId": f.peer.as_str(), "body": "now" }),
+            serde_json::json!({ "agentId": f.peer.as_str(), "body": "now", "composed": false }),
         );
         let accepted = (
             "mailbox.accepted".to_owned(),

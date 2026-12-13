@@ -235,11 +235,9 @@ impl Fixture {
     fn queue_mail(&self, body: &str) {
         let (agent, body) = (self.agent.clone(), body.to_owned());
         runtime()
-            .block_on(
-                self.shared
-                    .store
-                    .run(move |store| store.write(|w| w.queue_mail(&agent, &body, None))),
-            )
+            .block_on(self.shared.store.run(move |store| {
+                store.write(|w| w.queue_mail(&agent, bazhen_store::NewMail::human(&body)))
+            }))
             .unwrap()
             .unwrap();
     }
