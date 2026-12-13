@@ -156,7 +156,6 @@ while time.monotonic() < until:
     churn()
 print('the runner lived', flush=True)";
 
-/// The last part of the cgroup path a `/proc/self/cgroup` line names.
 /// The scope a run's command ran in, from its line of `/proc/self/cgroup`: the command runs in the
 /// scope's `runner/`, and a line that names anything else names no unit.
 fn unit_of(cgroup_line: &str) -> &str {

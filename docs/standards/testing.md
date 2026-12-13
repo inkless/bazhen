@@ -623,9 +623,10 @@ of its own, and a runaway dies alone.
   splits in two before its command runs: a cgroup named runner holds the command and all it
   starts, and one named tests holds each test binary, capped `RUNNER_ROOM` (512 MiB, at most a
   quarter of the run's cap) below the scope (`crates/bazhen-capped/src/leaves.rs`). Past the
-  tests' cap the kernel kills a test and nothing else: a killed process's pages stay charged a
-  moment after it has gone, and in one cgroup they took the next process to charge a page, often
-  the runner, as a second kill. A capped command inside a capped scope runs in that scope, under
+  tests' cap the kernel kills only in the tests' cgroup, which every test binary of the run shares:
+  it may take a test running beside the one that grew, but never the runner. A killed process's
+  pages stay charged a moment after it has gone, and in one cgroup they took the next process to
+  charge a page, often the runner, as a second kill. A capped command inside a capped scope runs in that scope, under
   its cap, unless it passes `--own-scope`: then it gets a scope of its own
   beside that one, and stopping that scope as the run ends ends everything in it, a process in a
   session of its own included. Its cap is held to 90% of the enclosing one, but adds to it rather

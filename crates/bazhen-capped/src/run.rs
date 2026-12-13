@@ -921,7 +921,8 @@ pub fn run_in(
             let (bin, line) = owned();
             run_group(&bin, &line, cap, Watch::Tree, false, around)
         }
-        // A test binary goes into its scope's tests' cgroup, so its kill takes nothing else.
+        // A test binary goes into its scope's tests' cgroup, so a kill at the tests' cap never
+        // takes the runner.
         Mode::Through if !as_run => {
             let tests = tests_cgroup(&read_file)?;
             let around = Around {

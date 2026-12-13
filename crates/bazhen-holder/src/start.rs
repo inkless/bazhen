@@ -179,7 +179,6 @@ fn start_marked(
     }
 }
 
-/// Every start step after the bind; one that fails hands the socket back to be removed.
 /// Moves the holder into its own cgroup in the terminal's scope, which the daemon delegates to it,
 /// and makes its child's beside it under `caps`.
 fn contain(caps: Containment) -> io::Result<ChildCgroup> {
@@ -190,6 +189,7 @@ fn contain(caps: Containment) -> io::Result<ChildCgroup> {
     make_leaves(&own_cgroup()?, Leaves::TERMINAL, caps)
 }
 
+/// Every start step after the bind; one that fails hands the socket back to be removed.
 fn serve(
     spec: &SpawnSpec,
     socket: Socket,
