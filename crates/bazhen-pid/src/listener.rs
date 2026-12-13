@@ -247,6 +247,19 @@ pub fn socket_inode(link: &[u8]) -> Option<u64> {
     std::str::from_utf8(inode).ok()?.parse().ok()
 }
 
+/// What the kernel's listening sockets show at a socket's file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Listener {
+    /// The candidate holding the socket that listens bound at the file.
+    Held(rustix::process::Pid),
+    /// A socket listens bound at the file, and no candidate holds it.
+    Unheld,
+    /// No listening socket is bound at the file's device and inode: nothing listens there, or
+    /// what does is unseen, its filesystem naming the file otherwise than the kernel's socket
+    /// table does, or it in another network namespace.
+    Unlisted,
+}
+
 #[cfg(target_os = "linux")]
 pub use linux::{ListenerError, MAX_SOCKETS, holding, listener_among, listening_at};
 
@@ -270,7 +283,8 @@ mod linux {
     use rustix::process::{Pid, PidfdFlags, pidfd_open};
 
     use super::{
-        BoundFile, ReplyError, UnixSocket, listening_bound_at, reply, request, socket_inode,
+        BoundFile, Listener, ReplyError, UnixSocket, listening_bound_at, reply, request,
+        socket_inode,
     };
 
     /// The most listening sockets a dump may list before it is refused as more than a host holds.
@@ -433,14 +447,17 @@ mod linux {
     }
 
     /// The one of `candidates` that holds the listening socket bound at `socket`'s file, named
-    /// with no connection to it; `None` when none of them does, or nothing listens there.
+    /// with no connection to it; or that none does, or that no listening socket is bound there.
     ///
     /// # Errors
     ///
     /// As `listening_at`'s.
-    pub fn listener_among(socket: &Path, candidates: &[Pid]) -> Result<Option<Pid>, ListenerError> {
+    pub fn listener_among(socket: &Path, candidates: &[Pid]) -> Result<Listener, ListenerError> {
         let inodes = listening_at(socket)?;
-        Ok(holding(candidates, &inodes))
+        if inodes.is_empty() {
+            return Ok(Listener::Unlisted);
+        }
+        Ok(holding(candidates, &inodes).map_or(Listener::Unheld, Listener::Held))
     }
 }
 
@@ -651,7 +668,7 @@ mod tests {
 
         use rustix::process::{Pid, getpid, getppid};
 
-        use super::super::{ListenerError, holding, listener_among, listening_at};
+        use super::super::{Listener, ListenerError, holding, listener_among, listening_at};
 
         struct Dir(PathBuf);
 
@@ -692,12 +709,15 @@ mod tests {
             assert_eq!(listening_at(&path).unwrap(), vec![inode(&first)]);
             let me = getpid();
             let parent = getppid().unwrap();
-            assert_eq!(listener_among(&path, &[parent, me]).unwrap(), Some(me));
+            assert_eq!(
+                listener_among(&path, &[parent, me]).unwrap(),
+                Listener::Held(me)
+            );
             assert!(
                 std::fs::read_dir(format!("/proc/{}/fd", parent.as_raw_pid())).is_ok(),
                 "the parent's descriptors are read, so it is seen not to hold the socket"
             );
-            assert_eq!(listener_among(&path, &[parent]).unwrap(), None);
+            assert_eq!(listener_among(&path, &[parent]).unwrap(), Listener::Unheld);
             assert_eq!(holding(&[me], &[u64::MAX]), None);
         }
 
@@ -714,6 +734,11 @@ mod tests {
             assert_ne!(inode(&first), inode(&other));
             drop(second);
             assert_eq!(listening_at(&path).unwrap(), Vec::<u64>::new());
+            assert_eq!(
+                listener_among(&path, &[getpid()]).unwrap(),
+                Listener::Unlisted,
+                "this process holds a listener, but bound at the file unlinked before"
+            );
             let unlistened = dir.0.join("c.sock");
             let _bound = UnixDatagram::bind(&unlistened).unwrap();
             assert_eq!(listening_at(&unlistened).unwrap(), Vec::<u64>::new());

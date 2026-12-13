@@ -15,6 +15,7 @@ use bazhen_host_guard::holder::{
 use bazhen_host_guard::scope::{
     CapsRefused, Containment, TerminalCaps, in_terminal_scope, probe_containment,
 };
+use bazhen_pid::listener::Listener;
 use rustix::process::Pid;
 
 pub(crate) type Boxed<T> = Pin<Box<dyn Future<Output = T> + Send>>;
@@ -65,7 +66,7 @@ pub(crate) trait Host: Send + Sync + fmt::Debug {
     /// The one of `candidates` that holds the listening socket bound at `socket`'s file, named by
     /// `sock_diag` and `/proc` with no connection to it, or `None` when none of them does. It
     /// blocks, on a few syscalls.
-    fn listener(&self, socket: &Path, candidates: &[Pid]) -> Result<Option<Pid>, Unnamed>;
+    fn listener(&self, socket: &Path, candidates: &[Pid]) -> Result<Listener, Unnamed>;
 }
 
 impl dyn Host + '_ {
@@ -134,17 +135,14 @@ impl Host for System {
         holder_mark(holder)
     }
 
-    fn listener(&self, socket: &Path, candidates: &[Pid]) -> Result<Option<Pid>, Unnamed> {
+    fn listener(&self, socket: &Path, candidates: &[Pid]) -> Result<Listener, Unnamed> {
         sock_diag_listener(socket, candidates)
     }
 }
 
 /// `Host::listener` on this machine.
 #[cfg(target_os = "linux")]
-pub(crate) fn sock_diag_listener(
-    socket: &Path,
-    candidates: &[Pid],
-) -> Result<Option<Pid>, Unnamed> {
+pub(crate) fn sock_diag_listener(socket: &Path, candidates: &[Pid]) -> Result<Listener, Unnamed> {
     use bazhen_pid::listener::{ListenerError, listener_among};
     listener_among(socket, candidates).map_err(|error| match error {
         ListenerError::Unavailable(_) => Unnamed::Unavailable(error.to_string()),
@@ -154,7 +152,7 @@ pub(crate) fn sock_diag_listener(
 
 /// `Host::listener` on this machine.
 #[cfg(target_os = "macos")]
-pub(crate) fn sock_diag_listener(_: &Path, _: &[Pid]) -> Result<Option<Pid>, Unnamed> {
+pub(crate) fn sock_diag_listener(_: &Path, _: &[Pid]) -> Result<Listener, Unnamed> {
     Err(Unnamed::Unavailable("sock_diag is Linux's".to_owned()))
 }
 

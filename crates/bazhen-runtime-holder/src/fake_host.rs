@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use bazhen_holder_proto::Request;
 use bazhen_host_guard::holder::{HolderProcess, StartError, StartHolderOptions};
 use bazhen_host_guard::scope::{CapsRefused, Containment, TerminalCaps};
+use bazhen_pid::listener::Listener;
 
 use crate::host::{Boxed, Host, Leader, Started, Unnamed, sock_diag_listener};
 
@@ -37,7 +38,7 @@ pub(crate) struct FakeHost {
     pub(crate) asked_at_mark: Mutex<Vec<usize>>,
     /// What naming a socket's listener comes to, or `None` to ask this machine's `sock_diag` of the
     /// test's own sockets.
-    pub(crate) listener: Option<Result<Option<rustix::process::Pid>, Unnamed>>,
+    pub(crate) listener: Option<Result<Listener, Unnamed>>,
     /// How many times a socket's listener was asked for.
     pub(crate) listeners_asked: AtomicUsize,
 }
@@ -114,7 +115,7 @@ impl Host for FakeHost {
         &self,
         socket: &Path,
         candidates: &[rustix::process::Pid],
-    ) -> Result<Option<rustix::process::Pid>, Unnamed> {
+    ) -> Result<Listener, Unnamed> {
         self.listeners_asked.fetch_add(1, Ordering::Relaxed);
         self.listener
             .clone()

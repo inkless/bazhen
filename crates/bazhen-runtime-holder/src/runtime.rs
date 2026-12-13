@@ -24,6 +24,7 @@ use bazhen_host_guard::holder::{
 use bazhen_host_guard::scope::{
     CapsRefused, Containment, ScopeLaunch, TerminalCaps, terminal_scope,
 };
+use bazhen_pid::listener::Listener;
 use bazhen_protocol::ids::TerminalId;
 use futures_util::StreamExt as _;
 use futures_util::future::join_all;
@@ -50,6 +51,14 @@ pub const REQUEST: Duration = Duration::from_secs(10);
 /// How long a found holder has to answer the request that proves its mark its own, past which it
 /// is left unmarked; a listing waits on it, so it is no longer than this, nor than a request.
 const MARK_ANSWER: Duration = Duration::from_secs(1);
+/// Why a holder is left when no listening socket the kernel lists is bound at its socket's file.
+/// The holder took or refused a connection a moment before, so something listened there: it has
+/// closed since, or it is unseen, as on a filesystem whose `stat` names the file otherwise than the
+/// kernel's socket table does (a btrfs subvolume, overlayfs without xino), or in another network
+/// namespace.
+const UNLISTED: &str = "its socket file's device and inode match no listening socket in the \
+     kernel's sock_diag dump: it stopped listening since, or its filesystem or network namespace \
+     hides it from the dump";
 /// The most foreground reads `foregrounds` has in flight at once.
 const FOREGROUND_ASKS: usize = 8;
 const DEFAULT_COLORTERM: &str = "truecolor";
@@ -1332,7 +1341,7 @@ impl HolderRuntime {
         let named = match asked {
             Err(_) => return Err("sock_diag named no listener at its socket in time".to_owned()),
             Ok(Err(failed)) => return Err(format!("sock_diag couldn't be asked: {failed}")),
-            Ok(Ok(Ok(Some(pid)))) => {
+            Ok(Ok(Ok(Listener::Held(pid)))) => {
                 tracing::debug!(
                     socket = %socket.display(),
                     pid = pid.as_raw_pid(),
@@ -1340,11 +1349,14 @@ impl HolderRuntime {
                 );
                 pid
             }
-            Ok(Ok(Ok(None))) => {
+            Ok(Ok(Ok(Listener::Unheld))) => {
                 return Err(
-                    "no holder recorded or started for it holds the socket listening at its file"
+                    "a socket listens at its file, and no holder recorded or started for it holds it"
                         .to_owned(),
                 );
+            }
+            Ok(Ok(Ok(Listener::Unlisted))) => {
+                return Err(UNLISTED.to_owned());
             }
             Ok(Ok(Err(Unnamed::Failed(why)))) => {
                 return Err(format!("what listens at its socket can't be named: {why}"));
@@ -3246,16 +3258,17 @@ mod tests {
     }
 
     /// Where `sock_diag` can't be asked at all, a connection names the listener, as it can while
-    /// the holder's queue has room; where it was asked and couldn't say, or said no candidate
-    /// holds the socket, nothing is connected to or sent.
+    /// the holder's queue has room; where it was asked and couldn't say, said no candidate holds
+    /// the socket, or listed none bound at its file, nothing is connected to or sent, and each is
+    /// left saying which.
     #[cfg(target_os = "linux")]
     #[test]
     fn connects_to_name_a_listener_only_where_sock_diag_is_unavailable() {
-        type Named = Result<Option<rustix::process::Pid>, Unnamed>;
+        type Named = Result<Listener, Unnamed>;
         let own = rustix::process::getpid();
         let unavailable = Err(Unnamed::Unavailable("no unix_diag".to_owned()));
         let malformed = Err(Unnamed::Failed("a malformed sock_diag reply".to_owned()));
-        let cases: [(Named, bool, &str); 4] = [
+        let cases: [(Named, bool, &str); 5] = [
             (unavailable.clone(), false, "ended"),
             (unavailable, true, "can't be connected to"),
             (
@@ -3264,10 +3277,11 @@ mod tests {
                 "can't be named: a malformed sock_diag reply",
             ),
             (
-                Ok(None),
+                Ok(Listener::Unheld),
                 false,
-                "no holder recorded or started for it holds",
+                "a socket listens at its file, and no holder recorded or started for it holds it",
             ),
+            (Ok(Listener::Unlisted), false, UNLISTED),
         ];
         for (listener, full, expected) in cases {
             let (mut fixture, host) = Fixture::new(
