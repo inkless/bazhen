@@ -617,20 +617,27 @@ of its own, and a runaway dies alone.
   reads the run's scope from the kernel, so setting the variable a watched run hands its children
   doesn't count; it counts only where systemd can't cap, and only when it names an ancestor.
 - **How a run is capped.** Where a systemd user manager enforces caps (systemd 254 or later, with
-  the memory controller delegated: a probe reads the caps back from inside a scope), each run is a
-  scope in `bazhen-tests.slice`, with no swap. Past its cap the kernel kills only the scope's
-  biggest process, and the run goes on to report it. A capped command inside a capped scope runs
-  in that scope, under its cap, unless it passes `--own-scope`: then it gets a scope of its own
-  beside that one, and stopping that scope as the run ends ends everything in it, a process in a
-  session of its own included. Its cap is held to 90% of the enclosing one, but adds to it rather
-  than counting within it, so only the slice holds the two together: it is for a run the enclosing
-  command waits on. falsify runs each run of the Rust tests so, since a test ended at its time
-  limit dies before its holders are stopped; it fails on what a run with no mutant left, unless a
-  test of that run was ended so. The slice holds all capped runs together to
-  60% of the machine. GitHub's ubuntu-latest runners have such a user manager, so CI's jobs there
-  run in scopes. Elsewhere (macOS, containers, older systemd) a watchdog sums the anonymous
-  memory of the run's process tree, and past the cap kills the whole run. A run prints its peak,
-  and the cap that fired, if one did: `capped: peak 1.2 GiB of 8 GiB`.
+  the memory controller delegated: a probe reads the caps back from inside a scope, and splits it as
+  a run's is split), each run is a scope in `bazhen-tests.slice`, with no swap. Past its cap the
+  kernel kills only the scope's biggest process, and the run goes on to report it. The scope splits
+  in two before its command runs: a cgroup named runner holds the command and all it starts, and one
+  named tests holds each test binary, capped `RUNNER_ROOM` (512 MiB, at most a quarter of the run's
+  cap) below the scope (`crates/bazhen-capped/src/leaves.rs`). Past the tests' cap the kernel kills
+  only in the tests' cgroup, which every test binary of the run shares: it may take a test running
+  beside the one that grew, but never the runner. A killed process's pages stay charged a moment
+  after it has gone, and in one cgroup they took the next process to charge a page, often the
+  runner, as a second kill. A capped command inside a capped scope runs in that scope, under its
+  cap, unless it passes `--own-scope`: then it gets a scope of its own beside that one, and stopping
+  that scope as the run ends ends everything in it, a process in a session of its own included. Its
+  cap is held to 90% of the enclosing one, but adds to it rather than counting within it, so only
+  the slice holds the two together: it is for a run the enclosing command waits on. falsify runs
+  each run of the Rust tests so, since a test ended at its time limit dies before its holders are
+  stopped; it fails on what a run with no mutant left, unless a test of that run was ended so. The
+  slice holds all capped runs together to 60% of the machine. GitHub's ubuntu-latest runners have
+  such a user manager, so CI's jobs there run in scopes. Elsewhere (macOS, containers, older
+  systemd) a watchdog sums the anonymous memory of the run's process tree, and past the cap kills
+  the whole run. A run prints its peak, and the cap that fired, if one did:
+  `capped: peak 1.2 GiB of 8 GiB`.
 - **What a run's counts miss.** Four known limits, left as they are:
   - The leftover count reads `/proc` leniently: an entry it can't read counts as no leftover. On a
     host mounted with `hidepid=1` or `2`, another user's process in the run's group (one that went

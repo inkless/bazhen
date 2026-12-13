@@ -6,11 +6,11 @@ use std::io;
 use std::os::fd::BorrowedFd;
 use std::time::{Duration, Instant};
 
+use bazhen_cgroup::ChildCgroup;
 use bazhen_holder_proto::body::{self, ExitStatus, Generation};
 use rustix::event::PollFlags;
 use rustix::process::Pid;
 
-use crate::cgroup::ChildCgroup;
 use crate::child::{ChildProcess, Reaper, SignalRefused};
 use crate::input::{InputFull, InputQueue};
 use crate::paste::{self, PasteRefused, Readings};

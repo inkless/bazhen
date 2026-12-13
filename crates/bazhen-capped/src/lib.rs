@@ -10,6 +10,7 @@ mod cli;
 mod cover;
 mod escape;
 mod helper;
+mod leaves;
 #[cfg(target_os = "macos")]
 mod macos;
 mod mark;
@@ -28,7 +29,7 @@ pub use args::{
 };
 pub use caps::{
     CAPPED_ENV, Read, capped_scope, cgroup_limit, clamp_memory, fallback_watchdog, is_ancestor,
-    read_file, scope_argv, slice_memory,
+    read_file, scope_argv, slice_memory, unsplit_scope,
 };
 pub use cli::{KILLS_ENV, enclosed_here, run};
 pub use cover::{
@@ -40,6 +41,10 @@ pub use escape::{
     tracer_pid, whole_number,
 };
 pub use helper::output;
+pub use leaves::{
+    IN_SCOPE_FLAG, LEAVES, REFUSED, RUNNER_ROOM, enter_leaves, in_scope_args, split_in_scope,
+    tests_memory,
+};
 pub use mark::{EXE_ENV, EXE_FD_FLAG, RUN_ENV, split_exe_fd, start_token, take_exe_fd};
 pub use owned::{cpu_limit, owned_argv};
 pub use probe::{

@@ -183,6 +183,7 @@ impl PasteRefused {
 
 #[cfg(test)]
 mod tests {
+    use bazhen_cgroup::ChildCgroup;
     use proptest::prelude::*;
 
     use std::collections::BTreeMap;
@@ -191,7 +192,6 @@ mod tests {
     use bazhen_holder_proto::body::{Argv, Env, Generation, NonEmpty, ProcessSpec};
 
     use super::*;
-    use crate::cgroup::ChildCgroup;
     use crate::child::Reaper;
     use crate::holder::{Discard, Holder};
     use crate::pty::{self, Pty, WindowSize};

@@ -149,6 +149,7 @@ dependencies = [
 name = "bazhen-capped"
 version = "0.1.0"
 dependencies = [
+ "bazhen-cgroup",
  "bazhen-host-guard",
  "bazhen-pid",
  "bazhen-rails",
@@ -159,6 +160,13 @@ dependencies = [
  "signal-hook",
  "thiserror",
  "toml",
+]
+
+[[package]]
+name = "bazhen-cgroup"
+version = "0.1.0"
+dependencies = [
+ "rustix",
 ]
 
 [[package]]
@@ -263,6 +271,7 @@ dependencies = [
 name = "bazhen-holder"
 version = "0.1.0"
 dependencies = [
+ "bazhen-cgroup",
  "bazhen-holder",
  "bazhen-holder-engine",
  "bazhen-holder-proto",
@@ -320,6 +329,7 @@ dependencies = [
 name = "bazhen-host-guard"
 version = "0.1.0"
 dependencies = [
+ "bazhen-cgroup",
  "bazhen-holder",
  "bazhen-holder-proto",
  "bazhen-pid",
@@ -499,6 +509,7 @@ dependencies = [
 name = "bazhen-test-real"
 version = "0.1.0"
 dependencies = [
+ "bazhen-cgroup",
  "bazhen-host-guard",
  "bazhen-rails",
  "bazhen-test-signal",

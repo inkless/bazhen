@@ -1349,11 +1349,11 @@ mod tests {
     use std::os::unix::fs::DirBuilderExt as _;
     use std::os::unix::net::UnixStream;
 
+    use bazhen_cgroup::ChildCgroup;
     use bazhen_holder_proto::RequestId;
     use rustix::event::PollFlags;
 
     use super::*;
-    use crate::cgroup::ChildCgroup;
     use crate::conn::QUEUE_MARK;
     use crate::ring::Ring;
 

@@ -23,13 +23,15 @@ use std::process::ExitCode;
 
 use std::time::Instant;
 
+use bazhen_cgroup::{Caps, ChildCgroup, Leaves, make_leaves, own_cgroup};
 use bazhen_holder_engine::HistoryRows;
-use bazhen_holder_proto::body::{self, Argv, Count, Env, NonEmpty, SpawnSpec, StartTime};
+use bazhen_holder_proto::body::{
+    self, Argv, Containment, Count, Env, NonEmpty, SpawnSpec, StartTime,
+};
 use bazhen_holder_proto::{MAX_REQUEST_BYTES, SpawnSpecError, decode_spawn_spec};
 use rustix::process::{Pid, getpid, setsid};
 use thiserror::Error;
 
-use crate::cgroup::{self, ChildCgroup};
 use crate::child::Reaper;
 use crate::engine::{self, Screen, Walled};
 use crate::holder::Holder;
@@ -150,7 +152,7 @@ fn start_marked(
     pty::close_inherited_fds().map_err(StartError::Setup)?;
     session::supported().map_err(StartError::Unsupported)?;
     let cgroup = match spec.containment {
-        Some(caps) => cgroup::contain(caps).map_err(StartError::Setup)?,
+        Some(caps) => contain(caps).map_err(StartError::Setup)?,
         None => ChildCgroup::none(),
     };
     // Before the bind: a SIGUSR1 sent once the socket exists must find its handler, and not end
@@ -175,6 +177,16 @@ fn start_marked(
             Err(error)
         }
     }
+}
+
+/// Moves the holder into its own cgroup in the terminal's scope, which the daemon delegates to it,
+/// and makes its child's beside it under `caps`.
+fn contain(caps: Containment) -> io::Result<ChildCgroup> {
+    let caps = Caps {
+        memory_max: caps.memory_max.map(Count::get),
+        swap_max: caps.swap_max.map(Count::get),
+    };
+    make_leaves(&own_cgroup()?, Leaves::TERMINAL, caps)
 }
 
 /// Every start step after the bind; one that fails hands the socket back to be removed.

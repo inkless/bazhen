@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
+use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -15,11 +16,12 @@ use libc::c_int;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::process::{Signal, WaitIdStatus};
 
+use bazhen_cgroup::ChildCgroup;
 use bazhen_host_guard::{Leads, SpawnedGroup};
 use bazhen_rails::SLICE;
 
 use crate::args::Cap;
-use crate::caps::{CAPPED_ENV, Read, capped_scope, own_cgroup, read_file, scope_argv};
+use crate::caps::{CAPPED_ENV, Read, capped_scope, read_file, scope_argv, scope_cgroup};
 use crate::cover::OWNS_ENV;
 #[cfg(target_os = "linux")]
 use crate::cover::gone;
@@ -27,6 +29,7 @@ use crate::escape::{Escapee, Listing, Subreaper, gone_from};
 #[cfg(target_os = "linux")]
 use crate::escape::{children_listed, read_proc};
 use crate::helper::output;
+use crate::leaves::{LEAVES, in_scope_args};
 use crate::probe::unit_name;
 use crate::read::{UNNAMED, journal_args, journal_kills, oom_kills, stat_anon, stat_in_group};
 #[cfg(target_os = "linux")]
@@ -72,6 +75,13 @@ pub enum RunError {
     /// it: the run can't watch its group or scope any longer.
     #[error("reading whether the command ended: {0}")]
     Ended(std::io::Error),
+    /// A test binary's run found its scope with no cgroup for tests, which every scope a run
+    /// starts makes first: it would run the test beside the runner, which its kill could take too.
+    #[error("the capped scope {scope} has no cgroup for tests to run in: {error}")]
+    NoTests {
+        scope: String,
+        error: std::io::Error,
+    },
 }
 
 /// The signals a run hears: its command's end, and those it passes on.
@@ -211,8 +221,15 @@ pub fn names_of(
 /// The OOM kills the capped scope this process runs in has counted so far, or `None` when its
 /// cgroup or that cgroup's `memory.events` can't be read.
 fn scope_kills(read: Read<'_>) -> Option<u64> {
-    let path = own_cgroup(read)?;
+    let path = scope_cgroup(read)?;
     read(&format!("/sys/fs/cgroup{path}/memory.events")).map(|text| oom_kills(&text))
+}
+
+/// The cgroup a test binary runs in, in the capped scope around this process: `tests/`.
+fn tests_cgroup(read: Read<'_>) -> Result<ChildCgroup, RunError> {
+    let scope = scope_cgroup(read).unwrap_or_default();
+    let dir = format!("/sys/fs/cgroup{scope}/{}", LEAVES.child);
+    ChildCgroup::open(Path::new(&dir)).map_err(|error| RunError::NoTests { scope, error })
 }
 
 /// The memory kills a run through counts: every OOM kill its enclosing scope counted between
@@ -345,9 +362,12 @@ pub fn run_in_scope(
             &read_file(&format!("{dir}/memory.events")).unwrap_or_default(),
         ));
     };
+    // The scope runs this very binary, at its path in /proc, which a rebuild mid-run can't change.
+    let exe = format!("/proc/{}/exe", std::process::id());
+    let in_scope = in_scope_args(cap.memory, command, args);
     let mut systemd_run = Command::new("systemd-run");
     systemd_run
-        .args(scope_argv(&unit, cap, command, args))
+        .args(scope_argv(&unit, cap, &exe, &in_scope))
         .env(CAPPED_ENV, format!("systemd:{unit}"));
     let spawned = handed(&mut systemd_run, mark).spawn();
     let status = match spawned {
@@ -367,14 +387,23 @@ pub fn run_in_scope(
     // Before the settle and the stop, which may wait out a leftover ignoring SIGTERM.
     let timed_out = started.elapsed() >= cap.time;
     sample();
-    // A zombie isn't listed, and the scope may already have gone with its last process.
+    // A zombie isn't listed, and the scope may already have gone with its last process. Its
+    // processes are in its two cgroups, or in the scope itself if they were never made.
     let procs = || -> Vec<String> {
-        read_file(&format!("{dir}/cgroup.procs"))
-            .unwrap_or_default()
-            .lines()
-            .filter(|l| !l.is_empty())
-            .map(str::to_owned)
-            .collect()
+        [
+            String::new(),
+            format!("/{}", LEAVES.own),
+            format!("/{}", LEAVES.child),
+        ]
+        .into_iter()
+        .filter_map(|leaf| read_file(&format!("{dir}{leaf}/cgroup.procs")))
+        .flat_map(|text| {
+            text.lines()
+                .filter(|l| !l.is_empty())
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .collect()
     };
     let left = as_run
         .then(|| {
@@ -391,10 +420,8 @@ pub fn run_in_scope(
     // Once the scope has stopped, nothing is in it: what is still alive left it.
     let in_scope = |pid: u32, _: &str| {
         read_file(&format!("/proc/{pid}/cgroup"))
-            .and_then(|text| {
-                bazhen_host_guard::scope::cgroup_of(text.as_bytes()).map(str::to_owned)
-            })
-            .is_some_and(|path| path.ends_with(&format!("/{unit}")))
+            .and_then(|text| bazhen_cgroup::cgroup_of(text.as_bytes()).map(str::to_owned))
+            .is_some_and(|path| LEAVES.scope_of(&path).ends_with(&format!("/{unit}")))
     };
     let (escaped, unseen) = escaped_from(reaper, in_scope);
     let (memory_kills, uncounted) =
@@ -743,13 +770,14 @@ pub fn run_group(
     cap: Cap,
     watching: Watch,
     counts_leftover: bool,
-    mark: &[(&str, OsString)],
-    reaper: Option<&Subreaper>,
+    around: Around<'_>,
 ) -> Result<Ended, RunError> {
+    let Around { mark, reaper, into } = around;
     let heard = Heard::new()?;
     let kills_before = (watching == Watch::None).then(|| scope_kills(&read_file));
     let mut command = Command::new(bin);
     handed(command.args(argv), mark);
+    into.join_on_spawn(&mut command);
     with_default_signals(&mut command);
     if watching != Watch::None {
         command.env(CAPPED_ENV, format!("fallback:{}", std::process::id()));
@@ -848,12 +876,27 @@ fn handed<'c>(command: &'c mut Command, mark: &[(&str, OsString)]) -> &'c mut Co
         .env_remove(OWNS_ENV)
 }
 
-/// What a run starts its command with: the mark that names the run to a runner below it, and the
-/// subreaper its orphans come to, where it is one.
+/// What a run starts its command with: the mark that names the run to a runner below it, the
+/// subreaper its orphans come to, where it is one, and the cgroup it goes into as it starts.
 #[derive(Debug, Clone, Copy)]
 pub struct Around<'a> {
     pub mark: &'a [(&'a str, OsString)],
     pub reaper: Option<&'a Subreaper>,
+    pub into: &'a ChildCgroup,
+}
+
+static STAYS: ChildCgroup = ChildCgroup::none();
+
+impl<'a> Around<'a> {
+    /// A command that stays in its run's cgroup.
+    #[must_use]
+    pub fn new(mark: &'a [(&'a str, OsString)], reaper: Option<&'a Subreaper>) -> Self {
+        Self {
+            mark,
+            reaper,
+            into: &STAYS,
+        }
+    }
 }
 
 /// Runs `command` as `mode` says. `as_run` is for a run rather than a test binary: it counts what
@@ -871,15 +914,24 @@ pub fn run_in(
     owned: impl FnOnce() -> (String, Vec<String>),
     around: Around<'_>,
 ) -> Result<Ended, RunError> {
-    let Around { mark, reaper } = around;
     match mode {
-        Mode::Scope => run_in_scope(command, args, cap, as_run, mark, reaper),
-        Mode::Watched => run_group(command, args, cap, Watch::Tree, true, mark, reaper),
+        Mode::Scope => run_in_scope(command, args, cap, as_run, around.mark, around.reaper),
+        Mode::Watched => run_group(command, args, cap, Watch::Tree, true, around),
         Mode::Owned => {
             let (bin, line) = owned();
-            run_group(&bin, &line, cap, Watch::Tree, false, mark, reaper)
+            run_group(&bin, &line, cap, Watch::Tree, false, around)
         }
-        Mode::Through => run_group(command, args, cap, Watch::None, as_run, mark, reaper),
+        // A test binary goes into its scope's tests' cgroup, so a kill at the tests' cap never
+        // takes the runner.
+        Mode::Through if !as_run => {
+            let tests = tests_cgroup(&read_file)?;
+            let around = Around {
+                into: &tests,
+                ..around
+            };
+            run_group(command, args, cap, Watch::None, false, around)
+        }
+        Mode::Through => run_group(command, args, cap, Watch::None, true, around),
     }
 }
 
@@ -895,27 +947,40 @@ mod tests {
 
     use super::*;
 
+    const SCOPE: &str = "/bazhen.slice/bazhen-tests.slice/bazhen-capped-42-1.scope";
+
     #[test]
-    fn reads_the_oom_kills_of_the_scope_it_runs_in_or_none_when_it_cant() {
-        let cgroup = || {
-            (
-                "/proc/self/cgroup",
-                Ok("0::/bazhen.slice/bazhen-capped-42-1.scope\n"),
-            )
+    fn reads_the_oom_kills_of_the_scope_it_runs_in_from_either_of_its_cgroups() {
+        let events = format!("/sys/fs/cgroup{SCOPE}/memory.events");
+        let kills = |cgroup: Option<String>, events: Option<&str>| {
+            let cgroup = cgroup.map(|path| format!("0::{path}\n"));
+            scope_kills(&|path| match path {
+                "/proc/self/cgroup" => cgroup.clone(),
+                _ if Some(path) == events => Some("low 0\nmax 9\noom 3\noom_kill 2\n".to_owned()),
+                _ => None,
+            })
         };
-        let events = || {
-            (
-                "/sys/fs/cgroup/bazhen.slice/bazhen-capped-42-1.scope/memory.events",
-                Ok("low 0\nhigh 0\nmax 9\noom 3\noom_kill 2\n"),
-            )
-        };
-        let kills = |files: &[(&'static str, io::Result<&'static str>)]| {
-            let read = reader(files);
-            scope_kills(&|path| read(path).ok())
-        };
-        assert_eq!(kills(&[cgroup(), events()]), Some(2));
-        assert_eq!(kills(&[cgroup()]), None);
-        assert_eq!(kills(&[events()]), None);
+        for leaf in ["", "/runner", "/tests"] {
+            assert_eq!(
+                kills(Some(format!("{SCOPE}{leaf}")), Some(&events)),
+                Some(2),
+                "{leaf}"
+            );
+        }
+        assert_eq!(kills(Some(SCOPE.to_owned()), None), None);
+        assert_eq!(kills(None, Some(&events)), None);
+        assert_eq!(kills(Some(format!("{SCOPE}/other")), Some(&events)), None);
+    }
+
+    #[test]
+    fn puts_a_test_binary_in_its_scopes_tests_cgroup_or_names_the_scope_that_has_none() {
+        let cgroup = format!("0::{SCOPE}/runner\n");
+        let read = |path: &str| (path == "/proc/self/cgroup").then(|| cgroup.clone());
+        // No such cgroup on this machine: the refusal names the scope.
+        match tests_cgroup(&read) {
+            Err(RunError::NoTests { scope, .. }) => assert_eq!(scope, SCOPE),
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]

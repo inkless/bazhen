@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use bazhen_holder::cgroup::ChildCgroup;
+use bazhen_cgroup::ChildCgroup;
 use bazhen_holder::child::{CLOSE_GRACE, ChildProcess, Reaper};
 use bazhen_holder::pty::{self, Pty, WindowSize};
 use bazhen_holder::session::{Listing, SWEEP_EVERY};
