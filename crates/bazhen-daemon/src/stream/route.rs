@@ -29,6 +29,7 @@ use super::hub::{self, Attachment, AttachmentLog, Hub, JoinError, LeaveReason, R
 use super::said::{Said, read};
 use super::view::{self, Inbox, MOST_UNSENT, Outbox, Unsent, ViewSocket, write_one};
 use crate::accept::Held;
+use crate::devices::Cut;
 use crate::failure::failure_detail;
 use crate::heartbeat::{Beat, Heartbeat, Pulse};
 use crate::paired;
@@ -149,8 +150,8 @@ impl fmt::Debug for Streams {
 #[derive(Debug, Clone)]
 pub(crate) struct How {
     pub(crate) stop: CancellationToken,
-    /// For a paired device's view, cancelled once the device is revoked or lapses.
-    pub(crate) device: Option<CancellationToken>,
+    /// For a paired device's view, how it ends: cut once the device is revoked or lapses.
+    pub(crate) device: Option<Cut>,
     /// The name the device was paired with, which its view carries.
     pub(crate) device_name: Option<String>,
     pub(crate) heartbeat: Heartbeat,
@@ -185,7 +186,7 @@ pub(crate) async fn stream(
     };
     let how = How {
         stop: shared.stop.token().clone(),
-        device: device.as_ref().map(|hold| hold.token().clone()),
+        device: device.as_ref().map(|hold| hold.cut().clone()),
         device_name,
         heartbeat: shared.heartbeat,
     };
@@ -320,6 +321,20 @@ async fn cancelled(token: Option<&CancellationToken>) {
     }
 }
 
+/// Resolves once `device` has ended, and never for a view that isn't a device's.
+async fn device_ended(device: Option<&Cut>) {
+    match device {
+        Some(device) => device.ended().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// Whether `device` is a device's view that has been cut, which is sent nothing more but its
+/// close.
+fn is_cut(device: Option<&Cut>) -> bool {
+    device.is_some_and(Cut::is_cut)
+}
+
 async fn until(by: Option<Instant>) {
     match by {
         Some(by) => tokio::time::sleep_until(by).await,
@@ -411,13 +426,15 @@ impl View<'_> {
         self.close(None);
     }
 
-    fn device_close(&self) -> u16 {
-        // A device's token is the daemon's child, so both end as the daemon stops.
-        if self.how.stop.is_cancelled() {
-            close_code::AWAY
-        } else {
-            close_code::POLICY
+    /// The socket closes as the daemon stops or its device's stream ends: with the device's close
+    /// if it was cut, though the daemon stops too. A cut view leaves now, not once its close is
+    /// sent, as the close may sit behind output its peer isn't reading.
+    fn end(&mut self) {
+        let device = self.how.device.as_ref();
+        if is_cut(device) {
+            self.leave();
         }
+        self.close(Some(device.map_or(close_code::AWAY, Cut::close_code)));
     }
 
     /// The view joined, or was refused. One that joined while its socket closes leaves at once;
@@ -515,7 +532,8 @@ impl View<'_> {
 /// Serves one socket: sends on `sink` and hears from `heard` until it ends, leaving the view's
 /// attachment, if it joined, as it does. A close the route sends goes after what the hub queued
 /// before it, and the view leaves its attachment once that close is sent, or at once when its
-/// device is revoked, so a peer that never answers, or never reads, holds no lease. The socket
+/// device is revoked, so a peer that never answers, or never reads, holds no lease. A revoked
+/// device's view is sent nothing more but its close, whatever was queued for it. The socket
 /// then waits, reading what the peer still sends, for the
 /// peer's close, as long as the close may take: dropped at once, unread input would reset the
 /// connection under its last frames. A close that answers the peer's ends it once sent.
@@ -530,7 +548,7 @@ pub(crate) async fn serve<E>(
     let (outbox, inbox) = view::queue(MOST_UNSENT);
     let (released, unsent, quiet) = (inbox.released(), inbox.unsent(), inbox.timed_out());
     let (drained_tx, mut drained) = oneshot::channel();
-    let mut writing = pin!(write(sink, mine, inbox, drained_tx));
+    let mut writing = pin!(write(sink, mine, inbox, drained_tx, how.device.clone()));
     let mut view = View {
         streams: &streams,
         how: &how,
@@ -566,14 +584,8 @@ pub(crate) async fn serve<E>(
             },
             () = cancelled(view.closing.as_ref().map(|c| c.place.ended())) => return,
             () = until(view.closing.as_ref().map(|c| c.by)) => return,
-            () = how.stop.cancelled(), if open => view.close(Some(close_code::AWAY)),
-            () = cancelled(how.device.as_ref()), if open => {
-                let code = view.device_close();
-                // Its close may sit behind output its peer isn't reading, so the view leaves
-                // now, not once the close is sent.
-                view.leave();
-                view.close(Some(code));
-            }
+            () = how.stop.cancelled(), if open => view.end(),
+            () = device_ended(how.device.as_ref()), if open => view.end(),
             joined = joined(&mut view.joining) => view.joined(joined, was_drained),
             // The hub let go of the view: it closes once what it was given is sent.
             () = released.cancelled(), if !was_released => {
@@ -651,12 +663,13 @@ enum Wrote {
 /// Sends what the hub queues for the view, saying once it has all been sent, and what the route
 /// sends itself, until the route's close is sent or a send fails; then flushes, which sends the
 /// answer the socket queued to a client's close. What the hub queued before the route's close goes
-/// ahead of it.
+/// ahead of it, unless `device` is cut: from then on, nothing is sent but the close.
 async fn write(
     sink: impl Sink<Message> + Send,
     mut mine: Mine,
     mut inbox: Inbox,
     drained: oneshot::Sender<()>,
+    device: Option<Cut>,
 ) -> Wrote {
     let mut socket = Socket(Box::pin(sink));
     let mut drained = Some(drained);
@@ -676,7 +689,10 @@ async fn write(
                     Own::Ping => Message::Ping(Bytes::new()),
                 };
                 let close = matches!(message, Message::Close(_));
-                if close && !write_queued(&mut inbox, &mut socket).await {
+                if !close && is_cut(device.as_ref()) {
+                    continue;
+                }
+                if close && !write_queued(&mut inbox, &mut socket, device.as_ref()).await {
                     break Wrote::Failed;
                 }
                 if socket.send(message).await.is_err() {
@@ -687,6 +703,8 @@ async fn write(
                 }
             }
             out = inbox.recv(), if drained.is_some() => match out {
+                // Dropped unsent, it counts as sent.
+                Some(_) if is_cut(device.as_ref()) => {}
                 Some(out) => {
                     if write_one(out, &mut socket).await.is_err() {
                         break Wrote::Failed;
@@ -704,9 +722,16 @@ async fn write(
     wrote
 }
 
-/// Writes what the hub has queued so far; false if a send fails.
-async fn write_queued<S: Sink<Message> + Send>(inbox: &mut Inbox, socket: &mut Socket<S>) -> bool {
+/// Writes what the hub has queued so far, until `device` is cut; false if a send fails.
+async fn write_queued<S: Sink<Message> + Send>(
+    inbox: &mut Inbox,
+    socket: &mut Socket<S>,
+    device: Option<&Cut>,
+) -> bool {
     while let Some(out) = inbox.try_recv() {
+        if is_cut(device) {
+            break;
+        }
         if write_one(out, socket).await.is_err() {
             return false;
         }
@@ -822,7 +847,7 @@ mod tests {
                 move |(to, answer), message: Message| {
                     let stall = stall.clone();
                     async move {
-                        if matches!(message, Message::Binary(_)) {
+                        if stall.holds(&message) {
                             stall.wait().await;
                         }
                         if answers_close && matches!(message, Message::Close(_)) {
@@ -861,10 +886,12 @@ mod tests {
         }
     }
 
-    /// Whether a socket takes the output it is sent, and whether it has stopped on some.
+    /// Whether a socket takes the output, and the frames, it is sent, and whether it has stopped
+    /// on some.
     #[derive(Clone, Default)]
     struct Stall {
         held: Arc<AtomicBool>,
+        frames: Arc<AtomicBool>,
         waiting: Arc<AtomicBool>,
         freed: Arc<tokio::sync::Notify>,
     }
@@ -873,6 +900,21 @@ mod tests {
         /// Holds the output the socket is sent from now on.
         fn hold(&self) {
             self.held.store(true, Ordering::Release);
+        }
+
+        /// Holds the text frames the socket is sent from now on, as well as its output.
+        fn hold_frames(&self) {
+            self.frames.store(true, Ordering::Release);
+            self.hold();
+        }
+
+        /// Whether `message` waits to be freed, if the socket is held.
+        fn holds(&self, message: &Message) -> bool {
+            match message {
+                Message::Binary(_) => true,
+                Message::Text(_) => self.frames.load(Ordering::Acquire),
+                _ => false,
+            }
         }
 
         fn free(&self) {
@@ -1238,7 +1280,7 @@ mod tests {
             let mut client = served.open(
                 terminal().as_str(),
                 How {
-                    device: Some(hold.token().clone()),
+                    device: Some(hold.cut().clone()),
                     device_name: Some("phone".to_owned()),
                     ..quiet()
                 },
@@ -1251,6 +1293,34 @@ mod tests {
                 (served.ended().await, served.ends()),
                 (true, ended(&attachment, "client_closed"))
             );
+        });
+    }
+
+    // Sandbox-only by name alone: it serves a view through serve, whose closes of the socket the
+    // signal scan can't tell from a holder stream's close; over the fake runtime it signals nothing.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn closes_a_device_s_view_revoked_as_the_daemon_stops_as_revoked() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        runtime().block_on(async {
+            let served = Served::running();
+            let holds = crate::devices::Holds::default();
+            let stop = CancellationToken::new();
+            let hold = holds.hold("dev_1", &stop, true);
+            let mut client = served.open(
+                terminal().as_str(),
+                How {
+                    stop: stop.clone(),
+                    device: Some(hold.cut().clone()),
+                    device_name: Some("phone".to_owned()),
+                    ..quiet()
+                },
+            );
+            client.attached("observe").await;
+            holds.revoke("dev_1");
+            stop.cancel();
+            let (_, heard) = client.until_closed().await;
+            assert_eq!(heard.code(), Some(close_code::POLICY), "{heard:?}");
         });
     }
 
@@ -1302,7 +1372,7 @@ mod tests {
             let stop = CancellationToken::new();
             let hold = holds.hold("dev_1", &stop, true);
             let how = How {
-                device: Some(hold.token().clone()),
+                device: Some(hold.cut().clone()),
                 device_name: Some("phone".to_owned()),
                 ..quiet()
             };
@@ -1330,7 +1400,7 @@ mod tests {
             let stop = CancellationToken::new();
             let hold = holds.hold("dev_1", &stop, true);
             let how = How {
-                device: Some(hold.token().clone()),
+                device: Some(hold.cut().clone()),
                 device_name: Some("phone".to_owned()),
                 ..quiet()
             };
@@ -1375,7 +1445,7 @@ mod tests {
             assert_eq!(heard.code(), Some(close_code::POLICY), "{heard:?}");
             assert!(
                 String::from_utf8_lossy(&driver.output).contains("output the driver never reads"),
-                "the output it was owed never reached it before the close: {:?}",
+                "the output in flight as it was revoked never reached it: {:?}",
                 driver.output
             );
             observer.send(Message::Close(None));
@@ -1398,6 +1468,57 @@ mod tests {
                 (served.fake.written(), served.fake.resizes()),
                 (vec!["ls\r".to_owned()], vec![]),
                 "nothing it said after the revoke reached the terminal"
+            );
+        });
+    }
+
+    // Sandbox-only by name alone: it serves a view through serve, whose closes of the socket the
+    // signal scan can't tell from a holder stream's close; over the fake runtime it signals nothing.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn sends_a_device_revoked_while_its_view_joins_nothing_of_the_join_but_its_close() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        runtime().block_on(async {
+            let served = Served::running();
+            // The first view takes the snapshot made as the stream opened; the next asks for one.
+            let mut first = served.open(terminal().as_str(), quiet());
+            first.attached("observe").await;
+            served
+                .fake
+                .print("a screen the revoked device must not see\r\n");
+            let holds = crate::devices::Holds::default();
+            let hold = holds.hold("dev_1", &CancellationToken::new(), true);
+            let how = How {
+                device: Some(hold.cut().clone()),
+                device_name: Some("phone".to_owned()),
+                ..quiet()
+            };
+            let stall = Stall::default();
+            let mut client = served.open_stalling(terminal().as_str(), how, &stall);
+            stall.hold_frames();
+            client.say(&hello(BUILD, "observe"));
+            // The join queues the snapshot's start, geometry and lease, and its first piece,
+            // together; the socket stops on the first of them.
+            assert!(
+                once(|| stall.waiting(), |waiting| *waiting).await,
+                "the view never began to take its snapshot"
+            );
+            holds.revoke("dev_1");
+            stall.free();
+            let (frames, heard) = client.until_closed().await;
+            let ends = once(|| served.ends(), |ends| !ends.is_empty()).await;
+            assert_eq!(
+                (
+                    frames
+                        .iter()
+                        .map(|frame| matches!(frame, StreamServerFrame::SnapshotStart { .. }))
+                        .collect::<Vec<_>>(),
+                    client.output,
+                    heard.code(),
+                    ends.len()
+                ),
+                (vec![true], vec![], Some(close_code::POLICY), 1),
+                "{frames:?}"
             );
         });
     }
@@ -1494,12 +1615,17 @@ mod tests {
     /// What `write` sends a socket from what the route queued itself and what the hub queued,
     /// and how it ended.
     async fn written(mine: Mine, inbox: Inbox) -> (Wrote, Vec<Message>) {
+        written_to(mine, inbox, None).await
+    }
+
+    /// The same, for a device's view.
+    async fn written_to(mine: Mine, inbox: Inbox, device: Option<Cut>) -> (Wrote, Vec<Message>) {
         let (to_client, mut hears) = mpsc::unbounded_channel();
         let sink = futures_util::sink::unfold(to_client, |to, message: Message| async move {
             to.send(message).map(|()| to).map_err(drop)
         });
         let (drained, _) = oneshot::channel();
-        let wrote = write(sink, mine, inbox, drained).await;
+        let wrote = write(sink, mine, inbox, drained, device).await;
         let mut sent = vec![];
         while let Ok(message) = hears.try_recv() {
             sent.push(message);
@@ -1564,6 +1690,61 @@ mod tests {
                         Message::Close(None),
                     ]
                 )
+            );
+        });
+    }
+
+    #[test]
+    fn sends_a_device_s_view_what_was_queued_ahead_of_its_close_as_the_daemon_stops() {
+        runtime().block_on(async {
+            let holds = crate::devices::Holds::default();
+            let stop = CancellationToken::new();
+            let hold = holds.hold("dev_1", &stop, true);
+            let (ours, mine) = own_queue();
+            let (outbox, inbox) = view::queue(MOST_UNSENT);
+            outbox.send(b"one".to_vec()).unwrap();
+            stop.cancel();
+            holds.revoke("dev_1");
+            ours.send(Own::Frame(Message::Close(None)));
+            assert_eq!(
+                written_to(mine, inbox, Some(hold.cut().clone())).await,
+                (
+                    Wrote::Closed,
+                    vec![
+                        Message::Binary(Bytes::from_static(b"one")),
+                        Message::Close(None)
+                    ]
+                )
+            );
+        });
+    }
+
+    #[test]
+    fn sends_a_revoked_device_s_view_nothing_queued_for_it_but_the_route_s_close() {
+        runtime().block_on(async {
+            let holds = crate::devices::Holds::default();
+            let hold = holds.hold("dev_1", &CancellationToken::new(), true);
+            let (ours, mine) = own_queue();
+            let (outbox, inbox) = view::queue(MOST_UNSENT);
+            let writing =
+                TaskTracker::new().spawn(written_to(mine, inbox, Some(hold.cut().clone())));
+            holds.revoke("dev_1");
+            outbox.send(b"output".to_vec()).unwrap();
+            let taken = once(|| outbox.unsent(), |unsent| *unsent == 0).await == 0;
+            outbox.notify(StreamServerFrame::SnapshotStart {
+                history_lines: Some(3),
+            });
+            outbox.send(b"screen".to_vec()).unwrap();
+            ours.send(Own::Pong);
+            ours.send(Own::Ping);
+            let close = Message::Close(Some(CloseFrame {
+                code: close_code::POLICY,
+                reason: "".into(),
+            }));
+            ours.send(Own::Frame(close.clone()));
+            assert_eq!(
+                (taken, writing.await.unwrap()),
+                (true, (Wrote::Closed, vec![close]))
             );
         });
     }
