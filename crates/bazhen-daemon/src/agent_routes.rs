@@ -9,8 +9,8 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_harness::BoxFuture;
 use bazhen_protocol::agents::{
-    AgentCommandResponse, CloseAgentRequest, LaunchAgentRequest, RelaunchAgentRequest,
-    RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
+    AgentCommandResponse, CloseAgentRequest, DefaultAgentNameRequest, LaunchAgentRequest,
+    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
 };
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{EdgeCheck, Refused, edge};
@@ -67,6 +67,19 @@ pub(crate) async fn launch(State(shared): State<Shared>, body: Bytes) -> Respons
             .await
     };
     match launched.await {
+        Ok(response) => axum::Json(response).into_response(),
+        Err(err) => refusal(&err),
+    }
+}
+
+/// `POST /v1/agents/default-name`: what a launch asking for no name would be called now.
+pub(crate) async fn default_name(State(shared): State<Shared>, body: Bytes) -> Response {
+    let answered = async {
+        let req = edge::<DefaultAgentNameRequest>(&body)
+            .map_err(|Refused(why)| AgentError::Invalid(why))?;
+        agents_of(&shared)?.default_name(req).await
+    };
+    match answered.await {
         Ok(response) => axum::Json(response).into_response(),
         Err(err) => refusal(&err),
     }

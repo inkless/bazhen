@@ -613,6 +613,33 @@ pub struct LaunchAgentResponse {
     pub event_ids: Vec<u64>,
 }
 
+/// `POST /v1/agents/default-name`: the folder and project a launch would be asked for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "DefaultAgentNameRequest", rename_all = "camelCase")]
+pub struct DefaultAgentNameRequest {
+    #[cfg_attr(feature = "schema", schemars(length(min = 1)))]
+    pub cwd: String,
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
+    pub project: Option<String>,
+}
+
+/// The name a launch asking for no name would take now, and the project it would record. Nothing
+/// is held for it: a launch in between may take the name, and one with no name then takes the
+/// next.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "DefaultAgentNameResponse", rename_all = "camelCase")]
+pub struct DefaultAgentNameResponse {
+    pub name: String,
+    pub project: String,
+}
+
 /// `POST /v1/agents/:id/close`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -727,6 +754,8 @@ crate::object::objects!(
     AgentCommandResponse,
     LaunchAgentRequest,
     LaunchAgentResponse,
+    DefaultAgentNameRequest,
+    DefaultAgentNameResponse,
     CloseAgentRequest,
     RespawnAgentRequest,
     RelaunchAgentRequest,

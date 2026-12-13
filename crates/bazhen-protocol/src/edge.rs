@@ -10,8 +10,8 @@
 use serde::de::DeserializeOwned;
 
 use crate::agents::{
-    COMPACT_WINDOW_TOKENS, CloseAgentRequest, LaunchAgentRequest, RelaunchAgentRequest,
-    RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
+    COMPACT_WINDOW_TOKENS, CloseAgentRequest, DefaultAgentNameRequest, LaunchAgentRequest,
+    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
 };
 use crate::daemon::EnvRefreshRequest;
 use crate::ids::{AssignmentId, TaskId};
@@ -471,6 +471,14 @@ impl EdgeCheck for LaunchAgentRequest {
                 .is_none_or(|tokens| COMPACT_WINDOW_TOKENS.contains(&tokens)),
             "compactWindowTokens is from 100000 to 10000000",
         )?;
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for DefaultAgentNameRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        holds(!self.cwd.is_empty(), "cwd is a path")?;
+        holds(self.project.as_deref() != Some(""), "project is a name")?;
         Ok(self)
     }
 }
@@ -1233,6 +1241,30 @@ mod tests {
             .map(|launch| launch.compact_window_tokens),
             Ok(Some(300_000))
         );
+    }
+
+    #[test]
+    fn a_default_name_s_folder_and_project_are_held_as_a_launch_holds_them() {
+        let asked = |body: Value| verdict::<DefaultAgentNameRequest>(&body).err();
+        assert_eq!(
+            [
+                asked(json!({ "cwd": "~/r" })),
+                asked(json!({ "cwd": "/r", "project": "p" })),
+                asked(json!({ "cwd": "" })),
+                asked(json!({ "cwd": "/r", "project": "" })),
+            ],
+            [
+                None,
+                None,
+                Some("cwd is a path".to_owned()),
+                Some("project is a name".to_owned()),
+            ]
+        );
+        assert!(refused::<DefaultAgentNameRequest>(
+            &json!({ "cwd": "/r", "project": null })
+        ));
+        assert!(refused::<DefaultAgentNameRequest>(&json!({})));
+        assert!(refused::<DefaultAgentNameRequest>(&json!({ "cwd": 1 })));
     }
 
     #[test]

@@ -10,9 +10,10 @@ use std::fs;
 use std::path::PathBuf;
 
 use bazhen_protocol::agents::{
-    Activity, AgentCommandResponse, CallerResponse, CloseAgentRequest, FleetAgent, HarnessId,
-    LaunchAgentRequest, LaunchAgentResponse, RelaunchAgentRequest, RenameAgentRequest,
-    RespawnAgentRequest, SignalAgentRequest, StateSnapshot, Usage, UsageLimit,
+    Activity, AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
+    DefaultAgentNameResponse, FleetAgent, HarnessId, LaunchAgentRequest, LaunchAgentResponse,
+    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
+    StateSnapshot, Usage, UsageLimit,
 };
 use bazhen_protocol::daemon::{
     DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse, HealthResponse,
@@ -405,6 +406,14 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("HookAck", round_trips::<HookAck>),
     ("HookReply", round_trips::<HookReply>),
     ("HookRequest", round_trips::<HookRequest>),
+    (
+        "DefaultAgentNameRequest",
+        round_trips_at_edge::<DefaultAgentNameRequest>,
+    ),
+    (
+        "DefaultAgentNameResponse",
+        round_trips::<DefaultAgentNameResponse>,
+    ),
     ("LaunchAgentRequest", round_trips::<LaunchAgentRequest>),
     ("LaunchAgentResponse", round_trips::<LaunchAgentResponse>),
     ("OpenShellRequest", round_trips_at_edge::<OpenShellRequest>),

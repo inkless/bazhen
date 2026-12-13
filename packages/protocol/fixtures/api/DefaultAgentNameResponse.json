@@ -1,0 +1,29 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "name": "bazhen-3",
+      "project": "bazhen"
+    },
+    "parsed": {
+      "name": "bazhen-3",
+      "project": "bazhen"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "name": "bazhen-3",
+      "project": "bazhen",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "name": "bazhen-3",
+      "project": "bazhen"
+    }
+  }
+]

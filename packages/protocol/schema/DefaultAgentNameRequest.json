@@ -1,0 +1,18 @@
+{
+  "$id": "DefaultAgentNameRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "cwd": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "project": {
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "cwd"
+  ],
+  "type": "object"
+}

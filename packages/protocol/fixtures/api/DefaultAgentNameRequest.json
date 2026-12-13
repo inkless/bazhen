@@ -1,0 +1,52 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "cwd": "/work"
+    },
+    "parsed": {
+      "cwd": "/work"
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "cwd": "~/w",
+      "project": "bazhen"
+    },
+    "parsed": {
+      "cwd": "~/w",
+      "project": "bazhen"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "cwd": "/work",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "cwd": "/work"
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "cwd": "~/w",
+      "project": "bazhen",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "cwd": "~/w",
+      "project": "bazhen"
+    }
+  }
+]

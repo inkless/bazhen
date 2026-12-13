@@ -80,6 +80,7 @@ const ROUTES: &[(&str, &str, bool)] = &[
     ("RenameShellRequest", "/v1/shells/term_1/rename", false),
     ("UnlinkShellRequest", "/v1/shells/term_1/unlink", false),
     ("LaunchAgentRequest", "/v1/agents", false),
+    ("DefaultAgentNameRequest", "/v1/agents/default-name", false),
     ("RenameAgentRequest", "/v1/agents/agent_1/rename", false),
     ("CloseAgentRequest", "/v1/agents/agent_1/close", false),
     ("SignalAgentRequest", "/v1/agents/agent_1/signal", false),
