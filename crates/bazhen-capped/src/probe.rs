@@ -4,12 +4,15 @@ use std::fmt::Write as _;
 use std::io::Read as _;
 use std::time::Duration;
 
-use bazhen_host_guard::scope::{PROBE_SCRIPT, ProbeReading, parse_probe, systemd_version};
+use bazhen_host_guard::scope::{
+    ProbeReading, delegating_probe_script, parse_probe, systemd_version,
+};
 use bazhen_rails::SLICE;
 
 use crate::args::Cap;
 use crate::caps::{CAPPED_ENV, scope_argv};
 use crate::helper::output;
+use crate::leaves::LEAVES;
 use crate::report::Mode;
 
 const STEP_TIMEOUT: Duration = Duration::from_secs(10);
@@ -48,6 +51,12 @@ pub fn judge_probe(cap: Cap, slice: u64, version: Option<u32>, got: &ProbeReadin
             ));
         }
     }
+    if got.delegated.as_deref() != Some("yes") {
+        return Err(format!(
+            "systemd {version} won't delegate a run's scope with its memory controller to this \
+             user, so a test killed at its cap could take its runner too"
+        ));
+    }
     Ok(())
 }
 
@@ -77,7 +86,7 @@ pub fn unit_name() -> String {
 }
 
 /// Whether systemd enforces `cap` here: it sets the shared slice's cap, then starts a scope like a
-/// real one and reads the caps from inside it. A user manager without the memory controller takes
+/// real one, reads the caps from inside it, and splits it in two as a real one is split. A user manager without the memory controller takes
 /// `MemoryMax` and enforces nothing, and only reading it back tells the two apart.
 ///
 /// # Errors
@@ -107,7 +116,7 @@ pub fn probe_systemd(cap: Cap, slice: u64) -> Result<Verdict, bazhen_host_guard:
         memory: cap.memory,
         time: STEP_TIMEOUT,
     };
-    let script = ["-c".to_owned(), PROBE_SCRIPT.to_owned()];
+    let script = ["-c".to_owned(), delegating_probe_script(LEAVES)];
     let argv = scope_argv(&unit_name(), probe, PROBE_SHELL, &script);
     let read = output("systemd-run", &argv, STEP_TIMEOUT)?;
     let Some(reading) = read.and_then(|out| parse_probe(out.as_bytes())) else {
@@ -192,7 +201,7 @@ mod tests {
             swap: Some("0\n".to_owned()),
             slice: Some(format!("{SLICE_MEMORY}\n")),
             slice_swap: Some("0\n".to_owned()),
-            delegated: None,
+            delegated: Some("yes".to_owned()),
         }
     }
 
@@ -249,6 +258,21 @@ mod tests {
             })
             .is_err()
         );
+    }
+
+    #[test]
+    fn refuses_a_manager_that_wont_let_a_run_split_its_scope_saying_why() {
+        for delegated in [None, Some("no".to_owned())] {
+            let refused = judged(&ProbeReading {
+                delegated,
+                ..good()
+            })
+            .unwrap_err();
+            assert!(
+                refused.contains(&format!("systemd {MIN_SYSTEMD} won't delegate")),
+                "{refused}"
+            );
+        }
     }
 
     #[test]
