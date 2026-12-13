@@ -1,20 +1,21 @@
 name: Fuzz
 
 # Runs the cargo-fuzz targets in crates/*/fuzz (docs/standards/rust.md § Tests) side by side:
-# nightly for long, building on the corpus earlier runs kept; on a pull request that changes the
-# Rust, briefly, so a broken target or a decoder it breaks is seen before it merges. A pull request
-# fuzzes its crates in a few jobs of several crates each (`PR_JOBS` below), and a draft none: it
-# runs once marked ready. Nightly, a crate's targets are split across jobs of at most
-# `TARGETS_PER_JOB`, so that none outlasts its timeout, and each crate is built once, before them.
-# Which pull requests run it is the `paths` filter below, not a choice of crates: every crate runs.
-# Nightly, it also runs the property tests on random seeds: everywhere else they run on fixed ones.
+# nightly for long, building on the corpus earlier runs kept; on a push to main that changes the
+# Rust, briefly, so a broken target or a decoder it breaks shows as main's red run. Not on a pull
+# request: GitHub runs 20 of a repository's jobs at once, and a pull request's fuzz jobs held the
+# others' runs behind them, though no required check waits on fuzz. A push fuzzes its crates in a
+# few jobs of several crates each (`PUSH_JOBS` below). Nightly, a crate's targets are split across
+# jobs of at most `TARGETS_PER_JOB`, so that none outlasts its timeout, and each crate is built
+# once, before them. Which pushes run it is the `paths` filter below, not a choice of crates: every
+# crate runs. Nightly, it also runs the property tests on random seeds: everywhere else they run on
+# fixed ones.
 on:
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
-  pull_request:
-    # `ready_for_review` too, so a draft, which runs nothing, is fuzzed once it's marked ready.
-    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
     paths:
       - "crates/**"
       - "Cargo.toml"
@@ -27,13 +28,14 @@ on:
       - "scripts/xtask.sh"
       - "rust-toolchain.toml"
 
-# Runs on one ref share a group. A pull request's newer run cancels the one running. Any other run
-# waits for the one running, so no two on main restore the same corpus and save beside each other,
-# where `prune` would keep one run's finds and delete the other's. Of several waiting, GitHub keeps
-# only the newest. Keyed by the ref, so a dispatch on another branch never displaces main's nightly.
+# A push's run has a group of its own commit, so every push to main is fuzzed and none waits on a
+# nightly: it saves nothing. Any other run shares its ref's group and waits for the one running, so
+# no two on main restore the same corpus and save beside each other, where `prune` would keep one
+# run's finds and delete the other's. Of several waiting, GitHub keeps only the newest. Keyed by
+# the ref, so a dispatch on another branch never displaces main's nightly.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -42,15 +44,13 @@ env:
   # libFuzzer's instrumentation needs nightly; these jobs alone use it, pinned to one date.
   NIGHTLY: nightly-2026-11-01
   CARGO_FUZZ: 0.13.2
-  SECONDS_PER_TARGET: ${{ github.event_name == 'pull_request' && '60' || '600' }}
+  SECONDS_PER_TARGET: ${{ github.event_name == 'push' && '60' || '600' }}
   # The most targets one nightly job runs. Each target runs 10 minutes, capped at 15, so 3 of them
   # are 45 of a job's 60, with room for a build the job couldn't restore.
   TARGETS_PER_JOB: 3
 
 jobs:
-  # A draft runs nothing, and so neither does any job after this one.
   crates:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -65,21 +65,21 @@ jobs:
       # with nothing fuzzed.
       #
       # Nightly, a crate's targets are dealt round the fewest jobs that hold them, so the jobs come
-      # out even. On a pull request, each of `PR_JOBS` fuzzes its crates in turn, after one setup,
-      # so a push starts 4 fuzz jobs, not one per crate: GitHub runs 20 of a repository's jobs at
-      # once, and the rest queue. A crate's minutes on a pull request, measured on run 45927952316,
+      # out even. On a push, each of `PUSH_JOBS` fuzzes its crates in turn, after one setup, so
+      # a push starts 4 fuzz jobs, not one per crate: GitHub runs 20 of a repository's jobs at
+      # once, and the rest queue. A crate's minutes at 60 s a target, measured on run 45927952316,
       # are beside it; each job's add up to no more than bazhen-daemon's alone. A crate not listed
       # runs in a job of its own, and one listed with no fuzz crate fails this job.
       - name: List the crates with a fuzz crate, and split their targets into jobs
         id: list
         env:
-          PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+          PUSH: ${{ github.event_name == 'push' }}
         run: |
           set -euo pipefail
           python3 - <<'EOF'
           import glob, json, math, os, tomllib
 
-          PR_JOBS = [
+          PUSH_JOBS = [
               ["bazhen-daemon"],  # 13.1
               ["bazhen-protocol", "bazhen-hook", "bazhen"],  # 5.1, 3.6, 3.4
               ["bazhen-harness", "bazhen-holder-proto", "bazhen-store", "bazhen-host-guard", "bazhen-json"],
@@ -106,11 +106,11 @@ jobs:
 
           # Each job's name, and its crates with the targets it runs of each.
           groups = []
-          if os.environ["PULL_REQUEST"] == "true":
-              listed = [crate for job in PR_JOBS for crate in job]
+          if os.environ["PUSH"] == "true":
+              listed = [crate for job in PUSH_JOBS for crate in job]
               if gone := sorted(set(listed) - set(crates)):
-                  raise SystemExit(f"PR_JOBS lists crates without a fuzz crate: {gone}")
-              for job in PR_JOBS + [[crate] for crate in crates if crate not in listed]:
+                  raise SystemExit(f"PUSH_JOBS lists crates without a fuzz crate: {gone}")
+              for job in PUSH_JOBS + [[crate] for crate in crates if crate not in listed]:
                   groups.append((", ".join(job), [(crate, targets[crate]) for crate in job]))
           else:
               for crate in crates:
@@ -136,12 +136,12 @@ jobs:
           EOF
 
   # A crate's build, saved once per lockfile on main, before any of the crate's target jobs start,
-  # so that each of them restores it instead of building it again. A pull request runs each crate
-  # in one job, which builds it, and saves no build: its save would be seen by that pull request
-  # alone. Nor does a run on another branch, whose target jobs build what they don't restore.
+  # so that each of them restores it instead of building it again. A push fuzzes a crate in one
+  # job, which builds it, and saves no build, as it saves no corpus. Nor does a run on another
+  # branch, whose target jobs build what they don't restore.
   build:
     needs: crates
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'push' && github.ref == 'refs/heads/main'
     # A static name, to which GitHub adds the crate when the matrix runs: skipped, as on a pull
     # request, the matrix isn't expanded, and a template in the name would show as written.
     name: build
@@ -170,8 +170,8 @@ jobs:
       - if: steps.target.outputs.cache-hit != 'true'
         name: Install nightly
         run: rustup toolchain install "$NIGHTLY" --profile minimal
-      # cargo-fuzz itself: restored on every run, saved on main alone, off a pull request, as the
-      # build and the corpus are.
+      # cargo-fuzz itself: restored on every run, saved on main alone, not by a push, as the build
+      # and the corpus are.
       - if: steps.target.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v6
         id: cargo-fuzz
@@ -202,7 +202,7 @@ jobs:
           path: crates/${{ matrix.crate }}/fuzz/target
           key: ${{ steps.target.outputs.cache-primary-key }}
 
-  # A job of several crates on a pull request, and of a crate's targets nightly. It runs even when
+  # A job of several crates on a push, and of a crate's targets nightly. It runs even when
   # a crate's build job failed, and builds what it didn't restore, so a crate whose build is broken
   # fails here, by its targets.
   targets:
@@ -210,8 +210,8 @@ jobs:
     if: ${{ !cancelled() && needs.crates.result == 'success' }}
     name: fuzz ${{ matrix.job.name }}
     runs-on: ubuntu-latest
-    # Nightly, a job runs at most 3 targets of 10 minutes each (TARGETS_PER_JOB). On a pull request,
-    # a job's crates take no longer than bazhen-daemon's 13 minutes (PR_JOBS).
+    # Nightly, a job runs at most 3 targets of 10 minutes each (TARGETS_PER_JOB). On a push, a
+    # job's crates take no longer than bazhen-daemon's 13 minutes (PUSH_JOBS).
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -227,8 +227,8 @@ jobs:
         run: rustup toolchain install
       - name: Install nightly
         run: rustup toolchain install "$NIGHTLY" --profile minimal
-      # cargo-fuzz itself: restored on every run, saved on main alone, off a pull request, as the
-      # build and the corpus are.
+      # cargo-fuzz itself: restored on every run, saved on main alone, not by a push, as the build
+      # and the corpus are.
       - uses: actions/cache/restore@v6
         id: cargo-fuzz
         with:
@@ -237,15 +237,15 @@ jobs:
       - name: Install cargo-fuzz
         run: command -v cargo-fuzz || cargo "+$NIGHTLY" install --locked "cargo-fuzz@$CARGO_FUZZ"
       - if: >-
-          github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+          github.event_name != 'push' && github.ref == 'refs/heads/main' &&
           steps.cargo-fuzz.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/.cargo/bin/cargo-fuzz
           key: ${{ steps.cargo-fuzz.outputs.cache-primary-key }}
-      # Each crate's build and corpus, one step a crate, up to MAX_CRATES in the `crates` job. A pull
-      # request restores them but saves none: a pull request's save would be seen by that pull
-      # request alone, and each of its runs made one, so they filled the repository's caches.
+      # Each crate's build and corpus, one step a crate, up to MAX_CRATES in the `crates` job. A push
+      # restores them but saves none: it holds several crates in a job, and only a run that waits
+      # its turn on main saves, so that no two save beside each other.
       - if: matrix.job.crates[0]
         uses: ./.github/actions/fuzz-restore
         with:
@@ -345,14 +345,14 @@ jobs:
             echo "::error::Failed: ${failed[*]}"
             exit 1
           fi
-      # On main, off a pull request, when every target ran clean, the job hands its targets' corpora
+      # On main, not on a push, when every target ran clean, the job hands its targets' corpora
       # to its crate's `corpus` job, with a mark for each target that ran, since a corpus can be
-      # empty. Off a pull request a job holds one crate's targets, so its artifact is named by that
+      # empty. Not on a push, a job holds one crate's targets, so its artifact is named by that
       # crate, and each `corpus` job downloads its own crate's alone.
       - name: Collect the job's corpora
         id: collect
         if: >-
-          github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+          github.event_name != 'push' && github.ref == 'refs/heads/main' &&
           steps.run.outcome == 'success'
         run: |
           set -euo pipefail
@@ -382,14 +382,14 @@ jobs:
           name: fuzz-artifacts.${{ matrix.job.id }}
           path: crates/*/fuzz/artifacts/
 
-  # On main, off a pull request, a crate's corpus is saved, once its target jobs are done, when
+  # On main, not on a push, a crate's corpus is saved, once its target jobs are done, when
   # every one of them ran clean, as one cache keyed by the run's id, which `prune` below keeps the
   # newest of. A crate a target job failed for saves none, and the next run restores the one before.
   corpus:
     needs: [crates, targets]
     if: >-
       !cancelled() && needs.crates.result == 'success' &&
-      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      github.event_name != 'push' && github.ref == 'refs/heads/main'
     name: corpus
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -442,13 +442,13 @@ jobs:
   # Each crate's newest corpus on main is the one a run restores, and it holds what the ones
   # before it did, since each run starts from the last. So once the crates' corpora are saved, this
   # deletes the older ones, which nothing reads; a crate whose save failed keeps its newest, an
-  # older run's. It alone may write the Actions caches, and only off a pull request, on main. It
+  # older run's. It alone may write the Actions caches, and only on main, not on a push. It
   # prunes the crates that have a fuzz crate now: a removed one's corpora stay until deleted by hand.
   prune:
     needs: [crates, corpus]
     if: >-
       !cancelled() && needs.crates.result == 'success' &&
-      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      github.event_name != 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -487,11 +487,10 @@ jobs:
 
   # The one check that stands for every fuzz job, so its name stays the same as crates and their
   # jobs come and go. It runs even when they failed, since a job skipped for a failure before it
-  # reads as a pass. `build` and `corpus` run on main alone, off a pull request.
+  # reads as a pass. `build` and `corpus` run on main alone, not on a push.
   fuzz:
     needs: [crates, build, targets, corpus]
-    # Not on a draft, which runs nothing: skipped, not failed, until it's marked ready.
-    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -501,7 +500,7 @@ jobs:
           BUILD: ${{ needs.build.result }}
           TARGETS: ${{ needs.targets.result }}
           CORPUS: ${{ needs.corpus.result }}
-          ON_MAIN: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+          ON_MAIN: ${{ github.event_name != 'push' && github.ref == 'refs/heads/main' }}
         run: |
           echo "crates: $CRATES; build: $BUILD; targets: $TARGETS; corpus: $CORPUS"
           [ "$CRATES" = success ] && [ "$TARGETS" = success ] || exit 1
