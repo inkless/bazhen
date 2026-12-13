@@ -1245,14 +1245,30 @@ mod tests {
 
     #[test]
     fn a_default_name_s_folder_and_project_are_held_as_a_launch_holds_them() {
-        let asked = |body: Value| verdict::<DefaultAgentNameRequest>(&body).err();
+        let asked = [
+            json!({ "cwd": "~/r" }),
+            json!({ "cwd": "/r", "project": "p" }),
+            json!({ "cwd": "" }),
+            json!({ "cwd": "/r", "project": "" }),
+        ];
+        let previewed = asked
+            .iter()
+            .map(|body| verdict::<DefaultAgentNameRequest>(body).err())
+            .collect::<Vec<_>>();
+        let launched = asked
+            .iter()
+            .map(|body| {
+                let mut launch = json!({ "idempotencyKey": KEY, "harness": "codex" });
+                launch
+                    .as_object_mut()
+                    .unwrap()
+                    .extend(body.as_object().unwrap().clone());
+                verdict::<LaunchAgentRequest>(&launch).err()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(previewed, launched);
         assert_eq!(
-            [
-                asked(json!({ "cwd": "~/r" })),
-                asked(json!({ "cwd": "/r", "project": "p" })),
-                asked(json!({ "cwd": "" })),
-                asked(json!({ "cwd": "/r", "project": "" })),
-            ],
+            previewed,
             [
                 None,
                 None,
