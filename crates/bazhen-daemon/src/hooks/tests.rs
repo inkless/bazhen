@@ -1529,4 +1529,5 @@ fn keeps_naming_the_agent_that_holds_the_thread_over_an_activity_that_says_only_
 mod approvals;
 mod limits;
 mod readiness;
+mod respawn;
 mod usage;
