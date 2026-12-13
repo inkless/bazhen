@@ -26,7 +26,7 @@ mod echo;
 pub(crate) mod profile;
 mod view;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
@@ -54,7 +54,8 @@ use self::profile::{Fault, MODES, Profile};
 use self::view::View;
 use crate::event::{DaemonSample, Event, HolderSample, Phase, Sample, TerminalSample, number};
 use crate::sample::least::{LeastUse, least_fds};
-use crate::sample::read::{Host, host_names, rss_of};
+use crate::sample::maps;
+use crate::sample::read::{self, Host, host_names, rss_of};
 use crate::sample::{HostNames, kinds_of};
 use crate::screen::{SIZE, attach_markers, screen_of, split_at_cursor};
 use crate::worker::Mode;
@@ -269,6 +270,10 @@ struct Soak {
     profile: Profile,
     out: PathBuf,
     faults: Vec<Fault>,
+    /// Where a large block's first bytes are copied, if anywhere.
+    heads: Option<PathBuf>,
+    /// The large blocks recorded in the daemon's life, by its pid and where each lies, each once.
+    blocks_seen: Mutex<HashSet<(u32, u64, u64)>>,
     daemon: Arc<Daemon>,
     events: Mutex<File>,
     log: Mutex<File>,
@@ -308,7 +313,12 @@ struct Soak {
 const SEAM_GROUPS: [&[Mode]; 3] = [&[Mode::Replay], &[Mode::Flood], &[Mode::Idle, Mode::Echo]];
 
 impl Soak {
-    fn new(profile: Profile, out: PathBuf, faults: Vec<Fault>) -> Result<Self, String> {
+    fn new(
+        profile: Profile,
+        out: PathBuf,
+        faults: Vec<Fault>,
+        heads: Option<PathBuf>,
+    ) -> Result<Self, String> {
         let made = |e: std::io::Error| format!("making {}: {e}", out.display());
         if let Some(parent) = out.parent() {
             fs::create_dir_all(parent).map_err(made)?;
@@ -341,6 +351,8 @@ impl Soak {
             profile,
             out,
             faults,
+            heads,
+            blocks_seen: Mutex::new(HashSet::new()),
             daemon: Arc::new(daemon),
             terminals: Mutex::new(Vec::new()),
             counts: Mutex::new(HashMap::new()),
@@ -1311,6 +1323,8 @@ impl Soak {
                     if let Some(rss) = rss_of(*pid).await {
                         let fd_reads = read.daemon_fd_reads.clone();
                         daemon = Some(self.daemon_sample(*pid, rss, least, fd_reads));
+                        // It reads /proc and may write files: off the runtime's workers.
+                        tokio::task::block_in_place(|| self.record_blocks(*pid));
                     }
                 }
                 Err(e) => self.log(&format!("the daemon didn't answer a sample: {e}")),
@@ -1330,6 +1344,47 @@ impl Soak {
             ptys: count(read.ptys),
         })));
         self.panics();
+    }
+
+    /// Records each large block the daemon holds that no sample has seen, copying its head if the
+    /// run was asked to. A block that can't be read costs its head, never the sample.
+    fn record_blocks(&self, pid: u32) {
+        if !read::linux() {
+            return;
+        }
+        let Ok(smaps) = fs::read_to_string(format!("/proc/{pid}/smaps")) else {
+            return;
+        };
+        let (blocks, filled) = unseen(
+            &mut lock(&self.blocks_seen),
+            pid,
+            maps::large_blocks(&smaps),
+        );
+        if filled {
+            self.log(&format!(
+                "recorded the {BLOCKS_PER_LIFE} large blocks a daemon life may; its later ones go \
+                 unrecorded"
+            ));
+        }
+        for block in blocks {
+            let (head, why) = match &self.heads {
+                Some(dir) => match copy_head(dir, pid, block.start) {
+                    Ok(path) => (Some(path), None),
+                    Err(why) => (None, Some(why)),
+                },
+                None => (None, Some("not asked".to_owned())),
+            };
+            self.record(&Event::Mapping {
+                t: now_ms(),
+                pid: f64::from(pid),
+                start: format!("{:x}", block.start),
+                bytes: number(block.bytes()),
+                rss: number(block.rss),
+                age_ms: ms(self.daemon.age()),
+                head,
+                why,
+            });
+        }
     }
 
     /// Each holder's stats over its own protocol, keeping its pids for the orphan check: one gone
@@ -1620,9 +1675,19 @@ async fn holder_snapshot(
 /// # Errors
 ///
 /// When the run's directory can't be made, or the daemon can't be laid out.
-pub(crate) fn run(profile: Profile, out: &Path, faults: Vec<Fault>) -> Result<PathBuf, String> {
+pub(crate) fn run(
+    profile: Profile,
+    out: &Path,
+    faults: Vec<Fault>,
+    heads: Option<&Path>,
+) -> Result<PathBuf, String> {
     let out = std::path::absolute(out).map_err(|e| format!("{}: {e}", out.display()))?;
-    let soak = Arc::new(Soak::new(profile, out.clone(), faults)?);
+    let soak = Arc::new(Soak::new(
+        profile,
+        out.clone(),
+        faults,
+        heads.map(Path::to_path_buf),
+    )?);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -1631,9 +1696,145 @@ pub(crate) fn run(profile: Profile, out: &Path, faults: Vec<Fault>) -> Result<Pa
     Ok(out)
 }
 
+/// The most large blocks recorded in one daemon life, so a daemon that keeps making new ones
+/// can't grow the run's records, or its heads, without bound.
+const BLOCKS_PER_LIFE: usize = 64;
+
+/// The blocks of the daemon `pid` that `seen` holds no record of, adding them to it up to
+/// [`BLOCKS_PER_LIFE`], and whether this call filled it. `seen` forgets earlier lives.
+fn unseen(
+    seen: &mut HashSet<(u32, u64, u64)>,
+    pid: u32,
+    blocks: Vec<maps::Block>,
+) -> (Vec<maps::Block>, bool) {
+    seen.retain(|(life, ..)| *life == pid);
+    let room = seen.len() < BLOCKS_PER_LIFE;
+    let fresh = blocks
+        .into_iter()
+        .filter(|block| seen.len() < BLOCKS_PER_LIFE && seen.insert((pid, block.start, block.end)))
+        .collect();
+    (fresh, room && seen.len() == BLOCKS_PER_LIFE)
+}
+
+/// `path` as the kernel would find it: absolute, through every symlink of the part that exists,
+/// with `.` and `..` taken out of the part that doesn't.
+fn resolved(path: &Path) -> Result<PathBuf, String> {
+    let absolute = std::path::absolute(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut existing = absolute.as_path();
+    let mut rest = Vec::new();
+    let real = loop {
+        match existing.canonicalize() {
+            Ok(real) => break real,
+            Err(e) => {
+                let (Some(parent), Some(last)) =
+                    (existing.parent(), existing.components().next_back())
+                else {
+                    return Err(format!("{}: {e}", path.display()));
+                };
+                rest.push(last);
+                existing = parent;
+            }
+        }
+    };
+    let mut resolved = real;
+    for part in rest.into_iter().rev() {
+        match part {
+            std::path::Component::ParentDir => {
+                resolved.pop();
+            }
+            std::path::Component::Normal(name) => resolved.push(name),
+            _ => {}
+        }
+    }
+    Ok(resolved)
+}
+
+/// The directory to copy heads into, made absolute, unless it is the run's directory or inside it:
+/// that directory is collected and uploaded whole, and a head can hold what the daemon handled.
+pub(crate) fn outside_the_run(out: &Path, heads: &Path) -> Result<PathBuf, String> {
+    if resolved(heads)?.starts_with(resolved(out)?) {
+        return Err(format!(
+            "--mapping-heads {} is inside the run's directory {}, which is collected and \
+             uploaded whole: name one outside it",
+            heads.display(),
+            out.display()
+        ));
+    }
+    std::path::absolute(heads).map_err(|e| format!("{}: {e}", heads.display()))
+}
+
+/// Copies the head of process `pid`'s block at `start` into `dir`: the file it wrote.
+fn copy_head(dir: &Path, pid: u32, start: u64) -> Result<String, String> {
+    let head = maps::read_head(pid, start)?;
+    fs::create_dir_all(dir).map_err(|e| format!("making {}: {e}", dir.display()))?;
+    let path = dir.join(format!("{pid}-{start:x}.bin"));
+    fs::write(&path, head).map_err(|e| format!("writing {}: {e}", path.display()))?;
+    Ok(path.display().to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn records_each_block_of_a_life_once_up_to_its_bound_and_forgets_earlier_lives() {
+        let block = |n: u64| maps::Block {
+            start: n << 24,
+            end: (n + 1) << 24,
+            rss: 0,
+        };
+        let mut seen = HashSet::new();
+        let (first, filled) = unseen(&mut seen, 10, vec![block(1), block(2)]);
+        assert_eq!((first, filled), (vec![block(1), block(2)], false));
+        let (again, _) = unseen(&mut seen, 10, vec![block(1), block(3)]);
+        assert_eq!(again, [block(3)]);
+        let (next_life, _) = unseen(&mut seen, 11, vec![block(1)]);
+        assert_eq!(next_life, [block(1)]);
+        assert_eq!(seen.len(), 1, "an earlier life's blocks kept: {seen:?}");
+        let many: Vec<maps::Block> = (2..100).map(block).collect();
+        let (taken, filled) = unseen(&mut seen, 11, many.clone());
+        assert_eq!(taken.len(), BLOCKS_PER_LIFE - 1);
+        assert!(filled, "the bound reached unlogged");
+        let (later, filled) = unseen(&mut seen, 11, many);
+        assert_eq!((later.len(), filled), (0, false));
+    }
+
+    #[test]
+    fn refuses_heads_in_the_run_s_directory_however_it_is_named() {
+        let root = std::env::temp_dir().join(format!("bz-soak-heads-{}", std::process::id()));
+        let real = root.join("real");
+        fs::create_dir_all(&real).unwrap();
+        std::os::unix::fs::symlink(&real, root.join("link")).unwrap();
+        let out = root.join("link").join("run");
+        let inside = [
+            out.clone(),
+            out.join("heads"),
+            real.join("run").join("heads"),
+            root.join("other")
+                .join("..")
+                .join("real")
+                .join("run")
+                .join("h"),
+            out.join(".").join("h"),
+        ];
+        let refusals: Vec<Result<PathBuf, String>> = inside
+            .iter()
+            .map(|heads| outside_the_run(&out, heads))
+            .collect();
+        let beside = root.join("other").join("..").join("link").join("run-heads");
+        let allowed = outside_the_run(&out, &beside);
+        fs::remove_dir_all(&root).unwrap();
+        for (heads, refused) in inside.iter().zip(refusals) {
+            assert!(
+                refused
+                    .as_ref()
+                    .is_err_and(|why| why.contains("is inside the run's directory")),
+                "{}: {refused:?}",
+                heads.display()
+            );
+        }
+        assert_eq!(allowed, Ok(beside));
+    }
 
     #[test]
     fn ends_a_window_no_sooner_than_asked_unless_the_daemon_died() {

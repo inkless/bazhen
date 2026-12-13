@@ -523,6 +523,15 @@ heap that ages slows its later hours first. A daemon that dies ends the run ther
 recorded; the churn steps it failed and the short window fail churn and duration beside it.
 Probes aren't required while the daemon is down, since it never is.
 
+Daemon memory rarely grows by one large allocation held for good, and a slope can't say what it
+was. So each sample also lists the daemon's anonymous mappings of 4 MiB or more that aren't an arena
+heap or a stack. With the mmap threshold pinned, each one is a single allocation. The driver records
+each one once, at most 64 a daemon life, and daemon-memory names the largest. With `--mapping-heads <dir>` it also copies each
+one's first 512 bytes into that directory, which is enough to tell VT text, JSON or a frame apart. It
+reads them as the daemon's parent, under yama's default ptrace scope. The bytes can hold what the daemon
+was handling, so the soak refuses a directory that is the run's or inside it. `make soak-vm` passes it
+on the VM, and `collect` leaves the bytes there. CI's soak doesn't pass it.
+
 It runs three ways:
 
 - **`make test-real ARGS=soak`** runs `bazhen-soak smoke` in the container: the smoke profile,

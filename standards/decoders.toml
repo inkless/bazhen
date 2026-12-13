@@ -291,6 +291,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   and ss_peers"""
 "crates/bazhen-soak/src/sample/read.rs::host_names" = """\
   reads /etc/passwd and hands it to user_named, for the name to take out of a run's paths"""
+"crates/bazhen-soak/src/driver.rs::Soak::record_blocks" = """\
+  reads the kernel's /proc smaps of the soak's own daemon and hands it to large_blocks"""
+"crates/bazhen-soak/src/sample/maps.rs::read_head" = """\
+  copies the first bytes of a block of the soak's own daemon's memory to a file, uninterpreted; \
+  nothing parses them"""
 "crates/bazhen-soak/src/worker/run.rs::Worker::write" = "an encoder: it writes what the worker prints"
 "crates/bazhen-soak/src/worker/run.rs::read_input" = """\
   reads the terminal's input only to hand it to take_replies and printable, fuzzed"""

@@ -43,6 +43,7 @@ pub fn soak(args: &[String]) -> Result<(PathBuf, bool), String> {
             profile,
             out,
             faults,
+            heads,
         } => {
             on_a_disposable_host()?;
             let _ = writeln_out(&format!(
@@ -51,7 +52,7 @@ pub fn soak(args: &[String]) -> Result<(PathBuf, bool), String> {
                 profile.hours,
                 out.display()
             ));
-            Ok((driver::run(*profile, &out, faults)?, true))
+            Ok((driver::run(*profile, &out, faults, heads.as_deref())?, true))
         }
     }
 }
