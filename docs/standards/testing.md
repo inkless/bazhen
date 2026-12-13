@@ -617,9 +617,15 @@ of its own, and a runaway dies alone.
   reads the run's scope from the kernel, so setting the variable a watched run hands its children
   doesn't count; it counts only where systemd can't cap, and only when it names an ancestor.
 - **How a run is capped.** Where a systemd user manager enforces caps (systemd 254 or later, with
-  the memory controller delegated: a probe reads the caps back from inside a scope), each run is a
-  scope in `bazhen-tests.slice`, with no swap. Past its cap the kernel kills only the scope's
-  biggest process, and the run goes on to report it. A capped command inside a capped scope runs
+  the memory controller delegated: a probe reads the caps back from inside a scope, and splits it
+  as a run's is split), each run is a scope in `bazhen-tests.slice`, with no swap. Past its cap
+  the kernel kills only the scope's biggest process, and the run goes on to report it. The scope
+  splits in two before its command runs: `runner/` holds the command and all it starts, and
+  `tests/` holds each test binary, capped `RUNNER_ROOM` (256 MiB, at most a quarter of the run's
+  cap) below the scope (`crates/bazhen-capped/src/leaves.rs`). Past `tests/`'s cap the kernel
+  kills a test and nothing else: a killed process's pages stay charged a moment after it has gone,
+  and in one cgroup they took the next process to charge a page, often the runner, as a second
+  kill. A capped command inside a capped scope runs
   in that scope, under its cap, unless it passes `--own-scope`: then it gets a scope of its own
   beside that one, and stopping that scope as the run ends ends everything in it, a process in a
   session of its own included. Its cap is held to 90% of the enclosing one, but adds to it rather
