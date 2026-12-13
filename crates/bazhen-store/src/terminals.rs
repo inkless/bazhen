@@ -82,7 +82,8 @@ pub(crate) fn advance(from: TerminalState, step: Step) -> Result<TerminalState, 
         // A creating one too, as the TypeScript daemon's didn't: its create may have had no answer,
         // and the close finds its holder or proves none started.
         (Creating | Running | Unknown | Exited | Lost, CloseRequested) => Ok(Closing),
-        (Closing, CloseCompleted) => Ok(Closed),
+        // A failed shell has nothing to end: its close is only taking it off the list.
+        (Closing | Failed, CloseCompleted) => Ok(Closed),
         _ => Err(format!(
             "terminal cannot handle {} while {}",
             step.as_str(),
@@ -1044,7 +1045,8 @@ pub(crate) fn environments(
         .collect()
 }
 
-/// Every shell not yet ended, oldest first, with what can be done about it now.
+/// Every shell not yet closed, oldest first, with what can be done about it now: a failed one
+/// stays until the user closes it, with why it failed.
 pub(crate) fn shells(
     db: &rusqlite::Connection,
     view: &SnapshotView,
@@ -1052,8 +1054,13 @@ pub(crate) fn shells(
     let mut statement = db.prepare(
         "SELECT id, environment_id, state, generation, cwd, linked_agent_id, name,
            coalesce(theme, 'dark'), foreground, runtime, restart_protocol, last_command,
-           (SELECT ts FROM events WHERE id = created_event_id), coalesce(current_cwd, cwd)
-         FROM terminals WHERE kind = 'shell' AND state NOT IN ('closed', 'failed')
+           (SELECT ts FROM events WHERE id = created_event_id), coalesce(current_cwd, cwd),
+           CASE state WHEN 'failed' THEN (
+             SELECT json_extract(payload, '$.reason') FROM events
+             WHERE entity_type = 'terminal' AND entity_id = terminals.id
+               AND type = 'terminal.failed'
+             ORDER BY id DESC LIMIT 1) END
+         FROM terminals WHERE kind = 'shell' AND state != 'closed'
          ORDER BY created_event_id",
     )?;
     let rows = statement
@@ -1076,6 +1083,7 @@ pub(crate) fn shells(
                     row.get::<_, Option<String>>(11)?,
                     row.get::<_, Option<String>>(12)?,
                     row.get::<_, Option<String>>(13)?,
+                    row.get::<_, Option<String>>(14)?,
                 ),
             ))
         })?
@@ -1084,7 +1092,18 @@ pub(crate) fn shells(
         .map(
             |(
                 (id, environment, state, generation, cwd),
-                (linked, name, theme, foreground, runtime, protocol, kept, opened, current_cwd),
+                (
+                    linked,
+                    name,
+                    theme,
+                    foreground,
+                    runtime,
+                    protocol,
+                    kept,
+                    opened,
+                    current_cwd,
+                    failed,
+                ),
             )| {
                 let state: TerminalState =
                     serde_json::from_value(serde_json::Value::String(state))?;
@@ -1116,6 +1135,7 @@ pub(crate) fn shells(
                     "openedAt": opened,
                     "lastCommand": retyped,
                     "currentCwd": current_cwd,
+                    "failure": failed.map(|reason| serde_json::json!({ "reason": reason })),
                 }))?)
             },
         )
@@ -2111,6 +2131,92 @@ mod tests {
                 at("/home/me/src"),
                 at("/home/me/src")
             ]
+        );
+    }
+
+    #[test]
+    fn keeps_a_shell_that_failed_to_start_listed_with_why_offering_only_close_until_closed() {
+        let dir = TempDir::new("shell-failed-kept");
+        let (mut store, rejected) = opened(&dir);
+        let restarted = TerminalId::mint(2, [3; 16]);
+        let running = TerminalId::mint(3, [3; 16]);
+        open_shell(&mut store, &restarted);
+        open_shell(&mut store, &running);
+        for (terminal, reason) in [
+            (&rejected, TerminalFailedReason::OpenRejected),
+            (&restarted, TerminalFailedReason::DaemonRestart),
+        ] {
+            change(
+                &mut store,
+                terminal,
+                TerminalChange::Failed(TerminalFailed { reason }),
+            )
+            .unwrap();
+        }
+        change(
+            &mut store,
+            &running,
+            TerminalChange::Running(incarnation("0")),
+        )
+        .unwrap();
+        let listed = |store: &Store| {
+            shells(&store.db, &crate::testing::view())
+                .unwrap()
+                .into_iter()
+                .map(|shell| {
+                    (
+                        shell.id.as_str().to_owned(),
+                        shell.state,
+                        shell.failure.map(|failure| failure.reason),
+                        shell.commands,
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let failed = listed(&store);
+        let closing = change(&mut store, &rejected, TerminalChange::Closing);
+        change(
+            &mut store,
+            &rejected,
+            TerminalChange::Closed(TerminalClosed {
+                reason: TerminalClosedReason::User,
+            }),
+        )
+        .unwrap();
+        let shell = |terminal: &TerminalId, state, reason| {
+            let commands = if state == TerminalState::Failed {
+                vec![ShellCommand::Close]
+            } else {
+                vec![ShellCommand::Close, ShellCommand::Rename]
+            };
+            (terminal.as_str().to_owned(), state, reason, commands)
+        };
+        assert_eq!(
+            (failed, closing.is_err(), listed(&store)),
+            (
+                vec![
+                    shell(
+                        &rejected,
+                        TerminalState::Failed,
+                        Some(TerminalFailedReason::OpenRejected)
+                    ),
+                    shell(
+                        &restarted,
+                        TerminalState::Failed,
+                        Some(TerminalFailedReason::DaemonRestart)
+                    ),
+                    shell(&running, TerminalState::Running, None),
+                ],
+                true,
+                vec![
+                    shell(
+                        &restarted,
+                        TerminalState::Failed,
+                        Some(TerminalFailedReason::DaemonRestart)
+                    ),
+                    shell(&running, TerminalState::Running, None),
+                ],
+            )
         );
     }
 

@@ -111,6 +111,7 @@ pub(crate) fn shell(id: &str, over: Value) -> Value {
             "openedAt": null,
             "lastCommand": null,
             "currentCwd": null,
+            "failure": null,
         }),
         over,
     )

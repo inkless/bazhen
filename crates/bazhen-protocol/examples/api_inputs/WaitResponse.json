@@ -2578,5 +2578,94 @@
         "lastCommand": null
       }
     }
+  },
+  {
+    "name": "example 5, its shell failed to start, as its runtime refused it",
+    "wire": {
+      "verdict": "never",
+      "said": "logs is closed, and can't be running now",
+      "shell": {
+        "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "state": "failed",
+        "generation": 1,
+        "cwd": "/w",
+        "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "name": "build",
+        "foreground": null,
+        "theme": "dark",
+        "attachCommand": null,
+        "commands": ["close"],
+        "retypeable": false,
+        "needsRestart": null,
+        "lastCommand": null,
+        "openedAt": "2026-11-16T12:00:00.000Z",
+        "currentCwd": "/w/sub",
+        "failure": {
+          "reason": "open_rejected"
+        }
+      }
+    }
+  },
+  {
+    "name": "example 5, its shell failed to start as the daemon restarted, from a newer daemon",
+    "wire": {
+      "verdict": "never",
+      "said": "logs is closed, and can't be running now",
+      "shell": {
+        "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "state": "failed",
+        "generation": 1,
+        "cwd": "/w",
+        "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "name": "build",
+        "foreground": null,
+        "theme": "dark",
+        "attachCommand": null,
+        "commands": ["close"],
+        "retypeable": false,
+        "needsRestart": null,
+        "lastCommand": null,
+        "openedAt": "2026-11-16T12:00:00.000Z",
+        "currentCwd": "/w/sub",
+        "failure": {
+          "reason": "daemon_restart",
+          "fieldFromANewerDaemon": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "example 5, its shell's open time, last command and directory null, saying it didn't fail",
+    "wire": {
+      "verdict": "never",
+      "said": "logs is closed, and can't be running now",
+      "shell": {
+        "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "state": "running",
+        "generation": 1,
+        "cwd": "/w",
+        "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "name": "build",
+        "foreground": {
+          "command": "make",
+          "since": "2026-11-16T12:00:00.000Z"
+        },
+        "theme": "dark",
+        "attachCommand": "bazhen terminals attach term_2",
+        "commands": ["close", "restart", "rename", "unlink"],
+        "retypeable": true,
+        "needsRestart": {
+          "holderPid": 7,
+          "served": false
+        },
+        "openedAt": null,
+        "currentCwd": null,
+        "lastCommand": null,
+        "failure": null
+      }
+    }
   }
 ]

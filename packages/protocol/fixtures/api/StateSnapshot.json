@@ -576,7 +576,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -598,7 +599,8 @@
           "creatingSince": "2026-11-16T12:00:00.000Z",
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -616,7 +618,8 @@
           "needsRestart": null,
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -634,7 +637,8 @@
           "needsRestart": null,
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -655,7 +659,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [
@@ -1223,7 +1228,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [],
@@ -7402,7 +7408,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [],
@@ -7484,7 +7491,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [],
@@ -7566,7 +7574,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [],
@@ -7648,7 +7657,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [],
@@ -7730,7 +7740,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [],
@@ -7812,7 +7823,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [],
@@ -7894,7 +7906,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [],
@@ -7976,7 +7989,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [],
@@ -8058,7 +8072,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [],
@@ -8140,7 +8155,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [],
@@ -8222,7 +8238,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [],
@@ -8304,7 +8321,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [],
@@ -8386,7 +8404,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [],
@@ -8468,7 +8487,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [],
@@ -9810,7 +9830,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -9828,7 +9849,8 @@
           "needsRestart": null,
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -9846,7 +9868,8 @@
           "needsRestart": null,
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -9867,7 +9890,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [
@@ -10555,7 +10579,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [],
@@ -11430,7 +11455,8 @@
           },
           "openedAt": "2026-11-16T12:00:00.000Z",
           "lastCommand": null,
-          "currentCwd": "/w/sub"
+          "currentCwd": "/w/sub",
+          "failure": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -11458,7 +11484,8 @@
           },
           "openedAt": "2026-11-16T12:00:00.000Z",
           "lastCommand": "pnpm storybook",
-          "currentCwd": "/w/sub"
+          "currentCwd": "/w/sub",
+          "failure": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -11480,7 +11507,8 @@
           "creatingSince": "2026-11-16T12:00:00.000Z",
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -11498,7 +11526,8 @@
           "needsRestart": null,
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -11516,7 +11545,8 @@
           "needsRestart": null,
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -11537,7 +11567,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [
@@ -12226,7 +12257,8 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -12248,7 +12280,8 @@
           "creatingSince": "2026-11-16T12:00:00.000Z",
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -12266,7 +12299,8 @@
           "needsRestart": null,
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -12284,7 +12318,8 @@
           "needsRestart": null,
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -12305,7 +12340,875 @@
           },
           "openedAt": null,
           "lastCommand": null,
-          "currentCwd": null
+          "currentCwd": null,
+          "failure": null
+        }
+      ],
+      "tasks": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "assignments": [
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "ended",
+          "endReason": "unassigned"
+        },
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": null,
+          "state": "active",
+          "endReason": null
+        }
+      ],
+      "notices": [
+        {
+          "id": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "device_paired",
+          "state": "closed",
+          "closeReason": "dismissed",
+          "summary": "A device paired",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "device": {
+            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "phone",
+            "origin": "https://box.ts.net",
+            "address": "192.168.1.5"
+          },
+          "actions": [
+            "dismiss"
+          ],
+          "closedBy": "owner-socket",
+          "closedFrom": {
+            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "phone"
+          }
+        },
+        {
+          "id": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "device_paired",
+          "state": "open",
+          "closeReason": null,
+          "summary": "A device paired",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "device": null,
+          "actions": [
+            "dismiss"
+          ],
+          "closedBy": null,
+          "closedFrom": null
+        },
+        {
+          "id": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "device_paired",
+          "state": "open",
+          "closeReason": null,
+          "summary": "A device paired",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "device": {
+            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "phone",
+            "origin": "https://box.ts.net",
+            "address": null
+          },
+          "actions": [
+            "dismiss"
+          ],
+          "closedBy": null,
+          "closedFrom": null
+        }
+      ],
+      "observed": [
+        {
+          "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "from": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "summary": "ping",
+          "accepted": true,
+          "at": "2026-11-16T12:00:00.000Z"
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 1, with shells that failed to start, kept until closed with why",
+    "wire": {
+      "epoch": "e1",
+      "eventId": 42,
+      "environments": [
+        {
+          "id": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "local",
+          "host": "my-mac"
+        }
+      ],
+      "agents": [
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "name": "dev-27",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "claude-code",
+          "project": "bazhen",
+          "cwd": "/work",
+          "state": "running",
+          "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "generation": 3,
+          "externalRef": {
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "kind": "claude-session",
+            "id": "s-1"
+          },
+          "exit": {
+            "type": "exited",
+            "code": 1
+          },
+          "theme": "light",
+          "themes": [
+            "light",
+            "dark"
+          ],
+          "activity": {
+            "value": "limited",
+            "source": "native",
+            "confidence": 0.75,
+            "observedAt": "2026-11-16T12:00:00.000Z",
+            "detail": "rate_limit",
+            "resetsAt": "2026-11-16T12:00:00.000Z"
+          },
+          "usage": {
+            "model": "claude-opus-5-5",
+            "contextUsedPercent": 41.5,
+            "contextWindowTokens": 200000,
+            "limits": [
+              {
+                "window": "five_hour",
+                "usedPercent": 100,
+                "resetsAt": "2026-11-16T12:00:00.000Z"
+              },
+              {
+                "window": "spend_limit",
+                "usedPercent": 104.5
+              }
+            ]
+          },
+          "attachCommand": "bazhen terminals attach term_1",
+          "commands": [
+            "close",
+            "respawn",
+            "signal",
+            "relaunch"
+          ],
+          "resumable": true,
+          "canOpenShell": true,
+          "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "listening": true,
+          "headline": {
+            "text": "Halfway.",
+            "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "at": "2026-11-16T12:00:00.000Z"
+          },
+          "needsRestart": {
+            "holderPid": 4242,
+            "served": true
+          },
+          "role": "reviewer",
+          "promptChanged": true,
+          "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "lastStartedAt": "2026-11-16T12:00:00.000Z"
+        },
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "codex",
+          "project": "p",
+          "cwd": "/w",
+          "state": "exited",
+          "terminalId": null,
+          "generation": null,
+          "externalRef": null,
+          "exit": {
+            "type": "signalled",
+            "signal": "SIGTERM"
+          }
+        },
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "codex",
+          "project": "p",
+          "cwd": "/w",
+          "state": "exited",
+          "terminalId": null,
+          "generation": null,
+          "externalRef": null,
+          "exit": null,
+          "activity": {
+            "value": "idle",
+            "source": "heuristic",
+            "confidence": 1,
+            "observedAt": "2026-11-16T12:00:00.000Z"
+          },
+          "usage": {},
+          "attachCommand": null,
+          "launchedBy": null,
+          "headline": null,
+          "needsRestart": {
+            "holderPid": null
+          },
+          "role": null,
+          "promptChanged": false,
+          "startRequestedAt": null
+        }
+      ],
+      "attention": [
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "closeReason": "answered",
+          "summary": "Run it?",
+          "kind": "approval",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "actions": [
+            "allow",
+            "deny",
+            "reply",
+            "resend",
+            "dismiss"
+          ]
+        },
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "open",
+          "closeReason": null,
+          "summary": "Run it?",
+          "kind": "approval",
+          "taskId": null,
+          "messageId": null,
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "actions": []
+        }
+      ],
+      "messages": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "queued"
+        }
+      ],
+      "shells": [
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "running",
+          "generation": 1,
+          "cwd": "/w",
+          "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "name": "build",
+          "foreground": {
+            "command": "make",
+            "since": "2026-11-16T12:00:00.000Z"
+          },
+          "theme": "dark",
+          "attachCommand": "bazhen terminals attach term_2",
+          "commands": [
+            "close",
+            "restart",
+            "rename",
+            "unlink"
+          ],
+          "retypeable": true,
+          "needsRestart": {
+            "holderPid": 7,
+            "served": false
+          },
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "currentCwd": "/w/sub",
+          "lastCommand": null,
+          "failure": null
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "failed",
+          "generation": 1,
+          "cwd": "/w",
+          "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "name": "build",
+          "foreground": null,
+          "theme": "dark",
+          "attachCommand": null,
+          "commands": [
+            "close"
+          ],
+          "retypeable": false,
+          "needsRestart": null,
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "currentCwd": "/w/sub",
+          "lastCommand": null,
+          "failure": {
+            "reason": "open_rejected"
+          }
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "failed",
+          "generation": 1,
+          "cwd": "/w",
+          "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "name": "build",
+          "foreground": null,
+          "theme": "dark",
+          "attachCommand": null,
+          "commands": [
+            "close"
+          ],
+          "retypeable": false,
+          "needsRestart": null,
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "currentCwd": "/w/sub",
+          "lastCommand": null,
+          "failure": {
+            "reason": "daemon_restart",
+            "fieldFromANewerDaemon": 1
+          }
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "creating",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "dark",
+          "attachCommand": null,
+          "commands": [
+            "close",
+            "rename"
+          ],
+          "creatingSince": "2026-11-16T12:00:00.000Z"
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "light",
+          "attachCommand": null,
+          "commands": []
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "light",
+          "attachCommand": null,
+          "commands": [],
+          "name": null,
+          "foreground": null,
+          "needsRestart": null
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "light",
+          "attachCommand": null,
+          "commands": [],
+          "needsRestart": {
+            "holderPid": null
+          }
+        }
+      ],
+      "tasks": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "assignments": [
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "ended",
+          "endReason": "unassigned"
+        },
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": null,
+          "state": "active",
+          "endReason": null
+        }
+      ],
+      "notices": [
+        {
+          "id": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "device_paired",
+          "state": "closed",
+          "closeReason": "dismissed",
+          "summary": "A device paired",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "device": {
+            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "phone",
+            "origin": "https://box.ts.net",
+            "address": "192.168.1.5"
+          },
+          "actions": [
+            "dismiss"
+          ],
+          "closedBy": "owner-socket",
+          "closedFrom": {
+            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "phone"
+          }
+        },
+        {
+          "id": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "device_paired",
+          "state": "open",
+          "closeReason": null,
+          "summary": "A device paired",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "device": null,
+          "actions": [
+            "dismiss"
+          ],
+          "closedBy": null,
+          "closedFrom": null
+        },
+        {
+          "id": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "device_paired",
+          "state": "open",
+          "closeReason": null,
+          "summary": "A device paired",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "device": {
+            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "phone",
+            "origin": "https://box.ts.net",
+            "address": null
+          },
+          "actions": [
+            "dismiss"
+          ],
+          "closedBy": null,
+          "closedFrom": null
+        }
+      ],
+      "observed": [
+        {
+          "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "from": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "summary": "ping",
+          "accepted": true,
+          "at": "2026-11-16T12:00:00.000Z"
+        }
+      ]
+    },
+    "parsed": {
+      "epoch": "e1",
+      "eventId": 42,
+      "environments": [
+        {
+          "id": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "local",
+          "host": "my-mac"
+        }
+      ],
+      "agents": [
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "name": "dev-27",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "claude-code",
+          "project": "bazhen",
+          "cwd": "/work",
+          "state": "running",
+          "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "generation": 3,
+          "externalRef": {
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "kind": "claude-session",
+            "id": "s-1"
+          },
+          "exit": {
+            "type": "exited",
+            "code": 1
+          },
+          "theme": "light",
+          "themes": [
+            "light",
+            "dark"
+          ],
+          "activity": {
+            "value": "limited",
+            "source": "native",
+            "confidence": 0.75,
+            "observedAt": "2026-11-16T12:00:00.000Z",
+            "detail": "rate_limit",
+            "resetsAt": "2026-11-16T12:00:00.000Z"
+          },
+          "usage": {
+            "model": "claude-opus-5-5",
+            "contextUsedPercent": 41.5,
+            "contextWindowTokens": 200000,
+            "limits": [
+              {
+                "window": "five_hour",
+                "usedPercent": 100,
+                "resetsAt": "2026-11-16T12:00:00.000Z"
+              },
+              {
+                "window": "spend_limit",
+                "usedPercent": 104.5
+              }
+            ]
+          },
+          "attachCommand": "bazhen terminals attach term_1",
+          "commands": [
+            "close",
+            "respawn",
+            "signal",
+            "relaunch"
+          ],
+          "resumable": true,
+          "canOpenShell": true,
+          "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "listening": true,
+          "headline": {
+            "text": "Halfway.",
+            "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "at": "2026-11-16T12:00:00.000Z"
+          },
+          "needsRestart": {
+            "holderPid": 4242,
+            "served": true
+          },
+          "role": "reviewer",
+          "promptChanged": true,
+          "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "lastStartedAt": "2026-11-16T12:00:00.000Z"
+        },
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "name": "",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "codex",
+          "project": "p",
+          "cwd": "/w",
+          "state": "exited",
+          "terminalId": null,
+          "generation": null,
+          "externalRef": null,
+          "exit": {
+            "type": "signalled",
+            "signal": "SIGTERM"
+          },
+          "theme": "dark",
+          "themes": [
+            "dark"
+          ],
+          "attachCommand": null,
+          "commands": [],
+          "resumable": false,
+          "canOpenShell": false,
+          "launchedBy": null,
+          "listening": false,
+          "headline": null,
+          "needsRestart": null,
+          "role": null,
+          "promptChanged": false,
+          "startRequestedAt": null,
+          "lastStartedAt": null
+        },
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "name": "",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "codex",
+          "project": "p",
+          "cwd": "/w",
+          "state": "exited",
+          "terminalId": null,
+          "generation": null,
+          "externalRef": null,
+          "exit": null,
+          "theme": "dark",
+          "themes": [
+            "dark"
+          ],
+          "activity": {
+            "value": "idle",
+            "source": "heuristic",
+            "confidence": 1,
+            "observedAt": "2026-11-16T12:00:00.000Z"
+          },
+          "usage": {},
+          "attachCommand": null,
+          "commands": [],
+          "resumable": false,
+          "canOpenShell": false,
+          "launchedBy": null,
+          "listening": false,
+          "headline": null,
+          "needsRestart": {
+            "holderPid": null,
+            "served": false
+          },
+          "role": null,
+          "promptChanged": false,
+          "startRequestedAt": null,
+          "lastStartedAt": null
+        }
+      ],
+      "attention": [
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "closeReason": "answered",
+          "summary": "Run it?",
+          "kind": "approval",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "actions": [
+            "allow",
+            "deny",
+            "reply",
+            "resend",
+            "dismiss"
+          ]
+        },
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "open",
+          "closeReason": null,
+          "summary": "Run it?",
+          "kind": "approval",
+          "taskId": null,
+          "messageId": null,
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "actions": []
+        }
+      ],
+      "messages": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "queued"
+        }
+      ],
+      "shells": [
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "running",
+          "generation": 1,
+          "cwd": "/w",
+          "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "name": "build",
+          "foreground": {
+            "command": "make",
+            "since": "2026-11-16T12:00:00.000Z"
+          },
+          "theme": "dark",
+          "attachCommand": "bazhen terminals attach term_2",
+          "commands": [
+            "close",
+            "restart",
+            "rename",
+            "unlink"
+          ],
+          "retypeable": true,
+          "needsRestart": {
+            "holderPid": 7,
+            "served": false
+          },
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "lastCommand": null,
+          "currentCwd": "/w/sub",
+          "failure": null
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "failed",
+          "generation": 1,
+          "cwd": "/w",
+          "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "name": "build",
+          "foreground": null,
+          "theme": "dark",
+          "attachCommand": null,
+          "commands": [
+            "close"
+          ],
+          "retypeable": false,
+          "needsRestart": null,
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "lastCommand": null,
+          "currentCwd": "/w/sub",
+          "failure": {
+            "reason": "open_rejected"
+          }
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "failed",
+          "generation": 1,
+          "cwd": "/w",
+          "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "name": "build",
+          "foreground": null,
+          "theme": "dark",
+          "attachCommand": null,
+          "commands": [
+            "close"
+          ],
+          "retypeable": false,
+          "needsRestart": null,
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "lastCommand": null,
+          "currentCwd": "/w/sub",
+          "failure": {
+            "reason": "daemon_restart"
+          }
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "creating",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "name": null,
+          "foreground": null,
+          "theme": "dark",
+          "attachCommand": null,
+          "commands": [
+            "close",
+            "rename"
+          ],
+          "retypeable": false,
+          "needsRestart": null,
+          "creatingSince": "2026-11-16T12:00:00.000Z",
+          "openedAt": null,
+          "lastCommand": null,
+          "currentCwd": null,
+          "failure": null
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "name": null,
+          "foreground": null,
+          "theme": "light",
+          "attachCommand": null,
+          "commands": [],
+          "retypeable": false,
+          "needsRestart": null,
+          "openedAt": null,
+          "lastCommand": null,
+          "currentCwd": null,
+          "failure": null
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "name": null,
+          "foreground": null,
+          "theme": "light",
+          "attachCommand": null,
+          "commands": [],
+          "retypeable": false,
+          "needsRestart": null,
+          "openedAt": null,
+          "lastCommand": null,
+          "currentCwd": null,
+          "failure": null
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "name": null,
+          "foreground": null,
+          "theme": "light",
+          "attachCommand": null,
+          "commands": [],
+          "retypeable": false,
+          "needsRestart": {
+            "holderPid": null,
+            "served": false
+          },
+          "openedAt": null,
+          "lastCommand": null,
+          "currentCwd": null,
+          "failure": null
         }
       ],
       "tasks": [

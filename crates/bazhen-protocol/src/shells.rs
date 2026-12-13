@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::events::TerminalFailedReason;
 use crate::ids::{AgentId, EnvironmentId, TerminalId};
 
 /// Light or dark: the background a TUI is started for.
@@ -42,6 +43,14 @@ pub struct NeedsRestart {
     pub holder_pid: Option<u64>,
     #[serde(default)]
     pub served: bool,
+}
+
+/// Why a shell failed to start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ShellFailure")]
+pub struct ShellFailure {
+    pub reason: TerminalFailedReason,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,10 +116,10 @@ pub enum ShellCommand {
 /// What can be done about a shell in `state`, linked to an agent or not, in the order a client
 /// shows it: what the snapshot offers is what a command accepts.
 pub fn shell_commands(state: TerminalState, linked: bool) -> Vec<ShellCommand> {
-    use TerminalState::{Closing, Creating, Lost, Running};
+    use TerminalState::{Closing, Creating, Failed, Lost, Running};
     let listed = matches!(state, Running | Lost | Closing | Creating);
     [
-        (listed, ShellCommand::Close),
+        (listed || state == Failed, ShellCommand::Close),
         (state == Lost, ShellCommand::Restart),
         (listed, ShellCommand::Rename),
         (linked && state == Running, ShellCommand::Unlink),
@@ -190,6 +199,10 @@ pub struct Shell {
     /// from a daemon older than it.
     #[serde(default)]
     pub current_cwd: Option<String>,
+    /// Why it failed to start, while it is `failed`; null otherwise. A failed shell stays listed,
+    /// offering only `close`, until the user closes it.
+    #[serde(default)]
+    pub failure: Option<ShellFailure>,
 }
 
 /// Its last command is only said to be kept or not: the line may hold a secret typed at its prompt.
@@ -213,6 +226,7 @@ impl std::fmt::Debug for Shell {
             opened_at,
             last_command,
             current_cwd,
+            failure,
         } = self;
         f.debug_struct("Shell")
             .field("id", id)
@@ -232,6 +246,7 @@ impl std::fmt::Debug for Shell {
             .field("opened_at", opened_at)
             .field("last_command_kept", &last_command.is_some())
             .field("current_cwd", current_cwd)
+            .field("failure", failure)
             .finish()
     }
 }
@@ -505,6 +520,7 @@ fn token_bounded(token: &str) -> bool {
 }
 
 crate::object::objects!(
+    ShellFailure,
     NeedsRestart,
     BusyShell,
     Foreground,

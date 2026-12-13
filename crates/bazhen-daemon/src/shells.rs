@@ -1038,7 +1038,8 @@ impl Shells {
     }
 
     /// Ends a shell and everything in it, asking first (`busy`) when the shell isn't what runs in
-    /// its foreground. A lost shell is only taken off the list: there is nothing left to end.
+    /// its foreground. A lost shell is only taken off the list: there is nothing left to end. A
+    /// failed one never started, so it is recorded closed at once, with no closing step.
     pub(crate) async fn close(
         &self,
         id: &str,
@@ -1075,14 +1076,19 @@ impl Shells {
                     .await?;
             }
             let mut done = Vec::new();
-            if found.state != TerminalState::Closing {
+            let ended = matches!(found.state, TerminalState::Failed);
+            if found.state != TerminalState::Closing && !ended {
                 done.push(
                     self.record(&found.id, Actor::User, TerminalChange::Closing)
                         .await?,
                 );
             }
-            if found.state != TerminalState::Lost {
+            if found.state != TerminalState::Lost && !ended {
                 self.end(&found, force).await?;
+            }
+            // A create with no clear answer may have left a holder, which the sweep ends now.
+            if ended {
+                self.sweep_strays_soon();
             }
             Last::Record {
                 done,
@@ -3287,6 +3293,68 @@ pub(crate) mod tests {
             h.shells.close(&lost, &closing("c", 0)).await.unwrap();
             assert_eq!(h.state_of(&lost), Some(TerminalState::Closed));
             assert_eq!(h.fake.state.lock().unwrap().closed, Vec::<String>::new());
+        });
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn keeps_a_shell_whose_open_was_rejected_listed_after_a_restart_until_close_takes_it_off() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let h = setup(100);
+        runtime().block_on(async {
+            h.fake
+                .set(|state| state.creates_refused = Some(crate::terminals::fake::refused()));
+            let Err(ShellError::OpenFailed(id)) = h.open("open").await else {
+                panic!("an open the runtime refused didn't fail");
+            };
+            h.fake.set(|state| state.creates_refused = None);
+            let restarted = h.again(None);
+            let listed = h
+                .listed()
+                .into_iter()
+                .map(|shell| (shell.id.as_str().to_owned(), shell.failure, shell.commands))
+                .collect::<Vec<_>>();
+            let first = restarted.close(&id, &closing("c", 0)).await;
+            let again = restarted.close(&id, &closing("c", 0)).await;
+            let recorded = h
+                .store
+                .reader()
+                .unwrap()
+                .reads()
+                .events(0, 1000)
+                .unwrap()
+                .into_iter()
+                .filter(|event| event.entity_id == id)
+                .map(|event| event.kind)
+                .collect::<Vec<_>>();
+            assert_eq!(
+                (
+                    listed,
+                    first.as_ref().ok() == again.as_ref().ok(),
+                    first.map(|closed| closed.event_ids.len()).ok(),
+                    recorded,
+                    h.listed().len(),
+                    h.fake.state.lock().unwrap().closed.clone(),
+                ),
+                (
+                    vec![(
+                        id.clone(),
+                        Some(bazhen_protocol::shells::ShellFailure {
+                            reason: TerminalFailedReason::OpenRejected
+                        }),
+                        vec![ShellCommand::Close]
+                    )],
+                    true,
+                    Some(1),
+                    vec![
+                        "terminal.opened".to_owned(),
+                        "terminal.failed".to_owned(),
+                        "terminal.closed".to_owned()
+                    ],
+                    0,
+                    Vec::<String>::new(),
+                )
+            );
         });
     }
 

@@ -1,4 +1,4 @@
-import type { Shell } from "@bazhen/protocol/web";
+import type { Shell, ShellFailure } from "@bazhen/protocol/web";
 
 /** The last part of a path, or the path itself at its root. */
 const basename = (path: string) => path.replace(/\/+$/, "").split("/").at(-1) || path;
@@ -11,6 +11,19 @@ export function shellLabel(shell: Shell): string {
   if (shell.name !== null) return shell.name;
   const dir = basename(shell.cwd);
   return shell.foreground === null ? dir : `${dir} · ${shell.foreground.command}`;
+}
+
+const FAILED: Record<ShellFailure["reason"], string> = {
+  open_rejected: "its terminal couldn't be opened.",
+  daemon_restart: "Bazhen restarted while it was opening.",
+};
+
+/** What a shell that failed to start says in place of its terminal; null for any other. */
+export function failedToStart(shell: Shell): string | null {
+  if (shell.state !== "failed") return null;
+  return shell.failure === null
+    ? "Failed to start."
+    : `Failed to start: ${FAILED[shell.failure.reason]}`;
 }
 
 /** An agent's linked shells, oldest first, as the snapshot lists them. */
