@@ -777,14 +777,7 @@ pub fn judge_within(
         .map_err(|e| Unjudged::Refused(e.to_string()))?
         .into_iter()
         .collect();
-    let moved_from = moved_target_names(branch)?;
-    let (moved, added) = moved_tests(
-        added_rust_tests(&at_base, &at_head),
-        &at_base,
-        &at_head,
-        &moved_from,
-    );
-    say_moved(&moved, &moved_from);
+    let added = added_unmoved(branch, &at_base, &at_head)?;
     let (skipped, added): (Vec<RustTest>, Vec<RustTest>) =
         added.into_iter().partition(|t| left_out.contains(&t.key()));
     let at_base: BTreeSet<String> = at_base.into_iter().collect();
@@ -926,6 +919,24 @@ fn moved_target_names(branch: &Branch) -> Result<BTreeMap<String, String>, Unjud
     ))
 }
 
+/// The tests HEAD lists and the base doesn't, less those of a target moved whole, which are the
+/// base's under its old name.
+fn added_unmoved(
+    branch: &Branch,
+    at_base: &[String],
+    at_head: &[String],
+) -> Result<Vec<RustTest>, Unjudged> {
+    let moved_from = moved_target_names(branch)?;
+    let (moved, added) = moved_tests(
+        added_rust_tests(at_base, at_head),
+        at_base,
+        at_head,
+        &moved_from,
+    );
+    say_moved(&moved, &moved_from);
+    Ok(added)
+}
+
 fn say_moved(moved: &[RustTest], moved_from: &BTreeMap<String, String>) {
     let mut by_target: BTreeMap<&str, usize> = BTreeMap::new();
     for t in moved {
@@ -934,8 +945,7 @@ fn say_moved(moved: &[RustTest], moved_from: &BTreeMap<String, String>) {
     for (target, n) in by_target {
         let from = moved_from.get(target).map_or("", String::as_str);
         say(&format!(
-            "falsify: {} of {target} are {from}'s, whose files all moved here unchanged, so none \
-             is new",
+            "falsify: {target} is {from} moved unchanged: {} the base has, not new",
             counted(n, "Rust test")
         ));
     }
