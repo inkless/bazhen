@@ -5,9 +5,12 @@ use bazhen_protocol::stream::AttachmentMode::Interactive;
 
 use crate::support::{Daemon, KEY_PROBE, KeyLog, PROBE_READY, Res, Seen, View, now_ms, wait_until};
 
-/// The longest a lone Esc may take to reach the program: one held back as the start of a sequence
-/// waits for the rest far longer.
-const AT_ONCE_MS: u128 = 50;
+/// The longest a lone Esc may take from the view to the program. The hub, the route before it and
+/// the holder client after it are held by order to pass an Esc on at once and alone; the holder's
+/// control connection and the holder's loop are not, so this bounds them end to end. It is well
+/// under a terminal that holds an Esc for the rest of a sequence (tmux's 500 ms escape time) and
+/// well over the 111 ms an Esc held by nothing has taken on a fully loaded test run.
+const AT_ONCE_MS: u128 = 400;
 
 /// Runs the key probe in a shell terminal of `daemon`'s own, and waits until it is ready: the
 /// terminal and its log.
@@ -39,7 +42,7 @@ fn driver(daemon: &Daemon, terminal: &str) -> Res<View> {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn gives_the_program_a_lone_esc_at_once_and_the_drivers_focus_reports_but_never_a_terminal_reply() {
+fn gives_the_program_a_lone_esc_alone_and_the_drivers_focus_reports_but_never_a_terminal_reply() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
     let (terminal, log) = probed(&daemon).unwrap();
@@ -49,14 +52,20 @@ fn gives_the_program_a_lone_esc_at_once_and_the_drivers_focus_reports_but_never_
     view.type_text("\x1b").unwrap();
     // Sent: `type_text` returns once the view has written it.
     let sent = now_ms().unwrap();
-    let mut arrived = None;
-    wait_until("a lone Esc in the program's input", || {
-        arrived = log.first_at(mark, |bytes| bytes == b"\x1b")?;
-        Ok(arrived.is_some())
+    let focus_report = |bytes: &[u8]| bytes == b"\x1b[I" || bytes == b"\x1b[O";
+    let mut first = None;
+    wait_until("input after a lone Esc", || {
+        first = log.first_after(mark, focus_report)?;
+        Ok(first.is_some())
     })
     .unwrap();
-    let late = arrived.unwrap().saturating_sub(sent);
-    assert!(late < AT_ONCE_MS, "the lone Esc took {late} ms");
+    let (arrived, bytes) = first.unwrap();
+    let late = arrived.saturating_sub(sent);
+    assert_eq!(
+        (bytes, late < AT_ONCE_MS),
+        (b"\x1b".to_vec(), true),
+        "the program's first input after a lone Esc, {late} ms after it was sent"
+    );
 
     let mark = log.mark().unwrap();
     view.type_text("\x1b[?2004;1$y").unwrap();

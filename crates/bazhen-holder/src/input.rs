@@ -223,6 +223,19 @@ mod tests {
     }
 
     #[test]
+    fn writes_a_lone_esc_in_the_turn_it_is_queued_in_with_nothing_after_it() {
+        let (ours, mut peer) = UnixStream::pair().unwrap();
+        ours.set_nonblocking(true).unwrap();
+        peer.set_nonblocking(true).unwrap();
+        let mut queue = InputQueue::default();
+        queue.offer(b"\x1b").unwrap();
+        queue.write_to(ours.as_fd()).unwrap();
+        let mut chunk = [0; 16];
+        let n = std::io::Read::read(&mut peer, &mut chunk).unwrap_or(0);
+        assert_eq!((&chunk[..n], queue.len()), (&b"\x1b"[..], 0));
+    }
+
+    #[test]
     fn writes_in_order_across_partial_writes() {
         let (ours, mut peer) = UnixStream::pair().unwrap();
         ours.set_nonblocking(true).unwrap();

@@ -3065,6 +3065,28 @@ pub(crate) mod tests {
             });
         }
 
+        /// Read with no await after the write: a hold until more input, or behind a timer or a
+        /// task, would not have written yet.
+        #[test]
+        fn passes_a_lone_esc_from_the_driver_to_the_program_at_once_and_alone() {
+            runtime().block_on(async {
+                let h = H::new();
+                let driver = h.interactive().await;
+                h.engage(&driver).await;
+                let writer = Writer::View(driver.id.clone());
+                h.hub.write(&h.terminal, &writer, b"\x1b");
+                let at_once = h.rt.written();
+                h.hub.write(&h.terminal, &writer, b"x");
+                assert_eq!(
+                    (at_once, h.rt.written()),
+                    (
+                        vec!["\x1b".to_owned()],
+                        vec!["\x1b".to_owned(), "x".to_owned()]
+                    )
+                );
+            });
+        }
+
         #[test]
         fn takes_the_lease_for_a_stray_keystroke_but_not_for_a_focus_report() {
             runtime().block_on(async {

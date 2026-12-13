@@ -72,6 +72,21 @@ impl KeyLog {
             .map(|c| c.at))
     }
 
+    /// When the first chunk after the first `mark` that `skip` doesn't pass over came, and its
+    /// bytes, if one has.
+    pub(crate) fn first_after(
+        &self,
+        mark: usize,
+        skip: impl Fn(&[u8]) -> bool,
+    ) -> Res<Option<(u128, Vec<u8>)>> {
+        Ok(self
+            .chunks()?
+            .into_iter()
+            .skip(mark)
+            .find(|c| !skip(&c.bytes))
+            .map(|c| (c.at, c.bytes)))
+    }
+
     /// The input given after the first `mark` chunks, as one string.
     pub(crate) fn after(&self, mark: usize) -> Res<String> {
         let bytes: Vec<u8> = self
