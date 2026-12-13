@@ -25,7 +25,6 @@ pub(crate) const ANOTHER_BUILD: &str =
     "the daemon runs another build of Bazhen: restart it with `bazhen stop`, then `bazhen start`";
 
 /// What starting needs.
-#[derive(Debug)]
 pub(crate) struct Detach<'a> {
     /// This program, run again to serve.
     pub(crate) exe: &'a Path,
@@ -35,6 +34,21 @@ pub(crate) struct Detach<'a> {
     pub(crate) protocol_id: &'a str,
     pub(crate) env: &'a Env,
     pub(crate) rules: &'a EnvRules,
+}
+
+/// Its environment by name alone: a value may be a secret of the user's.
+impl std::fmt::Debug for Detach<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Detach")
+            .field("exe", &self.exe)
+            .field("socket", &self.socket)
+            .field("state", &self.state)
+            .field("url", &self.url)
+            .field("protocol_id", &self.protocol_id)
+            .field("env", &self.env.keys().collect::<Vec<_>>())
+            .field("rules", &self.rules)
+            .finish()
+    }
 }
 
 /// Starts the daemon unless one answers already, and says whether it came up: it fails as soon as
@@ -142,6 +156,25 @@ mod tests {
     use rustix::process::{Pid, getsid};
 
     use super::*;
+
+    #[test]
+    fn a_detach_shows_its_environment_by_name_alone() {
+        let env = Env::from([("API_KEY".into(), "s3cret".into())]);
+        let detach = Detach {
+            exe: Path::new("/opt/bazhen/bazhen-daemon"),
+            socket: Path::new("/run/bazhen.sock"),
+            state: Path::new("/var/lib/bazhen"),
+            url: "http://127.0.0.1:1",
+            protocol_id: "this-build",
+            env: &env,
+            rules: &EnvRules::default(),
+        };
+        for shown in [format!("{detach:?}"), format!("{detach:#?}")] {
+            assert!(!shown.contains("s3cret"), "{shown}");
+            assert!(shown.contains(r#""API_KEY""#), "{shown}");
+            assert!(shown.contains("/run/bazhen.sock"), "{shown}");
+        }
+    }
 
     /// The session `command`'s child is in, read while it waits on its stdin, then let end by
     /// closing that.
