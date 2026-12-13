@@ -111,6 +111,11 @@ pub(crate) struct Held {
 #[derive(Debug, Clone)]
 pub(crate) struct Holdable(Arc<watch::Sender<bool>>);
 
+/// When a request's head was read, the earliest the daemon sees it: a hook's client started its
+/// own wait before then.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Arrived(pub(crate) std::time::Instant);
+
 /// A request held open, until it is dropped.
 #[derive(Debug)]
 pub(crate) struct Holding(Arc<watch::Sender<bool>>);
@@ -230,6 +235,9 @@ pub(crate) async fn serve_on<L>(
         let holding = Arc::new(watch::channel(false).0);
         let holdable = Holdable(Arc::clone(&holding));
         let service = service_fn(move |mut request: Request<Incoming>| {
+            request
+                .extensions_mut()
+                .insert(Arrived(std::time::Instant::now()));
             request.extensions_mut().insert(held.clone());
             request.extensions_mut().insert(holdable.clone());
             if let Some(peer) = &peer {

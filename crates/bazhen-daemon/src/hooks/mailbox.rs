@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use bazhen_harness::{Answer, Mail, Pending, Resolution, Waiting};
+use bazhen_harness::{Answer, HookOutput, Mail, Pending, Resolution, Waiting};
 use bazhen_protocol::ids::{AgentId, MessageId};
 use bazhen_protocol::mail::{HookReply, MailboxState, OfferToken};
 use bazhen_protocol::mail_events::{
@@ -395,11 +395,11 @@ impl Mailbox {
             let reads = w.reads();
             let binding = reads.agent_binding(id.as_str())?;
             let Some(binding) = binding.filter(|b| !GONE.contains(&b.state.as_str())) else {
-                return Ok(None);
+                return Ok(Handed::Nothing);
             };
             let Some(harness) = crate::mail::harness_of(agents.harnesses(), &binding.harness)
             else {
-                return Ok(None);
+                return Ok(Handed::Nothing);
             };
             let queued = reads.mail(id.as_str(), &[MailboxState::Queued])?;
             let queued: Vec<Mail<'_>> = queued
@@ -416,12 +416,12 @@ impl Mailbox {
                 Pending::Waiter
             };
             let Answer::Hook(output) = harness.answer(&pending, Resolution::Mail(&queued)) else {
-                return Ok(None);
+                return Ok(Handed::Nothing);
             };
             // Read last, as the offer is recorded: mail handed to a client already gone would wait
             // unwritten until its turn ends, where mail held back folds at the next tool call.
-            if by.is_some_and(|by| Instant::now() > by) {
-                return Ok(None);
+            if !output.carried.is_empty() && by.is_some_and(|by| Instant::now() > by) {
+                return Ok(Handed::Late);
             }
             let mut offered = Vec::new();
             for carried in &output.carried {
@@ -435,11 +435,23 @@ impl Mailbox {
                 w.mail_step(&message, change)?;
                 offered.push(message);
             }
-            Ok((!offered.is_empty()).then_some((output, offered)))
+            Ok(if offered.is_empty() {
+                Handed::Nothing
+            } else {
+                Handed::Offered(output, offered)
+            })
         })
         .await?;
-        let Some((output, offered)) = handed else {
-            return Ok(None);
+        let (output, offered) = match handed {
+            Handed::Offered(output, offered) => (output, offered),
+            Handed::Late => {
+                tracing::warn!(
+                    "bazhen: held back a fold of agent {agent}'s mail: its hook client had stopped \
+                     waiting"
+                );
+                return Ok(None);
+            }
+            Handed::Nothing => return Ok(None),
         };
         let mut tokens = Vec::with_capacity(offered.len());
         for message in &offered {
@@ -979,6 +991,16 @@ fn step_from(
     }
     w.mail_step(&message, change)?;
     Ok(true)
+}
+
+/// What [`Mailbox::hand`] made of an agent's queued mail.
+enum Handed {
+    /// None handed over: nothing queued, or nothing the agent takes.
+    Nothing,
+    /// Held back, its hook's client having stopped waiting.
+    Late,
+    /// The harness's answer, and the messages it carries, each recorded offered.
+    Offered(HookOutput, Vec<MessageId>),
 }
 
 #[cfg(test)]

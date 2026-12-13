@@ -147,18 +147,23 @@ impl Fixture {
     /// Posts a hook from the agent's own TUI, and reads its reply.
     fn post(&self, event: &str, payload: &Value) -> Reply {
         let hook = self.hook_of(event, payload);
-        let response =
-            self.runtime
-                .block_on(taken(&self.shared, &hook, None, Some(its_tui()), None));
+        let response = self.runtime.block_on(taken(
+            &self.shared,
+            &hook,
+            None,
+            Some(its_tui()),
+            None,
+            Instant::now(),
+        ));
         self.read(response)
     }
 
     /// Posts a waiter's hook, and comes back once it is held or answered.
     fn hold(&self, payload: &Value) -> JoinHandle<Response> {
         let (shared, hook) = (self.shared.clone(), self.hook_of("wait", payload));
-        let held = self
-            .runtime
-            .spawn(async move { taken(&shared, &hook, None, Some(its_tui()), None).await });
+        let held = self.runtime.spawn(async move {
+            taken(&shared, &hook, None, Some(its_tui()), None, Instant::now()).await
+        });
         let waiters = &self.shared.hooks.waiters;
         let settled = self.until(|| held.is_finished() || waiters.holds(&self.agent));
         assert!(settled, "the waiter was neither held nor answered");
@@ -671,9 +676,9 @@ impl Fixture {
             self.shared.clone(),
             self.hook_of("PermissionRequest", &asking()),
         );
-        let held = self
-            .runtime
-            .spawn(async move { taken(&shared, &hook, None, Some(its_tui()), None).await });
+        let held = self.runtime.spawn(async move {
+            taken(&shared, &hook, None, Some(its_tui()), None, Instant::now()).await
+        });
         let approvals = &self.shared.hooks.approvals;
         let item = || {
             approvals
@@ -941,6 +946,24 @@ impl Fixture {
         })
     }
 
+    /// Folds the agent's queued mail into its turn `prompt` directly, and reads `message`'s ack
+    /// deadline before letting the agent's mail go, so no deadline can have come due since: the
+    /// offers made, and that deadline.
+    fn fold_reading_deadline(&self, prompt: &str, message: &str) -> (Vec<String>, Option<u64>) {
+        let mailbox = &self.shared.hooks.mailbox;
+        self.runtime.block_on(async {
+            let mut mail = mailbox.held(&self.agent).await.unwrap();
+            let folded = mailbox
+                .hand(&self.shared, &self.agent, &mut mail, Some(prompt), None)
+                .await
+                .unwrap()
+                .unwrap();
+            let deadline = mail.unacked.get(message).map(|unacked| unacked.deadline.id);
+            let offered = folded.offered.iter().map(ToString::to_string).collect();
+            (offered, deadline)
+        })
+    }
+
     /// Folds the agent's queued mail into its turn `prompt` directly, its client taking the reply
     /// only up to `by`.
     fn fold_by(&self, prompt: &str, by: Instant) -> Reply {
@@ -966,10 +989,9 @@ fn takes_a_folds_ack_late_while_its_turn_runs_and_delivers_it_once_when_the_turn
     });
     f.post("UserPromptSubmit", &prompt("go", "p-1"));
     let id = f.send("hello");
-    let fold = f.post("PostToolUse", &tool_done("p-1"));
-    let first = f.ack_deadline(&id);
+    let (offered, first) = f.fold_reading_deadline("p-1", &id);
     let came_due = f.until(|| f.ack_deadline(&id) != first);
-    f.ack(&fold.offered);
+    f.ack(&offered);
     f.post("Stop", &stop("p-1"));
     let _held = f.hold(&idle());
     assert_eq!(

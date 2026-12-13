@@ -45,7 +45,14 @@ impl Fixture {
             &statusline(session, model),
         );
         let token = Some(self.token());
-        let answered = taken(&self.shared, &hook, token, Some(its_tui()), None);
+        let answered = taken(
+            &self.shared,
+            &hook,
+            token,
+            Some(its_tui()),
+            None,
+            Instant::now(),
+        );
         tokio::time::timeout(STATUS_LINE_CLIENT, answered)
             .await
             .is_ok()
@@ -439,7 +446,14 @@ fn says_at_debug_why_it_dropped_a_status_line() {
         &statusline("session-1", "Opus"),
     );
     let unread = PeerRead::Unread("its caller left".to_owned());
-    runtime().block_on(taken(&f.shared, &hook, Some(f.token()), Some(unread), None));
+    runtime().block_on(taken(
+        &f.shared,
+        &hook,
+        Some(f.token()),
+        Some(unread),
+        None,
+        Instant::now(),
+    ));
     let text = said.text();
     assert_eq!(
         (

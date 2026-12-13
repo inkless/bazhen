@@ -86,6 +86,7 @@ fn tells_a_waiter_its_respawn_started_before_answering_to_ask_again_and_takes_it
         None,
         Some(tui_at(next)),
         None,
+        Instant::now(),
     ));
     let early = (
         early.status().as_u16(),
@@ -124,6 +125,7 @@ fn refuses_a_caller_under_the_holder_once_its_respawn_is_rejected() {
         None,
         Some(tui_at(next)),
         None,
+        Instant::now(),
     ));
     let refused = Identity::Refused {
         reason: "the caller runs under Bazhen's runtime, in no terminal".to_owned(),

@@ -478,7 +478,8 @@ fn folds_mail_sent_during_a_turn_into_it_and_leaves_mail_too_long_to_fold_for_a_
         let agent = agent(&daemon)?.agent_id.to_string();
         let events = stream(&daemon)?;
         let short = during_a_tool_call(&daemon, &agent, "fold", short_body)?;
-        let came = came(&about(&daemon, &events, &short)?)?;
+        let held_back = daemon.log().contains(&held_back_from(&agent));
+        let came = came(&about(&daemon, &events, &short)?, held_back)?;
         let requests = model.requests();
         let copies = requests.iter().map(|r| r.matches(short_body).count()).max();
         let beside_the_result = requests
@@ -514,12 +515,19 @@ enum Came {
     /// ack was lost gives these same events, and the model reads the message twice.
     WokenAfterAMissedFold,
     /// The daemon answered the fold after its hook client had stopped waiting, so it handed
-    /// nothing over and left the message queued for the Stop's waiter to wake the agent with.
+    /// nothing over, said so in its log, and left the message queued for the Stop's waiter to
+    /// wake the agent with. Mail never folded at all gives these same events, with no such line.
     HeldBackFromALateFold,
 }
 
-/// How the message whose events these are came, or its events' kinds when neither way fits.
-fn came(events: &[Event]) -> Res<Result<Came, Vec<String>>> {
+/// The line the daemon logs when it holds a fold of `agent`'s mail back from a client gone.
+fn held_back_from(agent: &str) -> String {
+    format!("held back a fold of agent {agent}'s mail")
+}
+
+/// How the message whose events these are came, or its events' kinds when no way fits; a fold
+/// held back counts only once the daemon logged one, as `held_back` says.
+fn came(events: &[Event], held_back: bool) -> Res<Result<Came, Vec<String>>> {
     const FOLDED: [&str; 4] = [
         "mailbox.queued",
         "mailbox.offered",
@@ -548,7 +556,7 @@ fn came(events: &[Event]) -> Res<Result<Came, Vec<String>>> {
     } else if kinds == WOKEN_AFTER_A_MISSED_FOLD && requeues(events)? == [RequeueReason::NotWritten]
     {
         Ok(Came::WokenAfterAMissedFold)
-    } else if kinds == HELD_BACK_FROM_A_LATE_FOLD {
+    } else if kinds == HELD_BACK_FROM_A_LATE_FOLD && held_back {
         Ok(Came::HeldBackFromALateFold)
     } else {
         Err(kinds.into_iter().map(str::to_owned).collect())

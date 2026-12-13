@@ -71,7 +71,15 @@ fn question(asked: &str) -> Value {
 /// The hook `event` with `payload`, from the agent's TUI.
 async fn posted(f: &Fixture, name: &str, payload: &Value) -> Response {
     let hook = f.request(HOOK_PROTOCOL_VERSION, name, payload);
-    taken(&f.shared, &hook, None, Some(its_tui()), None).await
+    taken(
+        &f.shared,
+        &hook,
+        None,
+        Some(its_tui()),
+        None,
+        Instant::now(),
+    )
+    .await
 }
 
 /// Each open item of the agent, oldest first.
@@ -89,8 +97,9 @@ async fn asked(f: &Fixture, payload: Value) -> (JoinHandle<Response>, AttentionI
         f.shared.clone(),
         f.request(HOOK_PROTOCOL_VERSION, "PermissionRequest", &payload),
     );
-    let held = TaskTracker::new()
-        .spawn(async move { taken(&shared, &hook, None, Some(its_tui()), None).await });
+    let held = TaskTracker::new().spawn(async move {
+        taken(&shared, &hook, None, Some(its_tui()), None, Instant::now()).await
+    });
     let approvals = Arc::clone(&f.shared.hooks.approvals);
     let mut id = None;
     let found = until(|| {
@@ -199,8 +208,9 @@ fn holds_an_approvals_hook_as_its_item_opens() {
                 &event(call("ls", None), "PermissionRequest", None),
             ),
         );
-        let held = TaskTracker::new()
-            .spawn(async move { taken(&shared, &hook, None, Some(its_tui()), None).await });
+        let held = TaskTracker::new().spawn(async move {
+            taken(&shared, &hook, None, Some(its_tui()), None, Instant::now()).await
+        });
         let approvals = &f.shared.hooks.approvals;
         let unheld = crate::testing::seen_unheld(&f.shared.store, approvals, &f.agent, || {
             open_items(&f).iter().any(|id| approvals.held(id))
@@ -528,7 +538,7 @@ fn settles_the_requests_a_turn_a_subagent_or_a_session_ends_and_no_others() {
                     &session_start("session-1", "clear"),
                 ),
             );
-            async move { taken(&shared, &hook, None, Some(its_tui()), None).await }
+            async move { taken(&shared, &hook, None, Some(its_tui()), None, Instant::now()).await }
         });
         settled.push(usize::from(reply(elsewhere).await.is_some()));
         started.abort();
