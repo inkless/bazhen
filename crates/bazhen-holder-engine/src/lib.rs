@@ -86,17 +86,35 @@ const MOST_CELLS_A_SIDE: u16 = 1000;
 /// engine ends it. No engine screen is taller than `MOST_CELLS_A_SIDE`, so no count is either.
 #[must_use]
 pub fn respawn_reset(scrolled: u16) -> Vec<u8> {
-    let mut out = b"\x1b[?1049l\x1b[!p\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\
-\x1b[?1004l\x1b[?2004l\x1b]104\x07\x1b]110\x07\x1b]111\x07\x1b]112\x07"
-        .to_vec();
+    let mut out = Vec::with_capacity(respawn_reset_len(scrolled));
+    out.extend_from_slice(RESET_MODES);
     let scrolled = usize::from(scrolled.min(MOST_CELLS_A_SIDE));
     if scrolled > 0 {
-        out.extend_from_slice(format!("\x1b[{MOST_CELLS_A_SIDE}H").as_bytes());
+        out.extend_from_slice(TO_THE_FOOT);
         out.resize(out.len() + scrolled, b'\n');
     }
-    out.extend_from_slice(b"\x1b[H\x1b[2J");
+    out.extend_from_slice(ERASE);
     out
 }
+
+/// How many bytes [`respawn_reset`] of `scrolled` is, without building it.
+#[must_use]
+pub fn respawn_reset_len(scrolled: u16) -> usize {
+    let scrolled = usize::from(scrolled.min(MOST_CELLS_A_SIDE));
+    let feeds = if scrolled > 0 {
+        TO_THE_FOOT.len() + scrolled
+    } else {
+        0
+    };
+    RESET_MODES.len() + feeds + ERASE.len()
+}
+
+/// The modes and colours [`respawn_reset`] sets as a fresh terminal has them.
+const RESET_MODES: &[u8] = b"\x1b[?1049l\x1b[!p\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\
+\x1b[?1004l\x1b[?2004l\x1b]104\x07\x1b]110\x07\x1b]111\x07\x1b]112\x07";
+/// Row `MOST_CELLS_A_SIDE`, which a cursor move clamps to the last row of any engine's screen.
+const TO_THE_FOOT: &[u8] = b"\x1b[1000H";
+const ERASE: &[u8] = b"\x1b[H\x1b[2J";
 
 /// How many rows of history an engine keeps, as tmux's `history-limit` counts them: wrapped rows
 /// each count, so one long line can't take more than its share, and 0 keeps none.
@@ -1241,6 +1259,9 @@ mod tests {
         assert_eq!(reset(3), modes.clone() + "\x1b[1000H\n\n\n\x1b[H\x1b[2J");
         assert_eq!(reset(u16::MAX), reset(MOST_CELLS_A_SIDE));
         assert_eq!(reset(u16::MAX).matches('\n').count(), 1000);
+        for scrolled in [0, 1, 3, 999, 1000, 1001, u16::MAX] {
+            assert_eq!(respawn_reset_len(scrolled), respawn_reset(scrolled).len());
+        }
     }
 
     #[test]

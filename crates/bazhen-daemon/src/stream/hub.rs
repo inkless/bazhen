@@ -1513,10 +1513,10 @@ pub(crate) mod tests {
     use crate::stream::view::{self, MOST_UNSENT, ViewSocket, write_to};
     use crate::testing::{paused, runtime};
 
-    /// What a view is told when every snapshot being sent is still being read.
     /// How many rows the fake runtime's holder pushes into history at a respawn.
     const SCROLLED: u16 = 2;
 
+    /// What a view is told when every snapshot being sent is still being read.
     const STILL_LOADING: &str =
         "too many views are still loading their screens; reopen this terminal in a moment";
 

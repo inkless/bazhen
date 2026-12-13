@@ -1,7 +1,7 @@
 //! The seam between a snapshot and the live output held for a view while it was taken: what the
 //! view still needs after the snapshot, with nothing missed or repeated.
 
-use bazhen_holder_engine::respawn_reset;
+use bazhen_holder_engine::respawn_reset_len;
 use bazhen_holder_proto::body::{Exited, Size};
 
 /// Where a stream is: the next byte the process of `generation` prints is at `offset`. Ordered
@@ -50,7 +50,7 @@ pub(crate) enum Held {
 pub(crate) fn held_bytes(item: &Held) -> usize {
     match item {
         Held::Data { bytes, .. } => bytes.len(),
-        Held::Reset { scrolled, .. } => respawn_reset(*scrolled).len(),
+        Held::Reset { scrolled, .. } => respawn_reset_len(*scrolled),
         Held::Geometry(_) | Held::Exited(_) => 0,
     }
 }
@@ -111,6 +111,7 @@ pub(crate) fn seam(
 
 #[cfg(test)]
 mod tests {
+    use bazhen_holder_engine::respawn_reset;
     use bazhen_holder_proto::body::{ExitCode, ExitStatus, Generation};
     use proptest::prelude::*;
 
