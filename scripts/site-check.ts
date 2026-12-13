@@ -7,7 +7,7 @@ import { gzipSync } from "node:zlib";
 export type SiteFiles = ReadonlyMap<string, Uint8Array>;
 
 /** Where Pages serves the site: an absolute URL under it names a file of the site. */
-export const SITE_URL = "https://inkless.github.io/bazhen/";
+export const SITE_URL = "https://guangda.me/bazhen/";
 
 /** The most the page's HTML, CSS and JavaScript may weigh, gzipped, in bytes. */
 export const TEXT_BUDGET = 30 * 1024;

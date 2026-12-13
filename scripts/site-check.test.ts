@@ -18,9 +18,9 @@ const TOKENS = [
 function page(body: string, tokens = TOKENS): string {
   return [
     '<!doctype html><html lang="en"><head>',
-    '<link rel="canonical" href="https://inkless.github.io/bazhen/">',
+    '<link rel="canonical" href="https://guangda.me/bazhen/">',
     '<link rel="icon" href="favicon.svg">',
-    '<meta property="og:image" content="https://inkless.github.io/bazhen/media/a.webp">',
+    '<meta property="og:image" content="https://guangda.me/bazhen/media/a.webp">',
     `<style>:root{${tokens}}</style></head>`,
     `<body><main id="main">${body}</main><script src="copy.js" defer></script></body></html>`,
   ].join("");
@@ -74,7 +74,7 @@ describe("siteFailures", () => {
   it("flags a share image under the site's URL that the site lacks", () => {
     const html = page(GOOD_BODY).replace('media/a.webp">', 'media/z.webp">');
     expect(siteFailures(site(html))).toEqual([
-      "<meta> names https://inkless.github.io/bazhen/media/z.webp, which the site lacks.",
+      "<meta> names https://guangda.me/bazhen/media/z.webp, which the site lacks.",
     ]);
   });
 
