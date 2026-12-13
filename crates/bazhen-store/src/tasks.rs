@@ -14,13 +14,26 @@ use crate::{AppendError, NewEvent, OnceError, Store, TaskReadError, Writer};
 
 /// A task the caller asks for, each field already held to the protocol's rules, its title
 /// trimmed: the human's, or an agent's, which owns it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct NewTask {
     pub caller: Option<AgentId>,
     pub key: String,
     pub title: String,
     pub brief: String,
     pub parent: Option<TaskId>,
+}
+
+/// A brief is text an agent is told: it shows only how long it is.
+impl std::fmt::Debug for NewTask {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NewTask")
+            .field("caller", &self.caller)
+            .field("key", &self.key)
+            .field("title", &self.title)
+            .field("brief", &self.brief.len())
+            .field("parent", &self.parent)
+            .finish()
+    }
 }
 
 /// The request as the TypeScript daemon kept it under its key: its fields after the caller, in
@@ -215,6 +228,7 @@ pub(crate) fn open(w: &Writer<'_>, agent: &AgentId) -> rusqlite::Result<bool> {
 
 #[cfg(test)]
 mod tests {
+    use crate::redaction::hides_the_secret;
     use serde_json::Value;
 
     use super::*;
@@ -463,5 +477,17 @@ mod tests {
             ),
             (None, Some(agent), true)
         );
+    }
+
+    #[test]
+    fn a_task_to_store_shows_how_long_its_brief_is_but_never_the_brief() {
+        let task = NewTask {
+            caller: None,
+            key: "k1".to_owned(),
+            title: "Port events".to_owned(),
+            brief: "export TOKEN=s3cret".to_owned(),
+            parent: None,
+        };
+        hides_the_secret(&task, &["brief: 19", "Port events"]);
     }
 }

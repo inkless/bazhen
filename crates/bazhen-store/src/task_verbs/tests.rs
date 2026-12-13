@@ -340,3 +340,9 @@ fn moves_a_task_to_another_owner_as_the_systems_doing() {
         (agent(3).as_str(), asgn(1).as_str(), "system")
     );
 }
+
+#[test]
+fn a_new_note_shows_how_long_it_is_but_never_the_text() {
+    let new = note(None, 1, "k1", "export TOKEN=s3cret");
+    crate::redaction::hides_the_secret(&new, &["text: 19", "\"k1\""]);
+}
