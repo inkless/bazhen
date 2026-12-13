@@ -14,6 +14,7 @@ use bazhen_protocol::agents::{
     ActivityValue, ExternalRefKind, USAGE_LIMITS_MAX, Usage, UsageLimit,
 };
 use bazhen_protocol::ids::AgentId;
+use bazhen_protocol::mail::ApprovalDetail;
 
 /// One of the hooks a launch installed, read.
 #[derive(Debug, Clone, PartialEq)]
@@ -34,6 +35,7 @@ pub(super) enum Hook {
     Permission {
         summary: String,
         tool: ToolKey,
+        detail: Option<ApprovalDetail>,
     },
     /// The agent asks the human a question, which only the TUI can take an answer to.
     Question {
@@ -131,6 +133,28 @@ struct Said {
     reply_gate: Gate,
 }
 
+/// What a waiter says past the agent being ready: a session that started, and maybe compacted,
+/// and the end of the turn it runs for.
+fn waited(session_started: bool, compacted: bool, turn_end: Option<TurnEnd>) -> Vec<Observed> {
+    let mut facts = Vec::new();
+    if session_started {
+        facts.push(Observed::SessionStarted { compacted });
+        if compacted {
+            let sign = CompactedSign::ClaudeHook;
+            facts.push(Observed::Compacted { sign });
+        }
+    }
+    facts.extend(turn_end.map(|end| match end {
+        TurnEnd {
+            prompt_id,
+            failed: true,
+            error,
+        } => Observed::TurnFailed { prompt_id, error },
+        TurnEnd { prompt_id, .. } => Observed::TurnEnded { prompt_id },
+    }));
+    facts
+}
+
 fn facts_of(hook: Hook, offered: &[String]) -> Said {
     let (none, in_session, owner) = (Gate::None, Gate::InSession, Gate::Owner);
     let mut facts: Vec<(Gate, Observed)> = Vec::new();
@@ -145,33 +169,22 @@ fn facts_of(hook: Hook, offered: &[String]) -> Said {
             turn_end,
         } => {
             facts.push((owner, ready));
-            if session_started {
-                facts.push((owner, Observed::SessionStarted { compacted }));
-                if compacted {
-                    let sign = CompactedSign::ClaudeHook;
-                    facts.push((owner, Observed::Compacted { sign }));
-                }
-            }
-            facts.extend(turn_end.map(|end| {
-                let fact = match end {
-                    TurnEnd {
-                        prompt_id,
-                        failed: true,
-                        error,
-                    } => Observed::TurnFailed { prompt_id, error },
-                    TurnEnd { prompt_id, .. } => Observed::TurnEnded { prompt_id },
-                };
-                (owner, fact)
-            }));
+            let waited = waited(session_started, compacted, turn_end);
+            facts.extend(waited.into_iter().map(|fact| (owner, fact)));
             (reply, reply_gate) = (Reply::Hold(Held::Waiter), owner);
         }
-        Hook::Permission { summary, tool } => {
+        Hook::Permission {
+            summary,
+            tool,
+            detail,
+        } => {
             facts.push((
                 none,
                 Observed::ApprovalAsked {
                     key: tool.clone(),
                     summary,
                     question: false,
+                    detail,
                 },
             ));
             reply = Reply::Hold(Held::Approval {
@@ -283,6 +296,7 @@ pub(super) fn read_hook(event: &str, payload: &Js) -> Hook {
         "PermissionRequest" => Hook::Permission {
             summary: approval_summary(payload),
             tool: tool_key(payload),
+            detail: approval_detail(payload),
         },
         "UserPromptSubmit" => Hook::PromptStarted {
             prompt: str_field(payload, "prompt").unwrap_or_default().to_owned(),
@@ -448,6 +462,22 @@ fn approval_summary(payload: &Js) -> String {
         Some(input) => input.stringify(),
     };
     format!("{tool}: {}", whole(&input, 300))
+}
+
+/// The tool's command, the file it acts on and the directory the agent is in; none without a tool
+/// name to say whose they are.
+fn approval_detail(payload: &Js) -> Option<ApprovalDetail> {
+    let tool = str_field(payload, "tool_name")?;
+    let input = |name| payload.field("tool_input").and_then(|i| str_field(i, name));
+    let path = ["file_path", "notebook_path", "path"]
+        .into_iter()
+        .find_map(input);
+    Some(crate::detail::approval(
+        tool,
+        input("command"),
+        path,
+        str_field(payload, "cwd"),
+    ))
 }
 
 /// A `SendMessage` the agent itself made, not one of its subagents. A structured message is a

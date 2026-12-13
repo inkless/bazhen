@@ -199,6 +199,8 @@ pub enum Observed {
         /// Whether it asks a question the inbox answers with the human's text, rather than allow
         /// or deny.
         question: bool,
+        /// What it asks to do, where the harness says.
+        detail: Option<bazhen_protocol::mail::ApprovalDetail>,
     },
     /// A question only the TUI can take an answer to.
     QuestionAsked {

@@ -8,6 +8,7 @@
 mod claude_code;
 mod codex;
 mod deliver;
+mod detail;
 mod js;
 mod launch;
 mod report;

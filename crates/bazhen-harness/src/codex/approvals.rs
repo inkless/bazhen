@@ -5,6 +5,7 @@
 use super::wire::{field, nullish_string, object, optional_bool, optional_string, string, truthy};
 use crate::js::Js;
 use crate::text::whole;
+use bazhen_protocol::mail::ApprovalDetail;
 use bazhen_protocol::mail_events::ApprovalDecision;
 use serde_json::{Value, json};
 
@@ -15,6 +16,7 @@ pub(super) struct Approval {
     /// The tool call it is for.
     pub(super) item_id: String,
     pub(super) summary: String,
+    pub(super) detail: ApprovalDetail,
 }
 
 /// Whether a request is answered with a decision, allow or deny: an approval to run a command or
@@ -42,6 +44,13 @@ pub(super) fn read_approval(method: &str, params: &Js) -> Option<Approval> {
     } else {
         "Change files".to_owned()
     };
+    let detail = if command {
+        // A directory that isn't a string leaves the approval as it is, only without one.
+        let cwd = nullish_string(params, "cwd").ok().flatten();
+        crate::detail::approval("commandExecution", asked, None, cwd)
+    } else {
+        crate::detail::approval("fileChange", None, None, None)
+    };
     Some(Approval {
         thread_id: thread_id.to_owned(),
         item_id: item_id.to_owned(),
@@ -49,6 +58,7 @@ pub(super) fn read_approval(method: &str, params: &Js) -> Option<Approval> {
             Some(reason) => format!("{what} ({reason})"),
             None => what,
         },
+        detail,
     })
 }
 

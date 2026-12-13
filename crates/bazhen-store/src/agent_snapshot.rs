@@ -307,6 +307,7 @@ struct AttentionRow {
     main_agent: bool,
     opened_at: String,
     agent_state: Option<String>,
+    detail: Option<String>,
 }
 
 /// Every item for the human, oldest first, each open one with what the human can do about it.
@@ -316,7 +317,7 @@ pub(crate) fn attention(
 ) -> Result<Vec<Attention>, SnapshotError> {
     let mut statement = db.prepare(
         "SELECT i.id, i.agent_session_id, i.state, i.close_reason, i.summary, i.kind, i.task_id,
-           i.message_id, i.tool_use_id, i.main_agent = 1, e.ts, a.state
+           i.message_id, i.tool_use_id, i.main_agent = 1, e.ts, a.state, i.detail
          FROM attention_items i JOIN events e ON e.id = i.created_event_id
            LEFT JOIN agent_sessions a ON a.id = i.agent_session_id
          ORDER BY i.created_event_id",
@@ -336,6 +337,7 @@ pub(crate) fn attention(
                 main_agent: row.get(9)?,
                 opened_at: row.get(10)?,
                 agent_state: row.get(11)?,
+                detail: row.get(12)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -372,7 +374,14 @@ fn item(row: AttentionRow, view: &dyn AttentionView) -> Result<Attention, Snapsh
         task_id: row.task_id,
         opened_at: row.opened_at,
         actions,
+        detail: kept_detail(row.detail.as_deref()),
     })
+}
+
+/// What an approval asked to do, as stored; none where it doesn't parse, so one bad row costs its
+/// card the detail and not the whole snapshot its item.
+fn kept_detail(text: Option<&str>) -> Option<bazhen_protocol::mail::ApprovalDetail> {
+    serde_json::from_str(text?).ok()
 }
 
 /// A stored JSON column, or none where it is null.

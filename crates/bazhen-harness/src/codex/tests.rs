@@ -601,6 +601,12 @@ fn an_approval_is_held_for_the_inbox_with_no_deadline() {
                     key: tool("call-1"),
                     summary: "Run rm -rf build (outside the sandbox)".to_owned(),
                     question: false,
+                    detail: Some(crate::detail::approval(
+                        "commandExecution",
+                        Some("rm -rf build"),
+                        None,
+                        None
+                    )),
                 }
             )],
             origin: None,
@@ -622,6 +628,47 @@ fn an_approval_is_held_for_the_inbox_with_no_deadline() {
     assert_eq!(
         codex.answer(&pending, Resolution::Nothing),
         Answer::Unavailable
+    );
+}
+
+#[test]
+fn tells_the_inbox_the_command_and_directory_an_approval_names_and_no_file_for_a_change() {
+    let detail = |method: &str, params: Value| {
+        let got = ask(&harness(), Some(&agent()), method, &params, "7");
+        got.observed.into_iter().find_map(|keyed| match keyed.fact {
+            Observed::ApprovalAsked { detail, .. } => detail,
+            _ => None,
+        })
+    };
+    let method = "item/commandExecution/requestApproval";
+    let mut asked = command();
+    asked["cwd"] = json!("/w/tree");
+    assert_eq!(
+        detail(method, asked.clone()),
+        Some(crate::detail::approval(
+            "commandExecution",
+            Some("rm -rf build"),
+            None,
+            Some("/w/tree")
+        ))
+    );
+    asked["cwd"] = json!(7);
+    assert_eq!(
+        detail(method, asked),
+        Some(crate::detail::approval(
+            "commandExecution",
+            Some("rm -rf build"),
+            None,
+            None
+        ))
+    );
+    assert_eq!(
+        detail(
+            "item/fileChange/requestApproval",
+            json!({ "threadId": THREAD, "turnId": "t1", "itemId": "call-2",
+                    "grantRoot": "/w", "reason": "write" })
+        ),
+        Some(crate::detail::approval("fileChange", None, None, None))
     );
 }
 
@@ -692,6 +739,7 @@ fn a_single_free_text_question_is_answered_with_the_humans_text() {
                 key: tool("call-3"),
                 summary: "What should it be called?".to_owned(),
                 question: true,
+                detail: None,
             }
         )]
     );
@@ -837,6 +885,12 @@ fn a_request_for_no_agent_bazhen_runs_or_none_for_the_human_is_left_to_the_tui()
         key: tool("call-1"),
         summary: "Run rm -rf build (outside the sandbox)".to_owned(),
         question: false,
+        detail: Some(crate::detail::approval(
+            "commandExecution",
+            Some("rm -rf build"),
+            None,
+            None,
+        )),
     };
     assert_eq!(
         unbound,

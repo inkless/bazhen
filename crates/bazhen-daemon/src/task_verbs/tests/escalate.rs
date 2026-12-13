@@ -243,6 +243,7 @@ fn neither_matches_nor_counts_an_open_item_of_another_kind_on_the_agent() {
                     message_id: None,
                     tool_use_id: None,
                     main_agent: true,
+                    detail: None,
                 })
             })
         }))
@@ -340,6 +341,7 @@ fn keeps_an_item_about_no_task_the_store_names_apart_from_an_escalation_about_no
                     message_id: None,
                     tool_use_id: None,
                     main_agent: true,
+                    detail: None,
                 })
             })
         }))

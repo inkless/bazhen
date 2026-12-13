@@ -362,6 +362,9 @@ pub(crate) async fn state(
             for shell in &mut snapshot.shells {
                 crate::callers::shell_for(caller.as_ref(), shell);
             }
+            for item in &mut snapshot.attention {
+                crate::callers::attention_for(caller.as_ref(), item);
+            }
             axum::Json(snapshot).into_response()
         }
         Ok(Err(needs @ SnapshotError::NeedsView(_))) => fail(
@@ -865,7 +868,14 @@ mod tests {
         let asked = crate::testing::runtime()
             .block_on(f.store.run(move |store| {
                 store.write(|w| {
-                    w.ask_attention(&agent, AttentionKind::Approval, "run it", None, true)
+                    let asked = bazhen_store::Asked {
+                        kind: AttentionKind::Approval,
+                        summary: "run it",
+                        detail: None,
+                        tool_use_id: None,
+                        main_agent: true,
+                    };
+                    w.ask_attention(&agent, asked)
                 })
             }))
             .unwrap()

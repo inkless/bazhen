@@ -653,7 +653,14 @@ fn offers_allow_and_deny_only_while_a_hook_holds_the_approval_and_never_for_a_qu
         // One opened before a restart, which no hook of this daemon holds.
         let agent = f.agent.clone();
         write(&f.shared.store, move |w| {
-            w.ask_attention(&agent, AttentionKind::Approval, "x", None, true)
+            let asked = bazhen_store::Asked {
+                kind: AttentionKind::Approval,
+                summary: "x",
+                detail: None,
+                tool_use_id: None,
+                main_agent: true,
+            };
+            w.ask_attention(&agent, asked)
         })
         .await
         .unwrap();

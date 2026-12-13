@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use bazhen_holder_proto::body::Signal;
 use bazhen_protocol::agents::{
-    Activity, ActivitySource, ActivityValue, AgentState, LaunchAgentResponse,
+    Activity, ActivitySource, ActivityValue, AgentState, LaunchAgentResponse, StateSnapshot,
 };
 use bazhen_protocol::events::{Event, EventFrame};
 use bazhen_protocol::mail::SendMessageResponse;
@@ -304,6 +304,53 @@ fn wakes_the_idle_agent_asks_the_inbox_before_a_tool_and_refuses_a_closed_items_
         ),
         "the message in the woken turn, the tool run once allowed and its item closed answered, \
          and a second answer refused"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn shows_what_an_approval_asks_to_do_to_the_human_and_none_of_it_to_an_agent() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let agent = agent(&daemon)?.agent_id.to_string();
+        let tool = daemon.mail(&agent, "tool", "[[fake:bash:touch shown-to-you]]")?;
+        let item = opens(&daemon, "touch shown-to-you")?;
+        let token = daemon.token_of(&agent)?;
+        let agents_view = daemon
+            .call_with(
+                "GET",
+                "/v1/state",
+                &[("bazhen-agent-token", &token)],
+                None::<&()>,
+            )?
+            .json::<StateSnapshot>()?
+            .attention
+            .into_iter()
+            .find(|a| a.id == item.id)
+            .map(|a| a.detail);
+        daemon.answer(&item, "allow", "allow")?;
+        daemon.message_becomes(&tool, MailboxState::Delivered, TURN)?;
+        let humans_view = item
+            .detail
+            .map(|d| (d.tool, d.command, d.path, d.cwd.is_some(), d.cut));
+        Ok((humans_view, agents_view))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (
+            Some((
+                "Bash".to_owned(),
+                Some("touch shown-to-you".to_owned()),
+                None,
+                true,
+                Vec::new()
+            )),
+            Some(None)
+        ),
+        "the tool, its command and its directory for the human, and the item with none of them \
+         for the agent"
     );
 }
 

@@ -92,6 +92,10 @@ fn row(store: &Store, sql: &str) -> Vec<Value> {
 /// held to tests of its own: the golden can't know them.
 const PAST_THE_GOLDEN: &[&str] = &["terminal.cwd_changed"];
 
+/// The keys streamed since the golden was frozen, each event type's last, and each held to tests of
+/// its own.
+const KEYS_PAST_THE_GOLDEN: &[(&str, &str)] = &[("attention.opened", "detail")];
+
 #[test]
 fn registers_every_event_type_the_typescript_daemon_does_streaming_the_same_keys() {
     let since: Vec<&str> = EVENT_KINDS
@@ -104,7 +108,11 @@ fn registers_every_event_type_the_typescript_daemon_does_streaming_the_same_keys
         .iter()
         .filter(|kind| !PAST_THE_GOLDEN.contains(&kind.name))
         .map(|kind| {
-            serde_json::json!({ "type": kind.name, "entity": kind.entity, "streamed": kind.streamed })
+            let mut streamed = kind.streamed.to_vec();
+            for (_, key) in KEYS_PAST_THE_GOLDEN.iter().filter(|(t, _)| *t == kind.name) {
+                assert_eq!(streamed.pop(), Some(*key), "{}'s {key}", kind.name);
+            }
+            serde_json::json!({ "type": kind.name, "entity": kind.entity, "streamed": streamed })
         })
         .collect();
     assert_eq!(Value::Array(registry), fixture()["registry"]);

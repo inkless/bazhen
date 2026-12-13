@@ -3,7 +3,7 @@
 
 use bazhen_protocol::agents::AgentState;
 use bazhen_protocol::ids::{AgentId, AttentionId, MessageId};
-use bazhen_protocol::mail::AttentionKind;
+use bazhen_protocol::mail::{ApprovalDetail, AttentionKind};
 use bazhen_protocol::mail_events::{
     ApprovalDecision, AttentionAnswered, AttentionClosed, AttentionClosedReason, AttentionOpened,
     MailUndeliverable, UndeliverableReason,
@@ -27,6 +27,19 @@ const UNDELIVERABLE: &str = "A message could not be delivered";
 
 /// What a failed turn opens when its harness gives no error.
 const TURN_FAILED: &str = "A turn failed";
+
+/// An item a harness asks of the human.
+#[derive(Debug)]
+pub struct Asked<'a> {
+    pub kind: AttentionKind,
+    pub summary: &'a str,
+    /// What an approval asks to do.
+    pub detail: Option<ApprovalDetail>,
+    /// The tool call it is about, if one was seen to start.
+    pub tool_use_id: Option<String>,
+    /// Asked by the agent itself, rather than by a subagent.
+    pub main_agent: bool,
+}
 
 /// One item for the human, as the store records it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,7 +142,7 @@ impl Writer<'_> {
         let id = self.append(&NewEvent::Attention {
             attention: attention.clone(),
             actor: "system".to_owned(),
-            change: AttentionChange::Opened(opened),
+            change: AttentionChange::Opened(Box::new(opened)),
         })?;
         Ok((attention, id))
     }
@@ -231,8 +244,7 @@ impl Writer<'_> {
         Ok(Some(opened.1))
     }
 
-    /// Opens an item of `kind` that `agent`'s harness asks, about the tool call `tool_use_id`, by
-    /// the agent itself when `main_agent`. None for an agent gone or going, which can't be
+    /// Opens the item `agent`'s harness asks. None for an agent gone or going, which can't be
     /// answered.
     ///
     /// # Errors
@@ -241,11 +253,15 @@ impl Writer<'_> {
     pub fn ask_attention(
         &self,
         agent: &AgentId,
-        kind: AttentionKind,
-        summary: &str,
-        tool_use_id: Option<String>,
-        main_agent: bool,
+        asked: Asked<'_>,
     ) -> Result<Option<AttentionId>, AppendError> {
+        let Asked {
+            kind,
+            summary,
+            detail,
+            tool_use_id,
+            main_agent,
+        } = asked;
         let state: Option<String> = self
             .connection()
             .query_row(
@@ -260,6 +276,7 @@ impl Writer<'_> {
         let opened = AttentionOpened {
             tool_use_id,
             main_agent,
+            detail,
             ..raised(agent, kind, summary, None)
         };
         Ok(Some(self.open_attention(opened)?.0))
@@ -337,6 +354,7 @@ pub(crate) fn raised(
         message_id: message,
         tool_use_id: None,
         main_agent: true,
+        detail: None,
     }
 }
 
@@ -414,17 +432,20 @@ pub(crate) fn react(w: &Writer<'_>, event: &NewEvent) -> Result<(), AppendError>
 mod tests {
     use bazhen_protocol::agents::AgentState;
     use bazhen_protocol::ids::{AgentId, AttentionId};
-    use bazhen_protocol::mail::AttentionKind;
+    use bazhen_protocol::mail::{
+        ApprovalDetail, ApprovalDetailField, AttentionAction, AttentionKind,
+    };
     use bazhen_protocol::mail_events::{
         ApprovalDecision, AttentionClosedReason, MailUndeliverable, UndeliverableReason,
     };
 
     use serde_json::{Value, json};
 
-    use super::{AttentionItem, raised};
+    use super::{Asked, AttentionItem, raised};
     use crate::events::NewEvent;
     use crate::testing::TempDir;
     use crate::{AgentChange, MailChange, Store};
+    use crate::{AttentionView, OpenAttention};
 
     const AGENT: &str = "agent_01900000000070008000000000000001";
     const ENV: &str = "env_01900000000070008000000000000009";
@@ -576,6 +597,24 @@ mod tests {
         );
     }
 
+    fn detail() -> ApprovalDetail {
+        ApprovalDetail {
+            tool: "Bash".to_owned(),
+            command: Some("ls -la".to_owned()),
+            path: None,
+            cwd: Some("/w".to_owned()),
+            cut: vec![ApprovalDetailField::Command],
+        }
+    }
+
+    struct NoActions;
+
+    impl AttentionView for NoActions {
+        fn attention_actions(&self, _: &OpenAttention<'_>) -> Vec<AttentionAction> {
+            Vec::new()
+        }
+    }
+
     #[test]
     fn opens_what_a_harness_asks_by_its_call_and_asker_for_a_live_agent_only() {
         let dir = TempDir::new("asked");
@@ -584,14 +623,24 @@ mod tests {
         let asked = store.write(|w| {
             let approval = w.ask_attention(
                 &agent,
-                AttentionKind::Approval,
-                "Bash: ls",
-                Some("toolu_1".to_owned()),
-                false,
+                Asked {
+                    kind: AttentionKind::Approval,
+                    summary: "Bash: ls",
+                    detail: None,
+                    tool_use_id: Some("toolu_1".to_owned()),
+                    main_agent: false,
+                },
             )?;
             w.connection()
                 .execute("UPDATE agent_sessions SET state = 'closing'", ())?;
-            let closing = w.ask_attention(&agent, AttentionKind::Question, "Which?", None, true)?;
+            let question = Asked {
+                kind: AttentionKind::Question,
+                summary: "Which?",
+                detail: None,
+                tool_use_id: None,
+                main_agent: true,
+            };
+            let closing = w.ask_attention(&agent, question)?;
             Ok::<_, crate::AppendError>((approval.is_some(), closing))
         });
         let opened: Value = serde_json::from_str(
@@ -619,6 +668,62 @@ mod tests {
                 &json!("Bash: ls")
             )
         );
+    }
+
+    #[test]
+    fn keeps_what_an_approval_asks_to_do_and_reads_it_back_with_the_item() {
+        let dir = TempDir::new("asked-detail");
+        let mut store = store(&dir, "running");
+        let agent = agent();
+        let asked = Asked {
+            kind: AttentionKind::Approval,
+            summary: "Bash: ls -la",
+            detail: Some(detail()),
+            tool_use_id: None,
+            main_agent: true,
+        };
+        store.write(|w| w.ask_attention(&agent, asked)).unwrap();
+        open(&mut store, AttentionKind::Escalation);
+        let payload: String = store
+            .db
+            .query_row(
+                "SELECT payload FROM events WHERE type = 'attention.opened' ORDER BY id",
+                (),
+                |row| row.get(0),
+            )
+            .unwrap();
+        let opened: Value = serde_json::from_str(&payload).unwrap();
+        assert_eq!(
+            opened["detail"],
+            json!({ "tool": "Bash", "command": "ls -la", "path": null, "cwd": "/w",
+                    "cut": ["command"] })
+        );
+        let items = crate::agent_snapshot::attention(&store.db, &NoActions).unwrap();
+        let details: Vec<_> = items.into_iter().map(|item| item.detail).collect();
+        assert_eq!(details, [Some(detail()), None]);
+    }
+
+    #[test]
+    fn reads_an_item_whose_kept_detail_doesnt_parse_without_it() {
+        let dir = TempDir::new("unparsable-detail");
+        let mut store = store(&dir, "running");
+        let asked = Asked {
+            kind: AttentionKind::Approval,
+            summary: "Bash: ls -la",
+            detail: Some(detail()),
+            tool_use_id: None,
+            main_agent: true,
+        };
+        store.write(|w| w.ask_attention(&agent(), asked)).unwrap();
+        store
+            .db
+            .execute("UPDATE attention_items SET detail = '{\"tool\": 7}'", ())
+            .unwrap();
+        let read = crate::agent_snapshot::attention(&store.db, &NoActions).map(|items| {
+            let read: Vec<_> = items.into_iter().map(|i| (i.summary, i.detail)).collect();
+            read
+        });
+        assert_eq!(read.ok(), Some(vec![("Bash: ls -la".to_owned(), None)]));
     }
 
     #[test]

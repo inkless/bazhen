@@ -56,8 +56,12 @@ fn read<T: DeserializeOwned>(name: &str) -> T {
 /// What the store keeps since the fixture was frozen: a table's column, or an agent's field in the
 /// snapshot, each tested in Rust. The fixture can't know them, so its tests set each aside, once
 /// they have seen it there.
-const COLUMNS_SINCE: &[(&str, &str)] = &[("agent_sessions", "last_started_event_id")];
+const COLUMNS_SINCE: &[(&str, &str)] = &[
+    ("agent_sessions", "last_started_event_id"),
+    ("attention_items", "detail"),
+];
 const AGENT_FIELDS_SINCE: &[&str] = &["lastStartedAt"];
+const ATTENTION_FIELDS_SINCE: &[&str] = &["detail"];
 
 fn fixture() -> Fixture {
     read("events.json")
@@ -185,7 +189,7 @@ fn event(step: &Step) -> NewEvent {
             attention: decode(&entity),
             actor,
             change: match step.kind.as_str() {
-                "attention.opened" => AttentionChange::Opened(decode(payload)),
+                "attention.opened" => AttentionChange::Opened(Box::new(decode(payload))),
                 "attention.answered" => AttentionChange::Answered(decode(payload)),
                 _ => AttentionChange::Closed(decode(payload)),
             },
@@ -343,10 +347,15 @@ fn snapshots_agents_and_their_items_as_the_typescript_store_did_under_the_same_v
         .unwrap();
     got.epoch = want.epoch;
     let mut got = serde_json::to_value(got).unwrap();
-    for agent in got["agents"].as_array_mut().unwrap() {
-        for field in AGENT_FIELDS_SINCE {
-            let agent = agent.as_object_mut().unwrap();
-            assert!(agent.remove(*field).is_some(), "agents' {field}");
+    for (section, since) in [
+        ("agents", AGENT_FIELDS_SINCE),
+        ("attention", ATTENTION_FIELDS_SINCE),
+    ] {
+        for row in got[section].as_array_mut().unwrap() {
+            for field in since {
+                let row = row.as_object_mut().unwrap();
+                assert!(row.remove(*field).is_some(), "{section}' {field}");
+            }
         }
     }
     for section in ["agents", "attention"] {
