@@ -7,8 +7,9 @@ use std::num::NonZeroU32;
 use bazhen_protocol::events::{
     AttachmentEnded, AttachmentStarted, DevicePaired, DeviceRevoked, EnvironmentHarnessVersion,
     EnvironmentRegistered, LeaseGranted, NoticeClosed, NoticeOpened, ResetReason, TaskCreated,
-    TerminalClosed, TerminalFailed, TerminalForegroundChanged, TerminalIncarnation,
-    TerminalNeedsRestart, TerminalNoted, TerminalOpened, TerminalRenamed, event_kind,
+    TerminalClosed, TerminalCwdChanged, TerminalFailed, TerminalForegroundChanged,
+    TerminalIncarnation, TerminalNeedsRestart, TerminalNoted, TerminalOpened, TerminalRenamed,
+    event_kind,
 };
 use bazhen_protocol::ids::{
     AgentId, AssignmentId, AttachmentId, AttentionId, DeviceId, EnvironmentId, MessageId, NoticeId,
@@ -150,6 +151,7 @@ pub enum TerminalChange {
     Closed(TerminalClosed),
     Renamed(TerminalRenamed),
     ForegroundChanged(TerminalForegroundChanged),
+    CwdChanged(TerminalCwdChanged),
     NeedsRestart(TerminalNeedsRestart),
     RestartCleared,
     /// A linked shell made standalone: it no longer closes with its agent.
@@ -168,6 +170,7 @@ impl TerminalChange {
             Self::Closed(_) => "terminal.closed",
             Self::Renamed(_) => "terminal.renamed",
             Self::ForegroundChanged(_) => "terminal.foreground_changed",
+            Self::CwdChanged(_) => "terminal.cwd_changed",
             Self::NeedsRestart(_) => "terminal.needs_restart",
             Self::RestartCleared => "terminal.restart_cleared",
             Self::Unlinked => "terminal.unlinked",
@@ -184,6 +187,7 @@ impl TerminalChange {
             Self::Closed(payload) => serde_json::to_string(payload),
             Self::Renamed(payload) => serde_json::to_string(payload),
             Self::ForegroundChanged(payload) => serde_json::to_string(payload),
+            Self::CwdChanged(payload) => serde_json::to_string(payload),
             Self::NeedsRestart(payload) => serde_json::to_string(payload),
             Self::Lost | Self::Closing | Self::RestartCleared | Self::Unlinked => {
                 serde_json::to_string(&TerminalNoted {})

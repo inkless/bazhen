@@ -36,6 +36,36 @@ export const ShellCommand = z.enum(["close", "restart", "rename", "unlink"]);
 export type ShellCommand = z.infer<typeof ShellCommand>;
 
 /**
+ * The most UTF-8 bytes of a command line kept to type back. A longer one is dropped, never cut:
+ * typing back part of a command is typing a different one.
+ */
+export const COMMAND_LINE_MAX_BYTES = 2048;
+
+const encoder = new TextEncoder();
+
+/**
+ * A line the user ran at a shell's prompt, as their shell reported it, kept to type back into
+ * the shell's replacement without Enter. A control character there is a key, not text: a newline
+ * or carriage return would run the line, and an escape would drive the line editor. A line that
+ * starts with a space is one the user kept out of their history, so it is kept out of this too.
+ */
+export const ShellCommandLine = z
+  .string()
+  .min(1)
+  .refine((line) => !line.startsWith(" "), {
+    message: "a line starting with a space is kept out of history, so it isn't kept",
+  })
+  .refine((line) => showable(line) && !hasLoneSurrogate(line), {
+    message: "a command line can't hold control characters or bidirectional overrides",
+  })
+  .refine((line) => !INVISIBLE.test(line), {
+    message: "a command line can't hold a character that draws as nothing",
+  })
+  .refine((line) => encoder.encode(line).length <= COMMAND_LINE_MAX_BYTES, {
+    message: `a command line is at most ${COMMAND_LINE_MAX_BYTES} bytes`,
+  });
+
+/**
  * A plain terminal running the user's own shell, beside the agents (foundation-design §4.8).
  * It never exits into `exited`: a shell whose process ends is closed at once.
  */
@@ -62,13 +92,27 @@ export const Shell = z.object({
   commands: z.array(ShellCommand),
   /**
    * A lost shell whose last line its shell integration kept: a restart can type it back at the
-   * new shell's prompt (`retype`). The line itself is never sent.
+   * new shell's prompt (`retype`). The line itself goes only to the user's own clients, as
+   * `lastCommand`; never to an agent.
    */
   retypeable: z.boolean().default(false),
   /** Set while it runs on a holder this build can't fully serve; null otherwise. */
   needsRestart: NeedsRestart.nullable().default(null),
   /** When it began opening, while it is still being opened; absent otherwise. */
   creatingSince: z.iso.datetime().optional(),
+  /** When it was opened; null only from a daemon older than it. */
+  openedAt: z.iso.datetime().nullable().default(null),
+  /**
+   * The line a restart would type back, exactly while it is `retypeable`, to the user's own
+   * clients; null otherwise, and always to an agent. It may hold a secret typed at the shell's
+   * prompt: it is shown only to offer it back, never logged.
+   */
+  lastCommand: ShellCommandLine.nullable().default(null),
+  /**
+   * The directory its shell was last seen in, `cwd` until the daemon first reads one; null only
+   * from a daemon older than it.
+   */
+  currentCwd: z.string().nullable().default(null),
 });
 export type Shell = z.infer<typeof Shell>;
 
@@ -132,36 +176,6 @@ export const ShellName = z
   .max(80)
   .refine((name) => showable(name), {
     message: "a shell's name can't hold control characters or bidirectional overrides",
-  });
-
-/**
- * The most UTF-8 bytes of a command line kept to type back. A longer one is dropped, never cut:
- * typing back part of a command is typing a different one.
- */
-export const COMMAND_LINE_MAX_BYTES = 2048;
-
-const encoder = new TextEncoder();
-
-/**
- * A line the user ran at a shell's prompt, as their shell reported it, kept to type back into
- * the shell's replacement without Enter. A control character there is a key, not text: a newline
- * or carriage return would run the line, and an escape would drive the line editor. A line that
- * starts with a space is one the user kept out of their history, so it is kept out of this too.
- */
-export const ShellCommandLine = z
-  .string()
-  .min(1)
-  .refine((line) => !line.startsWith(" "), {
-    message: "a line starting with a space is kept out of history, so it isn't kept",
-  })
-  .refine((line) => showable(line) && !hasLoneSurrogate(line), {
-    message: "a command line can't hold control characters or bidirectional overrides",
-  })
-  .refine((line) => !INVISIBLE.test(line), {
-    message: "a command line can't hold a character that draws as nothing",
-  })
-  .refine((line) => encoder.encode(line).length <= COMMAND_LINE_MAX_BYTES, {
-    message: `a command line is at most ${COMMAND_LINE_MAX_BYTES} bytes`,
   });
 
 /**

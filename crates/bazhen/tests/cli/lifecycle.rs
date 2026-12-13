@@ -504,7 +504,7 @@ fn reads_where_a_respawn_or_relaunch_cut_short_left_the_agent() -> Res<()> {
     let starting = agent(
         AGENT,
         "reviewer",
-        json!({ "state": "starting", "generation": 4, "terminalId": TERM, "startRequestedAt": "2026-12-06T11:00:00Z" }),
+        json!({ "state": "starting", "generation": 4, "terminalId": TERM, "startRequestedAt": "2026-12-06T11:00:00Z", "lastStartedAt": "2026-12-06T11:00:00Z" }),
     );
     let still = cut_short(&s, "respawn", &[], &starting, Ok(answered()))?;
     let json = cut_short(&s, "respawn", &["--json"], &starting, Ok(answered()))?;

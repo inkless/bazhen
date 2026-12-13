@@ -1396,6 +1396,30 @@
       "properties": {
         "payload": {
           "properties": {
+            "cwd": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "cwd"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "terminal.cwd_changed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "payload": {
+          "properties": {
             "protocol": {
               "items": {
                 "type": "string",

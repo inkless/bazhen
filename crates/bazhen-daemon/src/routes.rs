@@ -337,8 +337,10 @@ impl Snapshotter {
 /// Every read model a client draws, with the cursor its event stream resumes from.
 pub(crate) async fn state(
     State(shared): State<Shared>,
+    caller: Option<Extension<crate::callers::Caller>>,
     viewer: Option<Extension<Viewer>>,
 ) -> Response {
+    let caller = crate::callers::caller_of(caller);
     let store = shared.store.clone();
     let snapshotter = Snapshotter::of(&shared);
     let read = tokio::task::spawn_blocking(move || -> Result<StateSnapshot, SnapshotError> {
@@ -352,6 +354,9 @@ pub(crate) async fn state(
                 for notice in &mut snapshot.notices {
                     notice.actions.clear();
                 }
+            }
+            for shell in &mut snapshot.shells {
+                crate::callers::shell_for(caller.as_ref(), shell);
             }
             axum::Json(snapshot).into_response()
         }
@@ -2441,7 +2446,7 @@ mod tests {
         f.roles_read_on();
         let status = f
             .runtime
-            .block_on(state(State(f.shared.clone()), None))
+            .block_on(state(State(f.shared.clone()), None, None))
             .status();
         let read_on = f.roles_read_on();
         assert_eq!(status, StatusCode::OK);

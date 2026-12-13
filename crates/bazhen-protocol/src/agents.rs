@@ -372,6 +372,17 @@ pub struct Agent {
         schemars(with = "Option<crate::schema::Timestamp>")
     )]
     pub start_requested_at: Option<String>,
+    /// When it last started: its launch, or the answer to its last respawn or relaunch that took,
+    /// whichever came last. Not its first launch: a respawn its runtime answered sets it again,
+    /// and one refused leaves it. A database upgraded from a daemon older than it dates it from
+    /// the starts its event log still keeps, so an older start stands in where retention retired
+    /// the newest. Null only from a daemon older than it.
+    #[serde(default)]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "Option<crate::schema::Timestamp>")
+    )]
+    pub last_started_at: Option<String>,
 }
 
 /// How long after its request a start is overdue, in milliseconds: twice the time a holder has

@@ -44,6 +44,7 @@ const agentIn = (project: string, state: AgentState = "running", over: Partial<A
   role: null,
   promptChanged: false,
   startRequestedAt: null,
+  lastStartedAt: null,
   ...over,
 });
 

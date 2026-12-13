@@ -188,6 +188,7 @@ pub(crate) fn project(
             move_shell(tx, at, change, id, Step::CloseCompleted, &FORGET_COMMAND)?;
         }
         TerminalChange::ForegroundChanged(_)
+        | TerminalChange::CwdChanged(_)
         | TerminalChange::Renamed(_)
         | TerminalChange::NeedsRestart(_)
         | TerminalChange::RestartCleared
@@ -216,6 +217,9 @@ fn describe(
                 })
                 .transpose()?;
             set_shell(tx, at, change, id, &[("foreground", &foreground)])?;
+        }
+        TerminalChange::CwdChanged(payload) => {
+            set_shell(tx, at, change, id, &[("current_cwd", &payload.cwd)])?;
         }
         TerminalChange::Renamed(payload) => {
             set_shell(tx, at, change, id, &[("name", &payload.name)])?;
@@ -864,20 +868,6 @@ impl Writer<'_> {
         Ok(TerminalId::mint(crate::now_ms(), urandom))
     }
 
-    /// Notes the directory the shell `id` names was last seen in, as its foreground read shows.
-    ///
-    /// # Errors
-    ///
-    /// `SQLite`'s.
-    pub fn note_shell_cwd(&self, id: &str, cwd: &str) -> rusqlite::Result<()> {
-        self.connection().execute(
-            "UPDATE terminals SET current_cwd = ?
-             WHERE id = ? AND kind = 'shell' AND current_cwd IS NOT ?",
-            (cwd, id, cwd),
-        )?;
-        Ok(())
-    }
-
     /// Keeps the line a live shell reported running, under the report's number `seq`. Only a
     /// report newer than the kept one counts, so one arriving late leaves the newer line. A line
     /// that can't be typed back safely clears the kept one: typing an older command instead would
@@ -1061,9 +1051,8 @@ pub(crate) fn shells(
 ) -> Result<Vec<Shell>, SnapshotError> {
     let mut statement = db.prepare(
         "SELECT id, environment_id, state, generation, cwd, linked_agent_id, name,
-           coalesce(theme, 'dark'), foreground, runtime, restart_protocol,
-           last_command IS NOT NULL,
-           CASE state WHEN 'creating' THEN (SELECT ts FROM events WHERE id = created_event_id) END
+           coalesce(theme, 'dark'), foreground, runtime, restart_protocol, last_command,
+           (SELECT ts FROM events WHERE id = created_event_id), coalesce(current_cwd, cwd)
          FROM terminals WHERE kind = 'shell' AND state NOT IN ('closed', 'failed')
          ORDER BY created_event_id",
     )?;
@@ -1084,8 +1073,9 @@ pub(crate) fn shells(
                     row.get::<_, Option<String>>(8)?,
                     row.get::<_, Option<String>>(9)?,
                     row.get::<_, Option<String>>(10)?,
-                    row.get::<_, bool>(11)?,
+                    row.get::<_, Option<String>>(11)?,
                     row.get::<_, Option<String>>(12)?,
+                    row.get::<_, Option<String>>(13)?,
                 ),
             ))
         })?
@@ -1094,10 +1084,13 @@ pub(crate) fn shells(
         .map(
             |(
                 (id, environment, state, generation, cwd),
-                (linked, name, theme, foreground, runtime, protocol, kept, creating_since),
+                (linked, name, theme, foreground, runtime, protocol, kept, opened, current_cwd),
             )| {
                 let state: TerminalState =
                     serde_json::from_value(serde_json::Value::String(state))?;
+                // A lost shell's last line is offered back only while shells report what they
+                // run, as only then can its replacement say when it is at its prompt.
+                let retyped = kept.filter(|_| view.shells_report && state == TerminalState::Lost);
                 let holder = view.restart_holders.get(&id).copied();
                 let restart = needs_restart(protocol.as_deref(), state, holder);
                 let attach = attachable(state) && restart.as_ref().is_none_or(|r| r.served);
@@ -1117,11 +1110,12 @@ pub(crate) fn shells(
                     "foreground": foreground,
                     "attachCommand": if attach { attach_command(runtime.as_deref(), &id) } else { None },
                     "commands": shell_commands(state, linked.is_some()),
-                    // A lost shell's last line is offered back only while shells report what
-                    // they run, as only then can its replacement say when it is at its prompt.
-                    "retypeable": view.shells_report && state == TerminalState::Lost && kept,
+                    "retypeable": retyped.is_some(),
                     "needsRestart": restart,
-                    "creatingSince": creating_since,
+                    "creatingSince": opened.as_ref().filter(|_| state == TerminalState::Creating),
+                    "openedAt": opened,
+                    "lastCommand": retyped,
+                    "currentCwd": current_cwd,
                 }))?)
             },
         )
@@ -1131,9 +1125,9 @@ pub(crate) fn shells(
 #[cfg(test)]
 mod tests {
     use bazhen_protocol::events::{
-        TerminalClosed, TerminalClosedReason, TerminalFailed, TerminalFailedReason,
-        TerminalForegroundChanged, TerminalIncarnation, TerminalNeedsRestart, TerminalOpened,
-        TerminalRenamed,
+        TerminalClosed, TerminalClosedReason, TerminalCwdChanged, TerminalFailed,
+        TerminalFailedReason, TerminalForegroundChanged, TerminalIncarnation, TerminalNeedsRestart,
+        TerminalOpened, TerminalRenamed,
     };
     use bazhen_protocol::record::Record;
     use bazhen_protocol::shells::ShellCommand;
@@ -2020,6 +2014,103 @@ mod tests {
                 retypeable(&crate::testing::view())
             ),
             (false, vec![true, false], vec![false, false])
+        );
+    }
+
+    #[test]
+    fn serves_a_lost_shell_s_line_only_while_it_can_be_typed_back_and_never_puts_it_in_an_event() {
+        let dir = TempDir::new("shell-last-command");
+        let (mut store, terminals) = running(&dir, 2);
+        note(
+            &mut store,
+            &terminals[0],
+            1,
+            Some("export TOKEN=s3cret-lost"),
+        );
+        let reporting = SnapshotView {
+            shells_report: true,
+            ..crate::testing::view()
+        };
+        let lines = |store: &Store, view: &SnapshotView| -> Vec<Option<String>> {
+            shells(&store.db, view)
+                .unwrap()
+                .into_iter()
+                .map(|shell| shell.last_command)
+                .collect()
+        };
+        let live = lines(&store, &reporting);
+        for terminal in &terminals {
+            change(&mut store, terminal, TerminalChange::Lost).unwrap();
+        }
+        let in_events: i64 = store
+            .db
+            .query_row(
+                "SELECT count(*) FROM events WHERE payload LIKE '%s3cret%'",
+                (),
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            (
+                live,
+                lines(&store, &reporting),
+                lines(&store, &crate::testing::view()),
+                in_events
+            ),
+            (
+                vec![None, None],
+                vec![Some("export TOKEN=s3cret-lost".to_owned()), None],
+                vec![None, None],
+                0
+            )
+        );
+    }
+
+    #[test]
+    fn says_when_a_shell_opened_and_the_directory_its_shell_was_last_seen_in() {
+        let dir = TempDir::new("shell-opened-cwd");
+        let (mut store, terminal) = opened(&dir);
+        let opened_at: String = store
+            .db
+            .query_row(
+                "SELECT ts FROM events WHERE type = 'terminal.opened' AND entity_id = ?",
+                [terminal.as_str()],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let read = |store: &Store| {
+            let shell = shells(&store.db, &crate::testing::view())
+                .unwrap()
+                .remove(0);
+            (shell.opened_at, shell.current_cwd)
+        };
+        let creating = read(&store);
+        change(
+            &mut store,
+            &terminal,
+            TerminalChange::Running(incarnation("0")),
+        )
+        .unwrap();
+        let running = read(&store);
+        change(
+            &mut store,
+            &terminal,
+            TerminalChange::CwdChanged(TerminalCwdChanged {
+                cwd: "/home/me/src".to_owned(),
+            }),
+        )
+        .unwrap();
+        let moved = read(&store);
+        change(&mut store, &terminal, TerminalChange::Lost).unwrap();
+        let at = |cwd: &str| (Some(opened_at.clone()), Some(cwd.to_owned()));
+        assert_eq!(
+            [creating, running, moved, read(&store)],
+            [
+                at("/home/me"),
+                at("/home/me"),
+                at("/home/me/src"),
+                at("/home/me/src")
+            ]
         );
     }
 

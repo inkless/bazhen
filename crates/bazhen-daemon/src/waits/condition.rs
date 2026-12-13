@@ -333,8 +333,14 @@ pub(crate) async fn wait(
             Ok(first) => first,
             Err(unjudged) => return unjudged.response(),
         };
+    let answer = |mut value: WaitResponse| {
+        if let Some(shell) = &mut value.shell {
+            crate::callers::shell_for(sender.as_ref(), shell);
+        }
+        Json(value).into_response()
+    };
     if first.done || req.timeout_ms == 0 {
-        return Json(first.value).into_response();
+        return answer(first.value);
     }
     let holder = Waiter::of(
         caller.as_ref().map(|Extension(caller)| caller),
@@ -354,7 +360,7 @@ pub(crate) async fn wait(
     // A stop drops the wait unanswered, so its client asks the next daemon.
     let _holding = holdable.as_ref().map(|Extension(holdable)| holdable.hold());
     match watching.until(first, || judging(false)).await {
-        Ok(answer) => Json(answer).into_response(),
+        Ok(value) => answer(value),
         Err(unjudged) => unjudged.response(),
     }
 }

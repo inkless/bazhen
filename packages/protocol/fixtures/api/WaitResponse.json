@@ -150,7 +150,8 @@
         },
         "role": "reviewer",
         "promptChanged": true,
-        "startRequestedAt": "2026-11-16T12:00:00.000Z"
+        "startRequestedAt": "2026-11-16T12:00:00.000Z",
+        "lastStartedAt": null
       }
     }
   },
@@ -207,7 +208,8 @@
         "needsRestart": null,
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -284,7 +286,8 @@
         },
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -340,7 +343,8 @@
         "needsRestart": null,
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -403,7 +407,10 @@
         "needsRestart": {
           "holderPid": 7,
           "served": false
-        }
+        },
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -448,7 +455,10 @@
         ],
         "retypeable": false,
         "needsRestart": null,
-        "creatingSince": "2026-11-16T12:00:00.000Z"
+        "creatingSince": "2026-11-16T12:00:00.000Z",
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -485,7 +495,10 @@
         "attachCommand": null,
         "commands": [],
         "retypeable": false,
-        "needsRestart": null
+        "needsRestart": null,
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -525,7 +538,10 @@
         "attachCommand": null,
         "commands": [],
         "retypeable": false,
-        "needsRestart": null
+        "needsRestart": null,
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -568,7 +584,10 @@
         "needsRestart": {
           "holderPid": null,
           "served": false
-        }
+        },
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -676,7 +695,8 @@
         "needsRestart": null,
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       },
       "replyId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
     }
@@ -788,7 +808,8 @@
         "needsRestart": null,
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -844,7 +865,8 @@
         "needsRestart": null,
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -900,7 +922,8 @@
         "needsRestart": null,
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -956,7 +979,8 @@
         "needsRestart": null,
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -1012,7 +1036,8 @@
         "needsRestart": null,
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -1068,7 +1093,8 @@
         "needsRestart": null,
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -1124,7 +1150,8 @@
         "needsRestart": null,
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -1180,7 +1207,8 @@
         "needsRestart": null,
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -1236,7 +1264,8 @@
         "needsRestart": null,
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -1292,7 +1321,8 @@
         "needsRestart": null,
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -1447,7 +1477,8 @@
         },
         "role": "reviewer",
         "promptChanged": true,
-        "startRequestedAt": "2026-11-16T12:00:00.000Z"
+        "startRequestedAt": "2026-11-16T12:00:00.000Z",
+        "lastStartedAt": null
       }
     }
   },
@@ -1602,7 +1633,8 @@
         },
         "role": "reviewer",
         "promptChanged": true,
-        "startRequestedAt": "2026-11-16T12:00:00.000Z"
+        "startRequestedAt": "2026-11-16T12:00:00.000Z",
+        "lastStartedAt": null
       }
     }
   },
@@ -1757,7 +1789,8 @@
         },
         "role": "reviewer",
         "promptChanged": true,
-        "startRequestedAt": "2026-11-16T12:00:00.000Z"
+        "startRequestedAt": "2026-11-16T12:00:00.000Z",
+        "lastStartedAt": null
       }
     }
   },
@@ -1912,7 +1945,8 @@
         },
         "role": "reviewer",
         "promptChanged": true,
-        "startRequestedAt": "2026-11-16T12:00:00.000Z"
+        "startRequestedAt": "2026-11-16T12:00:00.000Z",
+        "lastStartedAt": null
       }
     }
   },
@@ -2067,7 +2101,8 @@
         },
         "role": "reviewer",
         "promptChanged": true,
-        "startRequestedAt": "2026-11-16T12:00:00.000Z"
+        "startRequestedAt": "2026-11-16T12:00:00.000Z",
+        "lastStartedAt": null
       }
     }
   },
@@ -2222,7 +2257,8 @@
         },
         "role": "reviewer",
         "promptChanged": true,
-        "startRequestedAt": "2026-11-16T12:00:00.000Z"
+        "startRequestedAt": "2026-11-16T12:00:00.000Z",
+        "lastStartedAt": null
       }
     }
   },
@@ -2299,7 +2335,8 @@
         },
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -2376,7 +2413,8 @@
         },
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -2453,7 +2491,8 @@
         },
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -2530,7 +2569,8 @@
         },
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -2607,7 +2647,8 @@
         },
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -2684,7 +2725,8 @@
         },
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -2761,7 +2803,8 @@
         },
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -2838,7 +2881,8 @@
         },
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -2915,7 +2959,8 @@
         },
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -2992,7 +3037,8 @@
         },
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -3147,7 +3193,8 @@
         },
         "role": "reviewer",
         "promptChanged": true,
-        "startRequestedAt": "2026-11-16T12:00:00.000Z"
+        "startRequestedAt": "2026-11-16T12:00:00.000Z",
+        "lastStartedAt": null
       }
     }
   },
@@ -3302,7 +3349,8 @@
         },
         "role": "reviewer",
         "promptChanged": true,
-        "startRequestedAt": "2026-11-16T12:00:00.000Z"
+        "startRequestedAt": "2026-11-16T12:00:00.000Z",
+        "lastStartedAt": null
       }
     }
   },
@@ -3457,7 +3505,8 @@
         },
         "role": "reviewer",
         "promptChanged": true,
-        "startRequestedAt": "2026-11-16T12:00:00.000Z"
+        "startRequestedAt": "2026-11-16T12:00:00.000Z",
+        "lastStartedAt": null
       }
     }
   },
@@ -3612,7 +3661,8 @@
         },
         "role": "reviewer",
         "promptChanged": true,
-        "startRequestedAt": "2026-11-16T12:00:00.000Z"
+        "startRequestedAt": "2026-11-16T12:00:00.000Z",
+        "lastStartedAt": null
       }
     }
   },
@@ -3649,7 +3699,10 @@
         "attachCommand": null,
         "commands": [],
         "retypeable": false,
-        "needsRestart": null
+        "needsRestart": null,
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -3686,7 +3739,10 @@
         "attachCommand": null,
         "commands": [],
         "retypeable": false,
-        "needsRestart": null
+        "needsRestart": null,
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -3723,7 +3779,10 @@
         "attachCommand": null,
         "commands": [],
         "retypeable": false,
-        "needsRestart": null
+        "needsRestart": null,
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -3760,7 +3819,10 @@
         "attachCommand": null,
         "commands": [],
         "retypeable": false,
-        "needsRestart": null
+        "needsRestart": null,
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -3797,7 +3859,10 @@
         "attachCommand": null,
         "commands": [],
         "retypeable": false,
-        "needsRestart": null
+        "needsRestart": null,
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -3834,7 +3899,10 @@
         "attachCommand": null,
         "commands": [],
         "retypeable": false,
-        "needsRestart": null
+        "needsRestart": null,
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -3871,7 +3939,10 @@
         "attachCommand": null,
         "commands": [],
         "retypeable": false,
-        "needsRestart": null
+        "needsRestart": null,
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -3908,7 +3979,10 @@
         "attachCommand": null,
         "commands": [],
         "retypeable": false,
-        "needsRestart": null
+        "needsRestart": null,
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -3945,7 +4019,10 @@
         "attachCommand": null,
         "commands": [],
         "retypeable": false,
-        "needsRestart": null
+        "needsRestart": null,
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -3982,7 +4059,10 @@
         "attachCommand": null,
         "commands": [],
         "retypeable": false,
-        "needsRestart": null
+        "needsRestart": null,
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -4045,7 +4125,10 @@
         "needsRestart": {
           "holderPid": 7,
           "served": false
-        }
+        },
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -4108,7 +4191,10 @@
         "needsRestart": {
           "holderPid": 7,
           "served": false
-        }
+        },
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -4171,7 +4257,10 @@
         "needsRestart": {
           "holderPid": 7,
           "served": false
-        }
+        },
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -4234,7 +4323,10 @@
         "needsRestart": {
           "holderPid": 7,
           "served": false
-        }
+        },
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -4514,7 +4606,8 @@
         },
         "role": "reviewer",
         "promptChanged": true,
-        "startRequestedAt": "2026-11-16T12:00:00.000Z"
+        "startRequestedAt": "2026-11-16T12:00:00.000Z",
+        "lastStartedAt": null
       }
     }
   },
@@ -4586,7 +4679,8 @@
         "needsRestart": null,
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -4689,7 +4783,8 @@
         },
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -4760,7 +4855,8 @@
         "needsRestart": null,
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   },
@@ -4843,7 +4939,10 @@
         "needsRestart": {
           "holderPid": 7,
           "served": false
-        }
+        },
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -4890,7 +4989,10 @@
         "attachCommand": null,
         "commands": [],
         "retypeable": false,
-        "needsRestart": null
+        "needsRestart": null,
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -4940,7 +5042,10 @@
         "attachCommand": null,
         "commands": [],
         "retypeable": false,
-        "needsRestart": null
+        "needsRestart": null,
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -4998,7 +5103,10 @@
         "needsRestart": {
           "holderPid": null,
           "served": false
-        }
+        },
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
       }
     }
   },
@@ -5141,7 +5249,8 @@
         "needsRestart": null,
         "role": null,
         "promptChanged": false,
-        "startRequestedAt": null
+        "startRequestedAt": null,
+        "lastStartedAt": null
       },
       "replyId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
     }
@@ -5160,6 +5269,456 @@
     "parsed": {
       "verdict": "bounced",
       "said": "the message to worker-1 bounced"
+    }
+  },
+  {
+    "name": "example 1, with when its agent last started",
+    "wire": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "name": "dev-27",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "project": "bazhen",
+        "cwd": "/work",
+        "state": "running",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "generation": 3,
+        "externalRef": {
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "claude-session",
+          "id": "s-1"
+        },
+        "exit": {
+          "type": "exited",
+          "code": 1
+        },
+        "theme": "light",
+        "themes": [
+          "light",
+          "dark"
+        ],
+        "activity": {
+          "value": "limited",
+          "source": "native",
+          "confidence": 0.75,
+          "observedAt": "2026-11-16T12:00:00.000Z",
+          "detail": "rate_limit",
+          "resetsAt": "2026-11-16T12:00:00.000Z"
+        },
+        "usage": {
+          "model": "claude-opus-5-5",
+          "contextUsedPercent": 41.5,
+          "contextWindowTokens": 200000,
+          "limits": [
+            {
+              "window": "five_hour",
+              "usedPercent": 100,
+              "resetsAt": "2026-11-16T12:00:00.000Z"
+            },
+            {
+              "window": "spend_limit",
+              "usedPercent": 104.5
+            }
+          ]
+        },
+        "attachCommand": "bazhen terminals attach term_1",
+        "commands": [
+          "close",
+          "respawn",
+          "signal",
+          "relaunch"
+        ],
+        "resumable": true,
+        "canOpenShell": true,
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "listening": true,
+        "headline": {
+          "text": "Halfway.",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "at": "2026-11-16T12:00:00.000Z"
+        },
+        "needsRestart": {
+          "holderPid": 4242,
+          "served": true
+        },
+        "role": "reviewer",
+        "promptChanged": true,
+        "startRequestedAt": "2026-11-16T12:00:00.000Z",
+        "lastStartedAt": "2026-11-16T12:00:00.000Z"
+      }
+    },
+    "parsed": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "name": "dev-27",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "project": "bazhen",
+        "cwd": "/work",
+        "state": "running",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "generation": 3,
+        "externalRef": {
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "claude-session",
+          "id": "s-1"
+        },
+        "exit": {
+          "type": "exited",
+          "code": 1
+        },
+        "theme": "light",
+        "themes": [
+          "light",
+          "dark"
+        ],
+        "activity": {
+          "value": "limited",
+          "source": "native",
+          "confidence": 0.75,
+          "observedAt": "2026-11-16T12:00:00.000Z",
+          "detail": "rate_limit",
+          "resetsAt": "2026-11-16T12:00:00.000Z"
+        },
+        "usage": {
+          "model": "claude-opus-5-5",
+          "contextUsedPercent": 41.5,
+          "contextWindowTokens": 200000,
+          "limits": [
+            {
+              "window": "five_hour",
+              "usedPercent": 100,
+              "resetsAt": "2026-11-16T12:00:00.000Z"
+            },
+            {
+              "window": "spend_limit",
+              "usedPercent": 104.5
+            }
+          ]
+        },
+        "attachCommand": "bazhen terminals attach term_1",
+        "commands": [
+          "close",
+          "respawn",
+          "signal",
+          "relaunch"
+        ],
+        "resumable": true,
+        "canOpenShell": true,
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "listening": true,
+        "headline": {
+          "text": "Halfway.",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "at": "2026-11-16T12:00:00.000Z"
+        },
+        "needsRestart": {
+          "holderPid": 4242,
+          "served": true
+        },
+        "role": "reviewer",
+        "promptChanged": true,
+        "startRequestedAt": "2026-11-16T12:00:00.000Z",
+        "lastStartedAt": "2026-11-16T12:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "example 1, its agent's start time null",
+    "wire": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "name": "dev-27",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "project": "bazhen",
+        "cwd": "/work",
+        "state": "running",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "generation": 3,
+        "externalRef": {
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "claude-session",
+          "id": "s-1"
+        },
+        "exit": {
+          "type": "exited",
+          "code": 1
+        },
+        "theme": "light",
+        "themes": [
+          "light",
+          "dark"
+        ],
+        "activity": {
+          "value": "limited",
+          "source": "native",
+          "confidence": 0.75,
+          "observedAt": "2026-11-16T12:00:00.000Z",
+          "detail": "rate_limit",
+          "resetsAt": "2026-11-16T12:00:00.000Z"
+        },
+        "usage": {
+          "model": "claude-opus-5-5",
+          "contextUsedPercent": 41.5,
+          "contextWindowTokens": 200000,
+          "limits": [
+            {
+              "window": "five_hour",
+              "usedPercent": 100,
+              "resetsAt": "2026-11-16T12:00:00.000Z"
+            },
+            {
+              "window": "spend_limit",
+              "usedPercent": 104.5
+            }
+          ]
+        },
+        "attachCommand": "bazhen terminals attach term_1",
+        "commands": [
+          "close",
+          "respawn",
+          "signal",
+          "relaunch"
+        ],
+        "resumable": true,
+        "canOpenShell": true,
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "listening": true,
+        "headline": {
+          "text": "Halfway.",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "at": "2026-11-16T12:00:00.000Z"
+        },
+        "needsRestart": {
+          "holderPid": 4242,
+          "served": true
+        },
+        "role": "reviewer",
+        "promptChanged": true,
+        "startRequestedAt": "2026-11-16T12:00:00.000Z",
+        "lastStartedAt": null
+      }
+    },
+    "parsed": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "name": "dev-27",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "project": "bazhen",
+        "cwd": "/work",
+        "state": "running",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "generation": 3,
+        "externalRef": {
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "claude-session",
+          "id": "s-1"
+        },
+        "exit": {
+          "type": "exited",
+          "code": 1
+        },
+        "theme": "light",
+        "themes": [
+          "light",
+          "dark"
+        ],
+        "activity": {
+          "value": "limited",
+          "source": "native",
+          "confidence": 0.75,
+          "observedAt": "2026-11-16T12:00:00.000Z",
+          "detail": "rate_limit",
+          "resetsAt": "2026-11-16T12:00:00.000Z"
+        },
+        "usage": {
+          "model": "claude-opus-5-5",
+          "contextUsedPercent": 41.5,
+          "contextWindowTokens": 200000,
+          "limits": [
+            {
+              "window": "five_hour",
+              "usedPercent": 100,
+              "resetsAt": "2026-11-16T12:00:00.000Z"
+            },
+            {
+              "window": "spend_limit",
+              "usedPercent": 104.5
+            }
+          ]
+        },
+        "attachCommand": "bazhen terminals attach term_1",
+        "commands": [
+          "close",
+          "respawn",
+          "signal",
+          "relaunch"
+        ],
+        "resumable": true,
+        "canOpenShell": true,
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "listening": true,
+        "headline": {
+          "text": "Halfway.",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "at": "2026-11-16T12:00:00.000Z"
+        },
+        "needsRestart": {
+          "holderPid": 4242,
+          "served": true
+        },
+        "role": "reviewer",
+        "promptChanged": true,
+        "startRequestedAt": "2026-11-16T12:00:00.000Z",
+        "lastStartedAt": null
+      }
+    }
+  },
+  {
+    "name": "example 5, its shell lost with its last command, and where it was",
+    "wire": {
+      "verdict": "never",
+      "said": "logs is closed, and can't be running now",
+      "shell": {
+        "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "state": "lost",
+        "generation": 1,
+        "cwd": "/w",
+        "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "name": "build",
+        "foreground": {
+          "command": "make",
+          "since": "2026-11-16T12:00:00.000Z"
+        },
+        "theme": "dark",
+        "attachCommand": null,
+        "commands": [
+          "close",
+          "restart",
+          "rename"
+        ],
+        "retypeable": true,
+        "needsRestart": {
+          "holderPid": 7,
+          "served": false
+        },
+        "lastCommand": "pnpm storybook",
+        "openedAt": "2026-11-16T12:00:00.000Z",
+        "currentCwd": "/w/sub"
+      }
+    },
+    "parsed": {
+      "verdict": "never",
+      "said": "logs is closed, and can't be running now",
+      "shell": {
+        "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "state": "lost",
+        "generation": 1,
+        "cwd": "/w",
+        "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "name": "build",
+        "foreground": {
+          "command": "make",
+          "since": "2026-11-16T12:00:00.000Z"
+        },
+        "theme": "dark",
+        "attachCommand": null,
+        "commands": [
+          "close",
+          "restart",
+          "rename"
+        ],
+        "retypeable": true,
+        "needsRestart": {
+          "holderPid": 7,
+          "served": false
+        },
+        "openedAt": "2026-11-16T12:00:00.000Z",
+        "lastCommand": "pnpm storybook",
+        "currentCwd": "/w/sub"
+      }
+    }
+  },
+  {
+    "name": "example 5, its shell's open time, last command and directory null",
+    "wire": {
+      "verdict": "never",
+      "said": "logs is closed, and can't be running now",
+      "shell": {
+        "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "state": "running",
+        "generation": 1,
+        "cwd": "/w",
+        "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "name": "build",
+        "foreground": {
+          "command": "make",
+          "since": "2026-11-16T12:00:00.000Z"
+        },
+        "theme": "dark",
+        "attachCommand": "bazhen terminals attach term_2",
+        "commands": [
+          "close",
+          "restart",
+          "rename",
+          "unlink"
+        ],
+        "retypeable": true,
+        "needsRestart": {
+          "holderPid": 7,
+          "served": false
+        },
+        "openedAt": null,
+        "currentCwd": null,
+        "lastCommand": null
+      }
+    },
+    "parsed": {
+      "verdict": "never",
+      "said": "logs is closed, and can't be running now",
+      "shell": {
+        "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "state": "running",
+        "generation": 1,
+        "cwd": "/w",
+        "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "name": "build",
+        "foreground": {
+          "command": "make",
+          "since": "2026-11-16T12:00:00.000Z"
+        },
+        "theme": "dark",
+        "attachCommand": "bazhen terminals attach term_2",
+        "commands": [
+          "close",
+          "restart",
+          "rename",
+          "unlink"
+        ],
+        "retypeable": true,
+        "needsRestart": {
+          "holderPid": 7,
+          "served": false
+        },
+        "openedAt": null,
+        "lastCommand": null,
+        "currentCwd": null
+      }
     }
   }
 ]

@@ -437,6 +437,49 @@ fn check_cases(check: &str) -> Option<Vec<(&'static str, String, bool)>> {
                 false,
             ),
         ],
+        _ => return command_line_cases(check),
+    })
+}
+
+/// The cases of the checks a command line kept to type back is held to.
+fn command_line_cases(check: &str) -> Option<Vec<(&'static str, String, bool)>> {
+    let text = |cases: &[(&'static str, &str, bool)]| {
+        cases
+            .iter()
+            .map(|(name, json, accept)| (*name, (*json).to_owned(), *accept))
+            .collect::<Vec<_>>()
+    };
+    Some(match check {
+        "commandLineInHistory" => text(&[
+            ("plain", r#""pnpm storybook""#, true),
+            ("innerSpace", r#""a  b""#, true),
+            ("leadingSpace", r#"" ls""#, false),
+        ]),
+        "commandLineShowable" => text(&[
+            ("plain", r#""ls -la""#, true),
+            ("tab", r#""a\tb""#, false),
+            ("newline", r#""a\nb""#, false),
+            ("escape", r#""\u001b[1mbold""#, false),
+            ("bidi", r#""a\u202eb""#, false),
+            ("loneSurrogate", r#""a\ud800b""#, false),
+        ]),
+        "commandLineVisible" => text(&[
+            ("plain", r#""ls""#, true),
+            ("zeroWidth", r#""a\u200bb""#, false),
+            ("byteOrderMark", r#""a\ufeffb""#, false),
+        ]),
+        "commandLineBytes" => vec![
+            (
+                "atMaxBytes",
+                Value::from("é".repeat(1024)).to_string(),
+                true,
+            ),
+            (
+                "pastMaxBytes",
+                Value::from("é".repeat(1024) + "a").to_string(),
+                false,
+            ),
+        ],
         _ => return None,
     })
 }

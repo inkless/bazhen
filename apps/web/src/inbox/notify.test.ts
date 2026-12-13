@@ -36,6 +36,7 @@ const reviewer: Agent = {
   role: null,
   promptChanged: false,
   startRequestedAt: null,
+  lastStartedAt: null,
 };
 
 const open = (n: number): Attention => ({
