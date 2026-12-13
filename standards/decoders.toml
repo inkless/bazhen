@@ -1229,7 +1229,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-capped/src/caps.rs::unsplit_scope" = """\
   takes its scope from scope_cgroup, and compares own_cgroup's path, from cgroup_of, to it whole"""
 "crates/bazhen-capped/src/cli.rs::total_memory" = """\
-  hands /proc/meminfo to mem_total, which bazhen-cgroup's cgroup_of target fuzzes, or takes \
+  hands /proc/meminfo to mem_total, which host-guard's containment target fuzzes, or takes \
   sysctl's answer only as a whole number"""
 "crates/bazhen-capped/src/helper.rs::read_within" = """\
   keeps at most STDOUT_MAX bytes of a helper's or the probe's sh's stdout for its caller to parse; \
@@ -1871,7 +1871,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   a container id from it, and sweep::owner_labels an owner's pid and a host, each through \
   str::parse and str::split_once, which take any text"""
 "crates/bazhen-test-real/src/host.rs::Machine::total_memory" = """\
-  hands /proc/meminfo to mem_total, which bazhen-cgroup's cgroup_of target fuzzes"""
+  hands /proc/meminfo to mem_total, which host-guard's containment target fuzzes"""
 "crates/bazhen-test-real/src/host.rs::Machine::cgroup_of" = """\
   hands /proc/<pid>/cgroup to cgroup_of, which bazhen-cgroup's cgroup_of target fuzzes"""
 "crates/bazhen-standards/src/tree.rs::RepoTree::read" = """\
