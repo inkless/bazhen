@@ -54,7 +54,7 @@ const MARK_ANSWER: Duration = Duration::from_secs(1);
 const FOREGROUND_ASKS: usize = 8;
 const DEFAULT_COLORTERM: &str = "truecolor";
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct RuntimeOptions {
     pub root: HolderRoot,
     /// The `bazhen-holder` every new terminal's holder runs. `None` when none is installed: the
@@ -76,6 +76,24 @@ pub struct RuntimeOptions {
     /// How long to wait before each time a stream's control connection asks again for a writer
     /// slot another connection holds.
     pub writer_retry: Vec<Duration>,
+}
+
+/// Its environment by name alone: a value may be a secret of the user's.
+impl std::fmt::Debug for RuntimeOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RuntimeOptions")
+            .field("root", &self.root)
+            .field("binary", &self.binary)
+            .field("unavailable", &self.unavailable)
+            .field("install_dir", &self.install_dir)
+            .field("env", &self.env.keys().collect::<Vec<_>>())
+            .field("caps", &self.caps)
+            .field("hello", &self.hello)
+            .field("request", &self.request)
+            .field("drain", &self.drain)
+            .field("writer_retry", &self.writer_retry)
+            .finish()
+    }
 }
 
 impl RuntimeOptions {
@@ -2020,6 +2038,17 @@ mod tests {
             format!("{launch:?}").contains(r#"argv: Argv { program: "zsh", args: 2 }"#),
             "{launch:?}"
         );
+    }
+
+    #[test]
+    fn runtime_options_show_their_environment_by_name_alone() {
+        let mut options = RuntimeOptions::new(HolderRoot::of(Path::new("/run/bazhen"), 1000));
+        options.env = BTreeMap::from([("API_KEY".to_owned(), "s3cret".to_owned())]);
+        for shown in [format!("{options:?}"), format!("{options:#?}")] {
+            assert!(!shown.contains("s3cret"), "{shown}");
+            assert!(shown.contains(r#""API_KEY""#), "{shown}");
+            assert!(shown.contains("/run/bazhen"), "{shown}");
+        }
     }
     use crate::fake_host::{FakeHost, MARK, PID, START};
     use crate::host::Leader;

@@ -13,9 +13,17 @@ use tokio::process::Command;
 use crate::env::Env;
 
 /// Runs a harness's commands in `env`, and in it alone.
-#[derive(Debug)]
 pub(crate) struct Commands {
     env: Env,
+}
+
+/// Its environment by name alone: a value may be a secret of the user's.
+impl std::fmt::Debug for Commands {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Commands")
+            .field("env", &self.env.keys().collect::<Vec<_>>())
+            .finish()
+    }
 }
 
 impl Commands {
@@ -81,6 +89,16 @@ mod tests {
 
     fn argv(words: &[&str]) -> Vec<String> {
         words.iter().map(|w| (*w).to_owned()).collect()
+    }
+
+    #[test]
+    fn commands_show_their_environment_by_name_alone() {
+        let run = commands(&[("API_KEY", "s3cret")]);
+        for shown in [format!("{run:?}"), format!("{run:#?}")] {
+            assert!(!shown.contains("s3cret"), "{shown}");
+            assert!(shown.contains("Commands"), "{shown}");
+            assert!(shown.contains(r#""API_KEY""#), "{shown}");
+        }
     }
 
     #[test]

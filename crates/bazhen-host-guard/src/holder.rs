@@ -690,7 +690,7 @@ fn holder_argv(
 }
 
 /// What `start_holder` starts, and how.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct StartHolderOptions {
     /// The binary, by absolute path.
     pub binary: PathBuf,
@@ -711,6 +711,23 @@ pub struct StartHolderOptions {
     /// the rest, so the holder keeps the pid that was spawned. Its environment joins the
     /// holder's own.
     pub scope: Option<ScopeLaunch>,
+}
+
+/// Its environment by name alone: a value may be a secret of the user's.
+impl fmt::Debug for StartHolderOptions {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StartHolderOptions")
+            .field("binary", &self.binary)
+            .field("root", &self.root)
+            .field("spec", &self.spec)
+            .field("env", &self.env.keys().collect::<Vec<_>>())
+            .field("cwd", &self.cwd)
+            .field("ready", &self.ready)
+            .field("launch", &self.launch)
+            .field("limits", &self.limits)
+            .field("scope", &self.scope)
+            .finish()
+    }
 }
 
 impl StartHolderOptions {
@@ -1007,11 +1024,22 @@ type Env = BTreeMap<OsString, OsString>;
 
 /// What a start spawns, once every check before a spawn passes: the spawn spec as JSON, the
 /// holder's environment with its scope's, and its argv.
-#[derive(Debug)]
 struct Checked {
     payload: Vec<u8>,
     env: Env,
     argv: Vec<OsString>,
+}
+
+/// Its payload by length and its environment by name alone: the payload carries the child's
+/// environment, a shell's report token among it.
+impl fmt::Debug for Checked {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Checked")
+            .field("payload", &format_args!("{} bytes", self.payload.len()))
+            .field("env", &self.env.keys().collect::<Vec<_>>())
+            .field("argv", &self.argv)
+            .finish()
+    }
 }
 
 fn checked(options: &StartHolderOptions) -> Result<Checked, StartError> {
@@ -1502,8 +1530,8 @@ mod tests {
     use tokio::time::{Instant, sleep};
 
     use super::{
-        Ending, HolderProcess, HolderProof, HolderUse, OwnChild, PROOF_LIFE, Reading, Recorded,
-        Spawned, StartDeps, StartError, StartHolderOptions, StartedHolder, UNKNOWN_START,
+        Checked, Ending, HolderProcess, HolderProof, HolderUse, OwnChild, PROOF_LIFE, Reading,
+        Recorded, Spawned, StartDeps, StartError, StartHolderOptions, StartedHolder, UNKNOWN_START,
         holder_build_of, holder_socket, holder_socket_refusal, holders_dir, installed_holder,
         is_holder_build, kill_holder_by, read_process, rebind_holder_by, rebind_holder_with, shown,
         start_holder_with, vouched, whole_text,
@@ -3365,5 +3393,51 @@ mod tests {
             "{failed}"
         );
         assert!(failed.detail.ends_with("; it was killed"), "{failed}");
+    }
+
+    const SECRET: &str = "s3cr3t-value";
+
+    /// Fails if `shown` holds `SECRET`, as text or as the bytes a `Vec<u8>` shows.
+    fn never_shows_the_secret(shown: &str) {
+        let bytes: Vec<String> = SECRET.bytes().map(|byte| byte.to_string()).collect();
+        let packed: String = shown.split_whitespace().collect();
+        assert!(!shown.contains(SECRET), "{shown}");
+        assert!(!packed.contains(&bytes.join(",")), "{shown}");
+    }
+
+    #[test]
+    fn holder_options_show_their_environment_by_name_alone() {
+        let root = PathBuf::from("/run/bazhen");
+        let token = serde_json::json!({ "BAZHEN_SHELL_TOKEN": SECRET });
+        let mut options = StartHolderOptions::new(
+            PathBuf::from("/opt/bazhen-holder"),
+            root.clone(),
+            spec_for(&root, &[("env", token)]),
+        );
+        options.env = BTreeMap::from([(OsString::from("API_KEY"), OsString::from(SECRET))]);
+        for shown in [format!("{options:?}"), format!("{options:#?}")] {
+            never_shows_the_secret(&shown);
+            assert!(shown.contains(r#""API_KEY""#), "{shown}");
+            assert!(shown.contains(r#""/opt/bazhen-holder""#), "{shown}");
+        }
+    }
+
+    #[test]
+    fn a_checked_start_shows_its_payload_by_length_and_its_environment_by_name() {
+        let root = PathBuf::from("/run/bazhen");
+        let token = serde_json::json!({ "BAZHEN_SHELL_TOKEN": SECRET });
+        let payload = serde_json::to_vec(&spec_for(&root, &[("env", token)])).unwrap();
+        let length = payload.len();
+        let checked = Checked {
+            payload,
+            env: BTreeMap::from([(OsString::from("API_KEY"), OsString::from(SECRET))]),
+            argv: vec![OsString::from("/opt/bazhen-holder")],
+        };
+        for shown in [format!("{checked:?}"), format!("{checked:#?}")] {
+            never_shows_the_secret(&shown);
+            assert!(shown.contains(&format!("{length} bytes")), "{shown}");
+            assert!(shown.contains(r#""API_KEY""#), "{shown}");
+            assert!(shown.contains(r#""/opt/bazhen-holder""#), "{shown}");
+        }
     }
 }
