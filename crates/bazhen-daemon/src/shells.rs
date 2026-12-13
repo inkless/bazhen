@@ -17,7 +17,7 @@ pub(crate) mod retype;
 pub(crate) mod strays;
 pub(crate) mod with_agent;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -310,10 +310,15 @@ pub(crate) struct Shells {
     strays: Mutex<strays::Strays>,
     /// When this daemon started: nothing it didn't start could start a terminal after it.
     started: std::time::Instant,
-    /// How long after `started` a shell kept opening, its start neither seen nor proved never to
-    /// have been, is given up: recorded closing, to be closed once its holder answers or is
-    /// proved never to have started.
+    /// `started`, on the clock the store's times are on, for the deadlines served.
+    started_at: jiff::Timestamp,
+    /// How long after `started` a shell a daemon before it was opening, its start neither seen
+    /// nor proved never to have been, is given up: recorded closing, to be closed once its holder
+    /// answers or is proved never to have started. A shell this daemon opened is given up as long
+    /// after its own opening.
     give_up: Duration,
+    /// When each shell this daemon opened began opening, while it may still be opening.
+    opening: Mutex<HashMap<String, std::time::Instant>>,
     /// What a test holds of each start between its record and its turn.
     #[cfg(test)]
     opens_held: Option<crate::terminals::fake::Held>,
@@ -556,13 +561,32 @@ impl Shells {
             unreconciled: Mutex::new(reconcile::Unreconciled::default()),
             strays: Mutex::new(strays::Strays::default()),
             started: std::time::Instant::now(),
+            started_at: jiff::Timestamp::now(),
             give_up: START_GIVE_UP,
+            opening: Mutex::new(HashMap::new()),
             #[cfg(test)]
             opens_held: None,
         }
     }
 
-    /// These shells, giving up `after` the daemon started rather than `START_GIVE_UP`.
+    /// Notes that this daemon began opening the shell `id` names now.
+    pub(crate) fn began_opening(&self, id: &str) {
+        self.opening
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id.to_owned(), std::time::Instant::now());
+    }
+
+    /// When a shell still opening is given up on, as the snapshot serves it.
+    pub(crate) fn opening_give_up(&self) -> bazhen_store::OpeningGiveUp {
+        bazhen_store::OpeningGiveUp {
+            from: self.started_at,
+            after: self.give_up,
+        }
+    }
+
+    /// These shells, giving up `after` a shell's opening or the daemon's start, whichever is
+    /// later, rather than `START_GIVE_UP`.
     #[cfg(test)]
     pub(crate) fn giving_up(mut self, after: Duration) -> Self {
         self.give_up = after;
@@ -836,6 +860,7 @@ impl Shells {
             Err(prior) => return self.unless_failed(prior).await,
         };
         let terminal = opened.terminal_id.clone();
+        self.began_opening(terminal.as_str());
         #[cfg(test)]
         crate::terminals::fake::Held::pass(self.opens_held.clone()).await;
         // Held until it is recorded running or failed: an exit told while the runtime still
@@ -1696,7 +1721,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn opening(key: &str) -> OpenShellRequest {
+    pub(crate) fn opening(key: &str) -> OpenShellRequest {
         OpenShellRequest {
             idempotency_key: key.to_owned(),
             linked_agent_id: None,
@@ -1796,6 +1821,7 @@ pub(crate) mod tests {
                 host: "h".to_owned(),
                 restart_holders: HashMap::new(),
                 shells_report: self.shells.reports(),
+                opening_give_up: Some(self.shells.opening_give_up()),
             };
             let reader = self.store.reader().unwrap();
             reader.reads().snapshot(&view).unwrap().shells

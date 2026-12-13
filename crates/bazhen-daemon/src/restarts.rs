@@ -166,6 +166,7 @@ mod tests {
                 host: "h".to_owned(),
                 restart_holders: self.shells.restarts().holders(),
                 shells_report: false,
+                opening_give_up: None,
             };
             let reader = self.store.reader().unwrap();
             reader

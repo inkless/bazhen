@@ -53,6 +53,38 @@ pub struct SnapshotView {
     /// Whether this daemon's shells report the lines they run, so a lost shell's kept line can
     /// be typed back.
     pub shells_report: bool,
+    /// When this daemon gives up on a shell still opening, served with each one; none from a
+    /// view that doesn't say.
+    pub opening_give_up: Option<OpeningGiveUp>,
+}
+
+/// When a daemon gives up on a shell still opening: `after` past the later of its opening and
+/// `from`, when the daemon started. A shell opened before then is given its full margin from
+/// the start, for what the daemon reads of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OpeningGiveUp {
+    pub from: jiff::Timestamp,
+    pub after: std::time::Duration,
+}
+
+impl OpeningGiveUp {
+    /// When a shell opened at `opened`, a stored time, is given up on; counted from `from` when
+    /// `opened` doesn't read as one.
+    #[must_use]
+    pub fn at(&self, opened: Option<&str>) -> jiff::Timestamp {
+        let opened = opened
+            .and_then(|opened| opened.parse::<jiff::Timestamp>().ok())
+            .map_or(self.from, |opened| opened.max(self.from));
+        opened
+            .checked_add(self.after)
+            .unwrap_or(jiff::Timestamp::MAX)
+    }
+
+    /// `at`, as a stored time is written.
+    #[must_use]
+    pub fn served(&self, opened: Option<&str>) -> String {
+        crate::iso(self.at(opened))
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -264,4 +296,32 @@ pub(crate) fn read_rows<T: DeserializeOwned, E: From<rusqlite::Error> + From<ser
         .into_iter()
         .map(serde_json::from_value)
         .collect::<Result<_, _>>()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::OpeningGiveUp;
+
+    #[test]
+    fn gives_up_on_a_shell_opening_its_margin_past_its_opening_or_the_daemons_start_if_later() {
+        let give_up = OpeningGiveUp {
+            from: "2026-12-13T10:00:00Z".parse().unwrap(),
+            after: std::time::Duration::from_mins(2),
+        };
+        let at = |opened| give_up.served(opened);
+        assert_eq!(
+            [
+                at(Some("2026-12-13T09:00:00.000Z")),
+                at(Some("2026-12-13T10:30:00.000Z")),
+                at(Some("a while ago")),
+                at(None),
+            ],
+            [
+                "2026-12-13T10:02:00.000Z",
+                "2026-12-13T10:32:00.000Z",
+                "2026-12-13T10:02:00.000Z",
+                "2026-12-13T10:02:00.000Z",
+            ]
+        );
+    }
 }

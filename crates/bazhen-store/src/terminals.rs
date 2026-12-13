@@ -1045,24 +1045,36 @@ pub(crate) fn environments(
         .collect()
 }
 
+/// What `shells` reads of each shell it lists: a failed one with why it failed, and a closing one
+/// with whether a holder was ever recorded for it and whether the daemon gave up opening it.
+const LISTED_SHELLS: &str =
+    "SELECT id, environment_id, state, generation, cwd, linked_agent_id, name,
+       coalesce(theme, 'dark'), foreground, runtime, restart_protocol, last_command,
+       (SELECT ts FROM events WHERE id = created_event_id), coalesce(current_cwd, cwd),
+       CASE state WHEN 'failed' THEN (
+         SELECT json_extract(payload, '$.reason') FROM events
+         WHERE entity_type = 'terminal' AND entity_id = terminals.id
+           AND type = 'terminal.failed'
+         ORDER BY id DESC LIMIT 1) END,
+       locator IS NOT NULL,
+       state = 'closing' AND locator IS NULL
+         AND (SELECT actor FROM events
+              WHERE entity_type = 'terminal' AND entity_id = terminals.id
+                AND type = 'terminal.closing'
+              ORDER BY id DESC LIMIT 1) = 'system'
+         AND NOT EXISTS (SELECT 1 FROM agent_sessions
+              WHERE id = terminals.linked_agent_id
+                AND state IN ('closing', 'closed', 'failed'))
+     FROM terminals WHERE kind = 'shell' AND state != 'closed'
+     ORDER BY created_event_id";
+
 /// Every shell not yet closed, oldest first, with what can be done about it now: a failed one
 /// stays until the user closes it, with why it failed.
 pub(crate) fn shells(
     db: &rusqlite::Connection,
     view: &SnapshotView,
 ) -> Result<Vec<Shell>, SnapshotError> {
-    let mut statement = db.prepare(
-        "SELECT id, environment_id, state, generation, cwd, linked_agent_id, name,
-           coalesce(theme, 'dark'), foreground, runtime, restart_protocol, last_command,
-           (SELECT ts FROM events WHERE id = created_event_id), coalesce(current_cwd, cwd),
-           CASE state WHEN 'failed' THEN (
-             SELECT json_extract(payload, '$.reason') FROM events
-             WHERE entity_type = 'terminal' AND entity_id = terminals.id
-               AND type = 'terminal.failed'
-             ORDER BY id DESC LIMIT 1) END
-         FROM terminals WHERE kind = 'shell' AND state != 'closed'
-         ORDER BY created_event_id",
-    )?;
+    let mut statement = db.prepare(LISTED_SHELLS)?;
     let rows = statement
         .query_map((), |row| {
             Ok((
@@ -1084,6 +1096,8 @@ pub(crate) fn shells(
                     row.get::<_, Option<String>>(12)?,
                     row.get::<_, Option<String>>(13)?,
                     row.get::<_, Option<String>>(14)?,
+                    row.get::<_, bool>(15)?,
+                    row.get::<_, bool>(16)?,
                 ),
             ))
         })?
@@ -1103,6 +1117,8 @@ pub(crate) fn shells(
                     opened,
                     current_cwd,
                     failed,
+                    started,
+                    given_up,
                 ),
             )| {
                 let state: TerminalState =
@@ -1117,6 +1133,10 @@ pub(crate) fn shells(
                     .as_deref()
                     .map(serde_json::from_str)
                     .transpose()?;
+                let gives_up_at = view
+                    .opening_give_up
+                    .filter(|_| state == TerminalState::Creating)
+                    .map(|give_up| give_up.served(opened.as_deref()));
                 Ok(serde_json::from_value(serde_json::json!({
                     "id": id,
                     "environmentId": environment,
@@ -1136,6 +1156,9 @@ pub(crate) fn shells(
                     "lastCommand": retyped,
                     "currentCwd": current_cwd,
                     "failure": failed.map(|reason| serde_json::json!({ "reason": reason })),
+                    "started": started,
+                    "givesUpAt": gives_up_at,
+                    "givenUp": given_up,
                 }))?)
             },
         )
@@ -1291,6 +1314,68 @@ mod tests {
             store.reads().agents_with_orphaned_shells().unwrap(),
             [agents[0].0, agents[1].0]
         );
+    }
+
+    /// Only a shell the daemon closed on its own finding while it opened, with no holder ever
+    /// recorded, is said to be given up: not one the user closed while it opened, nor one closed
+    /// with its agent.
+    #[test]
+    fn says_a_shell_closing_unstarted_was_given_up_only_when_no_close_was_asked_of_it() {
+        let dir = TempDir::new("given-up");
+        let mut store = Store::open(&dir.db("given-up.db")).unwrap();
+        let environment = environment(&mut store);
+        let (open, closed) = (
+            "agent_0190a1b2c3d47abc8def0123456789a1",
+            "agent_0190a1b2c3d47abc8def0123456789a2",
+        );
+        for (id, state) in [(open, "running"), (closed, "closed")] {
+            store
+                .db
+                .execute_batch(&format!(
+                    "INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+                       created_event_id, updated_event_id)
+                     VALUES ('{id}', '{}', 'claude-code', 'p', '/repo', '{state}', 1, 1);",
+                    environment.as_str()
+                ))
+                .unwrap();
+        }
+        let cases = [
+            (None, Actor::System),
+            (None, Actor::User),
+            (Some(open), Actor::System),
+            (Some(closed), Actor::System),
+        ];
+        for (n, (agent, actor)) in cases.into_iter().enumerate() {
+            let terminal = TerminalId::mint(1, [u8::try_from(n).unwrap() + 10; 16]);
+            change(
+                &mut store,
+                &terminal,
+                TerminalChange::Opened(TerminalOpened {
+                    environment_id: environment.clone(),
+                    cwd: "/w".to_owned(),
+                    linked_agent_id: agent.and_then(AgentId::parse),
+                    theme: None,
+                    restart_of: None,
+                    runtime: Some("holder".to_owned()),
+                }),
+            )
+            .unwrap();
+            store
+                .write(|w| {
+                    w.append(&NewEvent::Terminal {
+                        terminal: terminal.clone(),
+                        actor,
+                        change: TerminalChange::Closing,
+                    })
+                })
+                .unwrap();
+        }
+        let given_up: Vec<bool> = shells(&store.db, &crate::testing::view())
+            .unwrap()
+            .into_iter()
+            .map(|shell| shell.given_up)
+            .collect();
+        assert_eq!(given_up, [true, false, true, false]);
     }
 
     #[test]

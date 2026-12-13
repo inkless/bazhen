@@ -324,6 +324,7 @@ mod tests {
                 host: "h".to_owned(),
                 restart_holders: std::collections::HashMap::new(),
                 shells_report: reports,
+                opening_give_up: None,
             };
             let reader = self.store.reader().unwrap();
             let shells = reader.reads().snapshot(&view).unwrap().shells;

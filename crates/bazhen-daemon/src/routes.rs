@@ -316,6 +316,10 @@ impl Snapshotter {
                     .shells
                     .as_ref()
                     .is_some_and(|shells| shells.reports()),
+                opening_give_up: shared
+                    .shells
+                    .as_ref()
+                    .map(|shells| shells.opening_give_up()),
             },
             agents: shared.agents.clone(),
             inbox: crate::attention::Inbox(Arc::clone(&shared.hooks.approvals)),

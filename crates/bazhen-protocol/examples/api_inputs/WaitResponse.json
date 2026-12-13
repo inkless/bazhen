@@ -2603,7 +2603,10 @@
         "currentCwd": "/w/sub",
         "failure": {
           "reason": "open_rejected"
-        }
+        },
+        "started": false,
+        "givesUpAt": null,
+        "givenUp": false
       }
     }
   },
@@ -2664,7 +2667,9 @@
         "openedAt": null,
         "currentCwd": null,
         "lastCommand": null,
-        "failure": null
+        "failure": null,
+        "started": null,
+        "givesUpAt": "2026-11-16T12:02:00.000Z"
       }
     }
   }

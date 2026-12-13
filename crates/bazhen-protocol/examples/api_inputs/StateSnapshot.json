@@ -5618,7 +5618,9 @@
           "openedAt": "2026-11-16T12:00:00.000Z",
           "currentCwd": "/w/sub",
           "lastCommand": null,
-          "failure": null
+          "failure": null,
+          "started": true,
+          "givesUpAt": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -5639,7 +5641,8 @@
           "lastCommand": null,
           "failure": {
             "reason": "open_rejected"
-          }
+          },
+          "started": null
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -5662,6 +5665,41 @@
             "reason": "daemon_restart",
             "fieldFromANewerDaemon": 1
           }
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "creating",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "dark",
+          "attachCommand": null,
+          "commands": ["close", "rename"],
+          "creatingSince": "2026-11-16T12:00:00.000Z",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "currentCwd": "/w",
+          "failure": null,
+          "started": false,
+          "givesUpAt": "2026-11-16T12:02:00.000Z",
+          "givenUp": false
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closing",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "dark",
+          "attachCommand": null,
+          "commands": ["close"],
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "currentCwd": "/w",
+          "failure": null,
+          "started": false,
+          "givesUpAt": null,
+          "givenUp": true
         },
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",

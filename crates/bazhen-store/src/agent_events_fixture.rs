@@ -335,6 +335,7 @@ fn snapshots_agents_and_their_items_as_the_typescript_store_did_under_the_same_v
         host: "fixture-host".to_owned(),
         restart_holders: std::collections::HashMap::new(),
         shells_report: true,
+        opening_give_up: None,
     };
     let mut got = store
         .reads()
