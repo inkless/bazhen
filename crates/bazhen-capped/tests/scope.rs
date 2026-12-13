@@ -137,6 +137,25 @@ fn session_outcome(flags: &str) -> Result<(usize, bool, String)> {
     ))
 }
 
+/// A runner that starts the runaway as nextest starts a test, through `capped-runner.sh
+/// --test-binary`, and charges fresh pages until a second after it has gone. A runner that charges
+/// nothing in the moment after the kill outlives it either way, so only one that does tells a scope
+/// that protects it from one that doesn't.
+const RUNNER: &str = "import mmap, subprocess, sys, time
+runner, runaway = sys.argv[1], sys.argv[2]
+chunk = b'\\x01' * (1 << 18)
+def churn():
+    held = mmap.mmap(-1, len(chunk))
+    held.write(chunk)
+    held.close()
+test = subprocess.Popen([runner, '--test-binary', '--', sys.executable, '-c', runaway])
+while test.poll() is None:
+    churn()
+until = time.monotonic() + 1
+while time.monotonic() < until:
+    churn()
+print('the runner lived', flush=True)";
+
 /// The last part of the cgroup path a `/proc/self/cgroup` line names.
 fn unit_of(cgroup_line: &str) -> &str {
     cgroup_line.rsplit('/').next().unwrap_or_default()
@@ -299,5 +318,32 @@ fn leaves_no_scope_behind_whether_its_command_passed_failed_or_was_killed() -> R
         .filter(|unit| units.contains(unit))
         .collect();
     assert_eq!(left, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn keeps_a_runs_runner_when_a_test_past_its_cap_is_killed() -> Result<()> {
+    let script = std::env::temp_dir().join(format!("bz-capped-runner-{}.py", std::process::id()));
+    std::fs::write(&script, RUNNER)?;
+    let runner = root().join("scripts/capped-runner.sh");
+    let command = format!(
+        "exec python3 '{}' '{}' \"{RUNAWAY}\"",
+        script.display(),
+        runner.display()
+    );
+    let rounds: Result<Vec<_>> = (0..5)
+        .map(|_| {
+            let out = own_scope(&command)?;
+            Ok((stdout(&out), stderr(&out)))
+        })
+        .collect();
+    let _ = std::fs::remove_file(&script);
+    for (printed, said) in rounds? {
+        assert_eq!(printed.trim(), "the runner lived", "{said}");
+        assert!(
+            said.contains("capped: killed 1 process(es) at the 128 MiB memory cap"),
+            "{said}"
+        );
+    }
     Ok(())
 }
