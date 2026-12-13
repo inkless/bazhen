@@ -140,7 +140,7 @@ pub struct Assignment {
 }
 
 /// A note on a task, from the agent working it or the human: progress, or a handoff.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "TaskNote", rename_all = "camelCase")]
 pub struct TaskNote {
@@ -160,8 +160,23 @@ pub struct TaskNote {
     pub at: String,
 }
 
+/// A note is text an agent wrote: it shows only how long it is.
+impl std::fmt::Debug for TaskNote {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TaskNote")
+            .field("event_id", &self.event_id)
+            .field("task_id", &self.task_id)
+            .field("agent_id", &self.agent_id)
+            .field("role", &self.role)
+            .field("text", &self.text.len())
+            .field("handoff", &self.handoff)
+            .field("at", &self.at)
+            .finish()
+    }
+}
+
 /// `GET /v1/tasks/:id`: a task with its brief, assignments, subtasks and notes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "TaskDetail", rename_all = "camelCase")]
 pub struct TaskDetail {
@@ -184,6 +199,24 @@ pub struct TaskDetail {
     pub notes: Vec<TaskNote>,
 }
 
+/// A brief and a note are text agents are told and write: each shows only how long it is.
+impl std::fmt::Debug for TaskDetail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TaskDetail")
+            .field("id", &self.id)
+            .field("title", &self.title)
+            .field("state", &self.state)
+            .field("owner_agent_id", &self.owner_agent_id)
+            .field("parent_task_id", &self.parent_task_id)
+            .field("brief", &self.brief.len())
+            .field("note", &self.note.as_ref().map(String::len))
+            .field("assignments", &self.assignments)
+            .field("subtasks", &self.subtasks)
+            .field("notes", &self.notes)
+            .finish()
+    }
+}
+
 /// An agent given a role on a task.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -194,7 +227,7 @@ pub struct Grant {
 }
 
 /// `POST /v1/tasks`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "CreateTaskRequest", rename_all = "camelCase")]
 pub struct CreateTaskRequest {
@@ -218,6 +251,19 @@ pub struct CreateTaskRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "Grant"))]
     pub assign: Option<Grant>,
+}
+
+/// A brief is text an agent is told: it shows only how long it is.
+impl std::fmt::Debug for CreateTaskRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CreateTaskRequest")
+            .field("idempotency_key", &self.idempotency_key)
+            .field("title", &self.title)
+            .field("brief", &self.brief.len())
+            .field("parent_task_id", &self.parent_task_id)
+            .field("assign", &self.assign)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -267,7 +313,7 @@ pub struct UnassignTaskRequest {
 }
 
 /// `POST /v1/tasks/:id/finish`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "FinishTaskRequest", rename_all = "camelCase")]
 pub struct FinishTaskRequest {
@@ -290,8 +336,20 @@ pub struct FinishTaskRequest {
     pub cascade: Option<bool>,
 }
 
+/// A note is text an agent wrote: it shows only how long it is.
+impl std::fmt::Debug for FinishTaskRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FinishTaskRequest")
+            .field("idempotency_key", &self.idempotency_key)
+            .field("outcome", &self.outcome)
+            .field("note", &self.note.as_ref().map(String::len))
+            .field("cascade", &self.cascade)
+            .finish()
+    }
+}
+
 /// `POST /v1/tasks/:id/notes`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "AddTaskNoteRequest", rename_all = "camelCase")]
 pub struct AddTaskNoteRequest {
@@ -306,6 +364,17 @@ pub struct AddTaskNoteRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "bool"))]
     pub handoff: Option<bool>,
+}
+
+/// A note is text an agent wrote: it shows only how long it is.
+impl std::fmt::Debug for AddTaskNoteRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AddTaskNoteRequest")
+            .field("idempotency_key", &self.idempotency_key)
+            .field("text", &self.text.len())
+            .field("handoff", &self.handoff)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -341,7 +410,7 @@ pub struct Launch {
 }
 
 /// `POST /v1/tasks/delegate`: a subtask given to an agent named, or to one launched for it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(extend("x-bazhen-check" = "agentOrLaunch")))]
 #[serde(remote = "DelegateTaskRequest", rename_all = "camelCase")]
@@ -377,8 +446,23 @@ pub struct DelegateTaskRequest {
     pub brief: String,
 }
 
+/// A brief is text an agent is told: it shows only how long it is.
+impl std::fmt::Debug for DelegateTaskRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DelegateTaskRequest")
+            .field("idempotency_key", &self.idempotency_key)
+            .field("from_task_id", &self.from_task_id)
+            .field("agent_id", &self.agent_id)
+            .field("launch", &self.launch)
+            .field("role", &self.role)
+            .field("title", &self.title)
+            .field("brief", &self.brief.len())
+            .finish()
+    }
+}
+
 /// `POST /v1/escalations`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "EscalateRequest", rename_all = "camelCase")]
 pub struct EscalateRequest {
@@ -393,6 +477,17 @@ pub struct EscalateRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "crate::ids::TaskId"))]
     pub task_id: Option<String>,
+}
+
+/// A summary is what an agent asks the human: it shows only how long it is.
+impl std::fmt::Debug for EscalateRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EscalateRequest")
+            .field("idempotency_key", &self.idempotency_key)
+            .field("summary", &self.summary.len())
+            .field("task_id", &self.task_id)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -421,7 +516,7 @@ pub struct Skipped {
 /// `POST /v1/tasks/:id/messages`: the body each of the task's assignees but the sender is sent,
 /// under one key for them all. Its own type, though it reads as a message to one agent does, so
 /// its schema, edge check and fixtures are its own.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "BroadcastMessageRequest", rename_all = "camelCase")]
 pub struct BroadcastMessageRequest {
@@ -429,6 +524,16 @@ pub struct BroadcastMessageRequest {
     pub idempotency_key: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::MessageBody"))]
     pub body: String,
+}
+
+/// A message's body is mail: it shows only how long it is.
+impl std::fmt::Debug for BroadcastMessageRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BroadcastMessageRequest")
+            .field("idempotency_key", &self.idempotency_key)
+            .field("body", &self.body.len())
+            .finish()
+    }
 }
 
 /// `POST /v1/tasks/:id/messages`: one message to each of the task's assignees but the sender.
@@ -498,5 +603,104 @@ mod stored_text {
             is_task_brief(""),
         ];
         assert_eq!(verdicts, [true, true, true, false, false]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::redaction::hides_the_secret;
+
+    #[test]
+    fn a_note_shows_how_long_it_is_but_never_the_text() {
+        let value: TaskNote = serde_json::from_str(
+            r#"{
+                "eventId": 1,
+                "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+                "agentId": null,
+                "role": null,
+                "text": "export TOKEN=s3cret",
+                "handoff": false,
+                "at": "2026-11-16T12:00:00.000Z"
+            }"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["text: 19", "event_id: 1"]);
+    }
+
+    #[test]
+    fn a_task_shows_how_long_its_brief_and_note_are_but_never_their_text() {
+        let value: TaskDetail = serde_json::from_str(
+            r#"{
+                "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+                "title": "Port events",
+                "state": "open",
+                "ownerAgentId": null,
+                "parentTaskId": null,
+                "brief": "export TOKEN=s3cret",
+                "note": "export TOKEN=s3cret",
+                "assignments": [],
+                "subtasks": [],
+                "notes": []
+            }"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["brief: 19", "note: Some(19)", "Port events"]);
+    }
+
+    #[test]
+    fn a_new_task_shows_how_long_its_brief_is_but_never_the_brief() {
+        let value: CreateTaskRequest = serde_json::from_str(
+            r#"{"idempotencyKey": "k1", "title": "Port events", "brief": "export TOKEN=s3cret"}"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["brief: 19", "Port events"]);
+    }
+
+    #[test]
+    fn finishing_shows_how_long_the_note_is_but_never_the_note() {
+        let value: FinishTaskRequest = serde_json::from_str(
+            r#"{"idempotencyKey": "k1", "outcome": "done", "note": "export TOKEN=s3cret"}"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["note: Some(19)", "Done"]);
+    }
+
+    #[test]
+    fn adding_a_note_shows_how_long_it_is_but_never_the_text() {
+        let value: AddTaskNoteRequest =
+            serde_json::from_str(r#"{"idempotencyKey": "k1", "text": "export TOKEN=s3cret"}"#)
+                .unwrap();
+        hides_the_secret(&value, &["text: 19", "idempotency_key"]);
+    }
+
+    #[test]
+    fn a_delegation_shows_how_long_its_brief_is_but_never_the_brief() {
+        let value: DelegateTaskRequest = serde_json::from_str(
+            r#"{
+                "idempotencyKey": "k1",
+                "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+                "title": "Port events",
+                "brief": "export TOKEN=s3cret"
+            }"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["brief: 19", "Port events"]);
+    }
+
+    #[test]
+    fn an_escalation_shows_how_long_its_summary_is_but_never_the_summary() {
+        let value: EscalateRequest =
+            serde_json::from_str(r#"{"idempotencyKey": "k1", "summary": "export TOKEN=s3cret"}"#)
+                .unwrap();
+        hides_the_secret(&value, &["summary: 19", "idempotency_key"]);
+    }
+
+    #[test]
+    fn a_broadcast_shows_how_long_its_body_is_but_never_the_body() {
+        let value: BroadcastMessageRequest =
+            serde_json::from_str(r#"{"idempotencyKey": "k1", "body": "export TOKEN=s3cret"}"#)
+                .unwrap();
+        hides_the_secret(&value, &["body: 19", "idempotency_key"]);
     }
 }

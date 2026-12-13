@@ -37,16 +37,16 @@ impl std::fmt::Debug for MailQueued {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let Self {
             agent_id,
-            body: _,
+            body,
             from,
             words,
             composed,
         } = self;
         f.debug_struct("MailQueued")
             .field("agent_id", agent_id)
-            .field("body", &"…")
+            .field("body", &body.len())
             .field("from", from)
-            .field("words", &words.as_ref().map(|_| "…"))
+            .field("words", &words.as_ref().map(String::len))
             .field("composed", composed)
             .finish()
     }
@@ -132,7 +132,7 @@ pub struct MailRequeued {
 
 /// The payload of `message.observed`: the agent sent another Bazhen agent a message through its
 /// harness's own channel, which Bazhen sees sent but can't follow to delivery.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "MessageObserved", rename_all = "camelCase")]
 pub struct MessageObserved {
@@ -147,8 +147,22 @@ pub struct MessageObserved {
     pub tool_use_id: String,
 }
 
+/// What an agent sent, and its summary, are mail: each shows only how long it is.
+impl std::fmt::Debug for MessageObserved {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MessageObserved")
+            .field("from", &self.from)
+            .field("to", &self.to)
+            .field("summary", &self.summary.len())
+            .field("text", &self.text.len())
+            .field("accepted", &self.accepted)
+            .field("tool_use_id", &self.tool_use_id)
+            .finish()
+    }
+}
+
 /// The payload of `attention.opened`: something needs the human.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "AttentionOpened", rename_all = "camelCase")]
 pub struct AttentionOpened {
@@ -173,6 +187,22 @@ pub struct AttentionOpened {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "crate::mail::ApprovalDetail"))]
     pub detail: Option<crate::mail::ApprovalDetail>,
+}
+
+/// A summary may quote a tool's input or the mail that raised it: it shows only how long it is.
+impl std::fmt::Debug for AttentionOpened {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AttentionOpened")
+            .field("agent_id", &self.agent_id)
+            .field("summary", &self.summary.len())
+            .field("kind", &self.kind)
+            .field("task_id", &self.task_id)
+            .field("message_id", &self.message_id)
+            .field("tool_use_id", &self.tool_use_id)
+            .field("main_agent", &self.main_agent)
+            .field("detail", &self.detail)
+            .finish()
+    }
 }
 
 /// The human's answer to an approval.
@@ -243,3 +273,55 @@ crate::object::objects!(
     AttentionAnswered,
     AttentionClosed,
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::redaction::hides_the_secret;
+
+    #[test]
+    fn queued_mail_shows_how_long_its_body_is_but_never_the_body() {
+        let value: MailQueued = serde_json::from_str(
+            r#"{
+                "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+                "body": "export TOKEN=s3cret",
+                "from": null
+            }"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["body: 19", "agent_id"]);
+    }
+
+    #[test]
+    fn an_observed_message_shows_how_long_its_text_is_but_never_the_text() {
+        let value: MessageObserved = serde_json::from_str(
+            r#"{
+                "from": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+                "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+                "summary": "export TOKEN=s3cret",
+                "accepted": true,
+                "toolUseId": "toolu_01",
+                "text": "export TOKEN=s3cret"
+            }"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["summary: 19", "text: 19", "toolu_01"]);
+    }
+
+    #[test]
+    fn an_opened_attention_shows_how_long_its_summary_is_but_never_the_summary() {
+        let value: AttentionOpened = serde_json::from_str(
+            r#"{
+                "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+                "summary": "export TOKEN=s3cret",
+                "kind": "approval",
+                "taskId": null,
+                "messageId": null,
+                "toolUseId": null,
+                "mainAgent": true
+            }"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["summary: 19", "main_agent: true"]);
+    }
+}

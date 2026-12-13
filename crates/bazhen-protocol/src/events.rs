@@ -239,7 +239,7 @@ pub fn event_kind(name: &str) -> Option<&'static EventKind> {
 }
 
 /// One event, as the stream sends it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(
     feature = "schema",
     derive(schemars::JsonSchema),
@@ -266,6 +266,23 @@ pub struct Event {
     pub correlation_id: Option<String>,
     #[serde(deserialize_with = "bazhen_json::value")]
     pub payload: serde_json::Value,
+}
+
+/// A payload may hold a brief, a note or mail: it is never shown, and the event's kind names it.
+impl std::fmt::Debug for Event {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Event")
+            .field("id", &self.id)
+            .field("ts", &self.ts)
+            .field("kind", &self.kind)
+            .field("entity_type", &self.entity_type)
+            .field("entity_id", &self.entity_id)
+            .field("actor", &self.actor)
+            .field("causation_id", &self.causation_id)
+            .field("correlation_id", &self.correlation_id)
+            .field("payload", &format_args!("<withheld>"))
+            .finish()
+    }
 }
 
 /// A text frame the daemon sends on `/v1/events`.
@@ -339,7 +356,7 @@ pub const EVENT_FRAME_MAX_BYTES: usize = 1024;
 pub const VISIBILITY_HEARTBEAT_MS: u64 = 30_000;
 
 /// The payload of `task.created`, in the order the TypeScript daemon writes it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "TaskCreated", rename_all = "camelCase")]
 pub struct TaskCreated {
@@ -364,6 +381,19 @@ pub struct TaskCreated {
     pub delegated_from: Nullable<AssignmentId>,
 }
 
+/// A brief is text an agent is told: it shows only how long it is.
+impl std::fmt::Debug for TaskCreated {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TaskCreated")
+            .field("title", &self.title)
+            .field("brief", &self.brief.len())
+            .field("owner_agent_id", &self.owner_agent_id)
+            .field("parent_task_id", &self.parent_task_id)
+            .field("delegated_from", &self.delegated_from)
+            .finish()
+    }
+}
+
 /// The payload of `device.paired`: never the token, its hash or the code it was paired with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -379,7 +409,7 @@ pub struct DevicePaired {
 pub struct DeviceRevoked {}
 
 /// The payload of `notice.opened`, in the order the TypeScript daemon writes it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "NoticeOpened")]
 pub struct NoticeOpened {
@@ -390,6 +420,17 @@ pub struct NoticeOpened {
         schemars(with = "crate::schema::Required<NoticeDevice>")
     )]
     pub device: Option<NoticeDevice>,
+}
+
+/// A summary may quote what raised the notice: it shows only how long it is.
+impl std::fmt::Debug for NoticeOpened {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NoticeOpened")
+            .field("kind", &self.kind)
+            .field("summary", &self.summary.len())
+            .field("device", &self.device)
+            .finish()
+    }
 }
 
 /// The payload of `notice.closed`. `from_device` is advisory: the device whose shell the socket
@@ -641,7 +682,8 @@ crate::object::objects!(
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{EventFrame, EventStreamQuery, TaskCreated};
+    use super::{Event, EventFrame, EventStreamQuery, NoticeOpened, TaskCreated};
+    use crate::redaction::hides_the_secret;
 
     #[test]
     fn a_task_created_keeps_its_delegated_from_absent_null_or_a_value_as_it_came() {
@@ -818,5 +860,48 @@ mod tests {
                 query
             );
         }
+    }
+
+    #[test]
+    fn an_event_never_shows_its_payload() {
+        let value: Event = serde_json::from_str(
+            r#"{
+                "id": 100,
+                "ts": "2026-11-16T12:00:00.000Z",
+                "type": "task.created",
+                "entityType": "task",
+                "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+                "actor": "user",
+                "causationId": null,
+                "correlationId": null,
+                "payload": {"brief": "export TOKEN=s3cret"}
+            }"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["payload: <withheld>", "task.created"]);
+    }
+
+    #[test]
+    fn a_created_task_shows_how_long_its_brief_is_but_never_the_brief() {
+        let value: TaskCreated = serde_json::from_str(
+            r#"{
+                "title": "Port events",
+                "brief": "export TOKEN=s3cret",
+                "ownerAgentId": null,
+                "parentTaskId": null,
+                "delegatedFrom": null
+            }"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["brief: 19", "Port events"]);
+    }
+
+    #[test]
+    fn an_opened_notice_shows_how_long_its_summary_is_but_never_the_summary() {
+        let value: NoticeOpened = serde_json::from_str(
+            r#"{"kind": "device_paired", "summary": "export TOKEN=s3cret", "device": null}"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["summary: 19", "device_paired"]);
     }
 }
