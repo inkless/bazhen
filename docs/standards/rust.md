@@ -327,7 +327,8 @@ with a `cargo` or `ln` on `PATH` that waits.
 
 `crates/bazhen-standards` pins the script's text. xtask holds the
 gate's command, calls the subcommand's own binary (`cargo-clippy`, not `cargo clippy`), refuses
-any option after the gate but `--partition` (`make test-rust ARGS='<name>'` may name tests),
+any option after the gate but `--partition` and `--select` (`make test-rust ARGS='<name>'` may
+name tests),
 removes the variables that change flags, tools or the test runner, sets `CARGO_ENCODED_RUSTFLAGS` empty (which outranks
 every other source of rustflags), and overrides any configured compiler or wrapper.
 
@@ -358,11 +359,24 @@ failure.
 `--partition <k>/<n>`, given to `test`, `test-all`, `test-namespace`, `test-containment`,
 `test-make-dev` or `test-holder`, runs the `k`th of `n` slices of the tests:
 nextest's `--partition slice:<k>/<n>`, every `n`th test of the run, counted across all its test
-binaries. It is the one option a gate takes, and it narrows the run, so CI runs every slice of
+binaries. It narrows the run, so CI runs every slice of
 `test-all` side by side, each a leg of the check `rust (linux)` or `rust (macos)` that passes only
 when all of them did, and between them they run each test once
 (`crates/bazhen-standards/src/workflows.rs` checks that a job's legs name each slice once). xtask takes it only as two numbers
 with `1 <= k <= n`, and writes the argument nextest gets itself.
+
+`--select <crate>[::<test binary>],...`, given to `test` or `test-all`, narrows the run to those
+crates' tests and those test binaries', before any partition slices it: nextest's
+`-E 'package(=<crate>) | binary_id(=<crate>::<binary>)'`, with `--no-tests=pass`, as a slice of a
+narrowed run may hold none. A name nextest matches to nothing fails the run. xtask takes only
+crate and binary names, and writes the filterset itself; the other test gates refuse it, as their
+profiles or filtersets choose their tests already. On a pull request, CI's `select` job names
+them: `make affected` (`crates/bazhen-xtask/src/affected.rs`) prints the tests a change can
+affect, and whether `api` and `e2e` build anything it changed. A change to what every job builds
+or runs with (the lockfiles, the toolchain, `.github/`, `scripts/`, `standards/`, the Makefile,
+xtask), or to any path outside a crate and the docs, runs everything; so does every run but a
+pull request's. Cargo can't show that one crate's code or tests run another's binary or read its
+files: `RUNS` and `TESTED_WITH` there declare it, and a test holds them to what the sources show.
 
 Every gate, fmt and deny too, refuses to run under a cargo config that sets what it can't override:
 

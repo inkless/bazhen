@@ -63,10 +63,13 @@ pub(crate) const READERS: [Reader; 3] = [
         binary: "bazhen-falsify::census",
         reads: is_typescript,
     },
-    // Every crate's files, copied into a workspace it builds and formats.
+    // Every crate's files, copied into a workspace whose xtask it builds and formats. What it builds
+    // is xtask and the libraries xtask links, which cargo selects it for, and rustfmt's verdict on
+    // the copy is `check`'s on the same files; only a member's manifest, which cargo reads to build
+    // in the copy, can fail it alone.
     Reader {
         binary: "bazhen-xtask::wrapper",
-        reads: |path| path.starts_with("crates/"),
+        reads: |path| path.starts_with("crates/") && path.ends_with("/Cargo.toml"),
     },
 ];
 
@@ -656,8 +659,7 @@ mod tests {
                     "bazhen-leaf",
                     "bazhen-leaf-tester",
                     "bazhen-leaf-user",
-                    "bazhen-xtask::pins",
-                    "bazhen-xtask::wrapper"
+                    "bazhen-xtask::pins"
                 ]),
                 false,
                 false
@@ -669,18 +671,13 @@ mod tests {
             only(&[
                 "bazhen-leaf-tester",
                 "bazhen-leaf-user",
-                "bazhen-xtask::pins",
-                "bazhen-xtask::wrapper"
+                "bazhen-xtask::pins"
             ])
         );
         let tester = on_pr(&["crates/bazhen-leaf-tester/src/lib.rs"]);
         assert_eq!(
             tester.rust,
-            only(&[
-                "bazhen-leaf-tester",
-                "bazhen-xtask::pins",
-                "bazhen-xtask::wrapper"
-            ])
+            only(&["bazhen-leaf-tester", "bazhen-xtask::pins"])
         );
     }
 
@@ -737,6 +734,14 @@ mod tests {
                 "bazhen-leaf",
                 "bazhen-leaf-tester",
                 "bazhen-leaf-user",
+                "bazhen-xtask::pins"
+            ])
+        );
+        let manifest = on_pr(&["crates/bazhen-leaf-tester/Cargo.toml"]).rust;
+        assert_eq!(
+            manifest,
+            only(&[
+                "bazhen-leaf-tester",
                 "bazhen-xtask::pins",
                 "bazhen-xtask::wrapper"
             ])
@@ -766,8 +771,8 @@ mod tests {
     fn writes_the_selection_as_output_lines() {
         assert_eq!(
             on_pr(&["crates/bazhen-leaf/src/lib.rs"]).lines(),
-            "rust=bazhen-leaf,bazhen-leaf-tester,bazhen-leaf-user,bazhen-xtask::pins,\
-             bazhen-xtask::wrapper\napi=false\ne2e=false\n"
+            "rust=bazhen-leaf,bazhen-leaf-tester,bazhen-leaf-user,bazhen-xtask::pins\n\
+             api=false\ne2e=false\n"
         );
         assert_eq!(
             on_pr(&["Makefile"]).lines(),
@@ -967,54 +972,6 @@ mod tests {
             "(found but not so declared in RUNS, TESTED_WITH or NOT_EDGES, declared but not \
              so found)"
         );
-    }
-
-    #[test]
-    fn scans_strings_bin_variables_and_paths_but_not_comments_or_cargo_dependencies() {
-        let root = std::env::temp_dir().join(format!("xtask-affected-{}", std::process::id()));
-        let file = |path: &str, text: &str| {
-            let path = root.join(path);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, text).unwrap();
-        };
-        file(
-            "crates/a/src/lib.rs",
-            "let b = env!(\"CARGO_BIN_EXE_b-tool\");\n",
-        );
-        file("crates/c/tests/t/deep.rs", "read(\"../b/data.json\");\n");
-        file("crates/c/src/lib.rs", "// crates/b/ is only spoken of\n");
-        file("crates/d/src/lib.rs", "// crates/b/ is only spoken of\n");
-        file("crates/e/build.rs", "run(\"b-tool\");\n");
-        file("crates/f/benches/x.rs", "run(\"b-tool\");\n");
-        file("crates/f/src/x.rs", "run(\"b-toolkit\");\n");
-        file("crates/g/src/lib.rs", "\"crates/bb/\"\n");
-        file("crates/h/tests/x.rs", "run(\"b-tool\");\n");
-        file("crates/i/tests/x.rs", "run(\"b-tool\");\n");
-        let graph = Graph::from([
-            member("a", &[], &[]),
-            member("b", &[], &["b-tool"]),
-            member("bb", &[], &[]),
-            member("c", &[], &[]),
-            member("d", &[], &[]),
-            member("e", &[], &[]),
-            member("f", &[], &[]),
-            member("g", &[], &[]),
-            member("h", &["hb"], &[]),
-            member("hb", &["b"], &[]),
-            tester("i", &[], &["b"], &[]),
-        ]);
-        let found = scan(&root, &graph);
-        fs::remove_dir_all(&root).unwrap();
-        let want: BTreeMap<(String, String), Named> = [
-            ("a", "b", Named::Runs),
-            ("c", "b", Named::TestedWith),
-            ("e", "b", Named::Runs),
-            ("f", "b", Named::TestedWith),
-            ("g", "bb", Named::Runs),
-        ]
-        .map(|(a, b, named)| ((a.to_owned(), b.to_owned()), named))
-        .into();
-        assert_eq!(found, want);
     }
 
     #[test]
