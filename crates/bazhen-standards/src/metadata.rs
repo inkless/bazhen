@@ -171,7 +171,7 @@ fn target_failure(manifest: &str, src: &str, target: &Target) -> Option<Finding>
     })
 }
 
-/// Why `dependency` is neither pinned exactly nor a crate of ours.
+/// Why `dependency` is neither pinned exactly nor a crate of ours, or is a path outside crates/.
 fn dependency_failure(meta: &Metadata, manifest: &str, dependency: &Dependency) -> Option<Finding> {
     let name = &dependency.name;
     if dependency.kind.as_deref() == Some("build") {
@@ -181,10 +181,19 @@ fn dependency_failure(meta: &Metadata, manifest: &str, dependency: &Dependency) 
             format!("{name} is a build dependency, and a crate here has no build script."),
         ));
     }
-    let ours = dependency
-        .path
-        .as_deref()
-        .is_some_and(|path| ours(meta.relative(path)));
+    if let Some(path) = dependency.path.as_deref().map(|p| meta.relative(p))
+        && !ours(path)
+    {
+        return Some(Finding::new(
+            "metadata.path-outside",
+            manifest,
+            format!(
+                "{name} points at {path}, outside crates/. A path dependency is a crate of ours \
+                 in crates/, where every rule reads it, whatever its version says."
+            ),
+        ));
+    }
+    let ours = dependency.path.is_some();
     (!ours && !dependency.req.starts_with('=')).then(|| {
         Finding::new(
             "metadata.unpinned",
@@ -394,7 +403,7 @@ pub(crate) mod tests {
         let mut loose = dep("serde", None);
         loose.req = "^1".to_owned();
         let mut elsewhere = dep("v", None);
-        elsewhere.req = "*".to_owned();
+        elsewhere.req = "=1.0.0".to_owned();
         elsewhere.path = Some(format!("{ROOT}/vendor/v"));
         odd.dependencies.extend([loose, elsewhere]);
         let tree: MemTree = FILES.iter().map(|&f| (f, "")).collect();
@@ -416,7 +425,7 @@ pub(crate) mod tests {
                 "metadata.target-kind target n is a lib/cdylib",
                 "metadata.build-dependency cc is a build dependency, and a crate here has no build script.",
                 "metadata.unpinned serde is `^1`",
-                "metadata.unpinned v is `*`",
+                "metadata.path-outside v points at vendor/v, outside crates/",
             ]
         );
     }

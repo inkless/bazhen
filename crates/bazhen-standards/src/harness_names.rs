@@ -327,6 +327,7 @@ mod tests {
             harness_vocabulary,
             harness_named,
             core_crates: Reasons::new(),
+            outside_core: Reasons::new(),
             workflow_words: Reasons::new(),
             workflow_named: BTreeMap::new(),
             workflow_free: BTreeMap::new(),

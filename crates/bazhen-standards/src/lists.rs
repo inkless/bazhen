@@ -127,6 +127,8 @@ pub struct Crates {
     pub harness_named: BTreeMap<String, HarnessNamed>,
     #[serde(rename = "CORE_CRATES")]
     pub core_crates: Reasons,
+    #[serde(rename = "OUTSIDE_CORE")]
+    pub outside_core: Reasons,
     #[serde(rename = "WORKFLOW_WORDS")]
     pub workflow_words: Reasons,
     #[serde(rename = "WORKFLOW_NAMED")]
@@ -224,6 +226,7 @@ claude = { free = false, why = "why" }
 [HARNESS_NAMED]
 "crates/h/src/lib.rs" = { names = ["claude"], why = "why" }
 [CORE_CRATES]
+[OUTSIDE_CORE]
 [WORKFLOW_WORDS]
 [WORKFLOW_NAMED]
 [WORKFLOW_FREE]

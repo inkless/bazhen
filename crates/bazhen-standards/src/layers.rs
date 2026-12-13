@@ -1,14 +1,16 @@
 //! The daemon core never builds the work layer, and the AI workflow it still holds only leaves it
-//! (docs/standards/rust.md § Crates). Each crate `CORE_CRATES` lists depends, by an edge of any
-//! kind, only on workspace crates it lists too: a crate it doesn't list is outside the core, so a
-//! new crate is. Each name a core crate's product code defines, a type, trait, variant, field,
-//! const, static or module, that holds a `WORKFLOW_WORDS` word is in its crate's `WORKFLOW_NAMED`
-//! entry, or its `WORKFLOW_FREE` one when it means no workflow; each list is held both ways.
-//! Against the merge base, `WORKFLOW_WORDS` only gains entries, `CORE_CRATES` loses only a crate
-//! that is gone, and `WORKFLOW_NAMED` and `WORKFLOW_TABLES` only lose entries, but for a rename
-//! `WORKFLOW_RENAMED` names: one new name in place of one old. Functions, locals, macro-made items
-//! and the text of strings aren't read: accepted gaps. bazhen-store's own test holds its schema to
-//! `WORKFLOW_TABLES`, since only the store opens SQLite.
+//! (docs/standards/rust.md § Crates). Every workspace member is in `CORE_CRATES` or
+//! `OUTSIDE_CORE`, and each crate `CORE_CRATES` lists depends, by an edge of any kind, only on
+//! workspace crates it lists too. Each name a core crate's product code defines, a type, trait,
+//! variant, field, const, static, module or `use`/`extern crate` rename, that holds a
+//! `WORKFLOW_WORDS` word is in its crate's `WORKFLOW_NAMED` entry, or its item is in its
+//! `WORKFLOW_FREE` one when it means no workflow; each list is held both ways, and a core file
+//! that doesn't parse fails. Against the merge base, `WORKFLOW_WORDS` only gains entries,
+//! `CORE_CRATES` loses only a crate that is gone, and `WORKFLOW_NAMED` and `WORKFLOW_TABLES` only
+//! lose entries, but for a rename `WORKFLOW_RENAMED` names: one new name in place of one old.
+//! `WORKFLOW_FREE` may grow, and `free_added` names what it gains. Functions, locals, macro-made
+//! items and the text of strings aren't read: accepted gaps. bazhen-store's own test holds its
+//! schema to `WORKFLOW_TABLES`, since only the store opens SQLite.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -35,6 +37,7 @@ pub fn failures(
 ) -> Vec<Finding> {
     let mut out = list_failures(tree, crates);
     if let Some(meta) = metadata {
+        out.extend(member_failures(meta, crates));
         out.extend(edge_failures(meta, &crates.core_crates));
     }
     out.extend(name_failures(sources, test_only, crates));
@@ -87,6 +90,41 @@ fn list_failures(tree: &dyn Tree, crates: &Crates) -> Vec<Finding> {
     out
 }
 
+/// Each workspace member `CORE_CRATES` and `OUTSIDE_CORE` don't place, or both place, and each
+/// `OUTSIDE_CORE` entry that names no member. Every crate is a decision: a crate renamed, or one
+/// added, is listed again where review sees it.
+fn member_failures(meta: &Metadata, crates: &Crates) -> Vec<Finding> {
+    let members: BTreeSet<&str> = meta.packages.iter().map(|p| p.name.as_str()).collect();
+    let mut out = Vec::new();
+    for package in &meta.packages {
+        let name = &package.name;
+        let core = crates.core_crates.contains_key(name);
+        let outside = crates.outside_core.contains_key(name);
+        let problem = match (core, outside) {
+            (false, false) => "which neither CORE_CRATES nor OUTSIDE_CORE lists: place it in one",
+            (true, true) => "which both CORE_CRATES and OUTSIDE_CORE list: it is in one",
+            _ => continue,
+        };
+        out.push(Finding::new(
+            "layers.member-unplaced",
+            meta.relative(&package.manifest_path),
+            format!("{name} is a workspace member, {problem}, with why, in {WHERE}."),
+        ));
+    }
+    for name in crates
+        .outside_core
+        .keys()
+        .filter(|n| !members.contains(n.as_str()))
+    {
+        out.push(Finding::new(
+            "layers.outside-missing",
+            LIST,
+            format!("OUTSIDE_CORE lists {name}, which is no workspace member. Drop it."),
+        ));
+    }
+    out
+}
+
 /// Each edge from a core crate to a workspace crate outside the core: normal, build or dev, and
 /// whether it is optional, for one target or renamed, since `cargo metadata` lists each of them
 /// by the package's own name.
@@ -133,34 +171,74 @@ fn word_in<'a>(name: &str, words: &'a Reasons) -> Option<&'a str> {
         .map(String::as_str)
 }
 
-/// Each name a file defines, at its line, in order: what `failures` reads.
+/// A name a file defines: the name, its item's key (`mod::Type`, `Type.field`, `Enum::Variant`,
+/// `Type::CONST`, inline modules included, the file's own module path not), and its line.
+#[derive(Debug)]
+struct Defined {
+    name: String,
+    key: String,
+    at: usize,
+}
+
+/// Each name a file defines, in order, and the items it is inside: what `failures` reads.
 #[derive(Debug, Default)]
 struct Definitions {
-    names: Vec<(String, usize)>,
+    names: Vec<Defined>,
+    inside: Vec<(String, &'static str)>,
 }
 
 impl Definitions {
     fn add(&mut self, ident: &syn::Ident) {
-        self.names.push((ident.to_string(), line(ident.span())));
+        let name = ident.to_string();
+        let mut key = String::new();
+        for (owner, sep) in &self.inside {
+            key.push_str(owner);
+            key.push_str(sep);
+        }
+        key.push_str(&name);
+        self.names.push(Defined {
+            name,
+            key,
+            at: line(ident.span()),
+        });
+    }
+
+    /// Runs `visit` inside `owner`, whose names it defines are keyed `owner<sep>name`.
+    fn within(&mut self, owner: String, sep: &'static str, visit: impl FnOnce(&mut Self)) {
+        self.inside.push((owner, sep));
+        visit(self);
+        self.inside.pop();
+    }
+}
+
+/// The name an impl's own type goes by: its path's last segment.
+fn self_name(ty: &syn::Type) -> String {
+    match ty {
+        syn::Type::Path(p) => p
+            .path
+            .segments
+            .last()
+            .map_or_else(|| "_".to_owned(), |s| s.ident.to_string()),
+        _ => "_".to_owned(),
     }
 }
 
 impl<'ast> Visit<'ast> for Definitions {
     fn visit_item_struct(&mut self, i: &'ast syn::ItemStruct) {
         self.add(&i.ident);
-        visit::visit_item_struct(self, i);
+        self.within(i.ident.to_string(), ".", |v| visit::visit_item_struct(v, i));
     }
     fn visit_item_enum(&mut self, i: &'ast syn::ItemEnum) {
         self.add(&i.ident);
-        visit::visit_item_enum(self, i);
+        self.within(i.ident.to_string(), "::", |v| visit::visit_item_enum(v, i));
     }
     fn visit_item_union(&mut self, i: &'ast syn::ItemUnion) {
         self.add(&i.ident);
-        visit::visit_item_union(self, i);
+        self.within(i.ident.to_string(), ".", |v| visit::visit_item_union(v, i));
     }
     fn visit_item_trait(&mut self, i: &'ast syn::ItemTrait) {
         self.add(&i.ident);
-        visit::visit_item_trait(self, i);
+        self.within(i.ident.to_string(), "::", |v| visit::visit_item_trait(v, i));
     }
     fn visit_item_type(&mut self, i: &'ast syn::ItemType) {
         self.add(&i.ident);
@@ -176,11 +254,26 @@ impl<'ast> Visit<'ast> for Definitions {
     }
     fn visit_item_mod(&mut self, i: &'ast syn::ItemMod) {
         self.add(&i.ident);
-        visit::visit_item_mod(self, i);
+        self.within(i.ident.to_string(), "::", |v| visit::visit_item_mod(v, i));
     }
     fn visit_variant(&mut self, i: &'ast syn::Variant) {
         self.add(&i.ident);
-        visit::visit_variant(self, i);
+        self.within(i.ident.to_string(), ".", |v| visit::visit_variant(v, i));
+    }
+    fn visit_item_impl(&mut self, i: &'ast syn::ItemImpl) {
+        self.within(self_name(&i.self_ty), "::", |v| {
+            visit::visit_item_impl(v, i);
+        });
+    }
+    fn visit_use_rename(&mut self, i: &'ast syn::UseRename) {
+        self.add(&i.rename);
+        visit::visit_use_rename(self, i);
+    }
+    fn visit_item_extern_crate(&mut self, i: &'ast syn::ItemExternCrate) {
+        if let Some((_, rename)) = &i.rename {
+            self.add(rename);
+        }
+        visit::visit_item_extern_crate(self, i);
     }
     fn visit_field(&mut self, i: &'ast syn::Field) {
         if let Some(ident) = &i.ident {
@@ -206,17 +299,19 @@ impl<'ast> Visit<'ast> for Definitions {
     }
 }
 
-/// Where a crate first defines a name: its file and line.
-type Found = BTreeMap<String, (String, usize)>;
+/// Each name a core crate's product code defines that holds a word: the name, its key, its file
+/// and line.
+type Found = Vec<(Defined, String)>;
 
-/// The names each core crate's product code defines that hold a word, each at its first place. A
-/// file that doesn't parse, less its tests, is the decoder rule's finding.
+/// The names each core crate's product code defines that hold a word, and each core file that
+/// doesn't parse less its tests: it fails closed, since its names can't be read.
 fn defined(
     sources: &Sources,
     test_only: &BTreeSet<String>,
     crates: &Crates,
-) -> BTreeMap<String, Found> {
+) -> (BTreeMap<String, Found>, Vec<Finding>) {
     let mut out: BTreeMap<String, Found> = BTreeMap::new();
+    let mut unparsed = Vec::new();
     for (path, source) in &sources.parsed {
         let Some(name) = src_crate(path) else {
             continue;
@@ -225,24 +320,32 @@ fn defined(
             continue;
         }
         let Ok(file) = syn::parse2::<syn::File>(product(source.lexed.tokens.clone())) else {
+            unparsed.push(Finding::new(
+                "layers.unparsed",
+                path.as_str(),
+                "doesn't parse once its tests are taken out, so the workflow names it defines \
+                 can't be read. The core's code is read whole or the check fails.",
+            ));
             continue;
         };
         let mut definitions = Definitions::default();
         definitions.visit_file(&file);
         let found = out.entry(name.to_owned()).or_default();
-        for (defined, at) in definitions.names {
-            if word_in(&defined, &crates.workflow_words).is_some() {
-                found.entry(defined).or_insert_with(|| (path.clone(), at));
+        for defined in definitions.names {
+            if word_in(&defined.name, &crates.workflow_words).is_some() {
+                found.push((defined, path.clone()));
             }
         }
     }
-    out
+    (out, unparsed)
 }
 
+/// Each defined name that holds a word and that neither its crate's `WORKFLOW_NAMED` names nor
+/// its `WORKFLOW_FREE` keys take, at its first place, and each entry of either that takes none.
 fn name_failures(sources: &Sources, test_only: &BTreeSet<String>, crates: &Crates) -> Vec<Finding> {
-    let found = defined(sources, test_only, crates);
+    let (found, mut out) = defined(sources, test_only, crates);
     let none = Found::new();
-    let mut out = Vec::new();
+    let empty = Reasons::new();
     for crate_name in crates.core_crates.keys() {
         let found = found.get(crate_name).unwrap_or(&none);
         let named: BTreeSet<&str> = crates
@@ -251,53 +354,59 @@ fn name_failures(sources: &Sources, test_only: &BTreeSet<String>, crates: &Crate
             .map_or_else(BTreeSet::new, |e| {
                 e.names.iter().map(String::as_str).collect()
             });
-        let free: BTreeSet<&str> = crates
-            .workflow_free
-            .get(crate_name)
-            .map_or_else(BTreeSet::new, |e| e.keys().map(String::as_str).collect());
-        for (name, (file, at)) in found {
-            if named.contains(name.as_str()) || free.contains(name.as_str()) {
-                continue;
-            }
-            let word = word_in(name, &crates.workflow_words).unwrap_or_default();
-            out.push(
-                Finding::new(
-                    "layers.workflow-unlisted",
-                    file.as_str(),
-                    format!(
-                        "defines {name}, which holds the workflow word `{word}`. The core knows no \
-                         AI workflow: that goes in the work layer. A name the core still holds is \
-                         in its crate's WORKFLOW_NAMED entry, which only shrinks; one that means \
-                         no workflow goes in WORKFLOW_FREE, with why, in {WHERE}."
-                    ),
-                )
-                .at_line(*at),
-            );
-        }
-        for (table, names) in [("WORKFLOW_NAMED", &named), ("WORKFLOW_FREE", &free)] {
-            for name in names.iter().filter(|n| !found.contains_key(**n)) {
-                out.push(Finding::new(
-                    "layers.listed-not-defined",
-                    LIST,
-                    format!(
-                        "{table} lists {name} for {crate_name}, whose product code no longer \
-                         defines it, or whose name holds no WORKFLOW_WORDS word. Drop it."
-                    ),
-                ));
+        let free = crates.workflow_free.get(crate_name).unwrap_or(&empty);
+        let mut named_used = BTreeSet::new();
+        let mut free_used = BTreeSet::new();
+        let mut reported = BTreeSet::new();
+        for (defined, file) in found {
+            if free.contains_key(&defined.key) {
+                free_used.insert(defined.key.as_str());
+            } else if named.contains(defined.name.as_str()) {
+                named_used.insert(defined.name.as_str());
+            } else if reported.insert(defined.key.as_str()) {
+                out.push(unlisted(defined, file, &crates.workflow_words));
             }
         }
-        for name in named.intersection(&free) {
-            out.push(Finding::new(
-                "layers.listed-twice",
-                LIST,
-                format!(
-                    "{name} is in both WORKFLOW_NAMED and WORKFLOW_FREE for {crate_name}; it is \
-                     one or the other."
-                ),
-            ));
+        for name in named.iter().filter(|n| !named_used.contains(**n)) {
+            out.push(not_defined("WORKFLOW_NAMED", name, crate_name));
+        }
+        for key in free.keys().filter(|k| !free_used.contains(k.as_str())) {
+            out.push(not_defined("WORKFLOW_FREE", key, crate_name));
         }
     }
     out
+}
+
+fn unlisted(defined: &Defined, file: &str, words: &Reasons) -> Finding {
+    let (name, key) = (&defined.name, &defined.key);
+    let word = word_in(name, words).unwrap_or_default();
+    Finding::new(
+        "layers.workflow-unlisted",
+        file,
+        format!(
+            "defines {key}, which holds the workflow word `{word}`. The core knows no AI \
+             workflow: that goes in the work layer. A name the core still holds is in its \
+             crate's WORKFLOW_NAMED entry, as {name}, which only shrinks; an item that means no \
+             workflow goes in WORKFLOW_FREE, as {key}, with why, in {WHERE}."
+        ),
+    )
+    .at_line(defined.at)
+}
+
+fn not_defined(table: &str, name: &str, crate_name: &str) -> Finding {
+    Finding::new(
+        "layers.listed-not-defined",
+        LIST,
+        format!(
+            "{table} lists {name} for {crate_name}, whose product code no longer defines it, or \
+             not as one that holds a WORKFLOW_WORDS word{}. Drop it.",
+            if table == "WORKFLOW_FREE" {
+                ", or not under that key"
+            } else {
+                ", or only as an item WORKFLOW_FREE takes"
+            }
+        ),
+    )
 }
 
 /// Each list's entries, by crate or table, as `table.<key>.<field>` holds them in `lists`.
@@ -398,6 +507,41 @@ fn shrink_failures(
     out
 }
 
+/// The name a `WORKFLOW_FREE` key ends in: `Type.field` is `field`.
+fn bare(key: &str) -> &str {
+    key.rsplit(['.', ':']).next().unwrap_or(key)
+}
+
+/// Each `WORKFLOW_FREE` key main's list, at `base`, doesn't hold, as `crate key`. The table may
+/// grow, since a name that only looks like workflow must stay possible, but each it gains is
+/// named in the check's output for review.
+#[must_use]
+pub fn free_added(base: &dyn Tree, crates: &Crates) -> Vec<String> {
+    let was = base
+        .read(LIST)
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .and_then(|text| text.parse::<toml::Table>().ok())
+        .and_then(|lists| {
+            lists
+                .get("WORKFLOW_FREE")
+                .and_then(toml::Value::as_table)
+                .cloned()
+        })
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    for (crate_name, keys) in &crates.workflow_free {
+        let old = was.get(crate_name).and_then(toml::Value::as_table);
+        for key in keys
+            .keys()
+            .filter(|k| !old.is_some_and(|o| o.contains_key(*k)))
+        {
+            out.push(format!("{crate_name} {key}"));
+        }
+    }
+    out
+}
+
 fn grew(table: &str, what: &str) -> Finding {
     Finding::new(
         "layers.list-grew",
@@ -418,7 +562,8 @@ fn named_grew(was: &BTreeMap<String, BTreeSet<String>>, crates: &Crates) -> Vec<
         let old = was.get(crate_name).unwrap_or(&empty);
         let free = crates.workflow_free.get(crate_name);
         let held_now = |name: &str| {
-            entry.names.iter().any(|n| n == name) || free.is_some_and(|f| f.contains_key(name))
+            entry.names.iter().any(|n| n == name)
+                || free.is_some_and(|f| f.keys().any(|k| bare(k) == name))
         };
         for name in entry.names.iter().filter(|n| !old.contains(*n)) {
             let rename = crates

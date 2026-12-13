@@ -1,8 +1,8 @@
-//! A database every migration has run on holds exactly the AI workflow's tables and columns that
-//! `WORKFLOW_TABLES` in standards/crates.toml lists: those whose names hold a `WORKFLOW_WORDS`
-//! word, matched as crates/bazhen-standards/src/layers.rs matches a name, lower case and without
-//! `_` (docs/standards/rust.md § Crates). The standards check holds the list to main, so it only
-//! shrinks; it can't open SQLite, so the schema is read here.
+//! A database every migration has run on holds exactly the AI workflow's tables, views and
+//! columns that `WORKFLOW_TABLES` in standards/crates.toml lists: those whose names hold a
+//! `WORKFLOW_WORDS` word, matched as crates/bazhen-standards/src/layers.rs matches a name, lower
+//! case and without `_` (docs/standards/rust.md § Crates). The standards check holds the list to
+//! main, so it only shrinks; it can't open SQLite, so the schema is read here.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -74,7 +74,7 @@ fn schema_of(path: &Path) -> Schema {
     let db = Connection::open(path).unwrap();
     let tables = rows(
         &db,
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+        "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%'",
         (),
     );
     tables
@@ -171,5 +171,25 @@ fn finds_an_unlisted_workflow_table_or_column_and_a_stale_listed_one() {
             "WORKFLOW_TABLES lists agents.parent_task_id, which isn't a workflow column of it",
             "WORKFLOW_TABLES lists table tasks, which holds no workflow name",
         ]
+    );
+}
+
+#[test]
+fn reads_views_as_well_as_tables() {
+    let dir = TempDir::new("workflow-schema-views");
+    let path = dir.db("store.db");
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "CREATE TABLE terminals (id TEXT, title TEXT);
+         CREATE VIEW open_tasks AS SELECT id, title AS task_title FROM terminals;",
+    )
+    .unwrap();
+    drop(db);
+    assert_eq!(
+        schema_of(&path),
+        schema(&[
+            ("open_tasks", &["id", "task_title"]),
+            ("terminals", &["id", "title"]),
+        ])
     );
 }

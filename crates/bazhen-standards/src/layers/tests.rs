@@ -9,6 +9,7 @@ use crate::tree::MemTree;
 #[derive(Default)]
 struct Given<'a> {
     core: &'a [&'a str],
+    outside: &'a [&'a str],
     named: Vec<(&'a str, &'a [&'a str])>,
     free: &'a [(&'a str, &'a str)],
     renamed: &'a [(&'a str, &'a str, &'a str)],
@@ -51,6 +52,7 @@ fn crates(given: &Given<'_>) -> Crates {
         harness_vocabulary: BTreeMap::new(),
         harness_named: BTreeMap::new(),
         core_crates: reasons(given.core.iter().copied()),
+        outside_core: reasons(given.outside.iter().copied()),
         workflow_words: reasons(["task", "role"]),
         workflow_named: given
             .named
@@ -183,7 +185,9 @@ impl Tasks for u8 { type TaskOut = u8; const ROLE_MAX: u8 = 1; }
 pub type TaskAlias = u8;
 const MAX_TASKS: u8 = 1;
 static ROLE_FILE: u8 = 1;
-mod task_verbs {}
+mod task_verbs { pub struct Inner { pub tasks: u8 } }
+use std::fmt::Display as TaskShow;
+extern crate core as role_core;
 fn task_named_fn() { let task = 1; let _ = (task, \"Task in a string\"); }
 #[cfg(test)]
 mod tests { struct TaskInTests; }
@@ -227,10 +231,33 @@ const TEST_TASK: u8 = 1;
             .collect()
     }
 
+    /// Each item `CODE` defines whose name holds a word, by its key.
     const ALL: &[&str] = &[
+        "Kind::TaskDone",
+        "Kind::TaskDone.task_id",
+        "MAX_TASKS",
+        "Raw.roles",
+        "role_core",
+        "ROLE_FILE",
+        "task_verbs",
+        "task_verbs::Inner.tasks",
+        "TaskAlias",
+        "Tasks",
+        "Tasks::ROLE_MAX",
+        "Tasks::TaskOut",
+        "TaskShow",
+        "TaskView",
+        "TaskView.role",
+        "u8::ROLE_MAX",
+        "u8::TaskOut",
+    ];
+
+    /// `ALL`'s names, as `WORKFLOW_NAMED` lists them: one entry for each name.
+    const NAMES: &[&str] = &[
         "MAX_TASKS",
         "role",
         "ROLE_FILE",
+        "role_core",
         "ROLE_MAX",
         "roles",
         "task_id",
@@ -238,7 +265,9 @@ const TEST_TASK: u8 = 1;
         "TaskAlias",
         "TaskDone",
         "TaskOut",
+        "tasks",
         "Tasks",
+        "TaskShow",
         "TaskView",
     ];
 
@@ -264,11 +293,11 @@ const TEST_TASK: u8 = 1;
 
     #[test]
     fn takes_the_names_its_crate_lists_or_frees() {
-        let named: Vec<&str> = ALL.iter().copied().filter(|n| *n != "roles").collect();
+        let named: Vec<&str> = NAMES.iter().copied().filter(|n| *n != "roles").collect();
         let given = Given {
             core: &["a"],
             named: vec![("a", &named)],
-            free: &[("a", "roles")],
+            free: &[("a", "Raw.roles")],
             ..Given::default()
         };
         assert_eq!(found(CODE, &given), Vec::<String>::new());
@@ -294,18 +323,73 @@ const TEST_TASK: u8 = 1;
         );
     }
 
+    const OWNERS: &str = "\
+pub struct Owner { tasks: u8 }
+pub struct Other { tasks: u8 }
+mod tasks {}
+";
+
     #[test]
-    fn refuses_a_name_both_listed_and_freed() {
-        let given = Given {
+    fn frees_only_the_item_its_key_names() {
+        let free = Given {
             core: &["a"],
-            named: vec![("a", &["TaskView"])],
-            free: &[("a", "TaskView")],
+            free: &[("a", "Owner.tasks")],
             ..Given::default()
         };
-        let found = found("pub struct TaskView;\n", &given);
+        assert_eq!(defined(&found(OWNERS, &free)), ["Other.tasks", "tasks"]);
+        let module = Given {
+            core: &["a"],
+            free: &[("a", "tasks")],
+            ..Given::default()
+        };
+        assert_eq!(
+            defined(&found(OWNERS, &module)),
+            ["Owner.tasks", "Other.tasks"]
+        );
+        let named = Given {
+            core: &["a"],
+            named: vec![("a", &["tasks"])],
+            free: &[("a", "Owner.tasks")],
+            ..Given::default()
+        };
+        assert_eq!(found(OWNERS, &named), Vec::<String>::new());
+    }
+
+    #[test]
+    fn refuses_a_listed_name_whose_only_items_are_freed() {
+        let given = Given {
+            core: &["a"],
+            named: vec![("a", &["tasks"])],
+            free: &[("a", "Owner.tasks")],
+            ..Given::default()
+        };
+        let found = found("pub struct Owner { tasks: u8 }\n", &given);
         assert_eq!(found.len(), 1, "{found:#?}");
         assert!(
-            found[0].contains("both WORKFLOW_NAMED and WORKFLOW_FREE"),
+            found[0].contains("WORKFLOW_NAMED lists tasks for a"),
+            "{found:#?}"
+        );
+    }
+
+    /// A file that parses whole fails `rust.unparsed` instead; this one's tokens, once its tests
+    /// are taken out, are set to what no file parses as.
+    #[test]
+    fn refuses_a_core_file_that_doesnt_parse_less_its_tests() {
+        let tree: MemTree = [("crates/a/src/lib.rs", "pub struct TaskView;\n")]
+            .into_iter()
+            .collect();
+        let mut sources = Sources::read(&tree);
+        for source in sources.parsed.values_mut() {
+            source.lexed.tokens = "pub struct ;".parse().unwrap();
+        }
+        let given = Given {
+            core: &["a"],
+            ..Given::default()
+        };
+        let found = messages(&name_failures(&sources, &BTreeSet::new(), &crates(&given)));
+        assert!(
+            found.iter().any(|m| m
+                .starts_with("crates/a/src/lib.rs: doesn't parse once its tests are taken out")),
             "{found:#?}"
         );
     }
@@ -317,6 +401,39 @@ const TEST_TASK: u8 = 1;
             assert_eq!(word_in(name, &words), Some("pullrequest"), "{name}");
         }
         assert_eq!(word_in("pull_requested_by_none", &reasons(["task"])), None);
+    }
+}
+
+mod members {
+    use super::*;
+
+    #[test]
+    fn refuses_a_member_placed_nowhere_or_twice_and_an_outside_entry_for_no_member() {
+        let workspace = meta(vec![
+            pkg("a", vec![], vec![]),
+            pkg("o", vec![], vec![]),
+            pkg("u", vec![], vec![]),
+            pkg("b", vec![], vec![]),
+        ]);
+        let lists = crates(&Given {
+            core: &["a", "b"],
+            outside: &["o", "b", "gone"],
+            ..Given::default()
+        });
+        assert_eq!(
+            messages(&member_failures(&workspace, &lists))
+                .iter()
+                .map(|m| m.split(", with why").next().unwrap_or_default())
+                .collect::<Vec<_>>(),
+            [
+                "crates/u/Cargo.toml: u is a workspace member, which neither CORE_CRATES nor \
+                 OUTSIDE_CORE lists: place it in one",
+                "crates/b/Cargo.toml: b is a workspace member, which both CORE_CRATES and \
+                 OUTSIDE_CORE list: it is in one",
+                "standards/crates.toml: OUTSIDE_CORE lists gone, which is no workspace member. \
+                 Drop it.",
+            ]
+        );
     }
 }
 
@@ -539,5 +656,40 @@ tasks = { columns = ["task_id"], why = "why" }
             found[0].contains("CORE_CRATES no longer lists kept"),
             "{found:#?}"
         );
+    }
+
+    #[test]
+    fn refuses_a_rename_whose_old_name_an_item_workflow_free_takes_still_holds() {
+        let mut lists = crates(&given(
+            &["Task", "bank", "notebook_dir"],
+            &[("a", "notebook_dir", "bank_dir")],
+        ));
+        lists
+            .workflow_free
+            .insert("a".to_owned(), reasons(["Paths.bank_dir"]));
+        let base: MemTree = [(LIST, BASE)].into_iter().collect();
+        let now: MemTree = [("crates/a/Cargo.toml", "")].into_iter().collect();
+        let found = messages(&shrink_failures(&now, Ok(&base), &lists));
+        assert_eq!(found.len(), 1, "{found:#?}");
+        assert!(
+            found[0].contains("which the lists still hold"),
+            "{found:#?}"
+        );
+    }
+
+    #[test]
+    fn names_each_workflow_free_entry_main_doesnt_hold() {
+        let base: MemTree = [(LIST, "[WORKFLOW_FREE]\na = { \"Owner.tasks\" = \"why\" }\n")]
+            .into_iter()
+            .collect();
+        let lists = crates(&Given {
+            free: &[
+                ("a", "Owner.tasks"),
+                ("a", "Other.tasks"),
+                ("b", "Kind::Role"),
+            ],
+            ..Given::default()
+        });
+        assert_eq!(free_added(&base, &lists), ["a Other.tasks", "b Kind::Role"]);
     }
 }

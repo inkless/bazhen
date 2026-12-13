@@ -50,6 +50,16 @@ use metadata::Metadata;
 use rust_source::Sources;
 use tree::Tree;
 
+/// Each `WORKFLOW_FREE` key `tree` lists that `base`, the tree at the merge base with main,
+/// doesn't, as `crate key`: none when the lists can't be read, which `check` reports.
+#[must_use]
+pub fn free_added(tree: &dyn Tree, base: &dyn Tree) -> Vec<String> {
+    Lists::read(tree).map_or_else(
+        |_| Vec::new(),
+        |lists| layers::free_added(base, &lists.crates),
+    )
+}
+
 /// Every rule broken in `tree`, with `metadata` as `cargo metadata` reports the workspace or why
 /// it couldn't, and `base` the tree at the branch's merge base with main or why there is none, in
 /// file order. Lists that can't be read are the one finding: no rule that reads them can be
