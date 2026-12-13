@@ -354,16 +354,16 @@ pub fn run_in_scope(
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let (mut peak, mut kills) = (0u64, 0u64);
-    let (mut runner_during, mut tests_seen) = (0u64, 0u64);
+    let (mut runner_during, mut tests_seen, mut runner_anon) = (0u64, 0u64, 0u64);
     let mut sample = || {
-        let current = |leaf: &str| {
-            read_file(&format!("{dir}/{leaf}/memory.current"))
-                .and_then(|t| t.trim().parse::<u64>().ok())
-                .unwrap_or(0)
+        let anon = |leaf: &str| {
+            stat_anon(&read_file(&format!("{dir}/{leaf}/memory.stat")).unwrap_or_default())
         };
-        let tests_now = current("tests");
+        let runner_now = anon("runner");
+        runner_anon = runner_anon.max(runner_now);
+        let tests_now = anon("tests");
         if tests_now > 0 {
-            runner_during = runner_during.max(current("runner"));
+            runner_during = runner_during.max(runner_now);
             tests_seen = tests_seen.max(tests_now);
         }
         peak = peak.max(stat_anon(
@@ -406,7 +406,7 @@ pub fn run_in_scope(
         let _ = std::io::Write::write_all(
             &mut std::io::stderr(),
             format!(
-                "capped-diag: cap {} tests.max {} runner.peak {} tests.peak {} runner.current_max_while_tests {runner_during} tests.current_max {tests_seen}\n",
+                "capped-diag: cap {} tests.max {} runner.peak {} tests.peak {} scope.anon_max {peak} runner.anon_max {runner_anon} runner.anon_max_while_tests {runner_during} tests.anon_max {tests_seen}\n",
                 cap.memory,
                 read("tests", "memory.max"),
                 read("runner", "memory.peak"),
