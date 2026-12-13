@@ -87,6 +87,10 @@ pub const EXIT_AFTER_READY: u8 = 5;
 
 /// Starts a holder from the spec on stdin, and runs it until it ends.
 pub fn run() -> ExitCode {
+    // Before the spec is read: reading it can free a buffer of up to a MiB, which would raise
+    // glibc's trim threshold for good.
+    #[cfg(target_os = "linux")]
+    let pinned = bazhen_malloc::pin_mmap_threshold();
     let (mut holder, server) = match start(&mut io::stdin().lock()) {
         Ok(started) => started,
         Err(e) => {
@@ -95,6 +99,13 @@ pub fn run() -> ExitCode {
             return ExitCode::from(e.exit_code());
         }
     };
+    #[cfg(target_os = "linux")]
+    if !pinned {
+        tracing::warn!(
+            "glibc refused the mmap threshold, so the holder may keep the memory of every snapshot \
+             it has sent"
+        );
+    }
     if let Err(e) = io::stdout()
         .write_all(READY)
         .and_then(|()| io::stdout().flush())

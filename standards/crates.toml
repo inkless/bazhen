@@ -34,10 +34,6 @@ HEAVY_CRATES = [
   only behind a feature no other crate needs; and Command::pre_exec, to start a group's command \
   with every signal's action at its default, as the TS version's detached spawn did, which std's \
   Command can't"""
-"crates/bazhen-daemon/src/run/malloc.rs" = """\
-  glibc's mallopt, to pin malloc's mmap threshold before the daemon starts a thread, so freed \
-  buffers go back to the kernel and arenas don't keep their high-water mark; unlike \
-  GLIBC_TUNABLES, it reaches no child; neither std nor rustix covers it"""
 "crates/bazhen-daemon/src/session.rs" = """\
   Command::pre_exec, to make the detached daemon a session leader between fork and exec, as Node's \
   detached does, so no signal to the starting terminal reaches it; std's process_group would leave \
@@ -67,6 +63,11 @@ HEAVY_CRATES = [
   describes a socket a process holds; rustix covers none of them. A list libproc wrote is given \
   its length by Vec::set_len. rustix's kevent, \
   which watches a process for its exit before a close signals it, is unsafe"""
+"crates/bazhen-malloc/src/glibc.rs" = """\
+  glibc's mallopt, to pin malloc's mmap threshold before the daemon or a holder starts a thread \
+  or frees a big buffer, so freed buffers go back to the kernel and the heap and arenas don't keep \
+  their high-water mark; unlike GLIBC_TUNABLES, it reaches no child; neither std nor rustix \
+  covers it"""
 "crates/bazhen-pid/src/sys.rs" = """\
   libc's getsid and getpgid, since rustix's getsid, getpgid and getpgrp build a non-zero Pid from \
   the kernel's answer, which is 0 for a leader outside this process's PID namespace; libc's \

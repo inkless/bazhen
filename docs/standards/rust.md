@@ -105,6 +105,8 @@ The crates this gives, by what builds them:
   `bazhen-holder-engine`, its terminal emulator and the history scrolled off it.
   `bazhen-holder-proto`, the wire protocol it speaks to the daemon and to the CLI's
   `attach --direct`.
+- **The daemon and the holder both.** `bazhen-malloc`, the glibc malloc setting each makes at
+  start, so a process that lives for days hands its big freed buffers back to the kernel.
 - **Tests and tooling.** `bazhen-test-signal`, the one way the Rust tests send a signal.
   `bazhen-stand-in-daemon`, the daemon's holder side as a process a chaos test can kill.
   `bazhen-xtask`, the repository's own commands: the gates and the schema. `bazhen-falsify`, the

@@ -767,7 +767,7 @@ impl Connection {
                         if self.out_from != Origin::Ring {
                             self.queued = self.queued.saturating_sub(self.out.len());
                         }
-                        self.out.clear();
+                        self.out = Vec::new();
                         self.written = 0;
                     }
                 }
@@ -806,7 +806,7 @@ impl Connection {
         });
         self.queue.clear();
         self.queued = 0;
-        self.out.clear();
+        self.out = Vec::new();
         self.written = 0;
         self.owed_snapshot = 0;
         self.held = None;
@@ -1219,6 +1219,36 @@ mod tests {
         }
         assert_eq!(got, expected);
         assert_eq!(conn.queued(), 0);
+    }
+
+    /// A snapshot can be tens of MiB, and a connection may send nothing after it for as long as
+    /// the holder lives.
+    #[test]
+    fn lets_go_of_a_frame_once_it_is_written() {
+        let now = Instant::now();
+        let (mut conn, mut peer) = pair(now);
+        // A holder that writes nothing fails the read, rather than hang the test.
+        peer.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        conn.queue_snapshot(snapshot_frame(1 << 20), 0);
+        let mut chunk = vec![0; 1 << 16];
+        while conn.queued() > 0 {
+            conn.flush(now, &no_output());
+            let _ = peer.read(&mut chunk).unwrap();
+        }
+        assert_eq!(conn.out.capacity(), 0);
+    }
+
+    #[test]
+    fn lets_go_of_a_frame_half_written_when_its_peer_goes() {
+        let now = Instant::now();
+        let (mut conn, peer) = pair(now);
+        conn.open(0);
+        conn.queue_snapshot(snapshot_frame(1 << 20), 0);
+        conn.flush(now, &no_output());
+        assert!(conn.written > 0 && conn.written < conn.out.len());
+        drop(peer);
+        conn.flush(now, &no_output());
+        assert_eq!(conn.out.capacity(), 0);
     }
 
     /// A turn that stops writing for its cap, not a full buffer, must still wake the next one.
