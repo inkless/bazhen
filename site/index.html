@@ -891,7 +891,7 @@
       }
       .up-grid {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(4, 1fr);
         gap: 16px;
         margin-top: 40px;
       }
@@ -1188,7 +1188,7 @@
               </div>
               <h3>Anywhere</h3>
               <p>
-                Use a browser on your computer or your phone. One screen types into an agent while
+                Use the desktop app, a browser or your phone. One screen types into an agent while
                 the others watch, and you can switch with a tap.
               </p>
               <p class="proof">It all runs on your own machine. No account, and no Bazhen cloud.</p>
@@ -1287,15 +1287,15 @@
           <div
             class="arch"
             role="img"
-            aria-label="Diagram: browsers on your computer and your phone connect to the Bazhen service on your machine, which looks after one separate process per agent or shell."
+            aria-label="Diagram: the desktop app, browsers and phones connect to the Bazhen service on your machine, which looks after one separate process per agent or shell."
           >
             <div class="stack">
               <div class="node">
-                <h3>Your browser</h3>
-                <p>On the machine Bazhen runs on</p>
+                <h3>Desktop app</h3>
+                <p>macOS and Linux</p>
               </div>
               <div class="node">
-                <h3>Phone and other devices</h3>
+                <h3>Browser and phone</h3>
                 <p>Connected with a one-time code</p>
               </div>
             </div>
@@ -1380,12 +1380,11 @@
           <p class="cap">Interface preview.</p>
           <div class="where">
             <div>
-              <span class="tag on">Available</span><b>Any browser</b
-              ><span>Add it to your home screen, on phones too.</span>
+              <span class="tag on">Available</span><b>Desktop app</b><span>macOS and Linux.</span>
             </div>
             <div>
-              <span class="tag up">Upcoming</span><b>Desktop app</b
-              ><span>macOS and Linux first.</span>
+              <span class="tag on">Available</span><b>Any browser</b
+              ><span>Add it to your home screen, on phones too.</span>
             </div>
             <div>
               <span class="tag up">Upcoming</span><b>iOS and Android</b
@@ -1481,43 +1480,52 @@
         <div class="wrap feat">
           <div class="copy">
             <p class="eyebrow">Get started</p>
-            <h2 id="start-h">Build it, start it.</h2>
+            <h2 id="start-h">Up and running in a minute.</h2>
             <p class="intro">
-              Bazhen builds from source on macOS or Linux. Clone it, build it, then start it. Open
+              Install Bazhen with Homebrew, npm or Cargo on macOS or Linux, then start it. Open
               <code>http://127.0.0.1:7900</code> and launch your first agent.
             </p>
             <p class="intro" style="font-size: 17px">
-              You need Node.js 26, pnpm 12 and Rust; the
-              <a href="https://github.com/inkless/bazhen#readme">README</a> lists the rest.
-              Homebrew, npm and Cargo packages, and a desktop app, are upcoming.
+              Rather click than type?
+              <a href="https://github.com/inkless/bazhen/releases">Download the desktop app</a> for
+              macOS or Linux. Want to build it yourself? The
+              <a href="https://github.com/inkless/bazhen#readme">README</a> shows how.
             </p>
           </div>
           <div class="term installs">
-            <div class="head"><span>1. Build it from source</span></div>
+            <div class="head"><span>1. Install, any one of these</span></div>
             <div class="cmd">
-              <span class="via">Clone</span>
-              <pre
-                id="clone-cmd"
-              ><code><span class="p">$ </span>git clone https://github.com/inkless/bazhen.git</code></pre>
+              <span class="via">Homebrew</span>
+              <pre id="brew-cmd"><code><span class="p">$ </span>brew install bazhen</code></pre>
               <button
                 class="copybtn"
                 type="button"
-                data-copy="clone-cmd"
-                aria-label="Copy the clone command"
+                data-copy="brew-cmd"
+                aria-label="Copy the Homebrew command"
               >
                 Copy
               </button>
             </div>
             <div class="cmd">
-              <span class="via">Build</span>
-              <pre
-                id="build-cmd"
-              ><code><span class="p">$ </span>cd bazhen &amp;&amp; make build</code></pre>
+              <span class="via">npm</span>
+              <pre id="npm-cmd"><code><span class="p">$ </span>npm install -g bazhen</code></pre>
               <button
                 class="copybtn"
                 type="button"
-                data-copy="build-cmd"
-                aria-label="Copy the build command"
+                data-copy="npm-cmd"
+                aria-label="Copy the npm command"
+              >
+                Copy
+              </button>
+            </div>
+            <div class="cmd">
+              <span class="via">Cargo</span>
+              <pre id="cargo-cmd"><code><span class="p">$ </span>cargo install bazhen</code></pre>
+              <button
+                class="copybtn"
+                type="button"
+                data-copy="cargo-cmd"
+                aria-label="Copy the Cargo command"
               >
                 Copy
               </button>
@@ -1525,9 +1533,7 @@
             <div class="head" style="border-top: 1px solid #2c3135"><span>2. Start it</span></div>
             <div class="cmd">
               <span class="via"></span>
-              <pre
-                id="start-cmd"
-              ><code><span class="p">$ </span>target/release/bazhen start</code></pre>
+              <pre id="start-cmd"><code><span class="p">$ </span>bazhen start</code></pre>
               <button
                 class="copybtn"
                 type="button"
@@ -1558,10 +1564,6 @@
               <b>iOS and Android</b
               ><span>Native apps that notify you when something is waiting.</span>
             </div>
-            <div>
-              <b>Packages</b><span>Install with Homebrew, npm or Cargo, in one command.</span>
-            </div>
-            <div><b>Desktop app</b><span>For macOS and Linux, with its own window.</span></div>
             <div><b>Windows</b><span>Bazhen and its desktop app on Windows.</span></div>
           </div>
         </div>
