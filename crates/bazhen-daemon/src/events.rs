@@ -14,6 +14,7 @@ use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 
 use crate::accept::Held;
+use crate::devices::Cut;
 use crate::heartbeat::{Beat, Heartbeat, Pulse};
 use crate::writer::Writer;
 
@@ -114,34 +115,30 @@ impl Feed {
 pub(crate) struct Streaming {
     pub(crate) store: Writer,
     pub(crate) stop: CancellationToken,
-    /// For a paired device's stream, cancelled once the device is revoked or lapses.
-    pub(crate) device: Option<CancellationToken>,
+    /// For a paired device's stream, how it ends: cut once the device is revoked or lapses.
+    pub(crate) device: Option<Cut>,
     pub(crate) heartbeat: Heartbeat,
     /// Which pages are in sight, as each stream's says.
     pub(crate) presence: Arc<crate::presence::Presence>,
 }
 
-/// Whether the stream is a device's that has been revoked or has lapsed.
+/// Whether the stream is a device's that has been cut or has ended with the daemon.
 fn device_ended(how: &Streaming) -> bool {
+    how.device.as_ref().is_some_and(Cut::has_ended)
+}
+
+/// The close a stream is sent as the daemon stops or its device's stream ends: the device's if it
+/// was cut, though the daemon stops too.
+fn device_close(how: &Streaming) -> u16 {
     how.device
         .as_ref()
-        .is_some_and(CancellationToken::is_cancelled)
+        .map_or(close_code::AWAY, Cut::close_code)
 }
 
-/// The close a device's ended stream is sent: a policy close, so the page doesn't open it again,
-/// unless the daemon is stopping. A device's token is the daemon's child, so both end then.
-fn device_close(how: &Streaming) -> u16 {
-    if how.stop.is_cancelled() {
-        close_code::AWAY
-    } else {
-        close_code::POLICY
-    }
-}
-
-/// Resolves once `device` is cancelled, and never for a stream that isn't a device's.
-async fn ended(device: Option<&CancellationToken>) {
+/// Resolves once `device` has ended, and never for a stream that isn't a device's.
+async fn ended(device: Option<&Cut>) {
     match device {
-        Some(token) => token.cancelled().await,
+        Some(device) => device.ended().await,
         None => std::future::pending().await,
     }
 }
@@ -187,7 +184,8 @@ async fn over<E>(
         sink,
         queued,
         Arc::clone(&unsent),
-        Arc::clone(&written)
+        Arc::clone(&written),
+        how.device.clone(),
     ));
     let mut heard = pin!(heard);
     let ending = tokio::select! {
@@ -236,17 +234,25 @@ async fn close_by<E>(
 }
 
 /// Sends what is queued, in order, saying when each page's last frame is written, then flushes
-/// `sink`, which sends the answer the socket queued to a client's close.
+/// `sink`, which sends the answer the socket queued to a client's close. Once `device` is cut, it
+/// sends nothing more but the close.
 async fn write(
     sink: impl Sink<Message>,
     mut queued: mpsc::UnboundedReceiver<Out>,
     unsent: Arc<AtomicUsize>,
     written: Arc<Notify>,
+    device: Option<Cut>,
 ) {
     let mut sink = pin!(sink);
     while let Some(Out { message, ends_page }) = queued.recv().await {
         let counted = matches!(message, Message::Text(_));
         let closing = matches!(message, Message::Close(_));
+        if !closing && device.as_ref().is_some_and(Cut::is_cut) {
+            if counted {
+                unsent.fetch_sub(1, Ordering::Relaxed);
+            }
+            continue;
+        }
         let sent = sink.send(message).await;
         if counted {
             unsent.fetch_sub(1, Ordering::Relaxed);
@@ -359,7 +365,7 @@ async fn follow<E>(
         }
         tokio::select! {
             () = how.stop.cancelled() => {
-                send(closing(close_code::AWAY, ""), false);
+                send(closing(device_close(how), ""), false);
                 return Ending::Closing;
             }
             () = ended(how.device.as_ref()) => {
@@ -866,7 +872,7 @@ mod tests {
 
     /// The same, for a device's stream that ends with `device`, whose writer waits once `room`
     /// frames are queued for the peer and unread.
-    fn peer_of(store: &Writer, device: Option<CancellationToken>, room: usize) -> Peer {
+    fn peer_of(store: &Writer, device: Option<Cut>, room: usize) -> Peer {
         let epoch = store.reader().unwrap().reads().epoch().unwrap();
         let (to_peer, gets) = mpsc::channel(room);
         let (says, from_peer) = mpsc::unbounded_channel::<Message>();
@@ -946,15 +952,78 @@ mod tests {
         let (store, thread) = writer(&dir);
         paused().block_on(async {
             appended(&store, 1).await;
-            let device = CancellationToken::new();
-            device.cancel();
-            let mut peer = peer_of(&store, Some(device), ROOMY);
+            let holds = crate::devices::Holds::default();
+            holds.revoke("dev_1");
+            let hold = holds.hold("dev_1", &CancellationToken::new(), true);
+            let mut peer = peer_of(&store, Some(hold.cut().clone()), ROOMY);
             peer.ended.await.unwrap();
             let mut got = Vec::new();
             while let Ok(message) = peer.gets.try_recv() {
                 got.push(message);
             }
             assert_eq!(got, vec![closing(close_code::POLICY, "")]);
+        });
+        thread.finish();
+    }
+
+    #[test]
+    fn closes_a_device_s_streams_revoked_as_the_daemon_stops_as_revoked() {
+        let dir = TempDir::new("stream-revoked-stopping");
+        let (store, thread) = writer(&dir);
+        paused().block_on(async {
+            let holds = crate::devices::Holds::default();
+            let daemon = CancellationToken::new();
+            // Many, since a stream that hears both at once takes either: each must close as
+            // revoked.
+            let mut streams: Vec<_> = (0..16)
+                .map(|_| {
+                    let hold = holds.hold("dev_1", &daemon, true);
+                    let peer = peer_of(&store, Some(hold.cut().clone()), ROOMY);
+                    (hold, peer)
+                })
+                .collect();
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            holds.revoke("dev_1");
+            daemon.cancel();
+            for (_, peer) in &streams {
+                peer.stop.cancel();
+            }
+            let mut closes = Vec::new();
+            for (_, peer) in &mut streams {
+                closes.push(peer.closed().await);
+            }
+            assert_eq!(closes, vec![closing(close_code::POLICY, ""); streams.len()]);
+        });
+        thread.finish();
+    }
+
+    #[test]
+    fn sends_a_device_revoked_mid_page_none_of_the_page_still_queued_but_its_policy_close() {
+        let dir = TempDir::new("stream-revoked-mid-page");
+        let (store, thread) = writer(&dir);
+        paused().block_on(async {
+            for n in 1..=5 {
+                appended(&store, n).await;
+            }
+            let holds = crate::devices::Holds::default();
+            let hold = holds.hold("dev_1", &CancellationToken::new(), true);
+            let mut peer = peer_of(&store, Some(hold.cut().clone()), 1);
+            // On a paused clock, a sleep ends only once every other task has nothing left to do.
+            let idle = || tokio::time::sleep(std::time::Duration::from_millis(1));
+            // The first frame waits in the peer's room, the second in the writer's send.
+            idle().await;
+            holds.revoke("dev_1");
+            idle().await;
+            let mut got = Vec::new();
+            while let Some(message) = peer.gets.recv().await {
+                got.push(message);
+            }
+            let texts = got.iter().filter(|m| matches!(m, Message::Text(_))).count();
+            assert_eq!(
+                (texts, got.len(), got.last()),
+                (2, 3, Some(&closing(close_code::POLICY, ""))),
+                "{got:?}"
+            );
         });
         thread.finish();
     }

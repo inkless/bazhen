@@ -4,8 +4,10 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use axum::extract::ws::close_code;
 use bazhen_protocol::text::trim;
 use sha2::{Digest as _, Sha256};
 use tokio_util::sync::CancellationToken;
@@ -298,39 +300,91 @@ struct Open {
 }
 
 /// A device's streams, each with whether it had to pair to open.
-type Streams = Vec<(CancellationToken, bool)>;
+type Streams = Vec<(Cut, bool)>;
+
+/// How a device's stream ends: cut, when the device is revoked or lapses, or with the daemon. A
+/// stream cut sends its device nothing more but a policy close, though the daemon then stops; one
+/// the daemon ended first is never cut after, so it closes as the daemon's other streams do.
+#[derive(Debug, Clone)]
+pub(crate) struct Cut {
+    ended: CancellationToken,
+    cut: Arc<AtomicBool>,
+}
+
+impl Cut {
+    fn new(ended: CancellationToken) -> Self {
+        Self {
+            ended,
+            cut: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// Cuts the stream, unless it has already ended.
+    fn cut(&self) {
+        if !self.ended.is_cancelled() {
+            self.cut.store(true, Ordering::Release);
+        }
+        self.ended.cancel();
+    }
+
+    /// Whether the stream's device was revoked or lapsed: once it is, the stream's device is sent
+    /// nothing more but its close.
+    pub(crate) fn is_cut(&self) -> bool {
+        self.cut.load(Ordering::Acquire)
+    }
+
+    /// Whether the stream has ended, cut or with the daemon.
+    pub(crate) fn has_ended(&self) -> bool {
+        self.ended.is_cancelled()
+    }
+
+    /// Resolves once the stream has ended, cut or with the daemon.
+    pub(crate) async fn ended(&self) {
+        self.ended.cancelled().await;
+    }
+
+    /// The close an ended stream is sent: a policy close if it was cut, so the page doesn't open
+    /// it again, else the daemon's going away.
+    pub(crate) fn close_code(&self) -> u16 {
+        if self.is_cut() {
+            close_code::POLICY
+        } else {
+            close_code::AWAY
+        }
+    }
+}
 
 /// A stream's place among its device's: dropped as the stream ends.
 #[derive(Debug)]
 pub(crate) struct Hold {
-    token: CancellationToken,
+    cut: Cut,
 }
 
 impl Drop for Hold {
     fn drop(&mut self) {
         // A closed stream's entry reads as gone: each change of the map prunes it.
-        self.token.cancel();
+        self.cut.ended.cancel();
     }
 }
 
 impl Holds {
     /// A stream `device` opens, ending with `until` or when the device is closed out.
     pub(crate) fn hold(&self, device: &str, until: &CancellationToken, required: bool) -> Hold {
-        let token = until.child_token();
+        let cut = Cut::new(until.child_token());
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         if open.revoked.contains(device) {
-            token.cancel();
-            return Hold { token };
+            cut.cut();
+            return Hold { cut };
         }
         open.streams.retain(|_, streams| {
-            streams.retain(|(t, _)| !t.is_cancelled());
+            streams.retain(|(t, _)| !t.has_ended());
             !streams.is_empty()
         });
         open.streams
             .entry(device.to_owned())
             .or_default()
-            .push((token.clone(), required));
-        Hold { token }
+            .push((cut.clone(), required));
+        Hold { cut }
     }
 
     /// Ends every stream `device` holds, and any it goes on to open.
@@ -340,8 +394,8 @@ impl Holds {
             open.revoked.insert(device.to_owned());
             open.streams.remove(device)
         };
-        for (token, _) in streams.unwrap_or_default() {
-            token.cancel();
+        for (stream, _) in streams.unwrap_or_default() {
+            stream.cut();
         }
     }
 
@@ -349,9 +403,9 @@ impl Holds {
     /// one does no good, since its browser would open it again unpaired.
     pub(crate) fn end_required(&self, device: &str) {
         let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
-        for (token, required) in open.streams.get(device).into_iter().flatten() {
+        for (stream, required) in open.streams.get(device).into_iter().flatten() {
             if *required {
-                token.cancel();
+                stream.cut();
             }
         }
     }
@@ -361,16 +415,16 @@ impl Holds {
         let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         open.streams
             .iter()
-            .filter(|(_, streams)| streams.iter().any(|(t, _)| !t.is_cancelled()))
+            .filter(|(_, streams)| streams.iter().any(|(t, _)| !t.has_ended()))
             .map(|(id, _)| id.clone())
             .collect()
     }
 }
 
-/// The token of a stream held for `hold`, which ends when the hold does.
+/// How the stream held for `hold` ends, which it does when the hold does.
 impl Hold {
-    pub(crate) fn token(&self) -> &CancellationToken {
-        &self.token
+    pub(crate) fn cut(&self) -> &Cut {
+        &self.cut
     }
 }
 
@@ -621,13 +675,13 @@ mod tests {
         let free = holds.hold("dev_a", &stop, false);
         let other = holds.hold("dev_b", &stop, true);
         holds.end_required("dev_a");
-        let after_lapse = [needed.token().is_cancelled(), free.token().is_cancelled()];
+        let after_lapse = [needed.cut().has_ended(), free.cut().has_ended()];
         holds.revoke("dev_a");
         assert_eq!(
             (
                 after_lapse,
-                free.token().is_cancelled(),
-                other.token().is_cancelled(),
+                free.cut().has_ended(),
+                other.cut().has_ended(),
                 holds.devices()
             ),
             ([true, false], true, false, vec!["dev_b".to_owned()])
@@ -644,11 +698,40 @@ mod tests {
         let other = holds.hold("dev_b", &stop, false);
         assert_eq!(
             (
-                late.token().is_cancelled(),
-                other.token().is_cancelled(),
+                late.cut().has_ended(),
+                late.cut().close_code(),
+                other.cut().has_ended(),
                 holds.devices()
             ),
-            (true, false, vec!["dev_b".to_owned()])
+            (true, close_code::POLICY, false, vec!["dev_b".to_owned()])
+        );
+    }
+
+    #[test]
+    fn closes_a_stream_cut_as_its_device_s_though_the_daemon_stops_after() {
+        let holds = Holds::default();
+        let stop = CancellationToken::new();
+        let revoked = holds.hold("dev_a", &stop, false);
+        let lapsed = holds.hold("dev_b", &stop, true);
+        let late = holds.hold("dev_c", &stop, true);
+        let kept = holds.hold("dev_d", &stop, true);
+        holds.revoke("dev_a");
+        holds.end_required("dev_b");
+        stop.cancel();
+        holds.revoke("dev_c");
+        let closes = [&revoked, &lapsed, &late, &kept].map(|hold| hold.cut().close_code());
+        let cut = [&revoked, &lapsed, &late, &kept].map(|hold| hold.cut().is_cut());
+        assert_eq!(
+            (closes, cut),
+            (
+                [
+                    close_code::POLICY,
+                    close_code::POLICY,
+                    close_code::AWAY,
+                    close_code::AWAY
+                ],
+                [true, true, false, false]
+            )
         );
     }
 
@@ -662,7 +745,7 @@ mod tests {
         let after_drop = holds.devices();
         stop.cancel();
         assert_eq!(
-            (after_drop, second.token().is_cancelled()),
+            (after_drop, second.cut().has_ended()),
             (vec!["dev_b".to_owned()], true)
         );
     }

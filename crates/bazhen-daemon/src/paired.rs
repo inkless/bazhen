@@ -1412,10 +1412,10 @@ mod tests {
             ));
             tokio::time::sleep(CLOSE_EVERY.saturating_sub(Duration::from_secs(1))).await;
             settle().await.unwrap();
-            let early = hold.token().is_cancelled();
+            let early = hold.cut().has_ended();
             tokio::time::sleep(Duration::from_secs(2)).await;
             for _ in 0..100 {
-                if hold.token().is_cancelled() {
+                if hold.cut().has_ended() {
                     break;
                 }
                 settle().await.unwrap();
@@ -1424,7 +1424,7 @@ mod tests {
             let stopped = tokio::time::timeout(Duration::from_secs(1), looking)
                 .await
                 .is_ok();
-            (early, hold.token().is_cancelled(), stopped)
+            (early, hold.cut().has_ended(), stopped)
         });
         assert_eq!(seen, (false, true, true));
     }

@@ -391,7 +391,7 @@ async fn stream(
     };
     let how = Streaming {
         stop: shared.stop.token().clone(),
-        device: device.as_ref().map(|hold| hold.token().clone()),
+        device: device.as_ref().map(|hold| hold.cut().clone()),
         store: shared.store,
         heartbeat: shared.heartbeat,
         presence: shared.presence,
