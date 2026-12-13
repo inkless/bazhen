@@ -18,7 +18,7 @@ mod waiters;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::Extension;
 use axum::body::Bytes;
@@ -691,6 +691,7 @@ impl Hooks {
         hook: &HookRequest,
         peer: Option<&Peer>,
     ) -> Result<Answering, String> {
+        let arrived = Instant::now();
         let came = self.claim(agent, true);
         let binding = binding_of(&shared.store, agent)
             .await?
@@ -788,7 +789,12 @@ impl Hooks {
         let holding = self
             .apply(shared, agent, source, &origin, (passes, peer), observed)
             .await?;
-        self.reply(shared, agent, &ingested.reply, holding).await
+        // A start wait ends short of when the hook's client gives up, so a reply by then reaches it.
+        let by = harness
+            .hook_start_wait(hook.event.as_str())
+            .and_then(|within| arrived.checked_add(within));
+        self.reply(shared, agent, &ingested.reply, holding, by)
+            .await
     }
 
     /// What the report passes, once a report that started a session the agent's terminal runs
@@ -1129,14 +1135,15 @@ impl Hooks {
     }
 
     /// How the report's hook is answered, once its facts are applied: a waiter is held, with any
-    /// queued mail offered to it, a fold takes the mail that fits, and an approval waits on the
-    /// `holding` of the hook its item holds.
+    /// queued mail offered to it, a fold takes the mail that fits while its client takes a reply,
+    /// until `by`, and an approval waits on the `holding` of the hook its item holds.
     async fn reply(
         &self,
         shared: &Shared,
         agent: &AgentId,
         reply: &Reply,
         holding: Option<Holding>,
+        by: Option<Instant>,
     ) -> Result<Answering, String> {
         match reply {
             Reply::Hold(Held::Waiter) => Ok(match self.waits(shared, agent).await? {
@@ -1144,7 +1151,7 @@ impl Hooks {
                 None => Answering::Quiet,
             }),
             Reply::Hold(Held::Fold { prompt_id }) => {
-                let folded = self.mailbox.fold(shared, agent, prompt_id).await?;
+                let folded = self.mailbox.fold(shared, agent, prompt_id, by).await?;
                 Ok(Answering::Now(folded))
             }
             Reply::Hold(Held::Approval { .. }) => {
