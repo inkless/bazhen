@@ -441,7 +441,9 @@ fn open_no_link(at: &Path, flags: OFlags, pin: &str) -> Result<File, Error> {
 mod tests {
     use std::collections::BTreeMap;
     use std::os::unix::fs::symlink;
+    #[cfg(target_os = "linux")]
     use std::sync::mpsc;
+    #[cfg(target_os = "linux")]
     use std::time::Duration;
 
     use super::*;
