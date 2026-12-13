@@ -621,7 +621,7 @@ of its own, and a runaway dies alone.
   as a run's is split), each run is a scope in `bazhen-tests.slice`, with no swap. Past its cap
   the kernel kills only the scope's biggest process, and the run goes on to report it. The scope
   splits in two before its command runs: a cgroup named runner holds the command and all it
-  starts, and one named tests holds each test binary, capped `RUNNER_ROOM` (256 MiB, at most a
+  starts, and one named tests holds each test binary, capped `RUNNER_ROOM` (512 MiB, at most a
   quarter of the run's cap) below the scope (`crates/bazhen-capped/src/leaves.rs`). Past the
   tests' cap the kernel kills a test and nothing else: a killed process's pages stay charged a
   moment after it has gone, and in one cgroup they took the next process to charge a page, often

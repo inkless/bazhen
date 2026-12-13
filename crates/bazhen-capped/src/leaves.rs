@@ -25,8 +25,10 @@ pub const LEAVES: Leaves = Leaves {
 };
 
 /// What a run's scope holds above its tests' cap, for the runner: nextest, cargo, and each test's
-/// own capped. At most a quarter of the run's cap, so a small run's tests keep most of it.
-pub const RUNNER_ROOM: u64 = 256 * MIB;
+/// own capped. CI's suite runs measured the runner's anonymous memory at up to 181 MiB while its
+/// tests ran, so this leaves it nearly three times that. At most a quarter of the run's cap, so a
+/// small run's tests keep most of it.
+pub const RUNNER_ROOM: u64 = 512 * MIB;
 
 /// How a run in its own scope ends when a cgroup step refuses: before its command ran, as a
 /// shell's 125 says of a command it couldn't set up.
@@ -125,7 +127,8 @@ mod tests {
 
     #[test]
     fn leaves_the_runner_its_room_and_a_small_run_most_of_its_cap() {
-        assert_eq!(tests_memory(8 * GIB), 8 * GIB - 256 * MIB);
+        assert_eq!(tests_memory(8 * GIB), 8 * GIB - 512 * MIB);
+        assert_eq!(tests_memory(2 * GIB), 2 * GIB - 512 * MIB);
         assert_eq!(tests_memory(GIB), GIB - 256 * MIB);
         assert_eq!(tests_memory(128 * MIB), 96 * MIB);
         assert_eq!(tests_memory(64 * MIB), 48 * MIB);
