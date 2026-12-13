@@ -28,7 +28,8 @@ use bazhen_protocol::mail::{
 };
 use bazhen_protocol::mail_events::{ApprovalDecision, AttentionClosedReason};
 use bazhen_store::{
-    AppendError, AttentionItem, AttentionView, OnceError, OpenAttention, Writer as StoreWriter,
+    AppendError, AttentionItem, AttentionView, NewMail, OnceError, OpenAttention,
+    Writer as StoreWriter,
 };
 
 use crate::agents::Agents;
@@ -361,7 +362,7 @@ pub(crate) async fn reply(
                         w,
                         agents.harnesses(),
                         &item,
-                        &req.body,
+                        NewMail::human(&req.body),
                         AttentionClosedReason::Replied,
                         &mut queued,
                     )?;
@@ -411,17 +412,22 @@ pub(crate) async fn resend(
                         action: AttentionAction::Resend,
                     };
                     let message = item.message_id.as_ref().ok_or_else(refused)?;
-                    let text = w
+                    let given_up = w
                         .reads()
                         .message(message.as_str())?
                         .filter(|m| m.state == MailboxState::Undeliverable)
-                        .ok_or_else(refused)?
-                        .body;
+                        .ok_or_else(refused)?;
+                    // Sent again as it was, from whoever sent it.
+                    let again = NewMail {
+                        body: &given_up.body,
+                        sender: given_up.sender,
+                        words: given_up.words.as_deref(),
+                    };
                     let (message_id, event_ids) = mail(
                         w,
                         agents.harnesses(),
                         &item,
-                        &text,
+                        again,
                         AttentionClosedReason::Resent,
                         &mut queued,
                     )?;
@@ -469,17 +475,17 @@ pub(crate) async fn dismiss(
     respond(dismissed.await)
 }
 
-/// Queues `body` for the item's agent as the human's mail and closes the item for `reason`,
-/// answering the message's id and the events'.
+/// Queues `body` for the item's agent and closes the item for `reason`, answering the message's
+/// id and the events'.
 fn mail(
     w: &StoreWriter<'_>,
     harnesses: &Harnesses,
     item: &AttentionItem,
-    body: &str,
+    body: NewMail<'_>,
     reason: AttentionClosedReason,
     queued: &mut Vec<Queued>,
 ) -> Result<(bazhen_protocol::ids::MessageId, Vec<u64>), Refusal> {
-    let sent = queue_written(w, harnesses, &item.agent, body, None, queued)?;
+    let sent = queue_written(w, harnesses, &item.agent, body, queued)?;
     let closed = w.close_attention(&item.id, reason, "user")?;
     let mut events = sent.event_ids;
     events.push(closed);

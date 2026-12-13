@@ -273,6 +273,78 @@ pub struct Message {
     pub state: MailboxState,
 }
 
+/// Who wrote a message: the human, an agent, or Bazhen itself, as a task verb tells an agent what
+/// happened. `unknown` for mail from before senders were kept that no agent sent, which may be
+/// the human's or Bazhen's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "MessageSender", tag = "kind", rename_all = "lowercase")]
+pub enum MessageSender {
+    Human,
+    Agent {
+        #[serde(rename = "agentId")]
+        agent_id: AgentId,
+    },
+    Bazhen,
+    Unknown,
+}
+
+/// A message to or from one agent, as its screen shows it: who wrote it, their words, where it
+/// stands and when. Only the user's own clients read it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AgentMessage", rename_all = "camelCase")]
+pub struct AgentMessage {
+    pub id: MessageId,
+    /// The agent it was sent to.
+    pub to: AgentId,
+    pub sender: MessageSender,
+    /// What the sender wrote: an agent's own words, without the lines naming it and the quoting
+    /// that went to its reader.
+    pub text: String,
+    pub state: MailboxState,
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
+    pub sent_at: String,
+    /// When it was first seen by the agent, delivered, or given up on; null while it is on its
+    /// way, again too when it was seen but goes back to the queue.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<crate::schema::Timestamp>")
+    )]
+    pub settled_at: Option<String>,
+}
+
+impl fmt::Debug for AgentMessage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            id,
+            to,
+            sender,
+            text: _,
+            state,
+            sent_at,
+            settled_at,
+        } = self;
+        f.debug_struct("AgentMessage")
+            .field("id", id)
+            .field("to", to)
+            .field("sender", sender)
+            .field("text", &"…")
+            .field("state", state)
+            .field("sent_at", sent_at)
+            .field("settled_at", settled_at)
+            .finish()
+    }
+}
+
+/// `GET /v1/agents/{id}/messages`: the newest messages to and from the agent, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AgentMessagesResponse")]
+pub struct AgentMessagesResponse {
+    pub messages: Vec<AgentMessage>,
+}
+
 /// A message one agent sent another through its harness's own channel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -632,6 +704,9 @@ crate::object::objects!(
     HookReply,
     HookAck,
     Message,
+    MessageSender,
+    AgentMessage,
+    AgentMessagesResponse,
     ObservedMessage,
     ApprovalDetail,
     Attention,
@@ -663,6 +738,29 @@ mod tests {
         );
         let known: AttentionKind = serde_json::from_str(r#""stuck_starting""#).unwrap();
         assert_eq!(known, AttentionKind::StuckStarting);
+    }
+
+    #[test]
+    fn shows_no_words_of_a_message_in_debug() {
+        let agent = AgentId::parse("agent_01900000000070008000000000000001").unwrap();
+        let message = AgentMessage {
+            id: MessageId::parse("msg_01900000000070008000000000000001").unwrap(),
+            to: agent.clone(),
+            sender: MessageSender::Human,
+            text: "token s3cret".to_owned(),
+            state: MailboxState::Queued,
+            sent_at: "2026-12-13T12:00:00.000Z".to_owned(),
+            settled_at: None,
+        };
+        let queued = crate::mail_events::MailQueued {
+            agent_id: agent,
+            body: "From a peer: token s3cret".to_owned(),
+            from: None,
+            words: Some("token s3cret".to_owned()),
+            composed: Some(false),
+        };
+        let shown = format!("{message:?} {queued:?}");
+        assert!(!shown.contains("s3cret"), "{shown}");
     }
 
     #[test]

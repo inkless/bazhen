@@ -3954,5 +3954,57 @@
         }
       }
     }
+  },
+  {
+    "name": "a peer's message queued with its words",
+    "wire": {
+      "type": "mailbox.queued",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "from": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "body": "From reviewer (agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e, claude-code, /w). If it needs an answer: bazhen agents send agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e \"<answer>\"\n\nIts message, each line quoted:\n> Rebased; take a look.",
+        "words": "Rebased; take a look."
+      }
+    }
+  },
+  {
+    "name": "a peer's message queued with its words, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "mailbox.queued",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "from": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "body": "From reviewer (agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e, claude-code, /w). If it needs an answer: bazhen agents send agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e \"<answer>\"\n\nIts message, each line quoted:\n> Rebased; take a look.",
+        "words": "Rebased; take a look.",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "mail Bazhen composed queued",
+    "wire": {
+      "type": "mailbox.queued",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "body": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
+        "composed": true
+      }
+    }
+  },
+  {
+    "name": "the human's mail queued, marked as not Bazhen's",
+    "wire": {
+      "type": "mailbox.queued",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "body": "Rebase on main, then run the checks.",
+        "composed": false
+      }
+    }
   }
 ]

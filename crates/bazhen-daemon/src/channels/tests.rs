@@ -249,7 +249,8 @@ impl Fixture {
         runtime()
             .block_on(self.shared.store.run(move |store| {
                 store.write(|w| {
-                    let (message, _) = w.queue_mail(&agent, "hello", None)?;
+                    let (message, _) =
+                        w.queue_mail(&agent, bazhen_store::NewMail::human("hello"))?;
                     if in_codex {
                         let accepted = MailAccepted { offline: false };
                         w.mail_step(&message, MailChange::Accepted(accepted))?;
@@ -1959,7 +1960,7 @@ async fn mailed(f: &Fixture, agent: &AgentId) {
     let to = agent.clone();
     f.shared
         .store
-        .run(move |store| store.write(|w| w.queue_mail(&to, "hello", None)))
+        .run(move |store| store.write(|w| w.queue_mail(&to, bazhen_store::NewMail::human("hello"))))
         .await
         .unwrap()
         .unwrap();
@@ -2899,8 +2900,8 @@ fn hands_over_again_once_its_thread_is_resumed_a_message_left_queued_but_not_one
             .store
             .run(move |store| {
                 store.write(|w| {
-                    w.queue_mail(&to, "left", None)?;
-                    let (held, _) = w.queue_mail(&to, "held", None)?;
+                    w.queue_mail(&to, bazhen_store::NewMail::human("left"))?;
+                    let (held, _) = w.queue_mail(&to, bazhen_store::NewMail::human("held"))?;
                     let accepted = MailAccepted { offline: false };
                     w.mail_step(&held, MailChange::Accepted(accepted))?;
                     Ok::<_, AppendError>(())

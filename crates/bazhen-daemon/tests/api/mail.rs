@@ -9,7 +9,8 @@ use bazhen_protocol::agents::{
     Activity, ActivitySource, ActivityValue, AgentState, LaunchAgentResponse, StateSnapshot,
 };
 use bazhen_protocol::events::{Event, EventFrame};
-use bazhen_protocol::mail::SendMessageResponse;
+use bazhen_protocol::ids::AgentId;
+use bazhen_protocol::mail::{AgentMessagesResponse, MessageSender, SendMessageResponse};
 use bazhen_protocol::mail::{
     Attention, AttentionAction, AttentionCloseReason, AttentionKind, AttentionState, MailboxState,
     ReplyAttentionResponse,
@@ -351,6 +352,88 @@ fn shows_what_an_approval_asks_to_do_to_the_human_and_none_of_it_to_an_agent() {
         ),
         "the tool, its command and its directory for the human, and the item with none of them \
          for the agent"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn reads_back_the_humans_and_a_peers_words_with_who_sent_each_and_when() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let agent = agent(&daemon)?.agent_id.to_string();
+        let peer = daemon.launch_up("peer")?.agent_id.to_string();
+        let hello = daemon.mail(&agent, "hello", "Reply to confirm you got this.")?;
+        daemon.message_becomes(&hello, MailboxState::Delivered, TURN)?;
+        let token = daemon.token_of(&peer)?;
+        let from_peer = daemon
+            .call_with(
+                "POST",
+                &format!("/v1/agents/{agent}/messages"),
+                &[("bazhen-agent-token", &token)],
+                Some(&json!({ "idempotencyKey": "from-peer", "body": "Rebased; take a look." })),
+            )?
+            .json::<SendMessageResponse>()?
+            .message_id
+            .to_string();
+        daemon.message_becomes(&from_peer, MailboxState::Delivered, TURN)?;
+        let read = daemon
+            .call("GET", &format!("/v1/agents/{agent}/messages"), None::<&()>)?
+            .json::<AgentMessagesResponse>()?;
+        let refused = daemon
+            .call_with(
+                "GET",
+                &format!("/v1/agents/{agent}/messages"),
+                &[("bazhen-agent-token", &token)],
+                None::<&()>,
+            )?
+            .status;
+        let peer = AgentId::parse(&peer).ok_or("a peer id")?;
+        Ok((
+            read.messages
+                .into_iter()
+                .map(|m| {
+                    (
+                        m.id.to_string(),
+                        m.sender,
+                        m.text,
+                        m.state,
+                        !m.sent_at.is_empty(),
+                        m.settled_at.is_some(),
+                    )
+                })
+                .collect::<Vec<_>>(),
+            refused,
+            (hello, from_peer, peer),
+        ))
+    };
+    let (read, refused, (hello, from_peer, peer)) = daemon.explained(run()).unwrap();
+    assert_eq!(
+        (read, refused),
+        (
+            vec![
+                (
+                    hello,
+                    MessageSender::Human,
+                    "Reply to confirm you got this.".to_owned(),
+                    MailboxState::Delivered,
+                    true,
+                    true
+                ),
+                (
+                    from_peer,
+                    MessageSender::Agent { agent_id: peer },
+                    "Rebased; take a look.".to_owned(),
+                    MailboxState::Delivered,
+                    true,
+                    true
+                ),
+            ],
+            403
+        ),
+        "each message's own words, who wrote it, and when it was sent and delivered, for the \
+         human only"
     );
 }
 

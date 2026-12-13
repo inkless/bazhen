@@ -8,8 +8,8 @@ use crate::ids::{AgentId, MessageId};
 use crate::mail::{AttentionCloseReason, AttentionKind};
 
 /// The payload of `mailbox.queued`: a message for an agent, delivered at least once through its
-/// harness.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// harness. Its `Debug` shows neither the body nor the words: either may hold what someone typed.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "MailQueued", rename_all = "camelCase")]
 pub struct MailQueued {
@@ -20,6 +20,36 @@ pub struct MailQueued {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "AgentId"))]
     pub from: Option<AgentId>,
+    /// What the sender wrote, when the body frames it: an agent's own message, or the human's to
+    /// everyone on a task. Absent when the body is the words as written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub words: Option<String>,
+    /// Whether Bazhen wrote it, telling the agent what a task verb did: true for Bazhen's mail,
+    /// false for the human's. Absent for an agent's, which `from` names, and in mail from before
+    /// it was kept, whose sender nothing tells.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "bool"))]
+    pub composed: Option<bool>,
+}
+
+impl std::fmt::Debug for MailQueued {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self {
+            agent_id,
+            body: _,
+            from,
+            words,
+            composed,
+        } = self;
+        f.debug_struct("MailQueued")
+            .field("agent_id", agent_id)
+            .field("body", &"…")
+            .field("from", from)
+            .field("words", &words.as_ref().map(|_| "…"))
+            .field("composed", composed)
+            .finish()
+    }
 }
 
 /// The payload of `mailbox.offered`: a hook took the message to hand to the harness.

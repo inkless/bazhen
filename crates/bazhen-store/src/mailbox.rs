@@ -3,7 +3,7 @@
 
 use bazhen_protocol::agents::{Activity, ActivitySource};
 use bazhen_protocol::ids::{AgentId, MessageId, ObservedId};
-use bazhen_protocol::mail::MailboxState;
+use bazhen_protocol::mail::{AgentMessage, MailboxState, MessageSender};
 use bazhen_protocol::mail_events::{MailQueued, MailRequeued, MessageObserved, RequeueReason};
 use rusqlite::OptionalExtension;
 use rusqlite::types::Type;
@@ -11,12 +11,80 @@ use rusqlite::types::Type;
 use crate::events::{AppendError, NewEvent, int, unsigned_or_null};
 use crate::{MailChange, Reads, Writer};
 
-/// One message in an agent's mailbox, as its row records it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One message in an agent's mailbox, as its row records it. Its `Debug` shows neither the body
+/// nor the words.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Message {
     pub agent: String,
     pub body: String,
     pub state: MailboxState,
+    pub sender: MessageSender,
+    /// What the sender wrote, when the body frames it.
+    pub words: Option<String>,
+}
+
+impl std::fmt::Debug for Message {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Message")
+            .field("agent", &self.agent)
+            .field("body", &"…")
+            .field("state", &self.state)
+            .field("sender", &self.sender)
+            .field("words", &self.words.as_ref().map(|_| "…"))
+            .finish()
+    }
+}
+
+/// Mail to queue: its body as the agent is to read it, who it is from, and, when the body frames
+/// what they wrote, their words. Its `Debug` shows neither text.
+#[derive(Clone, PartialEq, Eq)]
+pub struct NewMail<'a> {
+    pub body: &'a str,
+    pub sender: MessageSender,
+    pub words: Option<&'a str>,
+}
+
+impl<'a> NewMail<'a> {
+    /// The human's words, as they wrote them.
+    #[must_use]
+    pub fn human(body: &'a str) -> Self {
+        Self {
+            body,
+            sender: MessageSender::Human,
+            words: None,
+        }
+    }
+}
+
+impl std::fmt::Debug for NewMail<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NewMail")
+            .field("body", &"…")
+            .field("sender", &self.sender)
+            .field("words", &self.words.map(|_| "…"))
+            .finish()
+    }
+}
+
+/// Who sent a row: the agent `from` names, else Bazhen for composed mail and the human for the
+/// rest, or nobody known for mail from before that was kept.
+fn sender_of(
+    from: Option<String>,
+    composed: Option<bool>,
+    at: usize,
+) -> rusqlite::Result<MessageSender> {
+    match (from, composed) {
+        (Some(from), _) => AgentId::parse(&from)
+            .map(|agent_id| MessageSender::Agent { agent_id })
+            .ok_or_else(|| unreadable_id(at)),
+        (None, Some(true)) => Ok(MessageSender::Bazhen),
+        (None, Some(false)) => Ok(MessageSender::Human),
+        (None, None) => Ok(MessageSender::Unknown),
+    }
+}
+
+fn unreadable_id(at: usize) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(at, Type::Text, "not an id".into())
 }
 
 /// Where one message stands, without its body: whose it is and its state.
@@ -100,22 +168,61 @@ impl Reads<'_> {
     ///
     /// `SQLite`'s, or a stored state the protocol doesn't name, as a failure to read its column.
     pub fn message(self, id: &str) -> rusqlite::Result<Option<Message>> {
-        let row: Option<(String, String, String)> = self
-            .0
+        self.0
             .query_row(
-                "SELECT agent_session_id, body, state FROM mailbox WHERE id = ?",
+                "SELECT agent_session_id, body, state, from_agent_id, composed, words
+                 FROM mailbox WHERE id = ?",
                 [id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| {
+                    Ok(Message {
+                        agent: row.get(0)?,
+                        body: row.get(1)?,
+                        state: state_at(2, row.get(2)?)?,
+                        sender: sender_of(row.get(3)?, row.get(4)?, 3)?,
+                        words: row.get(5)?,
+                    })
+                },
             )
-            .optional()?;
-        row.map(|(agent, body, state)| {
-            Ok(Message {
-                agent,
-                body,
-                state: state_at(2, state)?,
+            .optional()
+    }
+
+    /// The newest `limit` messages to or from `agent`, oldest first, each with what its sender
+    /// wrote, when it was queued, and when it was first seen, delivered or given up, unless it
+    /// went back to the queue since.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, or a stored id or state the protocol doesn't name, as a failure to read its
+    /// column.
+    pub fn agent_messages(self, agent: &str, limit: u32) -> rusqlite::Result<Vec<AgentMessage>> {
+        let mut statement = self.0.prepare(
+            "SELECT id, agent_session_id, from_agent_id, composed, text, state, sent_at, settled_at
+             FROM (
+               SELECT m.id, m.agent_session_id, m.from_agent_id, m.composed,
+                      coalesce(m.words, m.body) AS text, m.state, c.ts AS sent_at,
+                      CASE WHEN m.state IN ('seen', 'delivered', 'undeliverable') THEN s.ts END
+                        AS settled_at,
+                      m.created_event_id
+               FROM mailbox m JOIN events c ON c.id = m.created_event_id
+               LEFT JOIN events s ON s.id = m.settled_event_id
+               WHERE m.agent_session_id = ?1 OR m.from_agent_id = ?1
+               ORDER BY m.created_event_id DESC LIMIT ?2
+             ) ORDER BY created_event_id",
+        )?;
+        let rows = statement.query_map((agent, limit), |row| {
+            let id: String = row.get(0)?;
+            let to: String = row.get(1)?;
+            Ok(AgentMessage {
+                id: MessageId::parse(&id).ok_or_else(|| unreadable_id(0))?,
+                to: AgentId::parse(&to).ok_or_else(|| unreadable_id(1))?,
+                sender: sender_of(row.get(2)?, row.get(3)?, 2)?,
+                text: row.get(4)?,
+                state: state_at(5, row.get(5)?)?,
+                sent_at: row.get(6)?,
+                settled_at: row.get(7)?,
             })
-        })
-        .transpose()
+        })?;
+        rows.collect()
     }
 
     /// Where each of the messages `ids` the store knows stands, in no order, its body unread:
@@ -320,8 +427,7 @@ impl Reads<'_> {
 }
 
 impl Writer<'_> {
-    /// Queues `body` for `agent`, from the agent `from` whose own words it is, or from the human
-    /// or Bazhen; answers the new message's id and its event's.
+    /// Queues `mail` for `agent`; answers the new message's id and its event's.
     ///
     /// # Errors
     ///
@@ -329,18 +435,27 @@ impl Writer<'_> {
     pub fn queue_mail(
         &self,
         agent: &AgentId,
-        body: &str,
-        from: Option<&AgentId>,
+        mail: NewMail<'_>,
     ) -> Result<(MessageId, u64), AppendError> {
         let urandom = crate::urandom().map_err(AppendError::NoId)?;
         let message = MessageId::mint(crate::now_ms(), urandom);
+        let (from, composed) = match mail.sender {
+            MessageSender::Agent { agent_id } => (Some(agent_id), None),
+            MessageSender::Human => (None, Some(false)),
+            MessageSender::Bazhen => (None, Some(true)),
+            MessageSender::Unknown => (None, None),
+        };
         let id = self.append(&NewEvent::Mail {
             message: message.clone(),
-            actor: from.map_or_else(|| "system".to_owned(), |from| from.as_str().to_owned()),
+            actor: from
+                .as_ref()
+                .map_or_else(|| "system".to_owned(), |from| from.as_str().to_owned()),
             change: MailChange::Queued(MailQueued {
                 agent_id: agent.clone(),
-                body: body.to_owned(),
-                from: from.cloned(),
+                body: mail.body.to_owned(),
+                from,
+                words: mail.words.map(str::to_owned),
+                composed,
             }),
         })?;
         Ok((message, id))
@@ -455,7 +570,7 @@ impl Writer<'_> {
 #[cfg(test)]
 mod tests {
     use bazhen_protocol::ids::{AgentId, MessageId};
-    use bazhen_protocol::mail::MailboxState;
+    use bazhen_protocol::mail::{MailboxState, MessageSender};
     use bazhen_protocol::mail_events::{
         MailAccepted, MailOffered, MailRequeued, MailSeen, MailUndeliverable, RequeueReason,
         UndeliverableReason,
@@ -499,9 +614,20 @@ mod tests {
         store
     }
 
+    /// `body` from the agent `from`, or from the human.
+    fn mail_from<'a>(body: &'a str, from: Option<&AgentId>) -> crate::NewMail<'a> {
+        crate::NewMail {
+            body,
+            sender: from.map_or(MessageSender::Human, |agent_id| MessageSender::Agent {
+                agent_id: agent_id.clone(),
+            }),
+            words: None,
+        }
+    }
+
     fn queued(store: &mut Store, from: Option<&AgentId>) -> MessageId {
         store
-            .write(|w| w.queue_mail(&id(AGENT), "hi", from))
+            .write(|w| w.queue_mail(&id(AGENT), mail_from("hi", from)))
             .unwrap()
             .0
     }
@@ -533,11 +659,13 @@ mod tests {
                     agent: AGENT.to_owned(),
                     body: "hi".to_owned(),
                     state: MailboxState::Queued,
+                    sender: MessageSender::Human,
+                    words: None,
                 }),
                 vec![
                     (
                         "system".to_owned(),
-                        format!(r#"{{"agentId":"{AGENT}","body":"hi"}}"#)
+                        format!(r#"{{"agentId":"{AGENT}","body":"hi","composed":false}}"#)
                     ),
                     (
                         PEER.to_owned(),
@@ -555,7 +683,7 @@ mod tests {
         queued(&mut store, None);
         queued(&mut store, None);
         let sent = store
-            .write(|w| w.queue_mail(&id(PEER), "hi", None))
+            .write(|w| w.queue_mail(&id(PEER), crate::NewMail::human("hi")))
             .unwrap()
             .0;
         store
@@ -617,7 +745,7 @@ mod tests {
     fn sent_to(store: &mut Store, to: &str, from: Option<&str>) -> MessageId {
         let from = from.map(id);
         store
-            .write(|w| w.queue_mail(&id(to), "hi", from.as_ref()))
+            .write(|w| w.queue_mail(&id(to), mail_from("hi", from.as_ref())))
             .unwrap()
             .0
     }
@@ -1077,6 +1205,153 @@ mod tests {
         assert_eq!(
             (nobody, two, unknown, observations(&store)),
             (Some(false), Some(false), Some(false), vec![])
+        );
+    }
+
+    /// Queues `body` for `to` from `sender`, with `words` when the body frames them.
+    fn sent_as(
+        store: &mut Store,
+        to: &str,
+        body: &str,
+        sender: MessageSender,
+        words: Option<&str>,
+    ) -> MessageId {
+        let mail = crate::NewMail {
+            body,
+            sender,
+            words,
+        };
+        store.write(|w| w.queue_mail(&id(to), mail)).unwrap().0
+    }
+
+    #[test]
+    fn reads_each_message_with_who_wrote_it_and_their_words_not_the_frame_and_when() {
+        let dir = TempDir::new("agent-messages");
+        let mut store = store(&dir);
+        let peer = MessageSender::Agent { agent_id: id(PEER) };
+        let human = sent_as(&mut store, AGENT, "hi", MessageSender::Human, None);
+        sent_as(
+            &mut store,
+            AGENT,
+            "From peer: > look",
+            peer.clone(),
+            Some("look"),
+        );
+        sent_as(
+            &mut store,
+            AGENT,
+            "You were assigned",
+            MessageSender::Bazhen,
+            None,
+        );
+        step(&mut store, &human, offered(None));
+        step(
+            &mut store,
+            &human,
+            MailChange::Seen(MailSeen {
+                prompt_id: "p-1".to_owned(),
+            }),
+        );
+        let read: Vec<_> = store
+            .reads()
+            .agent_messages(AGENT, 10)
+            .unwrap()
+            .into_iter()
+            .map(|m| (m.sender, m.text, m.state, m.settled_at.is_some()))
+            .collect();
+        assert_eq!(
+            read,
+            [
+                (
+                    MessageSender::Human,
+                    "hi".to_owned(),
+                    MailboxState::Seen,
+                    true
+                ),
+                (peer, "look".to_owned(), MailboxState::Queued, false),
+                (
+                    MessageSender::Bazhen,
+                    "You were assigned".to_owned(),
+                    MailboxState::Queued,
+                    false
+                ),
+            ]
+        );
+        let payloads: Vec<String> = queued_events(&store).into_iter().map(|(_, p)| p).collect();
+        assert_eq!(
+            payloads,
+            [
+                format!(r#"{{"agentId":"{AGENT}","body":"hi","composed":false}}"#),
+                format!(
+                    r#"{{"agentId":"{AGENT}","body":"From peer: > look","from":"{PEER}","words":"look"}}"#
+                ),
+                format!(r#"{{"agentId":"{AGENT}","body":"You were assigned","composed":true}}"#),
+            ],
+            "the words and Bazhen's mark kept in each event, and neither when they say nothing"
+        );
+    }
+
+    #[test]
+    fn reads_no_time_a_message_settled_once_it_goes_back_to_the_queue_after_it_was_seen() {
+        let dir = TempDir::new("requeued-seen");
+        let mut store = store(&dir);
+        let seen = sent_as(&mut store, AGENT, "hi", MessageSender::Human, None);
+        step(&mut store, &seen, offered(None));
+        step(
+            &mut store,
+            &seen,
+            MailChange::Seen(MailSeen {
+                prompt_id: "p-1".to_owned(),
+            }),
+        );
+        let settled = |store: &Store| {
+            let [message] = store
+                .reads()
+                .agent_messages(AGENT, 10)
+                .unwrap()
+                .try_into()
+                .unwrap();
+            (message.state, message.settled_at.is_some())
+        };
+        let before = settled(&store);
+        step(
+            &mut store,
+            &seen,
+            MailChange::Requeued(MailRequeued {
+                reason: RequeueReason::StopFailed,
+            }),
+        );
+        assert_eq!(
+            (before, settled(&store)),
+            ((MailboxState::Seen, true), (MailboxState::Queued, false))
+        );
+    }
+
+    #[test]
+    fn reads_the_newest_messages_to_and_from_an_agent_oldest_first() {
+        let dir = TempDir::new("agent-messages-limit");
+        let mut store = store(&dir);
+        let from_peer = MessageSender::Agent { agent_id: id(PEER) };
+        let from_agent = MessageSender::Agent {
+            agent_id: id(AGENT),
+        };
+        let oldest = sent_as(&mut store, AGENT, "1", MessageSender::Human, None);
+        let sent = sent_as(&mut store, PEER, "2", from_agent, None);
+        let got = sent_as(&mut store, AGENT, "3", from_peer, None);
+        let elsewhere = sent_as(&mut store, PEER, "4", MessageSender::Human, None);
+        let ids = |limit| -> Vec<MessageId> {
+            store
+                .reads()
+                .agent_messages(AGENT, limit)
+                .unwrap()
+                .into_iter()
+                .map(|m| m.id)
+                .collect()
+        };
+        assert_eq!(
+            (ids(10), ids(2)),
+            (vec![oldest, sent.clone(), got.clone()], vec![sent, got]),
+            "mail to it and mail it sent, not {elsewhere}, and only the newest past the limit"
         );
     }
 }

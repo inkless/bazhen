@@ -28,12 +28,12 @@ use bazhen_protocol::events::{
 use bazhen_protocol::ids::{MessageId, TaskId, is_id};
 use bazhen_protocol::input::{has_keystrokes, without_replies};
 use bazhen_protocol::mail::{
-    AnswerAttentionRequest, AnswerAttentionResponse, AttentionKind, DismissAttentionRequest,
-    DismissAttentionResponse, HOOK_PROTOCOL_VERSION, HOOK_REPLY_MAX_BYTES, HOOK_REPLY_TYPE,
-    HookAck, HookReply, HookRequest, MESSAGE_WAIT_MAX_MS, MailboxState, OfferToken,
-    ProtocolVersion, ReplyAttentionRequest, ReplyAttentionResponse, ResendAttentionRequest,
-    ResendAttentionResponse, SendMessageRequest, SendMessageResponse, WaitMessagesRequest,
-    WaitMessagesResponse,
+    AgentMessagesResponse, AnswerAttentionRequest, AnswerAttentionResponse, AttentionKind,
+    DismissAttentionRequest, DismissAttentionResponse, HOOK_PROTOCOL_VERSION, HOOK_REPLY_MAX_BYTES,
+    HOOK_REPLY_TYPE, HookAck, HookReply, HookRequest, MESSAGE_WAIT_MAX_MS, MailboxState,
+    OfferToken, ProtocolVersion, ReplyAttentionRequest, ReplyAttentionResponse,
+    ResendAttentionRequest, ResendAttentionResponse, SendMessageRequest, SendMessageResponse,
+    WaitMessagesRequest, WaitMessagesResponse,
 };
 use bazhen_protocol::names::{AGENT_NAME_MAX, AgentName, AgentRef, Role};
 use bazhen_protocol::notices::{
@@ -338,6 +338,10 @@ type RoundTrip = fn(&str) -> Result<Report>;
 const MESSAGES: &[(&str, RoundTrip)] = &[
     ("AddTaskNoteRequest", round_trips::<AddTaskNoteRequest>),
     ("AgentCommandResponse", round_trips::<AgentCommandResponse>),
+    (
+        "AgentMessagesResponse",
+        round_trips::<AgentMessagesResponse>,
+    ),
     ("AssignTaskRequest", round_trips::<AssignTaskRequest>),
     ("AssignTaskResponse", round_trips::<AssignTaskResponse>),
     (

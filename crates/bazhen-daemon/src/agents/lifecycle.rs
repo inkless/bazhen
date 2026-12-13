@@ -730,6 +730,8 @@ mod tests {
                             agent_id: agent,
                             body: "b".to_owned(),
                             from: None,
+                            words: None,
+                            composed: Some(false),
                         }),
                     })
                 })

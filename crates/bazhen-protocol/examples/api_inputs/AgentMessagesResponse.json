@@ -1,0 +1,269 @@
+[
+  {
+    "name": "Bazhen's message, still queued",
+    "wire": {
+      "messages": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c72",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "sender": {
+            "kind": "bazhen"
+          },
+          "text": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
+          "state": "queued",
+          "sentAt": "2026-12-13T12:00:00.000Z",
+          "settledAt": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "mail from before senders were kept, that no agent sent",
+    "wire": {
+      "messages": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "sender": {
+            "kind": "unknown"
+          },
+          "text": "Start with the failing test.",
+          "state": "seen",
+          "sentAt": "2026-11-01T09:00:00.000Z",
+          "settledAt": "2026-11-01T09:00:04.000Z"
+        }
+      ]
+    }
+  },
+  {
+    "name": "an agent's messages from the human, to and from a peer, and from Bazhen",
+    "wire": {
+      "messages": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c70",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "sender": {
+            "kind": "human"
+          },
+          "text": "Rebase on main, then run the checks.",
+          "state": "delivered",
+          "sentAt": "2026-12-13T12:00:00.000Z",
+          "settledAt": "2026-12-13T12:00:05.000Z"
+        },
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c71",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+          "sender": {
+            "kind": "agent",
+            "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+          },
+          "text": "Rebased; take a look.",
+          "state": "seen",
+          "sentAt": "2026-12-13T12:00:00.000Z",
+          "settledAt": "2026-12-13T12:01:00.000Z"
+        },
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c72",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "sender": {
+            "kind": "bazhen"
+          },
+          "text": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
+          "state": "emitted",
+          "sentAt": "2026-12-13T12:00:00.000Z",
+          "settledAt": null
+        },
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "sender": {
+            "kind": "agent",
+            "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e"
+          },
+          "text": "Looks good.",
+          "state": "undeliverable",
+          "sentAt": "2026-12-13T12:00:00.000Z",
+          "settledAt": "2026-12-13T12:03:00.000Z"
+        },
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c74",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "sender": {
+            "kind": "human"
+          },
+          "text": "Hold on.",
+          "state": "offered",
+          "sentAt": "2026-12-13T12:00:00.000Z",
+          "settledAt": null
+        },
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c75",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "sender": {
+            "kind": "human"
+          },
+          "text": "Hold on.",
+          "state": "queued_in_codex",
+          "sentAt": "2026-12-13T12:00:00.000Z",
+          "settledAt": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "an agent's messages, with a field no version defines in each of its objects",
+    "wire": {
+      "messages": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c70",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "sender": {
+            "kind": "human",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "text": "Rebase on main, then run the checks.",
+          "state": "delivered",
+          "sentAt": "2026-12-13T12:00:00.000Z",
+          "settledAt": "2026-12-13T12:00:05.000Z",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c71",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+          "sender": {
+            "kind": "agent",
+            "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "text": "Rebased; take a look.",
+          "state": "seen",
+          "sentAt": "2026-12-13T12:00:00.000Z",
+          "settledAt": "2026-12-13T12:01:00.000Z",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c72",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "sender": {
+            "kind": "bazhen",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "text": "You were assigned task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d.",
+          "state": "emitted",
+          "sentAt": "2026-12-13T12:00:00.000Z",
+          "settledAt": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c73",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "sender": {
+            "kind": "agent",
+            "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "text": "Looks good.",
+          "state": "undeliverable",
+          "sentAt": "2026-12-13T12:00:00.000Z",
+          "settledAt": "2026-12-13T12:03:00.000Z",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c74",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "sender": {
+            "kind": "human",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "text": "Hold on.",
+          "state": "offered",
+          "sentAt": "2026-12-13T12:00:00.000Z",
+          "settledAt": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c75",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "sender": {
+            "kind": "human",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "text": "Hold on.",
+          "state": "queued_in_codex",
+          "sentAt": "2026-12-13T12:00:00.000Z",
+          "settledAt": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7a",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "sender": {
+            "kind": "unknown",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "text": "Start with the failing test.",
+          "state": "seen",
+          "sentAt": "2026-11-01T09:00:00.000Z",
+          "settledAt": "2026-11-01T09:00:04.000Z",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a peer's message, delivered",
+    "wire": {
+      "messages": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c71",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+          "sender": {
+            "kind": "agent",
+            "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+          },
+          "text": "Rebased; take a look.",
+          "state": "seen",
+          "sentAt": "2026-12-13T12:00:00.000Z",
+          "settledAt": "2026-12-13T12:01:00.000Z"
+        }
+      ]
+    }
+  },
+  {
+    "name": "an agent with no messages",
+    "wire": {
+      "messages": []
+    }
+  }
+]

@@ -66,6 +66,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-13-attention-detail",
         "keeps_items_from_before_details_with_none_and_a_detail_after",
     ),
+    (
+        "2026-12-13-mailbox-words",
+        "reads_mail_from_before_words_as_its_body_from_its_agent_or_a_sender_unknown",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

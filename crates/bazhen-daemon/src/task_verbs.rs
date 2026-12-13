@@ -34,7 +34,7 @@ use serde::Serialize;
 
 use crate::callers::{Caller, caller_of};
 use crate::mail::{
-    CLOSED_CALLER, GONE, Queued, Said, Sending, queue, refusal, send_in, send_under,
+    CLOSED_CALLER, GONE, Queued, Said, Sending, bazhen, queue, refusal, send_in, send_under,
     send_written_under, within_limit,
 };
 use crate::routes::{PathId, Shared, fail, internal};
@@ -397,7 +397,7 @@ fn broadcast_in(
     for agent in to {
         let key = format!("{}:{agent}", req.idempotency_key);
         let sent = match caller {
-            None => send_written_under(w, harnesses, &agent, &key, &told, fresh),
+            None => send_written_under(w, harnesses, &agent, &key, (&told, &req.body), fresh),
             Some(caller) => send_in(w, harnesses, caller, &agent, &key, said, fresh),
         };
         match sent {
@@ -952,7 +952,7 @@ pub(crate) fn tell(
         if caller == Some(&one.agent) {
             continue;
         }
-        match queue(w, harnesses, &one.agent, &one.body, None, fresh) {
+        match queue(w, harnesses, &one.agent, bazhen(&one.body), fresh) {
             Ok(sent) => event_ids.extend(sent.event_ids),
             Err(Sending::NoAgent(_) | Sending::Gone { .. }) => {}
             Err(err) => return Err(err),

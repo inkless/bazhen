@@ -36,12 +36,12 @@ use bazhen_protocol::events::{
 use bazhen_protocol::ids::TaskId;
 use bazhen_protocol::input::{has_keystrokes, without_replies};
 use bazhen_protocol::mail::{
-    AnswerAttentionRequest, AnswerAttentionResponse, DismissAttentionRequest,
-    DismissAttentionResponse, HOOK_PROTOCOL_VERSION, HOOK_REPLY_MAX_BYTES, HOOK_REPLY_TYPE,
-    HookAck, HookReply, HookRequest, MESSAGE_WAIT_MAX_MS, MailboxState, OfferToken,
-    ProtocolVersion, ReplyAttentionRequest, ReplyAttentionResponse, ResendAttentionRequest,
-    ResendAttentionResponse, SendMessageRequest, SendMessageResponse, WaitMessagesRequest,
-    WaitMessagesResponse,
+    AgentMessagesResponse, AnswerAttentionRequest, AnswerAttentionResponse,
+    DismissAttentionRequest, DismissAttentionResponse, HOOK_PROTOCOL_VERSION, HOOK_REPLY_MAX_BYTES,
+    HOOK_REPLY_TYPE, HookAck, HookReply, HookRequest, MESSAGE_WAIT_MAX_MS, MailboxState,
+    OfferToken, ProtocolVersion, ReplyAttentionRequest, ReplyAttentionResponse,
+    ResendAttentionRequest, ResendAttentionResponse, SendMessageRequest, SendMessageResponse,
+    WaitMessagesRequest, WaitMessagesResponse,
 };
 use bazhen_protocol::names::{AGENT_NAME_MAX, AgentName, AgentRef, Role};
 use bazhen_protocol::notices::{
@@ -103,6 +103,7 @@ const fn message(name: &'static str, read: Read) -> Message {
 const MESSAGES: &[Message] = &[
     message("AddTaskNoteRequest", read::<AddTaskNoteRequest>),
     message("AgentCommandResponse", read::<AgentCommandResponse>),
+    message("AgentMessagesResponse", read::<AgentMessagesResponse>),
     message("AnswerAttentionRequest", at_edge::<AnswerAttentionRequest>),
     message("AnswerAttentionResponse", read::<AnswerAttentionResponse>),
     message("AssignTaskRequest", read::<AssignTaskRequest>),

@@ -576,7 +576,10 @@ pub(crate) fn socket_router(shared: Shared) -> Router {
         .route("/v1/agents/{id}/signal", post(agent_routes::signal))
         .route("/v1/agents/{id}/respawn", post(agent_routes::respawn))
         .route("/v1/agents/{id}/relaunch", post(agent_routes::relaunch))
-        .route("/v1/agents/{id}/messages", post(crate::mail::send))
+        .route(
+            "/v1/agents/{id}/messages",
+            get(crate::mail::messages).post(crate::mail::send),
+        )
         .route("/v1/messages/wait", post(crate::waits::messages))
         .route("/v1/waits", post(crate::waits::condition::wait))
         .route("/v1/attention/{id}/answer", post(crate::attention::answer))
@@ -665,7 +668,10 @@ pub(crate) fn http_router(shared: Shared, gate: Gate) -> Router {
         .route("/agents/{id}/signal", post(agent_routes::signal))
         .route("/agents/{id}/respawn", post(agent_routes::respawn))
         .route("/agents/{id}/relaunch", post(agent_routes::relaunch))
-        .route("/agents/{id}/messages", post(crate::mail::send))
+        .route(
+            "/agents/{id}/messages",
+            get(crate::mail::messages).post(crate::mail::send),
+        )
         .route("/messages/wait", post(crate::waits::messages))
         .route("/waits", post(crate::waits::condition::wait))
         .route("/attention/{id}/answer", post(crate::attention::answer))

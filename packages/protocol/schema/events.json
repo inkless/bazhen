@@ -1238,8 +1238,14 @@
         "body": {
           "type": "string"
         },
+        "composed": {
+          "type": "boolean"
+        },
         "from": {
           "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+          "type": "string"
+        },
+        "words": {
           "type": "string"
         }
       },
@@ -1250,7 +1256,7 @@
       "type": "object"
     },
     "streamed": {
-      "description": "The payload of `mailbox.queued`: a message for an agent, delivered at least once through its\nharness.",
+      "description": "The payload of `mailbox.queued`: a message for an agent, delivered at least once through its\nharness. Its `Debug` shows neither the body nor the words: either may hold what someone typed.",
       "properties": {
         "agentId": {
           "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",

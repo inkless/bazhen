@@ -199,7 +199,13 @@ impl Fixture {
             .block_on(self.shared.store.run(move |store| {
                 store.write(|w| {
                     let mut fresh = Vec::new();
-                    queue(w, agents.harnesses(), &agent, body, None, &mut fresh)?;
+                    queue(
+                        w,
+                        agents.harnesses(),
+                        &agent,
+                        bazhen_store::NewMail::human(body),
+                        &mut fresh,
+                    )?;
                     Ok::<_, Sending>(fresh.pop().unwrap())
                 })
             }))
@@ -281,7 +287,7 @@ impl Fixture {
     pub(crate) fn queued(&self, body: &str) -> (String, Value) {
         (
             "mailbox.queued".to_owned(),
-            json!({ "agentId": self.to.as_str(), "body": body }),
+            json!({ "agentId": self.to.as_str(), "body": body, "composed": false }),
         )
     }
 }
@@ -408,6 +414,7 @@ fn quotes_an_agents_mail_under_a_line_naming_it_and_saying_how_to_answer() {
                      agents send {peer} \"<answer>\"\n\nIts message, each line quoted:\n\
                      > look at this"
                 ),
+                "words": "look at this",
             })
         )
     );
@@ -559,7 +566,15 @@ impl Fixture {
         let agents = Arc::clone(self.shared.agents.as_ref().unwrap());
         self.runtime
             .block_on(self.shared.store.run(move |store| {
-                store.write(|w| queue(w, agents.harnesses(), &agent, &body, None, &mut Vec::new()))
+                store.write(|w| {
+                    queue(
+                        w,
+                        agents.harnesses(),
+                        &agent,
+                        bazhen_store::NewMail::human(&body),
+                        &mut Vec::new(),
+                    )
+                })
             }))
             .unwrap()
     }
@@ -687,6 +702,63 @@ fn leaves_pushed_mail_queued_when_the_harness_says_not_now_or_the_agent_still_st
     assert_eq!(
         (f.stub.pushes.lock().unwrap().len(), f.mail()),
         (1, vec![f.queued("now"), f.queued("later")])
+    );
+}
+
+/// `GET /v1/agents/:id/messages` for the agent the path `of` names: the status and the body.
+fn messages_of(f: &Fixture, of: &str) -> (u16, Value) {
+    let response = f.runtime.block_on(super::messages(
+        State(f.shared.clone()),
+        PathId(of.to_owned()),
+    ));
+    let status = response.status().as_u16();
+    let bytes = f
+        .runtime
+        .block_on(axum::body::to_bytes(response.into_body(), 1 << 20))
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[test]
+fn serves_an_agents_messages_with_who_wrote_each_and_their_own_words() {
+    let f = fixture(pull());
+    f.send(None, &f.to, "k-1", "hello");
+    f.send(Some(&f.peer), &f.to, "k-2", "look at this");
+    f.send(Some(&f.to), &f.peer, "k-3", "thanks");
+    let (status, body) = messages_of(&f, f.to.as_str());
+    let read: Vec<(Value, Value, Value)> = body["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| (m["to"].clone(), m["sender"].clone(), m["text"].clone()))
+        .collect();
+    let unknown = "agent_01900000000070008000000000000009";
+    assert_eq!(
+        (status, read, messages_of(&f, unknown)),
+        (
+            200,
+            vec![
+                (json!(f.to), json!({ "kind": "human" }), json!("hello")),
+                (
+                    json!(f.to),
+                    json!({ "kind": "agent", "agentId": f.peer }),
+                    json!("look at this")
+                ),
+                (
+                    json!(f.peer),
+                    json!({ "kind": "agent", "agentId": f.to }),
+                    json!("thanks")
+                ),
+            ],
+            (
+                404,
+                json!({ "error": "not_found", "message": format!("no agent {unknown}") })
+            )
+        ),
+        "the human's words, a peer's without the lines naming it, and the agent's own, oldest first"
     );
 }
 
