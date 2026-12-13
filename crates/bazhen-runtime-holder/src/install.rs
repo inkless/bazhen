@@ -379,7 +379,7 @@ pub fn prune_holder_builds(
 }
 
 /// What the kernel shows of one process it listed.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum Seen {
     /// Gone since it was listed.
     Gone,
@@ -391,6 +391,22 @@ enum Seen {
         uid: u32,
         argv: Option<Vec<OsString>>,
     },
+}
+
+/// A process's argv by how many words it has alone: it may be any of this user's processes, and
+/// its words may hold a prompt or a token.
+impl std::fmt::Debug for Seen {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Gone => f.write_str("Gone"),
+            Self::Unknown(why) => f.debug_tuple("Unknown").field(why).finish(),
+            Self::Of { uid, argv } => f
+                .debug_struct("Of")
+                .field("uid", uid)
+                .field("argv", &argv.as_ref().map(Vec::len))
+                .finish(),
+        }
+    }
 }
 
 /// What the kernel shows of `pid` now. Reading only: nothing here reaches a process.
@@ -665,6 +681,23 @@ mod tests {
     }
 
     /// A process of `uid` running `argv`.
+    #[test]
+    fn a_process_seen_shows_how_many_words_its_argv_has_but_never_a_word() {
+        let seen = of(1000, &["claude".into(), "--token=s3cret".into()]);
+        for shown in [format!("{seen:?}"), format!("{seen:#?}")] {
+            assert!(!shown.contains("s3cret"), "{shown}");
+            assert!(!shown.contains("claude"), "{shown}");
+            let squashed: String = shown.split_whitespace().collect();
+            assert!(
+                squashed.replace(",)", ")").contains("argv:Some(2)"),
+                "{shown}"
+            );
+            assert!(squashed.contains("uid:1000"), "{shown}");
+        }
+        let unread = Seen::Of { uid: 0, argv: None };
+        assert_eq!(format!("{unread:?}"), "Of { uid: 0, argv: None }");
+    }
+
     fn of(uid: u32, argv: &[OsString]) -> Seen {
         Seen::Of {
             uid,
