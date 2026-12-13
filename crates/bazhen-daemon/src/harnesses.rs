@@ -71,7 +71,7 @@ fn unique_bytes() -> [u8; 16] {
 }
 
 /// What the served harnesses are built over.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub(crate) struct World {
     /// What hooks are given to run: the stable link to the installed client.
     pub(crate) hook: String,
@@ -79,6 +79,18 @@ pub(crate) struct World {
     pub(crate) user_env: Env,
     pub(crate) home: String,
     pub(crate) socket: String,
+}
+
+/// Its captured environment by name alone: a value may be a secret of the user's.
+impl std::fmt::Debug for World {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("World")
+            .field("hook", &self.hook)
+            .field("user_env", &self.user_env.keys().collect::<Vec<_>>())
+            .field("home", &self.home)
+            .field("socket", &self.socket)
+            .finish()
+    }
 }
 
 /// The harnesses this daemon serves, as `production` builds them, over `world`.
@@ -126,6 +138,21 @@ pub(crate) fn served(world: World) -> Harnesses {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_world_shows_its_captured_environment_by_name_alone() {
+        let world = World {
+            hook: "/opt/bazhen/bazhen-hook".to_owned(),
+            user_env: Env::from([("API_KEY".into(), "s3cret".into())]),
+            home: "/home/u".to_owned(),
+            socket: "/run/b.sock".to_owned(),
+        };
+        for shown in [format!("{world:?}"), format!("{world:#?}")] {
+            assert!(!shown.contains("s3cret"), "{shown}");
+            assert!(shown.contains(r#""API_KEY""#), "{shown}");
+            assert!(shown.contains("/run/b.sock"), "{shown}");
+        }
+    }
 
     #[test]
     fn serves_claude_code_and_codex() {
