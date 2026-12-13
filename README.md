@@ -1,5 +1,7 @@
 # Bazhen
 
+Homepage: <https://bazhen.guangda.me/>
+
 Local-first environment for operating a fleet of 20+ concurrent development agents, with native
 coordinator, workstream-lead, and worker roles and fully interactive terminals.
 
