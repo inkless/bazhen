@@ -11,6 +11,8 @@ mod deliver;
 mod detail;
 mod js;
 mod launch;
+#[cfg(test)]
+mod redaction;
 mod report;
 mod text;
 
@@ -241,11 +243,23 @@ pub trait RunPort: Send + Sync {
 
 /// What a command printed, as UTF-8 with any other byte replaced, and how it ended: none when a
 /// signal ended it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Output {
     pub code: Option<i32>,
     pub stdout: String,
     pub stderr: String,
+}
+
+/// What a harness's command printed may echo mail it was handed: each stream shows only how long it
+/// is.
+impl std::fmt::Debug for Output {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Output")
+            .field("code", &self.code)
+            .field("stdout", &self.stdout.len())
+            .field("stderr", &self.stderr.len())
+            .finish()
+    }
 }
 
 /// A command that couldn't be run, or ran past its timeout.
@@ -479,4 +493,20 @@ pub fn production(deps: HarnessDeps) -> Harnesses {
 /// all now, so this is [`production`]; the daemon's own code builds from that.
 pub fn compiled(deps: HarnessDeps) -> Harnesses {
     production(deps)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::redaction::hides_the_secret;
+
+    #[test]
+    fn a_command_shows_how_long_its_output_is_but_never_the_output() {
+        let output = Output {
+            code: Some(0),
+            stdout: "export TOKEN=s3cret".to_owned(),
+            stderr: String::new(),
+        };
+        hides_the_secret(&output, &["stdout: 19", "stderr: 0", "code: Some(0)"]);
+    }
 }

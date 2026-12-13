@@ -10,13 +10,25 @@ use bazhen_protocol::mail_events::ApprovalDecision;
 use serde_json::{Value, json};
 
 /// A request for the human's approval, as the daemon acts on it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct Approval {
     pub(super) thread_id: String,
     /// The tool call it is for.
     pub(super) item_id: String,
     pub(super) summary: String,
     pub(super) detail: ApprovalDetail,
+}
+
+/// A summary quotes the tool call that asked: it shows only how long it is.
+impl std::fmt::Debug for Approval {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Approval")
+            .field("thread_id", &self.thread_id)
+            .field("item_id", &self.item_id)
+            .field("summary", &self.summary.len())
+            .field("detail", &self.detail)
+            .finish()
+    }
 }
 
 /// Whether a request is answered with a decision, allow or deny: an approval to run a command or
@@ -73,7 +85,7 @@ pub(super) fn approval_result(decision: ApprovalDecision) -> Value {
 
 /// A request that asks the human something other than allow or deny. Only a single free-text
 /// question can be answered from the inbox; the TUI takes the rest.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct Question {
     pub(super) thread_id: String,
     /// The tool call it is for; none for an elicitation, which names none.
@@ -84,6 +96,20 @@ pub(super) struct Question {
     pub(super) summary: String,
     /// The question a text reply answers, or none when only the TUI can answer it.
     pub(super) answers: Option<String>,
+}
+
+/// A key may hold an elicitation's message, and a summary quotes the question: each shows only how
+/// long it is.
+impl std::fmt::Debug for Question {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Question")
+            .field("thread_id", &self.thread_id)
+            .field("item_id", &self.item_id)
+            .field("key", &self.key.len())
+            .field("summary", &self.summary.len())
+            .field("answers", &self.answers)
+            .finish()
+    }
 }
 
 /// One of a `requestUserInput`'s questions.
@@ -218,5 +244,40 @@ pub(super) fn read_resolved(method: &str, params: &Js) -> Option<RequestId> {
         Js::Number(n) => Some(RequestId::Number(*n)),
         Js::String(s) => Some(RequestId::Text(s.clone())),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::redaction::hides_the_secret;
+
+    #[test]
+    fn an_approval_shows_how_long_its_summary_is_but_never_the_summary() {
+        let approval = Approval {
+            thread_id: "t1".to_owned(),
+            item_id: "i1".to_owned(),
+            summary: "export TOKEN=s3cret".to_owned(),
+            detail: ApprovalDetail {
+                tool: "commandExecution".to_owned(),
+                command: Some("export TOKEN=s3cret".to_owned()),
+                path: None,
+                cwd: None,
+                cut: Vec::new(),
+            },
+        };
+        hides_the_secret(&approval, &["summary: 19", "\"t1\"", "commandExecution"]);
+    }
+
+    #[test]
+    fn a_question_shows_how_long_its_key_and_summary_are_but_never_their_text() {
+        let question = Question {
+            thread_id: "t1".to_owned(),
+            item_id: None,
+            key: "export TOKEN=s3cret".to_owned(),
+            summary: "export TOKEN=s3cret".to_owned(),
+            answers: None,
+        };
+        hides_the_secret(&question, &["key: 19", "summary: 19", "\"t1\""]);
     }
 }

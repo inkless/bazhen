@@ -6,7 +6,7 @@ use bazhen_protocol::agents::{ActivityValue, Usage, UsageLimit};
 use bazhen_protocol::ids::AgentId;
 
 /// One report from a harness.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Report<'a> {
     /// A hook the launch installed, by its event, with the harness's own input as JSON.
     Hook { event: &'a str, payload: &'a [u8] },
@@ -24,6 +24,35 @@ pub enum Report<'a> {
     },
     /// The title the agent's terminal shows, as the terminal's runtime reports it.
     TerminalTitle { title: &'a str },
+}
+
+/// A hook's payload and a server's params are the harness's JSON, which may quote a prompt or a
+/// tool's input: each shows only how long it is.
+impl std::fmt::Debug for Report<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Hook { event, payload } => f
+                .debug_struct("Hook")
+                .field("event", event)
+                .field("payload", &payload.len())
+                .finish(),
+            Self::Notification { method, params } => f
+                .debug_struct("Notification")
+                .field("method", method)
+                .field("params", &params.len())
+                .finish(),
+            Self::ServerRequest { method, params, id } => f
+                .debug_struct("ServerRequest")
+                .field("method", method)
+                .field("params", &params.len())
+                .field("id", id)
+                .finish(),
+            Self::TerminalTitle { title } => f
+                .debug_struct("TerminalTitle")
+                .field("title", title)
+                .finish(),
+        }
+    }
 }
 
 /// What the daemon holds for the reporting agent that an adapter reads a report against.
@@ -152,7 +181,7 @@ pub struct Origin {
 /// One fact a report gives, which the daemon turns into events. A report's facts come in the
 /// order the daemon applies them, each under its [`Gate`]: a turn's end settles the mail it took
 /// before its activity is recorded.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub enum Observed {
     /// The report came from the agent's session: when it passes [`Gate::Owner`] and came from the
     /// TUI the daemon started, the TUI is up.
@@ -259,16 +288,120 @@ pub enum Observed {
     },
 }
 
+/// A summary quotes the tool call or question that asked: it shows only how long it is.
+impl std::fmt::Debug for Observed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Ready { sign } => f.debug_struct("Ready").field("sign", sign).finish(),
+            Self::SessionStarted { compacted } => f
+                .debug_struct("SessionStarted")
+                .field("compacted", compacted)
+                .finish(),
+            Self::Compacted { sign } => f.debug_struct("Compacted").field("sign", sign).finish(),
+            Self::Activity(value) => f.debug_tuple("Activity").field(value).finish(),
+            Self::Usage(value) => f.debug_tuple("Usage").field(value).finish(),
+            Self::AccountLimits(value) => f.debug_tuple("AccountLimits").field(value).finish(),
+            Self::Unloaded => f.write_str("Unloaded"),
+            Self::Resumed => f.write_str("Resumed"),
+            Self::SessionAnnounced { session } => f
+                .debug_struct("SessionAnnounced")
+                .field("session", session)
+                .finish(),
+            Self::ToolStarted { key, use_id } => f
+                .debug_struct("ToolStarted")
+                .field("key", key)
+                .field("use_id", use_id)
+                .finish(),
+            Self::ToolSettled { use_id } => f
+                .debug_struct("ToolSettled")
+                .field("use_id", use_id)
+                .finish(),
+            Self::ApprovalAsked {
+                key,
+                summary,
+                question,
+                detail,
+            } => f
+                .debug_struct("ApprovalAsked")
+                .field("key", key)
+                .field("summary", &summary.len())
+                .field("question", question)
+                .field("detail", detail)
+                .finish(),
+            Self::QuestionAsked { key, summary } => f
+                .debug_struct("QuestionAsked")
+                .field("key", key)
+                .field("summary", &summary.len())
+                .finish(),
+            Self::ApprovalSettled { key, how } => f
+                .debug_struct("ApprovalSettled")
+                .field("key", key)
+                .field("how", how)
+                .finish(),
+            Self::PromptStarted { prompt_id, carries } => f
+                .debug_struct("PromptStarted")
+                .field("prompt_id", prompt_id)
+                .field("carries", carries)
+                .finish(),
+            Self::TurnStarted => f.write_str("TurnStarted"),
+            Self::TurnOver => f.write_str("TurnOver"),
+            Self::TurnEnded { prompt_id } => f
+                .debug_struct("TurnEnded")
+                .field("prompt_id", prompt_id)
+                .finish(),
+            Self::TurnFailed { prompt_id, error } => f
+                .debug_struct("TurnFailed")
+                .field("prompt_id", prompt_id)
+                .field("error", error)
+                .finish(),
+            Self::MessageObserved { use_id, sent } => f
+                .debug_struct("MessageObserved")
+                .field("use_id", use_id)
+                .field("sent", sent)
+                .finish(),
+            Self::MailTaken { message_id } => f
+                .debug_struct("MailTaken")
+                .field("message_id", message_id)
+                .finish(),
+            Self::SubagentStarted { id } => {
+                f.debug_struct("SubagentStarted").field("id", id).finish()
+            }
+            Self::SubagentStopped { id } => {
+                f.debug_struct("SubagentStopped").field("id", id).finish()
+            }
+            Self::SubagentOver { id } => f.debug_struct("SubagentOver").field("id", id).finish(),
+            Self::Hold => f.write_str("Hold"),
+            Self::Release => f.write_str("Release"),
+            Self::TitleNames { candidate } => f
+                .debug_struct("TitleNames")
+                .field("candidate", candidate)
+                .finish(),
+        }
+    }
+}
+
 /// Which tool call a permission request is about, as far as the harness says: who made it, in
 /// which prompt, and the call itself. A request carries no call id, so it is matched to the
 /// started call with the same key.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct ToolKey {
     /// The text that keys the call, equal for the same call however it is reported.
     pub key: String,
     /// The subagent that made it, by its id; none for the agent's own.
     pub caller: Option<String>,
     pub prompt_id: Option<String>,
+}
+
+/// A key holds the tool call's whole input, which may be a command with a secret: it shows only how
+/// long it is.
+impl std::fmt::Debug for ToolKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ToolKey")
+            .field("key", &self.key.len())
+            .field("caller", &self.caller)
+            .field("prompt_id", &self.prompt_id)
+            .finish()
+    }
 }
 
 impl ToolKey {
@@ -314,7 +447,7 @@ pub enum LimitStop {
 }
 
 /// A message the agent sent with the harness's own messaging, as its report gives it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct SentMessage {
     /// The session's name as the agent wrote it.
     pub to: String,
@@ -322,4 +455,89 @@ pub struct SentMessage {
     pub summary: Option<String>,
     /// Whether the harness said it was sent.
     pub accepted: bool,
+}
+
+/// What an agent sent, and its summary, are mail: each shows only how long it is.
+impl std::fmt::Debug for SentMessage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SentMessage")
+            .field("to", &self.to)
+            .field("text", &self.text.len())
+            .field("summary", &self.summary.as_ref().map(String::len))
+            .field("accepted", &self.accepted)
+            .finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::redaction::hides_the_secret;
+
+    #[test]
+    fn a_report_shows_how_long_its_json_is_but_never_the_json() {
+        let json = br#"{"prompt":"export TOKEN=s3cret"}"#;
+        let reports = [
+            Report::Hook {
+                event: "UserPromptSubmit",
+                payload: json,
+            },
+            Report::Notification {
+                method: "item/started",
+                params: json,
+            },
+            Report::ServerRequest {
+                method: "item/tool/requestUserInput",
+                params: json,
+                id: "7",
+            },
+        ];
+        for report in reports {
+            hides_the_secret(&report, &["32"]);
+        }
+        hides_the_secret(&reports[0], &["payload: 32", "UserPromptSubmit"]);
+        hides_the_secret(&reports[2], &["params: 32", "id: \"7\""]);
+    }
+
+    #[test]
+    fn an_asked_approval_shows_how_long_its_summary_is_but_never_the_summary() {
+        let key = ToolKey {
+            key: "Bash".to_owned(),
+            caller: None,
+            prompt_id: None,
+        };
+        let asked = Observed::ApprovalAsked {
+            key: key.clone(),
+            summary: "export TOKEN=s3cret".to_owned(),
+            question: false,
+            detail: None,
+        };
+        hides_the_secret(&asked, &["summary: 19", "question: false"]);
+        let question = Observed::QuestionAsked {
+            key,
+            summary: "export TOKEN=s3cret".to_owned(),
+        };
+        hides_the_secret(&question, &["summary: 19", "QuestionAsked"]);
+    }
+
+    #[test]
+    fn a_tool_key_shows_how_long_it_is_but_never_the_call() {
+        let key = ToolKey {
+            key: r#"["main",null,"Bash",{"command":"export TOKEN=s3cret"}]"#.to_owned(),
+            caller: Some("helper".to_owned()),
+            prompt_id: None,
+        };
+        hides_the_secret(&key, &["key: 54", "\"helper\""]);
+    }
+
+    #[test]
+    fn a_sent_message_shows_how_long_it_is_but_never_the_text() {
+        let sent = SentMessage {
+            to: "lead".to_owned(),
+            text: "export TOKEN=s3cret".to_owned(),
+            summary: Some("export TOKEN=s3cret".to_owned()),
+            accepted: true,
+        };
+        hides_the_secret(&sent, &["text: 19", "summary: Some(19)", "\"lead\""]);
+    }
 }
