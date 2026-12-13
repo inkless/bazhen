@@ -388,8 +388,15 @@ pub const MOST_SNAPSHOT_TEXT: usize = MAX_REPLY_BYTES - (SNAPSHOT_HEAD - HEADER)
 /// A snapshot's frame, built in place: the VT text is written after room for the header, which
 /// [`SnapshotFrame::finish`] fills, so a snapshot as large as a frame may be is never copied into
 /// a frame of its own.
-#[derive(Debug)]
 pub struct SnapshotFrame(String);
+
+/// The frame by its length alone: a snapshot's VT text is what a terminal showed, and may hold a
+/// secret.
+impl std::fmt::Debug for SnapshotFrame {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("SnapshotFrame").field(&self.0.len()).finish()
+    }
+}
 
 impl Default for SnapshotFrame {
     fn default() -> Self {
@@ -1034,6 +1041,18 @@ mod tests {
         for shown in [format!("{decoder:?}"), format!("{decoder:#?}")] {
             assert!(!shown.contains("101"), "{shown}");
             assert!(shown.contains("buffer: 23"), "{shown}");
+        }
+    }
+
+    #[test]
+    fn a_snapshot_frame_shows_how_long_it_is_but_never_its_text() {
+        let mut frame = SnapshotFrame::default();
+        frame.text().push_str("export TOKEN=s3cret");
+        let len = SNAPSHOT_HEAD + 19;
+        for shown in [format!("{frame:?}"), format!("{frame:#?}")] {
+            assert!(!shown.contains("s3cret"), "{shown}");
+            assert!(shown.starts_with("SnapshotFrame("), "{shown}");
+            assert!(shown.contains(&len.to_string()), "{shown}");
         }
     }
 
