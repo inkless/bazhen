@@ -521,9 +521,10 @@ mod tests {
         let (send, receive) = mpsc::channel();
         let root = tree.clone();
         std::thread::spawn(move || send.send(read_in(&root, ".nvmrc")));
-        // Generous, so a loaded runner can't fail a read that doesn't block: only a blocking open
-        // of the FIFO, which no writer ever opens, runs into it.
-        let read = receive.recv_timeout(Duration::from_secs(20));
+        // Seconds, so a loaded runner can't fail a read that doesn't block, and under the 10 s
+        // falsify ends a quick test at under a break, so a blocking open fails here, on this
+        // assertion, rather than being cut off with no result.
+        let read = receive.recv_timeout(Duration::from_secs(5));
         fs::remove_dir_all(&scratch).unwrap();
         assert!(
             read.as_ref()
