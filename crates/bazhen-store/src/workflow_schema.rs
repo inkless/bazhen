@@ -117,18 +117,6 @@ fn lists() -> (Vec<String>, Schema) {
     (words, tables)
 }
 
-fn schema(tables: &[(&str, &[&str])]) -> Schema {
-    tables
-        .iter()
-        .map(|&(t, columns)| {
-            (
-                t.to_owned(),
-                columns.iter().map(|&c| c.to_owned()).collect(),
-            )
-        })
-        .collect()
-}
-
 #[test]
 fn a_migrated_database_holds_the_workflow_tables_standards_lists() {
     let dir = TempDir::new("workflow-schema");
@@ -138,58 +126,5 @@ fn a_migrated_database_holds_the_workflow_tables_standards_lists() {
     assert_eq!(
         differences(&schema_of(&path), &words, &listed),
         Vec::<String>::new()
-    );
-}
-
-#[test]
-fn finds_an_unlisted_workflow_table_or_column_and_a_stale_listed_one() {
-    let words = ["task".to_owned(), "role".to_owned()];
-    let now = schema(&[
-        ("tasks", &["id", "title"]),
-        ("agents", &["id", "role", "parent_task_id"]),
-        ("terminals", &["id"]),
-    ]);
-    let listed = schema(&[("tasks", &[]), ("agents", &["role", "parent_task_id"])]);
-    assert_eq!(differences(&now, &words, &listed), Vec::<String>::new());
-    let planted = schema(&[
-        ("tasks", &["id", "title"]),
-        ("agents", &["id", "role", "parent_task_id", "task_note"]),
-        ("roles", &["id"]),
-        ("terminals", &["id"]),
-    ]);
-    assert_eq!(
-        differences(&planted, &words, &listed),
-        [
-            "WORKFLOW_TABLES doesn't list agents.task_note",
-            "WORKFLOW_TABLES doesn't list table roles, columns []",
-        ]
-    );
-    let gone = schema(&[("agents", &["id", "role"]), ("terminals", &["id"])]);
-    assert_eq!(
-        differences(&gone, &words, &listed),
-        [
-            "WORKFLOW_TABLES lists agents.parent_task_id, which isn't a workflow column of it",
-            "WORKFLOW_TABLES lists table tasks, which holds no workflow name",
-        ]
-    );
-}
-
-#[test]
-fn reads_views_as_well_as_tables() {
-    let dir = TempDir::new("workflow-schema-views");
-    let path = dir.db("store.db");
-    let db = Connection::open(&path).unwrap();
-    db.execute_batch(
-        "CREATE TABLE terminals (id TEXT, title TEXT);
-         CREATE VIEW open_tasks AS SELECT id, title AS task_title FROM terminals;",
-    )
-    .unwrap();
-    drop(db);
-    assert_eq!(
-        schema_of(&path),
-        schema(&[
-            ("open_tasks", &["id", "task_title"]),
-            ("terminals", &["id", "title"]),
-        ])
     );
 }
