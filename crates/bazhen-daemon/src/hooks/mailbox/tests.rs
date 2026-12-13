@@ -147,18 +147,23 @@ impl Fixture {
     /// Posts a hook from the agent's own TUI, and reads its reply.
     fn post(&self, event: &str, payload: &Value) -> Reply {
         let hook = self.hook_of(event, payload);
-        let response =
-            self.runtime
-                .block_on(taken(&self.shared, &hook, None, Some(its_tui()), None));
+        let response = self.runtime.block_on(taken(
+            &self.shared,
+            &hook,
+            None,
+            Some(its_tui()),
+            None,
+            Instant::now(),
+        ));
         self.read(response)
     }
 
     /// Posts a waiter's hook, and comes back once it is held or answered.
     fn hold(&self, payload: &Value) -> JoinHandle<Response> {
         let (shared, hook) = (self.shared.clone(), self.hook_of("wait", payload));
-        let held = self
-            .runtime
-            .spawn(async move { taken(&shared, &hook, None, Some(its_tui()), None).await });
+        let held = self.runtime.spawn(async move {
+            taken(&shared, &hook, None, Some(its_tui()), None, Instant::now()).await
+        });
         let waiters = &self.shared.hooks.waiters;
         let settled = self.until(|| held.is_finished() || waiters.holds(&self.agent));
         assert!(settled, "the waiter was neither held nor answered");
@@ -671,9 +676,9 @@ impl Fixture {
             self.shared.clone(),
             self.hook_of("PermissionRequest", &asking()),
         );
-        let held = self
-            .runtime
-            .spawn(async move { taken(&shared, &hook, None, Some(its_tui()), None).await });
+        let held = self.runtime.spawn(async move {
+            taken(&shared, &hook, None, Some(its_tui()), None, Instant::now()).await
+        });
         let approvals = &self.shared.hooks.approvals;
         let item = || {
             approvals
@@ -929,4 +934,171 @@ fn takes_the_late_end_of_a_turn_a_newer_prompt_cut_short_for_no_end_of_the_turn_
     f.post("Stop", &stop("p-2"));
     // Only the turn under way ended: one boundary, which a wake outlasts.
     assert_eq!(f.mail().last().cloned(), Some(step("emitted", json!({}))));
+}
+
+impl Fixture {
+    /// Which deadline waits on `message`'s ack: none once it is acked or requeued.
+    fn ack_deadline(&self, message: &str) -> Option<u64> {
+        let mail = self.shared.hooks.mailbox.of(&self.agent);
+        self.runtime.block_on(async {
+            let mail = mail.lock().await;
+            mail.unacked.get(message).map(|unacked| unacked.deadline.id)
+        })
+    }
+
+    /// Folds the agent's queued mail into its turn `prompt` directly, and reads `message`'s ack
+    /// deadline before letting the agent's mail go, so no deadline can have come due since: the
+    /// offers made, and that deadline.
+    fn fold_reading_deadline(&self, prompt: &str, message: &str) -> (Vec<String>, Option<u64>) {
+        let mailbox = &self.shared.hooks.mailbox;
+        self.runtime.block_on(async {
+            let mut mail = mailbox.held(&self.agent).await.unwrap();
+            let folded = mailbox
+                .hand(&self.shared, &self.agent, &mut mail, Some(prompt), None)
+                .await
+                .unwrap()
+                .unwrap();
+            let deadline = mail.unacked.get(message).map(|unacked| unacked.deadline.id);
+            let offered = folded.offered.iter().map(ToString::to_string).collect();
+            (offered, deadline)
+        })
+    }
+
+    /// Folds the agent's queued mail into its turn `prompt` directly, its client taking the reply
+    /// only up to `by`.
+    fn fold_by(&self, prompt: &str, by: Instant) -> Reply {
+        let mailbox = &self.shared.hooks.mailbox;
+        let folded = self
+            .runtime
+            .block_on(mailbox.fold(&self.shared, &self.agent, prompt, Some(by)))
+            .unwrap();
+        Reply {
+            exit: folded.exit_code.to_string(),
+            offered: folded.offered.iter().map(ToString::to_string).collect(),
+            stdout: folded.stdout,
+            stderr: folded.stderr,
+        }
+    }
+}
+
+#[test]
+fn takes_a_folds_ack_late_while_its_turn_runs_and_delivers_it_once_when_the_turn_stops() {
+    let f = fixture(Deadlines {
+        ack: SHORT,
+        ..long()
+    });
+    f.post("UserPromptSubmit", &prompt("go", "p-1"));
+    let id = f.send("hello");
+    let (offered, first) = f.fold_reading_deadline("p-1", &id);
+    let came_due = f.until(|| f.ack_deadline(&id) != first);
+    f.ack(&offered);
+    f.post("Stop", &stop("p-1"));
+    let _held = f.hold(&idle());
+    assert_eq!(
+        (
+            first.is_some(),
+            came_due,
+            f.mail().split_off(1),
+            f.shared.hooks.waiters.holds(&f.agent),
+        ),
+        (
+            true,
+            true,
+            vec![
+                step("offered", json!({ "promptId": "p-1" })),
+                step("emitted", json!({})),
+                step("delivered", json!({})),
+            ],
+            true,
+        )
+    );
+}
+
+#[test]
+fn requeues_a_fold_never_acked_once_its_turn_ends_however_it_ends_and_wakes_the_agent_with_it() {
+    let ended_by = |end: &dyn Fn(&Fixture)| {
+        let f = fixture(long());
+        f.post("UserPromptSubmit", &prompt("go", "p-1"));
+        let id = f.send("hello");
+        let fold = f.post("PostToolUse", &tool_done("p-1"));
+        end(&f);
+        let after_the_end = f.mail().split_off(1);
+        // A waiter offered nothing is answered only at the test's deadline: not waited on.
+        let requeued = after_the_end.contains(&requeued("not_written"));
+        let again = requeued.then(|| f.answered(f.hold(&idle()))).flatten();
+        (
+            fold.offered.len(),
+            after_the_end,
+            again.map(|r| r.stderr.contains(&format!("possible re-delivery of {id}"))),
+        )
+    };
+    let stopped = ended_by(&|f| drop(f.post("Stop", &stop("p-1"))));
+    let failed = ended_by(&|f| drop(f.post("StopFailure", &stop_failure("p-1"))));
+    let cut_short = ended_by(&|f| drop(f.post("UserPromptSubmit", &prompt("next", "p-2"))));
+    let requeued_at_the_end = (
+        1,
+        vec![
+            step("offered", json!({ "promptId": "p-1" })),
+            requeued("not_written"),
+        ],
+        Some(true),
+    );
+    assert_eq!(
+        (stopped, failed, cut_short),
+        (
+            requeued_at_the_end.clone(),
+            requeued_at_the_end.clone(),
+            requeued_at_the_end
+        )
+    );
+}
+
+#[test]
+fn requeues_a_fold_whose_turn_never_ends_once_its_ack_deadline_has_waited_out_the_turn() {
+    let f = fixture(Deadlines {
+        ack: SHORT,
+        unseen: SHORT,
+    });
+    f.post("UserPromptSubmit", &prompt("go", "p-1"));
+    f.send("hello");
+    let since = Instant::now();
+    f.post("PostToolUse", &tool_done("p-1"));
+    let requeued_in_time = f.until(|| f.steps().contains(&"requeued".to_owned()));
+    let took = since.elapsed();
+    assert_eq!(
+        (requeued_in_time, f.mail().split_off(1)),
+        (
+            true,
+            vec![
+                step("offered", json!({ "promptId": "p-1" })),
+                requeued("not_written"),
+            ]
+        )
+    );
+    // Its ack's own deadline, then as many more as a wake waits out a turn under way.
+    let backstop = SHORT * (1 + UNSEEN_TURN_CHECKS);
+    assert!(took >= backstop, "requeued after {took:?}");
+}
+
+#[test]
+fn hands_a_fold_nothing_once_its_client_has_stopped_waiting_and_leaves_the_mail_for_the_next() {
+    let f = fixture(long());
+    f.post("UserPromptSubmit", &prompt("go", "p-1"));
+    f.send("hello");
+    let gone = Instant::now()
+        .checked_sub(Duration::from_millis(1))
+        .unwrap();
+    let late = f.fold_by("p-1", gone);
+    let after_the_late_one = f.steps();
+    let next = f.fold_by("p-1", Instant::now() + DEADLINE);
+    assert_eq!(
+        (
+            late.offered.len(),
+            late.stdout.is_empty(),
+            after_the_late_one,
+            next.offered.len(),
+            next.stdout.contains("hello"),
+        ),
+        (0, true, vec!["queued".to_owned()], 1, true)
+    );
 }

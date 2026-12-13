@@ -13,9 +13,9 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use bazhen_harness::{Answer, Mail, Pending, Resolution, Waiting};
+use bazhen_harness::{Answer, HookOutput, Mail, Pending, Resolution, Waiting};
 use bazhen_protocol::ids::{AgentId, MessageId};
 use bazhen_protocol::mail::{HookReply, MailboxState, OfferToken};
 use bazhen_protocol::mail_events::{
@@ -30,7 +30,10 @@ use super::{quiet, write};
 use crate::agents::Agents;
 use crate::routes::Shared;
 
-/// How long the hook client has to write what it was handed and ack it.
+/// How long the hook client has to write what it was handed and ack it. A fold's model request
+/// carries it or not whenever its ack comes, so the fold's ack counts as long as its turn is under
+/// way: the turn's end requeues it unacked, and its deadline then waits the turn out, as a written
+/// wake's does, in case that end is never heard.
 const ACK_DEADLINE: Duration = Duration::from_secs(10);
 
 /// How long a written wake may go unseen before it goes back to the queue: long, since the TUI
@@ -107,8 +110,9 @@ struct Unacked {
     /// The offer's token, which only an ack of this offer names.
     token: OfferToken,
     deadline: Deadline,
-    /// Whether it was folded into a turn, whose Stop delivers it however long that takes.
-    fold: bool,
+    /// The turn it was folded into, by its prompt id: that turn's Stop delivers it however long
+    /// that takes.
+    fold: Option<String>,
 }
 
 /// A timer that steps one message when it comes due, called off when dropped.
@@ -136,8 +140,9 @@ impl Drop for Deadline {
 /// What a deadline does when it comes due.
 #[derive(Debug, Clone, Copy)]
 enum Due {
-    /// The hook client never wrote the offer.
-    Ack,
+    /// The hook client never wrote the offer: for a fold whose turn is under way, not yet, with
+    /// this many more deadlines to wait that turn out.
+    Ack { checks: u32 },
     /// The written wake went unseen, with this many more deadlines to wait out a turn under way.
     Unseen { checks: u32 },
 }
@@ -225,12 +230,14 @@ impl Mailbox {
         whole(shared, async move { mailbox.offer_step(&on, &agent).await }).await
     }
 
-    /// Folds `agent`'s queued mail into its turn `prompt`: see [`Self::fold_step`].
+    /// Folds `agent`'s queued mail into its turn `prompt`, for a client that takes the reply until
+    /// `by`: see [`Self::fold_step`].
     pub(crate) async fn fold(
         self: &Arc<Self>,
         shared: &Shared,
         agent: &AgentId,
         prompt: &str,
+        by: Option<Instant>,
     ) -> Result<HookReply, String> {
         let (mailbox, on, agent, prompt) = (
             Arc::clone(self),
@@ -239,7 +246,7 @@ impl Mailbox {
             prompt.to_owned(),
         );
         whole(shared, async move {
-            mailbox.fold_step(&on, &agent, &prompt).await
+            mailbox.fold_step(&on, &agent, &prompt, by).await
         })
         .await
     }
@@ -336,7 +343,7 @@ impl Mailbox {
         if approval_held.await.map_err(|err| err.to_string())? {
             return Ok(());
         }
-        if let Some(reply) = self.hand(shared, agent, mail, None).await? {
+        if let Some(reply) = self.hand(shared, agent, mail, None, None).await? {
             // A waiter gone since leaves the offer unwritten, and its deadline requeues it.
             self.waiters.answer(agent, reply);
         }
@@ -344,17 +351,22 @@ impl Mailbox {
     }
 
     /// Folds `agent`'s queued mail into its turn `prompt` at a tool call's end, as much as the
-    /// harness's answer takes: quiet with nothing queued.
+    /// harness's answer takes: quiet with nothing queued, or once it is past `by`, when the hook's
+    /// client has stopped waiting and would write none of it.
     async fn fold_step(
         &self,
         shared: &Shared,
         agent: &AgentId,
         prompt: &str,
+        by: Option<Instant>,
     ) -> Result<HookReply, String> {
         let Some(mut mail) = self.held(agent).await else {
             return Ok(quiet());
         };
-        let Some(reply) = self.hand(shared, agent, &mut mail, Some(prompt)).await? else {
+        let Some(reply) = self
+            .hand(shared, agent, &mut mail, Some(prompt), by)
+            .await?
+        else {
             return Ok(quiet());
         };
         // A tool call ending means a turn is under way, even one whose prompt came before a
@@ -367,13 +379,15 @@ impl Mailbox {
 
     /// Hands over as much of `agent`'s queued mail as its harness's answer takes: to its waiter,
     /// or folded into the turn `fold`. Each message handed over is recorded offered, and its ack
-    /// deadline started. None when nothing is, or the agent takes no more mail.
+    /// deadline started. None when nothing is, the agent takes no more mail, or it is past `by`,
+    /// after which the hook's client takes no reply.
     async fn hand(
         &self,
         shared: &Shared,
         agent: &AgentId,
         mail: &mut AgentMail,
         fold: Option<&str>,
+        by: Option<Instant>,
     ) -> Result<Option<HookReply>, String> {
         let agents = shared.agents.clone().ok_or("this daemon runs no agents")?;
         let (id, prompt) = (agent.clone(), fold.map(str::to_owned));
@@ -381,11 +395,11 @@ impl Mailbox {
             let reads = w.reads();
             let binding = reads.agent_binding(id.as_str())?;
             let Some(binding) = binding.filter(|b| !GONE.contains(&b.state.as_str())) else {
-                return Ok(None);
+                return Ok(Handed::Nothing);
             };
             let Some(harness) = crate::mail::harness_of(agents.harnesses(), &binding.harness)
             else {
-                return Ok(None);
+                return Ok(Handed::Nothing);
             };
             let queued = reads.mail(id.as_str(), &[MailboxState::Queued])?;
             let queued: Vec<Mail<'_>> = queued
@@ -402,8 +416,13 @@ impl Mailbox {
                 Pending::Waiter
             };
             let Answer::Hook(output) = harness.answer(&pending, Resolution::Mail(&queued)) else {
-                return Ok(None);
+                return Ok(Handed::Nothing);
             };
+            // Read last, as the offer is recorded: mail handed to a client already gone would wait
+            // unwritten until its turn ends, where mail held back folds at the next tool call.
+            if !output.carried.is_empty() && by.is_some_and(|by| Instant::now() > by) {
+                return Ok(Handed::Late);
+            }
             let mut offered = Vec::new();
             for carried in &output.carried {
                 // The harness hands back only ids it was handed, which the store minted.
@@ -416,24 +435,39 @@ impl Mailbox {
                 w.mail_step(&message, change)?;
                 offered.push(message);
             }
-            Ok((!offered.is_empty()).then_some((output, offered)))
+            Ok(if offered.is_empty() {
+                Handed::Nothing
+            } else {
+                Handed::Offered(output, offered)
+            })
         })
         .await?;
-        let Some((output, offered)) = handed else {
-            return Ok(None);
+        let (output, offered) = match handed {
+            Handed::Offered(output, offered) => (output, offered),
+            Handed::Late => {
+                tracing::warn!(
+                    "bazhen: held back a fold of agent {agent}'s mail: its hook client had stopped \
+                     waiting"
+                );
+                return Ok(None);
+            }
+            Handed::Nothing => return Ok(None),
         };
         let mut tokens = Vec::with_capacity(offered.len());
         for message in &offered {
             let offer = format!("{}{}", self.prefix, self.next());
             let token = OfferToken::of(message, &offer)
                 .ok_or_else(|| format!("no offer token can be made of {message}"))?;
-            let deadline = self.after(shared, agent, message.as_str(), Due::Ack);
+            let due = Due::Ack {
+                checks: UNSEEN_TURN_CHECKS,
+            };
+            let deadline = self.after(shared, agent, message.as_str(), due, self.deadlines.ack);
             mail.unacked.insert(
                 message.as_str().to_owned(),
                 Unacked {
                     token: token.clone(),
                     deadline,
-                    fold: fold.is_some(),
+                    fold: fold.map(str::to_owned),
                 },
             );
             tokens.push(token);
@@ -461,7 +495,7 @@ impl Mailbox {
             .unacked
             .iter()
             .filter(|(_, unacked)| offered.contains(&unacked.token))
-            .map(|(id, unacked)| (id.clone(), unacked.fold))
+            .map(|(id, unacked)| (id.clone(), unacked.fold.is_some()))
             .collect();
         if written.is_empty() {
             return Ok(());
@@ -501,6 +535,8 @@ impl Mailbox {
             return Ok(());
         };
         if let Some(current) = self.turn(agent).filter(|turn| turn != prompt) {
+            self.requeue_unwritten_folds(shared, agent, &mut mail, Some(&current))
+                .await?;
             let took = took_in(shared, agent, &current).await?;
             for message in took {
                 self.requeue(
@@ -560,6 +596,8 @@ impl Mailbox {
             mail.ended = Some(prompt.to_owned());
         }
         self.clear_turn(agent);
+        self.requeue_unwritten_folds(shared, agent, &mut mail, prompt)
+            .await?;
         if let Some(prompt) = prompt {
             let took = took_in(shared, agent, prompt).await?;
             if failed {
@@ -585,6 +623,33 @@ impl Mailbox {
             }
         }
         self.turn_boundary(shared, agent, &mut mail).await
+    }
+
+    /// Requeues what was folded into the turn `prompt`, which has ended, and never acked: its
+    /// model request went without it, or the ack is lost, and only a fold's ack tells the two
+    /// apart. With no prompt the turn's end can't be told from another's, so every fold not yet
+    /// acked goes back.
+    async fn requeue_unwritten_folds(
+        &self,
+        shared: &Shared,
+        agent: &AgentId,
+        mail: &mut AgentMail,
+        prompt: Option<&str>,
+    ) -> Result<(), String> {
+        let unwritten: Vec<String> = mail
+            .unacked
+            .iter()
+            .filter(|(_, unacked)| {
+                let fold = unacked.fold.as_deref();
+                fold.is_some_and(|fold| prompt.is_none_or(|prompt| prompt == fold))
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        for message in unwritten {
+            self.requeue(shared, agent, mail, &message, RequeueReason::NotWritten)
+                .await?;
+        }
+        Ok(())
     }
 
     /// A wake written during a turn is taken into the next one, whose prompt comes after that
@@ -728,21 +793,25 @@ impl Mailbox {
         message: &str,
         checks: u32,
     ) {
-        let deadline = self.after(shared, agent, message, Due::Unseen { checks });
+        let due = Due::Unseen { checks };
+        let deadline = self.after(shared, agent, message, due, self.deadlines.unseen);
         // One watching it before is called off.
         mail.unseen.insert(message.to_owned(), deadline);
     }
 
-    /// A deadline for `message`, which runs on the agents' tracker and ends with the daemon: what
-    /// it held is requeued at the next start.
-    fn after(&self, shared: &Shared, agent: &AgentId, message: &str, due: Due) -> Deadline {
+    /// A deadline for `message` `wait` from now, which runs on the agents' tracker and ends with
+    /// the daemon: what it held is requeued at the next start.
+    fn after(
+        &self,
+        shared: &Shared,
+        agent: &AgentId,
+        message: &str,
+        due: Due,
+        wait: Duration,
+    ) -> Deadline {
         let id = self.next();
         let Some(agents) = shared.agents.as_ref() else {
             return Deadline { id, timer: None };
-        };
-        let wait = match due {
-            Due::Ack => self.deadlines.ack,
-            Due::Unseen { .. } => self.deadlines.unseen,
         };
         let (on, agent, message) = (shared.clone(), agent.clone(), message.to_owned());
         let stop = shared.stop.token().clone();
@@ -778,12 +847,20 @@ impl Mailbox {
             return Ok(());
         };
         match due {
-            Due::Ack => {
-                if mail
+            Due::Ack { checks } => {
+                let Some(unacked) = mail
                     .unacked
-                    .get(message)
-                    .is_none_or(|unacked| unacked.deadline.id != id)
-                {
+                    .get_mut(message)
+                    .filter(|unacked| unacked.deadline.id == id)
+                else {
+                    return Ok(());
+                };
+                let turn = self.turn(agent);
+                let in_its_turn = unacked.fold.is_some() && unacked.fold == turn;
+                if in_its_turn && checks > 0 {
+                    let due = Due::Ack { checks: checks - 1 };
+                    let rearmed = self.after(shared, agent, message, due, self.deadlines.unseen);
+                    std::mem::replace(&mut unacked.deadline, rearmed).fired();
                     return Ok(());
                 }
                 if let Some(unacked) = mail.unacked.remove(message) {
@@ -914,6 +991,16 @@ fn step_from(
     }
     w.mail_step(&message, change)?;
     Ok(true)
+}
+
+/// What [`Mailbox::hand`] made of an agent's queued mail.
+enum Handed {
+    /// None handed over: nothing queued, or nothing the agent takes.
+    Nothing,
+    /// Held back, its hook's client having stopped waiting.
+    Late,
+    /// The harness's answer, and the messages it carries, each recorded offered.
+    Offered(HookOutput, Vec<MessageId>),
 }
 
 #[cfg(test)]

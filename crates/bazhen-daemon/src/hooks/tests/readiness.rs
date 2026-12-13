@@ -202,7 +202,7 @@ impl Fixture {
             "UserPromptSubmit",
             &prompt("session-1"),
         );
-        taken(&self.shared, &hook, None, Some(peer), None).await;
+        taken(&self.shared, &hook, None, Some(peer), None, Instant::now()).await;
     }
 }
 

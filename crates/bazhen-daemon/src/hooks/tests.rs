@@ -147,7 +147,14 @@ impl Fixture {
 
     fn post(&self, version: &str, event: &str, payload: &Value, peer: PeerRead) -> Response {
         let hook = self.request(version, event, payload);
-        runtime().block_on(taken(&self.shared, &hook, None, Some(peer), None))
+        runtime().block_on(taken(
+            &self.shared,
+            &hook,
+            None,
+            Some(peer),
+            None,
+            Instant::now(),
+        ))
     }
 
     /// Posts a waiter's hook, and says whether it is held; once it is, its client goes. A hook
@@ -156,7 +163,7 @@ impl Fixture {
         let hook = self.request(HOOK_PROTOCOL_VERSION, "wait", payload);
         let held = runtime().block_on(async {
             tokio::time::timeout(DEADLINE, async {
-                let answered = taken(&self.shared, &hook, None, Some(peer), None);
+                let answered = taken(&self.shared, &hook, None, Some(peer), None, Instant::now());
                 let mut answered = std::pin::pin!(answered);
                 loop {
                     tokio::select! {
