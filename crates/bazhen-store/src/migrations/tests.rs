@@ -77,3 +77,51 @@ fn dates_each_agent_s_last_start_from_its_newest_launch_or_answered_respawn_or_r
         ]
     );
 }
+
+#[test]
+fn keeps_items_from_before_details_with_none_and_a_detail_after() {
+    crate::fixture::upgrades_through("2026-12-13-attention-detail");
+    let dir = crate::testing::TempDir::new("attention-detail");
+    let path = dir.db("bazhen.db");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-13-attention-detail")
+        .unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT 1, id, '2026-11-01T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, created_event_id, updated_event_id)
+         VALUES ('agent_1', 'env_1', 'codex', 'p', '/', 'running', 1, 1);
+         INSERT INTO attention_items (id, agent_session_id, state, summary, main_agent, kind,
+           created_event_id, updated_event_id)
+         VALUES ('attn_1', 'agent_1', 'open', 'Bash: ls', 1, 'approval', 1, 1);",
+    )
+    .unwrap();
+    drop(db);
+    drop(crate::Store::open(&path).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO attention_items (id, agent_session_id, state, summary, main_agent, kind,
+           created_event_id, updated_event_id, detail)
+         VALUES ('attn_2', 'agent_1', 'open', 'Bash: ls', 1, 'approval', 1, 1, '{}');",
+    )
+    .unwrap();
+    let details: Vec<(String, Option<String>)> = db
+        .prepare("SELECT id, detail FROM attention_items ORDER BY id")
+        .unwrap()
+        .query_map((), |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        details,
+        [
+            ("attn_1".to_owned(), None),
+            ("attn_2".to_owned(), Some("{}".to_owned()))
+        ]
+    );
+}

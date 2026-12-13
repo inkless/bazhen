@@ -312,6 +312,7 @@ impl Codex {
                 key: key.clone(),
                 summary: summary.clone(),
                 question: answers.is_some(),
+                detail: approval.as_ref().map(|a| a.detail.clone()),
             },
         };
         let mut t = self.threads();

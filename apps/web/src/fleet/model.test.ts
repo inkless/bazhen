@@ -69,6 +69,7 @@ const snapshot = (agents: Agent[], waitingOn: Agent[] = []): StateSnapshot => ({
     messageId: null,
     openedAt: "2026-11-12T00:00:00.000Z",
     actions: ["allow" as const, "deny" as const],
+    detail: null,
   })),
   messages: [],
 });

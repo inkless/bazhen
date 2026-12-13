@@ -5851,5 +5851,1169 @@
         }
       ]
     }
+  },
+  {
+    "name": "example 1, with what each approval asks to do",
+    "wire": {
+      "epoch": "e1",
+      "eventId": 42,
+      "environments": [
+        {
+          "id": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "local",
+          "host": "my-mac"
+        }
+      ],
+      "agents": [
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "name": "dev-27",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "claude-code",
+          "project": "bazhen",
+          "cwd": "/work",
+          "state": "running",
+          "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "generation": 3,
+          "externalRef": {
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "kind": "claude-session",
+            "id": "s-1"
+          },
+          "exit": {
+            "type": "exited",
+            "code": 1
+          },
+          "theme": "light",
+          "themes": ["light", "dark"],
+          "activity": {
+            "value": "limited",
+            "source": "native",
+            "confidence": 0.75,
+            "observedAt": "2026-11-16T12:00:00.000Z",
+            "detail": "rate_limit",
+            "resetsAt": "2026-11-16T12:00:00.000Z"
+          },
+          "usage": {
+            "model": "claude-opus-5-5",
+            "contextUsedPercent": 41.5,
+            "contextWindowTokens": 200000,
+            "limits": [
+              {
+                "window": "five_hour",
+                "usedPercent": 100,
+                "resetsAt": "2026-11-16T12:00:00.000Z"
+              },
+              {
+                "window": "spend_limit",
+                "usedPercent": 104.5
+              }
+            ]
+          },
+          "attachCommand": "bazhen terminals attach term_1",
+          "commands": ["close", "respawn", "signal", "relaunch"],
+          "resumable": true,
+          "canOpenShell": true,
+          "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "listening": true,
+          "headline": {
+            "text": "Halfway.",
+            "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "at": "2026-11-16T12:00:00.000Z"
+          },
+          "needsRestart": {
+            "holderPid": 4242,
+            "served": true
+          },
+          "role": "reviewer",
+          "promptChanged": true,
+          "startRequestedAt": "2026-11-16T12:00:00.000Z"
+        },
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "codex",
+          "project": "p",
+          "cwd": "/w",
+          "state": "exited",
+          "terminalId": null,
+          "generation": null,
+          "externalRef": null,
+          "exit": {
+            "type": "signalled",
+            "signal": "SIGTERM"
+          }
+        },
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "codex",
+          "project": "p",
+          "cwd": "/w",
+          "state": "exited",
+          "terminalId": null,
+          "generation": null,
+          "externalRef": null,
+          "exit": null,
+          "activity": {
+            "value": "idle",
+            "source": "heuristic",
+            "confidence": 1,
+            "observedAt": "2026-11-16T12:00:00.000Z"
+          },
+          "usage": {},
+          "attachCommand": null,
+          "launchedBy": null,
+          "headline": null,
+          "needsRestart": {
+            "holderPid": null
+          },
+          "role": null,
+          "promptChanged": false,
+          "startRequestedAt": null
+        }
+      ],
+      "attention": [
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "closeReason": "answered",
+          "summary": "Run it?",
+          "kind": "approval",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "actions": ["allow", "deny", "reply", "resend", "dismiss"],
+          "detail": {
+            "tool": "Bash",
+            "command": "git push --force-with-lease origin lk-198",
+            "path": null,
+            "cwd": "/w/lk-198",
+            "cut": ["command", "cwd"]
+          }
+        },
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "open",
+          "closeReason": null,
+          "summary": "Run it?",
+          "kind": "approval",
+          "taskId": null,
+          "messageId": null,
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "actions": [],
+          "detail": {
+            "tool": "Edit",
+            "command": null,
+            "path": "/w/lk-198/src/a.rs",
+            "cwd": null,
+            "cut": ["tool", "path"]
+          }
+        },
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "closeReason": "answered",
+          "summary": "Run it?",
+          "kind": "question",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "actions": ["allow", "deny", "reply", "resend", "dismiss"],
+          "detail": null
+        }
+      ],
+      "messages": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "queued"
+        }
+      ],
+      "shells": [
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "running",
+          "generation": 1,
+          "cwd": "/w",
+          "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "name": "build",
+          "foreground": {
+            "command": "make",
+            "since": "2026-11-16T12:00:00.000Z"
+          },
+          "theme": "dark",
+          "attachCommand": "bazhen terminals attach term_2",
+          "commands": ["close", "restart", "rename", "unlink"],
+          "retypeable": true,
+          "needsRestart": {
+            "holderPid": 7,
+            "served": false
+          }
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "creating",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "dark",
+          "attachCommand": null,
+          "commands": ["close", "rename"],
+          "creatingSince": "2026-11-16T12:00:00.000Z"
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "light",
+          "attachCommand": null,
+          "commands": []
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "light",
+          "attachCommand": null,
+          "commands": [],
+          "name": null,
+          "foreground": null,
+          "needsRestart": null
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "light",
+          "attachCommand": null,
+          "commands": [],
+          "needsRestart": {
+            "holderPid": null
+          }
+        }
+      ],
+      "tasks": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "assignments": [
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "ended",
+          "endReason": "unassigned"
+        },
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": null,
+          "state": "active",
+          "endReason": null
+        }
+      ],
+      "notices": [
+        {
+          "id": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "device_paired",
+          "state": "closed",
+          "closeReason": "dismissed",
+          "summary": "A device paired",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "device": {
+            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "phone",
+            "origin": "https://box.ts.net",
+            "address": "192.168.1.5"
+          },
+          "actions": ["dismiss"],
+          "closedBy": "owner-socket",
+          "closedFrom": {
+            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "phone"
+          }
+        },
+        {
+          "id": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "device_paired",
+          "state": "open",
+          "closeReason": null,
+          "summary": "A device paired",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "device": null,
+          "actions": ["dismiss"],
+          "closedBy": null,
+          "closedFrom": null
+        },
+        {
+          "id": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "device_paired",
+          "state": "open",
+          "closeReason": null,
+          "summary": "A device paired",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "device": {
+            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "phone",
+            "origin": "https://box.ts.net",
+            "address": null
+          },
+          "actions": ["dismiss"],
+          "closedBy": null,
+          "closedFrom": null
+        }
+      ],
+      "observed": [
+        {
+          "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "from": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "summary": "ping",
+          "accepted": true,
+          "at": "2026-11-16T12:00:00.000Z"
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 1, with what each approval asks to do, with a field no version defines in each of its objects",
+    "wire": {
+      "epoch": "e1",
+      "eventId": 42,
+      "environments": [
+        {
+          "id": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "local",
+          "host": "my-mac",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "agents": [
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "name": "dev-27",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "claude-code",
+          "project": "bazhen",
+          "cwd": "/work",
+          "state": "running",
+          "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "generation": 3,
+          "externalRef": {
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "kind": "claude-session",
+            "id": "s-1",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "exit": {
+            "type": "exited",
+            "code": 1,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "theme": "light",
+          "themes": ["light", "dark"],
+          "activity": {
+            "value": "limited",
+            "source": "native",
+            "confidence": 0.75,
+            "observedAt": "2026-11-16T12:00:00.000Z",
+            "detail": "rate_limit",
+            "resetsAt": "2026-11-16T12:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "usage": {
+            "model": "claude-opus-5-5",
+            "contextUsedPercent": 41.5,
+            "contextWindowTokens": 200000,
+            "limits": [
+              {
+                "window": "five_hour",
+                "usedPercent": 100,
+                "resetsAt": "2026-11-16T12:00:00.000Z",
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "window": "spend_limit",
+                "usedPercent": 104.5,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "attachCommand": "bazhen terminals attach term_1",
+          "commands": ["close", "respawn", "signal", "relaunch"],
+          "resumable": true,
+          "canOpenShell": true,
+          "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "listening": true,
+          "headline": {
+            "text": "Halfway.",
+            "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "at": "2026-11-16T12:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "needsRestart": {
+            "holderPid": 4242,
+            "served": true,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "role": "reviewer",
+          "promptChanged": true,
+          "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "codex",
+          "project": "p",
+          "cwd": "/w",
+          "state": "exited",
+          "terminalId": null,
+          "generation": null,
+          "externalRef": null,
+          "exit": {
+            "type": "signalled",
+            "signal": "SIGTERM",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "codex",
+          "project": "p",
+          "cwd": "/w",
+          "state": "exited",
+          "terminalId": null,
+          "generation": null,
+          "externalRef": null,
+          "exit": null,
+          "activity": {
+            "value": "idle",
+            "source": "heuristic",
+            "confidence": 1,
+            "observedAt": "2026-11-16T12:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "usage": {
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "attachCommand": null,
+          "launchedBy": null,
+          "headline": null,
+          "needsRestart": {
+            "holderPid": null,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "role": null,
+          "promptChanged": false,
+          "startRequestedAt": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "attention": [
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "closeReason": "answered",
+          "summary": "Run it?",
+          "kind": "approval",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "actions": ["allow", "deny", "reply", "resend", "dismiss"],
+          "detail": {
+            "tool": "Bash",
+            "command": "git push --force-with-lease origin lk-198",
+            "path": null,
+            "cwd": "/w/lk-198",
+            "cut": ["command", "cwd"],
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "open",
+          "closeReason": null,
+          "summary": "Run it?",
+          "kind": "approval",
+          "taskId": null,
+          "messageId": null,
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "actions": [],
+          "detail": {
+            "tool": "Edit",
+            "command": null,
+            "path": "/w/lk-198/src/a.rs",
+            "cwd": null,
+            "cut": ["tool", "path"],
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "closeReason": "answered",
+          "summary": "Run it?",
+          "kind": "question",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "actions": ["allow", "deny", "reply", "resend", "dismiss"],
+          "detail": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "messages": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "queued",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "shells": [
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "running",
+          "generation": 1,
+          "cwd": "/w",
+          "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "name": "build",
+          "foreground": {
+            "command": "make",
+            "since": "2026-11-16T12:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "theme": "dark",
+          "attachCommand": "bazhen terminals attach term_2",
+          "commands": ["close", "restart", "rename", "unlink"],
+          "retypeable": true,
+          "needsRestart": {
+            "holderPid": 7,
+            "served": false,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "creating",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "dark",
+          "attachCommand": null,
+          "commands": ["close", "rename"],
+          "creatingSince": "2026-11-16T12:00:00.000Z",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "light",
+          "attachCommand": null,
+          "commands": [],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "light",
+          "attachCommand": null,
+          "commands": [],
+          "name": null,
+          "foreground": null,
+          "needsRestart": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "light",
+          "attachCommand": null,
+          "commands": [],
+          "needsRestart": {
+            "holderPid": null,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "tasks": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "assignments": [
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "ended",
+          "endReason": "unassigned",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": null,
+          "state": "active",
+          "endReason": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "notices": [
+        {
+          "id": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "device_paired",
+          "state": "closed",
+          "closeReason": "dismissed",
+          "summary": "A device paired",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "device": {
+            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "phone",
+            "origin": "https://box.ts.net",
+            "address": "192.168.1.5",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "actions": ["dismiss"],
+          "closedBy": "owner-socket",
+          "closedFrom": {
+            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "phone",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "device_paired",
+          "state": "open",
+          "closeReason": null,
+          "summary": "A device paired",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "device": null,
+          "actions": ["dismiss"],
+          "closedBy": null,
+          "closedFrom": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "id": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "device_paired",
+          "state": "open",
+          "closeReason": null,
+          "summary": "A device paired",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "device": {
+            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "phone",
+            "origin": "https://box.ts.net",
+            "address": null,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "actions": ["dismiss"],
+          "closedBy": null,
+          "closedFrom": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "observed": [
+        {
+          "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "from": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "summary": "ping",
+          "accepted": true,
+          "at": "2026-11-16T12:00:00.000Z",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 1, each approval's detail null",
+    "wire": {
+      "epoch": "e1",
+      "eventId": 42,
+      "environments": [
+        {
+          "id": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "local",
+          "host": "my-mac"
+        }
+      ],
+      "agents": [
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "name": "dev-27",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "claude-code",
+          "project": "bazhen",
+          "cwd": "/work",
+          "state": "running",
+          "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "generation": 3,
+          "externalRef": {
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "kind": "claude-session",
+            "id": "s-1"
+          },
+          "exit": {
+            "type": "exited",
+            "code": 1
+          },
+          "theme": "light",
+          "themes": ["light", "dark"],
+          "activity": {
+            "value": "limited",
+            "source": "native",
+            "confidence": 0.75,
+            "observedAt": "2026-11-16T12:00:00.000Z",
+            "detail": "rate_limit",
+            "resetsAt": "2026-11-16T12:00:00.000Z"
+          },
+          "usage": {
+            "model": "claude-opus-5-5",
+            "contextUsedPercent": 41.5,
+            "contextWindowTokens": 200000,
+            "limits": [
+              {
+                "window": "five_hour",
+                "usedPercent": 100,
+                "resetsAt": "2026-11-16T12:00:00.000Z"
+              },
+              {
+                "window": "spend_limit",
+                "usedPercent": 104.5
+              }
+            ]
+          },
+          "attachCommand": "bazhen terminals attach term_1",
+          "commands": ["close", "respawn", "signal", "relaunch"],
+          "resumable": true,
+          "canOpenShell": true,
+          "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "listening": true,
+          "headline": {
+            "text": "Halfway.",
+            "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "at": "2026-11-16T12:00:00.000Z"
+          },
+          "needsRestart": {
+            "holderPid": 4242,
+            "served": true
+          },
+          "role": "reviewer",
+          "promptChanged": true,
+          "startRequestedAt": "2026-11-16T12:00:00.000Z"
+        },
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "codex",
+          "project": "p",
+          "cwd": "/w",
+          "state": "exited",
+          "terminalId": null,
+          "generation": null,
+          "externalRef": null,
+          "exit": {
+            "type": "signalled",
+            "signal": "SIGTERM"
+          }
+        },
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "codex",
+          "project": "p",
+          "cwd": "/w",
+          "state": "exited",
+          "terminalId": null,
+          "generation": null,
+          "externalRef": null,
+          "exit": null,
+          "activity": {
+            "value": "idle",
+            "source": "heuristic",
+            "confidence": 1,
+            "observedAt": "2026-11-16T12:00:00.000Z"
+          },
+          "usage": {},
+          "attachCommand": null,
+          "launchedBy": null,
+          "headline": null,
+          "needsRestart": {
+            "holderPid": null
+          },
+          "role": null,
+          "promptChanged": false,
+          "startRequestedAt": null
+        }
+      ],
+      "attention": [
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "closeReason": "answered",
+          "summary": "Run it?",
+          "kind": "approval",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "actions": ["allow", "deny", "reply", "resend", "dismiss"],
+          "detail": null
+        },
+        {
+          "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "open",
+          "closeReason": null,
+          "summary": "Run it?",
+          "kind": "approval",
+          "taskId": null,
+          "messageId": null,
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "actions": [],
+          "detail": null
+        }
+      ],
+      "messages": [
+        {
+          "id": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "queued"
+        }
+      ],
+      "shells": [
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "running",
+          "generation": 1,
+          "cwd": "/w",
+          "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "name": "build",
+          "foreground": {
+            "command": "make",
+            "since": "2026-11-16T12:00:00.000Z"
+          },
+          "theme": "dark",
+          "attachCommand": "bazhen terminals attach term_2",
+          "commands": ["close", "restart", "rename", "unlink"],
+          "retypeable": true,
+          "needsRestart": {
+            "holderPid": 7,
+            "served": false
+          }
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "creating",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "dark",
+          "attachCommand": null,
+          "commands": ["close", "rename"],
+          "creatingSince": "2026-11-16T12:00:00.000Z"
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "light",
+          "attachCommand": null,
+          "commands": []
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "light",
+          "attachCommand": null,
+          "commands": [],
+          "name": null,
+          "foreground": null,
+          "needsRestart": null
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "closed",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "light",
+          "attachCommand": null,
+          "commands": [],
+          "needsRestart": {
+            "holderPid": null
+          }
+        }
+      ],
+      "tasks": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "assignments": [
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "ended",
+          "endReason": "unassigned"
+        },
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": null,
+          "state": "active",
+          "endReason": null
+        }
+      ],
+      "notices": [
+        {
+          "id": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "device_paired",
+          "state": "closed",
+          "closeReason": "dismissed",
+          "summary": "A device paired",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "device": {
+            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "phone",
+            "origin": "https://box.ts.net",
+            "address": "192.168.1.5"
+          },
+          "actions": ["dismiss"],
+          "closedBy": "owner-socket",
+          "closedFrom": {
+            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "phone"
+          }
+        },
+        {
+          "id": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "device_paired",
+          "state": "open",
+          "closeReason": null,
+          "summary": "A device paired",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "device": null,
+          "actions": ["dismiss"],
+          "closedBy": null,
+          "closedFrom": null
+        },
+        {
+          "id": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "device_paired",
+          "state": "open",
+          "closeReason": null,
+          "summary": "A device paired",
+          "openedAt": "2026-11-16T12:00:00.000Z",
+          "device": {
+            "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "phone",
+            "origin": "https://box.ts.net",
+            "address": null
+          },
+          "actions": ["dismiss"],
+          "closedBy": null,
+          "closedFrom": null
+        }
+      ],
+      "observed": [
+        {
+          "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "from": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "summary": "ping",
+          "accepted": true,
+          "at": "2026-11-16T12:00:00.000Z"
+        }
+      ]
+    }
   }
 ]

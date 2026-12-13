@@ -139,6 +139,10 @@ pub struct AttentionOpened {
     pub tool_use_id: Option<String>,
     /// Asked by the agent itself, whose turn ending closes it, rather than by a subagent.
     pub main_agent: bool,
+    /// What an approval asks to do, where its harness said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::mail::ApprovalDetail"))]
+    pub detail: Option<crate::mail::ApprovalDetail>,
 }
 
 /// The human's answer to an approval.

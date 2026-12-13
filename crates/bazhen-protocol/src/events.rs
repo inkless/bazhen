@@ -203,6 +203,7 @@ pub const EVENT_KINDS: &[EventKind] = &[
             "messageId",
             "toolUseId",
             "mainAgent",
+            "detail",
         ],
     ),
     registered("attention.answered", "attention", &["decision"]),

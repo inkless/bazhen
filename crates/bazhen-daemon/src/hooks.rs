@@ -35,11 +35,11 @@ use bazhen_protocol::agents::{Activity, ActivitySource, ActivityValue, AgentStat
 use bazhen_protocol::edge::{edge, hook_refusal_logged};
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{
-    AttentionKind, HOOK_PROTOCOL_VERSION, HOOK_REPLY_TYPE, HookAck, HookReply, HookRequest,
-    OfferToken,
+    ApprovalDetail, AttentionKind, HOOK_PROTOCOL_VERSION, HOOK_REPLY_TYPE, HookAck, HookReply,
+    HookRequest, OfferToken,
 };
 use bazhen_protocol::mail_events::AttentionClosedReason;
-use bazhen_store::{AgentBinding, Store};
+use bazhen_store::{AgentBinding, Asked, Store};
 
 pub(crate) use self::activity::RESTARTED;
 use self::activity::{Change, Tracker};
@@ -574,6 +574,7 @@ async fn binding_of(store: &Writer, agent: &AgentId) -> Result<Option<AgentBindi
 struct Asking<'a> {
     key: &'a ToolKey,
     summary: &'a str,
+    detail: Option<&'a ApprovalDetail>,
     kind: AttentionKind,
     session: Option<&'a str>,
     /// The server that asks it, none for a hook.
@@ -1014,6 +1015,7 @@ impl Hooks {
                 key,
                 summary,
                 question,
+                detail,
             } => {
                 let kind = if *question {
                     AttentionKind::Question
@@ -1028,6 +1030,7 @@ impl Hooks {
                 let asking = Asking {
                     key,
                     summary,
+                    detail: detail.as_ref(),
                     kind,
                     session,
                     served,
@@ -1040,6 +1043,7 @@ impl Hooks {
                 let asking = Asking {
                     key,
                     summary,
+                    detail: None,
                     kind: AttentionKind::Question,
                     session,
                     served,
@@ -1098,6 +1102,7 @@ impl Hooks {
             }),
         };
         let (asker, kind, summary) = (agent.clone(), asking.kind, asking.summary.to_owned());
+        let detail = asking.detail.cloned();
         let (approvals, served, mut hold) =
             (Arc::clone(&self.approvals), asking.served, asking.hold);
         let main_agent = entry.key.main_agent();
@@ -1112,8 +1117,14 @@ impl Hooks {
                 {
                     return Ok(Some(again));
                 }
-                let opened =
-                    store.write(|w| w.ask_attention(&asker, kind, &summary, use_id, main_agent))?;
+                let item = Asked {
+                    kind,
+                    summary: &summary,
+                    detail,
+                    tool_use_id: use_id,
+                    main_agent,
+                };
+                let opened = store.write(|w| w.ask_attention(&asker, item))?;
                 let Some(id) = opened else {
                     return Ok(None);
                 };

@@ -36,6 +36,7 @@ const item = (kind: AttentionKind, openedAt: string, over: Partial<Attention> = 
   messageId: null,
   openedAt,
   actions: [],
+  detail: null,
   ...over,
 });
 

@@ -9,7 +9,7 @@ use crate::{
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
 use bazhen_protocol::agents::{Usage, UsageLimit};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
-use bazhen_protocol::mail::HOOK_REPLY_MAX_BYTES;
+use bazhen_protocol::mail::{ApprovalDetail, HOOK_REPLY_MAX_BYTES};
 use bazhen_protocol::mail_events::ApprovalDecision;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
@@ -580,6 +580,7 @@ fn keys_a_permission_request_as_json_stringify_does_its_call_and_holds_it_for_th
                 key: key.clone(),
                 summary: asked["summary"].as_str().unwrap_or_default().to_owned(),
                 question: false,
+                detail: Some(crate::detail::approval("Bash", None, None, None)),
             },
         ]
     );
@@ -590,6 +591,67 @@ fn keys_a_permission_request_as_json_stringify_does_its_call_and_holds_it_for_th
             wait_ms: Some(50_000)
         })
     );
+}
+
+/// What the permission request `payload` asks to do, as the inbox is told it.
+fn detail_of(payload: &str) -> Option<ApprovalDetail> {
+    facts(&ingest("PermissionRequest", payload))
+        .into_iter()
+        .find_map(|fact| match fact {
+            Observed::ApprovalAsked { detail, .. } => Some(detail),
+            _ => None,
+        })
+        .flatten()
+}
+
+#[test]
+fn tells_the_inbox_the_command_the_file_and_the_directory_a_permission_request_names() {
+    let detail = |tool_and_input: &str| {
+        detail_of(&format!(
+            r#"{{"prompt_id":"p","cwd":"/w/tree",{tool_and_input}}}"#
+        ))
+    };
+    assert_eq!(
+        detail(r#""tool_name":"Bash","tool_input":{"command":"git push","description":"Push"}"#),
+        Some(crate::detail::approval(
+            "Bash",
+            Some("git push"),
+            None,
+            Some("/w/tree")
+        ))
+    );
+    assert_eq!(
+        detail(r#""tool_name":"Edit","tool_input":{"file_path":"/w/a.rs","old_string":"s3cret"}"#),
+        Some(crate::detail::approval(
+            "Edit",
+            None,
+            Some("/w/a.rs"),
+            Some("/w/tree")
+        ))
+    );
+    assert_eq!(
+        detail(r#""tool_name":"NotebookEdit","tool_input":{"notebook_path":"/w/n.ipynb"}"#),
+        Some(crate::detail::approval(
+            "NotebookEdit",
+            None,
+            Some("/w/n.ipynb"),
+            Some("/w/tree")
+        ))
+    );
+    assert_eq!(
+        detail(r#""tool_name":"Grep","tool_input":{"pattern":"x","path":"/w/src"}"#),
+        Some(crate::detail::approval(
+            "Grep",
+            None,
+            Some("/w/src"),
+            Some("/w/tree")
+        ))
+    );
+    assert_eq!(
+        detail(r#""tool_name":"Bash","tool_input":{"command":["not","a","string"]}"#),
+        Some(crate::detail::approval("Bash", None, None, Some("/w/tree")))
+    );
+    assert_eq!(detail(r#""tool_input":{"command":"ls"}"#), None);
 }
 
 #[test]
@@ -616,6 +678,7 @@ fn ties_a_permission_request_to_the_call_that_started_it_and_that_calls_result_t
             key,
             summary: r#"Bash: {"command":"touch x"}"#.to_owned(),
             question: false,
+            detail: Some(crate::detail::approval("Bash", Some("touch x"), None, None)),
         })
     );
     let failed = ingest(

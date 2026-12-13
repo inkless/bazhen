@@ -33,7 +33,7 @@ pub enum MailChange {
 /// A change to an item for the human.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AttentionChange {
-    Opened(AttentionOpened),
+    Opened(Box<AttentionOpened>),
     Answered(AttentionAnswered),
     Closed(AttentionClosed),
 }
@@ -212,10 +212,12 @@ pub(crate) fn project_attention(
     match change {
         AttentionChange::Opened(p) => {
             let kind = p.kind.clone().unwrap_or(AttentionKind::Approval);
+            let detail = p.detail.as_ref().map(serde_json::to_string).transpose()?;
             tx.execute(
                 "INSERT INTO attention_items (id, agent_session_id, state, summary, tool_use_id,
-                   main_agent, kind, task_id, message_id, created_event_id, updated_event_id)
-                 VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?)",
+                   main_agent, kind, task_id, message_id, created_event_id, updated_event_id,
+                   detail)
+                 VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     id,
                     p.agent_id.as_str(),
@@ -227,6 +229,7 @@ pub(crate) fn project_attention(
                     p.message_id.as_ref().map(Id::as_str),
                     int(at.id)?,
                     int(at.id)?,
+                    detail,
                 ),
             )?;
             Ok(())

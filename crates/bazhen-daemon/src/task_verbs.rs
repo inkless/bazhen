@@ -913,6 +913,7 @@ fn task_done(
         message_id: None,
         tool_use_id: None,
         main_agent: true,
+        detail: None,
     })?;
     Ok(())
 }

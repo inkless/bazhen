@@ -1,0 +1,47 @@
+{
+  "$id": "ApprovalDetail",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "command": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cut": {
+      "items": {
+        "enum": [
+          "tool",
+          "command",
+          "path",
+          "cwd"
+        ],
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "cwd": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "path": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tool": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "tool",
+    "command",
+    "path",
+    "cwd",
+    "cut"
+  ],
+  "type": "object"
+}

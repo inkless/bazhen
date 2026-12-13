@@ -50,6 +50,7 @@ const open = (n: number): Attention => ({
   messageId: null,
   openedAt: "2026-11-12T00:00:00.000Z",
   actions: [],
+  detail: null,
 });
 
 const snapshot = (attention: Attention[], agents: Agent[] = [reviewer]): StateSnapshot => ({

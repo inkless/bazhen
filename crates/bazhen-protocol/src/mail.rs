@@ -415,6 +415,58 @@ pub enum AttentionAction {
     Dismiss,
 }
 
+/// A field of an [`ApprovalDetail`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum ApprovalDetailField {
+    Tool,
+    Command,
+    Path,
+    Cwd,
+}
+
+/// What a permission request asks to do, as its harness said it. Each field is cut to a length
+/// of its own, and `cut` names those that were.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ApprovalDetail", rename_all = "camelCase")]
+pub struct ApprovalDetail {
+    /// The harness's name for the tool: Claude Code's, such as `Bash` or `Edit`, or Codex's kind of
+    /// request, `commandExecution` or `fileChange`.
+    pub tool: String,
+    /// The command line it would run.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub command: Option<String>,
+    /// The file or directory it acts on.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub path: Option<String>,
+    /// The directory it would run in.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub cwd: Option<String>,
+    pub cut: Vec<ApprovalDetailField>,
+}
+
+/// Only the tool is said: a command or a path may hold a secret.
+impl fmt::Debug for ApprovalDetail {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            tool,
+            command,
+            path,
+            cwd,
+            cut,
+        } = self;
+        f.debug_struct("ApprovalDetail")
+            .field("tool", tool)
+            .field("command", &command.as_ref().map(|_| "…"))
+            .field("path", &path.as_ref().map(|_| "…"))
+            .field("cwd", &cwd.as_ref().map(|_| "…"))
+            .field("cut", cut)
+            .finish()
+    }
+}
+
 /// Something an agent or a task raised for the human.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -440,6 +492,14 @@ pub struct Attention {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
     pub opened_at: String,
     pub actions: Vec<AttentionAction>,
+    /// What an approval asks to do; null for any other kind, for one asked before the daemon
+    /// kept it, and for an agent caller.
+    #[serde(default)]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<ApprovalDetail>")
+    )]
+    pub detail: Option<ApprovalDetail>,
 }
 
 /// `POST /v1/agents/:id/messages`, and a task's broadcast.
@@ -573,6 +633,7 @@ crate::object::objects!(
     HookAck,
     Message,
     ObservedMessage,
+    ApprovalDetail,
     Attention,
     SendMessageRequest,
     SendMessageResponse,

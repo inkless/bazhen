@@ -499,6 +499,14 @@ pub(crate) fn shell_for(caller: Option<&AgentId>, shell: &mut bazhen_protocol::s
     }
 }
 
+/// `item` as `caller` may see it: what an approval asks to do goes only to the human's own clients.
+/// A command or a path may hold a secret, and a prompt can steer an agent.
+pub(crate) fn attention_for(caller: Option<&AgentId>, item: &mut bazhen_protocol::mail::Attention) {
+    if caller.is_some() {
+        item.detail = None;
+    }
+}
+
 /// `GET /v1/caller`: who the daemon takes the request for.
 pub(crate) async fn caller(caller: Option<axum::Extension<Caller>>) -> Response {
     axum::Json(bazhen_protocol::agents::CallerResponse {
@@ -2058,5 +2066,42 @@ mod tests {
             assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 1);
             thread.finish();
         }
+    }
+
+    #[test]
+    fn shows_what_an_approval_asks_to_do_to_the_human_only_and_never_in_debug() {
+        use bazhen_protocol::mail::{ApprovalDetail, Attention, AttentionKind, AttentionState};
+        let detail = ApprovalDetail {
+            tool: "Bash".to_owned(),
+            command: Some("curl -H 'token: s3cret' x".to_owned()),
+            path: Some("/home/me/.secret".to_owned()),
+            cwd: Some("/home/me/w".to_owned()),
+            cut: Vec::new(),
+        };
+        let item = Attention {
+            id: bazhen_protocol::ids::AttentionId::parse("attn_0190a1b2c3d47abc8def0123456789ab")
+                .unwrap(),
+            agent_id: agent('1'),
+            state: AttentionState::Open,
+            close_reason: None,
+            summary: "Bash".to_owned(),
+            kind: AttentionKind::Approval,
+            task_id: None,
+            message_id: None,
+            opened_at: "2026-12-13T00:00:00.000Z".to_owned(),
+            actions: Vec::new(),
+            detail: Some(detail.clone()),
+        };
+        let seen = |caller: Option<&AgentId>| {
+            let mut item = item.clone();
+            attention_for(caller, &mut item);
+            item.detail
+        };
+        assert_eq!([seen(None), seen(Some(&agent('2')))], [Some(detail), None]);
+        let shown = format!("{item:?}");
+        for secret in ["s3cret", ".secret", "/home/me/w"] {
+            assert!(!shown.contains(secret), "{shown}");
+        }
+        assert!(shown.contains("Bash"), "{shown}");
     }
 }

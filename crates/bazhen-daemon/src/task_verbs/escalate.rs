@@ -143,6 +143,7 @@ impl Escalating<'_> {
             message_id: None,
             tool_use_id: None,
             main_agent: true,
+            detail: None,
         })?;
         Ok(EscalateResponse { attention_id })
     }

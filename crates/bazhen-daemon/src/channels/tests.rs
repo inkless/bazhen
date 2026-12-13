@@ -976,6 +976,7 @@ fn answers_nothing_for_a_request_asked_again_on_its_connection_where_it_cant_be_
         },
         summary: "Run ls".to_owned(),
         question: false,
+        detail: None,
     };
     f.told(
         vec![on_thread(STUB_SESSION, first_asked)],
@@ -1123,6 +1124,7 @@ fn closes_an_approval_its_server_settled_for_the_reason_it_gives() {
                 key: key.clone(),
                 summary: "Run ls".to_owned(),
                 question: false,
+                detail: None,
             };
             let settled = Observed::ApprovalSettled { key, how };
             let told = vec![on_session(asked), on_session(settled)];
@@ -1394,6 +1396,7 @@ fn asked(call: &str) -> Observed {
         },
         summary: "Run ls".to_owned(),
         question: false,
+        detail: None,
     }
 }
 

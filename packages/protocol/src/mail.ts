@@ -78,6 +78,26 @@ export type AttentionKind = z.infer<typeof AttentionKind>;
 export const AttentionAction = z.enum(["allow", "deny", "reply", "resend", "dismiss"]);
 export type AttentionAction = z.infer<typeof AttentionAction>;
 
+/** A field of an approval's detail. */
+export const ApprovalDetailField = z.enum(["tool", "command", "path", "cwd"]);
+export type ApprovalDetailField = z.infer<typeof ApprovalDetailField>;
+
+/**
+ * What a permission request asks to do, as its harness said it. Each field is cut to a length of
+ * its own, and `cut` names those that were.
+ */
+export const ApprovalDetail = z.object({
+  /** Claude Code's tool name, or Codex's kind of request: `commandExecution` or `fileChange`. */
+  tool: z.string(),
+  command: z.string().nullable(),
+  /** The file or directory it acts on. */
+  path: z.string().nullable(),
+  /** The directory it runs in. */
+  cwd: z.string().nullable(),
+  cut: z.array(ApprovalDetailField),
+});
+export type ApprovalDetail = z.infer<typeof ApprovalDetail>;
+
 /** Something that needs the human. */
 export const Attention = z.object({
   id: Id("attn"),
@@ -94,6 +114,11 @@ export const Attention = z.object({
   openedAt: z.iso.datetime(),
   /** Empty once it is closed, and for a question only its terminal can answer. */
   actions: z.array(AttentionAction),
+  /**
+   * What an approval asks to do: only to the user's own clients, never to an agent, and null for
+   * any other kind and for one asked before the daemon kept it.
+   */
+  detail: ApprovalDetail.nullable().default(null),
 });
 export type Attention = z.infer<typeof Attention>;
 
