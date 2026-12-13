@@ -484,6 +484,10 @@ pub(crate) mod fake {
         pub(crate) unservable: BTreeSet<String>,
         /// The terminals whose holders were ended as unanswering, in order.
         pub(crate) unanswering_ended: Vec<String>,
+        /// How many times an unanswering holder was asked to be ended.
+        pub(crate) unanswering_asked: usize,
+        /// Terminals whose unanswering holders are left as not proved theirs.
+        pub(crate) unanswering_unproved: BTreeSet<String>,
         /// How long after a moment nothing could start a terminal its holder may still answer,
         /// as twice the holder's hello deadline is: none unless a test sets one.
         pub(crate) hello_margin: std::time::Duration,
@@ -1109,6 +1113,7 @@ pub(crate) mod fake {
             Box::pin(async move {
                 let mut state = self.state.lock().unwrap();
                 let id = terminal.as_str();
+                state.unanswering_asked += 1;
                 if state.running.get(id).is_none_or(|running| running.gone) {
                     return Ok(Unanswering::Gone);
                 }
@@ -1121,7 +1126,7 @@ pub(crate) mod fake {
                         .and_then(|locator| locator["holderPid"].as_str().map(str::to_owned))
                         == Some(HOLDER_PID.to_string())
                 });
-                if !at_holder {
+                if !at_holder || state.unanswering_unproved.contains(id) {
                     return Ok(Unanswering::Left(
                         "no holder recorded for it listens there".to_owned(),
                     ));

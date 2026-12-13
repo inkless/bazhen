@@ -93,9 +93,10 @@ impl Shells {
     /// unservable, one that speaks no protocol this build does, can't be asked to close. It is
     /// ended by the runtime's signal instead, on the same terms as to its shell, and only once it
     /// is still listed so on a sweep `UNANSWERED_FOR` after the one that first saw it so: a holder
-    /// only slow to answer isn't ended for one missed hello. The runtime sends it only to the pid the kernel
-    /// names as listening at that terminal's socket, and only when that pid is the holder this
-    /// store recorded for the shell, or one the runtime's create started there, and still is.
+    /// only slow to answer isn't ended for one missed hello. The runtime sends it only to the pid
+    /// the kernel names as listening at that terminal's socket, and only when that pid is the
+    /// holder this store recorded for the shell, or one the runtime's create started there, and
+    /// still is.
     pub(crate) async fn close_strays(&self) {
         let read = match self.deps.terminals.shells().await {
             Ok(read) => {

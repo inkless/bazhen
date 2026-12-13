@@ -42,6 +42,14 @@ impl Unanswered {
         }
     }
 
+    /// Starts `id`'s wait again from now, as after a try to end it that failed: it is tried
+    /// again only once it has gone `UNANSWERED_FOR` unanswered since.
+    pub(crate) fn defer(&mut self, id: &str) {
+        if let Some(since) = self.since.get_mut(id) {
+            *since = Instant::now();
+        }
+    }
+
     /// Forgets each holder `listed` doesn't name as unanswering still.
     pub(crate) fn retain(&mut self, listed: impl Fn(&str) -> bool) {
         self.since.retain(|id, _| listed(id));
@@ -77,7 +85,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn makes_a_holder_due_only_once_it_has_gone_unanswered_long_enough_since_first_seen() {
+    fn makes_a_holder_due_only_once_it_has_gone_unanswered_long_enough_since_first_seen_or_deferred()
+     {
         let mut unanswered = Unanswered::default();
         let first = unanswered.look("a");
         let soon = unanswered.look("a");
@@ -85,13 +94,19 @@ mod tests {
         let nearly = unanswered.look("a");
         unanswered.backdate(Duration::from_secs(1));
         let then = unanswered.look("a");
+        unanswered.defer("a");
+        let deferred = unanswered.look("a");
+        unanswered.backdate(UNANSWERED_FOR);
+        let retried = unanswered.look("a");
         unanswered.forget("a");
         let again = unanswered.look("a");
         assert_eq!(
-            [first, soon, nearly, then, again],
+            [first, soon, nearly, then, deferred, retried, again],
             [
                 Look::First,
                 Look::Waiting,
+                Look::Waiting,
+                Look::Due,
                 Look::Waiting,
                 Look::Due,
                 Look::First

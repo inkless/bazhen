@@ -623,13 +623,13 @@ impl Agents {
             Ok(Unanswering::Answers | Unanswering::Gone) => {
                 self.unreconciled().unanswered.forget(id);
             }
-            Ok(Unanswering::Left(why)) => self.say_of_unanswering(
+            Ok(Unanswering::Left(why)) => self.deferred_unanswering(
                 id,
                 &format!(
                     "terminal {id} runs for agent {agent}, which no longer runs in it, and its holder doesn't answer and is left running: {why}"
                 ),
             ),
-            Err(err) => self.say_of_unanswering(
+            Err(err) => self.deferred_unanswering(
                 id,
                 &format!(
                     "terminal {id} runs for agent {agent}, which no longer runs in it, and its holder doesn't answer and can't be ended: {err}"
@@ -655,6 +655,14 @@ impl Agents {
             Ok((row, current))
         })
         .await
+    }
+
+    /// Says `said` of the unanswering holder at terminal `id`, which a try couldn't end, as
+    /// `say_of_unanswering` does, and tries it again only once it has gone `UNANSWERED_FOR`
+    /// unanswered since.
+    fn deferred_unanswering(&self, id: &str, said: &str) {
+        self.unreconciled().unanswered.defer(id);
+        self.say_of_unanswering(id, said);
     }
 
     /// Says `said` of the unanswering holder at terminal `id`, unless it was said of it last.
@@ -2337,6 +2345,37 @@ mod tests {
                 Vec::<String>::new(),
                 1
             )
+        );
+    }
+
+    #[test]
+    fn tries_an_unanswering_holder_it_cant_prove_its_terminals_again_only_a_minute_later() {
+        let f = setup_with(crate::agents::tests::Setup::default());
+        let (agent, terminal) = launched(&f, "k-1");
+        f.fake().set(|state| {
+            state.unreadable.insert(terminal.clone());
+            state.unanswering_unproved.insert(terminal.clone());
+        });
+        closed_by_force(&f, &agent);
+        let asked: Vec<usize> = [
+            Duration::ZERO,
+            UNANSWERED_FOR,
+            Duration::from_secs(5),
+            Duration::from_secs(5),
+            Duration::from_secs(50),
+        ]
+        .into_iter()
+        .map(|by| {
+            f.agents.unreconciled().unanswered.backdate(by);
+            ticked(&f);
+            let mut asked = 0;
+            f.fake().set(|state| asked = state.unanswering_asked);
+            asked
+        })
+        .collect();
+        assert_eq!(
+            (asked, closed(&f)),
+            (vec![0, 1, 1, 1, 2], Vec::<String>::new())
         );
     }
 
