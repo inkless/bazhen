@@ -1552,6 +1552,28 @@ mod tests {
         });
     }
 
+    /// On a paused clock, which moves only once nothing else can run: a timer the client waited
+    /// on before sending would show as time passed.
+    #[test]
+    fn sends_a_lone_esc_as_input_of_its_own_with_no_time_passing() {
+        block_on(async {
+            let Connected {
+                client, mut holder, ..
+            } = FakeHolder::client().await;
+            tokio::time::pause();
+            let sent = tokio::time::Instant::now();
+            client.input(b"\x1b").unwrap();
+            let first = input_bytes(holder.request().await);
+            let waited = sent.elapsed();
+            client.input(b"x").unwrap();
+            let second = input_bytes(holder.request().await);
+            assert_eq!(
+                (first, waited, second),
+                (b"\x1b".to_vec(), Duration::ZERO, b"x".to_vec())
+            );
+        });
+    }
+
     #[test]
     fn refuses_the_handshake_with_the_holder_s_versions_when_they_share_no_major() {
         block_on(async {

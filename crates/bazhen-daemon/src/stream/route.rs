@@ -1749,6 +1749,84 @@ mod tests {
         });
     }
 
+    /// The views' hub, as far as what each view types.
+    #[derive(Default)]
+    struct Typed(std::sync::Mutex<Vec<Vec<u8>>>);
+
+    impl Typed {
+        fn typed(&self) -> Vec<Vec<u8>> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    impl Views for Typed {
+        fn join(
+            &self,
+            _: TerminalId,
+            _: Viewer,
+            _: Size,
+            _: Option<Resumes>,
+        ) -> Answer<'static, Result<Attachment, JoinError>> {
+            Box::pin(std::future::ready(Err(JoinError::Refused(
+                "the view has joined".to_owned(),
+            ))))
+        }
+
+        fn write(&self, _: &TerminalId, _: &AttachmentId, input: &[u8]) {
+            self.0.lock().unwrap().push(input.to_vec());
+        }
+
+        fn engage(&self, _: &TerminalId, _: &AttachmentId) {}
+
+        fn declare_epoch(&self, _: &TerminalId, _: &AttachmentId, _: u64) {}
+
+        fn resize(&self, _: &TerminalId, _: &AttachmentId, _: Size) {}
+
+        fn leave(&self, _: &TerminalId, _: &AttachmentId, _: LeaveReason) {}
+
+        fn close(&self) {}
+    }
+
+    /// Read with nothing between: a frame held for more input, or for a timer, isn't typed yet.
+    #[test]
+    fn hands_a_lone_esc_to_the_hub_as_its_frame_is_heard_and_alone() {
+        let typed = Arc::new(Typed::default());
+        let streams = Streams {
+            views: Arc::clone(&typed) as Arc<dyn Views>,
+            ..Served::running().streams
+        };
+        let how = quiet();
+        let (own, _mine) = own_queue();
+        let (outbox, inbox) = view::queue(MOST_UNSENT);
+        let mut view = View {
+            streams: &streams,
+            how: &how,
+            terminal: terminal().to_string(),
+            own,
+            outbox: Some(outbox),
+            unsent: inbox.unsent(),
+            said_hello: true,
+            joining: None,
+            leaving: Some(Leaving {
+                views: Arc::clone(&streams.views),
+                terminal: terminal(),
+                id: AttachmentId::mint(1, [1; 16]),
+                reason: LeaveReason::ClientClosed,
+            }),
+            closing: None,
+        };
+        view.heard(Message::Binary(Bytes::from_static(b"\x1b")));
+        let at_once = typed.typed();
+        view.heard(Message::Binary(Bytes::from_static(b"x")));
+        assert_eq!(
+            (at_once, typed.typed()),
+            (
+                vec![b"\x1b".to_vec()],
+                vec![b"\x1b".to_vec(), b"x".to_vec()]
+            )
+        );
+    }
+
     // Sandbox-only by name alone: it serves a view through serve, whose closes of the socket the
     // signal scan can't tell from a holder stream's close; over the fake runtime it signals nothing.
     #[test]
