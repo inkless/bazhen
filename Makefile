@@ -77,6 +77,11 @@ rust-schema:
 rust-schema-check: ## Check the published schema and generated protocol are current; writes target/protocol-shadow
 	exec scripts/xtask.sh xtask schema --check $(value ARGS)
 
+# For CI: on a pull request, ARGS="--event pull_request --base origin/<base branch>".
+.PHONY: affected
+affected: ## Print which test jobs a change can affect, as GitHub Actions outputs
+	exec scripts/xtask.sh xtask affected $(value ARGS)
+
 .PHONY: dev
 dev: ## The daemon and the web client's dev server, until Ctrl-C
 	$(MAKE) -j2 daemon-dev web-dev

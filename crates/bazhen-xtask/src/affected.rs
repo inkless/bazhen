@@ -1,0 +1,1111 @@
+//! Which of CI's test jobs a pull request's change can affect: `cargo xtask affected`. Any event
+//! but a pull request, and any change it can't place, runs everything; so does a change to what
+//! every job builds or runs with (the lockfiles, the toolchain, CI, the Makefile, scripts, the
+//! standards, xtask, the fuzz crates). A change only to crates runs the Rust tests of each crate
+//! that can see it: every crate whose build changes with it, through a cargo dependency or a
+//! binary its code runs (`RUNS`), and every crate whose tests use one of those, through a
+//! dev-dependency or a binary they run (`TESTED_WITH`); with the tests that read every file of
+//! the repository (`READERS`). api and e2e run when a crate they build changed.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
+
+use serde_json::Value;
+
+use crate::cli::Exit;
+use crate::gate::{Env, Host};
+
+/// Files whose change runs everything: each is read by every build, or by CI itself.
+const FULL_FILES: [&str; 11] = [
+    "Cargo.lock",
+    "Cargo.toml",
+    "rust-toolchain.toml",
+    "clippy.toml",
+    "deny.toml",
+    "Makefile",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".nvmrc",
+    ".npmrc",
+];
+
+/// Folders whose change runs everything. xtask is a crate, but it builds and runs every gate.
+const FULL_DIRS: [&str; 6] = [
+    ".cargo/",
+    ".config/",
+    ".github/",
+    "scripts/",
+    "standards/",
+    "crates/bazhen-xtask/",
+];
+
+/// Prose: no build, server or browser reads it, but the readers in `READERS` may.
+const DOCS_DIRS: [&str; 2] = ["docs/", "site/"];
+
+/// A test binary that reads files across the repository, outside its crate's folder.
+pub(crate) struct Reader {
+    /// `<crate>::<binary>`: the test binary of `crates/<crate>/tests/<binary>.rs`, which lists
+    /// the repository's files.
+    pub(crate) binary: &'static str,
+    /// Whether a change to the path can change what it finds.
+    pub(crate) reads: fn(&str) -> bool,
+}
+
+pub(crate) const READERS: [Reader; 3] = [
+    // Every tracked file, for a tool named at a version other than its pin.
+    Reader {
+        binary: "bazhen-xtask::pins",
+        reads: |_| true,
+    },
+    // Every TypeScript file, for paths into target/.
+    Reader {
+        binary: "bazhen-falsify::census",
+        reads: is_typescript,
+    },
+    // Every crate's files, copied into a workspace whose xtask it builds and formats. What it builds
+    // is xtask and the libraries xtask links, which cargo selects it for, and rustfmt's verdict on
+    // the copy is `check`'s on the same files; only a member's manifest, which cargo reads to build
+    // in the copy, can fail it alone.
+    Reader {
+        binary: "bazhen-xtask::wrapper",
+        reads: |path| path.starts_with("crates/") && path.ends_with("/Cargo.toml"),
+    },
+];
+
+/// Sources that list the repository's files but that no test runs over this repository, each
+/// with why. Kept, with `READERS`, to every source that runs `git ls-files`.
+#[cfg(test)]
+const NOT_READERS: [(&str, &str); 3] = [
+    (
+        "crates/bazhen-standards/src/tree.rs",
+        "lists the tree the standards run over; its test lists a scratch repository",
+    ),
+    (
+        "crates/bazhen-test-real/src/context.rs",
+        "copies a worktree's untracked files into a container, only when make test-real runs",
+    ),
+    (
+        "crates/bazhen-falsify/src/rust_half.rs",
+        "reads the sources of the branch falsify judges; its tests judge throwaway repositories",
+    ),
+];
+
+/// What `make test-api` builds and runs the tests of.
+const API_ROOTS: [&str; 4] = ["bazhen-daemon", "bazhen", "bazhen-holder", "bazhen-hook"];
+/// What `make test-e2e` builds.
+const E2E_ROOTS: [&str; 5] = [
+    "bazhen-daemon",
+    "bazhen-hook",
+    "bazhen-peer",
+    "bazhen-holder",
+    "bazhen-testkit",
+];
+
+/// `(a, b)`: a's own code, in `src/` or `build.rs`, runs b's binary or reads b's files, which no
+/// cargo dependency shows; so what a builds changes with b. With `TESTED_WITH` and `NOT_EDGES`,
+/// kept to what the sources show by `names_each_edge_its_sources_show`.
+pub(crate) const RUNS: [(&str, &str); 29] = [
+    ("bazhen", "bazhen-daemon"),
+    ("bazhen-daemon", "bazhen"),
+    ("bazhen-daemon", "bazhen-capped"),
+    ("bazhen-daemon", "bazhen-hook"),
+    ("bazhen-harness", "bazhen-hook"),
+    ("bazhen-peer", "bazhen-capped"),
+    ("bazhen-peer", "bazhen-hook"),
+    ("bazhen-runtime-holder", "bazhen-daemon"),
+    ("bazhen-runtime-holder", "bazhen-peer"),
+    ("bazhen-soak", "bazhen-daemon"),
+    ("bazhen-soak", "bazhen-hook"),
+    ("bazhen-standards", "bazhen"),
+    ("bazhen-standards", "bazhen-core"),
+    ("bazhen-standards", "bazhen-daemon"),
+    ("bazhen-standards", "bazhen-falsify"),
+    ("bazhen-standards", "bazhen-harness"),
+    ("bazhen-standards", "bazhen-holder"),
+    ("bazhen-standards", "bazhen-holder-engine"),
+    ("bazhen-standards", "bazhen-holder-proto"),
+    ("bazhen-standards", "bazhen-peer"),
+    ("bazhen-standards", "bazhen-protocol"),
+    ("bazhen-standards", "bazhen-store"),
+    ("bazhen-standards", "bazhen-test-signal"),
+    ("bazhen-standards", "bazhen-tools"),
+    ("bazhen-standards", "bazhen-xtask"),
+    ("bazhen-test-real", "bazhen-xtask"),
+    ("bazhen-tools", "bazhen"),
+    ("bazhen-tools", "bazhen-holder-engine"),
+    ("bazhen-xtask", "bazhen-protocol"),
+];
+
+/// `(a, b)`: only a's tests, examples or benches run b's binary or read b's files. What a builds
+/// doesn't change with b, so no crate that runs a's binary need run its tests again.
+pub(crate) const TESTED_WITH: [(&str, &str); 7] = [
+    ("bazhen-capped", "bazhen"),
+    ("bazhen-core", "bazhen-daemon"),
+    ("bazhen-hook", "bazhen"),
+    ("bazhen-soak", "bazhen"),
+    ("bazhen-stand-in-daemon", "bazhen"),
+    ("bazhen-test-real", "bazhen"),
+    ("bazhen-test-signal", "bazhen"),
+];
+
+/// Pairs the source scan finds that are no edge, each with why: the name is data, and a never
+/// runs or reads b.
+#[cfg(test)]
+const NOT_EDGES: [(&str, &str, &str); 17] = [
+    ("bazhen-falsify", "bazhen", FALSIFY_FIXTURES),
+    ("bazhen-falsify", "bazhen-core", FALSIFY_FIXTURES),
+    ("bazhen-falsify", "bazhen-daemon", FALSIFY_FIXTURES),
+    ("bazhen-falsify", "bazhen-hook", FALSIFY_FIXTURES),
+    ("bazhen-falsify", "bazhen-peer", FALSIFY_FIXTURES),
+    ("bazhen-falsify", "bazhen-protocol", FALSIFY_FIXTURES),
+    ("bazhen-falsify", "bazhen-stand-in-daemon", FALSIFY_FIXTURES),
+    ("bazhen-falsify", "bazhen-test-real", FALSIFY_FIXTURES),
+    ("bazhen-falsify", "bazhen-xtask", FALSIFY_FIXTURES),
+    ("bazhen-harness", "bazhen", "the client name it gives codex"),
+    (
+        "bazhen-holder",
+        "bazhen",
+        "a process's argv in its tests' process tables",
+    ),
+    (
+        "bazhen-peer",
+        "bazhen",
+        "a process's argv in its tests' process tables",
+    ),
+    (
+        "bazhen-protocol",
+        "bazhen",
+        "a name its tests check against the name rules",
+    ),
+    (
+        "bazhen-xtask",
+        "bazhen",
+        "a package in cargo metadata fixtures",
+    ),
+    (
+        "bazhen-xtask",
+        "bazhen-daemon",
+        "a package in cargo metadata fixtures",
+    ),
+    (
+        "bazhen-xtask",
+        "bazhen-standards",
+        "the file its message says to edit",
+    ),
+    (
+        "bazhen-xtask",
+        "bazhen-tools",
+        "a binary's name in the wrapper's fixtures",
+    ),
+];
+
+#[cfg(test)]
+const FALSIFY_FIXTURES: &str = "fixture trees, stub tool output and listings: its rail tests \
+                                judge throwaway repositories";
+
+fn extension(path: &str) -> String {
+    std::path::Path::new(path)
+        .extension()
+        .map_or_else(String::new, |e| e.to_string_lossy().to_ascii_lowercase())
+}
+
+fn is_typescript(path: &str) -> bool {
+    ["ts", "tsx", "mts", "cts"].contains(&extension(path).as_str())
+}
+
+/// A workspace member: its folder from the repository's root, ending `/`, the members it builds
+/// on (normal and build dependencies), those only its tests use (dev-dependencies), and its
+/// binaries' names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Member {
+    pub(crate) dir: String,
+    pub(crate) links: BTreeSet<String>,
+    pub(crate) dev: BTreeSet<String>,
+    pub(crate) bins: Vec<String>,
+}
+
+/// The workspace's members, by name.
+pub(crate) type Graph = BTreeMap<String, Member>;
+
+/// The members `cargo metadata --no-deps --format-version 1` printed as `json`. A member's own
+/// dependencies on the workspace are path dependencies, so `--no-deps` names them all.
+pub(crate) fn graph(json: &str) -> Result<Graph, String> {
+    let metadata: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    let root = metadata
+        .get("workspace_root")
+        .and_then(Value::as_str)
+        .ok_or("no workspace_root")?;
+    let packages = metadata
+        .get("packages")
+        .and_then(Value::as_array)
+        .ok_or("no `packages` list")?;
+    let str_of = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).map(str::to_owned);
+    let mut members = Graph::new();
+    for package in packages {
+        let name = str_of(package, "name").ok_or("a package with no name")?;
+        let dir = str_of(package, "manifest_path")
+            .and_then(|m| {
+                let rel = m.strip_prefix(root)?.strip_prefix('/')?;
+                Some(format!("{}/", rel.strip_suffix("/Cargo.toml")?))
+            })
+            .ok_or_else(|| format!("{name}'s manifest is not a Cargo.toml under {root}"))?;
+        let list = |key: &str| package.get(key).and_then(Value::as_array).cloned();
+        let deps = list("dependencies").unwrap_or_default();
+        let named = |dev: bool| -> BTreeSet<String> {
+            deps.iter()
+                .filter(|d| (d.get("kind").and_then(Value::as_str) == Some("dev")) == dev)
+                .filter_map(|d| str_of(d, "name"))
+                .collect()
+        };
+        let (links, dev) = (named(false), named(true));
+        let bins = list("targets")
+            .unwrap_or_default()
+            .iter()
+            .filter(|t| {
+                t.get("kind")
+                    .and_then(Value::as_array)
+                    .is_some_and(|k| k.iter().any(|k| k == "bin"))
+            })
+            .filter_map(|t| str_of(t, "name"))
+            .collect();
+        members.insert(
+            name,
+            Member {
+                dir,
+                links,
+                dev,
+                bins,
+            },
+        );
+    }
+    if members.is_empty() {
+        return Err("no crate".to_owned());
+    }
+    let known: BTreeSet<String> = members.keys().cloned().collect();
+    for member in members.values_mut() {
+        member.links.retain(|d| known.contains(d));
+        member.dev.retain(|d| known.contains(d));
+    }
+    Ok(members)
+}
+
+/// The Rust tests a run takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Rust {
+    All,
+    /// These crates', and these test binaries' (`<crate>::<binary>`); none when empty.
+    Only(BTreeSet<String>),
+}
+
+/// What a change runs, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Selection {
+    pub(crate) rust: Rust,
+    pub(crate) api: bool,
+    pub(crate) e2e: bool,
+    pub(crate) why: String,
+}
+
+impl Selection {
+    fn full(why: String) -> Self {
+        Self {
+            rust: Rust::All,
+            api: true,
+            e2e: true,
+            why,
+        }
+    }
+
+    /// The selection as the `name=value` lines a step writes to `$GITHUB_OUTPUT`.
+    pub(crate) fn lines(&self) -> String {
+        let rust = match &self.rust {
+            Rust::All => "all".to_owned(),
+            Rust::Only(items) if items.is_empty() => "none".to_owned(),
+            Rust::Only(items) => items.iter().cloned().collect::<Vec<_>>().join(","),
+        };
+        format!("rust={rust}\napi={}\ne2e={}\n", self.api, self.e2e)
+    }
+}
+
+/// Where a changed path belongs.
+#[derive(Debug, PartialEq, Eq)]
+enum Place<'g> {
+    /// Read by every job, or not known: everything runs.
+    Everything(&'static str),
+    Docs,
+    Crate(&'g str),
+}
+
+fn place<'g>(path: &str, graph: &'g Graph) -> Place<'g> {
+    if path.starts_with("crates/") && path.contains("/fuzz/") {
+        return Place::Everything("a fuzz crate");
+    }
+    if FULL_FILES.contains(&path) || FULL_DIRS.iter().any(|d| path.starts_with(d)) {
+        return Place::Everything("what every job builds or runs with");
+    }
+    if let Some((name, _)) = graph.iter().find(|(_, m)| path.starts_with(&m.dir)) {
+        return Place::Crate(name);
+    }
+    let top_level_prose =
+        !path.contains('/') && (extension(path) == "md" || path.starts_with("LICENSE-"));
+    let prose = top_level_prose || DOCS_DIRS.iter().any(|d| path.starts_with(d));
+    if prose && !is_typescript(path) {
+        return Place::Docs;
+    }
+    Place::Everything("nothing that narrows it")
+}
+
+/// `changed`, and every member whose build changes with one of them: through what it builds on,
+/// or a binary it runs.
+fn rebuilt(graph: &Graph, changed: &BTreeSet<&str>) -> BTreeSet<String> {
+    let mut found: BTreeSet<String> = changed.iter().map(|s| (*s).to_owned()).collect();
+    loop {
+        let more: Vec<String> = graph
+            .iter()
+            .filter(|(name, _)| !found.contains(*name))
+            .filter(|(name, member)| {
+                member.links.iter().any(|d| found.contains(d))
+                    || RUNS.iter().any(|(a, b)| a == name && found.contains(*b))
+            })
+            .map(|(name, _)| name.clone())
+            .collect();
+        if more.is_empty() {
+            return found;
+        }
+        found.extend(more);
+    }
+}
+
+/// What a change of `changed` on an `event` runs.
+pub(crate) fn select(event: &str, changed: &[String], graph: &Graph) -> Selection {
+    if event != "pull_request" {
+        return Selection::full(format!("everything runs on a {event}"));
+    }
+    let named = API_ROOTS
+        .iter()
+        .chain(&E2E_ROOTS)
+        .chain(RUNS.iter().chain(&TESTED_WITH).flat_map(|(a, b)| [a, b]))
+        .chain(READERS.iter().map(|r| &r.binary))
+        .map(|name| name.split("::").next().unwrap_or(name))
+        .find(|name| !graph.contains_key(*name));
+    if let Some(name) = named {
+        return Selection::full(format!(
+            "{name} is named here but is no crate of the workspace"
+        ));
+    }
+    let mut crates: BTreeSet<&str> = BTreeSet::new();
+    for path in changed {
+        match place(path, graph) {
+            Place::Everything(what) => {
+                return Selection::full(format!("{path} is {what}"));
+            }
+            Place::Docs => {}
+            Place::Crate(name) => {
+                crates.insert(name);
+            }
+        }
+    }
+    let built = rebuilt(graph, &crates);
+    let mut rust = built.clone();
+    rust.extend(
+        graph
+            .iter()
+            .filter(|(_, member)| member.dev.iter().any(|d| built.contains(d)))
+            .map(|(name, _)| name.clone()),
+    );
+    rust.extend(
+        TESTED_WITH
+            .iter()
+            .filter(|(_, b)| built.contains(*b))
+            .map(|(a, _)| (*a).to_owned()),
+    );
+    for reader in READERS {
+        let in_crate = reader
+            .binary
+            .split("::")
+            .next()
+            .is_some_and(|c| rust.contains(c));
+        if !in_crate && changed.iter().any(|p| (reader.reads)(p)) {
+            rust.insert(reader.binary.to_owned());
+        }
+    }
+    let meets = |roots: &[&str]| roots.iter().any(|r| built.contains(*r));
+    let why = if crates.is_empty() {
+        "no crate changed".to_owned()
+    } else {
+        format!(
+            "the crates changed: {}",
+            crates.iter().copied().collect::<Vec<_>>().join(", ")
+        )
+    };
+    Selection {
+        rust: Rust::Only(rust),
+        api: meets(&API_ROOTS),
+        e2e: meets(&E2E_ROOTS),
+        why,
+    }
+}
+
+const METADATA: [&str; 5] = [
+    "cargo",
+    "metadata",
+    "--no-deps",
+    "--format-version=1",
+    "--locked",
+];
+
+/// Prints what a change on `event` runs, as `$GITHUB_OUTPUT` lines on `out` and why on `err`: on a
+/// pull request, the change from its merge base with `base` to HEAD.
+pub(crate) fn run(
+    event: &str,
+    base: Option<&str>,
+    env: &Env,
+    host: &mut impl Host,
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> Exit {
+    let selection = if event == "pull_request" {
+        let Some(base) = base else {
+            let _ = writeln!(err, "affected: a pull request's change needs --base <ref>");
+            return Exit::Usage;
+        };
+        match changed(base, env, host).and_then(|changed| {
+            let json = host
+                .output(&METADATA, env)
+                .map_err(|e| e.to_string())?
+                .ok_or("cargo metadata failed")?;
+            Ok(select(event, &changed, &graph(&json)?))
+        }) {
+            Ok(selection) => selection,
+            Err(why) => {
+                let _ = writeln!(err, "affected: {why}");
+                return Exit::Failed;
+            }
+        }
+    } else {
+        select(event, &[], &Graph::new())
+    };
+    let _ = writeln!(err, "affected: {}", selection.why);
+    let _ = write!(out, "{}", selection.lines());
+    Exit::Done
+}
+
+/// The paths changed from the merge base of `base` and HEAD to HEAD, a rename as both its paths.
+fn changed(base: &str, env: &Env, host: &mut impl Host) -> Result<Vec<String>, String> {
+    let mut git = |argv: &[&str]| {
+        host.output(argv, env)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| format!("{} failed", argv.join(" ")))
+    };
+    let merge_base = git(&["git", "merge-base", base, "HEAD"])?;
+    let diff = git(&[
+        "git",
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "-z",
+        merge_base.trim(),
+        "HEAD",
+    ])?;
+    Ok(diff
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .map(str::to_owned)
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::io;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    use super::*;
+    use crate::gate::{Status, exited};
+
+    fn names(list: &[&str]) -> BTreeSet<String> {
+        list.iter().map(|d| (*d).to_owned()).collect()
+    }
+
+    fn member(name: &str, links: &[&str], bins: &[&str]) -> (String, Member) {
+        tester(name, links, &[], bins)
+    }
+
+    fn tester(name: &str, links: &[&str], dev: &[&str], bins: &[&str]) -> (String, Member) {
+        (
+            name.to_owned(),
+            Member {
+                dir: format!("crates/{name}/"),
+                links: names(links),
+                dev: names(dev),
+                bins: bins.iter().map(|b| (*b).to_owned()).collect(),
+            },
+        )
+    }
+
+    /// Every crate the tables name, depending on nothing but the daemon on the protocol, and a
+    /// leaf with one crate that builds on it and one whose tests use it.
+    fn graph_of_names() -> Graph {
+        let named = API_ROOTS
+            .iter()
+            .chain(&E2E_ROOTS)
+            .chain(RUNS.iter().chain(&TESTED_WITH).flat_map(|(a, b)| [a, b]))
+            .chain(READERS.iter().map(|r| &r.binary))
+            .map(|n| n.split("::").next().unwrap());
+        let mut graph: Graph = named.map(|n| member(n, &[], &[])).collect();
+        graph.extend([
+            member("bazhen-daemon", &["bazhen-protocol"], &["bazhen-daemon"]),
+            member("bazhen-leaf", &[], &[]),
+            member("bazhen-leaf-user", &["bazhen-leaf"], &[]),
+            tester("bazhen-leaf-tester", &[], &["bazhen-leaf-user"], &[]),
+            tester("bazhen-core-tester", &[], &["bazhen-core"], &[]),
+        ]);
+        graph
+    }
+
+    fn on_pr(paths: &[&str]) -> Selection {
+        let paths: Vec<String> = paths.iter().map(|p| (*p).to_owned()).collect();
+        select("pull_request", &paths, &graph_of_names())
+    }
+
+    fn only(items: &[&str]) -> Rust {
+        Rust::Only(items.iter().map(|i| (*i).to_owned()).collect())
+    }
+
+    #[test]
+    fn runs_everything_on_any_event_but_a_pull_request() {
+        for event in ["push", "merge_group", "workflow_dispatch", "schedule"] {
+            let paths = ["docs/a.md".to_owned()];
+            assert_eq!(
+                select(event, &paths, &graph_of_names()).rust,
+                Rust::All,
+                "{event}"
+            );
+        }
+        assert_ne!(on_pr(&["docs/a.md"]).rust, Rust::All);
+    }
+
+    #[test]
+    fn runs_everything_for_what_every_job_builds_or_runs_with_or_what_it_cant_place() {
+        // Each row's control differs from it in one part and narrows.
+        for (full, control) in [
+            ("Cargo.lock", "crates/bazhen-leaf/Cargo.lock"),
+            ("Cargo.toml", "crates/bazhen-leaf/Cargo.toml"),
+            ("rust-toolchain.toml", "docs/rust-toolchain.md"),
+            ("Makefile", "docs/Makefile.md"),
+            ("pnpm-lock.yaml", "docs/pnpm-lock.md"),
+            ("package.json", "crates/bazhen-leaf/package.json"),
+            (".github/workflows/ci.yml", "docs/workflows/ci.md"),
+            (
+                ".cargo/config.toml",
+                "crates/bazhen-leaf/.cargo/config.toml",
+            ),
+            (".config/nextest.toml", "docs/nextest.md"),
+            ("scripts/xtask.sh", "crates/bazhen-leaf/scripts/xtask.sh"),
+            ("standards/decoders.toml", "docs/standards/code.md"),
+            (
+                "crates/bazhen-xtask/src/gate.rs",
+                "crates/bazhen-leaf/src/gate.rs",
+            ),
+            (
+                "crates/bazhen-leaf/fuzz/src/a.rs",
+                "crates/bazhen-leaf/src/fuzz.rs",
+            ),
+            (
+                "crates/bazhen-leafy/src/lib.rs",
+                "crates/bazhen-leaf/src/lib.rs",
+            ),
+            ("apps/web/src/a.tsx", "docs/a.md"),
+            ("packages/protocol/src/a.ts", "docs/a.md"),
+            ("tests/e2e/a.spec.ts", "docs/a.md"),
+            ("docs/a.ts", "docs/a.md"),
+            ("site/a.MTS", "site/a.html"),
+            ("sub/README.md", "README.md"),
+            ("LICENSE", "LICENSE-MIT"),
+        ] {
+            let selection = on_pr(&["docs/b.md", full]);
+            assert_eq!(selection.rust, Rust::All, "{full}");
+            assert!(selection.api && selection.e2e, "{full}");
+            assert!(selection.why.starts_with(full), "{full}: {}", selection.why);
+            assert_ne!(on_pr(&["docs/b.md", control]).rust, Rust::All, "{control}");
+        }
+    }
+
+    #[test]
+    fn runs_only_the_whole_repositorys_readers_for_prose() {
+        for docs in [
+            &["docs/standards/code.md"][..],
+            &["site/index.html", "README.md", "AGENTS.md"],
+            &["LICENSE-MIT", "docs/a.PNG"],
+        ] {
+            let selection = on_pr(docs);
+            assert_eq!(
+                (selection.rust, selection.api, selection.e2e),
+                (only(&["bazhen-xtask::pins"]), false, false),
+                "{docs:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn runs_a_changed_crate_and_every_crate_that_depends_on_it() {
+        let leaf = on_pr(&["crates/bazhen-leaf/src/lib.rs"]);
+        assert_eq!(
+            (leaf.rust, leaf.api, leaf.e2e),
+            (
+                only(&[
+                    "bazhen-leaf",
+                    "bazhen-leaf-tester",
+                    "bazhen-leaf-user",
+                    "bazhen-xtask::pins"
+                ]),
+                false,
+                false
+            )
+        );
+        let user = on_pr(&["crates/bazhen-leaf-user/src/lib.rs"]);
+        assert_eq!(
+            user.rust,
+            only(&[
+                "bazhen-leaf-tester",
+                "bazhen-leaf-user",
+                "bazhen-xtask::pins"
+            ])
+        );
+        let tester = on_pr(&["crates/bazhen-leaf-tester/src/lib.rs"]);
+        assert_eq!(
+            tester.rust,
+            only(&["bazhen-leaf-tester", "bazhen-xtask::pins"])
+        );
+    }
+
+    #[test]
+    fn runs_the_crates_whose_code_runs_a_changed_crate_and_what_depends_on_them() {
+        let Rust::Only(hook) = on_pr(&["crates/bazhen-hook/src/lib.rs"]).rust else {
+            panic!("narrows");
+        };
+        // The daemon runs the hook; the CLI runs the daemon; the tools run the CLI.
+        for a in ["bazhen-daemon", "bazhen", "bazhen-tools"] {
+            assert!(hook.contains(a), "{a}");
+        }
+        assert!(!hook.contains("bazhen-leaf"));
+    }
+
+    #[test]
+    fn runs_the_crates_whose_tests_use_a_changed_build_but_not_what_uses_theirs() {
+        let Rust::Only(daemon) = on_pr(&["crates/bazhen-daemon/src/lib.rs"]).rust else {
+            panic!("narrows");
+        };
+        // The core's tests run the daemon, but the core builds the same.
+        assert!(daemon.contains("bazhen-core"));
+        assert!(!daemon.contains("bazhen-core-tester"));
+        let Rust::Only(core) = on_pr(&["crates/bazhen-core/src/lib.rs"]).rust else {
+            panic!("narrows");
+        };
+        assert!(core.contains("bazhen-core-tester"));
+    }
+
+    #[test]
+    fn runs_api_and_e2e_when_what_they_build_depends_on_a_changed_crate() {
+        for changed in [
+            "crates/bazhen-protocol/src/lib.rs",
+            "crates/bazhen-daemon/src/main.rs",
+        ] {
+            let selection = on_pr(&[changed]);
+            assert!(selection.api && selection.e2e, "{changed}");
+        }
+        let testkit = on_pr(&["crates/bazhen-testkit/src/lib.rs"]);
+        assert!(!testkit.api && testkit.e2e);
+        // Its tests run the daemon, but it is built into neither.
+        let core = on_pr(&["crates/bazhen-core/src/lib.rs"]);
+        assert!(!core.api && !core.e2e);
+        let leaf = on_pr(&["crates/bazhen-leaf/src/lib.rs"]);
+        assert!(!leaf.api && !leaf.e2e);
+    }
+
+    #[test]
+    fn runs_a_reader_by_its_binary_only_when_its_crate_doesnt_run_whole() {
+        assert_eq!(
+            on_pr(&["crates/bazhen-leaf/web/a.ts"]).rust,
+            only(&[
+                "bazhen-falsify::census",
+                "bazhen-leaf",
+                "bazhen-leaf-tester",
+                "bazhen-leaf-user",
+                "bazhen-xtask::pins"
+            ])
+        );
+        let manifest = on_pr(&["crates/bazhen-leaf-tester/Cargo.toml"]).rust;
+        assert_eq!(
+            manifest,
+            only(&[
+                "bazhen-leaf-tester",
+                "bazhen-xtask::pins",
+                "bazhen-xtask::wrapper"
+            ])
+        );
+        let Rust::Only(falsify) = on_pr(&["crates/bazhen-falsify/web/a.ts"]).rust else {
+            panic!("narrows");
+        };
+        assert!(falsify.contains("bazhen-falsify"));
+        assert!(!falsify.contains("bazhen-falsify::census"));
+    }
+
+    #[test]
+    fn runs_everything_when_a_crate_named_here_is_no_member() {
+        let mut graph = graph_of_names();
+        graph.remove("bazhen-testkit");
+        let paths = ["docs/a.md".to_owned()];
+        let selection = select("pull_request", &paths, &graph);
+        assert_eq!(selection.rust, Rust::All);
+        assert!(
+            selection.why.contains("bazhen-testkit"),
+            "{}",
+            selection.why
+        );
+    }
+
+    #[test]
+    fn writes_the_selection_as_output_lines() {
+        assert_eq!(
+            on_pr(&["crates/bazhen-leaf/src/lib.rs"]).lines(),
+            "rust=bazhen-leaf,bazhen-leaf-tester,bazhen-leaf-user,bazhen-xtask::pins\n\
+             api=false\ne2e=false\n"
+        );
+        assert_eq!(
+            on_pr(&["Makefile"]).lines(),
+            "rust=all\napi=true\ne2e=true\n"
+        );
+        let none = Selection {
+            rust: only(&[]),
+            api: false,
+            e2e: false,
+            why: String::new(),
+        };
+        assert_eq!(none.lines(), "rust=none\napi=false\ne2e=false\n");
+        // CI reads each key by name, and a key missing reads as empty.
+        for paths in [
+            &[][..],
+            &["docs/a.md"],
+            &["crates/bazhen-leaf/src/lib.rs"],
+            &["crates/bazhen-daemon/src/lib.rs"],
+            &["apps/web/src/a.tsx"],
+        ] {
+            let lines = on_pr(paths).lines();
+            let keys: Vec<&str> = lines
+                .lines()
+                .map(|line| line.split_once('=').map_or("", |(key, _)| key))
+                .collect();
+            assert_eq!(keys, ["rust", "api", "e2e"], "{paths:?}");
+        }
+        let pushed = select("push", &[], &Graph::new()).lines();
+        assert_eq!(pushed, "rust=all\napi=true\ne2e=true\n");
+    }
+
+    #[test]
+    fn reads_members_their_member_dependencies_and_binaries_from_cargo_metadata() {
+        let json = r#"{"workspace_root": "/r", "packages": [
+            {"name": "a", "manifest_path": "/r/crates/a/Cargo.toml",
+             "dependencies": [{"name": "b", "kind": "dev"}, {"name": "serde", "kind": null}],
+             "targets": [{"name": "a", "kind": ["lib"]}, {"name": "a-cli", "kind": ["bin"]}]},
+            {"name": "b", "manifest_path": "/r/crates/b/Cargo.toml",
+             "dependencies": [], "targets": []}
+        ]}"#;
+        assert_eq!(
+            graph(json),
+            Ok(Graph::from([
+                tester("a", &[], &["b"], &["a-cli"]),
+                member("b", &[], &[]),
+            ]))
+        );
+        let outside = json.replace("/r/crates/b/", "/elsewhere/b/");
+        assert!(graph(&outside).unwrap_err().contains("b's manifest"));
+    }
+
+    /// The workspace, as cargo shows it.
+    fn workspace() -> (PathBuf, Graph) {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let out = Command::new(env!("CARGO"))
+            .args(&METADATA[1..])
+            .arg("--offline")
+            .current_dir(&root)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        (
+            root,
+            graph(&String::from_utf8(out.stdout).unwrap()).unwrap(),
+        )
+    }
+
+    #[test]
+    fn keeps_a_change_to_the_daemon_alone_from_running_falsifys_tests() {
+        let (_, graph) = workspace();
+        let changed = ["crates/bazhen-daemon/src/lib.rs".to_owned()];
+        let daemon = select("pull_request", &changed, &graph);
+        let Rust::Only(rust) = &daemon.rust else {
+            panic!("narrows: {}", daemon.why);
+        };
+        assert!(rust.contains("bazhen-daemon") && daemon.api && daemon.e2e);
+        assert!(!rust.contains("bazhen-falsify"), "{rust:?}");
+        // The daemon's api tests run the CLI from beside the daemon's build.
+        let cli = select(
+            "pull_request",
+            &["crates/bazhen/src/main.rs".to_owned()],
+            &graph,
+        );
+        let Rust::Only(rust) = &cli.rust else {
+            panic!("narrows: {}", cli.why);
+        };
+        assert!(rust.contains("bazhen-daemon") && cli.api, "{rust:?}");
+        let docs = select("pull_request", &["docs/a.md".to_owned()], &graph);
+        assert_eq!(docs.rust, only(&["bazhen-xtask::pins"]));
+    }
+
+    /// Where a member's sources name another's: its own code, or only its tests.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+    enum Named {
+        Runs,
+        TestedWith,
+        Not,
+    }
+
+    /// `(a, b)` for every member `a` one of whose `.rs` sources, outside a `//` line, names a
+    /// binary of `b` as a string or a `CARGO_BIN_EXE_` variable, or a path into `b`'s folder,
+    /// when cargo doesn't already make `a` see `b`: `Runs` if one is in `src/` or `build.rs`.
+    /// This file is skipped: its tables name every crate.
+    fn scan(root: &Path, graph: &Graph) -> BTreeMap<(String, String), Named> {
+        let mut found = BTreeMap::new();
+        for (a, member) in graph {
+            let mut cargo = BTreeSet::new();
+            let mut next: Vec<&String> = member.links.iter().chain(&member.dev).collect();
+            while let Some(dep) = next.pop() {
+                if cargo.insert(dep.clone()) {
+                    next.extend(graph.get(dep).into_iter().flat_map(|m| &m.links));
+                }
+            }
+            let dir = root.join(&member.dir);
+            let mut sources = Vec::new();
+            for (sub, named) in [
+                ("src", Named::Runs),
+                ("tests", Named::TestedWith),
+                ("examples", Named::TestedWith),
+                ("benches", Named::TestedWith),
+            ] {
+                let mut files = Vec::new();
+                rust_files(&dir.join(sub), &mut files);
+                sources.extend(files.into_iter().map(|f| (f, named)));
+            }
+            sources.push((dir.join("build.rs"), Named::Runs));
+            let this = root.join(file!());
+            for (file, named) in sources {
+                if file == this {
+                    continue;
+                }
+                let Ok(text) = fs::read_to_string(&file) else {
+                    continue;
+                };
+                let lines: Vec<&str> = text
+                    .lines()
+                    .filter(|line| !line.trim_start().starts_with("//"))
+                    .collect();
+                for (b, used) in graph {
+                    if b == a || cargo.contains(b) {
+                        continue;
+                    }
+                    let folder = used.dir.trim_start_matches("crates/");
+                    let names = |line: &&str| {
+                        line.contains(&format!("crates/{folder}"))
+                            || line.contains(&format!("../{folder}"))
+                            || used.bins.iter().any(|bin| {
+                                line.contains(&format!("\"{bin}\""))
+                                    || line.contains(&format!("CARGO_BIN_EXE_{bin}"))
+                            })
+                    };
+                    if lines.iter().any(names) {
+                        let at = found.entry((a.clone(), b.clone())).or_insert(named);
+                        *at = (*at).min(named);
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    fn rust_files(dir: &Path, into: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                rust_files(&path, into);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                into.push(path);
+            }
+        }
+    }
+
+    fn declared() -> BTreeMap<(String, String), Named> {
+        let mut declared = BTreeMap::new();
+        let not: Vec<(&str, &str)> = NOT_EDGES.iter().map(|(a, b, _)| (*a, *b)).collect();
+        let tables: [(&[(&str, &str)], Named); 3] = [
+            (&RUNS, Named::Runs),
+            (&TESTED_WITH, Named::TestedWith),
+            (&not, Named::Not),
+        ];
+        for (table, named) in tables {
+            for (a, b) in table {
+                let earlier = declared.insert(((*a).to_owned(), (*b).to_owned()), named);
+                assert_eq!(earlier, None, "({a}, {b}) is declared twice");
+            }
+        }
+        declared
+    }
+
+    #[test]
+    fn names_each_edge_its_sources_show() {
+        type Edges = BTreeMap<(String, String), Named>;
+        let (root, graph) = workspace();
+        let declared = declared();
+        let mut found = scan(&root, &graph);
+        for (pair, named) in &mut found {
+            if declared.get(pair) == Some(&Named::Not) {
+                *named = Named::Not;
+            }
+        }
+        let differ = |x: &Edges, y: &Edges| -> Vec<((String, String), Named)> {
+            x.iter()
+                .filter(|(pair, named)| y.get(*pair) != Some(*named))
+                .map(|(pair, named)| (pair.clone(), *named))
+                .collect()
+        };
+        assert_eq!(
+            (differ(&found, &declared), differ(&declared, &found)),
+            (vec![], vec![]),
+            "(found but not so declared in RUNS, TESTED_WITH or NOT_EDGES, declared but not \
+             so found)"
+        );
+    }
+
+    #[test]
+    fn declares_every_source_that_lists_the_repositorys_files() {
+        let (root, graph) = workspace();
+        let mut listing = BTreeSet::new();
+        for member in graph.values() {
+            let mut files = Vec::new();
+            rust_files(&root.join(&member.dir), &mut files);
+            for file in files {
+                let text = fs::read_to_string(&file).unwrap();
+                let path = file
+                    .strip_prefix(&root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned();
+                if text.contains("\"ls-files\"") && !path.starts_with("crates/bazhen-xtask/src/") {
+                    listing.insert(path);
+                }
+            }
+        }
+        let declared: BTreeSet<String> = READERS
+            .iter()
+            .map(|r| {
+                let (name, binary) = r.binary.split_once("::").unwrap();
+                format!("crates/{name}/tests/{binary}.rs")
+            })
+            .chain(NOT_READERS.iter().map(|(f, _)| (*f).to_owned()))
+            .collect();
+        assert_eq!(listing, declared);
+    }
+
+    /// A host whose `git` and `cargo` print what `answers` holds for each command, by its words.
+    struct Answers(Vec<(&'static str, Option<&'static str>)>, Vec<String>);
+
+    impl Host for Answers {
+        fn sandboxed(&self) -> bool {
+            false
+        }
+        fn read(&self, _: &Path) -> Result<Option<String>, String> {
+            Err("unread".to_owned())
+        }
+        fn run(&mut self, _: &[&str], _: &Env, _: bool) -> io::Result<Status> {
+            Ok(exited(1))
+        }
+        fn output(&mut self, argv: &[&str], _: &Env) -> io::Result<Option<String>> {
+            let line = argv.join(" ");
+            self.1.push(line.clone());
+            let answer = self.0.iter().find(|(start, _)| line.starts_with(start));
+            Ok(answer.and_then(|(_, out)| out.map(str::to_owned)))
+        }
+        fn write(&mut self, _: &Path, _: &str) -> io::Result<()> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+        fn remove(&mut self, _: &Path) -> io::Result<()> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+    }
+
+    const METADATA_JSON: &str = r#"{"workspace_root": "/r", "packages": [
+        {"name": "bazhen-leaf", "manifest_path": "/r/crates/bazhen-leaf/Cargo.toml",
+         "dependencies": [], "targets": []}]}"#;
+
+    fn ran(event: &str, base: Option<&str>, host: &mut Answers) -> (Exit, String, String) {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let exit = run(event, base, &Env::new(), host, &mut out, &mut err);
+        let text = |b: Vec<u8>| String::from_utf8(b).unwrap();
+        (exit, text(out), text(err))
+    }
+
+    #[test]
+    fn diffs_head_against_its_merge_base_with_the_base_given() {
+        let mut host = Answers(
+            vec![
+                ("git merge-base origin/main HEAD", Some("abc\n")),
+                ("git diff", Some("docs/a.md\0crates/bazhen-leaf/x.rs\0")),
+                ("cargo metadata", Some(METADATA_JSON)),
+            ],
+            Vec::new(),
+        );
+        let (exit, out, err) = ran("pull_request", Some("origin/main"), &mut host);
+        assert_eq!(
+            (exit, out.as_str()),
+            (Exit::Done, "rust=all\napi=true\ne2e=true\n")
+        );
+        // The tables name crates this one-crate workspace lacks.
+        assert!(err.contains("is no crate of the workspace"), "{err}");
+        assert_eq!(
+            host.1[..2],
+            [
+                "git merge-base origin/main HEAD",
+                "git diff --name-only --no-renames -z abc HEAD"
+            ]
+        );
+    }
+
+    #[test]
+    fn fails_without_printing_a_selection_when_it_cant_tell_the_change() {
+        for failing in ["git merge-base", "git diff", "cargo metadata"] {
+            let mut answers = vec![
+                ("git merge-base", Some("abc")),
+                ("git diff", Some("docs/a.md\0")),
+                ("cargo metadata", Some(METADATA_JSON)),
+            ];
+            answers.retain(|(start, _)| *start != failing);
+            let mut host = Answers(answers, Vec::new());
+            let (exit, out, err) = ran("pull_request", Some("main"), &mut host);
+            assert_eq!((exit, out.as_str()), (Exit::Failed, ""), "{failing}");
+            assert!(err.contains("failed"), "{failing}: {err}");
+        }
+        let mut host = Answers(Vec::new(), Vec::new());
+        assert_eq!(ran("pull_request", None, &mut host).0, Exit::Usage);
+        let (exit, out, _) = ran("push", None, &mut host);
+        assert_eq!(
+            (exit, out.as_str()),
+            (Exit::Done, "rust=all\napi=true\ne2e=true\n")
+        );
+        assert_eq!(host.1, Vec::<String>::new());
+    }
+}

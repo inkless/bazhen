@@ -69,6 +69,32 @@ jobs:
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: make lint-shell
 
+  # Which of the test jobs a pull request's change can affect (`make affected`,
+  # crates/bazhen-xtask/src/affected.rs): the Rust tests of the crates that can see it, and whether
+  # api and e2e build anything it changed. Pull requests alone: every other run runs everything.
+  # The jobs it narrows run everything when it didn't succeed, as a skipped check passes: their
+  # condition starts with the event, not `!cancelled()`, so rerun-unacquired doesn't take them for
+  # checks that only report others. The merge base needs the history, and `-s` keeps make's echo
+  # of the command out of the outputs.
+  select:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      rust: ${{ steps.affected.outputs.rust }}
+      api: ${{ steps.affected.outputs.api }}
+      e2e: ${{ steps.affected.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - id: affected
+        env:
+          BASE: ${{ github.base_ref }}
+        run: make -s affected ARGS="--event pull_request --base origin/$BASE" >> "$GITHUB_OUTPUT"
+
   # The Rust gates and the Rust tests, on Linux and on macOS, where code behind
   # `cfg(target_os = "macos")` is built and tested. Each OS's work is spread over legs side by side,
   # so none waits on another: the gates in one, and test-rust-all in slices
@@ -81,35 +107,85 @@ jobs:
   # every leg of their OS did, so the legs can change without the checks' names changing.
   # macOS runs clippy alone of the gates: rustfmt, cargo-deny and the Rust schema don't depend on
   # the OS (deny.toml checks every target triple), so Linux covers them.
-  # The Linux legs, like `check`, run on every pull request, so a change to a crate, Cargo.*,
-  # rust-toolchain.toml or a gate script is always covered. The macOS legs run off pull requests
+  # The Linux gates, like `check`, run on every pull request; its test legs run the tests `select`
+  # names, all of them for a change to Cargo.*, rust-toolchain.toml or a gate script, and none
+  # for one to docs alone but the tests that read every file. The macOS legs run off pull requests
   # (`on:` above), so a macOS-only break shows as main's red run. No pnpm cache is saved on macOS:
   # the cache is large enough to push the repo's other caches out.
+  # The gates leg, a job of its own so it runs whatever `select` names. It runs the namespace
+  # tests too, named so, not by a partition: a new split can't drop them unseen, and their build
+  # stays off the test legs. It installs the tools it runs: cargo-deny for check-rust and
+  # cargo-mutants for the holder's equivalents, nextest for the namespace tests.
+  rust-linux-gates:
+    name: rust (linux, gates)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: ./.github/actions/apt-update
+      - name: Install the shells the real-shell tests run
+        run: sudo apt-get install -y fish zsh
+      - name: Mark the runner disposable
+        run: sudo touch /etc/bazhen-disposable-host
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-deny@0.20.2,cargo-mutants@27.1.0,cargo-nextest@0.9.152
+      - run: pnpm install --frozen-lockfile
+        id: install
+      # check's Rust gates: clippy, cargo-deny and the Rust schema. rustfmt runs in `check`.
+      - run: make check-rust
+      # The holder's classified equivalents, against its mutants as they are: listing takes a
+      # second and builds nothing, so code that moves under one is seen on the push that moves it.
+      - run: make check-mutants-holder
+      # capped in PID namespaces of its own, as a container's, with tini as pid 1
+      # (crates/bazhen-capped/tests/namespace.rs). Only these tests run the copy of unshare that may
+      # make them, given with no --kill-child: nothing is signalled, and each namespace ends when its
+      # tini does. It refuses anywhere but a GitHub-hosted runner marked disposable.
+      - name: Give the namespace tests an unshare that can make PID namespaces, and tini
+        id: unshare
+        # Not after a setup step failed, but after a red gate all the same, as the steps above.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          if [ "$GITHUB_ACTIONS" != true ] || [ "$CI" != true ] ||
+            [ "$RUNNER_ENVIRONMENT" != github-hosted ] ||
+            [ "$(stat -c %u:%F /etc/bazhen-disposable-host)" != "0:regular empty file" ]; then
+            echo "::error::only a GitHub-hosted runner marked disposable gets this unshare"
+            exit 1
+          fi
+          sudo apt-get install -y tini
+          cp "$(command -v unshare)" "$RUNNER_TEMP/bz-unshare"
+          sudo setcap cap_sys_admin+ep "$RUNNER_TEMP/bz-unshare"
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.unshare.outcome == 'success' }}
+        env:
+          BZ_CAPPED_TEST_UNSHARE: ${{ runner.temp }}/bz-unshare
+        run: make test-capped-namespace
+
+  # The test legs, each a slice of the tests `select` names: on a pull request that names a crate
+  # or test binary, `--select` narrows the run to them before it is sliced.
   rust-linux:
     name: rust (linux, ${{ matrix.leg }})
-    if: github.event_name != 'schedule'
+    needs: select
+    if: ${{ github.event_name != 'schedule' && !cancelled() && (needs.select.result != 'success' || needs.select.outputs.rust != 'none') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # Each leg installs the tools it runs: cargo-deny for check-rust and cargo-mutants for the
-        # holder's equivalents, nextest for the tests.
         include:
-          # The gates leg runs the namespace tests too, named so, not by a partition: a new split
-          # can't drop them unseen, and their build stays off the test legs.
-          - leg: gates
-            namespace: true
-            tool: cargo-deny@0.20.2,cargo-mutants@27.1.0,cargo-nextest@0.9.152
           - leg: tests 1/3
             partition: 1/3
-            tool: cargo-nextest@0.9.152
           - leg: tests 2/3
             partition: 2/3
-            tool: cargo-nextest@0.9.152
           - leg: tests 3/3
             partition: 3/3
-            tool: cargo-nextest@0.9.152
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -133,7 +209,6 @@ jobs:
       # configs too, a pull request that changes any of them builds from clean, as main does.
       # RUST_DEPS_CACHE is the key's version: raise it to drop every entry, as deleting them does.
       - name: Name the third-party crates' cache
-        if: matrix.partition
         id: deps
         env:
           RUST_DEPS_CACHE: v1
@@ -143,33 +218,21 @@ jobs:
           compiler=$(rustc -vV | sha256sum | cut -c 1-16)
           echo "key=rust-deps-$RUST_DEPS_CACHE-$ImageOS-$ImageVersion-$compiler-$INPUTS" >> "$GITHUB_OUTPUT"
       # Only an exact key: a near one would keep builds of crates the lockfile no longer names.
-      - if: github.event_name == 'pull_request' && matrix.partition
+      - if: github.event_name == 'pull_request'
         uses: actions/cache/restore@v6
         with:
           path: target/debug
           key: ${{ steps.deps.outputs.key }}
-      # A leg with no tool would hand install-action an empty list, which it takes as nothing to do.
-      - name: Check the leg names its tool
-        env:
-          TOOL: ${{ matrix.tool }}
-        run: test -n "$TOOL" || { echo "::error::this leg's matrix entry names no tool"; exit 1; }
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: ${{ matrix.tool }}
+          tool: cargo-nextest@0.9.152
       - run: pnpm install --frozen-lockfile
-        id: install
-      # check's Rust gates: clippy, cargo-deny and the Rust schema. rustfmt runs in `check`.
-      - if: matrix.leg == 'gates'
-        run: make check-rust
-      # The holder's classified equivalents, against its mutants as they are: listing takes a
-      # second and builds nothing, so code that moves under one is seen on the push that moves it.
-      - if: matrix.leg == 'gates'
-        run: make check-mutants-holder
-      - if: matrix.partition
-        id: tests
+      # SELECT is empty for every test: off a pull request, or when `select` didn't succeed.
+      - id: tests
         env:
           PARTITION: ${{ matrix.partition }}
-        run: make test-rust-all ARGS="--partition $PARTITION"
+          SELECT: ${{ needs.select.result == 'success' && needs.select.outputs.rust != 'all' && needs.select.outputs.rust || '' }}
+        run: make test-rust-all ARGS="--partition $PARTITION${SELECT:+ --select $SELECT}"
       # Each test's time in this slice. A leg whose tests passed must have written it; one whose
       # build failed has none to keep.
       - name: Check the tests wrote their times
@@ -188,28 +251,6 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
           overwrite: true
-      # capped in PID namespaces of its own, as a container's, with tini as pid 1
-      # (crates/bazhen-capped/tests/namespace.rs). Only these tests run the copy of unshare that may
-      # make them, given with no --kill-child: nothing is signalled, and each namespace ends when its
-      # tini does. It refuses anywhere but a GitHub-hosted runner marked disposable.
-      - name: Give the namespace tests an unshare that can make PID namespaces, and tini
-        id: unshare
-        # Not after a setup step failed, but after a red test step all the same, as the steps above.
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.namespace }}
-        run: |
-          if [ "$GITHUB_ACTIONS" != true ] || [ "$CI" != true ] ||
-            [ "$RUNNER_ENVIRONMENT" != github-hosted ] ||
-            [ "$(stat -c %u:%F /etc/bazhen-disposable-host)" != "0:regular empty file" ]; then
-            echo "::error::only a GitHub-hosted runner marked disposable gets this unshare"
-            exit 1
-          fi
-          sudo apt-get install -y tini
-          cp "$(command -v unshare)" "$RUNNER_TEMP/bz-unshare"
-          sudo setcap cap_sys_admin+ep "$RUNNER_TEMP/bz-unshare"
-      - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.unshare.outcome == 'success' }}
-        env:
-          BZ_CAPPED_TEST_UNSHARE: ${{ runner.temp }}/bz-unshare
-        run: make test-capped-namespace
       # Main's push alone saves the cache, from a build that started clean and whose tests passed, so
       # no pull request's build reaches another's. One leg saves it: they all build the same. Last of
       # the job, as the clean takes the workspace's builds a later step would build again. Neither
@@ -229,10 +270,11 @@ jobs:
   # Main's entries of the third-party crates' cache but its newest, which the push before saved or
   # this one did: a new key (lockfile, compiler, runner image) leaves the old entry unread, and the
   # repository's caches are near their quota. Main's alone: pull requests save none. Only after
-  # every Linux leg passed, as a save comes after a pass.
+  # every Linux test leg passed, as a save comes after a pass.
   rust-deps-prune:
     needs: rust-linux
-    if: github.event_name == 'push'
+    # Named, not the default success(), which a push's skipped `select` before rust-linux fails.
+    if: ${{ github.event_name == 'push' && !cancelled() && needs.rust-linux.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -345,23 +387,27 @@ jobs:
           overwrite: true
 
   # The checks that stand for each OS's legs. Each runs whatever became of them, because a skipped
-  # check counts as passed, and passes only when every leg succeeded: a failed, timed-out or
-  # cancelled leg fails it. A cancelled run cancels them instead of running them to fail on the
+  # check counts as passed, and passes only when every leg succeeded, Linux's test legs but when
+  # `select` named no Rust test and they were skipped: a failed, timed-out or cancelled leg fails it. A cancelled run cancels them instead of running them to fail on the
   # cancelled legs (`always()` would), and that run is the one a newer push superseded: a cancelled
   # check never satisfies branch protection.
   rust-linux-passed:
     name: rust (linux)
-    needs: rust-linux
+    needs: [select, rust-linux-gates, rust-linux]
     if: ${{ !cancelled() && github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # The test legs may be skipped only when `select` named no Rust test.
       - name: Every leg passed
         env:
-          RESULT: ${{ needs.rust-linux.result }}
+          GATES: ${{ needs.rust-linux-gates.result }}
+          TESTS: ${{ needs.rust-linux.result }}
+          SELECTED: ${{ needs.select.result }}:${{ needs.select.outputs.rust }}
         run: |
-          echo "rust (linux, gates), (linux, tests 1/3), (linux, tests 2/3) and (linux, tests 3/3): $RESULT"
-          test "$RESULT" = success
+          echo "rust (linux, gates): $GATES; (linux, tests 1/3), (linux, tests 2/3) and (linux, tests 3/3): $TESTS; select: $SELECTED"
+          test "$GATES" = success
+          test "$TESTS" = success || { test "$TESTS" = skipped && test "$SELECTED" = success:none; }
 
   rust-macos-passed:
     name: rust (macos)
@@ -379,10 +425,11 @@ jobs:
 
   # The rust legs run the daemon's api tests. This job runs make dev's suite, and the api tests of
   # shell integration again on 24.04's own fish. Its name and matrix are the check the branch
-  # ruleset requires.
+  # ruleset requires, which a pull request whose change none of its builds see passes skipped.
   api:
     name: api (${{ matrix.os }})
-    if: github.event_name != 'schedule'
+    needs: select
+    if: ${{ github.event_name != 'schedule' && !cancelled() && (needs.select.result != 'success' || needs.select.outputs.api != 'false') }}
     runs-on: ${{ matrix.os }}
     # The builds, make dev's suite and the shell-integration tests, which the Makefile caps at 10
     # and 30 minutes, though these few take far less.
@@ -426,7 +473,8 @@ jobs:
   # its own daemons.
   e2e-shard:
     name: e2e (${{ matrix.shard }}/2)
-    if: github.event_name != 'schedule'
+    needs: select
+    if: ${{ github.event_name != 'schedule' && !cancelled() && (needs.select.result != 'success' || needs.select.outputs.e2e != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -475,17 +523,19 @@ jobs:
   # The check the branch ruleset requires, standing for the shards as `rust (linux)` does for its
   # legs: it passes only when both did, and a cancelled run cancels it.
   e2e:
-    needs: e2e-shard
+    needs: [select, e2e-shard]
     if: ${{ !cancelled() && github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # The shards may be skipped only when `select` said the change reaches nothing they build.
       - name: Both shards passed
         env:
           RESULT: ${{ needs.e2e-shard.result }}
+          SELECTED: ${{ needs.select.result }}:${{ needs.select.outputs.e2e }}
         run: |
-          echo "e2e (1/2) and e2e (2/2): $RESULT"
-          test "$RESULT" = success
+          echo "e2e (1/2) and e2e (2/2): $RESULT; select: $SELECTED"
+          test "$RESULT" = success || { test "$RESULT" = skipped && test "$SELECTED" = success:false; }
 
   # The branch's falsify, and the base's for a branch that changes falsify (`falsify --by-base`),
   # each on a runner of its own: one triggered base run does the head's work over again, and the two

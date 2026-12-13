@@ -341,7 +341,8 @@ impl Gate {
 fn usage() -> String {
     format!(
         "usage: cargo xtask gate <{}>, or test [--partition <k>/<n>] <name>... test-all, \
-         test-namespace, test-containment, test-make-dev, test-holder and coverage take them too. A gate takes no other \
+         test-namespace, test-containment, test-make-dev, test-holder and coverage take them too, \
+         and test and test-all take --select <crate>[::<test binary>],... A gate takes no other \
          arguments: its command is fixed in crates/bazhen-xtask/src/gate.rs.",
         NAMES.join("|")
     )
@@ -414,6 +415,95 @@ pub(crate) fn partition(gate: Gate, given: Option<&OsStr>) -> Result<Option<Part
         return Err(malformed());
     }
     Ok(Some(Partition { index, count }))
+}
+
+/// The crates and test binaries a run is narrowed to, as `xtask affected` names them for a pull
+/// request: `<crate>` for every test of a crate, `<crate>::<binary>` for one of its test binaries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Selected(Vec<String>);
+
+impl Selected {
+    /// nextest's filterset for them, and leave to pass a run with no tests in it: a slice of a
+    /// narrowed run can hold none. A name that matches nothing still fails, as nextest refuses a
+    /// filterset any of whose names matches no crate or binary.
+    fn args(&self) -> [String; 3] {
+        let each: Vec<String> = self
+            .0
+            .iter()
+            .map(|item| match item.split_once("::") {
+                Some(_) => format!("binary_id(={item})"),
+                None => format!("package(={item})"),
+            })
+            .collect();
+        [
+            "-E".to_owned(),
+            each.join(" | "),
+            "--no-tests=pass".to_owned(),
+        ]
+    }
+}
+
+/// Whether `item` is a crate's name, `[a-z0-9-]`, or a crate's name, `::`, and a test binary's,
+/// `[a-z0-9_]`: nothing a filterset reads as more than a name.
+fn is_selectable(item: &str) -> bool {
+    let crate_name = |name: &str| {
+        !name.is_empty()
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    };
+    match item.split_once("::") {
+        Some((name, binary)) => {
+            crate_name(name)
+                && !binary.is_empty()
+                && binary
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        }
+        None => crate_name(item),
+    }
+}
+
+/// The crates and binaries `given` names for `gate`, comma-separated, `None` when none is given.
+/// Only `test` and `test-all` take them: the other test gates select their tests by a profile or a
+/// filterset of their own, which a second `-E` would widen, not narrow.
+pub(crate) fn selected(gate: Gate, given: Option<&OsStr>) -> Result<Option<Selected>, String> {
+    let Some(given) = given else {
+        return Ok(None);
+    };
+    if !matches!(gate, Gate::Test | Gate::TestAll) {
+        return Err(format!("Only test and test-all take --select. {}", usage()));
+    }
+    let items: Option<Vec<String>> = given.to_str().and_then(|text| {
+        text.split(',')
+            .map(|item| is_selectable(item).then(|| item.to_owned()))
+            .collect()
+    });
+    items.map(|items| Some(Selected(items))).ok_or_else(|| {
+        format!(
+            "--select takes <crate> or <crate>::<test binary>, comma-separated, not \"{}\". {}",
+            given.display(),
+            usage()
+        )
+    })
+}
+
+/// Which of a test gate's tests a run takes: a partition's slice of them, of those selected.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Slice {
+    pub(crate) partition: Option<Partition>,
+    pub(crate) select: Option<Selected>,
+}
+
+impl Slice {
+    fn args(&self) -> Vec<String> {
+        let partition = self
+            .partition
+            .into_iter()
+            .flat_map(|p| ["--partition".to_owned(), p.arg()]);
+        let select = self.select.iter().flat_map(Selected::args);
+        partition.chain(select).collect()
+    }
 }
 
 /// `name::path::to_test`: words of letters, digits and `_`, joined by `::`.
@@ -654,12 +744,11 @@ pub(crate) struct Places {
     pub(crate) cargo_home: PathBuf,
 }
 
-/// Runs `gate` with `tests`, in `partition` if one is given, in `env` cleaned of every flag a caller
-/// could pass.
+/// Runs `gate` with `tests`, in `slice`, in `env` cleaned of every flag a caller could pass.
 pub(crate) fn run(
     gate: Gate,
     tests: &[String],
-    partition: Option<Partition>,
+    slice: &Slice,
     env: Env,
     places: &Places,
     host: &mut impl Host,
@@ -693,10 +782,7 @@ pub(crate) fn run(
             return Exit::Failed;
         }
     }
-    let slice: Vec<String> = partition
-        .into_iter()
-        .flat_map(|p| ["--partition".to_owned(), p.arg()])
-        .collect();
+    let slice = slice.args();
     for command in gate.commands() {
         let argv: Vec<&str> = command
             .into_iter()
@@ -1002,7 +1088,7 @@ mod tests {
         let exit = run(
             Gate::named(name).unwrap(),
             &tests,
-            None,
+            &Slice::default(),
             env,
             &places,
             host,
@@ -1430,6 +1516,89 @@ mod tests {
     }
 
     #[test]
+    fn selects_crates_and_test_binaries_by_name_only_for_test_and_test_all() {
+        let given =
+            |gate: &str, text: &str| selected(Gate::named(gate).unwrap(), Some(text.as_ref()));
+        for gate in ["test", "test-all"] {
+            assert_eq!(
+                given(gate, "bazhen-daemon,bazhen-xtask::pins,b2")
+                    .unwrap()
+                    .map(|s| s.args()),
+                Some([
+                    "-E".to_owned(),
+                    "package(=bazhen-daemon) | binary_id(=bazhen-xtask::pins) | package(=b2)"
+                        .to_owned(),
+                    "--no-tests=pass".to_owned(),
+                ])
+            );
+            assert_eq!(selected(Gate::named(gate).unwrap(), None), Ok(None));
+            for bad in [
+                "", ",", "a,", "a b", "A", "a_b", "a::", "::b", "a::B", "a::b-c", "a::b::c",
+                "a)|all(", "-E",
+            ] {
+                let why = given(gate, bad).unwrap_err();
+                assert!(why.contains("--select takes"), "{gate} {bad:?}: {why}");
+            }
+        }
+        for gate in [
+            "fmt",
+            "lint",
+            "deny",
+            "test-namespace",
+            "test-containment",
+            "test-make-dev",
+            "test-holder",
+            "coverage",
+        ] {
+            let why = given(gate, "a").unwrap_err();
+            assert!(why.contains("Only test and test-all"), "{gate}: {why}");
+        }
+    }
+
+    #[test]
+    fn hands_nextest_the_selection_after_the_partition_and_before_the_ci_flag() {
+        let places = Places {
+            root: "/a/repo".into(),
+            cargo_home: "/home/u/.cargo".into(),
+        };
+        for (name, command) in [("test", TEST), ("test-all", TEST_ALL)] {
+            let gate = Gate::named(name).unwrap();
+            let slice = Slice {
+                partition: partition(gate, Some("2/3".as_ref())).unwrap(),
+                select: selected(gate, Some("a,b::c".as_ref())).unwrap(),
+            };
+            let mut host = Fake::new(true);
+            let exit = run(
+                gate,
+                &[],
+                &slice,
+                env(&[("CI", "true")]),
+                &places,
+                &mut host,
+                &mut Vec::new(),
+            );
+            let argv: Vec<String> = command
+                .iter()
+                .copied()
+                .chain([
+                    "--partition",
+                    "slice:2/3",
+                    "-E",
+                    "package(=a) | binary_id(=b::c)",
+                    "--no-tests=pass",
+                    NO_FAIL_FAST,
+                ])
+                .map(str::to_owned)
+                .collect();
+            assert_eq!(
+                (exit, host.runs.last().unwrap()),
+                (Exit::Done, &argv),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
     fn hands_nextest_the_partition_before_the_ci_flag_and_the_tests_and_no_partition_unasked() {
         let places = Places {
             root: "/a/repo".into(),
@@ -1445,7 +1614,10 @@ mod tests {
                 let exit = run(
                     gate,
                     &tests,
-                    slice,
+                    &Slice {
+                        partition: slice,
+                        select: None,
+                    },
                     ci.clone(),
                     &places,
                     &mut host,

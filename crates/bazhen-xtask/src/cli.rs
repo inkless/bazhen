@@ -4,7 +4,8 @@ use std::io::Write;
 use clap::error::ErrorKind;
 use clap::{Arg, ArgAction, Command, value_parser};
 
-use crate::gate::{self, Env, Host, Places};
+use crate::affected;
+use crate::gate::{self, Env, Host, Places, Slice};
 use crate::schema;
 
 /// How a command ended: a contract the scripts that call xtask branch on.
@@ -50,10 +51,25 @@ fn command() -> Command {
                         .value_parser(value_parser!(OsString)),
                 )
                 .arg(
+                    Arg::new("select")
+                        .long("select")
+                        .value_parser(value_parser!(OsString)),
+                )
+                .arg(
                     Arg::new("tests")
                         .action(ArgAction::Append)
                         .value_parser(value_parser!(OsString)),
                 ),
+        )
+        .subcommand(
+            Command::new("affected")
+                .about(
+                    "Print which of CI's test jobs a change can affect, as $GITHUB_OUTPUT lines: \
+                     on a pull_request, its change from its merge base with --base to HEAD",
+                )
+                .disable_help_flag(true)
+                .arg(Arg::new("event").long("event").required(true))
+                .arg(Arg::new("base").long("base")),
         )
         .subcommand(
             Command::new("schema")
@@ -98,6 +114,17 @@ pub(crate) fn run<H: Host>(
     };
     let matches = match matches.subcommand() {
         Some(("gate", matches)) => matches,
+        Some(("affected", matches)) => {
+            let given = |flag: &str| matches.get_one::<String>(flag).map(String::as_str);
+            return affected::run(
+                given("event").unwrap_or_default(),
+                given("base"),
+                &world.env,
+                world.host,
+                out,
+                err,
+            );
+        }
         Some(("schema", matches)) => {
             let check = matches.get_flag("check");
             return schema::run(
@@ -122,13 +149,13 @@ pub(crate) fn run<H: Host>(
         .flatten()
         .cloned()
         .collect();
-    let given = matches
-        .get_one::<OsString>("partition")
-        .map(OsString::as_os_str);
+    let given = |flag: &str| matches.get_one::<OsString>(flag).map(OsString::as_os_str);
     match gate::parse(name, &tests).and_then(|(gate, tests)| {
-        gate::partition(gate, given).map(|partition| (gate, tests, partition))
+        let partition = gate::partition(gate, given("partition"))?;
+        let select = gate::selected(gate, given("select"))?;
+        Ok((gate, tests, Slice { partition, select }))
     }) {
-        Ok((gate, tests, partition)) => {
+        Ok((gate, tests, slice)) => {
             // The daemon's router test reads the corpus the schema's run writes.
             if gate.takes_tests() {
                 let known = schema::KNOWN_MISMATCHES;
@@ -148,7 +175,7 @@ pub(crate) fn run<H: Host>(
             gate::run(
                 gate,
                 &tests,
-                partition,
+                &slice,
                 world.env,
                 &world.places,
                 world.host,
@@ -273,14 +300,13 @@ mod tests {
         let (exit, out, err) = call(&["help"]);
         assert_eq!((exit, err.as_str()), (Exit::Done, ""));
         assert!(out.contains("Usage: cargo xtask <COMMAND>"), "{out}");
-        assert!(
-            out.contains("\n  gate    Run one of the Rust gates"),
-            "{out}"
-        );
-        assert!(
-            out.contains("\n  schema  Write the protocol's JSON Schema"),
-            "{out}"
-        );
+        for line in [
+            "\n  gate      Run one of the Rust gates",
+            "\n  affected  Print which of CI's test jobs a change can affect",
+            "\n  schema    Write the protocol's JSON Schema",
+        ] {
+            assert!(out.contains(line), "{out}");
+        }
     }
 
     #[test]

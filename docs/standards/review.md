@@ -71,7 +71,9 @@ A guard's or a control's break and its `Guard:` or `Control:` lines go in a comm
   when started by hand, not on a pull request: a macOS-only break shows as main's red run. On each
   OS the Rust gates run in one job, beside Linux's `make check-ts`, and `make test-rust-all` in
   slices beside them, three on each OS (`ARGS='--partition 1/3'` and so on); the checks
-  `rust (linux)` and `rust (macos)` pass when all of an OS's did. A leg GitHub never gives a runner
+  `rust (linux)` and `rust (macos)` pass when all of an OS's did. On a pull request, Linux's slices
+  run only the Rust tests its change can affect, and `api` and `e2e` only when it changes what
+  they build, as the `select` job names them (`make affected`); skipped, they pass. A leg GitHub never gives a runner
   is cancelled with "The job was not acquired by Runner"; `.github/workflows/rerun-unacquired.yml`
   reruns its run's failed jobs once, unless another job also failed on a runner. A change to the
   holder or its tests is checked with `make test-real ARGS=holder` (the holder's tests and the chaos
