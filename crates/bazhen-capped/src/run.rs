@@ -391,9 +391,7 @@ pub fn run_in_scope(
     // Once the scope has stopped, nothing is in it: what is still alive left it.
     let in_scope = |pid: u32, _: &str| {
         read_file(&format!("/proc/{pid}/cgroup"))
-            .and_then(|text| {
-                bazhen_host_guard::scope::cgroup_of(text.as_bytes()).map(str::to_owned)
-            })
+            .and_then(|text| bazhen_cgroup::cgroup_of(text.as_bytes()).map(str::to_owned))
             .is_some_and(|path| path.ends_with(&format!("/{unit}")))
     };
     let (escaped, unseen) = escaped_from(reaper, in_scope);

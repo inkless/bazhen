@@ -190,7 +190,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-pid/src/stat.rs::own_pid" = "proc_stat"
 "crates/bazhen-host-guard/src/scope.rs::parse_probe" = "containment"
 "crates/bazhen-host-guard/src/scope.rs::systemd_version" = "containment"
-"crates/bazhen-host-guard/src/scope.rs::cgroup_of" = "containment"
+"crates/bazhen-cgroup/src/lib.rs::cgroup_of" = "cgroup_of"
 "crates/bazhen-host-guard/src/scope.rs::mem_total" = "containment"
 "crates/bazhen-host-guard/src/scope.rs::memory_max_refusal" = "containment"
 "crates/bazhen-host-guard/src/scope.rs::swap_max_refusal" = "containment"
@@ -1127,8 +1127,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   swaps in a new PTY and child; reads no bytes"""
 "crates/bazhen-holder/src/holder.rs::Holder::in_cgroup" = """\
   keeps the cgroup a child is spawned into; reads no bytes"""
-"crates/bazhen-holder/src/cgroup.rs::contain" = """\
-  reads /proc/self/cgroup for unified, which proc_stat fuzzes"""
+"crates/bazhen-cgroup/src/lib.rs::own_cgroup" = """\
+  hands /proc/self/cgroup to cgroup_of, which its cgroup_of target fuzzes"""
 "crates/bazhen-holder/src/server.rs::foreground" = """\
   reads the foreground group and a start time; no bytes from a peer"""
 "crates/bazhen-holder/src/server.rs::Server::apply_resize" = """\
@@ -1217,15 +1217,15 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-capped/src/caps.rs::read_file" = """\
   reads a file whole as text for a caller to parse; parses nothing itself"""
 "crates/bazhen-capped/src/caps.rs::own_cgroup" = """\
-  hands /proc/self/cgroup to cgroup_of, which host-guard's containment target fuzzes"""
+  hands /proc/self/cgroup to cgroup_of, which bazhen-cgroup's cgroup_of target fuzzes"""
 "crates/bazhen-capped/src/caps.rs::cgroup_limit" = """\
-  hands /proc/self/cgroup to cgroup_of, which host-guard's containment target fuzzes, and takes \
+  hands /proc/self/cgroup to cgroup_of, which bazhen-cgroup's cgroup_of target fuzzes, and takes \
   each memory.max only as a whole number"""
 "crates/bazhen-capped/src/caps.rs::capped_scope" = """\
-  hands /proc/self/cgroup to cgroup_of, which host-guard's containment target fuzzes, and takes \
+  hands /proc/self/cgroup to cgroup_of, which bazhen-cgroup's cgroup_of target fuzzes, and takes \
   memory.max only as a whole number"""
 "crates/bazhen-capped/src/cli.rs::total_memory" = """\
-  hands /proc/meminfo to mem_total, which host-guard's containment target fuzzes, or takes \
+  hands /proc/meminfo to mem_total, which bazhen-cgroup's cgroup_of target fuzzes, or takes \
   sysctl's answer only as a whole number"""
 "crates/bazhen-capped/src/helper.rs::read_within" = """\
   keeps at most STDOUT_MAX bytes of a helper's or the probe's sh's stdout for its caller to parse; \
@@ -1260,7 +1260,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-capped/src/run.rs::names_of" = """\
   takes a process's comm file whole as its name, less one newline; parses nothing"""
 "crates/bazhen-capped/src/run.rs::scope_kills" = """\
-  hands /proc/self/cgroup to cgroup_of, which host-guard's containment target fuzzes, and \
+  hands /proc/self/cgroup to cgroup_of, which bazhen-cgroup's cgroup_of target fuzzes, and \
   memory.events to oom_kills, which the readers target fuzzes"""
 "crates/bazhen-capped/src/run.rs::run_in_scope" = """\
   hands a scope's memory.stat and memory.events to stat_anon and oom_kills, which the readers \
@@ -1865,9 +1865,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   a container id from it, and sweep::owner_labels an owner's pid and a host, each through \
   str::parse and str::split_once, which take any text"""
 "crates/bazhen-test-real/src/host.rs::Machine::total_memory" = """\
-  hands /proc/meminfo to mem_total, which host-guard's containment target fuzzes"""
+  hands /proc/meminfo to mem_total, which bazhen-cgroup's cgroup_of target fuzzes"""
 "crates/bazhen-test-real/src/host.rs::Machine::cgroup_of" = """\
-  hands /proc/<pid>/cgroup to cgroup_of, which host-guard's containment target fuzzes"""
+  hands /proc/<pid>/cgroup to cgroup_of, which bazhen-cgroup's cgroup_of target fuzzes"""
 "crates/bazhen-standards/src/tree.rs::RepoTree::read" = """\
   reads a file of the repository's own, which the standards check reads; parses nothing"""
 "crates/bazhen-standards/src/tree.rs::MemTree::read" = """\

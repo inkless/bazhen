@@ -1,7 +1,8 @@
 #![no_main]
 
+use bazhen_cgroup::cgroup_of;
 use bazhen_host_guard::scope::{
-    cgroup_of, is_terminal_scope, mem_total, memory_max_refusal, parse_probe, swap_max_refusal,
+    is_terminal_scope, mem_total, memory_max_refusal, parse_probe, swap_max_refusal,
     systemd_version,
 };
 use libfuzzer_sys::fuzz_target;

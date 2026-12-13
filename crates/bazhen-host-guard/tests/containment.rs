@@ -20,6 +20,7 @@ use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use bazhen_cgroup::{Leaves, cgroup_of};
 use bazhen_holder_proto::body::{
     Cols, ExitStatus, HelloReply, MAX_COLS, MAX_ROWS, Rows, Size, SpawnSpec, Versions,
 };
@@ -28,8 +29,8 @@ use bazhen_host_guard::holder::{
     is_vouchable, start_holder,
 };
 use bazhen_host_guard::scope::{
-    Containment, HOLDER_ROOM, Scoped, TERMINAL_CGROUPS, TerminalCaps, cgroup_of, in_terminal_scope,
-    is_terminal_scope, probe_containment, terminal_scope,
+    Containment, HOLDER_ROOM, Scoped, TerminalCaps, in_terminal_scope, is_terminal_scope,
+    probe_containment, terminal_scope,
 };
 use bazhen_runtime_holder::{ClientOptions, ConnectError, HELLO, REQUEST, connect};
 use bazhen_test_signal::{Refused, Signal};
@@ -171,7 +172,10 @@ fn cgroup_of_pid(pid: u64) -> Result<String> {
 
 /// The scope a holder in `cgroup` runs in, and its child's cgroup beside the holder's.
 fn scope_of(cgroup: &str) -> Result<(String, String)> {
-    let [holder, terminal] = TERMINAL_CGROUPS;
+    let Leaves {
+        own: holder,
+        child: terminal,
+    } = Leaves::TERMINAL;
     let scope = cgroup
         .strip_suffix(holder)
         .and_then(|rest| rest.strip_suffix('/'))

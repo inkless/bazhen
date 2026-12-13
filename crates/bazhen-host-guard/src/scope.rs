@@ -9,6 +9,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use bazhen_cgroup::{Leaves, cgroup_of};
 use rustix::process::Pid;
 
 #[cfg(feature = "holders")]
@@ -35,8 +36,6 @@ const TERMINAL_UNIT_PREFIX: &str = "bazhen-terminal-";
 /// history, and 291 MB after more resizes at about that size. It is a ceiling, not a reservation:
 /// a holder takes only what it uses, and the terminals' slice still bounds them all together.
 pub const HOLDER_ROOM: u64 = 512 * 1024 * 1024;
-/// The cgroups a holder makes in its delegated scope: its own, then its child's.
-pub const TERMINAL_CGROUPS: [&str; 2] = ["holder", "terminal"];
 /// The largest size a cap may name, as the TypeScript daemon read the same config.
 const SIZE_MAX: u64 = (1 << 53) - 1;
 
@@ -202,15 +201,6 @@ pub fn parse_probe(stdout: &[u8]) -> Option<ProbeReading> {
     Some(reading)
 }
 
-/// The unified-hierarchy cgroup a `/proc/<pid>/cgroup` names.
-#[must_use]
-pub fn cgroup_of(text: &[u8]) -> Option<&str> {
-    text.split(|b| *b == b'\n').find_map(|line| {
-        let path = std::str::from_utf8(line.strip_prefix(b"0::")?).ok()?;
-        (path.starts_with('/') && !path.contains(char::is_whitespace)).then_some(path)
-    })
-}
-
 /// The machine's memory a `/proc/meminfo` names, in bytes.
 #[must_use]
 pub fn mem_total(meminfo: &[u8]) -> Option<u64> {
@@ -331,10 +321,7 @@ pub fn terminal_scope(scoped: &Scoped, terminal_id: &str, random: &str) -> Scope
 /// its holder makes in it, as `/proc/<pid>/cgroup` names it.
 #[must_use]
 pub fn is_terminal_scope(cgroup: &str) -> bool {
-    let scope = TERMINAL_CGROUPS
-        .iter()
-        .find_map(|leaf| cgroup.strip_suffix(leaf)?.strip_suffix('/'))
-        .unwrap_or(cgroup);
+    let scope = Leaves::TERMINAL.scope_of(cgroup);
     let mut parts = scope.rsplit('/');
     let (Some(unit), Some(slice), Some(parent)) = (parts.next(), parts.next(), parts.next()) else {
         return false;
@@ -374,9 +361,9 @@ mod tests {
 
     use super::{
         CapsRefused, Containment, Enforced, HOLDER_ROOM, PROBE_SCRIPT, ProbeDeps, ProbeReading,
-        Scoped, Step, TERMINALS_SLICE, TerminalCaps, cgroup_of, in_terminal_scope_by,
-        is_terminal_scope, mem_total, memory_max_refusal, parse_probe, probe_with, scope_args,
-        swap_max_refusal, systemd_version, terminal_probe_script, terminal_scope,
+        Scoped, Step, TERMINALS_SLICE, TerminalCaps, in_terminal_scope_by, is_terminal_scope,
+        mem_total, memory_max_refusal, parse_probe, probe_with, scope_args, swap_max_refusal,
+        systemd_version, terminal_probe_script, terminal_scope,
     };
 
     const GIB: u64 = 1 << 30;
@@ -1153,23 +1140,6 @@ mod tests {
         let pid = |raw| Pid::from_raw(raw).unwrap();
         assert_eq!(in_terminal_scope_by(pid(42), read), Some(true));
         assert_eq!(in_terminal_scope_by(pid(43), read), None);
-    }
-
-    #[test]
-    fn names_the_unified_cgroup_only() {
-        assert_eq!(
-            cgroup_of(b"1:name=systemd:/a\n0::/b/c.scope\n"),
-            Some("/b/c.scope")
-        );
-        for text in [
-            &b""[..],
-            b"0::",
-            b"0::relative",
-            b"0::/has space",
-            b"10::/b",
-        ] {
-            assert_eq!(cgroup_of(text), None, "{text:?}");
-        }
     }
 
     #[test]

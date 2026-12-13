@@ -13,6 +13,7 @@ license.workspace = true
 sandbox-tripwire = []
 
 [dependencies]
+bazhen-cgroup = { workspace = true }
 bazhen-holder-engine = { workspace = true }
 bazhen-holder-proto = { workspace = true }
 bazhen-malloc = { workspace = true }
