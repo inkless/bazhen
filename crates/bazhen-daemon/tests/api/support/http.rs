@@ -164,6 +164,17 @@ impl Reply {
     }
 }
 
+/// A read that outran its bound, said as one. Linux reports it as `WouldBlock`, "Resource
+/// temporarily unavailable", which reads as a resource limit the test hit.
+fn unanswered(error: io::Error, within: Duration) -> Box<dyn std::error::Error + Send + Sync> {
+    match error.kind() {
+        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => {
+            format!("no answer within {within:?}").into()
+        }
+        _ => error.into(),
+    }
+}
+
 /// Sends `method path` with `headers` and `body`, then reads the reply to the end of the
 /// connection.
 pub(crate) fn request(
@@ -203,7 +214,8 @@ pub(crate) fn request_within(
     conn.write_all(head.as_bytes())?;
     conn.write_all(body)?;
     let mut response = Vec::new();
-    conn.read_to_end(&mut response)?;
+    conn.read_to_end(&mut response)
+        .map_err(|e| unanswered(e, within))?;
     let (head, _) = framing::split_head(&response)
         .ok_or_else(|| format!("{method} {path}: no reply head in {response:?}"))?;
     let status = framing::status(head).ok_or_else(|| format!("{method} {path}: {head}"))?;

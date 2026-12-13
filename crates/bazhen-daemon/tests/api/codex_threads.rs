@@ -54,7 +54,7 @@ fn resumes_its_thread_itself_after_a_kill_with_no_tui_and_respawns_on_it_with_th
         daemon.replace_process(&terminal, &["sleep", "600"])?;
         // A stop and a start, not a restart: a restarted server reloads its threads by itself.
         daemon.codex(&[], &["app-server", "daemon", "stop"])?;
-        daemon.codex(&[], &["app-server", "daemon", "start"])?;
+        daemon.start_codex_server(&[])?;
         daemon.restart()?;
         // Until the new server is up, asking it fails.
         let mut unanswered = String::new();
@@ -221,7 +221,7 @@ fn answers_a_respawn_codex_refuses_with_codexs_own_reason_and_records_it() {
                 .replace("[model_providers.fake]", "[model_providers.other]")
         })?;
         daemon.codex(&[], &["app-server", "daemon", "stop"])?;
-        daemon.codex(&[], &["app-server", "daemon", "start"])?;
+        daemon.start_codex_server(&[])?;
         let events = daemon.socket_events(&Cursor::of(&daemon.state()?))?;
         let (status, body) = respawn(&daemon, &quitter, "respawn-refused")?;
         let seen = events.wait_for("the respawn rejected", |seen| {

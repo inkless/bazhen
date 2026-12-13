@@ -107,7 +107,7 @@ fn keeps_a_command_the_agent_runs_its_own_on_a_server_started_inside_another_age
         // With Bazhen down, nothing but this start brings the server back.
         daemon.crash()?;
         daemon.codex(&[], &["app-server", "daemon", "stop"])?;
-        daemon.codex(&extra, &["app-server", "daemon", "start"])?;
+        daemon.start_codex_server(&extra)?;
         daemon.restart()?;
         let server = daemon.codex_server_env()?.get("BAZHEN_AGENT_ID").cloned();
         let agent = daemon.launch_codex("codex-on-leaked", None)?;
