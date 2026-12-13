@@ -16,6 +16,8 @@ use serde_json::Value;
 
 use crate::args::BASE_REF;
 
+mod pin_file;
+
 /// Why a build context couldn't be made, or its pins read.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -357,20 +359,44 @@ pub fn pins(read: impl Fn(&str) -> Result<String, Error>) -> Result<Vec<(String,
     ])
 }
 
-/// Reads a file of the tree at `root` as text, for [`pins`].
+/// Reads a regular file beneath `root` as text, without following symlinks.
 ///
 /// # Errors
 ///
-/// When it can't be read.
+/// When the path is invalid, a component is a symlink, or the file can't be read.
 pub fn read_in(root: &Path, path: &str) -> Result<String, Error> {
-    fs::read_to_string(root.join(path)).map_err(io_error(path))
+    let file = pin_file::open(root, Path::new(path)).map_err(io_error(path))?;
+    if !file.metadata().map_err(io_error(path))?.is_file() {
+        return Err(Error::Pins(format!("{path} is not a regular file")));
+    }
+    io::read_to_string(file).map_err(io_error(path))
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::os::unix::fs::symlink;
 
     use super::*;
+
+    #[test]
+    fn reads_regular_pins_but_refuses_links_at_every_component() {
+        let scratch = unique_dir(&std::env::temp_dir(), "bz-read-pin-").unwrap();
+        let root = scratch.join("tree");
+        fs::create_dir_all(root.join("real")).unwrap();
+        fs::write(root.join("real/pin"), "version\n").unwrap();
+        symlink("real/pin", root.join("pin-link")).unwrap();
+        symlink("real", root.join("dir-link")).unwrap();
+
+        let regular = read_in(&root, "real/pin");
+        let linked_pin = read_in(&root, "pin-link");
+        let linked_dir = read_in(&root, "dir-link/pin");
+        fs::remove_dir_all(&scratch).unwrap();
+
+        assert_eq!(regular.unwrap(), "version\n");
+        assert!(linked_pin.is_err(), "read through a linked pin");
+        assert!(linked_dir.is_err(), "read through a linked directory");
+    }
 
     #[test]
     fn writes_through_no_link_the_context_has_where_the_worktree_has_a_directory() {
