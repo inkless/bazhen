@@ -1148,6 +1148,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-holder/src/input.rs::InputQueue::clear" = "drops what is queued; reads nothing"
 "crates/bazhen-holder/src/input.rs::InputQueue::write_to" = """\
   writes queued input to the master; reads nothing"""
+"crates/bazhen-holder/src/input.rs::InputQueue::fmt" = """\
+  shows only how much input is queued; reads none of it"""
 "crates/bazhen-holder/src/server.rs::hello_reply" = """\
   builds the hello reply from the holder's state; reads no bytes"""
 "crates/bazhen-holder/src/server.rs::refuse" = "queues an error reply; reads no bytes"
@@ -1338,6 +1340,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-holder-proto/src/frame.rs::with_offset" = """\
   an encoder: it appends an offset to a frame's binary prefix"""
 "crates/bazhen-holder-proto/src/frame.rs::Request::name" = "names the variant; reads no bytes"
+"crates/bazhen-holder-proto/src/frame.rs::Request::fmt" = """\
+  shows only how long an input is; reads none of it"""
 "crates/bazhen-holder-proto/src/frame.rs::Request::code" = """\
   names the variant's type byte; reads no bytes"""
 "crates/bazhen-holder-proto/src/frame.rs::Request::id" = "returns the variant's id; reads no bytes"

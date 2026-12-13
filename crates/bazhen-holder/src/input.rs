@@ -25,12 +25,23 @@ const INPUT_PER_TURN: usize = 256 << 10;
 /// The terminal's replies to the program's queries share the queue, after the input already in
 /// it, so one never lands inside an input frame. They are never refused to anyone: past
 /// `REPLY_CAP` they are dropped, as a program that doesn't read gets no more answers.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct InputQueue {
     bytes: VecDeque<u8>,
     refusing: bool,
     /// Replies dropped since the queue last drained.
     dropped_replies: u64,
+}
+
+/// By its length alone: what is queued is what a human typed, and may hold a secret.
+impl std::fmt::Debug for InputQueue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InputQueue")
+            .field("len", &self.bytes.len())
+            .field("refusing", &self.refusing)
+            .field("dropped_replies", &self.dropped_replies)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The input was refused, and nothing of it queued.
@@ -126,6 +137,17 @@ mod tests {
     use std::os::unix::net::UnixStream;
 
     use super::*;
+
+    #[test]
+    fn a_queue_shows_how_much_it_holds_but_never_a_byte_of_it() {
+        let mut queue = InputQueue::default();
+        queue.offer(b"export TOKEN=s3cret\r").unwrap();
+        assert_eq!(
+            format!("{queue:?}"),
+            "InputQueue { len: 20, refusing: false, dropped_replies: 0, .. }"
+        );
+        assert!(!format!("{queue:#?}").contains("101"));
+    }
 
     #[test]
     fn a_turn_writes_no_more_input_than_its_cap() {

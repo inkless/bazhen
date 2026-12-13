@@ -326,7 +326,6 @@ pub(crate) struct Shells {
 const START_GIVE_UP: Duration = Duration::from_mins(2);
 
 /// A new shell, as `start` opens it.
-#[derive(Debug)]
 struct Opening {
     cwd: String,
     /// The agent it closes with.
@@ -337,6 +336,23 @@ struct Opening {
     opened_by: Option<DeviceId>,
     /// A line to type at its first prompt.
     retype: Option<String>,
+}
+
+/// The line may hold a secret typed at the shell's prompt, so only whether there is one is shown.
+impl std::fmt::Debug for Opening {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Opening")
+            .field("cwd", &self.cwd)
+            .field("linked_agent_id", &self.linked_agent_id)
+            .field("theme", &self.theme)
+            .field("restart_of", &self.restart_of)
+            .field("opened_by", &self.opened_by)
+            .field(
+                "retype",
+                &self.retype.as_ref().map(|_| format_args!("<withheld>")),
+            )
+            .finish()
+    }
 }
 
 /// A command's last step: an answer made already, or changes to record with the key's answer.
@@ -1923,6 +1939,29 @@ pub(crate) mod tests {
             })));
             seen
         }
+    }
+
+    #[test]
+    fn an_opening_shows_whether_it_will_type_a_line_but_never_the_line() {
+        let opening = |retype: Option<&str>| Opening {
+            cwd: "/home/me/project".to_owned(),
+            linked_agent_id: None,
+            theme: None,
+            restart_of: None,
+            opened_by: None,
+            retype: retype.map(str::to_owned),
+        };
+        let kept = opening(Some("export TOKEN=s3cret"));
+        for shown in [format!("{kept:?}"), format!("{kept:#?}")] {
+            assert!(!shown.contains("s3cret"), "{shown}");
+            assert!(shown.contains("/home/me/project"), "{shown}");
+        }
+        assert!(
+            format!("{kept:?}").contains("retype: Some(<withheld>)"),
+            "{kept:?}"
+        );
+        let none = opening(None);
+        assert!(format!("{none:?}").contains("retype: None"), "{none:?}");
     }
 
     #[test]
