@@ -29,6 +29,7 @@ use crate::conn::{AfterSnapshot, Connection, READ_CHUNK, State};
 use crate::engine::Screen;
 use crate::holder::{Exit, Holder, InputRefused, readiness};
 use crate::pty::{self, Pty, WindowSize};
+use crate::read_buffer::ReadBuffer;
 use crate::rss;
 use crate::signals::Wakeups;
 use crate::socket::{self, RECHECK_EVERY, Socket};
@@ -152,7 +153,7 @@ pub struct Server {
     accept_paused_until: Option<Instant>,
     next_id: u64,
     closing: Option<Closing>,
-    buffer: Box<[u8]>,
+    buffer: ReadBuffer,
     published: Published,
 }
 
@@ -190,7 +191,7 @@ impl Server {
             accept_paused_until: None,
             next_id: 0,
             closing: None,
-            buffer: vec![0; READ_CHUNK].into_boxed_slice(),
+            buffer: ReadBuffer::new(READ_CHUNK),
         }
     }
 

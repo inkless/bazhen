@@ -1030,10 +1030,20 @@ pub struct ScreenRequest {
 #[serde(try_from = "ScreenFields", into = "ScreenFields")]
 pub struct Screen(ScreenFields);
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct ScreenFields {
     text: String,
     history: Count,
+}
+
+/// The text by its length alone: a screen shows what a human typed, and may hold a secret.
+impl std::fmt::Debug for ScreenFields {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ScreenFields")
+            .field("text", &self.text.len())
+            .field("history", &self.history)
+            .finish()
+    }
 }
 
 impl Screen {
@@ -1295,6 +1305,16 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+
+    #[test]
+    fn a_screen_shows_how_long_its_text_is_but_never_the_text() {
+        let screen = Screen::new("$ export TOKEN=s3cret\n", Count::new(4).unwrap()).unwrap();
+        for shown in [format!("{screen:?}"), format!("{screen:#?}")] {
+            assert!(!shown.contains("s3cret"), "{shown}");
+            assert!(shown.contains("text: 22"), "{shown}");
+            assert!(shown.contains("history: "), "{shown}");
+        }
+    }
 
     fn read<T: DeserializeOwned>(value: Value) -> Result<T, serde_json::Error> {
         json::from_value(value)

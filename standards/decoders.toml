@@ -2009,9 +2009,42 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   serde_json, which is the decoder; it reads the Values it gives through get and as_*, and scans \
   the strings among them for [[fake:...]] markers with str's find and starts_with, taking a \
   slow marker's milliseconds only as ASCII digits, through str::parse"""
+"crates/bazhen-daemon/src/stream/hub.rs::StreamEvent::fmt" = """\
+  shows only how long an event's output is; reads none of it"""
+"crates/bazhen-daemon/src/stream/seam.rs::Held::fmt" = """\
+  shows only how long held output is; reads none of it"""
+"crates/bazhen-daemon/src/stream/view.rs::Output::fmt" = """\
+  shows only how long a view's output is; reads none of it"""
+"crates/bazhen-holder-proto/src/frame.rs::FrameDecoder::fmt" = """\
+  shows only how many bytes the decoder holds; reads none of them"""
+"crates/bazhen-holder-proto/src/frame.rs::Reply::fmt" = """\
+  shows only how long output or a snapshot is; reads none of it"""
+"crates/bazhen-holder/src/conn.rs::Connection::fmt" = """\
+  shows only how long the frame being written is; reads none of it"""
+"crates/bazhen-holder/src/conn.rs::Queued::fmt" = """\
+  shows only how long a queued frame is; reads none of it"""
+"crates/bazhen-holder/src/read_buffer.rs::ReadBuffer::deref" = """\
+  hands back the buffer whole; parses nothing"""
+"crates/bazhen-holder/src/read_buffer.rs::ReadBuffer::deref_mut" = """\
+  hands back the buffer whole, for a read to land in; parses nothing"""
+"crates/bazhen-holder/src/read_buffer.rs::ReadBuffer::fmt" = """\
+  shows only how long the buffer is; reads none of it"""
+"crates/bazhen-holder/src/ring.rs::Ring::fmt" = """\
+  shows only how many bytes the ring can hold; reads none of them"""
+"crates/bazhen-runtime-holder/src/client.rs::HolderEvent::fmt" = """\
+  shows only how long output is; reads none of it"""
+"crates/bazhen-runtime-holder/src/client.rs::HolderSnapshot::fmt" = """\
+  shows only how long a snapshot's VT is; reads none of it"""
+"crates/bazhen-runtime-holder/src/stream.rs::Attached::fmt" = """\
+  shows only how long an attach's VT is; reads none of it"""
+"crates/bazhen-runtime-holder/src/stream.rs::Command::fmt" = """\
+  shows only how long an input is; reads none of it"""
+"crates/bazhen-runtime-holder/src/stream.rs::StreamEvent::fmt" = """\
+  shows only how long an event's output is; reads none of it"""
 
 # A carrier's bytes are found by the methods of its own crate that use the field holding them, so
 # a field another crate can read is listed here with why its bytes aren't from outside.
+
 [PUBLIC_BYTE_FIELDS]
 "crates/bazhen-runtime-holder/src/client.rs::HolderSnapshot::bytes" = """\
   VT a holder sent, which FrameDecoder::next_frame decoded and the proto crate's frame target \

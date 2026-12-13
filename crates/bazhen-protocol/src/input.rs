@@ -59,7 +59,7 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 /// A position in bytes being matched.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 struct At<'a> {
     text: &'a [u8],
     at: usize,

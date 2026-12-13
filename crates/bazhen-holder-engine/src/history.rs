@@ -14,11 +14,20 @@ const BLOCK_BYTES: usize = 64 * 1024;
 /// otherwise all go to one block, which no eviction could free while it took more.
 const BLOCK_ROWS: usize = 4096;
 
-#[derive(Debug)]
 struct Block {
     text: String,
     /// Where each row ends in `text`, and how.
     rows: Vec<RowEnd>,
+}
+
+/// The text by its length alone: it is the terminal's scrollback, which echoes what a human typed.
+impl std::fmt::Debug for Block {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Block")
+            .field("text", &self.text.len())
+            .field("rows", &self.rows.len())
+            .finish()
+    }
 }
 
 impl Block {
@@ -271,6 +280,18 @@ mod tests {
         let mut out = String::new();
         history.write(&mut Lines::new(&mut out));
         out
+    }
+
+    #[test]
+    fn shows_how_long_its_rows_are_but_never_their_text() {
+        let mut history = History::new(10, ANY_SIZE);
+        history.push("$ export TOKEN=s3cret", LINE_END);
+        history.push("$ ls", LINE_END);
+        for shown in [format!("{history:?}"), format!("{history:#?}")] {
+            assert!(!shown.contains("s3cret"), "{shown}");
+            assert!(shown.contains("text: 25"), "{shown}");
+            assert!(shown.contains("rows: 2"), "{shown}");
+        }
     }
 
     #[test]

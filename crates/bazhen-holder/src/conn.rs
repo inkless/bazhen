@@ -59,7 +59,6 @@ enum Phase {
 /// that offset. A subscription's `ok` carries where its output starts, which takes effect only
 /// once the `ok` goes out, so what was owed under the old subscription goes first. A `respawned`
 /// carries where the new generation starts, from which offsets count once it goes out.
-#[derive(Debug)]
 struct Queued {
     at: Option<u64>,
     frame: Vec<u8>,
@@ -74,6 +73,22 @@ struct Queued {
     /// With `subscribes`, output the new subscription is sent a `gap` over, up to here: it was
     /// owed more `resized` than are kept.
     skip_to: Option<u64>,
+}
+
+/// The frame by its length alone: it may be output, which echoes what a human typed.
+impl std::fmt::Debug for Queued {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Queued")
+            .field("at", &self.at)
+            .field("frame", &self.frame.len())
+            .field("subscribes", &self.subscribes)
+            .field("rebases", &self.rebases)
+            .field("snapshot", &self.snapshot)
+            .field("exit", &self.exit)
+            .field("state", &self.state)
+            .field("skip_to", &self.skip_to)
+            .finish()
+    }
 }
 
 /// Where the output stood at the snapshot a connection was answered just before, and whether the
@@ -103,7 +118,6 @@ pub enum State {
     Resized,
 }
 
-#[derive(Debug)]
 pub struct Connection {
     id: u64,
     stream: UnixStream,
@@ -148,6 +162,37 @@ pub struct Connection {
     skip_to: Option<u64>,
     /// A write to the peer has failed: it has gone, or stopped reading for good.
     went: Option<Went>,
+}
+
+/// The frame being written by its length alone: it may be output, which echoes what a human
+/// typed.
+impl std::fmt::Debug for Connection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Connection")
+            .field("id", &self.id)
+            .field("stream", &self.stream)
+            .field("decoder", &self.decoder)
+            .field("next", &self.next)
+            .field("input_ended", &self.input_ended)
+            .field("refused", &self.refused)
+            .field("phase", &self.phase)
+            .field("queue", &self.queue)
+            .field("queued", &self.queued)
+            .field("out", &self.out.len())
+            .field("written", &self.written)
+            .field("out_from", &self.out_from)
+            .field("cursor", &self.cursor)
+            .field("base", &self.base)
+            .field("stuck_since", &self.stuck_since)
+            .field("accepted", &self.accepted)
+            .field("owed_snapshot", &self.owed_snapshot)
+            .field("after_snapshot", &self.after_snapshot)
+            .field("held", &self.held)
+            .field("held_from", &self.held_from)
+            .field("skip_to", &self.skip_to)
+            .field("went", &self.went)
+            .finish()
+    }
 }
 
 /// A peer that has gone, found by a failed write or a hang-up while it wasn't read, is written
@@ -1197,6 +1242,25 @@ mod tests {
         }
         assert_eq!(conn.next_request().unwrap().unwrap().id(), RequestId(1));
         assert_eq!(conn.stuck_since(), None);
+    }
+
+    #[test]
+    fn shows_how_long_its_frames_are_but_never_a_byte_of_them() {
+        let now = Instant::now();
+        let (mut conn, _peer) = pair(now);
+        // Larger than the socket's buffer, so the frame being written keeps what is left of it.
+        let typed = b"export TOKEN=s3cret".repeat(30_000);
+        conn.queue(typed.clone());
+        conn.queue(typed);
+        conn.flush(now, &no_output());
+        // "s3cret" as a derived `Debug` of its bytes would show them, spaces aside.
+        for shown in [format!("{conn:?}"), format!("{conn:#?}")] {
+            let squashed: String = shown.split_whitespace().collect();
+            assert!(!squashed.contains("115,51,99,114,101,116"), "{shown}");
+        }
+        let shown = format!("{conn:?}");
+        assert!(shown.contains("out: 570000"), "{shown}");
+        assert!(shown.contains("frame: 570000"), "{shown}");
     }
 
     #[test]

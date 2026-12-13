@@ -65,7 +65,7 @@ pub(crate) trait TerminalEvents: Send + 'static {
 }
 
 /// One thing a terminal's stream tells.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum StreamEvent {
     /// Output, whose first byte is at `at`.
     Data {
@@ -87,6 +87,38 @@ pub(crate) enum StreamEvent {
         message: String,
     },
     Closed(StreamEnd),
+}
+
+/// Output by its length alone: it echoes what a human typed, and may hold a secret.
+impl std::fmt::Debug for StreamEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let one = |f: &mut std::fmt::Formatter<'_>, name: &str, inner: &dyn std::fmt::Debug| {
+            f.debug_tuple(name).field(inner).finish()
+        };
+        match self {
+            Self::Data { at, output } => f
+                .debug_struct("Data")
+                .field("at", at)
+                .field("output", &output.len())
+                .finish(),
+            Self::Respawned {
+                generation,
+                scrolled,
+            } => f
+                .debug_struct("Respawned")
+                .field("generation", generation)
+                .field("scrolled", scrolled)
+                .finish(),
+            Self::Exited(exited) => one(f, "Exited", exited),
+            Self::Resized(size) => one(f, "Resized", size),
+            Self::Failed { what, message } => f
+                .debug_struct("Failed")
+                .field("what", what)
+                .field("message", message)
+                .finish(),
+            Self::Closed(end) => one(f, "Closed", end),
+        }
+    }
 }
 
 /// Why a stream closed.
@@ -1512,6 +1544,28 @@ pub(crate) mod tests {
     use crate::shells::tests::Said;
     use crate::stream::view::{self, MOST_UNSENT, ViewSocket, write_to};
     use crate::testing::{paused, runtime};
+
+    /// "s3cret" as a derived `Debug` of its bytes would show them, spaces aside.
+    fn shows_no_secret(shown: &str) {
+        let squashed: String = shown.split_whitespace().collect();
+        assert!(!squashed.contains("115,51,99,114,101,116"), "{shown}");
+    }
+
+    #[test]
+    fn output_shows_how_many_bytes_it_holds_but_never_a_byte() {
+        let data = StreamEvent::Data {
+            at: Position {
+                generation: 2,
+                offset: 9,
+            },
+            output: b"export TOKEN=s3cret\r\n".to_vec(),
+        };
+        for shown in [format!("{data:?}"), format!("{data:#?}")] {
+            shows_no_secret(&shown);
+            assert!(shown.contains("output: 21"), "{shown}");
+            assert!(shown.contains("generation: 2"), "{shown}");
+        }
+    }
 
     /// How many rows the fake runtime's holder pushes into history at a respawn.
     const SCROLLED: u16 = 2;

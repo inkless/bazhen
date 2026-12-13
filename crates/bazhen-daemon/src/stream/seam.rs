@@ -37,12 +37,35 @@ impl Position {
 /// `scrolled` rows the holder pushed into history, is held at the new generation's offset 0,
 /// before that process's first byte, and takes up no offsets itself. An
 /// exit is held in order with the output around it, and takes up none either.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Held {
     Geometry(Size),
     Data { at: Position, bytes: Vec<u8> },
     Reset { generation: u64, scrolled: u16 },
     Exited(Exited),
+}
+
+/// Output by its length alone: it echoes what a human typed, and may hold a secret.
+impl std::fmt::Debug for Held {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Geometry(size) => f.debug_tuple("Geometry").field(size).finish(),
+            Self::Data { at, bytes } => f
+                .debug_struct("Data")
+                .field("at", at)
+                .field("bytes", &bytes.len())
+                .finish(),
+            Self::Reset {
+                generation,
+                scrolled,
+            } => f
+                .debug_struct("Reset")
+                .field("generation", generation)
+                .field("scrolled", scrolled)
+                .finish(),
+            Self::Exited(exited) => f.debug_tuple("Exited").field(exited).finish(),
+        }
+    }
 }
 
 /// The bytes a held item adds to what the view lags by.
@@ -116,6 +139,28 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    /// "s3cret" as a derived `Debug` of its bytes would show them, spaces aside.
+    fn shows_no_secret(shown: &str) {
+        let squashed: String = shown.split_whitespace().collect();
+        assert!(!squashed.contains("115,51,99,114,101,116"), "{shown}");
+    }
+
+    #[test]
+    fn held_output_shows_how_many_bytes_it_holds_but_never_a_byte() {
+        let held = Held::Data {
+            at: Position {
+                generation: 2,
+                offset: 9,
+            },
+            bytes: b"export TOKEN=s3cret\r\n".to_vec(),
+        };
+        for shown in [format!("{held:?}"), format!("{held:#?}")] {
+            shows_no_secret(&shown);
+            assert!(shown.contains("bytes: 21"), "{shown}");
+            assert!(shown.contains("offset: 9"), "{shown}");
+        }
+    }
 
     fn at(generation: u64, offset: u64) -> Position {
         Position { generation, offset }

@@ -58,7 +58,7 @@ pub struct Position {
 }
 
 /// What a stream tells its consumer, in the order its holder sent it. `Closed` comes last, once.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub enum StreamEvent {
     /// Output, `at` its first byte.
     Data {
@@ -77,6 +77,34 @@ pub enum StreamEvent {
     /// Sending failed, told once until it works again.
     Failed(StreamFailure),
     Closed(StreamEnd),
+}
+
+/// Output by its length alone: it echoes what a human typed, and may hold a secret.
+impl std::fmt::Debug for StreamEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let one = |f: &mut std::fmt::Formatter<'_>, name: &str, inner: &dyn std::fmt::Debug| {
+            f.debug_tuple(name).field(inner).finish()
+        };
+        match self {
+            Self::Data { at, bytes } => f
+                .debug_struct("Data")
+                .field("at", at)
+                .field("bytes", &bytes.len())
+                .finish(),
+            Self::Respawned {
+                generation,
+                scrolled,
+            } => f
+                .debug_struct("Respawned")
+                .field("generation", generation)
+                .field("scrolled", scrolled)
+                .finish(),
+            Self::Exited(exited) => one(f, "Exited", exited),
+            Self::Resized(size) => one(f, "Resized", size),
+            Self::Failed(failure) => one(f, "Failed", failure),
+            Self::Closed(end) => one(f, "Closed", end),
+        }
+    }
 }
 
 /// Why a stream closed.
@@ -145,7 +173,6 @@ pub enum StreamError {
 }
 
 /// A stream attached: the terminal as of `offset` in `generation`, and what follows it.
-#[derive(Debug)]
 pub struct Attached {
     vt: Vec<u8>,
     pub offset: Offset,
@@ -154,6 +181,20 @@ pub struct Attached {
     pub history_lines: Count,
     pub stream: HolderStream,
     pub events: StreamEvents,
+}
+
+/// The VT by its length alone: it draws the terminal's screen, which shows what a human typed.
+impl std::fmt::Debug for Attached {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Attached")
+            .field("vt", &self.vt.len())
+            .field("offset", &self.offset)
+            .field("generation", &self.generation)
+            .field("history_lines", &self.history_lines)
+            .field("stream", &self.stream)
+            .field("events", &self.events)
+            .finish()
+    }
 }
 
 impl Attached {
@@ -268,7 +309,6 @@ impl Writer {
     }
 }
 
-#[derive(Debug)]
 enum Command {
     /// One user's write, whole, so no other's goes out in the middle of it.
     Input(Vec<u8>),
@@ -283,6 +323,26 @@ enum Command {
     /// The terminal closed: hang up and drop what is queued, cancelling the token once the
     /// connection has closed, and go on for the users left.
     Retire(CancellationToken),
+}
+
+/// Input by its length alone: it is what a human typed, and may hold a secret.
+impl std::fmt::Debug for Command {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Input(bytes) => f
+                .debug_struct("Input")
+                .field("len", &bytes.len())
+                .finish_non_exhaustive(),
+            Self::Resize { size, reply } => f
+                .debug_struct("Resize")
+                .field("size", size)
+                .field("reply", reply)
+                .finish(),
+            Self::Snapshot(reply) => f.debug_tuple("Snapshot").field(reply).finish(),
+            Self::End(token) => f.debug_tuple("End").field(token).finish(),
+            Self::Retire(token) => f.debug_tuple("Retire").field(token).finish(),
+        }
+    }
 }
 
 /// One terminal's control connection, shared by its users. Opened on first use, and again after
@@ -1472,6 +1532,54 @@ mod tests {
     use tokio::time::{Instant, sleep, timeout};
 
     use super::*;
+
+    /// "s3cret" as a derived `Debug` of its bytes would show them, spaces aside.
+    fn shows_no_secret(shown: &str) {
+        let squashed: String = shown.split_whitespace().collect();
+        assert!(!squashed.contains("115,51,99,114,101,116"), "{shown}");
+    }
+
+    #[test]
+    fn output_shows_how_many_bytes_it_holds_but_never_a_byte() {
+        let data = StreamEvent::Data {
+            at: Position {
+                generation: Generation::new(2).unwrap(),
+                offset: Offset::new(9).unwrap(),
+            },
+            bytes: b"export TOKEN=s3cret\r\n".to_vec(),
+        };
+        for shown in [format!("{data:?}"), format!("{data:#?}")] {
+            shows_no_secret(&shown);
+            assert!(shown.contains("bytes: 21"), "{shown}");
+            assert!(shown.contains("generation"), "{shown}");
+        }
+    }
+
+    #[test]
+    fn an_input_command_shows_how_many_bytes_it_holds_but_never_a_byte() {
+        let input = Command::Input(b"export TOKEN=s3cret\r".to_vec());
+        for shown in [format!("{input:?}"), format!("{input:#?}")] {
+            shows_no_secret(&shown);
+            assert!(shown.contains("len: 20"), "{shown}");
+        }
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn an_attach_shows_how_long_its_vt_is_but_never_a_byte() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        run(async {
+            let fixture = Fixture::attachable(|_| {});
+            let attached = fixture.attach(None).await;
+            let vt = attached.vt().len();
+            assert!(vt > 0);
+            for shown in [format!("{attached:?}"), format!("{attached:#?}")] {
+                let squashed: String = shown.split_whitespace().collect();
+                assert!(!squashed.contains("vt:["), "{shown}");
+                assert!(squashed.contains(&format!("vt:{vt},")), "{shown}");
+            }
+        });
+    }
     use crate::fake_holder::{FakeHolder, fake_hello};
     use crate::fake_host::{FakeHost, START};
     use crate::locator::HolderRef;

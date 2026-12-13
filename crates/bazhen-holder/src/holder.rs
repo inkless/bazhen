@@ -15,6 +15,7 @@ use crate::child::{ChildProcess, Reaper, SignalRefused};
 use crate::input::{InputFull, InputQueue};
 use crate::paste::{self, PasteRefused, Readings};
 use crate::pty::{Pty, WindowSize};
+use crate::read_buffer::ReadBuffer;
 use crate::session::{self, Listed, Listing};
 
 /// How long, after the child's exit is seen, the holder waits for the end of the output (EIO or 0)
@@ -86,7 +87,7 @@ pub struct Holder<O: Output> {
     retiring: Vec<ChildProcess>,
     generation: Generation,
     output: O,
-    chunk: Box<[u8]>,
+    chunk: ReadBuffer,
     master_open: bool,
     draining_until: Option<Instant>,
     /// Whether the last read of the master found nothing to read.
@@ -124,7 +125,7 @@ impl<O: Output> Holder<O> {
             retiring: Vec::new(),
             generation,
             output,
-            chunk: vec![0; READ_CHUNK].into_boxed_slice(),
+            chunk: ReadBuffer::new(READ_CHUNK),
             master_open: true,
             draining_until: None,
             master_quiet: false,

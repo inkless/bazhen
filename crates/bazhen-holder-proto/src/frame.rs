@@ -208,7 +208,7 @@ impl std::fmt::Debug for Request {
 }
 
 /// What a holder's client reads.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Reply {
     Hello {
         id: RequestId,
@@ -256,6 +256,61 @@ pub enum Reply {
         code: u8,
         id: Option<RequestId>,
     },
+}
+
+/// Output and snapshots by their length alone: a terminal's output echoes what a human typed, and
+/// may hold a secret.
+impl std::fmt::Debug for Reply {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let with_body = |f: &mut std::fmt::Formatter<'_>,
+                         name: &str,
+                         id: &RequestId,
+                         body: &dyn std::fmt::Debug| {
+            f.debug_struct(name)
+                .field("id", id)
+                .field("body", body)
+                .finish()
+        };
+        let one = |f: &mut std::fmt::Formatter<'_>, name: &str, inner: &dyn std::fmt::Debug| {
+            f.debug_tuple(name).field(inner).finish()
+        };
+        match self {
+            Self::Hello { id, body } => with_body(f, "Hello", id, body),
+            Self::Snapshot {
+                id,
+                offset,
+                dropped_lines,
+                bytes,
+            } => f
+                .debug_struct("Snapshot")
+                .field("id", id)
+                .field("offset", offset)
+                .field("dropped_lines", dropped_lines)
+                .field("bytes", &bytes.len())
+                .finish(),
+            Self::Stats { id, body } => with_body(f, "Stats", id, body),
+            Self::Foreground { id, body } => with_body(f, "Foreground", id, body),
+            Self::Screen { id, body } => with_body(f, "Screen", id, body),
+            Self::Data { offset, bytes } => f
+                .debug_struct("Data")
+                .field("offset", offset)
+                .field("bytes", &bytes.len())
+                .finish(),
+            Self::Gap(gap) => one(f, "Gap", gap),
+            Self::Resized(resized) => one(f, "Resized", resized),
+            Self::Title(title) => one(f, "Title", title),
+            Self::Alternate(alternate) => one(f, "Alternate", alternate),
+            Self::Exited(exited) => one(f, "Exited", exited),
+            Self::Respawned(respawned) => one(f, "Respawned", respawned),
+            Self::Ok { id, body } => with_body(f, "Ok", id, body),
+            Self::Error { id, body } => with_body(f, "Error", id, body),
+            Self::Unknown { code, id } => f
+                .debug_struct("Unknown")
+                .field("code", code)
+                .field("id", id)
+                .finish(),
+        }
+    }
 }
 
 /// The most of a refusal's reason kept, in characters: a reason can quote the peer's bytes, and a
@@ -745,7 +800,6 @@ fn decode_reply(code: u8, payload: &[u8]) -> Result<Reply, Malformed> {
 }
 
 /// Turns one connection's bytes, in whatever chunks they arrive, back into frames.
-#[derive(Debug)]
 pub struct FrameDecoder<F> {
     buffer: Vec<u8>,
     /// Where the next frame starts in `buffer`: frames are read from here, and the bytes before it
@@ -755,6 +809,18 @@ pub struct FrameDecoder<F> {
     max: usize,
     refused: Option<Malformed>,
     decode: fn(u8, &[u8]) -> Result<F, Malformed>,
+}
+
+/// The buffer by its length alone: it holds a peer's undecoded frames, keystrokes and output.
+impl<F> std::fmt::Debug for FrameDecoder<F> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FrameDecoder")
+            .field("buffer", &self.buffer.len())
+            .field("start", &self.start)
+            .field("max", &self.max)
+            .field("refused", &self.refused)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Decodes what a holder reads: requests, up to `MAX_REQUEST_BYTES` each.
@@ -937,6 +1003,38 @@ mod tests {
             format!("{:?}", Request::Close { id: RequestId(1) }),
             "Close { id: RequestId(1) }"
         );
+    }
+
+    #[test]
+    fn output_and_a_snapshot_show_how_many_bytes_they_hold_but_never_a_byte() {
+        let typed = b"export TOKEN=s3cret\r".to_vec();
+        let data = Reply::Data {
+            offset: Offset::new(9).unwrap(),
+            bytes: typed.clone(),
+        };
+        let snapshot = Reply::Snapshot {
+            id: RequestId(7),
+            offset: Offset::new(9).unwrap(),
+            dropped_lines: 3,
+            bytes: typed,
+        };
+        for reply in [&data, &snapshot] {
+            for shown in [format!("{reply:?}"), format!("{reply:#?}")] {
+                assert!(!shown.contains("101"), "{shown}");
+                assert!(shown.contains("bytes: 20"), "{shown}");
+            }
+        }
+        assert!(format!("{snapshot:?}").contains("dropped_lines: 3"));
+    }
+
+    #[test]
+    fn a_decoder_shows_how_many_bytes_it_holds_but_never_a_byte() {
+        let mut decoder = request_decoder();
+        decoder.push(b"\0\0\0\x20export TOKEN=s3cret");
+        for shown in [format!("{decoder:?}"), format!("{decoder:#?}")] {
+            assert!(!shown.contains("101"), "{shown}");
+            assert!(shown.contains("buffer: 23"), "{shown}");
+        }
     }
 
     #[test]
