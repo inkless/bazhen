@@ -12,6 +12,7 @@ checksum = "3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed"
 name = "bazhen-capped"
 version = "0.1.0"
 dependencies = [
+ "bazhen-cgroup",
  "bazhen-host-guard",
  "bazhen-pid",
  "bazhen-rails",
@@ -31,9 +32,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-cgroup"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+]
+
+[[package]]
 name = "bazhen-host-guard"
 version = "0.1.0"
 dependencies = [
+ "bazhen-cgroup",
  "bazhen-pid",
  "libc",
  "rustix",
