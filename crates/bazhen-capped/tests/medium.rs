@@ -12,8 +12,8 @@ use std::process::{Command, Output};
 use std::time::{Duration, Instant};
 
 use bazhen_capped::{
-    CAPPED_ENV, Cap, KILLS_ENV, RUN_ENV, Status, Watch, capped_scope, cpu_limit, owned_argv,
-    read_file, run_group,
+    Around, CAPPED_ENV, Cap, KILLS_ENV, RUN_ENV, Status, Watch, capped_scope, cpu_limit,
+    owned_argv, read_file, run_group,
 };
 use rustix::process::{Pid, Signal};
 
@@ -465,7 +465,15 @@ fn a_run_through_still_keeps_its_own_time_cap() {
         time: Duration::from_secs(1),
         ..CAP
     };
-    let ended = run_group("sleep", &words(&["30"]), cap, Watch::None, false, &[], None).unwrap();
+    let ended = run_group(
+        "sleep",
+        &words(&["30"]),
+        cap,
+        Watch::None,
+        false,
+        Around::new(&[], None),
+    )
+    .unwrap();
     assert_eq!(
         (ended.timed_out, ended.status),
         (true, Status::Signal(libc::SIGTERM))
@@ -483,8 +491,7 @@ fn a_run_through_counts_what_its_command_left_in_its_group_and_a_test_binary_not
             CAP,
             Watch::None,
             as_run,
-            &[],
-            None,
+            Around::new(&[], None),
         )
         .unwrap()
     };
@@ -514,8 +521,7 @@ fn watched(command: &str, args: &[&str], cap: Cap) -> Result<bazhen_capped::Ende
         cap,
         Watch::Tree,
         true,
-        &[],
-        None,
+        Around::new(&[], None),
     )?)
 }
 
@@ -620,7 +626,14 @@ fn owned(command: &str, args: &[&str]) -> Result<bazhen_capped::Ended> {
         None,
         cores(),
     );
-    Ok(run_group(&bin, &line, CAP, Watch::Tree, false, &[], None)?)
+    Ok(run_group(
+        &bin,
+        &line,
+        CAP,
+        Watch::Tree,
+        false,
+        Around::new(&[], None),
+    )?)
 }
 
 #[test]

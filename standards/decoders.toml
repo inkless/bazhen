@@ -1219,8 +1219,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   hands /proc/self/cgroup to cgroup_of, which bazhen-cgroup's cgroup_of target fuzzes, and takes \
   each memory.max only as a whole number"""
 "crates/bazhen-capped/src/caps.rs::capped_scope" = """\
-  hands /proc/self/cgroup to cgroup_of, which bazhen-cgroup's cgroup_of target fuzzes, and takes \
-  memory.max only as a whole number"""
+  takes its scope from scope_cgroup, and memory.max only as a whole number"""
+"crates/bazhen-capped/src/caps.rs::scope_cgroup" = """\
+  hands /proc/self/cgroup to cgroup_of and the path to Leaves::scope_of, which bazhen-cgroup's \
+  cgroup_of target fuzzes, and compares its last two components to fixed names"""
 "crates/bazhen-capped/src/cli.rs::total_memory" = """\
   hands /proc/meminfo to mem_total, which bazhen-cgroup's cgroup_of target fuzzes, or takes \
   sysctl's answer only as a whole number"""
@@ -1257,8 +1259,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-capped/src/run.rs::names_of" = """\
   takes a process's comm file whole as its name, less one newline; parses nothing"""
 "crates/bazhen-capped/src/run.rs::scope_kills" = """\
-  hands /proc/self/cgroup to cgroup_of, which bazhen-cgroup's cgroup_of target fuzzes, and \
-  memory.events to oom_kills, which the readers target fuzzes"""
+  takes its scope from scope_cgroup, and hands memory.events to oom_kills, which the readers \
+  target fuzzes"""
+"crates/bazhen-capped/src/run.rs::tests_cgroup" = """\
+  takes its scope from scope_cgroup, and opens a file there; parses nothing"""
 "crates/bazhen-capped/src/run.rs::run_in_scope" = """\
   hands a scope's memory.stat and memory.events to stat_anon and oom_kills, which the readers \
   target fuzzes, and its cgroup.procs lines to names_of"""

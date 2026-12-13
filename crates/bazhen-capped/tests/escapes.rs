@@ -16,7 +16,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use bazhen_capped::{
-    CAPPED_ENV, Cap, RUN_ENV, Status, Subreaper, TEST_HOST_MODE_ENV, Watch, run_group,
+    Around, CAPPED_ENV, Cap, RUN_ENV, Status, Subreaper, TEST_HOST_MODE_ENV, Watch, run_group,
 };
 use rustix::process::Pid;
 
@@ -435,7 +435,15 @@ fn reaps_what_it_adopted_as_it_exits_but_keeps_the_command_for_its_groups_stop()
     let script = "for i in 1 2 3 4 5; do setsid sh -c 'sleep 0.1 &' </dev/null >/dev/null 2>&1; \
                   done; sleep 0.5; exit 3";
     let argv = ["-c", script].map(str::to_owned);
-    let ended = run_group("sh", &argv, cap, Watch::None, true, &[], Some(&reaper)).unwrap();
+    let ended = run_group(
+        "sh",
+        &argv,
+        cap,
+        Watch::None,
+        true,
+        Around::new(&[], Some(&reaper)),
+    )
+    .unwrap();
     assert_eq!(
         (ended.status, ended.escaped, zombie_children()),
         (Status::Code(3), Some(Vec::new()), Vec::new())
