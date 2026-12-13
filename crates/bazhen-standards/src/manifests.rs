@@ -43,7 +43,12 @@ allow_attributes = "forbid"
 allow_attributes_without_reason = "forbid"
 "#;
 
+/// The licence every crate carries, as LICENSE-MIT and LICENSE-APACHE grant it: members take it
+/// from [workspace.package], and each fuzz crate, a workspace of its own, names it.
+pub const LICENSE: &str = "MIT OR Apache-2.0";
+
 /// The root manifest's other tables, exactly: one workspace over crates/, nothing excluded, the
+/// licence every member takes (MIT OR Apache-2.0, as LICENSE-MIT and LICENSE-APACHE say), the
 /// profile the hook's release build uses, and the holder's, which must unwind: the holder catches a
 /// panic in its terminal engine and replaces the engine, and under `abort` the panic would end the
 /// holder and hang its terminal up. bazhen-client is optimized in `dev`, which `test` inherits:
@@ -59,6 +64,7 @@ resolver = "3"
 edition = "2024"
 rust-version = "1.100"
 publish = false
+license = "MIT OR Apache-2.0"
 
 [profile.release]
 lto = true
@@ -225,6 +231,13 @@ fn inherited(value: &Value) -> bool {
 
 fn member_failures(path: &str, text: &str, manifest: &Table) -> Vec<Finding> {
     let mut out = Vec::new();
+    if at(manifest, &["package", "license", "workspace"]) != Some(&Value::Boolean(true)) {
+        out.push(Finding::new(
+            "manifests.license",
+            path,
+            "needs `license.workspace = true` in [package], so it carries the workspace's licence.",
+        ));
+    }
     if at(manifest, &["lints", "workspace"]) != Some(&Value::Boolean(true)) {
         out.push(Finding::new(
             "manifests.lints",
@@ -282,6 +295,13 @@ fn is_sibling_crate(path: &str) -> bool {
 
 fn fuzz_failures(path: &str, manifest: &Table) -> Vec<Finding> {
     let mut out = Vec::new();
+    if at(manifest, &["package", "license"]).and_then(Value::as_str) != Some(LICENSE) {
+        out.push(Finding::new(
+            "fuzz-manifest.license",
+            path,
+            format!("a fuzz crate names the workspace's licence: `license = \"{LICENSE}\"` in [package]."),
+        ));
+    }
     if at(manifest, &["package", "metadata", "cargo-fuzz"]) != Some(&Value::Boolean(true)) {
         out.push(Finding::new(
             "fuzz-manifest.not-cargo-fuzz",
@@ -500,9 +520,9 @@ mod tests {
     use super::*;
     use crate::tree::MemTree;
 
-    const MEMBER: &str = "[package]\nname = \"a\"\n\n[dependencies]\nserde = { workspace = true }\n\n[lints]\nworkspace = true\n";
+    const MEMBER: &str = "[package]\nname = \"a\"\nlicense.workspace = true\n\n[dependencies]\nserde = { workspace = true }\n\n[lints]\nworkspace = true\n";
 
-    const FUZZ: &str = "[package]\nname = \"a-fuzz\"\n\n[package.metadata]\ncargo-fuzz = true\n\n[dependencies]\na = { path = \"..\" }\nlibfuzzer-sys = \"=0.4.13\"\n\n[[bin]]\nname = \"decode\"\npath = \"fuzz_targets/decode.rs\"\ntest = false\n\n[workspace]\n";
+    const FUZZ: &str = "[package]\nname = \"a-fuzz\"\nlicense = \"MIT OR Apache-2.0\"\n\n[package.metadata]\ncargo-fuzz = true\n\n[dependencies]\na = { path = \"..\" }\nlibfuzzer-sys = \"=0.4.13\"\n\n[[bin]]\nname = \"decode\"\npath = \"fuzz_targets/decode.rs\"\ntest = false\n\n[workspace]\n";
 
     fn root() -> String {
         let lints = WORKSPACE_LINTS
@@ -697,6 +717,25 @@ mod tests {
     }
 
     #[test]
+    fn requires_every_crate_to_carry_the_workspace_licence() {
+        assert!(ROOT_TABLES.contains(&format!("license = \"{LICENSE}\"")));
+        for license in ["", "license.workspace = false\n", "license = \"MIT\"\n"] {
+            let text = MEMBER.replace("license.workspace = true\n", license);
+            assert_eq!(
+                rules("crates/a/Cargo.toml", &text),
+                ["manifests.license"],
+                "{license}"
+            );
+            let fuzz = FUZZ.replace("license = \"MIT OR Apache-2.0\"\n", license);
+            assert_eq!(
+                rules("crates/a/fuzz/Cargo.toml", &fuzz),
+                ["fuzz-manifest.license"],
+                "{license}"
+            );
+        }
+    }
+
+    #[test]
     fn requires_a_member_to_take_the_workspace_lints() {
         for lints in [
             "",
@@ -723,7 +762,7 @@ mod tests {
     fn member_deps(deps: &str) -> Vec<&'static str> {
         rules(
             "crates/a/Cargo.toml",
-            &format!("{deps}\n[lints]\nworkspace = true\n"),
+            &format!("[package]\nlicense.workspace = true\n\n{deps}\n[lints]\nworkspace = true\n"),
         )
     }
 

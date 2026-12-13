@@ -514,3 +514,9 @@ Without the peer reader, the daemon can't read which process calls. Then a call 
 agent that presents nothing passes as yours, and one that presents another agent's token, which
 it can read, passes as that agent. The daemon warns at start, and `bazhen doctor` shows
 `peer reader: none`. `make build` builds `bazhen-peer`, which the daemon installs at start.
+
+## Licence
+
+Bazhen is licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your
+option. Unless you state otherwise, any contribution you submit for inclusion in Bazhen, as
+defined in the Apache-2.0 licence, is licensed as above, without any additional terms.

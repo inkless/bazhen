@@ -21,7 +21,7 @@ yanked = "deny"
 allow = ["Apache-2.0", "BSD-3-Clause", "MIT", "Unicode-3.0"]
 # Test-only crates too: the policy is one list, whatever ships.
 include-dev = true
-# Our own crates are never published, so they carry no licence.
+# Our own crates are unpublished, so cargo-deny skips them; they are MIT OR Apache-2.0.
 private = { ignore = true }
 
 [bans]
