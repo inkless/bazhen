@@ -354,7 +354,18 @@ pub fn run_in_scope(
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let (mut peak, mut kills) = (0u64, 0u64);
+    let (mut runner_during, mut tests_seen) = (0u64, 0u64);
     let mut sample = || {
+        let current = |leaf: &str| {
+            read_file(&format!("{dir}/{leaf}/memory.current"))
+                .and_then(|t| t.trim().parse::<u64>().ok())
+                .unwrap_or(0)
+        };
+        let tests_now = current("tests");
+        if tests_now > 0 {
+            runner_during = runner_during.max(current("runner"));
+            tests_seen = tests_seen.max(tests_now);
+        }
         peak = peak.max(stat_anon(
             &read_file(&format!("{dir}/memory.stat")).unwrap_or_default(),
         ));
@@ -387,6 +398,23 @@ pub fn run_in_scope(
     // Before the settle and the stop, which may wait out a leftover ignoring SIGTERM.
     let timed_out = started.elapsed() >= cap.time;
     sample();
+    {
+        let read = |leaf: &str, file: &str| {
+            read_file(&format!("{dir}/{leaf}/{file}"))
+                .map_or_else(|| "-".to_owned(), |t| t.trim().to_owned())
+        };
+        let _ = std::io::Write::write_all(
+            &mut std::io::stderr(),
+            format!(
+                "capped-diag: cap {} tests.max {} runner.peak {} tests.peak {} runner.current_max_while_tests {runner_during} tests.current_max {tests_seen}\n",
+                cap.memory,
+                read("tests", "memory.max"),
+                read("runner", "memory.peak"),
+                read("tests", "memory.peak"),
+            )
+            .as_bytes(),
+        );
+    }
     // A zombie isn't listed, and the scope may already have gone with its last process. Its
     // processes are in its two cgroups, or in the scope itself if they were never made.
     let procs = || -> Vec<String> {

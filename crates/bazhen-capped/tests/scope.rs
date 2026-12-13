@@ -336,19 +336,25 @@ fn keeps_a_runs_runner_when_a_test_past_its_cap_is_killed() -> Result<()> {
         script.display(),
         runner.display()
     );
-    let rounds: Result<Vec<_>> = (0..5)
+    let rounds: Result<Vec<_>> = (0..90)
         .map(|_| {
             let out = own_scope(&command)?;
             Ok((stdout(&out), stderr(&out)))
         })
         .collect();
     let _ = std::fs::remove_file(&script);
-    for (printed, said) in rounds? {
-        assert_eq!(printed.trim(), "the runner lived", "{said}");
-        assert!(
-            said.contains("capped: killed 1 process(es) at the 128 MiB memory cap"),
-            "{said}"
-        );
-    }
+    let rounds = rounds?;
+    let lost: Vec<_> = rounds
+        .iter()
+        .filter(|(printed, said)| {
+            printed.trim() != "the runner lived"
+                || !said.contains("capped: killed 1 process(es) at the 128 MiB memory cap")
+        })
+        .collect();
+    assert_eq!(
+        (rounds.len(), lost.len()),
+        (90, 0),
+        "diag-loop lost: {lost:?}"
+    );
     Ok(())
 }
