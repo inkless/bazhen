@@ -21,6 +21,7 @@ a review asks for something no check covers.
 | Every `unsafe` block has a `SAFETY:` comment, one unsafe operation each                                                                 | `make lint-rust`                                          |
 | Dependencies are pinned exactly in `[workspace.dependencies]`, and members take them from there                                         | `make check` (`crates/bazhen-standards`)                  |
 | Dependencies have permitted licences, no advisory, one version each                                                                     | `make deny`                                               |
+| Each fuzz crate's `Cargo.lock` is current with the crates it fuzzes                                                                     | `make deny`                                               |
 | Tests run under nextest                                                                                                                 | `make test-rust`                                          |
 | Every new Rust test fails on a mutant of the change, or under a control's break that falsify runs                                       | CI on pull requests (`make test-falsify`)                 |
 | Library errors are typed with thiserror; long-running processes log with tracing                                                        | review                                                    |
@@ -684,7 +685,11 @@ migrations it doesn't know.
   version. A new licence joins the allow-list in the commit that needs it, naming the crate:
   Unicode-3.0 is there for `unicode-ident`, which `serde_derive` and `thiserror-impl` build on. A
   crate that brings a second version of one already in the tree (`syn`, say) aligns the versions
-  rather than relaxing `multiple-versions`.
+  rather than relaxing `multiple-versions`. Then it resolves each fuzz crate
+  (`crates/*/fuzz`), a workspace of its own whose `Cargo.lock` names the crate it fuzzes by path,
+  with `cargo metadata --locked`, and fails on a lockfile that a change to that crate's
+  dependencies left stale. `cargo update --workspace --manifest-path crates/<crate>/fuzz/Cargo.toml`
+  brings one up to date, changing no version it needn't.
 - **An advisory fails `make check` on every branch the day it is published,** main included,
   with no code change. That is deliberate: the fix is to upgrade the crate, or, when the advisory
   can't reach our use of it, to list its id in `deny.toml`'s `[advisories] ignore` with the

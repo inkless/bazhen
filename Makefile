@@ -146,7 +146,7 @@ lint-rust: ## clippy's gate over the workspace and each crate alone
 	exec scripts/xtask.sh xtask gate lint $(value ARGS)
 
 .PHONY: deny
-deny: ## cargo-deny's gate
+deny: ## cargo-deny's gate, and every fuzz crate's Cargo.lock current
 	exec scripts/xtask.sh xtask gate deny $(value ARGS)
 
 .PHONY: test-rust
