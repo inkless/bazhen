@@ -12,7 +12,15 @@ use super::{BOUND, Res, SETTLE};
 /// `Ctrl-]` twice: what detaches unless the person names other keys.
 pub(crate) const DETACH: &str = "\x1d\x1d";
 
-type Output = Arc<(Mutex<Vec<u8>>, Condvar)>;
+/// What it has shown, and whether its output has closed: once it has, `script` has exited and
+/// every byte it wrote is in `text`.
+#[derive(Debug, Default)]
+struct Shown {
+    text: Vec<u8>,
+    closed: bool,
+}
+
+type Output = Arc<(Mutex<Shown>, Condvar)>;
 
 /// A running attach: what it shows, keys to type into it, and how it exits.
 #[derive(Debug)]
@@ -39,18 +47,19 @@ impl Attached {
         let keys = child.stdin.take();
         let mut shown = child.stdout.take().ok_or("no stdout")?;
         let output = Output::default();
-        // Not joined: it ends once everything holding the pipe has gone.
         thread::spawn({
             let output = Arc::clone(&output);
             move || {
+                let (seen, changed) = &*output;
                 let mut chunk = [0u8; 8192];
                 while let Ok(n @ 1..) = shown.read(&mut chunk) {
-                    let (text, changed) = &*output;
-                    text.lock()
-                        .unwrap_or_else(PoisonError::into_inner)
+                    lock(seen)
+                        .text
                         .extend_from_slice(chunk.get(..n).unwrap_or_default());
                     changed.notify_all();
                 }
+                lock(seen).closed = true;
+                changed.notify_all();
             }
         });
         Ok(Self {
@@ -63,17 +72,16 @@ impl Attached {
 
     /// Everything it has shown so far.
     pub(crate) fn shown(&self) -> String {
-        let text = self.output.0.lock().unwrap_or_else(PoisonError::into_inner);
-        String::from_utf8_lossy(&text).into_owned()
+        String::from_utf8_lossy(&lock(&self.output.0).text).into_owned()
     }
 
     /// Waits until it has shown `text`, failing with `what` and what it showed instead.
     pub(crate) fn shows(&self, text: &str, what: &str) -> Res<()> {
         let (shown, changed) = &*self.output;
         let started = Instant::now();
-        let mut guard = shown.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut guard = lock(shown);
         loop {
-            let so_far = String::from_utf8_lossy(&guard);
+            let so_far = String::from_utf8_lossy(&guard.text);
             if so_far.contains(text) {
                 return Ok(());
             }
@@ -96,17 +104,34 @@ impl Attached {
         Ok(())
     }
 
-    /// Waits until it exits: its exit code, none if a signal ended it. One still attached past
-    /// the bound is ended, and fails the test.
+    /// Waits until it exits and everything it wrote has been read: its exit code, none if a
+    /// signal ended it. One still attached past the bound is ended, and fails the test.
     pub(crate) fn exited(&mut self) -> Res<Option<i32>> {
-        match self.ended_within(SETTLE)? {
-            Some(status) => Ok(status.code()),
-            None => Err(format!(
+        let Some(status) = self.ended_within(SETTLE)? else {
+            return Err(format!(
                 "still attached after {SETTLE:?}; it showed {:?}",
                 self.shown()
             )
-            .into()),
+            .into());
+        };
+        if !self.closed_within(BOUND) {
+            return Err(format!(
+                "exited, but its output was still open after {BOUND:?}; it showed {:?}",
+                self.shown()
+            )
+            .into());
         }
+        Ok(status.code())
+    }
+
+    /// Whether its output closed within `within`.
+    fn closed_within(&self, within: Duration) -> bool {
+        let (shown, changed) = &*self.output;
+        changed
+            .wait_timeout_while(lock(shown), within, |seen| !seen.closed)
+            .unwrap_or_else(PoisonError::into_inner)
+            .0
+            .closed
     }
 
     /// How it ended, if it did within `within`; one still running then is ended.
@@ -118,6 +143,10 @@ impl Attached {
         }
         Ok(self.status)
     }
+}
+
+fn lock(shown: &Mutex<Shown>) -> std::sync::MutexGuard<'_, Shown> {
+    shown.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Drop for Attached {
