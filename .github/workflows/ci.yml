@@ -429,7 +429,7 @@ jobs:
   api:
     name: api (${{ matrix.os }})
     needs: select
-    if: ${{ github.event_name != 'schedule' && !cancelled() && (needs.select.result != 'success' || needs.select.outputs.api == 'true') }}
+    if: ${{ github.event_name != 'schedule' && !cancelled() && (needs.select.result != 'success' || needs.select.outputs.api != 'false') }}
     runs-on: ${{ matrix.os }}
     # The builds, make dev's suite and the shell-integration tests, which the Makefile caps at 10
     # and 30 minutes, though these few take far less.
@@ -474,7 +474,7 @@ jobs:
   e2e-shard:
     name: e2e (${{ matrix.shard }}/2)
     needs: select
-    if: ${{ github.event_name != 'schedule' && !cancelled() && (needs.select.result != 'success' || needs.select.outputs.e2e == 'true') }}
+    if: ${{ github.event_name != 'schedule' && !cancelled() && (needs.select.result != 'success' || needs.select.outputs.e2e != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:

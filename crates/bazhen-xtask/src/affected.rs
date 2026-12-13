@@ -785,6 +785,23 @@ mod tests {
             why: String::new(),
         };
         assert_eq!(none.lines(), "rust=none\napi=false\ne2e=false\n");
+        // CI reads each key by name, and a key missing reads as empty.
+        for paths in [
+            &[][..],
+            &["docs/a.md"],
+            &["crates/bazhen-leaf/src/lib.rs"],
+            &["crates/bazhen-daemon/src/lib.rs"],
+            &["apps/web/src/a.tsx"],
+        ] {
+            let lines = on_pr(paths).lines();
+            let keys: Vec<&str> = lines
+                .lines()
+                .map(|line| line.split_once('=').map_or("", |(key, _)| key))
+                .collect();
+            assert_eq!(keys, ["rust", "api", "e2e"], "{paths:?}");
+        }
+        let pushed = select("push", &[], &Graph::new()).lines();
+        assert_eq!(pushed, "rust=all\napi=true\ne2e=true\n");
     }
 
     #[test]
