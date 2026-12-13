@@ -134,6 +134,8 @@ The crates this gives, by what builds them:
   `attach --direct`.
 - **The daemon and the holder both.** `bazhen-malloc`, the glibc malloc setting each makes at
   start, so a process that lives for days hands its big freed buffers back to the kernel.
+  `bazhen-panic`, the panic hook each sets at start, which tells where a panic happened and never
+  what its message formatted.
 - **Tests and tooling.** `bazhen-test-signal`, the one way the Rust tests send a signal.
   `bazhen-stand-in-daemon`, the daemon's holder side as a process a chaos test can kill.
   `bazhen-xtask`, the repository's own commands: the gates and the schema. `bazhen-falsify`, the

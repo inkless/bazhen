@@ -199,6 +199,7 @@ dependencies = [
  "bazhen-host-guard",
  "bazhen-json",
  "bazhen-malloc",
+ "bazhen-panic",
  "bazhen-peer",
  "bazhen-protocol",
  "bazhen-runtime-holder",
@@ -299,6 +300,7 @@ dependencies = [
  "bazhen-holder-engine",
  "bazhen-holder-proto",
  "bazhen-malloc",
+ "bazhen-panic",
  "bazhen-pid",
  "bazhen-test-signal",
  "libc",
@@ -379,6 +381,14 @@ name = "bazhen-malloc"
 version = "0.1.0"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "bazhen-panic"
+version = "0.1.0"
+dependencies = [
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

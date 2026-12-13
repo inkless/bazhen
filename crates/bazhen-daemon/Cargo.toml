@@ -17,6 +17,7 @@ bazhen-holder-proto = { workspace = true }
 bazhen-host-guard = { workspace = true, features = ["holders"] }
 bazhen-json = { workspace = true }
 bazhen-malloc = { workspace = true }
+bazhen-panic = { workspace = true }
 bazhen-peer = { workspace = true }
 bazhen-protocol = { workspace = true }
 bazhen-runtime-holder = { workspace = true }

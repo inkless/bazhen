@@ -41,6 +41,7 @@ fn verb(args: &[OsString]) -> Option<Verb> {
 /// written has no one to tell.
 pub fn run(args: &[OsString]) -> ExitCode {
     crate::log::init();
+    bazhen_panic::log_panics(bazhen_panic::Also::Nowhere);
     // Before any thread starts or any big buffer is freed: glibc raises its trim threshold with the
     // first big free, and pinning the mmap threshold after that would leave the trim threshold
     // raised, so the arenas would still keep what they once held.

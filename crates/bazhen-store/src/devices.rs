@@ -175,9 +175,15 @@ pub enum DismissError {
     #[error(transparent)]
     Append(#[from] AppendError),
     #[error(transparent)]
-    Json(#[from] serde_json::Error),
+    Json(#[from] bazhen_json::Unquoted),
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
+}
+
+impl From<serde_json::Error> for DismissError {
+    fn from(err: serde_json::Error) -> Self {
+        Self::Json(err.into())
+    }
 }
 
 impl Store {

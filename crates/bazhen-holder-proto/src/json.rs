@@ -4,55 +4,113 @@
 //! given twice where JavaScript keeps the last. Every body is read into a `Value` first, by
 //! `read`, which keeps the last of a repeated key and refuses a lone surrogate anywhere, then
 //! checked to be an object, and each field of a struct type goes through `object`. A refusal
-//! from a field names it, so `cwd: must not be empty` and not only `must not be empty`.
+//! names the field and not the value, so `cwd: a value it can't read`.
 //!
-//! `bazhen_json`'s `from_slice`, as `read`, and `PlainValue` are the only way this crate makes a
+//! `bazhen_json`'s `from_slice`, through `read`, and `PlainValue` are the only way this crate makes a
 //! `Value`, so an environment variable or a tag named like `serde_json`'s raw value token reads as
 //! only a name.
 
-use bazhen_json::PlainValue;
-pub(crate) use bazhen_json::from_slice as read;
+use std::fmt;
+
+use bazhen_json::{PlainValue, unquoted};
 use serde::de::{DeserializeOwned, DeserializeSeed, Error as _};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
+/// Why a body wasn't read, told as a log or a peer may see it: by the field and the position, and
+/// never by a value the body held. A field's refusal keeps none of its words, since serde's quote
+/// the value they refuse and a type's own may too; the field's type says what it takes.
+pub(crate) enum Refusal {
+    NotUtf8 {
+        valid_up_to: usize,
+    },
+    NotObject(&'static str),
+    Field {
+        path: Option<String>,
+        error: serde_json::Error,
+    },
+}
+
+impl Refusal {
+    /// The refusal with serde's words and the value they quote, for a test to tell which rule
+    /// refused.
+    #[cfg(test)]
+    pub(crate) fn quoted(&self) -> String {
+        match self {
+            Self::Field {
+                path: Some(path),
+                error,
+            } => format!("{path}: {error}"),
+            Self::Field { path: None, error } => error.to_string(),
+            refusal => refusal.to_string(),
+        }
+    }
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotUtf8 { valid_up_to } => {
+                write!(f, "the body isn't valid UTF-8 (byte {valid_up_to})")
+            }
+            Self::NotObject(kind) => write!(f, "expected an object, not {kind}"),
+            Self::Field {
+                path: Some(path),
+                error,
+            } => write!(f, "{path}: {}", unquoted(error)),
+            Self::Field { path: None, error } => f.write_str(&unquoted(error)),
+        }
+    }
+}
+
+impl fmt::Debug for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Refusal").field(&self.to_string()).finish()
+    }
+}
+
+/// `bytes`, as JSON, into a `Value`.
+pub(crate) fn read(bytes: &[u8]) -> Result<Value, Refusal> {
+    bazhen_json::from_slice(bytes).map_err(|error| match std::str::from_utf8(bytes) {
+        Ok(_) => Refusal::Field { path: None, error },
+        Err(bad) => Refusal::NotUtf8 {
+            valid_up_to: bad.valid_up_to(),
+        },
+    })
+}
+
 /// A body's JSON, as an object, read into `T`.
-pub(crate) fn from_value<T: DeserializeOwned>(value: Value) -> Result<T, serde_json::Error> {
+pub(crate) fn from_value<T: DeserializeOwned>(value: Value) -> Result<T, Refusal> {
     an_object(&value)?;
     located(value)
 }
 
 /// `from_value`, from a borrow.
-pub(crate) fn from_ref<T: DeserializeOwned>(value: &Value) -> Result<T, serde_json::Error> {
+pub(crate) fn from_ref<T: DeserializeOwned>(value: &Value) -> Result<T, Refusal> {
     an_object(value)?;
     located(value)
 }
 
 /// `T` read from `d`, a refusal told with the path of the field it came from.
-fn located<'de, D, T>(d: D) -> Result<T, serde_json::Error>
+fn located<'de, D, T>(d: D) -> Result<T, Refusal>
 where
     D: Deserializer<'de, Error = serde_json::Error>,
     T: DeserializeOwned,
 {
     serde_path_to_error::deserialize(d).map_err(|e| {
         let path = e.path().to_string();
-        let inner = e.into_inner();
-        if path == "." {
-            inner
-        } else {
-            serde_json::Error::custom(format!("{path}: {inner}"))
+        Refusal::Field {
+            path: (path != ".").then_some(path),
+            error: e.into_inner(),
         }
     })
 }
 
-fn an_object(value: &Value) -> Result<(), serde_json::Error> {
+fn an_object(value: &Value) -> Result<(), Refusal> {
     if value.is_object() {
         Ok(())
     } else {
-        Err(serde_json::Error::custom(format!(
-            "expected an object, not {}",
-            kind(value)
-        )))
+        Err(Refusal::NotObject(kind(value)))
     }
 }
 

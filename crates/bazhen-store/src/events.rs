@@ -298,9 +298,15 @@ pub enum AppendError {
     #[error("no id can be minted: {0}")]
     NoId(#[source] std::io::Error),
     #[error(transparent)]
-    Json(#[from] serde_json::Error),
+    Json(#[from] bazhen_json::Unquoted),
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
+}
+
+impl From<serde_json::Error> for AppendError {
+    fn from(err: serde_json::Error) -> Self {
+        Self::Json(err.into())
+    }
 }
 
 /// A write transaction: what it appends commits or rolls back with what else it wrote.
@@ -414,7 +420,7 @@ impl Writer<'_> {
         kept.map(|kept| {
             bazhen_json::from_slice(kept.as_bytes()).map_err(|source| OnceError::Unreadable {
                 key: key.to_owned(),
-                source,
+                source: source.into(),
             })
         })
         .transpose()
@@ -510,9 +516,18 @@ pub enum FrameError {
         entity: String,
     },
     #[error("event {id}'s payload isn't a JSON object: {source}")]
-    Malformed { id: u64, source: serde_json::Error },
+    Malformed {
+        id: u64,
+        source: bazhen_json::Unquoted,
+    },
     #[error(transparent)]
-    Json(#[from] serde_json::Error),
+    Json(#[from] bazhen_json::Unquoted),
+}
+
+impl From<serde_json::Error> for FrameError {
+    fn from(err: serde_json::Error) -> Self {
+        Self::Json(err.into())
+    }
 }
 
 #[derive(Serialize)]
@@ -562,7 +577,7 @@ impl StoredEvent {
         let stored: Record<&RawValue> =
             serde_json::from_str(&self.payload).map_err(|source| FrameError::Malformed {
                 id: self.id,
-                source,
+                source: source.into(),
             })?;
         let payload = kind
             .streamed
@@ -719,12 +734,18 @@ pub enum OnceError {
     #[error("the answer kept for idempotency key {key:?} can't be read: {source}")]
     Unreadable {
         key: String,
-        source: serde_json::Error,
+        source: bazhen_json::Unquoted,
     },
     #[error(transparent)]
-    Json(#[from] serde_json::Error),
+    Json(#[from] bazhen_json::Unquoted),
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
+}
+
+impl From<serde_json::Error> for OnceError {
+    fn from(err: serde_json::Error) -> Self {
+        Self::Json(err.into())
+    }
 }
 
 #[derive(Serialize)]
@@ -755,9 +776,9 @@ pub(crate) fn replay<R: DeserializeOwned>(
         )
         .optional()?;
     let Some(kept) = kept else { return Ok(None) };
-    let unreadable = |source| OnceError::Unreadable {
+    let unreadable = |source: serde_json::Error| OnceError::Unreadable {
         key: key.to_owned(),
-        source,
+        source: source.into(),
     };
     let kept: Kept = serde_json::from_str(&kept).map_err(unreadable)?;
     if kept.request.as_str() != Some(request) {
@@ -1397,6 +1418,19 @@ mod tests {
     }
 
     #[test]
+    fn refuses_to_stream_a_payload_that_isnt_an_object_without_quoting_it() {
+        let refused = stored("task.created", "task", r#""s3cret""#)
+            .frame()
+            .unwrap_err();
+        let told = [format!("{refused}"), format!("{refused:?}")];
+        assert!(told.iter().all(|told| !told.contains("s3cret")), "{told:?}");
+        assert_eq!(
+            told[0],
+            "event 7's payload isn't a JSON object: a value it can't read, at line 1 column 8"
+        );
+    }
+
+    #[test]
     fn answers_a_repeated_key_with_its_first_answer_and_refuses_it_for_another_request() {
         let dir = TempDir::new("once");
         let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
@@ -1442,6 +1476,29 @@ mod tests {
         assert!(
             matches!(replayed, Err(OnceError::Unreadable { ref key, .. }) if key == "k"),
             "{replayed:?}"
+        );
+    }
+
+    #[test]
+    fn refuses_to_replay_a_kept_answer_that_doesnt_read_without_quoting_it() {
+        let dir = TempDir::new("once-unreadable");
+        let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
+        store
+            .db
+            .execute(
+                "INSERT INTO idempotency_keys (key, response) \
+                 VALUES ('k', '{\"request\":\"{}\",\"response\":\"s3cret\"}')",
+                (),
+            )
+            .unwrap();
+        let replayed: Result<Option<u64>, OnceError> =
+            store.once("k", "{}", |_| panic!("a repeat runs nothing"));
+        let refused = replayed.unwrap_err();
+        let told = [format!("{refused}"), format!("{refused:?}")];
+        assert!(told.iter().all(|told| !told.contains("s3cret")), "{told:?}");
+        assert_eq!(
+            told[0],
+            "the answer kept for idempotency key \"k\" can't be read: a value it can't read"
         );
     }
 

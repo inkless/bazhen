@@ -94,9 +94,15 @@ pub enum SnapshotError {
     #[error("this daemon can't describe {} yet", .0.join(", "))]
     NeedsView(Vec<&'static str>),
     #[error("a stored row doesn't read as the protocol's: {0}")]
-    Json(#[from] serde_json::Error),
+    Json(#[from] bazhen_json::Unquoted),
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
+}
+
+impl From<serde_json::Error> for SnapshotError {
+    fn from(err: serde_json::Error) -> Self {
+        Self::Json(err.into())
+    }
 }
 
 impl Reads<'_> {
@@ -300,7 +306,22 @@ pub(crate) fn read_rows<T: DeserializeOwned, E: From<rusqlite::Error> + From<ser
 
 #[cfg(test)]
 mod tests {
-    use super::OpeningGiveUp;
+    use std::collections::BTreeMap;
+
+    use super::{OpeningGiveUp, SnapshotError, rows};
+
+    #[test]
+    fn a_stored_row_that_doesnt_read_is_refused_without_quoting_its_value() {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        let refused = rows::<BTreeMap<String, u64>>(&db, "SELECT 's3cret' AS n", []).unwrap_err();
+        assert!(matches!(refused, SnapshotError::Json(_)), "{refused:?}");
+        let told = [format!("{refused}"), format!("{refused:?}")];
+        assert!(told.iter().all(|told| !told.contains("s3cret")), "{told:?}");
+        assert!(
+            told[0].starts_with("a stored row doesn't read as the protocol's: a value"),
+            "{told:?}"
+        );
+    }
 
     #[test]
     fn gives_up_on_a_shell_opening_its_margin_past_its_opening_or_the_daemons_start_if_later() {

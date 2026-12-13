@@ -123,9 +123,15 @@ pub enum CreateTaskError {
     #[error("can't mint a task id: {0}")]
     Random(#[from] std::io::Error),
     #[error(transparent)]
-    Json(#[from] serde_json::Error),
+    Json(#[from] bazhen_json::Unquoted),
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
+}
+
+impl From<serde_json::Error> for CreateTaskError {
+    fn from(err: serde_json::Error) -> Self {
+        Self::Json(err.into())
+    }
 }
 
 impl Store {

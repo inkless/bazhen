@@ -56,6 +56,31 @@ pub fn unquoted(err: &serde_json::Error) -> String {
     }
 }
 
+/// A `serde_json` error that tells itself only as [`unquoted`] does, in its Display and its Debug
+/// alike, and gives no source: one that kept serde's error as its source would hand the quoted
+/// value to whatever walks the chain.
+pub struct Unquoted(serde_json::Error);
+
+impl From<serde_json::Error> for Unquoted {
+    fn from(err: serde_json::Error) -> Self {
+        Self(err)
+    }
+}
+
+impl fmt::Display for Unquoted {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&unquoted(&self.0))
+    }
+}
+
+impl fmt::Debug for Unquoted {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Unquoted").field(&unquoted(&self.0)).finish()
+    }
+}
+
+impl std::error::Error for Unquoted {}
+
 /// A `Value` field of a derived type, for `#[serde(deserialize_with = "bazhen_json::value")]`.
 ///
 /// # Errors
@@ -205,6 +230,22 @@ mod tests {
         );
         let unplaced = from_slice(b"\xff").unwrap_err();
         assert_eq!(unquoted(&unplaced), "a value it can't read");
+    }
+
+    #[test]
+    fn an_unquoted_error_tells_no_value_however_it_is_formatted() {
+        let quoted =
+            serde_json::from_str::<std::collections::BTreeMap<String, u64>>(r#"{"pid":"s3cret"}"#)
+                .unwrap_err();
+        assert!(format!("{quoted:?}").contains("s3cret"), "{quoted:?}");
+        let held = Unquoted::from(quoted);
+        let told = [format!("{held}"), format!("{held:?}"), format!("{held:#?}")];
+        assert!(told.iter().all(|told| !told.contains("s3cret")), "{told:?}");
+        assert!(
+            told.iter().all(|told| told.contains("line 1 column 15")),
+            "{told:?}"
+        );
+        assert!(std::error::Error::source(&held).is_none());
     }
 
     #[test]
