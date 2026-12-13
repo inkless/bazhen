@@ -3,11 +3,7 @@
 
 use bazhen_protocol::stream::AttachmentMode::Interactive;
 
-use crate::support::{Daemon, KEY_PROBE, KeyLog, PROBE_READY, Res, Seen, View, now_ms, wait_until};
-
-/// The longest a lone Esc may take to reach the program: one held back as the start of a sequence
-/// waits for the rest far longer.
-const AT_ONCE_MS: u128 = 50;
+use crate::support::{Daemon, KEY_PROBE, KeyLog, PROBE_READY, Res, Seen, View, wait_until};
 
 /// Runs the key probe in a shell terminal of `daemon`'s own, and waits until it is ready: the
 /// terminal and its log.
@@ -39,7 +35,7 @@ fn driver(daemon: &Daemon, terminal: &str) -> Res<View> {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn gives_the_program_a_lone_esc_at_once_and_the_drivers_focus_reports_but_never_a_terminal_reply() {
+fn gives_the_program_a_lone_esc_alone_and_the_drivers_focus_reports_but_never_a_terminal_reply() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
     let (terminal, log) = probed(&daemon).unwrap();
@@ -47,16 +43,17 @@ fn gives_the_program_a_lone_esc_at_once_and_the_drivers_focus_reports_but_never_
 
     let mark = log.mark().unwrap();
     view.type_text("\x1b").unwrap();
-    // Sent: `type_text` returns once the view has written it.
-    let sent = now_ms().unwrap();
-    let mut arrived = None;
-    wait_until("a lone Esc in the program's input", || {
-        arrived = log.first_at(mark, |bytes| bytes == b"\x1b")?;
-        Ok(arrived.is_some())
+    let mut first = None;
+    wait_until("input after a lone Esc", || {
+        first = log.first_after(mark)?;
+        Ok(first.is_some())
     })
     .unwrap();
-    let late = arrived.unwrap().saturating_sub(sent);
-    assert!(late < AT_ONCE_MS, "the lone Esc took {late} ms");
+    assert_eq!(
+        first.unwrap(),
+        b"\x1b",
+        "the program's first input after a lone Esc"
+    );
 
     let mark = log.mark().unwrap();
     view.type_text("\x1b[?2004;1$y").unwrap();

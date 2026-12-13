@@ -4,7 +4,6 @@
 use std::fs;
 use std::io;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::Res;
 
@@ -72,6 +71,11 @@ impl KeyLog {
             .map(|c| c.at))
     }
 
+    /// The bytes of the first chunk after the first `mark`, if one has come.
+    pub(crate) fn first_after(&self, mark: usize) -> Res<Option<Vec<u8>>> {
+        Ok(self.chunks()?.into_iter().nth(mark).map(|c| c.bytes))
+    }
+
     /// The input given after the first `mark` chunks, as one string.
     pub(crate) fn after(&self, mark: usize) -> Res<String> {
         let bytes: Vec<u8> = self
@@ -100,9 +104,4 @@ fn chunk(line: &str) -> Res<Chunk> {
         at: at.parse()?,
         bytes,
     })
-}
-
-/// Now, in ms since the epoch, as the probe stamps each chunk.
-pub(crate) fn now_ms() -> Res<u128> {
-    Ok(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())
 }

@@ -28,7 +28,7 @@ pub(crate) use codex::{
 pub(crate) use daemon::{Daemon, Ran};
 pub(crate) use events::{Cursor, EventStream, Outcome, Refused, Upgrade};
 pub(crate) use http::Reply;
-pub(crate) use keys::{KEY_PROBE, KeyLog, PROBE_READY, now_ms};
+pub(crate) use keys::{KEY_PROBE, KeyLog, PROBE_READY};
 pub(crate) use screen::{Shown, replay};
 #[cfg(target_os = "linux")]
 pub(crate) use shells::{Kind, RcShell};
