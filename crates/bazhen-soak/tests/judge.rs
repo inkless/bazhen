@@ -366,6 +366,70 @@ fn fails_a_daemon_whose_memory_grows_across_lives_on_daemon_memory_alone() -> Re
     )
 }
 
+/// A large block the driver saw the daemon hold, `mib` MiB at `start`.
+fn mapping(start: &str, mib: f64, head: &Value) -> Result<Event> {
+    let mut record = json!({
+        "kind": "mapping",
+        "t": 2.0 * HOUR,
+        "pid": 300,
+        "start": start,
+        "bytes": mib * MIB,
+        "rss": mib * MIB,
+        "ageMs": 1.5 * HOUR,
+    });
+    if let (Some(record), Some(head)) = (record.as_object_mut(), head.as_object()) {
+        record.extend(head.clone());
+    }
+    event(record)
+}
+
+#[test]
+fn names_the_large_blocks_the_daemon_held_without_judging_them() -> Result<()> {
+    let clean = judge(&clean_run()?, &gate()?);
+    let mut events = clean_run()?;
+    events.push(mapping(
+        "7a42f1480000",
+        9.453_125,
+        &json!({ "head": "/h/300-7a42f1480000.bin" }),
+    )?);
+    events.push(mapping(
+        "7a42f2000000",
+        4.0,
+        &json!({ "why": "not asked" }),
+    )?);
+    let verdict = judge(&events, &gate()?);
+    assert_eq!(not_passing(&verdict), Vec::<String>::new());
+    assert_eq!(
+        detail(&verdict, "daemon-memory")?,
+        format!(
+            "{}; held a 9.5 MiB block at 7a42f1480000 in pid 300, 1.50 h into its life, head in \
+             /h/300-7a42f1480000.bin; a 4.0 MiB block at 7a42f2000000 in pid 300, 1.50 h \
+             into its life, no head: not asked",
+            detail(&clean, "daemon-memory")?
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn names_only_the_largest_blocks_and_counts_the_rest() -> Result<()> {
+    let mut events = clean_run()?;
+    for (i, mib) in [4.0, 9.0, 5.0, 8.0, 6.0, 7.0, 4.5].into_iter().enumerate() {
+        events.push(mapping(&format!("7a42f{i}000000"), mib, &json!({}))?);
+    }
+    let verdict = judge(&events, &gate()?);
+    let named = detail(&verdict, "daemon-memory")?;
+    let sizes: Vec<&str> = named
+        .split("; a ")
+        .skip(1)
+        .filter_map(|block| block.split(' ').next())
+        .collect();
+    assert_eq!(sizes, ["8.0", "7.0", "6.0", "5.0"], "{named}");
+    assert!(named.contains("held a 9.0 MiB block"), "{named}");
+    assert!(named.ends_with("no head; 2 more"), "{named}");
+    Ok(())
+}
+
 #[test]
 fn fails_a_keystroke_never_echoed_on_echo_alone() -> Result<()> {
     let mut events = clean_run()?;

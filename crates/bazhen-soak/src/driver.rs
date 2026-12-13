@@ -26,7 +26,7 @@ mod echo;
 pub(crate) mod profile;
 mod view;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
@@ -54,7 +54,8 @@ use self::profile::{Fault, MODES, Profile};
 use self::view::View;
 use crate::event::{DaemonSample, Event, HolderSample, Phase, Sample, TerminalSample, number};
 use crate::sample::least::{LeastUse, least_fds};
-use crate::sample::read::{Host, host_names, rss_of};
+use crate::sample::maps;
+use crate::sample::read::{self, Host, host_names, rss_of};
 use crate::sample::{HostNames, kinds_of};
 use crate::screen::{SIZE, attach_markers, screen_of, split_at_cursor};
 use crate::worker::Mode;
@@ -269,6 +270,10 @@ struct Soak {
     profile: Profile,
     out: PathBuf,
     faults: Vec<Fault>,
+    /// Where a large block's first bytes are copied, if anywhere.
+    heads: Option<PathBuf>,
+    /// The large blocks recorded, by daemon pid and where each lies, each once.
+    blocks_seen: Mutex<HashSet<(u32, u64, u64)>>,
     daemon: Arc<Daemon>,
     events: Mutex<File>,
     log: Mutex<File>,
@@ -308,7 +313,12 @@ struct Soak {
 const SEAM_GROUPS: [&[Mode]; 3] = [&[Mode::Replay], &[Mode::Flood], &[Mode::Idle, Mode::Echo]];
 
 impl Soak {
-    fn new(profile: Profile, out: PathBuf, faults: Vec<Fault>) -> Result<Self, String> {
+    fn new(
+        profile: Profile,
+        out: PathBuf,
+        faults: Vec<Fault>,
+        heads: Option<PathBuf>,
+    ) -> Result<Self, String> {
         let made = |e: std::io::Error| format!("making {}: {e}", out.display());
         if let Some(parent) = out.parent() {
             fs::create_dir_all(parent).map_err(made)?;
@@ -341,6 +351,8 @@ impl Soak {
             profile,
             out,
             faults,
+            heads,
+            blocks_seen: Mutex::new(HashSet::new()),
             daemon: Arc::new(daemon),
             terminals: Mutex::new(Vec::new()),
             counts: Mutex::new(HashMap::new()),
@@ -1311,6 +1323,7 @@ impl Soak {
                     if let Some(rss) = rss_of(*pid).await {
                         let fd_reads = read.daemon_fd_reads.clone();
                         daemon = Some(self.daemon_sample(*pid, rss, least, fd_reads));
+                        self.record_blocks(*pid);
                     }
                 }
                 Err(e) => self.log(&format!("the daemon didn't answer a sample: {e}")),
@@ -1330,6 +1343,39 @@ impl Soak {
             ptys: count(read.ptys),
         })));
         self.panics();
+    }
+
+    /// Records each large block the daemon holds that no sample has seen, copying its head if the
+    /// run was asked to. A block that can't be read costs its head, never the sample.
+    fn record_blocks(&self, pid: u32) {
+        if !read::linux() {
+            return;
+        }
+        let Ok(smaps) = fs::read_to_string(format!("/proc/{pid}/smaps")) else {
+            return;
+        };
+        for block in maps::large_blocks(&smaps) {
+            if !lock(&self.blocks_seen).insert((pid, block.start, block.end)) {
+                continue;
+            }
+            let (head, why) = match &self.heads {
+                Some(dir) => match copy_head(dir, pid, block.start) {
+                    Ok(path) => (Some(path), None),
+                    Err(why) => (None, Some(why)),
+                },
+                None => (None, Some("not asked".to_owned())),
+            };
+            self.record(&Event::Mapping {
+                t: now_ms(),
+                pid: f64::from(pid),
+                start: format!("{:x}", block.start),
+                bytes: number(block.bytes()),
+                rss: number(block.rss),
+                age_ms: ms(self.daemon.age()),
+                head,
+                why,
+            });
+        }
     }
 
     /// Each holder's stats over its own protocol, keeping its pids for the orphan check: one gone
@@ -1620,15 +1666,32 @@ async fn holder_snapshot(
 /// # Errors
 ///
 /// When the run's directory can't be made, or the daemon can't be laid out.
-pub(crate) fn run(profile: Profile, out: &Path, faults: Vec<Fault>) -> Result<PathBuf, String> {
+pub(crate) fn run(
+    profile: Profile,
+    out: &Path,
+    faults: Vec<Fault>,
+    heads: Option<&Path>,
+) -> Result<PathBuf, String> {
     let out = std::path::absolute(out).map_err(|e| format!("{}: {e}", out.display()))?;
-    let soak = Arc::new(Soak::new(profile, out.clone(), faults)?);
+    let heads = heads
+        .map(|dir| std::path::absolute(dir).map_err(|e| format!("{}: {e}", dir.display())))
+        .transpose()?;
+    let soak = Arc::new(Soak::new(profile, out.clone(), faults, heads)?);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .map_err(|e| format!("starting the runtime: {e}"))?;
     runtime.block_on(soak.run());
     Ok(out)
+}
+
+/// Copies the head of process `pid`'s block at `start` into `dir`: the file it wrote.
+fn copy_head(dir: &Path, pid: u32, start: u64) -> Result<String, String> {
+    let head = maps::read_head(pid, start)?;
+    fs::create_dir_all(dir).map_err(|e| format!("making {}: {e}", dir.display()))?;
+    let path = dir.join(format!("{pid}-{start:x}.bin"));
+    fs::write(&path, head).map_err(|e| format!("writing {}: {e}", path.display()))?;
+    Ok(path.display().to_string())
 }
 
 #[cfg(test)]

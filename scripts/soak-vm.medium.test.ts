@@ -202,7 +202,9 @@ describe.runIf(process.platform === "linux")("soak-vm.sh", () => {
     expect(result.status).toBe(0);
     const start = result.ran.find((remote) => remote.includes("make soak "));
     expect(start).toMatch(new RegExp(` ${profile} 48 $`));
-    expect(start).toContain('make soak ARGS="--profile $profile --hours $hours --out $HOME/$name"');
+    expect(start).toContain(
+      'make soak ARGS="--profile $profile --hours $hours --out $HOME/$name --mapping-heads $HOME/$name-heads"',
+    );
   });
 
   it.each(BAD_COMMITS)("refuses --commit %j", (commit) => {

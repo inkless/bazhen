@@ -572,7 +572,9 @@ sudo touch /etc/bazhen-disposable-host
 . "$HOME/.cargo/env"
 cd "$HOME/bazhen"
 name="soak-${profile}-${hours}h"
-setsid nohup make soak ARGS="--profile $profile --hours $hours --out $HOME/$name" \
+# The first bytes of each large block the daemon holds go beside the run, not in it: they can
+# hold what the daemon was handling, so they stay on the VM, and collect leaves them there.
+setsid nohup make soak ARGS="--profile $profile --hours $hours --out $HOME/$name --mapping-heads $HOME/$name-heads" \
   > "$HOME/$name.log" 2>&1 < /dev/null &
 pid=$!
 cat > "$HOME/soak-run" <<EOF

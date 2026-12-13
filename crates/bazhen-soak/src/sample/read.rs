@@ -18,7 +18,7 @@ use super::{
 /// The longest one command of a reading may take.
 const COMMAND_LIMIT: Duration = Duration::from_secs(5);
 
-fn linux() -> bool {
+pub(crate) fn linux() -> bool {
     std::env::consts::OS == "linux"
 }
 

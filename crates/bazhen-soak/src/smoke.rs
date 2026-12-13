@@ -104,7 +104,7 @@ fn smoke_run(out: &Path, hours: f64, faults: Vec<Fault>) -> Result<(Verdict, usi
         "smoke: {hours} h measured, into {}",
         out.display()
     ));
-    let dir = driver::run(profile, out, faults)?;
+    let dir = driver::run(profile, out, faults, None)?;
     let verdict = crate::judged(&dir, true)?;
     say(&crate::judge::report(&verdict));
     let restarts = crate::run::read(&dir)

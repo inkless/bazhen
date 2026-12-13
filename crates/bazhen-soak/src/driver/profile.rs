@@ -155,12 +155,15 @@ pub(crate) enum Asked {
         profile: Box<Profile>,
         out: PathBuf,
         faults: Vec<Fault>,
+        /// Where the daemon's large blocks have their first bytes copied, if anywhere: never the
+        /// run's directory, which is collected and uploaded whole.
+        heads: Option<PathBuf>,
     },
     Judge(PathBuf),
 }
 
 pub(crate) const USAGE: &str = "usage: bazhen-soak run [--profile gate|long-life|smoke] \
-     [--hours n] [--out dir] [--fault close-holder|slow-probe]…";
+     [--hours n] [--out dir] [--fault close-holder|slow-probe]… [--mapping-heads dir]";
 
 /// The command line's run, its directory named for `stamp` unless `--out` names one.
 pub(crate) fn parse(args: &[String], stamp: &str) -> Result<Asked, String> {
@@ -168,6 +171,7 @@ pub(crate) fn parse(args: &[String], stamp: &str) -> Result<Asked, String> {
     let mut hours = None;
     let mut out = None;
     let mut faults = Vec::new();
+    let mut heads = None;
     let mut words = args.iter();
     while let Some(flag) = words.next() {
         let value = words
@@ -177,6 +181,7 @@ pub(crate) fn parse(args: &[String], stamp: &str) -> Result<Asked, String> {
             "--profile" => name.clone_from(value?),
             "--hours" => hours = Some(value?.clone()),
             "--out" => out = Some(PathBuf::from(value?)),
+            "--mapping-heads" => heads = Some(PathBuf::from(value?)),
             "--fault" => {
                 let fault = value?;
                 faults
@@ -200,6 +205,7 @@ pub(crate) fn parse(args: &[String], stamp: &str) -> Result<Asked, String> {
         profile: Box::new(profile),
         out,
         faults,
+        heads,
     })
 }
 
@@ -251,6 +257,7 @@ mod tests {
             profile,
             out,
             faults,
+            heads,
         }) = parse(&[])
         else {
             panic!("no default run");
@@ -258,13 +265,17 @@ mod tests {
         assert_eq!((profile.name, profile.hours), ("gate", 24.0));
         assert_eq!(out, PathBuf::from("soak-gate-T"));
         assert_eq!(faults, []);
+        assert_eq!(heads, None, "heads copied unasked");
         let Ok(Asked::Run {
             profile,
             out,
             faults,
+            heads,
         }) = parse(&[
             "--profile",
             "smoke",
+            "--mapping-heads",
+            "h",
             "--out",
             "d",
             "--fault",
@@ -278,6 +289,7 @@ mod tests {
         assert_eq!((profile.name, profile.hours), ("smoke", 0.2));
         assert_eq!(out, PathBuf::from("d"));
         assert_eq!(faults, [Fault::SlowProbe, Fault::CloseHolder]);
+        assert_eq!(heads, Some(PathBuf::from("h")));
         assert_eq!(parse(&["--judge", "d"]), Ok(Asked::Judge("d".into())));
         for refused in [
             &["--profile", "nightly"][..],

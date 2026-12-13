@@ -121,6 +121,25 @@ pub enum Event {
         name: String,
         why: String,
     },
+    /// A large block of memory the daemon holds, from the first sample that saw it: one allocation
+    /// that isn't an arena heap or a stack, or neighbours the kernel merged.
+    #[serde(rename_all = "camelCase")]
+    Mapping {
+        t: f64,
+        pid: f64,
+        /// Its address, in hex.
+        start: String,
+        bytes: f64,
+        rss: f64,
+        /// How long the daemon had run.
+        age_ms: f64,
+        /// The file its first bytes were copied to, outside the run's directory.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        head: Option<String>,
+        /// Why they weren't.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        why: Option<String>,
+    },
     /// A record of a kind the judge doesn't read, kept for its time: the run ends at the last
     /// record, whatever its kind.
     #[serde(skip)]
@@ -130,9 +149,9 @@ pub enum Event {
 }
 
 /// The kinds of record the judge reads: every variant of [`Event`] but `Other`.
-pub const JUDGED_KINDS: [&str; 17] = [
+pub const JUDGED_KINDS: [&str; 18] = [
     "window", "open", "sample", "close", "daemon", "attach", "unpaused", "seam", "echo", "orphan",
-    "panic", "start", "probe", "marker", "step", "hup", "exit",
+    "panic", "start", "probe", "marker", "step", "hup", "exit", "mapping",
 ];
 
 impl Event {
@@ -156,6 +175,7 @@ impl Event {
             | Self::Step { t, .. }
             | Self::Hup { t, .. }
             | Self::Exit { t, .. }
+            | Self::Mapping { t, .. }
             | Self::Other { t } => *t,
         }
     }

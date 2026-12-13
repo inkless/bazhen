@@ -1298,10 +1298,71 @@ fn against_baselines(lives: &Lifetimes<'_>, faults: &mut Vec<String>) -> usize {
 }
 
 fn daemon_memory(run: &Run<'_>) -> Criterion {
-    match run.options.daemon {
+    let mut criterion = match run.options.daemon {
         Lives::One => daemon_in_one_life(run),
         Lives::Many { age_ms } => daemon_across_lives(run, age_ms),
+    };
+    if let Some(blocks) = large_blocks(run) {
+        if criterion.detail.is_empty() {
+            criterion.detail = blocks;
+        } else {
+            let _ = write!(criterion.detail, "; {blocks}");
+        }
     }
+    criterion
+}
+
+/// The most large blocks the verdict names; the rest it counts.
+const BLOCKS_NAMED: usize = 5;
+
+/// The largest blocks the daemon was seen to hold, each with what to read of its first bytes: what
+/// to look at when its memory steps up, which a slope alone can't say.
+fn large_blocks(run: &Run<'_>) -> Option<String> {
+    let mut blocks: Vec<(f64, String)> = run
+        .events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Mapping {
+                pid,
+                start,
+                bytes,
+                age_ms,
+                head,
+                why,
+                ..
+            } => {
+                let head = match (head, why) {
+                    (Some(head), _) => format!("head in {head}"),
+                    (None, Some(why)) => format!("no head: {why}"),
+                    (None, None) => "no head".to_owned(),
+                };
+                Some((
+                    *bytes,
+                    format!(
+                        "a {} MiB block at {start} in pid {}, {} h into its life, {head}",
+                        mib(*bytes),
+                        num(*pid),
+                        fixed(age_ms / HOUR, 2)
+                    ),
+                ))
+            }
+            _ => None,
+        })
+        .collect();
+    if blocks.is_empty() {
+        return None;
+    }
+    blocks.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let more = blocks.len().saturating_sub(BLOCKS_NAMED);
+    let mut named: Vec<String> = blocks
+        .into_iter()
+        .take(BLOCKS_NAMED)
+        .map(|(_, block)| block)
+        .collect();
+    if more > 0 {
+        named.push(format!("{more} more"));
+    }
+    Some(format!("held {}", named.join("; ")))
 }
 
 /// The daemon's RSS read once in each life that began in the window, at the same age, so lives
