@@ -190,6 +190,7 @@ dependencies = [
  "bazhen-holder-proto",
  "bazhen-host-guard",
  "bazhen-json",
+ "bazhen-malloc",
  "bazhen-peer",
  "bazhen-protocol",
  "bazhen-runtime-holder",
@@ -200,7 +201,6 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jiff",
- "libc",
  "proptest",
  "regex-automata",
  "rusqlite",
@@ -265,6 +265,7 @@ dependencies = [
  "bazhen-holder",
  "bazhen-holder-engine",
  "bazhen-holder-proto",
+ "bazhen-malloc",
  "bazhen-pid",
  "bazhen-test-signal",
  "libc",
@@ -337,6 +338,13 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "bazhen-malloc"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

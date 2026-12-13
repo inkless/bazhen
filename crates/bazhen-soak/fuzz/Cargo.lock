@@ -76,6 +76,7 @@ version = "0.1.0"
 dependencies = [
  "bazhen-holder-engine",
  "bazhen-holder-proto",
+ "bazhen-malloc",
  "bazhen-pid",
  "libc",
  "rustix",
@@ -126,6 +127,13 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "bazhen-malloc"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
