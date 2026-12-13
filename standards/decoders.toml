@@ -207,7 +207,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-holder/src/process.rs::procargs2_args" = "proc_args"
 "crates/bazhen-holder/src/process.rs::procargs2_env" = "proc_args"
 "crates/bazhen-daemon/src/config.rs::parse_config" = "config"
-"crates/bazhen-peer/src/tcp.rs::socket_inode" = "proc_net_tcp"
+"crates/bazhen-pid/src/listener.rs::socket_inode" = "unix_diag"
+"crates/bazhen-pid/src/listener.rs::reply" = "unix_diag"
 "crates/bazhen-peer/src/tcp.rs::socket_ends" = "socket_fdinfo"
 
 # The functions that take or read bytes and aren't decoders, each with why (FUZZED_DECODERS above).
@@ -1504,6 +1505,17 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   link decoders the proc_net_tcp target fuzzes; parses no bytes"""
 "crates/bazhen-daemon/src/peer.rs::blocking" = """\
   runs a reader closure on a blocking thread while it holds the caller's turn; reads no bytes"""
+"crates/bazhen-pid/src/listener.rs::unix_socket" = """\
+  reached only through reply, which the unix_diag target fuzzes"""
+"crates/bazhen-pid/src/listener.rs::u16_at" = """\
+  reached only through reply, which the unix_diag target fuzzes"""
+"crates/bazhen-pid/src/listener.rs::u32_at" = """\
+  reached only through reply, which the unix_diag target fuzzes"""
+"crates/bazhen-pid/src/listener.rs::i32_at" = """\
+  reached only through reply, which the unix_diag target fuzzes"""
+"crates/bazhen-pid/src/listener.rs::listening_sockets" = """\
+  receives the kernel's sock_diag datagrams and hands each whole to reply, which the unix_diag \
+  target fuzzes; reads only reply's sockets and done"""
 "crates/bazhen-peer/src/tcp.rs::Proc::tables" = """\
   reads /proc/net/tcp and tcp6 whole and returns their text unparsed; end hands each line to row, \
   which the proc_net_tcp target fuzzes"""

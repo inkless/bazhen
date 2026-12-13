@@ -409,7 +409,11 @@ it, and the PTY holder takes any fd without the flag for one it inherited, and c
 fds (`pipe`, `net`) adds its flag-less calls to the list in the same commit. The `rustix::net`
 entries set `allow-invalid = true`: the per-crate lint builds a crate whose rustix has no `net`
 feature, where the path doesn't resolve and clippy would warn; wherever it resolves, the ban holds.
-A new entry for a module not every crate enables does the same.
+A new entry for a module not every crate enables does the same. `rustix::net::socket_with` is the one
+flag-taking call left off the list: std opens no netlink socket, so it is the way to open one. The
+standards check holds every call of it to `SocketFlags::CLOEXEC`, written in the call among
+`SocketFlags` constants joined by `|`, and refuses a `use` that renames it or a mention that
+doesn't call it (`crates/bazhen-standards/src/socket_flags.rs`).
 
 **The allow-list** is in `[workspace.lints.clippy]` only, one line each, with its reason beside
 it. It holds `must_use_candidate`, which fires on nearly every pure function; `#[must_use]` goes

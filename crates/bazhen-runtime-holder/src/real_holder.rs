@@ -328,6 +328,51 @@ fn ends_a_stopped_holder_only_at_the_start_recorded_for_it() {
     });
 }
 
+/// A stopped holder's queue fills as looks queue their connections, and then a connection to it
+/// fails; it is still named, by `sock_diag`, and ended only at the start recorded for it.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn ends_a_stopped_holder_whose_queue_is_full() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let dir = TempDir::new();
+    let runtime = runtime(&dir, None);
+    let holders = Holders::default();
+    block_on(async {
+        let made = holders.keep(runtime.create(spec(&id(1), "/")).await.unwrap());
+        let holder = made.holder().unwrap();
+        let stopped = bazhen_test_signal::signal_if(
+            holder.pid.as_raw_pid(),
+            bazhen_test_signal::Signal::STOP,
+            || is_vouchable(holder),
+        );
+        assert_eq!(stopped, Ok(true));
+        let queued = crate::test_support::queue_filled(&made.locator.socket).await;
+        let refused = tokio::net::UnixStream::connect(&made.locator.socket).await;
+        assert_eq!(
+            refused.map(drop).map_err(|e| e.kind()),
+            Err(std::io::ErrorKind::WouldBlock)
+        );
+        let mut restarted = made.clone();
+        restarted.locator.holder_start =
+            StartTime::new(made.locator.holder_start.get() + 1000).unwrap();
+        let elsewhere = runtime
+            .end_unanswering(&made.terminal_id, Some(&restarted))
+            .await
+            .unwrap();
+        assert!(matches!(elsewhere, Unanswering::Left(_)), "{elsewhere:?}");
+        assert!(is_vouchable(holder));
+        let ended = runtime
+            .end_unanswering(&made.terminal_id, Some(&made))
+            .await
+            .unwrap();
+        assert_eq!(ended, Unanswering::Ended(holder));
+        drop(queued);
+        reaped(&runtime, &made).await;
+        runtime.shutdown().await;
+    });
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn tells_a_holder_killed_lost_and_counts_its_terminal_closed_removing_its_socket() {

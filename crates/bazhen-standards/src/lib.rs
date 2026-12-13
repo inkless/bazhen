@@ -37,6 +37,7 @@ pub mod rust_source;
 pub mod shell;
 pub mod signalling;
 pub mod signals;
+pub mod socket_flags;
 pub mod test_code;
 pub mod tree;
 pub mod unsafe_modules;
@@ -73,6 +74,7 @@ pub fn check(
     out.extend(sources.failures.iter().cloned());
     out.extend(attributes::failures(&sources, &lists.crates));
     out.extend(fn_length::failures(tree, &sources));
+    out.extend(socket_flags::failures(&sources));
     out.extend(macros::failures(
         tree,
         &sources,

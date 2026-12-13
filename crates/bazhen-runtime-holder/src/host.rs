@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::fmt;
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 
 use bazhen_holder::{process, start_time};
@@ -15,6 +15,7 @@ use bazhen_host_guard::holder::{
 use bazhen_host_guard::scope::{
     CapsRefused, Containment, TerminalCaps, in_terminal_scope, probe_containment,
 };
+use bazhen_pid::listener::Listener;
 use rustix::process::Pid;
 
 pub(crate) type Boxed<T> = Pin<Box<dyn Future<Output = T> + Send>>;
@@ -32,6 +33,15 @@ pub(crate) struct Leader {
     pub(crate) comm: OsString,
     pub(crate) start: u64,
     pub(crate) cwd: Option<PathBuf>,
+}
+
+/// Why no process was named as the listener at a socket.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Unnamed {
+    /// `sock_diag` can't be asked on this host, so it says nothing about the socket.
+    Unavailable(String),
+    /// It was asked, and its answer couldn't be had or read.
+    Failed(String),
 }
 
 pub(crate) trait Host: Send + Sync + fmt::Debug {
@@ -53,6 +63,10 @@ pub(crate) trait Host: Send + Sync + fmt::Debug {
     /// host-guard's `holder_mark`: the mark of the process at the holder's pid, if the kernel
     /// shows it as that holder.
     fn mark(&self, holder: HolderProcess) -> Option<u64>;
+    /// The one of `candidates` that holds the listening socket bound at `socket`'s file, named by
+    /// `sock_diag` and `/proc` with no connection to it, or `None` when none of them does. It
+    /// blocks, on a few syscalls.
+    fn listener(&self, socket: &Path, candidates: &[Pid]) -> Result<Listener, Unnamed>;
 }
 
 impl dyn Host + '_ {
@@ -120,6 +134,26 @@ impl Host for System {
     fn mark(&self, holder: HolderProcess) -> Option<u64> {
         holder_mark(holder)
     }
+
+    fn listener(&self, socket: &Path, candidates: &[Pid]) -> Result<Listener, Unnamed> {
+        sock_diag_listener(socket, candidates)
+    }
+}
+
+/// `Host::listener` on this machine.
+#[cfg(target_os = "linux")]
+pub(crate) fn sock_diag_listener(socket: &Path, candidates: &[Pid]) -> Result<Listener, Unnamed> {
+    use bazhen_pid::listener::{ListenerError, listener_among};
+    listener_among(socket, candidates).map_err(|error| match error {
+        ListenerError::Unavailable(_) => Unnamed::Unavailable(error.to_string()),
+        error => Unnamed::Failed(error.to_string()),
+    })
+}
+
+/// `Host::listener` on this machine.
+#[cfg(target_os = "macos")]
+pub(crate) fn sock_diag_listener(_: &Path, _: &[Pid]) -> Result<Listener, Unnamed> {
+    Err(Unnamed::Unavailable("sock_diag is Linux's".to_owned()))
 }
 
 #[cfg(test)]

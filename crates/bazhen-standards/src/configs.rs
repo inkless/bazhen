@@ -69,7 +69,6 @@ disallowed-methods = [
   { path = "rustix::net::socketpair", reason = "it sets SOCK_CLOEXEC only if asked; use UnixStream::pair, which does", allow-invalid = true },
   { path = "rustix::net::accept", reason = "it sets no SOCK_CLOEXEC; use UnixListener::accept, which does", allow-invalid = true },
   { path = "rustix::net::acceptfrom", reason = "it sets no SOCK_CLOEXEC; use UnixListener::accept, which does", allow-invalid = true },
-  { path = "rustix::net::socket_with", reason = "it sets SOCK_CLOEXEC only if asked; use std's sockets, which do", allow-invalid = true },
   { path = "rustix::net::accept_with", reason = "it sets SOCK_CLOEXEC only if asked; use UnixListener::accept, which does", allow-invalid = true },
   { path = "rustix::net::acceptfrom_with", reason = "it sets SOCK_CLOEXEC only if asked; use UnixListener::accept, which does", allow-invalid = true },
   { path = "tokio::spawn", reason = "every task has an owner: spawn through a TaskTracker or a JoinSet" },
