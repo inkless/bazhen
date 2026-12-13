@@ -184,8 +184,14 @@ impl Daemon {
         kind: Kind,
         rc: impl FnOnce(&str, &str) -> String,
     ) -> Res<(Self, RcShell)> {
+        Self::integrated_on(|dir| RcShell::write(dir, kind, rc))
+    }
+
+    /// As `integrated`, with `$SHELL` the shell `write` lays out in the directory it is given.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn integrated_on(write: impl FnOnce(&Path) -> Res<RcShell>) -> Res<(Self, RcShell)> {
         let mut daemon = Self::prepared(&[])?;
-        let shell = RcShell::write(&daemon.home.join("rc"), kind, rc)?;
+        let shell = write(&daemon.home.join("rc"))?;
         daemon.env.retain(|(name, _)| name != "SHELL");
         daemon
             .env

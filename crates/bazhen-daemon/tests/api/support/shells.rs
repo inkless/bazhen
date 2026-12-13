@@ -1,6 +1,7 @@
 //! Shells with the integration on, each started on an rc file of a test's own, as
 //! docs/shell-integration.md has zsh, bash and fish source it.
 
+use std::fmt::Write as _;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -53,6 +54,7 @@ impl Kind {
 /// one `hold` makes is there.
 #[derive(Debug)]
 pub(crate) struct RcShell {
+    dir: PathBuf,
     shell: PathBuf,
     marked: PathBuf,
     held: PathBuf,
@@ -65,6 +67,27 @@ impl RcShell {
         dir: &Path,
         kind: Kind,
         rc: impl FnOnce(&str, &str) -> String,
+    ) -> Res<Self> {
+        Self::lay_out(dir, kind, rc, None)
+    }
+
+    /// As `write`, a fish that finds no generated completions, so that its first interactive
+    /// start generates them, from the man pages its environment, `env` over the daemon's, names.
+    pub(crate) fn ungenerated_fish(
+        dir: &Path,
+        rc: impl FnOnce(&str, &str) -> String,
+        env: &[(&str, String)],
+    ) -> Res<Self> {
+        Self::lay_out(dir, Kind::Fish, rc, Some(env))
+    }
+
+    /// Lays the shell out as `write` says, as `ungenerated_fish` says when `ungenerated` is the
+    /// environment such a fish starts with.
+    fn lay_out(
+        dir: &Path,
+        kind: Kind,
+        rc: impl FnOnce(&str, &str) -> String,
+        ungenerated: Option<&[(&str, String)]>,
     ) -> Res<Self> {
         fs::create_dir_all(dir)?;
         let marked = dir.join("marked");
@@ -87,14 +110,24 @@ impl RcShell {
             }
             Kind::Bash => format!("exec bash --rcfile {} -i", word(&rc_file)),
             Kind::Fish => {
-                // An interactive fish that finds no generated completions in its data dir (3.x)
-                // or its cache dir (4.x) starts a generator it orphans on purpose, which would
-                // outlive the test.
-                for xdg in ["data", "cache"] {
-                    fs::create_dir_all(dir.join(xdg).join("fish/generated_completions"))?;
+                let mut env = String::new();
+                match ungenerated {
+                    // An interactive fish that finds no generated completions in its data dir
+                    // (3.x) or its cache dir (4.x) starts a generator it orphans on purpose,
+                    // which would outlive the test.
+                    None => {
+                        for xdg in ["data", "cache"] {
+                            fs::create_dir_all(dir.join(xdg).join("fish/generated_completions"))?;
+                        }
+                    }
+                    Some(vars) => {
+                        for (name, value) in vars {
+                            write!(env, "{name}={} ", shell_word(value))?;
+                        }
+                    }
                 }
                 format!(
-                    "XDG_DATA_HOME={} XDG_CACHE_HOME={} exec fish -i -C \"source {}\"",
+                    "{env}XDG_DATA_HOME={} XDG_CACHE_HOME={} exec fish -i -C \"source {}\"",
                     word(&dir.join("data")),
                     word(&dir.join("cache")),
                     word(&rc_file)
@@ -105,10 +138,33 @@ impl RcShell {
         fs::write(&shell, format!("#!/bin/sh\n{start}\n"))?;
         fs::set_permissions(&shell, fs::Permissions::from_mode(0o755))?;
         Ok(Self {
+            dir: dir.to_owned(),
             shell,
             marked,
             held,
         })
+    }
+
+    /// The directory of generated completions a fish started as `ungenerated_fish` checks for, and
+    /// beside it the integration's mark of a generation not yet finished: in its data dir on fish
+    /// 3.x, its cache dir from 4.0.
+    pub(crate) fn generated(&self) -> Res<(PathBuf, PathBuf)> {
+        let out = Command::new("fish").arg("--version").output()?;
+        let xdg = if String::from_utf8_lossy(&out.stdout).starts_with("fish, version 3.") {
+            "data"
+        } else {
+            "cache"
+        };
+        let base = self.dir.join(xdg).join("fish");
+        Ok((
+            base.join("generated_completions"),
+            base.join("bazhen-completions-pending"),
+        ))
+    }
+
+    /// The directory the shell is laid out in.
+    pub(crate) fn dir(&self) -> &Path {
+        &self.dir
     }
 
     /// The `$SHELL` to give the daemon.

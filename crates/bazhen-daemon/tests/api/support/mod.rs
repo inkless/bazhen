@@ -31,7 +31,7 @@ pub(crate) use http::Reply;
 pub(crate) use keys::{KEY_PROBE, KeyLog, PROBE_READY, now_ms};
 pub(crate) use screen::{Shown, replay};
 #[cfg(target_os = "linux")]
-pub(crate) use shells::Kind;
+pub(crate) use shells::{Kind, RcShell};
 pub(crate) use view::{Opening, Seen, Size, View};
 
 pub(crate) type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
