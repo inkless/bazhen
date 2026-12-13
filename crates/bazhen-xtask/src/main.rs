@@ -57,6 +57,20 @@ impl Host for Real {
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
     }
 
+    fn output_or_stderr(&mut self, argv: &[&str], env: &Env) -> io::Result<Result<String, String>> {
+        let output = self
+            .command(argv, env)?
+            .stdin(Stdio::null())
+            .stderr(Stdio::piped())
+            .output()?;
+        if output.status.code() != Some(0) {
+            return Ok(Err(String::from_utf8_lossy(&output.stderr).into_owned()));
+        }
+        String::from_utf8(output.stdout)
+            .map(Ok)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+    }
+
     fn write(&mut self, path: &Path, text: &str) -> io::Result<()> {
         if std::fs::read(path).is_ok_and(|held| held == text.as_bytes()) {
             return Ok(());
