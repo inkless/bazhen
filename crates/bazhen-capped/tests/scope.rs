@@ -301,3 +301,69 @@ fn leaves_no_scope_behind_whether_its_command_passed_failed_or_was_killed() -> R
     assert_eq!(left, Vec::<String>::new());
     Ok(())
 }
+
+/// Diagnostic only: a runner that starts the runaway as its child and either churns fresh pages
+/// while it runs (`churn`) or waits for it and then allocates 4 MiB (`idle`). Prints whether the
+/// runner lived, and its scope's memory.events.
+const RUNNER: &str = r#"import mmap, os, subprocess, sys, time
+RUNAWAY = sys.argv[2]
+mode = sys.argv[1]
+chunk = b'\x01' * (1 << 18)
+def churn():
+    m = mmap.mmap(-1, 1 << 18)
+    m.write(chunk)
+    m.close()
+p = subprocess.Popen([sys.executable, '-c', RUNAWAY])
+if mode == 'churn':
+    while p.poll() is None:
+        churn()
+    end = time.monotonic() + 1
+    while time.monotonic() < end:
+        churn()
+else:
+    p.wait()
+    time.sleep(0.05)
+    m = mmap.mmap(-1, 4 << 20)
+    m.write(b'\x01' * (4 << 20))
+    m.close()
+path = open('/proc/self/cgroup').read().strip().split('::', 1)[1]
+events = open('/sys/fs/cgroup' + path + '/memory.events').read().replace('\n', ' ')
+print(f'runner survived rc={p.returncode} {events}', flush=True)
+"#;
+
+#[test]
+fn diag_second_kill_in_a_capped_scope() -> Result<()> {
+    let script = std::env::temp_dir().join(format!("bz-diag-runner-{}.py", std::process::id()));
+    std::fs::write(&script, RUNNER)?;
+    let mut tally = Vec::new();
+    for mode in ["churn", "idle"] {
+        let (mut lived, mut lost, mut kills) = (0, 0, std::collections::BTreeMap::new());
+        for i in 0..30 {
+            let out = own_scope(&format!(
+                "python3 '{}' {mode} \"{RUNAWAY}\"",
+                script.display()
+            ))?;
+            let said = stderr(&out);
+            let printed = stdout(&out);
+            let killed = said
+                .lines()
+                .find_map(|l| {
+                    l.strip_prefix("capped: killed ")
+                        .and_then(|r| r.split(' ').next())
+                        .map(str::to_owned)
+                })
+                .unwrap_or_else(|| "?".to_owned());
+            *kills.entry(killed.clone()).or_insert(0) += 1;
+            if printed.contains("runner survived") {
+                lived += 1;
+            } else {
+                lost += 1;
+                eprintln!("{mode} #{i} LOST status={:?} kills={killed}\n{said}", out.status);
+            }
+            eprintln!("{mode} #{i}: {} | kills={killed}", printed.trim());
+        }
+        tally.push(format!("{mode}: lived {lived}, lost {lost}, kills {kills:?}"));
+    }
+    let _ = std::fs::remove_file(&script);
+    panic!("diagnostic tally: {tally:#?}");
+}

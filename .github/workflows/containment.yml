@@ -77,4 +77,7 @@ jobs:
         with:
           tool: cargo-nextest@0.9.152
       - run: pnpm install --frozen-lockfile
-      - run: make test-containment
+      - run: make test-containment ARGS=diag_second_kill
+      - name: Kernel OOM lines
+        if: always()
+        run: sudo dmesg | grep -E 'invoked oom-killer|Killed process|oom-kill:|Memory cgroup out of memory' | tail -400
