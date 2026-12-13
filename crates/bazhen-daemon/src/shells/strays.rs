@@ -763,6 +763,33 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn sweeps_on_the_tick_after_the_close_of_a_failed_shell_whose_create_may_have_started_a_holder()
+    {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let h = setup(100);
+        runtime().block_on(async {
+            h.fake.set(|state| state.answers_unknown = true);
+            let Err(ShellError::OpenFailed(id)) = h.open("open").await else {
+                panic!("an open whose create went unanswered didn't fail");
+            };
+            h.fake.set(|state| state.answers_unknown = false);
+            let restarted = h.again(None);
+            let dismiss = CloseShellRequest {
+                force: None,
+                ..forced("dismiss")
+            };
+            let closed = restarted.close(&id, &dismiss).await.is_ok();
+            let before = h.runs(&id);
+            restarted.close_strays_on_tick().await;
+            assert_eq!(
+                (closed, before, h.runs(&id), h.closed_holders()),
+                (true, true, false, vec![id])
+            );
+        });
+    }
+
+    #[test]
     fn sweeps_for_a_stray_nothing_asked_about_once_a_minute_of_ticks() {
         let h = setup(100);
         runtime().block_on(async {

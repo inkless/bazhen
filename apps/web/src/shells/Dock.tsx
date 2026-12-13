@@ -117,7 +117,7 @@ export function Dock({
   );
 }
 
-/** A shell's tab: a dot while something runs in it, its name, and whether it is lost. */
+/** A shell's tab: a dot while something runs in it, its name, and whether it is lost or failed. */
 function ShellTab({ shell }: { shell: Shell }) {
   return (
     <>
@@ -125,6 +125,7 @@ function ShellTab({ shell }: { shell: Shell }) {
       {isBusy(shell) && <span className="visually-hidden">running </span>}
       {shellLabel(shell)}
       {shell.state === "lost" && <span className="state state-lost">lost</span>}
+      {shell.state === "failed" && <span className="state state-failed">failed</span>}
     </>
   );
 }

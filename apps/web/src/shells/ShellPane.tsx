@@ -7,7 +7,7 @@ import { ConfirmDialog } from "../ui/ConfirmDialog.tsx";
 import { AttachCommand } from "../fleet/AttachCommand.tsx";
 import { restartNote } from "../fleet/model.ts";
 import { useAction } from "./action.ts";
-import { shellLabel } from "./model.ts";
+import { failedToStart, shellLabel } from "./model.ts";
 
 /** What a program in the shell was found to be, and what the snapshot said runs at the time. */
 interface Refusal {
@@ -154,7 +154,7 @@ export function ShellPane({
           scheme={shell.theme}
         />
       ) : (
-        <p>{NOT_RUNNING[shell.state] ?? "Starting…"}</p>
+        <p>{failedToStart(shell) ?? NOT_RUNNING[shell.state] ?? "Starting…"}</p>
       )}
       {shell.needsRestart !== null && (
         <p role="note" className="restart-note">

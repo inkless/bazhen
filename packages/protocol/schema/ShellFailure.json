@@ -1,0 +1,17 @@
+{
+  "$id": "ShellFailure",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "reason": {
+      "enum": [
+        "open_rejected",
+        "daemon_restart"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "reason"
+  ],
+  "type": "object"
+}

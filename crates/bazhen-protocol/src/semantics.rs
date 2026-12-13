@@ -12,7 +12,7 @@
 //! way a client of the build before would misread.
 
 /// How many times the protocol has changed in a way its schema doesn't show.
-pub const REVISION: u32 = 2;
+pub const REVISION: u32 = 3;
 
 /// Why `REVISION` last moved.
-pub const REASON: &str = "A holder view gets no screen frame: its own bytes carry the switch, and a page that read the frame alone would route the wheel as if on the main screen.";
+pub const REASON: &str = "The state lists a shell that failed to start until it is closed, and close takes a failed shell off the list: a client that read every listed shell as one still opening would show it starting for ever.";

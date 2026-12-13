@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Shell } from "@bazhen/protocol/web";
-import { age, shellCount, shellLabel, standaloneGroups } from "./model.ts";
+import { age, failedToStart, shellCount, shellLabel, standaloneGroups } from "./model.ts";
 
 const agentId = "agent_0190000000007000800000000000aaaa";
 let n = 0;
@@ -21,6 +21,7 @@ const shell = (over: Partial<Shell> = {}): Shell => ({
   openedAt: "2026-11-13T00:00:00.000Z",
   lastCommand: null,
   currentCwd: "/work/api",
+  failure: null,
   ...over,
 });
 const running = (command: string) => ({ command, since: "2026-11-13T00:00:00.000Z" });
@@ -41,6 +42,23 @@ describe("shells in the UI", () => {
       shell({ foreground: running("htop") }),
     ];
     expect(shellCount(shells, agentId)).toEqual({ total: 2, busy: 1 });
+  });
+
+  it("says a shell failed to start, and why, only while it has failed", () => {
+    const failed: Partial<Shell> = { state: "failed", attachCommand: null, commands: ["close"] };
+    expect([
+      failedToStart(shell({ ...failed, failure: { reason: "open_rejected" } })),
+      failedToStart(shell({ ...failed, failure: { reason: "daemon_restart" } })),
+      failedToStart(shell({ ...failed, failure: null })),
+      failedToStart(shell()),
+      failedToStart(shell({ state: "lost", failure: { reason: "open_rejected" } })),
+    ]).toEqual([
+      "Failed to start: its terminal couldn't be opened.",
+      "Failed to start: Bazhen restarted while it was opening.",
+      "Failed to start.",
+      null,
+      null,
+    ]);
   });
 
   it("groups standalone shells by directory, by name, leaving linked ones out", () => {

@@ -464,6 +464,29 @@
           "pattern": "^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
           "type": "string"
         },
+        "failure": {
+          "anyOf": [
+            {
+              "properties": {
+                "reason": {
+                  "enum": [
+                    "open_rejected",
+                    "daemon_restart"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "reason"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "foreground": {
           "anyOf": [
             {

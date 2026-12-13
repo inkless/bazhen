@@ -5,6 +5,15 @@ import { TuiTheme } from "./theme.ts";
 import { Id, IdempotencyKey } from "./ids.ts";
 
 /**
+ * Why a shell failed to start: its runtime refused to open it, or the daemon restarted while it
+ * was opening.
+ */
+export const ShellFailure = z.object({
+  reason: z.enum(["open_rejected", "daemon_restart"]),
+});
+export type ShellFailure = z.infer<typeof ShellFailure>;
+
+/**
  * A terminal running on a holder this build can't fully serve. That holder keeps
  * running until it is ended, by its pid when the daemon can't speak to it; a new terminal, by a
  * relaunch or a restart, then runs on a current holder. `holderPid` is null when unrecorded.
@@ -113,6 +122,11 @@ export const Shell = z.object({
    * from a daemon older than it.
    */
   currentCwd: z.string().nullable().default(null),
+  /**
+   * Why it failed to start, while it is `failed`; null otherwise. A failed shell stays listed,
+   * offering only `close`, until the user closes it.
+   */
+  failure: ShellFailure.nullable().default(null),
 });
 export type Shell = z.infer<typeof Shell>;
 
