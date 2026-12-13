@@ -1,5 +1,6 @@
 # The Rust crates' and modules' allow-lists, read by crates/bazhen-standards,
-# scripts/check-standards.ts and crates/bazhen-capped/tests/lean.rs (docs/standards/rust.md).
+# scripts/check-standards.ts, crates/bazhen-capped/tests/lean.rs and
+# crates/bazhen-store/src/workflow_schema.rs (docs/standards/rust.md).
 
 # The crates a short-lived client must never build: an async runtime, the HTTP stack, SQLite. The
 # CLI and the hook start on every call, and a crate both they and the daemon use passes on
@@ -304,3 +305,289 @@ codex.why = "the doctor reply's field for one harness's block"
 ]
 "crates/bazhen-soak/src/driver/daemon.rs".why = """\
   lays out the config and environment the soak's Claude Code runs on, pointed at a fake model"""
+
+# The daemon core, in the layer sense: the crates that serve terminals and harness sessions and
+# know no AI workflow, and every workspace crate they build, their tests' included. A crate
+# listed here depends, by an edge of any kind, only on crates listed here, so a crate not listed,
+# the work layer's above all, is one the core can't build. A crate leaves this list only by
+# leaving the workspace (docs/standards/rust.md § Crates).
+[CORE_CRATES]
+bazhen-daemon = "the daemon: its API, harness sessions, the inbox, callers and pairing"
+bazhen-store = "the daemon's database: its tables, migrations and event log"
+bazhen-protocol = "the daemon's wire: every type its API and events carry"
+bazhen-core = "the daemon's rules over sessions, with no I/O"
+bazhen-harness = "the harness adapters: how each harness is launched and read"
+bazhen-hook = "the hook client a harness runs, which reports to the daemon"
+bazhen-peer = "caller identity from the process tree, which the daemon trusts"
+bazhen-host-guard = "the daemon's signal chokepoint and its bounded runs"
+bazhen-runtime-holder = "the daemon's side of holder terminals"
+bazhen-holder = "the terminal runtime: one process per terminal"
+bazhen-holder-engine = "the holder's screen engine"
+bazhen-holder-proto = "the wire between the daemon and its holders"
+bazhen-client = "the daemon's socket client, which the daemon builds for its own paths and calls"
+bazhen-json = "the JSON reader the daemon's and holders' wires share"
+bazhen-pid = "process ids and sessions, which the holder and the signal chokepoint read"
+bazhen-cgroup = "the cgroups a holder joins, which the holder and the signal chokepoint build"
+bazhen-malloc = "the allocator settings the daemon and each holder start with"
+bazhen-fs-trust = "the checks on files the daemon and its holder runtime trust"
+bazhen-test-signal = "test tooling the core's tests build: the guard on tests that signal"
+bazhen-testkit = "test tooling the daemon's tests build: the daemon under test"
+bazhen-rails = "test tooling the test kit builds: the gates' rails"
+
+# Every workspace member CORE_CRATES doesn't list, each with why it is outside the core. Every
+# member is in one table or the other, so a crate added or renamed is placed where review sees
+# it. Listed here or not, a crate outside CORE_CRATES is one the core can't build.
+[OUTSIDE_CORE]
+bazhen = "the command-line client: it calls the daemon over its socket and builds none of it"
+bazhen-capped = "test tooling: runs a test command under a memory and a time cap"
+bazhen-falsify = "test tooling: proves the tests can fail, from nextest, cargo-mutants and vitest"
+bazhen-soak = "test tooling: judges a soak run of real agents against the daemon"
+bazhen-stand-in-daemon = "test tooling: the daemon's side of holder terminals, for the chaos tests"
+bazhen-standards = "the standards check itself, which reads the core's code and builds none of it"
+bazhen-test-real = "test tooling: runs the suites that need a sandbox in throwaway containers"
+bazhen-tools = "test tooling the soak and the repository's tools share"
+bazhen-xtask = "the repository's own commands, run as cargo xtask"
+
+# The words a name holding AI workflow has, each with why: what the core never knows.
+# A name holds one when, lower case and without `_`, it contains it, so a word here is written
+# that way. Held to main: a word is never dropped.
+[WORKFLOW_WORDS]
+task = "tasks and the commands, waits and fields on them"
+role = "roles, which the work layer loads from configuration"
+project = "projects, which a session carries only as a label"
+assign = "assignments of a task to an agent"
+delegat = "delegation from one agent to another"
+escalat = "escalation, a Needs-you kind of the work layer's"
+pullrequest = "pull requests and their gates"
+notebook = "the notebook, the files a task's work is written in"
+bank = "the notebook's former name"
+workstream = "workstreams, which are parent tasks"
+handoff = "handoffs, which are task timeline entries"
+fleet = "the fleet: its prompt, and agents seen as a team on tasks"
+
+# The names in each core crate's product code that hold a WORKFLOW_WORDS word: the AI workflow
+# the core still holds, which moves to the work layer. Each entry only loses names, and the table
+# ends empty (docs/standards/rust.md § Crates).
+[WORKFLOW_NAMED]
+"bazhen-client".names = ["bank", "bazhen_bank", "config_bank"]
+"bazhen-client".why = """\
+  the notebook's folder, under its former name: the work layer's to place and serve"""
+"bazhen-core".names = [
+  "ActiveAssignment",
+  "Assignment",
+  "max_active_tasks",
+  "open_subtasks",
+  "parent_assignment_id",
+  "role",
+  "role_file",
+  "RoleBook",
+  "RoleRules",
+  "roles",
+  "single_per_task",
+  "Subtasks",
+  "Task",
+  "task",
+  "TaskRefused",
+  "TasksHeld",
+  "TaskView",
+  "UserRole",
+]
+"bazhen-core".why = """\
+  tasks, assignments and the built-in roles' rules, which move to the work layer"""
+"bazhen-daemon".names = [
+  "assignment",
+  "assignment_id",
+  "bank",
+  "delegate",
+  "Delegated",
+  "Delegating",
+  "Delegation",
+  "escalate",
+  "Escalating",
+  "FLEET",
+  "from_task",
+  "from_task_id",
+  "HANDOFF",
+  "Handoff",
+  "KeptAssign",
+  "KeptDelegate",
+  "KeptEscalate",
+  "KeptUnassign",
+  "NoRole",
+  "NoTask",
+  "OPEN_ESCALATIONS",
+  "project",
+  "role",
+  "Roles",
+  "roles",
+  "RolesNow",
+  "subtasks",
+  "Task",
+  "task",
+  "task_id",
+  "task_lift",
+  "task_mail",
+  "task_verbs",
+  "TaskGrant",
+  "tasks",
+]
+"bazhen-daemon".why = """\
+  task commands and their mail, delegation, escalation, handoffs, the fleet prompt, roles and an \
+  agent's project, which move to the work layer"""
+"bazhen-protocol".names = [
+  "AddTaskNoteRequest",
+  "assign",
+  "Assignment",
+  "assignment_id",
+  "ASSIGNMENT_RULE",
+  "AssignmentEnded",
+  "AssignmentEndedReason",
+  "AssignmentEndReason",
+  "AssignmentGranted",
+  "AssignmentId",
+  "assignments",
+  "AssignmentState",
+  "AssignTaskRequest",
+  "AssignTaskResponse",
+  "BUILTIN_ROLES",
+  "CreateTaskRequest",
+  "CreateTaskResponse",
+  "DEFAULT_ROLE",
+  "delegated_from",
+  "DelegateTaskRequest",
+  "EscalateRequest",
+  "EscalateResponse",
+  "Escalation",
+  "ESCALATION_SUMMARY_MAX_CHARS",
+  "ESCALATION_SUMMARY_RULE",
+  "ESCALATION_TASK_RULE",
+  "FinishTaskRequest",
+  "FleetAgent",
+  "FleetAgents",
+  "FleetAttention",
+  "FleetHeadline",
+  "FleetSignal",
+  "FleetTask",
+  "from_task_id",
+  "FROM_TASK_RULE",
+  "handoff",
+  "max_active_tasks",
+  "NewTaskBrief",
+  "NewTaskTitle",
+  "parent_assignment_id",
+  "parent_task_id",
+  "project",
+  "Role",
+  "role",
+  "RoleDefinition",
+  "RoleProblem",
+  "roles",
+  "RoleSource",
+  "RolesResponse",
+  "single_per_task",
+  "subtasks",
+  "Task",
+  "task",
+  "TASK_BRIEF_MAX_CHARS",
+  "task_events",
+  "task_id",
+  "TASK_NOTE_MAX_BYTES",
+  "TASK_TITLE_MAX_CHARS",
+  "TaskBrief",
+  "TaskCommandResponse",
+  "TaskCondition",
+  "TaskCreated",
+  "TaskDetail",
+  "TaskDone",
+  "TaskFinished",
+  "TaskId",
+  "TaskNote",
+  "TaskNoted",
+  "TaskNoteText",
+  "TaskOutcome",
+  "TaskOwnerChanged",
+  "tasks",
+  "TaskState",
+  "TaskTitle",
+  "Unassigned",
+  "UnassignTaskRequest",
+]
+"bazhen-protocol".why = """\
+  the task, assignment and role wire, and the task fields on agents and events, which leave for \
+  the work layer's own"""
+"bazhen-store".names = [
+  "assign",
+  "Assigning",
+  "ASSIGNMENT",
+  "Assignment",
+  "assignment",
+  "AssignmentChange",
+  "CreateTaskError",
+  "delegated_from",
+  "handoff",
+  "MadeTask",
+  "NewTask",
+  "NoTask",
+  "parent_task_id",
+  "project",
+  "role",
+  "TASK",
+  "Task",
+  "task",
+  "task_events",
+  "task_id",
+  "task_reads",
+  "task_verbs",
+  "TaskChange",
+  "TaskCreated",
+  "TaskReadError",
+  "TaskRow",
+  "tasks",
+  "TaskVerbError",
+]
+"bazhen-store".why = """\
+  the task and assignment tables' code, their events, and the role and project kept on agents, \
+  which move to the work layer"""
+
+# Items in a core crate whose names hold a WORKFLOW_WORDS word and mean no workflow, by crate,
+# each with why. Each is keyed by its item, never by a word or a bare name: `Type`, `Type.field`,
+# `Enum::Variant`, `Type::CONST`, inline modules included, so it frees that one item. The table
+# may grow, since a name that only looks like workflow must stay possible; the check names each
+# entry main doesn't hold, for review.
+[WORKFLOW_FREE]
+
+[WORKFLOW_FREE."bazhen-host-guard"]
+"ProbeReading.delegated" = """\
+  whether systemd delegated a cgroup subtree to this user, as a scope's probe reads it: cgroup \
+  delegation, not one agent handing work to another"""
+
+[WORKFLOW_FREE."bazhen-runtime-holder"]
+"Actor.tasks" = "the tokio tasks a holder stream's actor runs, not work-layer tasks"
+"Owner.tasks" = "the tokio tasks a holder connection runs, not work-layer tasks"
+"Watches.tasks" = "the tokio tasks a holder's watches run, not work-layer tasks"
+ControlError = """\
+  an error on a holder's control connection: `role` is only the middle of `controlerror`"""
+
+[WORKFLOW_FREE."bazhen-store"]
+projections = """\
+  the store's read models of its event log: `project` is only the start of `projections`"""
+
+# The store's tables and columns whose names hold a WORKFLOW_WORDS word, read from a migrated
+# database by crates/bazhen-store/src/workflow_schema.rs: a table whose name or columns hold one,
+# with the columns of it that do. Each entry only loses names, and the table ends empty.
+[WORKFLOW_TABLES]
+agent_sessions = { columns = ["project", "role"], why = """\
+  the project and role labels kept on an agent, which the core will keep only as labels""" }
+assignments = { columns = ["parent_assignment_id", "role", "task_id"], why = """\
+  which agent holds which task, which moves to the work layer""" }
+attention_items = { columns = ["task_id"], why = """\
+  the task an escalation or task-done card is about, which become the work layer's kinds""" }
+task_notes = { columns = ["author_role", "handoff", "task_id"], why = """\
+  a task's notes and handoffs, which move to the work layer""" }
+tasks = { columns = ["delegated_from", "parent_task_id"], why = """\
+  tasks, which move to the work layer""" }
+
+# Renames only: a name WORKFLOW_NAMED adds to a crate in place of one main's list holds for it,
+# which it no longer does, `new = { was = "old", why = "…" }`, one new name for each old one. An
+# entry whose new name main's list holds has landed, and is dropped.
+[WORKFLOW_RENAMED]

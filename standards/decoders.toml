@@ -1918,6 +1918,15 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-standards/src/lists.rs::one" = """\
   reads a list under standards/, the repository's own, only through toml's serde derive, refusing \
   any shape but the list's whole"""
+"crates/bazhen-standards/src/layers.rs::free_added" = """\
+  reads standards/crates.toml, the repository's own, as main has it, and hands it to the toml \
+  crate, whose parser is the decoder and is fuzzed upstream; it reads keys from the table"""
+"crates/bazhen-standards/src/lib.rs::free_added" = """\
+  reads the repository's own lists through Lists::read and main's through layers::free_added, \
+  whose parser is the toml crate's, fuzzed upstream; it decodes nothing itself"""
+"crates/bazhen-standards/src/layers.rs::shrink_failures" = """\
+  reads standards/crates.toml, the repository's own, as main has it, and hands it to the toml \
+  crate, whose parser is the decoder and is fuzzed upstream; it reads names from the table"""
 "crates/bazhen-standards/src/configs.rs::text" = """\
   reads a pinned config of the repository's own as UTF-8 for its caller, which compares it with \
   its pin through toml's parser; parses nothing itself"""

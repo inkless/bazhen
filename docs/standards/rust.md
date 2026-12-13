@@ -86,6 +86,32 @@ dependencies, but not its dev-dependencies, which only its tests build, through 
 names the chain that reaches one. A member that depends on a listed one reaches what that one
 reaches, so it needs an entry of its own: the daemon's crates go there, and the CLI never does.
 
+**The core knows no AI workflow.** The core serves terminals and harness sessions. Tasks, roles,
+projects, delegation, prompts, pull requests and the notebook belong to the work layer, a crate
+the core can't build. `CORE_CRATES` in `standards/crates.toml` lists the core, with why: the
+daemon, the store, the protocol, the holder and every workspace crate they build. `OUTSIDE_CORE`
+lists every other workspace member, with why, so each crate added or renamed is placed where
+review sees it. A crate leaves `CORE_CRATES` only by leaving the workspace. A core crate may
+depend only on crates `CORE_CRATES` lists. That covers a normal, build or dev dependency, an
+optional one, one for a single target, and a renamed one, and every path dependency points into
+`crates/`. So a new crate, the work layer's above all, is outside the core until a reviewed line
+says otherwise. The workflow the core still holds is listed so it can only leave:
+
+- `WORKFLOW_NAMED` lists, by crate, each name a core crate's product code defines that holds a
+  `WORKFLOW_WORDS` word: a type, trait, variant, field, const, static, module, or a `use … as` or
+  `extern crate … as` rename. A core file that doesn't parse fails the check.
+- `WORKFLOW_TABLES` lists the store's tables, views and columns that do; bazhen-store's own test
+  reads them from a migrated database.
+
+`make check` holds both lists to the merge base with main: they lose entries and never gain one,
+and they end empty. `WORKFLOW_FREE` takes an item whose name only looks like workflow, such as a
+tokio `tasks` field, with why. It is keyed by the item (`Type.field`, `Enum::Variant`), never by
+a word, and it may grow; the check prints each entry main doesn't hold, for review.
+`WORKFLOW_RENAMED` exists for renames only: it lets a new name take the place of an old one that
+main's list holds, one new name for one old, and its entry is dropped once the rename is on main.
+Function names, locals, macro-made items and the text of strings aren't read. A core field that
+means something to only one workflow becomes a label or an event instead, which review checks.
+
 The crates this gives, by what builds them:
 
 - **What starts on every call.** `bazhen`, the CLI: a client of the daemon's API, which holds no

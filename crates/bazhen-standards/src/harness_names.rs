@@ -124,7 +124,7 @@ fn text_of(literal: &proc_macro2::Literal) -> Option<String> {
 }
 
 /// The crate `path` is in, if it is a file of a crate's `src/`.
-fn src_crate(path: &str) -> Option<&str> {
+pub(crate) fn src_crate(path: &str) -> Option<&str> {
     let (name, within) = path.strip_prefix("crates/")?.split_once('/')?;
     let rust = std::path::Path::new(within)
         .extension()
@@ -326,6 +326,13 @@ mod tests {
             harness_crates: [("bazhen-protocol".to_owned(), "the wire".to_owned())].into(),
             harness_vocabulary,
             harness_named,
+            core_crates: Reasons::new(),
+            outside_core: Reasons::new(),
+            workflow_words: Reasons::new(),
+            workflow_named: BTreeMap::new(),
+            workflow_free: BTreeMap::new(),
+            workflow_tables: BTreeMap::new(),
+            workflow_renamed: BTreeMap::new(),
         }
     }
 

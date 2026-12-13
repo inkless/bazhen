@@ -57,6 +57,27 @@ pub struct HarnessNamed {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct WorkflowNamed {
+    pub names: Vec<String>,
+    pub why: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Renamed {
+    pub was: String,
+    pub why: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowTable {
+    pub columns: Vec<String>,
+    pub why: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Signals {
     #[serde(rename = "PRODUCT_CHOKEPOINTS")]
     pub product_chokepoints: Vec<String>,
@@ -104,6 +125,20 @@ pub struct Crates {
     pub harness_vocabulary: BTreeMap<String, HarnessWord>,
     #[serde(rename = "HARNESS_NAMED")]
     pub harness_named: BTreeMap<String, HarnessNamed>,
+    #[serde(rename = "CORE_CRATES")]
+    pub core_crates: Reasons,
+    #[serde(rename = "OUTSIDE_CORE")]
+    pub outside_core: Reasons,
+    #[serde(rename = "WORKFLOW_WORDS")]
+    pub workflow_words: Reasons,
+    #[serde(rename = "WORKFLOW_NAMED")]
+    pub workflow_named: BTreeMap<String, WorkflowNamed>,
+    #[serde(rename = "WORKFLOW_FREE")]
+    pub workflow_free: BTreeMap<String, Reasons>,
+    #[serde(rename = "WORKFLOW_TABLES")]
+    pub workflow_tables: BTreeMap<String, WorkflowTable>,
+    #[serde(rename = "WORKFLOW_RENAMED")]
+    pub workflow_renamed: BTreeMap<String, BTreeMap<String, Renamed>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -190,6 +225,13 @@ target_os = ["linux"]
 claude = { free = false, why = "why" }
 [HARNESS_NAMED]
 "crates/h/src/lib.rs" = { names = ["claude"], why = "why" }
+[CORE_CRATES]
+[OUTSIDE_CORE]
+[WORKFLOW_WORDS]
+[WORKFLOW_NAMED]
+[WORKFLOW_FREE]
+[WORKFLOW_TABLES]
+[WORKFLOW_RENAMED]
 "#;
     const TESTS: &str = r#"
 COUNTED_KILLS_TARGETS = ["test-falsify"]

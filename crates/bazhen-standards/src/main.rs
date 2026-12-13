@@ -66,6 +66,19 @@ fn main() -> ExitCode {
             .map(|base| base as &dyn Tree)
             .map_err(String::as_str),
     );
+    if let Ok(base) = &base {
+        let added = bazhen_standards::free_added(&tree, base);
+        if !added.is_empty() {
+            writeln!(
+                stderr,
+                "WORKFLOW_FREE gains, against main, for review (standards/crates.toml):"
+            )
+            .ok();
+            for entry in &added {
+                writeln!(stderr, "  - {entry}").ok();
+            }
+        }
+    }
     if found.is_empty() {
         return ExitCode::SUCCESS;
     }
