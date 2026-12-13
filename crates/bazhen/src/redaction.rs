@@ -1,5 +1,5 @@
-//! What the content tests share: a value that holds what a person typed or a terminal showed
-//! shows how long it is, never the bytes.
+//! What the content tests share: a value that holds text a person or an agent wrote, or bytes a
+//! terminal carried, shows how long it is, never the text.
 
 /// Asserts that neither `{:?}` nor `{:#?}` of `value` shows `s3cret`, the secret each test puts in
 /// what it hides, as text or as a derive would show its bytes, and that `{:?}` shows each of
