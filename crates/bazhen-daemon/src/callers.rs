@@ -499,8 +499,10 @@ pub(crate) fn shell_for(caller: Option<&AgentId>, shell: &mut bazhen_protocol::s
     }
 }
 
-/// `item` as `caller` may see it: what an approval asks to do goes only to the human's own clients.
-/// A command or a path may hold a secret, and a prompt can steer an agent.
+/// `item` as `caller` may see it: an approval's detail goes only to the human's own clients, as a
+/// command or a path may hold a secret and a prompt can steer an agent. The summary still shows an
+/// agent the tool and up to 300 characters of its command, as it did before the detail existed: the
+/// detail keeps from it the working directory, the path, and the command past those 300.
 pub(crate) fn attention_for(caller: Option<&AgentId>, item: &mut bazhen_protocol::mail::Attention) {
     if caller.is_some() {
         item.detail = None;

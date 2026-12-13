@@ -374,8 +374,14 @@ fn item(row: AttentionRow, view: &dyn AttentionView) -> Result<Attention, Snapsh
         task_id: row.task_id,
         opened_at: row.opened_at,
         actions,
-        detail: json(row.detail.as_deref())?,
+        detail: kept_detail(row.detail.as_deref()),
     })
+}
+
+/// What an approval asked to do, as stored; none where it doesn't parse, so one bad row costs its
+/// card the detail and not the whole snapshot its item.
+fn kept_detail(text: Option<&str>) -> Option<bazhen_protocol::mail::ApprovalDetail> {
+    serde_json::from_str(text?).ok()
 }
 
 /// A stored JSON column, or none where it is null.

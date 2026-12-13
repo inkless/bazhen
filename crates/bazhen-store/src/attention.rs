@@ -704,6 +704,29 @@ mod tests {
     }
 
     #[test]
+    fn reads_an_item_whose_kept_detail_doesnt_parse_without_it() {
+        let dir = TempDir::new("unparsable-detail");
+        let mut store = store(&dir, "running");
+        let asked = Asked {
+            kind: AttentionKind::Approval,
+            summary: "Bash: ls -la",
+            detail: Some(detail()),
+            tool_use_id: None,
+            main_agent: true,
+        };
+        store.write(|w| w.ask_attention(&agent(), asked)).unwrap();
+        store
+            .db
+            .execute("UPDATE attention_items SET detail = '{\"tool\": 7}'", ())
+            .unwrap();
+        let read = crate::agent_snapshot::attention(&store.db, &NoActions).map(|items| {
+            let read: Vec<_> = items.into_iter().map(|i| (i.summary, i.detail)).collect();
+            read
+        });
+        assert_eq!(read.ok(), Some(vec![("Bash: ls -la".to_owned(), None)]));
+    }
+
+    #[test]
     fn answers_an_open_approval_once_by_its_actor_and_settles_only_an_open_item() {
         let dir = TempDir::new("answered");
         let mut store = store(&dir, "running");
