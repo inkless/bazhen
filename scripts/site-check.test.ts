@@ -141,10 +141,11 @@ describe("siteFailures", () => {
     let noise = "";
     for (let i = 0; noise.length < TEXT_BUDGET * 2; i++)
       noise += Math.imul(i, 2_654_435_761).toString(36);
-    const [failure] = siteFailures(site(page(`${GOOD_BODY}<!-- ${noise} -->`)));
-    expect(failure).toMatch(
-      new RegExp(`^HTML, CSS and JS weigh \\d+ bytes gzipped, over ${TEXT_BUDGET}\\.$`),
-    );
+    expect(siteFailures(site(page(`${GOOD_BODY}<!-- ${noise} -->`)))).toEqual([
+      expect.stringMatching(
+        new RegExp(`^HTML, CSS and JS weigh \\d+ bytes gzipped, over ${TEXT_BUDGET}\\.$`),
+      ),
+    ]);
   });
 });
 
