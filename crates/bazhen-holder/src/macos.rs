@@ -6,8 +6,8 @@
               it, and only unsafe can call it; and rustix's kevent, which watches a process for \
               its exit, is unsafe; and proc_pidinfo, which lists a process's descriptors, with \
               proc_listpids, which lists a user's processes, and proc_pidfdinfo, which describes \
-              a socket a process holds; rustix covers none of them; and a list libproc wrote is \
-              given its length by Vec::set_len"
+              a socket a process holds, and the file a vnode descriptor names; rustix covers none \
+              of them; and a list libproc wrote is given its length by Vec::set_len"
 )]
 
 //! What only macOS's own calls can tell the holder.
@@ -350,10 +350,14 @@ fn procargs2(pid: Pid) -> io::Result<Vec<u8>> {
 /// `proc_listpids`'s `PROC_UID_ONLY`, and `proc_pidfdinfo`'s `PROC_PIDFDSOCKETINFO` (XNU
 /// `bsd/sys/proc_info.h`), which libc doesn't define.
 const PROC_UID_ONLY: u32 = 4;
+const PROC_PIDFDVNODEPATHINFO: libc::c_int = 2;
 const PROC_PIDFDSOCKETINFO: libc::c_int = 3;
 /// Room for a `socket_fdinfo` larger than today's 792 bytes, so one that grows on a later macOS
 /// reads as a size its decoder refuses, not as an error of the call's.
 const SOCKET_INFO_ROOM: usize = 1024;
+/// Room for a `vnode_fdinfowithpath` larger than today's 1200 bytes, for the same reason: given
+/// less than the struct, the call fails (`ENOMEM`) rather than writing part of it.
+const VNODE_INFO_ROOM: usize = 2048;
 
 /// The processes running as effective user `uid`, from `proc_listpids(PROC_UID_ONLY)`.
 pub(crate) fn uid_pids(uid: u32) -> io::Result<Vec<Pid>> {
@@ -395,6 +399,30 @@ pub(crate) fn socket_info(pid: Pid, fd: i32) -> io::Result<Vec<u8>> {
                 pid.as_raw_pid(),
                 fd,
                 PROC_PIDFDSOCKETINFO,
+                info.as_mut_ptr().cast(),
+                size,
+            )
+        }
+    })?;
+    info.truncate(written);
+    Ok(info)
+}
+
+/// `pid`'s descriptor `fd` as `proc_pidfdinfo(PROC_PIDFDVNODEPATHINFO)` describes a vnode: the
+/// bytes of a `struct vnode_fdinfowithpath`, which libc doesn't define, unread. The error is the
+/// call's own: `ESRCH` for a process gone, `EBADF` for a descriptor closed or one that isn't a
+/// vnode.
+pub(crate) fn vnode_info(pid: Pid, fd: i32) -> io::Result<Vec<u8>> {
+    let mut info = vec![0u8; VNODE_INFO_ROOM];
+    let size = libc::c_int::try_from(info.len()).map_err(io::Error::other)?;
+    let written = bazhen_pid::answered(|| {
+        // SAFETY: `info` is writable for `size` bytes, which the call writes no more than, and it
+        // returns how many it wrote.
+        unsafe {
+            libc::proc_pidfdinfo(
+                pid.as_raw_pid(),
+                fd,
+                PROC_PIDFDVNODEPATHINFO,
                 info.as_mut_ptr().cast(),
                 size,
             )

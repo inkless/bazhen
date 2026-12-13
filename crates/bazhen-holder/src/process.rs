@@ -130,6 +130,18 @@ pub fn socket_info(pid: Pid, fd: i32) -> io::Result<Vec<u8>> {
     crate::macos::socket_info(pid, fd)
 }
 
+/// The bytes of the `struct vnode_fdinfowithpath` libproc gives for `pid`'s descriptor `fd`,
+/// undecoded.
+///
+/// # Errors
+///
+/// The call's own: `ESRCH` for a process gone, `EBADF` for a descriptor closed or one that isn't
+/// a vnode.
+#[cfg(target_os = "macos")]
+pub fn vnode_info(pid: Pid, fd: i32) -> io::Result<Vec<u8>> {
+    crate::macos::vnode_info(pid, fd)
+}
+
 /// Every pid the kernel lists now, this process's among them: `/proc`'s numbered entries on
 /// Linux, `KERN_PROC_ALL` on macOS.
 ///

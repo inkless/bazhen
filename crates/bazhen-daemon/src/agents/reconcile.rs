@@ -105,12 +105,27 @@ impl From<AgentsFound> for Listed {
     }
 }
 
+/// A terminal whose holder a read found and couldn't read or speak to.
+struct UnansweringTerminal {
+    terminal: TerminalId,
+    /// Its socket refused the connection, as on macOS a hung holder's does once its queue is
+    /// full, and a file a killed holder left does too.
+    refused: bool,
+}
+
 /// The terminals whose holders `read` found and couldn't read or speak to.
-fn unanswering(read: &AgentsFound) -> Vec<TerminalId> {
-    read.unreadable
+fn unanswering(read: &AgentsFound) -> Vec<UnansweringTerminal> {
+    let unread = read
+        .unreadable
         .iter()
         .chain(&read.unservable)
-        .cloned()
+        .map(|terminal| (terminal, false));
+    unread
+        .chain(read.refused.iter().map(|terminal| (terminal, true)))
+        .map(|(terminal, refused)| UnansweringTerminal {
+            terminal: terminal.clone(),
+            refused,
+        })
         .collect()
 }
 
@@ -554,17 +569,22 @@ impl Agents {
     /// a terminal no agent runs in, as the shells' strays are ended: in its agent's turn, only
     /// once it has gone `UNANSWERED_FOR` unanswered, and only at the pid the runtime proves is the
     /// holder recorded or started for that terminal. A terminal no agent was made for is left
-    /// alone: nothing recorded names its holder.
-    async fn end_unanswering_orphans(&self, unanswering: Vec<TerminalId>) {
-        self.unreconciled()
-            .unanswered
-            .retain(|id| unanswering.iter().any(|terminal| terminal.as_str() == id));
-        for terminal in &unanswering {
-            self.end_unanswering_orphan(terminal).await;
+    /// alone: nothing recorded names its holder. One whose socket refused the connection is
+    /// looked at only while the holder recorded for it still runs: otherwise it is a file a dead
+    /// holder left, passed over without a word.
+    async fn end_unanswering_orphans(&self, unanswering: Vec<UnansweringTerminal>) {
+        self.unreconciled().unanswered.retain(|id| {
+            unanswering
+                .iter()
+                .any(|listed| listed.terminal.as_str() == id)
+        });
+        for listed in &unanswering {
+            self.end_unanswering_orphan(&listed.terminal, listed.refused)
+                .await;
         }
     }
 
-    async fn end_unanswering_orphan(&self, terminal: &TerminalId) {
+    async fn end_unanswering_orphan(&self, terminal: &TerminalId, refused: bool) {
         let id = terminal.as_str();
         let agent = match self.terminal_rows(terminal).await {
             Ok((Some(row), _)) => row.agent_id,
@@ -596,6 +616,17 @@ impl Agents {
             self.unreconciled().unanswered.forget(id);
             return;
         }
+        let held = recorded(&row);
+        if refused {
+            let runs = match &held {
+                Some(held) => !self.deps.terminals.gone(held).await,
+                None => false,
+            };
+            if !runs {
+                self.unreconciled().unanswered.forget(id);
+                return;
+            }
+        }
         let look = self.unreconciled().unanswered.look(id);
         match look {
             Look::First => {
@@ -607,7 +638,6 @@ impl Agents {
             Look::Waiting => return,
             Look::Due => {}
         }
-        let held = recorded(&row);
         match self
             .deps
             .terminals
@@ -2347,6 +2377,50 @@ mod tests {
                 1
             )
         );
+    }
+
+    /// On macOS the runtime lists a hung holder whose accept queue is full as refused. While the
+    /// holder recorded for its terminal still runs, it is ended on the tick as an unreadable one
+    /// is, once it goes a minute so.
+    #[test]
+    fn ends_on_the_tick_the_refused_holder_of_an_agent_closed_by_force_while_that_holder_runs() {
+        let f = setup_with(crate::agents::tests::Setup::default());
+        let (agent, terminal) = launched(&f, "k-1");
+        f.fake().set(|state| {
+            state.refused.insert(terminal.clone());
+        });
+        closed_by_force(&f, &agent);
+        let ended = ended_after_ticks(
+            &f,
+            &[
+                Duration::ZERO,
+                Duration::from_secs(5),
+                Duration::from_secs(55),
+            ],
+        );
+        assert_eq!(ended, vec![vec![], vec![], vec![terminal]]);
+    }
+
+    /// A socket file a killed holder left refuses a connection too: with the holder recorded for
+    /// its terminal gone, it is passed over on the tick, asked of no one and said nothing of.
+    #[test]
+    fn passes_over_on_the_tick_a_refused_terminal_whose_recorded_holder_is_gone_without_a_word() {
+        let f = setup_with(crate::agents::tests::Setup::default());
+        let said = Said::default();
+        let _logging = said.logging();
+        let (agent, terminal) = launched(&f, "k-1");
+        f.fake().set(|state| {
+            state.refused.insert(terminal.clone());
+        });
+        closed_by_force(&f, &agent);
+        f.fake().gone(&terminal);
+        for by in [Duration::ZERO, UNANSWERED_FOR, UNANSWERED_FOR] {
+            f.agents.unreconciled().unanswered.backdate(by);
+            ticked(&f);
+        }
+        let mut asked = 0;
+        f.fake().set(|state| asked = state.unanswering_asked);
+        assert_eq!((asked, said.times("doesn't answer")), (0, 0));
     }
 
     #[test]

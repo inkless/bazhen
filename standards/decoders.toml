@@ -210,6 +210,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-pid/src/listener.rs::socket_inode" = "unix_diag"
 "crates/bazhen-pid/src/listener.rs::reply" = "unix_diag"
 "crates/bazhen-peer/src/tcp.rs::socket_ends" = "socket_fdinfo"
+"crates/bazhen-peer/src/listener.rs::unix_listener" = "socket_fdinfo"
+"crates/bazhen-peer/src/listener.rs::vnode_file" = "vnode_fdinfo"
 
 # The functions that take or read bytes and aren't decoders, each with why (FUZZED_DECODERS above).
 [NOT_DECODERS]
@@ -1519,6 +1521,19 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-peer/src/tcp.rs::Proc::tables" = """\
   reads /proc/net/tcp and tcp6 whole and returns their text unparsed; end hands each line to row, \
   which the proc_net_tcp target fuzzes"""
+"crates/bazhen-peer/src/listener.rs::shown_by" = """\
+  hands each socket's description to unix_listener and each vnode's to vnode_file, which the \
+  socket_fdinfo and vnode_fdinfo targets fuzz"""
+"crates/bazhen-peer/src/listener.rs::listens" = """\
+  hands the descriptions libproc gives to shown_by, which reads them only through unix_listener \
+  and vnode_file, fuzzed"""
+"crates/bazhen-peer/src/listener.rs::bytes_at" = """\
+  reached only through unix_listener and vnode_file, which the socket_fdinfo and vnode_fdinfo \
+  targets fuzz"""
+"crates/bazhen-peer/src/listener.rs::int_at" = """\
+  reached only through unix_listener, which the socket_fdinfo target fuzzes"""
+"crates/bazhen-peer/src/listener.rs::short_at" = """\
+  reached only through unix_listener, which the socket_fdinfo target fuzzes"""
 "crates/bazhen-peer/src/tcp.rs::descriptors_by" = """\
   hands each socket's description to socket_ends, which the socket_fdinfo target fuzzes"""
 "crates/bazhen-peer/src/tcp.rs::open_of_link" = """\

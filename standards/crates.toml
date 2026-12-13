@@ -64,7 +64,8 @@ HEAVY_CRATES = [
   included, which ps reads too, sysctl(KERN_PROC_ALL), which lists every process, and \
   sysctl(KERN_PROCARGS2), which names a process's arguments; proc_pidinfo, which lists a \
   process's descriptors; proc_listpids, which lists a user's processes; proc_pidfdinfo, which \
-  describes a socket a process holds; rustix covers none of them. A list libproc wrote is given \
+  describes a socket a process holds, and the file a vnode descriptor names; rustix covers none \
+  of them. A list libproc wrote is given \
   its length by Vec::set_len. rustix's kevent, \
   which watches a process for its exit before a close signals it, is unsafe"""
 "crates/bazhen-malloc/src/glibc.rs" = """\

@@ -252,7 +252,9 @@ pub fn socket_inode(link: &[u8]) -> Option<u64> {
 pub enum Listener {
     /// The candidate holding the socket that listens bound at the file.
     Held(rustix::process::Pid),
-    /// A socket listens bound at the file, and no candidate holds it.
+    /// No candidate holds a socket that listens bound at the file: on Linux one such socket is
+    /// listed, held by another process; on macOS, which lists no sockets, no candidate is shown
+    /// holding one, or there is no lock beside the file for one to hold.
     Unheld,
     /// No listening socket is bound at the file's device and inode: nothing listens there, or
     /// what does is unseen, its filesystem naming the file otherwise than the kernel's socket

@@ -315,6 +315,7 @@ dependencies = [
  "bazhen-holder-proto",
  "bazhen-host-guard",
  "bazhen-json",
+ "bazhen-peer",
  "bazhen-pid",
  "bazhen-protocol",
  "futures-util",
