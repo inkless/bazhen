@@ -536,9 +536,9 @@ mod tests {
     use rustix::process::{WaitId, WaitIdOptions, waitid};
 
     use super::*;
-    use crate::cgroup::ChildCgroup;
     use crate::child::{ChildProcess, Reaper};
     use crate::pty::{self, Pty, WindowSize};
+    use bazhen_cgroup::ChildCgroup;
 
     const DEADLINE: Duration = Duration::from_secs(5);
 

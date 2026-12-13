@@ -3,7 +3,8 @@
 
 use std::collections::HashSet;
 
-use bazhen_host_guard::scope::{cgroup_of, scope_args};
+use bazhen_cgroup::cgroup_of;
+use bazhen_host_guard::scope::scope_args;
 use bazhen_rails::SLICE;
 
 use crate::args::Cap;

@@ -34,6 +34,9 @@ HEAVY_CRATES = [
   only behind a feature no other crate needs; and Command::pre_exec, to start a group's command \
   with every signal's action at its default, as the TS version's detached spawn did, which std's \
   Command can't"""
+"crates/bazhen-cgroup/src/join.rs" = """\
+  Command::pre_exec, to move a child into its cgroup between fork and exec, so it is charged and \
+  capped there from before its exec; neither std nor rustix registers code to run there"""
 "crates/bazhen-daemon/src/session.rs" = """\
   Command::pre_exec, to make the detached daemon a session leader between fork and exec, as Node's \
   detached does, so no signal to the starting terminal reaches it; std's process_group would leave \

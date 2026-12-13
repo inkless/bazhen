@@ -191,10 +191,10 @@ mod tests {
     use bazhen_holder_proto::body::{Argv, Env, Generation, NonEmpty, ProcessSpec};
 
     use super::*;
-    use crate::cgroup::ChildCgroup;
     use crate::child::Reaper;
     use crate::holder::{Discard, Holder};
     use crate::pty::{self, Pty, WindowSize};
+    use bazhen_cgroup::ChildCgroup;
 
     fn pid(n: i32) -> Pid {
         Pid::from_raw(n).unwrap()

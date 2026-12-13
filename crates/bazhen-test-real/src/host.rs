@@ -10,7 +10,8 @@ use bazhen_rails::{Env, sandboxed};
 use rustix::process::Pid;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
-use bazhen_host_guard::scope::{cgroup_of, mem_total};
+use bazhen_cgroup::cgroup_of;
+use bazhen_host_guard::scope::mem_total;
 
 use crate::budget::read_memory_max;
 use crate::context::{self, Git, build_context, pins, read_in};
