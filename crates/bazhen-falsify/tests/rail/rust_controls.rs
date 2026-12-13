@@ -6,9 +6,12 @@
 use std::time::Duration;
 
 use bazhen_falsify::rust_half::{Judgement, Outcome, RUST_DEADLINE};
+use bazhen_falsify::shard::Shard;
 use serde_json::json;
 
-use crate::fixture::{Fx, LIB, Result, lib_after, lines, mutant_of_b, with_fixture, write};
+use crate::fixture::{
+    ASSERTION, Fx, LIB, Result, lib_after, lines, mutant_of_b, with_fixture, write,
+};
 
 const TEST: &str = "tests::t1";
 /// The kill of `TEST` by a break that writes `BROKEN`, on an assertion of its own.
@@ -650,6 +653,82 @@ fn refuses_more_than_20_commits_with_a_rust_control_s_break_before_any_run() -> 
             ),
             "{}",
             fx.stub_log()
+        );
+        Ok(())
+    })
+}
+
+/// Each new test with what the half came to for it, by test.
+fn by_test(judgement: &Judgement) -> Vec<(String, Outcome, String)> {
+    let mut all: Vec<_> = judgement
+        .verdicts
+        .iter()
+        .map(|v| (v.test.path.clone(), v.outcome, v.note.clone()))
+        .collect();
+    all.sort_by(|a, b| a.0.cmp(&b.0));
+    all
+}
+
+/// The tests of `judgement` another shard judges, by path.
+fn elsewhere(judgement: &Judgement) -> Vec<String> {
+    let mut all: Vec<String> = judgement.elsewhere.iter().map(|t| t.path.clone()).collect();
+    all.sort();
+    all
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn the_shards_of_a_run_judge_each_new_rust_test_once_as_the_run_without_shards_does() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let (t1, t2, t3) = ("tests::t1", "tests::t2", "tests::t3");
+        let kills = [
+            format!("BROKEN|{t1}|{ASSERTION}"),
+            format!("BROKEN|{t2}|{ASSERTION}"),
+            format!("MUTATED|{t3}|{ASSERTION}"),
+        ];
+        let kills: Vec<&str> = kills.iter().map(String::as_str).collect();
+        fx.mutated_branch(&[t1, t2, t3], &[mutant_of_b("ZERO")], &kills, &[])?;
+        // t1 and t2 each by a break of their own, so a shard each; t3 by the mutant, on the first.
+        let first = control(fx, &[breaks_b()], &[t1])?;
+        let second = control(fx, &[breaks_b()], &[t2])?;
+        let whole = fx.judge_shard(None, 3)?;
+        let shards = [
+            fx.judge_shard(Shard::parse("1/2"), 3)?,
+            fx.judge_shard(Shard::parse("2/2"), 3)?,
+        ];
+        let mut together: Vec<_> = shards.iter().flat_map(by_test).collect();
+        together.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(together, by_test(&whole), "{}", fx.stub_log());
+        assert_eq!(
+            by_test(&whole),
+            [
+                (
+                    t1.to_owned(),
+                    Outcome::Controlled,
+                    format!(" (by the break in {first})")
+                ),
+                (
+                    t2.to_owned(),
+                    Outcome::Controlled,
+                    format!(" (by the break in {second})")
+                ),
+                (
+                    t3.to_owned(),
+                    Outcome::Killed,
+                    by_test(&shards[0])[1].2.clone()
+                ),
+            ]
+        );
+        assert_eq!(
+            shards
+                .each_ref()
+                .map(|s| (by_test(s).len(), elsewhere(s), s.ran)),
+            [
+                (2, vec![t2.to_owned()], whole.ran),
+                (1, vec![t1.to_owned(), t3.to_owned()], 0),
+            ]
         );
         Ok(())
     })

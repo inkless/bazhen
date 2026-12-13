@@ -14,6 +14,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bazhen_falsify::rust_half::{Branch, Judgement, RUST_DEADLINE, judge_within};
+use bazhen_falsify::shard::Shard;
 use bazhen_test_signal::{Signal, signal_group};
 use serde_json::{Value, json};
 
@@ -322,15 +323,40 @@ impl Fx {
         deadline: Duration,
         elapsed: &dyn Fn() -> Duration,
     ) -> Result<Judgement> {
+        Ok(judge_within(
+            &self.branch(extra, None)?,
+            max_mutants,
+            deadline,
+            elapsed,
+        )?)
+    }
+
+    /// `shard`'s share of the branch judged, at most `max_mutants` mutants run.
+    pub(crate) fn judge_shard(
+        &self,
+        shard: Option<Shard>,
+        max_mutants: usize,
+    ) -> Result<Judgement> {
+        let start = std::time::Instant::now();
+        Ok(judge_within(
+            &self.branch(&[], shard)?,
+            max_mutants,
+            RUST_DEADLINE,
+            &|| start.elapsed(),
+        )?)
+    }
+
+    /// The branch at the linked worktree's HEAD, with `extra` in the stubs' environment.
+    fn branch(&self, extra: &[(&str, &str)], shard: Option<Shard>) -> Result<Branch> {
         let head = self.git(&self.linked, &["rev-parse", "HEAD"])?;
-        let branch = Branch {
+        Ok(Branch {
             top: self.linked.clone(),
             rail_root: Path::new(RAIL_ROOT).canonicalize()?,
             base: self.base.clone(),
             head: head.trim().to_owned(),
             env: self.env(extra).into_iter().collect(),
-        };
-        Ok(judge_within(&branch, max_mutants, deadline, elapsed)?)
+            shard,
+        })
     }
 
     pub(crate) fn stub_log(&self) -> String {

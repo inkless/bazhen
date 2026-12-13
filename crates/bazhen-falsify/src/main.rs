@@ -1,5 +1,5 @@
-//! The falsify rail, `scripts/xtask.sh falsify [--base <ref> | --by-base --base <ref> |
-//! --harness]`: it judges a branch's new tests against its base, both its TypeScript and its Rust,
+//! The falsify rail, `scripts/xtask.sh falsify [--base <ref>] [--shard <k>/<n>] | --by-base
+//! --base <ref> | --harness`: it judges a branch's new tests against its base, both its TypeScript and its Rust,
 //! or, with `--by-base`, has the base's falsify judge a branch that changes falsify
 //! (docs/standards/testing.md § Falsification). It reverts and mutates code that may signal
 //! processes, so it judges only in a sandbox.
@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 use bazhen_falsify::by_base::{HARNESS, judge_by_base};
 use bazhen_falsify::rust_half::{Unjudged, stopped_by};
-use bazhen_falsify::vitest_half::{base_arg, judge_branch};
+use bazhen_falsify::vitest_half::{judge_args, judge_branch};
 use bazhen_rails::{Env, remove_own_link, root_of, sandboxed};
 
 /// What a run does with its arguments.
@@ -75,8 +75,8 @@ fn main() -> ExitCode {
             ExitCode::from(u8::from(listed.is_err()))
         }
         Entry::ByBase { base } => exit_of(judge_by_base(&root, &env, &base)),
-        Entry::Judge => match base_arg(&args) {
-            Ok(base) => exit_of(judge_branch(&root, &env, base.as_deref())),
+        Entry::Judge => match judge_args(&args) {
+            Ok(judging) => exit_of(judge_branch(&root, &env, &judging)),
             Err(usage) => {
                 say(&usage);
                 ExitCode::from(2)

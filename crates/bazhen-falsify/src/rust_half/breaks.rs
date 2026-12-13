@@ -22,6 +22,7 @@ use crate::guards::{Break, numstat_paths, reshapes};
 use crate::mutants::{Unmutate, hunks, unmutate};
 use crate::nextest::{RustTest, TestEvent, nextest_filter, packages_of, test_events};
 use crate::rust_source::{Gate, cfg_test_spans, gated_module_files, literals, rust_code};
+use crate::shard::{Shard, assign};
 use crate::test_code::{TestCode, failed_on_assertion};
 
 /// The most commits carrying a Rust control's break that falsify runs: each runs its tests up to
@@ -65,6 +66,28 @@ pub(super) fn rust_breaks(breaks: &[Break], added: &[RustTest]) -> Vec<RustBreak
             })
         })
         .collect()
+}
+
+/// The new tests `shard` judges, of `added`, the breaks that judge them, and the new tests
+/// another shard judges (`crate::shard`).
+pub(super) fn of_shard(
+    shard: Shard,
+    added: Vec<RustTest>,
+    breaks: Vec<RustBreak>,
+) -> (Vec<RustTest>, Vec<RustBreak>, Vec<RustTest>) {
+    let keys: Vec<String> = added.iter().map(RustTest::key).collect();
+    let judged: Vec<BTreeSet<String>> = breaks
+        .iter()
+        .map(|b| b.tests.iter().map(RustTest::key).collect())
+        .collect();
+    let shard_of = assign(&keys, &judged, shard.count);
+    let ours = |t: &RustTest| shard_of.get(&t.key()) == Some(&shard.index);
+    let (here, elsewhere) = added.into_iter().partition(&ours);
+    let breaks = breaks
+        .into_iter()
+        .filter(|b| b.tests.iter().any(&ours))
+        .collect();
+    (here, breaks, elsewhere)
 }
 
 /// Why falsify refuses the branch's Rust controls before anything runs, if it does: more commits

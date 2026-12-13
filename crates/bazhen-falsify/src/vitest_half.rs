@@ -44,6 +44,7 @@ use crate::rust_half::{
     git, isolated, run_timeout_ms, say, stop_on_signals, timeout_from, unless_stopped,
 };
 use crate::served::{ANSWER_WAIT, Served};
+use crate::shard::Shard;
 use crate::text::{BadPattern, clipped, printable_lines};
 use crate::verdicts::{ByName, Found, Judged, MovedCase, strays_error, told};
 use crate::worktrees::{Worktree, sweep_stale};
@@ -70,22 +71,40 @@ const INSTALL_MODES: [&str; 2] = ["--offline", "--prefer-offline"];
 const TAIL_LINES: usize = 20;
 /// The reading server's time cap: the whole run's, as `make test-falsify` caps it.
 const SERVE_TIME: &str = "120m";
-const USAGE: &str =
-    "usage: scripts/xtask.sh falsify [--base <ref> | --by-base --base <ref> | --harness]";
+const USAGE: &str = "usage: scripts/xtask.sh falsify [--base <ref>] [--shard <k>/<n>] | --by-base \
+                     --base <ref> | --harness";
 
-/// The `--base` a judging run was given, or why its arguments aren't a judging run's.
+/// What a judging run was asked to judge.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Judging {
+    /// The ref to judge against, or `None` for origin/main or main.
+    pub base: Option<String>,
+    /// The shard of the new Rust tests to judge (`crate::shard`), or `None` for all of them.
+    pub shard: Option<Shard>,
+}
+
+/// The `--base` and `--shard` a judging run was given, each at most once, or why its arguments
+/// aren't a judging run's.
 ///
 /// # Errors
 ///
-/// Anything but no arguments or `--base <ref>`: the usage.
-pub fn base_arg(args: &[OsString]) -> Result<Option<String>, String> {
-    match args {
-        [] => Ok(None),
-        [flag, base] if flag == "--base" && !base.to_string_lossy().starts_with('-') => {
-            Ok(Some(base.to_string_lossy().into_owned()))
+/// The usage, when the arguments are anything else.
+pub fn judge_args(args: &[OsString]) -> Result<Judging, String> {
+    let mut judging = Judging::default();
+    let mut rest = args.iter().map(|a| a.to_string_lossy());
+    while let Some(flag) = rest.next() {
+        let value = rest.next().filter(|v| !v.starts_with('-'));
+        match (flag.as_ref(), value) {
+            ("--base", Some(base)) if judging.base.is_none() => {
+                judging.base = Some(base.into_owned());
+            }
+            ("--shard", Some(shard)) if judging.shard.is_none() => {
+                judging.shard = Some(Shard::parse(&shard).ok_or_else(|| USAGE.to_owned())?);
+            }
+            _ => return Err(USAGE.to_owned()),
         }
-        _ => Err(USAGE.to_owned()),
     }
+    Ok(judging)
 }
 
 /// The last lines of a command's output, printable and indented, or a note that it printed
@@ -198,6 +217,7 @@ struct Repo<'a> {
     env: Env,
     base: String,
     head: String,
+    shard: Option<Shard>,
     /// Each file read at a commit, by the commit and path.
     texts: RefCell<HashMap<(String, String), Option<String>>>,
     /// The first git failure of a read that can't return one, surfaced by [`Repo::checked`].
@@ -356,13 +376,15 @@ struct Targets {
     olds: BTreeMap<String, FileSides>,
 }
 
-/// Judges the branch checked out where it runs, against `base` or its merge base with origin/main
-/// or main, and says what it found: the code falsify exits with.
+/// Judges the branch checked out where it runs, against `judging`'s base or its merge base with
+/// origin/main or main, and says what it found: the code falsify exits with. A shard past the
+/// first judges only its share of the new Rust tests (`crate::shard`).
 ///
 /// # Errors
 ///
 /// What kept the branch from being judged, said as falsify says it.
-pub fn judge_branch(rail_root: &Path, env: &Env, base: Option<&str>) -> Result<u8, Unjudged> {
+pub fn judge_branch(rail_root: &Path, env: &Env, judging: &Judging) -> Result<u8, Unjudged> {
+    let base = judging.base.as_deref();
     stop_on_signals()?;
     let mut env = from_root(env)?;
     let here = std::env::current_dir()?;
@@ -416,6 +438,7 @@ pub fn judge_branch(rail_root: &Path, env: &Env, base: Option<&str>) -> Result<u
         env,
         base,
         head,
+        shard: judging.shard,
         texts: RefCell::new(HashMap::new()),
         failure: RefCell::new(None),
     };
@@ -817,6 +840,9 @@ fn checked_breaks(
 
 /// Judges what `found` holds, and says what it came to: the code falsify exits with.
 fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, Unjudged> {
+    if repo.shard.is_some_and(|shard| !shard.is_first()) {
+        return rust_share(repo, found);
+    }
     let to_run: Vec<&TestRef> = found
         .tests
         .iter()
@@ -838,25 +864,29 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
     let controls_run = plans.iter().any(|p| {
         p.kind == BreakKind::Control && p.tests.iter().any(|t| !reached.by_name_before_runs(t))
     });
-    let rust = if found
-        .changes
-        .iter()
-        .any(|c| is_rust_input(&c.path) || c.old_path.as_deref().is_some_and(is_rust_input))
-    {
+    let rust = if rust_changed(found) {
         rust_half::judge(&Branch {
             top: repo.top.clone(),
             rail_root: repo.rail_root.to_owned(),
             base: repo.base.clone(),
             head: repo.head.clone(),
             env: repo.env.clone(),
+            shard: repo.shard,
         })?
     } else {
         Judgement::default()
     };
     let rust_timeout_ms = run_timeout_ms(&repo.env)?;
-    let rust_paths: Vec<&str> = rust.verdicts.iter().map(|v| v.test.path.as_str()).collect();
+    let rust_paths: Vec<&str> = (rust.verdicts.iter().map(|v| &v.test))
+        .chain(&rust.elsewhere)
+        .map(|t| t.path.as_str())
+        .collect();
     let strays = planned.strays(&rust_paths);
-    if to_run.is_empty() && rust.verdicts.is_empty() && rust.skipped.is_empty() {
+    if to_run.is_empty()
+        && rust.verdicts.is_empty()
+        && rust.skipped.is_empty()
+        && rust.elsewhere.is_empty()
+    {
         return Ok(no_new_tests(&repo.base, &strays));
     }
     let mut results = Judged::of_rust(&rust);
@@ -917,6 +947,55 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         say(line);
     }
     Ok(told.code)
+}
+
+/// A shard past the first's judging: its share of the branch's new Rust tests alone. The first
+/// shard judges the TypeScript and says what falsify says of the branch as a whole.
+fn rust_share(repo: &Repo<'_>, found: &Targets) -> Result<u8, Unjudged> {
+    if !rust_changed(found) {
+        tell("falsify: no new Rust test is this shard's to judge");
+        return Ok(0);
+    }
+    let rust = rust_half::judge(&Branch {
+        top: repo.top.clone(),
+        rail_root: repo.rail_root.to_owned(),
+        base: repo.base.clone(),
+        head: repo.head.clone(),
+        env: repo.env.clone(),
+        shard: repo.shard,
+    })?;
+    if rust.verdicts.is_empty() {
+        return Ok(0);
+    }
+    let told = told(&Found {
+        base: &repo.base,
+        results: &Judged::of_rust(&rust),
+        moved: &[],
+        unmoved: &[],
+        rust: &rust,
+        rust_timeout_ms: run_timeout_ms(&repo.env)?,
+        messages: &found.messages,
+        reverted: false,
+        renames: &BTreeMap::new(),
+        unguarded: &[],
+        strays: &[],
+        unused: &[],
+    });
+    for line in &told.out {
+        tell(line);
+    }
+    for line in &told.err {
+        say(line);
+    }
+    Ok(told.code)
+}
+
+/// Whether the branch changes anything the Rust half reads.
+fn rust_changed(found: &Targets) -> bool {
+    found
+        .changes
+        .iter()
+        .any(|c| is_rust_input(&c.path) || c.old_path.as_deref().is_some_and(is_rust_input))
 }
 
 /// What the runs in the worktree came to.
@@ -1873,22 +1952,56 @@ mod tests {
     #[test]
     fn takes_no_arguments_or_a_base_and_refuses_anything_else() {
         let args = |list: &[&str]| -> Vec<OsString> { list.iter().map(OsString::from).collect() };
+        let base = |b: Option<&str>| Judging {
+            base: b.map(str::to_owned),
+            shard: None,
+        };
         assert_eq!(
             [
-                base_arg(&args(&[])),
-                base_arg(&args(&["--base", "origin/x"])),
-                base_arg(&args(&["--base", "-x"])),
-                base_arg(&args(&["--base"])),
-                base_arg(&args(&["--base", "a", "b"])),
+                judge_args(&args(&[])),
+                judge_args(&args(&["--base", "origin/x"])),
+                judge_args(&args(&["--base", "-x"])),
+                judge_args(&args(&["--base"])),
+                judge_args(&args(&["--base", "a", "b"])),
             ],
             [
-                Ok(None),
-                Ok(Some("origin/x".to_owned())),
+                Ok(base(None)),
+                Ok(base(Some("origin/x"))),
                 Err(USAGE.to_owned()),
                 Err(USAGE.to_owned()),
                 Err(USAGE.to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn takes_a_shard_beside_the_base_once_each_in_either_order() {
+        let args = |list: &[&str]| -> Vec<OsString> { list.iter().map(OsString::from).collect() };
+        let judging = |base: Option<&str>, shard: &str| Judging {
+            base: base.map(str::to_owned),
+            shard: Shard::parse(shard),
+        };
+        assert_eq!(
+            judge_args(&args(&["--base", "origin/x", "--shard", "2/3"])),
+            Ok(judging(Some("origin/x"), "2/3"))
+        );
+        assert_eq!(
+            judge_args(&args(&["--shard", "1/3", "--base", "b"])),
+            Ok(judging(Some("b"), "1/3"))
+        );
+        assert_eq!(
+            judge_args(&args(&["--shard", "3/3"])),
+            Ok(judging(None, "3/3"))
+        );
+        for bad in [
+            &["--shard", "4/3"][..],
+            &["--shard"],
+            &["--shard", "1/3", "--shard", "2/3"],
+            &["--base", "a", "--base", "b"],
+            &["--shard", "1/3", "x"],
+        ] {
+            assert_eq!(judge_args(&args(bad)), Err(USAGE.to_owned()), "{bad:?}");
+        }
     }
 
     #[test]
