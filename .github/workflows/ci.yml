@@ -102,9 +102,9 @@ jobs:
   # three on each OS. With two, a Linux leg was the longest job of a pull request's run, and on
   # macOS's usual runner, a 3-core M1, two legs don't stay clear of the 30-minute timeout.
   # Each leg builds the workspace's own crates afresh. A pull request's Linux test legs restore the
-  # third-party crates' builds from the cache main's push saves (`rust-deps-` below); main's runs
-  # build from clean. `rust (linux)` and `rust (macos)` below pass only when
-  # every leg of their OS did, so the legs can change without the checks' names changing.
+  # third-party crates' builds from the cache main's push saves (.github/actions/rust-deps); main's
+  # runs build from clean. `rust (linux)` and `rust (macos)` below pass only when every leg of
+  # their OS did, so the legs can change without the checks' names changing.
   # macOS runs clippy alone of the gates: rustfmt, cargo-deny and the Rust schema don't depend on
   # the OS (deny.toml checks every target triple), so Linux covers them.
   # The Linux gates, like `check`, run on every pull request; its test legs run the tests `select`
@@ -203,26 +203,10 @@ jobs:
         run: sudo touch /etc/bazhen-disposable-host
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
-      # The third-party crates' test builds, which depend on nothing of the workspace's own crates.
-      # The key holds all that cargo doesn't check when it reuses them: the runner's image, whose C
-      # compiler builds bundled C libraries, and the compiler. With the lockfile and the build's
-      # configs too, a pull request that changes any of them builds from clean, as main does.
-      # RUST_DEPS_CACHE is the key's version: raise it to drop every entry, as deleting them does.
-      - name: Name the third-party crates' cache
-        id: deps
-        env:
-          RUST_DEPS_CACHE: v1
-          INPUTS: ${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}
-        run: |
-          : "${ImageOS:?no runner image named}" "${ImageVersion:?no runner image version}"
-          compiler=$(rustc -vV | sha256sum | cut -c 1-16)
-          echo "key=rust-deps-$RUST_DEPS_CACHE-$ImageOS-$ImageVersion-$compiler-$INPUTS" >> "$GITHUB_OUTPUT"
-      # Only an exact key: a near one would keep builds of crates the lockfile no longer names.
-      - if: github.event_name == 'pull_request'
-        uses: actions/cache/restore@v6
-        with:
-          path: target/debug
-          key: ${{ steps.deps.outputs.key }}
+      # The third-party crates' test builds, which depend on nothing of the workspace's own crates,
+      # restored on a pull request; main's push saves them below.
+      - id: deps
+        uses: ./.github/actions/rust-deps
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-nextest@0.9.152
@@ -578,6 +562,16 @@ jobs:
       # and runs them against the mutants cargo-mutants lists in the code the branch changed.
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
+      # Falsify builds the tests with the gates' environment, as the Rust test legs do, so the
+      # third-party crates' builds main saved for those serve it too. It builds into
+      # target/falsify, and a cache entry is restored only to the path it was saved from.
+      - uses: ./.github/actions/rust-deps
+      - name: Move the third-party crates' builds to falsify's target
+        run: |
+          if [ -d target/debug ]; then
+            mkdir -p target/falsify
+            mv target/debug target/falsify/debug
+          fi
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-nextest@0.9.152,cargo-mutants@27.1.0

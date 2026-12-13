@@ -1,0 +1,32 @@
+name: Name and restore the third-party crates' builds
+description: >-
+  Names the cache of the third-party crates' test builds that main's push saves from a Linux test
+  leg of .github/workflows/ci.yml, and on a pull request restores it to target/debug. Each job
+  that builds the workspace's tests on Linux uses it, so all of them read the entry main saved.
+  Run it after the pinned toolchain is installed: the key holds the compiler.
+outputs:
+  key:
+    description: The cache's key, which main's push saves the entry under.
+    value: ${{ steps.deps.outputs.key }}
+runs:
+  using: composite
+  steps:
+    # The key holds all that cargo doesn't check when it reuses the builds: the runner's image,
+    # whose C compiler builds bundled C libraries, and the compiler. With the lockfile and the
+    # build's configs too, a pull request that changes any of them builds from clean, as main does.
+    # RUST_DEPS_CACHE is the key's version: raise it to drop every entry, as deleting them does.
+    - id: deps
+      shell: bash
+      env:
+        RUST_DEPS_CACHE: v1
+        INPUTS: ${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}
+      run: |
+        : "${ImageOS:?no runner image named}" "${ImageVersion:?no runner image version}"
+        compiler=$(rustc -vV | sha256sum | cut -c 1-16)
+        echo "key=rust-deps-$RUST_DEPS_CACHE-$ImageOS-$ImageVersion-$compiler-$INPUTS" >> "$GITHUB_OUTPUT"
+    # Only an exact key: a near one would keep builds of crates the lockfile no longer names.
+    - if: github.event_name == 'pull_request'
+      uses: actions/cache/restore@v6
+      with:
+        path: target/debug
+        key: ${{ steps.deps.outputs.key }}
