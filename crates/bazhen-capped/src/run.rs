@@ -16,6 +16,7 @@ use libc::c_int;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::process::{Signal, WaitIdStatus};
 
+use bazhen_cgroup::ChildCgroup;
 use bazhen_host_guard::{Leads, SpawnedGroup};
 use bazhen_rails::SLICE;
 
@@ -35,7 +36,6 @@ use crate::read::{UNNAMED, journal_args, journal_kills, oom_kills, stat_anon, st
 use crate::read::{smaps_shmem, stat_comm, status_anon, status_shmem};
 use crate::report::{Ended, Mode, Status, format_duration, printable};
 use crate::sys::with_default_signals;
-use bazhen_cgroup::ChildCgroup;
 
 const STOP_GRACE: Duration = Duration::from_secs(10);
 const STEP_TIMEOUT: Duration = Duration::from_secs(10);
@@ -390,16 +390,20 @@ pub fn run_in_scope(
     // A zombie isn't listed, and the scope may already have gone with its last process. Its
     // processes are in its two cgroups, or in the scope itself if they were never made.
     let procs = || -> Vec<String> {
-        ["", LEAVES.own, LEAVES.child]
-            .into_iter()
-            .filter_map(|leaf| read_file(&format!("{dir}/{leaf}/cgroup.procs")))
-            .flat_map(|text| {
-                text.lines()
-                    .filter(|l| !l.is_empty())
-                    .map(str::to_owned)
-                    .collect::<Vec<_>>()
-            })
-            .collect()
+        [
+            String::new(),
+            format!("/{}", LEAVES.own),
+            format!("/{}", LEAVES.child),
+        ]
+        .into_iter()
+        .filter_map(|leaf| read_file(&format!("{dir}{leaf}/cgroup.procs")))
+        .flat_map(|text| {
+            text.lines()
+                .filter(|l| !l.is_empty())
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .collect()
     };
     let left = as_run
         .then(|| {

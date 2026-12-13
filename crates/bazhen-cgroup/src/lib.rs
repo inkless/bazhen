@@ -83,11 +83,6 @@ impl ChildCgroup {
         Kernel.open(&procs).map(Self::at).map_err(at(&procs))
     }
 
-    #[must_use]
-    pub const fn is_none(&self) -> bool {
-        self.0.is_none()
-    }
-
     /// Puts what `command` spawns into this cgroup between fork and exec, so that it and all it
     /// starts are charged and capped there from before its `exec`. The command holds the
     /// descriptor open, so a spawn never writes to a descriptor closed and reused since.

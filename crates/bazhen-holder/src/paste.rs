@@ -183,6 +183,7 @@ impl PasteRefused {
 
 #[cfg(test)]
 mod tests {
+    use bazhen_cgroup::ChildCgroup;
     use proptest::prelude::*;
 
     use std::collections::BTreeMap;
@@ -194,7 +195,6 @@ mod tests {
     use crate::child::Reaper;
     use crate::holder::{Discard, Holder};
     use crate::pty::{self, Pty, WindowSize};
-    use bazhen_cgroup::ChildCgroup;
 
     fn pid(n: i32) -> Pid {
         Pid::from_raw(n).unwrap()

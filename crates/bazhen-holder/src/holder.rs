@@ -6,6 +6,7 @@ use std::io;
 use std::os::fd::BorrowedFd;
 use std::time::{Duration, Instant};
 
+use bazhen_cgroup::ChildCgroup;
 use bazhen_holder_proto::body::{self, ExitStatus, Generation};
 use rustix::event::PollFlags;
 use rustix::process::Pid;
@@ -15,7 +16,6 @@ use crate::input::{InputFull, InputQueue};
 use crate::paste::{self, PasteRefused, Readings};
 use crate::pty::{Pty, WindowSize};
 use crate::session::{self, Listed, Listing};
-use bazhen_cgroup::ChildCgroup;
 
 /// How long, after the child's exit is seen, the holder waits for the end of the output (EIO or 0)
 /// before it publishes the exit without it, as it must while another process holds the terminal
