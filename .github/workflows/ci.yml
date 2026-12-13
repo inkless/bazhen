@@ -2,7 +2,9 @@ name: CI
 
 # macOS runs off pull requests: on every push to main, nightly and when someone starts it. The free
 # plan runs 5 macOS jobs at once across the repository, so its legs held every pull request's run
-# behind the others', and no required check waits on them.
+# behind the others', and no required check waits on them. The nightly run is macOS's alone: each
+# push to main has run the rest on that commit already, while macOS's runner image can move under
+# an unchanged main.
 on:
   pull_request:
   push:
@@ -28,6 +30,7 @@ env:
 jobs:
   check:
     name: check (${{ matrix.os }}, node ${{ matrix.node }})
+    if: github.event_name != 'schedule'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -84,6 +87,7 @@ jobs:
   # the cache is large enough to push the repo's other caches out.
   rust-linux:
     name: rust (linux, ${{ matrix.leg }})
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -348,7 +352,7 @@ jobs:
   rust-linux-passed:
     name: rust (linux)
     needs: rust-linux
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -378,6 +382,7 @@ jobs:
   # ruleset requires.
   api:
     name: api (${{ matrix.os }})
+    if: github.event_name != 'schedule'
     runs-on: ${{ matrix.os }}
     # The builds, make dev's suite and the shell-integration tests, which the Makefile caps at 10
     # and 30 minutes, though these few take far less.
@@ -421,6 +426,7 @@ jobs:
   # its own daemons.
   e2e-shard:
     name: e2e (${{ matrix.shard }}/2)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -470,7 +476,7 @@ jobs:
   # legs: it passes only when both did, and a cancelled run cancels it.
   e2e:
     needs: e2e-shard
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

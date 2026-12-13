@@ -837,8 +837,9 @@ What differs:
     pull request: a broken target shows as main's red run. A push fuzzes every crate, not only
     those its change reaches (its `paths` filter decides whether the workflow runs at all), in a
     few jobs of several crates each, `PUSH_JOBS` in the workflow, balanced by their measured
-    minutes, and saves neither builds nor corpora. Nightly, ten minutes a target, a crate's targets are split across
-    jobs of at most `TARGETS_PER_JOB` (3), so that none outlasts its timeout, and on main a
+    minutes, and saves neither builds nor corpora. Nightly, ten minutes a target, a crate's
+    targets are split across jobs of at most `TARGETS_PER_JOB` (3), so that none outlasts its
+    timeout, and on main a
     `build` job builds each crate once, before its target jobs restore it. On main, a `corpus`
     job saves each crate's corpus once its target jobs have all passed. It fails, rather than
     saving nothing, when every target job passed but a crate's marks are missing, so a lost mark
