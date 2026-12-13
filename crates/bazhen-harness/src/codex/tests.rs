@@ -1740,18 +1740,18 @@ fn mail_neither_takes_fails_with_why_each_didnt() {
 }
 
 #[test]
-fn mail_codex_wont_queue_fails_with_what_codex_said_if_it_said_anything() {
-    let cli = Cli::new([
-        Ok(exited(Some(1), "no server\n")),
-        Ok(exited(Some(2), " \n")),
-    ]);
+fn mail_codex_wont_queue_fails_with_how_much_codex_said_never_what_it_said() {
+    let said = "error: unexpected argument 'Hello' found\n";
+    let cli = Cli::new([Ok(exited(Some(1), said)), Ok(exited(Some(2), " \n"))]);
     let Pushed::Failed { detail } = push(&cli, Some(&thread_ref())) else {
         panic!("it was taken");
     };
+    assert!(!detail.contains("Hello"), "{detail}");
     assert_eq!(
         detail,
         format!(
-            "codex queue to {REMOTE} exited 1: no server; codex queue to the Codex home exited 2"
+            "codex queue to {REMOTE} exited 1 with {} bytes on stderr; codex queue to the Codex home exited 2",
+            said.trim().len()
         )
     );
 }

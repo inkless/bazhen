@@ -5,12 +5,13 @@
 //! value parsed again as JSON text, and does so from bytes and from another `Value` alike. So a
 //! key a peer or a user names, once it sorts first, would change what the object says. Every
 //! `Value` read from bytes from outside goes through `from_slice`, and every `Value` field of a
-//! type read from them through `value`.
+//! type read from them through `value`. A refusal of such JSON goes to a log through `unquoted`.
 
 use std::fmt;
 
 use serde::Deserializer;
 use serde::de::{DeserializeSeed, MapAccess, SeqAccess, Visitor};
+use serde_json::error::Category;
 use serde_json::{Map, Number, Value};
 
 /// `bytes`, as JSON, into a `Value` whose every object key is only a key. Everything else
@@ -34,6 +35,25 @@ pub fn from_slice(bytes: &[u8]) -> Result<Value, serde_json::Error> {
             bad.valid_up_to()
         )),
     })
+}
+
+/// `err` as a log may tell it, which is never a value the JSON held: serde's words for broken
+/// syntax or a text cut short are its own, but a value of the wrong type, an unknown variant or a
+/// type's own refusal quotes what it refused, which may be text a person typed or a message.
+pub fn unquoted(err: &serde_json::Error) -> String {
+    match err.classify() {
+        Category::Syntax | Category::Eof => err.to_string(),
+        Category::Io => match err.io_error_kind() {
+            Some(kind) => format!("an I/O error: {kind}"),
+            None => "an I/O error".to_owned(),
+        },
+        Category::Data if err.line() == 0 => "a value it can't read".to_owned(),
+        Category::Data => format!(
+            "a value it can't read, at line {} column {}",
+            err.line(),
+            err.column()
+        ),
+    }
 }
 
 /// A `Value` field of a derived type, for `#[serde(deserialize_with = "bazhen_json::value")]`.
@@ -144,6 +164,47 @@ mod tests {
                 .to_string()
                 .starts_with("EOF while parsing")
         );
+    }
+
+    #[test]
+    fn tells_where_each_kind_of_error_lay_and_never_a_value_the_json_held() {
+        #[derive(Debug, Deserialize)]
+        enum Kind {
+            Known,
+        }
+        struct Failing;
+        impl std::io::Read for Failing {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "s3cret",
+                ))
+            }
+        }
+        let data =
+            serde_json::from_str::<std::collections::BTreeMap<String, u64>>(r#"{"pid":"s3cret"}"#)
+                .unwrap_err();
+        let variant = serde_json::from_str::<Kind>(r#""s3cret""#).unwrap_err();
+        let syntax = serde_json::from_str::<Value>(r#"{"a":"s3cret" x}"#).unwrap_err();
+        let eof = serde_json::from_str::<Value>(r#"{"a":"s3cret""#).unwrap_err();
+        let io = serde_json::from_reader::<_, Value>(Failing).unwrap_err();
+        let told = [&data, &variant, &syntax, &eof, &io].map(unquoted);
+        for quoted in [&data, &variant, &io] {
+            assert!(quoted.to_string().contains("s3cret"), "{quoted}");
+        }
+        assert!(told.iter().all(|told| !told.contains("s3cret")), "{told:?}");
+        assert_eq!(
+            told,
+            [
+                "a value it can't read, at line 1 column 15",
+                "a value it can't read, at line 1 column 8",
+                "expected `,` or `}` at line 1 column 15",
+                "EOF while parsing an object at line 1 column 13",
+                "an I/O error: permission denied",
+            ]
+        );
+        let unplaced = from_slice(b"\xff").unwrap_err();
+        assert_eq!(unquoted(&unplaced), "a value it can't read");
     }
 
     #[test]

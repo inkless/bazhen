@@ -18,7 +18,8 @@ pub struct Outgoing<'a> {
 pub enum Pushed {
     /// The harness took it; `offline` when it was stored for its server to pick up later.
     Accepted { offline: bool },
-    /// It failed this time, and may be tried again.
+    /// It failed this time, and may be tried again. The daemon logs `detail`, so it never holds
+    /// the message's text.
     Failed { detail: String },
     /// Not now: it stays queued, to be pushed when the harness can take it.
     NotNow,
