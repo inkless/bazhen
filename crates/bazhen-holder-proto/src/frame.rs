@@ -754,7 +754,8 @@ impl<F> FrameDecoder<F> {
 
     /// Gives back a big frame's room once it is taken, rather than at the next read, which an idle
     /// connection may not make for hours. Not while what is pending is bigger than the bound: that
-    /// is a frame still arriving, which would be copied whole on every read.
+    /// is a frame still arriving, which would be copied whole on every read. Frames a little over
+    /// the bound, back to back, each cost one shrink and one regrow.
     fn compact(&mut self) {
         if self.buffer.capacity() > KEPT_CAPACITY && self.pending().len() <= KEPT_CAPACITY {
             self.drop_taken();
@@ -1082,23 +1083,22 @@ mod tests {
         );
     }
 
-    /// Shrunk between reads, a frame still arriving would be copied whole on every read: its
-    /// buffer must only grow, and by doubling.
+    /// Shrunk between reads, a frame still arriving would be copied whole on every read. Its
+    /// room is read across `next_frame` alone: shrunk to its length, it still grows read on read.
     #[test]
     fn keeps_a_big_frames_room_while_it_arrives() {
         let mut decoder = reply_decoder();
         let big = data(0, 10 << 20);
         let (arriving, last) = big.split_at(big.len() - 1);
-        let mut most = 0;
         for chunk in arriving.chunks(READ) {
             decoder.push(chunk);
+            let pushed = decoder.buffer.capacity();
             assert!(decoder.next_frame().unwrap().is_none());
             let capacity = decoder.buffer.capacity();
             assert!(
-                capacity == most || capacity >= 2 * most,
-                "went from {most} to {capacity} bytes, not by doubling"
+                capacity >= pushed,
+                "shrank from {pushed} to {capacity} bytes while the frame arrived"
             );
-            most = capacity;
         }
         decoder.push(last);
         assert!(decoder.next_frame().unwrap().is_some());
