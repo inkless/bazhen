@@ -140,6 +140,7 @@ dependencies = [
  "bazhen-core",
  "bazhen-fs-trust",
  "bazhen-harness",
+ "bazhen-holder-engine",
  "bazhen-holder-proto",
  "bazhen-host-guard",
  "bazhen-json",
