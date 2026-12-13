@@ -93,6 +93,19 @@ describe("siteFailures", () => {
     ]);
   });
 
+  it("reads tags and attributes in any case, as a browser does", () => {
+    const shouted = page(
+      `${GOOD_BODY}<SCRIPT SRC="https://cdn.example/x.js"></SCRIPT>` +
+        '<Img Src="media/c.webp" LOADING="lazy">',
+    ).replace('<html lang="en">', '<HTML LANG="en">');
+    expect(siteFailures(site(shouted))).toEqual([
+      "<script> loads https://cdn.example/x.js from another origin.",
+      '<img src="media/c.webp"> lacks alt.',
+      '<img src="media/c.webp"> lacks width.',
+      '<img src="media/c.webp"> lacks height.',
+    ]);
+  });
+
   it("flags an image without alt, width or height", () => {
     const html = page(`${GOOD_BODY}<img src="media/c.webp" loading="lazy">`);
     expect(siteFailures(site(html))).toEqual([

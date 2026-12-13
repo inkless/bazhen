@@ -58,8 +58,10 @@ export const TEXT_PAIRS: readonly (readonly [string, string])[] = [
 
 const TEXT = /\.(?:html|css|js|svg)$/;
 const IMAGE = /\.(?:webp|png|jpe?g|gif|avif)$/;
-const TAG = /<(img|source|script|link|a|meta)\b([^>]*)>/g;
-const ATTR = /([\w:-]+)(?:\s*=\s*"([^"]*)")?/g;
+// HTML names its tags and attributes in any case: `<SCRIPT SRC=…>` loads a script as `<script src=…>`
+// does, so both are matched in any case and read in lower case.
+const TAG = /<(img|source|script|link|a|meta)\b([^>]*)>/gi;
+const ATTR = /([\w:-]+)(?:\s*=\s*"([^"]*)")?/gi;
 
 interface Tag {
   name: string;
@@ -68,8 +70,10 @@ interface Tag {
 
 function tagsOf(html: string): Tag[] {
   return [...html.matchAll(TAG)].map(([, name = "", body = ""]) => ({
-    name,
-    attrs: new Map([...body.matchAll(ATTR)].map(([, key = "", value = ""]) => [key, value])),
+    name: name.toLowerCase(),
+    attrs: new Map(
+      [...body.matchAll(ATTR)].map(([, key = "", value = ""]) => [key.toLowerCase(), value]),
+    ),
   }));
 }
 
@@ -209,7 +213,7 @@ export function siteFailures(files: SiteFiles): string[] {
   const html = decode(page);
   const tags = tagsOf(html);
   return [
-    ...(/<html\b[^>]*\blang="[^"]+"/.test(html) ? [] : ["<html> names no lang."]),
+    ...(/<html\b[^>]*\blang="[^"]+"/i.test(html) ? [] : ["<html> names no lang."]),
     ...referenceFailures(files, html, tags),
     ...imageFailures(tags),
     ...contrastFailures(html),
