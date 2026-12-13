@@ -108,6 +108,42 @@ The line is never a process argument, so `ps` never shows it.
   it twice. A fish that gets no line typed back runs `bazhen-hook shell-prompt --no-retype`
   instead, which carries only the token and doesn't wait.
 
+## Fish's completions from man pages
+
+The first interactive fish you ever start generates completions from your man pages, in the
+background, for as long as its directory for them is missing:
+`~/.local/share/fish/generated_completions` on fish 3.x, `~/.cache/fish/generated_completions`
+from 4.0 (`$XDG_DATA_HOME` and `$XDG_CACHE_HOME` when set). Closing a Bazhen terminal ends every
+process it started ([docs/holder.md](holder.md#what-closing-a-terminal-ends)), the generator
+included. A fish closed while it ran leaves the directory part-filled, and fish never generates it
+again by itself.
+
+With the integration, on fish 3.7 and 4.x, fish's generation runs from the integration instead,
+and resumes. Other versions are left to fish's own behaviour.
+
+- Before the first prompt of an interactive fish, if the directory is missing, the integration
+  creates it, which keeps fish from starting its own run, and a mark beside it,
+  `bazhen-completions-pending`. It then starts fish's own `fish_update_completions`, in the
+  background, in that shell's session. It writes only what fish would have written itself, and
+  only in a Bazhen shell with the integration on. A shell that finds the directory and no mark
+  only checks for the two files; it doesn't look for python.
+- Only a run that finishes removes the mark. A later fish that finds it runs the generation again,
+  from the start, after it removes what the cut run wrote.
+- Shells started together run one generation between them: each run takes a lock on the mark
+  first, and the lock ends with the process that holds it.
+- A run that fails, as one does when the distribution leaves the generator script out, hands
+  generation back to fish. It removes the pages it wrote and the directory, and renames the mark
+  `bazhen-completions-failed`, with the exit status in it. From then on the integration leaves
+  generation alone, and the next fish runs its own, as it does without the integration. Remove
+  that file to let the integration take part again.
+
+Checked against fish's source at 3.7.0, 4.0.2, 4.2.1 and 4.9.3, and run on 3.7.0 (outside
+Bazhen), 4.0.2 and 4.2.1 (the tests).
+
+Without the integration, or for a directory cut short before you turned it on, run
+`fish_update_completions` in a terminal you leave open until it finishes, or remove the directory
+so that the next fish generates it again.
+
 ## Where it is kept, and for how long
 
 The line is kept in one place: the shell's row in Bazhen's database, `bazhen.db` in its data
