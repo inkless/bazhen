@@ -3,15 +3,16 @@
 //! on disk. Nothing outside the repository goes into it, and no new file that looks like a secret.
 
 use std::ffi::{OsStr, OsString};
-use std::fs::{self, DirBuilder};
+use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStrExt as _;
-use std::os::unix::fs::DirBuilderExt as _;
-use std::path::{Path, PathBuf};
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bazhen_rails::Env;
+use rustix::fs::OFlags;
 use serde_json::Value;
 
 use crate::args::BASE_REF;
@@ -318,7 +319,7 @@ pub const RUST_TOOLS: &str = "crates/bazhen-xtask/rust-tools.json";
 ///
 /// # Errors
 ///
-/// When a file can't be read or parsed, or a pin is missing.
+/// When a file can't be read or parsed, a pin is missing, or `.nvmrc` holds no Node version.
 pub fn pins(read: impl Fn(&str) -> Result<String, Error>) -> Result<Vec<(String, String)>, Error> {
     let json = |path: &str| -> Result<Value, Error> {
         serde_json::from_str(&read(path)?)
@@ -349,7 +350,7 @@ pub fn pins(read: impl Fn(&str) -> Result<String, Error>) -> Result<Vec<(String,
             .ok_or_else(|| Error::Pins(format!("{RUST_TOOLS} doesn't pin {name}")))
     };
     Ok(vec![
-        ("NODE_VERSION".to_owned(), read(".nvmrc")?.trim().to_owned()),
+        ("NODE_VERSION".to_owned(), node_version(&read(".nvmrc")?)?),
         ("PNPM_VERSION".to_owned(), pnpm),
         ("PLAYWRIGHT_VERSION".to_owned(), playwright),
         ("NEXTEST_VERSION".to_owned(), tool("cargo-nextest")?),
@@ -357,20 +358,220 @@ pub fn pins(read: impl Fn(&str) -> Result<String, Error>) -> Result<Vec<(String,
     ])
 }
 
-/// Reads a file of the tree at `root` as text, for [`pins`].
+/// The version `.nvmrc` pins, digits and dots, without the `v` it may be written with: the image
+/// is built `FROM node:<version>-trixie`, and no such tag starts with one.
+fn node_version(nvmrc: &str) -> Result<String, Error> {
+    let version = nvmrc.trim();
+    let version = version.strip_prefix('v').unwrap_or(version);
+    let is_version = version
+        .split('.')
+        .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()));
+    if is_version {
+        Ok(version.to_owned())
+    } else {
+        Err(Error::Pins(
+            ".nvmrc pins no Node version: it may hold only digits and dots, after an optional v"
+                .to_owned(),
+        ))
+    }
+}
+
+/// Reads a regular file beneath `root` as text, for [`pins`]. No symlink beneath `root` is
+/// followed, since a pin reached through one could pass a file from outside the tree into the
+/// image's build arguments; `root` itself may be reached through one.
 ///
 /// # Errors
 ///
-/// When it can't be read.
+/// When `path` names no file beneath `root`, a link or anything but a regular file lies on it, or
+/// it can't be read.
 pub fn read_in(root: &Path, path: &str) -> Result<String, Error> {
-    fs::read_to_string(root.join(path)).map_err(io_error(path))
+    let file = open_pin(root, path)?;
+    if !file.metadata().map_err(io_error(path))?.is_file() {
+        return Err(Error::Pins(format!("{path} is not a regular file")));
+    }
+    io::read_to_string(file).map_err(io_error(path))
+}
+
+/// Opens `path` beneath `root`, each of its components by its path from `root` with `O_NOFOLLOW`,
+/// so a tree that carries a link anywhere on it is refused. A process of the same user that swaps
+/// a directory already opened for a link before the next open isn't defended against: it could
+/// write the pin itself.
+fn open_pin(root: &Path, path: &str) -> Result<File, Error> {
+    let mut parts = Vec::new();
+    for part in Path::new(path).components() {
+        let Component::Normal(name) = part else {
+            return Err(Error::Pins(format!(
+                "{path:?} names no file beneath the tree"
+            )));
+        };
+        parts.push(name);
+    }
+    let Some((name, dirs)) = parts.split_last() else {
+        return Err(Error::Pins(format!(
+            "{path:?} names no file beneath the tree"
+        )));
+    };
+    let mut at = root.to_path_buf();
+    for dir in dirs {
+        at.push(dir);
+        open_no_link(&at, OFlags::DIRECTORY, path)?;
+    }
+    at.push(name);
+    // A FIFO would block the open until a writer came, before its type could be checked.
+    open_no_link(&at, OFlags::NONBLOCK, path)
+}
+
+fn open_no_link(at: &Path, flags: OFlags, pin: &str) -> Result<File, Error> {
+    OpenOptions::new()
+        .read(true)
+        .custom_flags((flags | OFlags::NOFOLLOW).bits().cast_signed())
+        .open(at)
+        .map_err(|error| {
+            if fs::symlink_metadata(at).is_ok_and(|meta| meta.is_symlink()) {
+                Error::Pins(format!(
+                    "{pin} is reached through a symlink, which a pin may not be"
+                ))
+            } else {
+                io_error(pin)(error)
+            }
+        })
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::os::unix::fs::symlink;
+    use std::sync::mpsc;
+    use std::time::Duration;
 
     use super::*;
+
+    /// A tree holding `files`, in a scratch directory of its own that the caller removes.
+    fn pin_tree(files: &[(&str, &str)]) -> (PathBuf, PathBuf) {
+        let scratch = unique_dir(&std::env::temp_dir(), "bz-read-pin-").unwrap();
+        let tree = scratch.join("tree");
+        fs::create_dir(&tree).unwrap();
+        for (path, text) in files {
+            let file = tree.join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+        }
+        (scratch, tree)
+    }
+
+    fn refused_as(read: &Result<String, Error>, why: &str) -> bool {
+        matches!(read, Err(Error::Pins(message)) if message.contains(why))
+    }
+
+    #[test]
+    fn reads_a_nested_pin_through_a_root_reached_by_a_symlink() {
+        let (scratch, tree) = pin_tree(&[E2E]);
+        let root = scratch.join("root");
+        symlink(&tree, &root).unwrap();
+        let read = read_in(&root, E2E.0);
+        fs::remove_dir_all(&scratch).unwrap();
+        assert_eq!(read.as_deref().ok(), Some(E2E.1), "{read:?}");
+    }
+
+    #[test]
+    fn refuses_a_pin_that_is_a_symlink() {
+        let (scratch, tree) = pin_tree(&[("versions/node", "26.13.0\n")]);
+        symlink("versions/node", tree.join(".nvmrc")).unwrap();
+        let read = read_in(&tree, ".nvmrc");
+        fs::remove_dir_all(&scratch).unwrap();
+        assert!(refused_as(&read, "symlink"), "{read:?}");
+    }
+
+    #[test]
+    fn refuses_a_pin_under_a_directory_that_is_a_symlink() {
+        let (scratch, tree) = pin_tree(&[("real/e2e/package.json", E2E.1)]);
+        symlink("real", tree.join("tests")).unwrap();
+        let read = read_in(&tree, E2E.0);
+        fs::remove_dir_all(&scratch).unwrap();
+        assert!(refused_as(&read, "symlink"), "{read:?}");
+    }
+
+    #[test]
+    fn refuses_a_pin_path_that_names_no_file_beneath_the_tree() {
+        let (scratch, tree) = pin_tree(&[NVMRC]);
+        let outside = scratch.join("outside");
+        fs::write(&outside, "26.13.0\n").unwrap();
+        let paths = ["", "../outside", outside.to_str().unwrap()];
+        let reads: Vec<_> = paths.iter().map(|path| read_in(&tree, path)).collect();
+        fs::remove_dir_all(&scratch).unwrap();
+        for (path, read) in paths.iter().zip(&reads) {
+            assert!(refused_as(read, "beneath the tree"), "{path:?}: {read:?}");
+        }
+    }
+
+    #[test]
+    fn refuses_a_pin_that_is_a_directory() {
+        let (scratch, tree) = pin_tree(&[("tests/e2e/package.json", E2E.1)]);
+        let read = read_in(&tree, "tests/e2e");
+        fs::remove_dir_all(&scratch).unwrap();
+        assert!(refused_as(&read, "not a regular file"), "{read:?}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn refuses_a_pin_that_is_a_fifo_without_waiting_for_a_writer() {
+        let (scratch, tree) = pin_tree(&[]);
+        let fifo = tree.join(".nvmrc");
+        rustix::fs::mkfifoat(rustix::fs::CWD, &fifo, rustix::fs::Mode::RUSR).unwrap();
+        let (send, receive) = mpsc::channel();
+        let root = tree.clone();
+        std::thread::spawn(move || send.send(read_in(&root, ".nvmrc")));
+        // Seconds, so a loaded runner can't fail a read that doesn't block, and under the 10 s
+        // falsify ends a quick test at under a break, so a blocking open fails here, on this
+        // assertion, rather than being cut off with no result.
+        let read = receive.recv_timeout(Duration::from_secs(5));
+        fs::remove_dir_all(&scratch).unwrap();
+        assert!(
+            read.as_ref()
+                .is_ok_and(|read| refused_as(read, "not a regular file")),
+            "{read:?}"
+        );
+    }
+
+    #[test]
+    fn refuses_to_build_on_an_nvmrc_that_pins_no_node_version() {
+        let nvmrcs = [
+            "",
+            "v",
+            "latest",
+            "26.",
+            ".26",
+            "26..1",
+            "26.13.0-alpine",
+            "26.13.0\nRUN true",
+            "/etc/hostname",
+        ];
+        for nvmrc in nvmrcs {
+            let pinned = pins(repo(&[(".nvmrc", nvmrc), PACKAGE, E2E, TOOLS]));
+            assert!(
+                matches!(&pinned, Err(Error::Pins(message)) if message.starts_with(".nvmrc ")),
+                "{nvmrc:?}: {pinned:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn builds_the_image_on_the_node_pin_without_the_v_nvmrc_may_write_it_with() {
+        let nvmrcs = [
+            ("v26.13.0\n", "26.13.0"),
+            ("26.13.0\n", "26.13.0"),
+            ("26\n", "26"),
+        ];
+        for (nvmrc, version) in nvmrcs {
+            let pinned = pins(repo(&[(".nvmrc", nvmrc), PACKAGE, E2E, TOOLS])).unwrap();
+            let node = &pinned[0];
+            assert_eq!(
+                (node.0.as_str(), node.1.as_str()),
+                ("NODE_VERSION", version),
+                "{nvmrc:?}"
+            );
+        }
+    }
 
     #[test]
     fn writes_through_no_link_the_context_has_where_the_worktree_has_a_directory() {
