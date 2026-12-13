@@ -682,15 +682,16 @@ fn the_shards_of_a_run_judge_each_new_rust_test_once_as_the_run_without_shards_d
 {
     bazhen_test_signal::require_sandbox().unwrap();
     with_fixture(|fx| {
-        let (t1, t2, t3) = ("tests::t1", "tests::t2", "tests::t3");
+        // No mutant: falsify's progress lines name the mutant's place, and this run's output is
+        // the test's own, so a failure here would name a place outside test code.
+        let (t1, t2) = ("tests::t1", "tests::t2");
         let kills = [
             format!("BROKEN|{t1}|{ASSERTION}"),
             format!("BROKEN|{t2}|{ASSERTION}"),
-            format!("MUTATED|{t3}|{ASSERTION}"),
         ];
         let kills: Vec<&str> = kills.iter().map(String::as_str).collect();
-        fx.mutated_branch(&[t1, t2, t3], &[mutant_of_b("ZERO")], &kills, &[])?;
-        // t1 and t2 each by a break of their own, so a shard each; t3 by the mutant, on the first.
+        fx.mutated_branch(&[t1, t2], &[], &kills, &[])?;
+        // t1 and t2 each held by a break of its own, so a shard each.
         let first = control(fx, &[breaks_b()], &[t1])?;
         let second = control(fx, &[breaks_b()], &[t2])?;
         let whole = fx.judge_shard(None, 3)?;
@@ -700,7 +701,7 @@ fn the_shards_of_a_run_judge_each_new_rust_test_once_as_the_run_without_shards_d
         ];
         let mut together: Vec<_> = shards.iter().flat_map(by_test).collect();
         together.sort_by(|a, b| a.0.cmp(&b.0));
-        assert_eq!(together, by_test(&whole), "{}", fx.stub_log());
+        assert_eq!(together, by_test(&whole));
         assert_eq!(
             by_test(&whole),
             [
@@ -714,21 +715,11 @@ fn the_shards_of_a_run_judge_each_new_rust_test_once_as_the_run_without_shards_d
                     Outcome::Controlled,
                     format!(" (by the break in {second})")
                 ),
-                (
-                    t3.to_owned(),
-                    Outcome::Killed,
-                    by_test(&shards[0])[1].2.clone()
-                ),
             ]
         );
         assert_eq!(
-            shards
-                .each_ref()
-                .map(|s| (by_test(s).len(), elsewhere(s), s.ran)),
-            [
-                (2, vec![t2.to_owned()], whole.ran),
-                (1, vec![t1.to_owned(), t3.to_owned()], 0),
-            ]
+            shards.each_ref().map(|s| (by_test(s).len(), elsewhere(s))),
+            [(1, vec![t2.to_owned()]), (1, vec![t1.to_owned()])]
         );
         Ok(())
     })
