@@ -302,68 +302,83 @@ fn leaves_no_scope_behind_whether_its_command_passed_failed_or_was_killed() -> R
     Ok(())
 }
 
-/// Diagnostic only: a runner that starts the runaway as its child and either churns fresh pages
-/// while it runs (`churn`) or waits for it and then allocates 4 MiB (`idle`). Prints whether the
-/// runner lived, and its scope's memory.events.
+/// Diagnostic only: a runner that starts the runaway as its child, putting the child in the cgroup
+/// whose `cgroup.procs` is argv[3] when given, and churns fresh pages while it runs.
 const RUNNER: &str = r#"import mmap, os, subprocess, sys, time
-RUNAWAY = sys.argv[2]
-mode = sys.argv[1]
+RUNAWAY = sys.argv[1]
+procs = sys.argv[2] if len(sys.argv) > 2 else ''
 chunk = b'\x01' * (1 << 18)
 def churn():
     m = mmap.mmap(-1, 1 << 18)
     m.write(chunk)
     m.close()
-p = subprocess.Popen([sys.executable, '-c', RUNAWAY])
-if mode == 'churn':
-    while p.poll() is None:
-        churn()
-    end = time.monotonic() + 1
-    while time.monotonic() < end:
-        churn()
-else:
-    p.wait()
-    time.sleep(0.05)
-    m = mmap.mmap(-1, 4 << 20)
-    m.write(b'\x01' * (4 << 20))
-    m.close()
+def join():
+    if procs:
+        with open(procs, 'w') as f:
+            f.write('0')
+p = subprocess.Popen([sys.executable, '-c', RUNAWAY], preexec_fn=join)
+while p.poll() is None:
+    churn()
+end = time.monotonic() + 1
+while time.monotonic() < end:
+    churn()
 path = open('/proc/self/cgroup').read().strip().split('::', 1)[1]
-events = open('/sys/fs/cgroup' + path + '/memory.events').read().replace('\n', ' ')
-print(f'runner survived rc={p.returncode} {events}', flush=True)
+scope = path.rsplit('/', 1)[0] if procs else path
+ev = lambda d: open('/sys/fs/cgroup' + d + '/memory.events').read().split()
+print(f'runner survived rc={p.returncode} scope={ev(scope)}', flush=True)
 "#;
+
+/// Makes `runner` and `work` in the delegated scope, the shell moved into `runner`, then runs the
+/// runner with `work` capped at $1.
+const LEAVES: &str = r#"cg=$(sed -n 's/^0:://p' /proc/self/cgroup); d=/sys/fs/cgroup$cg
+mkdir "$d/runner" && echo 0 > "$d/runner/cgroup.procs" && echo +memory > "$d/cgroup.subtree_control" &&
+mkdir "$d/work" && echo "$1" > "$d/work/memory.max" && echo 0 > "$d/work/memory.swap.max" || { echo no-leaves; exit 3; }
+exec python3 "$2" "$3" "$d/work/cgroup.procs""#;
 
 #[test]
 fn diag_second_kill_in_a_capped_scope() -> Result<()> {
     let script = std::env::temp_dir().join(format!("bz-diag-runner-{}.py", std::process::id()));
     std::fs::write(&script, RUNNER)?;
+    let script = script.display().to_string();
+    let runaway = RUNAWAY.to_owned();
+    // (name, scope MemoryMax, work memory.max or none for no leaves)
+    let shapes = [
+        ("shared-128M", "128M", None),
+        ("scope-192M-work-128M", "192M", Some("134217728")),
+        ("scope-128M-work-64M", "128M", Some("67108864")),
+    ];
     let mut tally = Vec::new();
-    for mode in ["churn", "idle"] {
-        let (mut lived, mut lost, mut kills) = (0, 0, std::collections::BTreeMap::new());
+    for (name, scope, work) in shapes {
+        let (mut lived, mut lost, mut other) = (0, 0, 0);
         for i in 0..30 {
-            let out = own_scope(&format!(
-                "python3 '{}' {mode} \"{RUNAWAY}\"",
-                script.display()
-            ))?;
-            let said = stderr(&out);
+            let mut argv: Vec<String> = [
+                "systemd-run", "--user", "--scope", "--quiet", "--collect",
+                "--slice=bazhen-tests.slice", "-p", "MemorySwapMax=0", "-p", "OOMPolicy=continue",
+            ]
+            .map(str::to_owned)
+            .to_vec();
+            argv.push("-p".to_owned());
+            argv.push(format!("MemoryMax={scope}"));
+            match work {
+                None => argv.extend(["python3".to_owned(), script.clone(), runaway.clone()]),
+                Some(max) => {
+                    argv.extend(["-p".to_owned(), "Delegate=yes".to_owned()]);
+                    argv.extend(["sh", "-c", LEAVES, "leaves", max].map(str::to_owned));
+                    argv.extend([script.clone(), runaway.clone()]);
+                }
+            }
+            let out = run(&argv, &[])?;
             let printed = stdout(&out);
-            let killed = said
-                .lines()
-                .find_map(|l| {
-                    l.strip_prefix("capped: killed ")
-                        .and_then(|r| r.split(' ').next())
-                        .map(str::to_owned)
-                })
-                .unwrap_or_else(|| "?".to_owned());
-            *kills.entry(killed.clone()).or_insert(0) += 1;
             if printed.contains("runner survived") {
                 lived += 1;
+            } else if out.status.code() == Some(3) || printed.contains("no-leaves") {
+                other += 1;
             } else {
                 lost += 1;
-                eprintln!("{mode} #{i} LOST status={:?} kills={killed}\n{said}", out.status);
             }
-            eprintln!("{mode} #{i}: {} | kills={killed}", printed.trim());
+            eprintln!("{name} #{i}: {:?} {} {}", out.status, printed.trim(), stderr(&out).trim());
         }
-        tally.push(format!("{mode}: lived {lived}, lost {lost}, kills {kills:?}"));
+        tally.push(format!("{name}: lived {lived}, lost {lost}, no leaves {other}"));
     }
-    let _ = std::fs::remove_file(&script);
     panic!("diagnostic tally: {tally:#?}");
 }
