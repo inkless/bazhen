@@ -949,6 +949,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   asks only whether the repository's .cargo/config is there, never what it says"""
 "crates/bazhen-xtask/src/gate.rs::run" = """\
   hands cargo configs' text to config_failures; parses nothing itself"""
+"crates/bazhen-xtask/src/gate.rs::check_fuzz_lockfiles" = """\
+  hands the JSON the workspace's own cargo metadata prints to fuzz_manifests, through serde_json, \
+  and asks only whether each fuzz manifest is there, never what it says"""
 "crates/bazhen-xtask/src/schema/mod.rs::run" = """\
   hands cargo configs' text to config_failures, what the protocol crates' own emit_schema example \
   prints to write_schema, and the fixtures to fixtures::write; parses nothing itself"""

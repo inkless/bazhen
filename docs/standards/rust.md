@@ -21,6 +21,7 @@ a review asks for something no check covers.
 | Every `unsafe` block has a `SAFETY:` comment, one unsafe operation each                                                                 | `make lint-rust`                                          |
 | Dependencies are pinned exactly in `[workspace.dependencies]`, and members take them from there                                         | `make check` (`crates/bazhen-standards`)                  |
 | Dependencies have permitted licences, no advisory, one version each                                                                     | `make deny`                                               |
+| Each fuzz crate's `Cargo.lock` is current with the crates it fuzzes                                                                     | `make deny`                                               |
 | Tests run under nextest                                                                                                                 | `make test-rust`                                          |
 | Every new Rust test fails on a mutant of the change, or under a control's break that falsify runs                                       | CI on pull requests (`make test-falsify`)                 |
 | Library errors are typed with thiserror; long-running processes log with tracing                                                        | review                                                    |
@@ -684,7 +685,11 @@ migrations it doesn't know.
   version. A new licence joins the allow-list in the commit that needs it, naming the crate:
   Unicode-3.0 is there for `unicode-ident`, which `serde_derive` and `thiserror-impl` build on. A
   crate that brings a second version of one already in the tree (`syn`, say) aligns the versions
-  rather than relaxing `multiple-versions`.
+  rather than relaxing `multiple-versions`. Then it resolves each fuzz crate
+  (`crates/*/fuzz`), a workspace of its own whose `Cargo.lock` names the crate it fuzzes by path,
+  with `cargo metadata --locked`, and fails on a lockfile that a change to that crate's
+  dependencies left stale. `cargo update --workspace --manifest-path crates/<crate>/fuzz/Cargo.toml`
+  brings one up to date, changing no version it needn't.
 - **An advisory fails `make check` on every branch the day it is published,** main included,
   with no code change. That is deliberate: the fix is to upgrade the crate, or, when the advisory
   can't reach our use of it, to list its id in `deny.toml`'s `[advisories] ignore` with the
@@ -827,26 +832,25 @@ What differs:
   - A crate with a decoder needs a library target, because a fuzz crate can call only a
     library. The decoder is `pub` there; the binary, if any, is a `main` that calls the
     library, as `crates/bazhen-hook/src/main.rs` is.
-  - `.github/workflows/fuzz.yml` runs every target nightly, and for a minute on a push to main
-    that changes the Rust, side by side, each crate with its own build cache. It doesn't run on a
-    pull request: a broken target shows as main's red run. A push fuzzes every crate, not only
-    those its change reaches (its `paths` filter decides whether the workflow runs at all), in a
-    few jobs of several crates each, `PUSH_JOBS` in the workflow, balanced by their measured
-    minutes, and saves neither builds nor corpora. Nightly, ten minutes a target, a crate's targets are split across
-    jobs of at most `TARGETS_PER_JOB` (3), so that none outlasts its timeout, and on main a
-    `build` job builds each crate once, before its target jobs restore it. On main, a `corpus`
-    job saves each crate's corpus once its target jobs have all passed. It fails, rather than
-    saving nothing, when every target job passed but a crate's marks are missing, so a lost mark
-    is seen. The `fuzz` check passes when every fuzz job did. The
-    fuzz jobs alone build on nightly, pinned there as `NIGHTLY`, because libFuzzer's
-    instrumentation needs it; everything else builds on the pinned toolchain. Its `properties`
-    job runs the property tests (above), not the targets. To run a target locally,
-    install that nightly and `cargo install --locked cargo-fuzz@0.13.2` once, then run, from the
-    crate's directory as the `fuzz` workflow does, `../../scripts/xtask.sh capped --memory 4G
-    --time 30m -- cargo +nightly-2026-11-01 fuzz run <target> -- -rss_limit_mb=2048
+  - `.github/workflows/fuzz.yml` runs every target nightly, and for a minute on a push to main that
+    changes the Rust, side by side, each crate with its own build cache. It doesn't run on a pull
+    request: a broken target shows as main's red run. A push fuzzes every crate, not only those its
+    change reaches (its `paths` filter decides whether the workflow runs at all), in a few jobs of
+    several crates each, `PUSH_JOBS` in the workflow, balanced by their measured minutes, and saves
+    neither builds nor corpora. Nightly, ten minutes a target, a crate's targets are split across
+    jobs of at most `TARGETS_PER_JOB` (3), so that none outlasts its timeout, and on main a `build`
+    job builds each crate once, before its target jobs restore it. On main, a `corpus` job saves
+    each crate's corpus once its target jobs have all passed. It fails, rather than saving nothing,
+    when every target job passed but a crate's marks are missing, so a lost mark is seen. The `fuzz`
+    check passes when every fuzz job did. The fuzz jobs alone build on nightly, pinned there as
+    `NIGHTLY`, because libFuzzer's instrumentation needs it; everything else builds on the pinned
+    toolchain. Its `properties` job runs the property tests (above), not the targets. To run a
+    target locally, install that nightly and `cargo install --locked cargo-fuzz@0.13.2` once, then
+    run, from the crate's directory as the `fuzz` workflow does, `../../scripts/xtask.sh capped
+    --memory 4G --time 30m -- cargo +nightly-2026-11-01 fuzz run <target> -- -rss_limit_mb=2048
     -max_total_time=600`. `make capped` can't take its place: it runs from the root, where
-    cargo-fuzz finds no `fuzz` directory. cargo-fuzz starts its target without cargo's test
-    runner, so the cap and libFuzzer's own limits are given by hand.
+    cargo-fuzz finds no `fuzz` directory. cargo-fuzz starts its target without cargo's test runner,
+    so the cap and libFuzzer's own limits are given by hand.
 - **A target of tests that doesn't compile at the base is listed one commit back, at most
   three.** Falsify lists the tests at the base and at HEAD. When main itself doesn't compile,
   HEAD doesn't list either, so every branch is refused there, but the one that repairs main. For

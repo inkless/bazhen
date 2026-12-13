@@ -112,6 +112,10 @@ pub(crate) const MEMBERS: &[&str] = &[
     "--locked",
 ];
 const DENY: &[&str] = &["cargo-deny", "deny", "--locked", "check"];
+const FUZZ_LOCKED: &[&str] = &["cargo", "metadata", "--locked", "--format-version", "1"];
+/// How cargo says `FUZZ_LOCKED` failed for a lockfile it would have to change, and not for a
+/// network, a manifest or a missing lockfile, each of which it says otherwise.
+const STALE_LOCK: &str = "cannot update the lock file";
 const TEST: &[&str] = &[
     "cargo-nextest",
     "nextest",
@@ -510,6 +514,17 @@ pub(crate) trait Host {
     fn run(&mut self, argv: &[&str], env: &Env, quiet: bool) -> std::io::Result<Status>;
     /// What `argv` printed to stdout, run as `run` does, `None` when it did not exit 0.
     fn output(&mut self, argv: &[&str], env: &Env) -> std::io::Result<Option<String>>;
+    /// What `argv` printed, run as `output` is: its stdout when it exited 0, else its stderr,
+    /// kept instead of shown, for a caller that tells one failure from another. Only `deny` asks,
+    /// so a host that never runs it needn't answer.
+    fn output_or_stderr(
+        &mut self,
+        argv: &[&str],
+        env: &Env,
+    ) -> std::io::Result<Result<String, String>> {
+        let _ = (argv, env);
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
     /// Writes `text` to `path`, making the folders it is in. A file that already holds `text` is
     /// left as it is, its mtime with it, so a build that reads it stays fresh.
     fn write(&mut self, path: &Path, text: &str) -> std::io::Result<()>;
@@ -534,6 +549,103 @@ pub(crate) fn member_names(json: &str) -> Result<Vec<String>, String> {
     }
     names.sort();
     Ok(names)
+}
+
+/// Where each crate's fuzz manifest would be, `<crate>/fuzz/Cargo.toml`, for every crate
+/// `cargo metadata --no-deps` printed as `json`.
+pub(crate) fn fuzz_manifests(json: &str) -> Result<Vec<PathBuf>, String> {
+    let metadata: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    let packages = metadata
+        .get("packages")
+        .and_then(serde_json::Value::as_array)
+        .ok_or("no `packages` list")?;
+    let mut manifests = packages
+        .iter()
+        .map(|p| {
+            let manifest = p
+                .get("manifest_path")
+                .and_then(serde_json::Value::as_str)
+                .ok_or("a package with no manifest_path")?;
+            let folder = Path::new(manifest)
+                .parent()
+                .ok_or("a manifest_path with no folder")?;
+            Ok(folder.join("fuzz").join("Cargo.toml"))
+        })
+        .collect::<Result<Vec<_>, &str>>()?;
+    manifests.sort();
+    Ok(manifests)
+}
+
+/// `deny`'s second half: each fuzz crate is a workspace of its own whose lockfile names the crate
+/// it fuzzes by path, so a change to that crate's dependencies leaves it stale, and only the fuzz
+/// workflow's build would say so. `cargo metadata --locked` resolves it without building and
+/// fails on a lockfile it would have to change.
+fn check_fuzz_lockfiles(
+    places: &Places,
+    env: &Env,
+    host: &mut impl Host,
+    err: &mut impl Write,
+) -> Exit {
+    let manifests = match host.output(MEMBERS, env) {
+        Ok(Some(json)) => fuzz_manifests(&json),
+        Ok(None) => Err("it failed".to_owned()),
+        Err(error) => Err(error.to_string()),
+    };
+    let manifests = match manifests {
+        Ok(manifests) => manifests,
+        Err(why) => {
+            let _ = writeln!(
+                err,
+                "cargo metadata, which names the crates to look for fuzz crates in: {why}"
+            );
+            return Exit::Failed;
+        }
+    };
+    let (mut stale, mut broken) = (Vec::new(), Vec::new());
+    for manifest in manifests {
+        match host.read(&manifest) {
+            Ok(Some(_)) => {}
+            Ok(None) => continue,
+            Err(why) => {
+                let _ = writeln!(err, "{}: {why}", manifest.display());
+                return Exit::Failed;
+            }
+        }
+        let shown = manifest.strip_prefix(&places.root).unwrap_or(&manifest);
+        let path = manifest.to_string_lossy();
+        let argv = [FUZZ_LOCKED, &["--manifest-path", &path][..]].concat();
+        match host.output_or_stderr(&argv, env) {
+            Ok(Ok(_)) => {}
+            Ok(Err(stderr)) if stderr.contains(STALE_LOCK) => stale.push(shown.to_path_buf()),
+            Ok(Err(stderr)) => broken.push((shown.to_path_buf(), stderr)),
+            Err(error) => {
+                let _ = writeln!(err, "cargo metadata for {}: {error}", shown.display());
+                return Exit::Failed;
+            }
+        }
+    }
+    if stale.is_empty() && broken.is_empty() {
+        return Exit::Done;
+    }
+    for (manifest, stderr) in &broken {
+        let _ = writeln!(
+            err,
+            "cargo metadata --locked couldn't resolve {}, so whether its Cargo.lock is current \
+             is unknown:\n{}",
+            manifest.display(),
+            stderr.trim_end()
+        );
+    }
+    for manifest in &stale {
+        let _ = writeln!(
+            err,
+            "{}'s Cargo.lock isn't current: `cargo update --workspace --manifest-path {}` \
+             brings it up to date, changing nothing it needn't.",
+            manifest.parent().unwrap_or(manifest).display(),
+            manifest.display()
+        );
+    }
+    Exit::Failed
 }
 
 /// Where a run looks for cargo configs: the repository, and the cargo home.
@@ -621,6 +733,9 @@ pub(crate) fn run(
                 }
             }
         }
+    }
+    if gate == Gate::Deny {
+        return check_fuzz_lockfiles(places, &env, host, err);
     }
     Exit::Done
 }
@@ -794,6 +909,9 @@ mod tests {
         probe: Status,
         status: Status,
         metadata: Option<&'static str>,
+        fuzz: &'static [&'static str],
+        /// A fuzz manifest whose resolution fails, and the stderr it fails with.
+        failing: Option<(&'static str, &'static str)>,
         runs: Vec<Vec<String>>,
     }
 
@@ -805,7 +923,11 @@ mod tests {
                 shadow: false,
                 probe: exited(0),
                 status: exited(0),
-                metadata: Some(r#"{"packages":[{"name":"b"},{"name":"a"}]}"#),
+                metadata: Some(
+                    r#"{"packages":[{"name":"b","manifest_path":"/a/repo/crates/b/Cargo.toml"},{"name":"a","manifest_path":"/a/repo/crates/a/Cargo.toml"}]}"#,
+                ),
+                fuzz: &[],
+                failing: None,
                 runs: Vec::new(),
             }
         }
@@ -819,6 +941,13 @@ mod tests {
             if path == Path::new("/a/repo/.cargo/config") {
                 return Ok(self.shadow.then(String::new));
             }
+            if path.ends_with("fuzz/Cargo.toml") {
+                return Ok(self
+                    .fuzz
+                    .iter()
+                    .any(|f| path == Path::new(f))
+                    .then(String::new));
+            }
             let home = path.starts_with("/home/u/.cargo");
             Ok(self.config.filter(|_| home).map(str::to_owned))
         }
@@ -831,6 +960,20 @@ mod tests {
             self.runs
                 .push(argv.iter().map(|a| (*a).to_owned()).collect());
             Ok(self.metadata.map(str::to_owned))
+        }
+        fn output_or_stderr(
+            &mut self,
+            argv: &[&str],
+            _: &Env,
+        ) -> std::io::Result<Result<String, String>> {
+            self.runs
+                .push(argv.iter().map(|a| (*a).to_owned()).collect());
+            Ok(match self.failing {
+                Some((manifest, stderr)) if argv.last() == Some(&manifest) => {
+                    Err(stderr.to_owned())
+                }
+                _ => Ok(String::new()),
+            })
         }
         fn write(&mut self, _: &Path, _: &str) -> std::io::Result<()> {
             Err(std::io::ErrorKind::Unsupported.into())
@@ -1087,6 +1230,83 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn deny_resolves_each_fuzz_crate_against_its_lockfile_and_no_crate_without_one() {
+        let mut host = Fake::new(false);
+        host.fuzz = &["/a/repo/crates/b/fuzz/Cargo.toml"];
+        let (exit, _, err) = ran(&mut host, "deny", &[]);
+        let resolved: Vec<&[String]> = host
+            .runs
+            .iter()
+            .filter(|r| {
+                r.iter()
+                    .map(String::as_str)
+                    .take(FUZZ_LOCKED.len())
+                    .eq(FUZZ_LOCKED.iter().copied())
+            })
+            .map(|r| &r[FUZZ_LOCKED.len()..])
+            .collect();
+        assert_eq!((exit, err.as_str()), (Exit::Done, ""));
+        assert_eq!(
+            resolved,
+            [["--manifest-path", "/a/repo/crates/b/fuzz/Cargo.toml"]]
+        );
+    }
+
+    #[test]
+    fn deny_fails_on_a_stale_fuzz_lockfile_and_names_it_after_checking_the_rest() {
+        let mut host = Fake::new(false);
+        host.fuzz = &[
+            "/a/repo/crates/a/fuzz/Cargo.toml",
+            "/a/repo/crates/b/fuzz/Cargo.toml",
+        ];
+        host.failing = Some((
+            "/a/repo/crates/a/fuzz/Cargo.toml",
+            "error: cannot update the lock file /a/repo/crates/a/fuzz/Cargo.lock because --locked \
+             was passed to prevent this",
+        ));
+        let (exit, _, err) = ran(&mut host, "deny", &[]);
+        assert_eq!(exit, Exit::Failed);
+        assert!(
+            err.starts_with("crates/a/fuzz's Cargo.lock isn't current"),
+            "{err}"
+        );
+        assert!(!err.contains("crates/b"), "{err}");
+        assert!(
+            host.runs.iter().any(|r| r
+                .last()
+                .is_some_and(|a| a == "/a/repo/crates/b/fuzz/Cargo.toml")),
+            "{:?}",
+            host.runs
+        );
+    }
+
+    #[test]
+    fn deny_shows_cargo_s_own_error_when_a_fuzz_crate_fails_to_resolve_for_another_reason() {
+        for stderr in [
+            "error: no matching package named `libfuzzer-sys` found",
+            "error: cannot create the lock file /a/repo/crates/a/fuzz/Cargo.lock because \
+             --locked was passed to prevent this",
+        ] {
+            let mut host = Fake::new(false);
+            host.fuzz = &["/a/repo/crates/a/fuzz/Cargo.toml"];
+            host.failing = Some(("/a/repo/crates/a/fuzz/Cargo.toml", stderr));
+            let (exit, _, err) = ran(&mut host, "deny", &[]);
+            assert_eq!(exit, Exit::Failed, "{stderr}");
+            assert!(err.contains(stderr), "{err}");
+            assert!(!err.contains("isn't current"), "{err}");
+        }
+    }
+
+    #[test]
+    fn deny_fails_when_cargo_metadata_cannot_name_the_crates() {
+        let mut host = Fake::new(false);
+        host.metadata = None;
+        let (exit, _, err) = ran(&mut host, "deny", &[]);
+        assert_eq!(exit, Exit::Failed);
+        assert!(err.contains("look for fuzz crates"), "{err}");
     }
 
     #[test]
