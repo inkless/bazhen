@@ -1,0 +1,40 @@
+name: Pages
+
+# Publishes site/, the project's homepage, to GitHub Pages. It runs on a push to main that changes
+# the site or this file, or when someone starts it, never on a pull request: the pull request's
+# check of the site is scripts/site.medium.test.ts, in CI's own run. No ruleset requires it.
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+# One deploy at a time, and a waiting one never cancels a deploy already under way.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A job's permissions replace the workflow's, so it names checkout's read again.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v5
