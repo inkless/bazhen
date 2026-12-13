@@ -794,7 +794,8 @@ mod tests {
             }
         }
 
-        /// No length the datagram's bytes can say makes the read panic or overrun.
+        /// No length the datagram's bytes can say makes the read panic or overrun: whatever it
+        /// reads as lists no more sockets than its bytes hold, a header and a message each.
         #[test]
         fn never_panics_on_a_corrupted_length(listed in sockets(), at in any::<prop::sample::Index>(), byte in any::<u8>()) {
             let mut bytes = datagram(&listed, 9, true);
@@ -802,7 +803,9 @@ mod tests {
                 let at = at.index(bytes.len());
                 bytes.splice(at..=at, [byte]);
             }
-            let _ = reply(&bytes, 9);
+            if let Ok(read) = reply(&bytes, 9) {
+                prop_assert!(read.sockets.len() * (HEADER_LEN + UNIX_DIAG_MSG_LEN) <= bytes.len());
+            }
         }
 
         #[test]
