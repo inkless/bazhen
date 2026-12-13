@@ -137,12 +137,26 @@ pub struct InventoryEntry {
     pub exit: Option<ExitStatus>,
 }
 
-/// What `listing` finds: each terminal a holder answers for, and each whose holder's socket is
-/// there but couldn't be read.
+/// What `listing` finds: each terminal a holder answers for, each whose holder's socket is there
+/// but couldn't be read, and each whose holder answers in no protocol this build speaks.
 #[derive(Debug, Clone)]
 pub struct Listing {
     pub entries: Vec<InventoryEntry>,
     pub unreadable: Vec<TerminalId>,
+    pub unservable: Vec<TerminalId>,
+}
+
+/// What `end_unanswering` came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unanswering {
+    /// The holder was sent SIGKILL.
+    Ended(HolderProcess),
+    /// A holder answers: it isn't hung, and a close reaches it.
+    Answers,
+    /// Nothing listens at the socket.
+    Gone,
+    /// It was left running, for the reason given.
+    Left(String),
 }
 
 /// What holds a terminal's foreground: its leader's command, whether that is the terminal's own
@@ -582,6 +596,14 @@ fn is_started(hello: &HelloReply, holder: HolderProcess) -> bool {
 /// What a create needs from its start on, in a task of the runtime's own.
 /// The holder each create started that never answered, by its terminal.
 type Unanswered = Mutex<HashMap<TerminalId, HolderProcess>>;
+
+/// The sockets a listing found and couldn't list: those it couldn't read, and those whose holder
+/// speaks no protocol this build does.
+#[derive(Debug, Default)]
+struct Unlisted {
+    unreadable: Vec<PathBuf>,
+    unservable: Vec<PathBuf>,
+}
 
 struct Starting {
     host: Arc<dyn Host>,
@@ -1071,15 +1093,15 @@ impl HolderRuntime {
     /// watched. A holder is listed by what it says, as the TypeScript runtime listed it, whether
     /// or not the kernel vouches for its pid: one in another pid namespace names a pid this one
     /// can't read, and refusing it would refuse every inventory for as long as it runs.
-    async fn listed(&self) -> Result<(Vec<InventoryEntry>, Vec<PathBuf>), RuntimeError> {
-        let (found, unreadable) = self.found_holders().await?;
+    async fn listed(&self) -> Result<(Vec<InventoryEntry>, Unlisted), RuntimeError> {
+        let (found, unlisted) = self.found_holders().await?;
         let entries = self.adopt_listed(found);
-        Ok((entries, unreadable))
+        Ok((entries, unlisted))
     }
 
     /// Each holder `listed` finds, with the connection that found it and its events, none of them
-    /// watched yet, and the sockets that couldn't be read.
-    async fn found_holders(&self) -> Result<(Vec<Listed>, Vec<PathBuf>), RuntimeError> {
+    /// watched yet, and the sockets that couldn't be read or spoken to.
+    async fn found_holders(&self) -> Result<(Vec<Listed>, Unlisted), RuntimeError> {
         let all = self.reach_all(false).await?;
         {
             let listed: HashSet<&PathBuf> = all.iter().map(|(socket, _)| socket).collect();
@@ -1089,20 +1111,23 @@ impl HolderRuntime {
                 .retain(|socket| listed.contains(socket));
         }
         let mut entries = Vec::new();
-        let mut unreadable = Vec::new();
+        let mut unlisted = Unlisted::default();
         for (socket, reached) in all {
             let (client, events) = match reached {
                 Reached::Holder(answered) => (answered.client, answered.events),
                 Reached::Not(Unreached::Unreadable { source }) => {
                     self.report_unreadable(&socket, &source);
-                    unreadable.push(socket);
+                    unlisted.unreadable.push(socket);
                     continue;
                 }
-                Reached::Not(Unreached::None { .. } | Unreached::Outdated { .. }) => {
+                Reached::Not(unreached) => {
                     self.unreadable
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)
                         .remove(&socket);
+                    if matches!(unreached, Unreached::Outdated { .. }) {
+                        unlisted.unservable.push(socket);
+                    }
                     continue;
                 }
             };
@@ -1128,7 +1153,7 @@ impl HolderRuntime {
         for (listed, mark) in entries.iter_mut().zip(marks) {
             listed.entry.terminal.locator.holder_mark = mark;
         }
-        Ok((entries, unreadable))
+        Ok((entries, unlisted))
     }
 
     /// Watches each holder found, on the connection that found it, and gives their entries.
@@ -1171,32 +1196,128 @@ impl HolderRuntime {
     /// is missing must not take a holder it couldn't read for one that isn't there. The others
     /// are watched all the same.
     pub async fn inventory(&self) -> Result<Vec<InventoryEntry>, RuntimeError> {
-        let (entries, unreadable) = self.listed().await?;
-        if unreadable.is_empty() {
+        let (entries, unlisted) = self.listed().await?;
+        if unlisted.unreadable.is_empty() {
             Ok(entries)
         } else {
             Err(RuntimeError::Unreadable {
-                sockets: unreadable,
+                sockets: unlisted.unreadable,
             })
         }
     }
 
     /// Every terminal a holder answers for, each watched from now on, with the terminals whose
-    /// holders couldn't be read named rather than failing the rest: for a reader that concludes
-    /// on each terminal by what was read of that terminal alone.
+    /// holders couldn't be read or spoken to named rather than failing the rest: for a reader that
+    /// concludes on each terminal by what was read of that terminal alone.
     ///
     /// # Errors
     ///
     /// When the holders can't be listed.
     pub async fn listing(&self) -> Result<Listing, RuntimeError> {
-        let (entries, unreadable) = self.listed().await?;
-        Ok(Listing {
-            entries,
-            unreadable: unreadable
+        let (entries, unlisted) = self.listed().await?;
+        let terminals = |sockets: Vec<PathBuf>| {
+            sockets
                 .iter()
                 .filter_map(|socket| terminal_at(socket))
-                .collect(),
+                .collect()
+        };
+        Ok(Listing {
+            entries,
+            unreadable: terminals(unlisted.unreadable),
+            unservable: terminals(unlisted.unservable),
         })
+    }
+
+    /// Ends the holder at `terminal_id`'s socket that this build can't speak to, as one that has
+    /// hung or speaks no shared protocol, by SIGKILL. It is sent only to the pid the kernel names
+    /// as listening at that socket in this runtime's root, and only when that pid is the holder
+    /// `recorded` names, or the one this runtime's create started there and never heard from,
+    /// and host-guard shows it still is that holder, by its name, start and mark. A holder that
+    /// answers is left to a close.
+    ///
+    /// # Errors
+    ///
+    /// When `terminal_id` names no socket this runtime would bind.
+    pub async fn end_unanswering(
+        &self,
+        terminal_id: &TerminalId,
+        recorded: Option<&HolderRef>,
+    ) -> Result<Unanswering, RuntimeError> {
+        let socket = self.socket_of(terminal_id)?;
+        match reach(
+            socket.clone(),
+            self.client_options(),
+            false,
+            self.options.request,
+        )
+        .await
+        {
+            (_, Reached::Holder(answered)) => {
+                answered.client.end();
+                return Ok(Unanswering::Answers);
+            }
+            (_, Reached::Not(Unreached::None { .. })) => return Ok(Unanswering::Gone),
+            (_, Reached::Not(Unreached::Unreadable { .. } | Unreached::Outdated { .. })) => {}
+        }
+        let listener = match self.listener_at(&socket).await {
+            Ok(pid) => pid,
+            Err(why) => return Ok(Unanswering::Left(why)),
+        };
+        let started = self
+            .unanswered
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(terminal_id)
+            .copied();
+        let Some(holder) = recorded
+            .and_then(HolderRef::holder)
+            .into_iter()
+            .chain(started)
+            .find(|holder| holder.pid == listener)
+        else {
+            return Ok(Unanswering::Left(format!(
+                "pid {} listens at its socket, and no holder recorded or started for it has that pid",
+                listener.as_raw_pid()
+            )));
+        };
+        Ok(match self.host.kill(holder) {
+            Ok(true) => {
+                self.unanswered
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(terminal_id);
+                Unanswering::Ended(holder)
+            }
+            Ok(false) => Unanswering::Left(format!(
+                "pid {} isn't the holder recorded for it: its name, start or mark differ",
+                listener.as_raw_pid()
+            )),
+            Err(err) => Unanswering::Left(format!(
+                "pid {} couldn't be sent SIGKILL: {err}",
+                listener.as_raw_pid()
+            )),
+        })
+    }
+
+    /// The pid the kernel names as listening at `socket`, from a connection it accepts; why not,
+    /// where it accepts none or names no process this one can see.
+    async fn listener_at(&self, socket: &Path) -> Result<rustix::process::Pid, String> {
+        let connected = tokio::time::timeout(
+            self.options.request,
+            tokio::net::UnixStream::connect(socket),
+        )
+        .await;
+        let stream = match connected {
+            Ok(Ok(stream)) => stream,
+            Ok(Err(e)) => return Err(format!("its socket can't be connected to: {e}")),
+            Err(_) => return Err("its socket accepted no connection in time".to_owned()),
+        };
+        let pid = bazhen_pid::peer_pid(std::os::fd::AsFd::as_fd(&stream))
+            .map_err(|e| format!("what listens at its socket can't be named: {e}"))?;
+        if pid.as_raw_pid() <= 1 {
+            return Err(format!("pid {} listens at its socket", pid.as_raw_pid()));
+        }
+        Ok(pid)
     }
 
     /// How long a found holder has to prove its mark: `MARK_ANSWER`, or a request's bound where
@@ -2861,6 +2982,150 @@ mod tests {
                 "{reached:?}"
             );
         });
+    }
+
+    /// `terminal_id`'s holder as recorded at `pid`: this test's own pid for a fake holder it
+    /// serves, as the kernel names whatever listens at a socket this process bound.
+    fn recorded_at(fixture: &Fixture, terminal_id: &TerminalId, pid: i32) -> HolderRef {
+        let mut terminal = reference(fixture, terminal_id);
+        terminal.locator.holder_pid = Pid::new(u64::try_from(pid).unwrap()).unwrap();
+        terminal
+    }
+
+    /// A holder this build can't speak to, silent or outdated, is sent SIGKILL when the pid the
+    /// kernel names at its socket is the holder recorded for it, or the one its create started and
+    /// never heard from. One that answers, one gone, one recorded at another pid and one nothing
+    /// recorded are each left, and so is one the host won't vouch for.
+    #[test]
+    fn ends_a_holder_it_cant_speak_to_only_at_the_pid_recorded_or_started_for_it() {
+        let (mut fixture, host) = Fixture::new(FakeHost::default(), |_| {});
+        let own = rustix::process::getpid();
+        let started = HolderProcess {
+            pid: own,
+            start: START,
+            mark: Some(MARK),
+        };
+        let ended = block_on(async {
+            for n in [1, 3, 5, 6] {
+                fixture.serve(&id(n), Answering::Silent);
+            }
+            fixture.serve(&id(2), Answering::Outdated);
+            fixture.serve(&id(4), Answering::Hello(Box::new(hello_of(&id(4)))));
+            fixture
+                .runtime
+                .unanswered
+                .lock()
+                .unwrap()
+                .insert(id(6), started);
+            let ours = |n| recorded_at(&fixture, &id(n), own.as_raw_pid());
+            let asked = [
+                (id(1), Some(ours(1))),
+                (id(2), Some(ours(2))),
+                (
+                    id(3),
+                    Some(recorded_at(&fixture, &id(3), own.as_raw_pid() + 1)),
+                ),
+                (id(4), Some(ours(4))),
+                (id(5), None),
+                (id(6), None),
+                (id(7), Some(ours(7))),
+            ];
+            let mut ended = Vec::new();
+            for (terminal_id, recorded) in &asked {
+                let came = fixture
+                    .runtime
+                    .end_unanswering(terminal_id, recorded.as_ref())
+                    .await
+                    .unwrap();
+                ended.push(match came {
+                    Unanswering::Left(_) => "left",
+                    Unanswering::Ended(_) => "ended",
+                    Unanswering::Answers => "answers",
+                    Unanswering::Gone => "gone",
+                });
+            }
+            fixture.runtime.shutdown().await;
+            ended
+        });
+        let holder = ours_at(own);
+        assert_eq!(
+            (ended, host.killed.lock().unwrap().clone()),
+            (
+                vec!["ended", "ended", "left", "answers", "left", "ended", "gone"],
+                vec![holder, holder, started]
+            )
+        );
+        assert!(
+            !fixture
+                .runtime
+                .unanswered
+                .lock()
+                .unwrap()
+                .contains_key(&id(6))
+        );
+    }
+
+    /// The holder `recorded_at` names at `pid`, as host-guard is asked to vouch for it.
+    fn ours_at(pid: rustix::process::Pid) -> HolderProcess {
+        HolderProcess {
+            pid,
+            start: fake_hello().holder_start.get(),
+            mark: Some(MARK),
+        }
+    }
+
+    /// A holder the host won't vouch for, its name, start or mark another's now, is left running,
+    /// though the kernel names its pid at the socket.
+    #[test]
+    fn leaves_an_unanswering_holder_the_host_wont_vouch_for() {
+        let (mut fixture, host) = Fixture::new(
+            FakeHost {
+                kills: false,
+                ..FakeHost::default()
+            },
+            |_| {},
+        );
+        let own = rustix::process::getpid();
+        let came = block_on(async {
+            fixture.serve(&id(1), Answering::Silent);
+            let recorded = recorded_at(&fixture, &id(1), own.as_raw_pid());
+            let came = fixture
+                .runtime
+                .end_unanswering(&id(1), Some(&recorded))
+                .await
+                .unwrap();
+            fixture.runtime.shutdown().await;
+            came
+        });
+        assert!(
+            matches!(&came, Unanswering::Left(why) if why.contains("isn't the holder recorded")),
+            "{came:?}"
+        );
+        assert_eq!(host.killed.lock().unwrap().clone(), vec![ours_at(own)]);
+    }
+
+    /// A listing names the terminals whose holders speak no protocol this build does apart from
+    /// those it couldn't read, and lists neither.
+    #[test]
+    fn lists_an_outdated_holder_as_unservable_and_a_silent_one_as_unreadable() {
+        let (mut fixture, _) = Fixture::new(FakeHost::default(), |_| {});
+        let listing = block_on(async {
+            fixture.serve(&id(1), Answering::Hello(Box::new(hello_of(&id(1)))));
+            fixture.serve(&id(2), Answering::Outdated);
+            fixture.serve(&id(3), Answering::Silent);
+            let listing = fixture.runtime.listing().await.unwrap();
+            fixture.runtime.shutdown().await;
+            listing
+        });
+        let entries: Vec<TerminalId> = listing
+            .entries
+            .iter()
+            .map(|e| e.terminal.terminal_id.clone())
+            .collect();
+        assert_eq!(
+            (entries, listing.unreadable, listing.unservable),
+            (vec![id(1)], vec![id(3)], vec![id(2)])
+        );
     }
 
     /// The runtime's watches ask the host as `gone` does: a holder whose process can't be read

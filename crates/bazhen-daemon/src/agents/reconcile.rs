@@ -24,8 +24,9 @@ use super::lifecycle::{ClosedMail, Closing, append, exited_at, record_closed, re
 use super::watch::{adopt, kept_runtime_ref, losable, runtime_ref};
 use super::{AgentError, Agents};
 use crate::shells::{RUNTIME, another_launch, generation_of, locator_of};
-use crate::terminals::{AgentsFound, FoundAgent, Recorded};
+use crate::terminals::{AgentsFound, FoundAgent, Recorded, Unanswering};
 use crate::tokens::unheld;
+use crate::unanswered::{Look, Unanswered};
 
 mod tick;
 
@@ -37,6 +38,8 @@ pub(crate) struct Unreconciled {
     said: Vec<String>,
     /// What the watch carries from one tick to the next.
     watch: tick::Ticking,
+    /// The holders that don't answer at terminals no agent runs in.
+    unanswered: Unanswered,
 }
 
 /// Why an agent wasn't settled this time. Each is tried again.
@@ -100,6 +103,15 @@ impl From<AgentsFound> for Listed {
             unreadable: read.unreadable.into_iter().collect(),
         }
     }
+}
+
+/// The terminals whose holders `read` found and couldn't read or speak to.
+fn unanswering(read: &AgentsFound) -> Vec<TerminalId> {
+    read.unreadable
+        .iter()
+        .chain(&read.unservable)
+        .cloned()
+        .collect()
 }
 
 /// Whether an agent in `state` may still be running, as `recoverable_agents` reads them.
@@ -198,9 +210,13 @@ fn orphaned(
     let Some(row) = row else {
         return true;
     };
-    if row.agent_id != found.agent_id {
-        return false;
-    }
+    row.agent_id == found.agent_id && left_by_its_agent(row, current)
+}
+
+/// Whether `row`, an agent's terminal, runs no agent now, by what the store says of that agent
+/// with its current terminal, `current`: one its agent has left or that has ended, or one of an
+/// agent closed or failed.
+fn left_by_its_agent(row: &AgentTerminal, current: Option<&AgentTerminal>) -> bool {
     let ended = |state| {
         matches!(
             state,
@@ -480,7 +496,11 @@ impl Agents {
     /// close fails, is left for the next try.
     async fn close_orphans(&self) {
         match self.deps.terminals.agents().await {
-            Ok(read) => self.close_orphans_among(read.found).await,
+            Ok(read) => {
+                let unanswering = unanswering(&read);
+                self.close_orphans_among(read.found).await;
+                self.end_unanswering_orphans(unanswering).await;
+            }
             Err(err) => {
                 tracing::warn!("bazhen: reconcile: could not read the {RUNTIME} agents: {err}");
             }
@@ -527,6 +547,128 @@ impl Agents {
                     found.agent_id
                 ),
             }
+        }
+    }
+
+    /// Ends each holder of `unanswering`, terminals whose holders can't be read or spoken to, at
+    /// a terminal no agent runs in, as the shells' strays are ended: in its agent's turn, only
+    /// once it has gone `UNANSWERED_FOR` unanswered, and only at the pid the runtime proves is the
+    /// holder recorded or started for that terminal. A terminal no agent was made for is left
+    /// alone: nothing recorded names its holder.
+    async fn end_unanswering_orphans(&self, unanswering: Vec<TerminalId>) {
+        self.unreconciled()
+            .unanswered
+            .retain(|id| unanswering.iter().any(|terminal| terminal.as_str() == id));
+        for terminal in &unanswering {
+            self.end_unanswering_orphan(terminal).await;
+        }
+    }
+
+    async fn end_unanswering_orphan(&self, terminal: &TerminalId) {
+        let id = terminal.as_str();
+        let agent = match self.terminal_rows(terminal).await {
+            Ok((Some(row), _)) => row.agent_id,
+            Ok((None, _)) => {
+                self.unreconciled().unanswered.forget(id);
+                return;
+            }
+            Err(err) => {
+                self.say_of_unanswering(id, &format!("terminal {id} couldn't be read: {err}"));
+                return;
+            }
+        };
+        let Some(_turn) = self.deps.turns.try_take(agent.as_str()) else {
+            return;
+        };
+        let (row, current) = match self.terminal_rows(terminal).await {
+            Ok((Some(row), current)) if row.agent_id == agent => (row, current),
+            Ok(_) => return,
+            Err(err) => {
+                self.say_of_unanswering(id, &format!("terminal {id} couldn't be read: {err}"));
+                return;
+            }
+        };
+        let ours = row
+            .runtime_kind
+            .as_deref()
+            .is_none_or(|kind| kind == RUNTIME);
+        if !ours || !left_by_its_agent(&row, current.as_ref()) {
+            self.unreconciled().unanswered.forget(id);
+            return;
+        }
+        let look = self.unreconciled().unanswered.look(id);
+        match look {
+            Look::First => {
+                tracing::warn!(
+                    "bazhen: reconcile: terminal {id}, which agent {agent} no longer runs in, has a holder that still runs and doesn't answer; it is ended if it still doesn't in a minute"
+                );
+                return;
+            }
+            Look::Waiting => return,
+            Look::Due => {}
+        }
+        let held = recorded(&row);
+        match self
+            .deps
+            .terminals
+            .end_unanswering(terminal, held.as_ref())
+            .await
+        {
+            Ok(Unanswering::Ended { pid }) => {
+                self.unreconciled().unanswered.forget(id);
+                tracing::warn!(
+                    "bazhen: reconcile: sent SIGKILL to holder pid {pid} of terminal {id}, which agent {agent} no longer runs in: it went a minute unanswered, and the kernel showed it as the holder recorded or started for that terminal"
+                );
+            }
+            Ok(Unanswering::Answers | Unanswering::Gone) => {
+                self.unreconciled().unanswered.forget(id);
+            }
+            Ok(Unanswering::Left(why)) => self.deferred_unanswering(
+                id,
+                &format!(
+                    "terminal {id} runs for agent {agent}, which no longer runs in it, and its holder doesn't answer and is left running: {why}"
+                ),
+            ),
+            Err(err) => self.deferred_unanswering(
+                id,
+                &format!(
+                    "terminal {id} runs for agent {agent}, which no longer runs in it, and its holder doesn't answer and can't be ended: {err}"
+                ),
+            ),
+        }
+    }
+
+    /// The agent `terminal` was made for, with that terminal, and that agent with its current
+    /// terminal.
+    async fn terminal_rows(
+        &self,
+        terminal: &TerminalId,
+    ) -> Result<(Option<AgentTerminal>, Option<AgentTerminal>), AgentError> {
+        let terminal = terminal.clone();
+        self.write(move |w| {
+            let reads = w.reads();
+            let row = reads.agent_with_terminal(terminal.as_str())?;
+            let current = match &row {
+                Some(row) => reads.agent_terminal(row.agent_id.as_str())?,
+                None => None,
+            };
+            Ok((row, current))
+        })
+        .await
+    }
+
+    /// Says `said` of the unanswering holder at terminal `id`, which a try couldn't end, as
+    /// `say_of_unanswering` does, and tries it again only once it has gone `UNANSWERED_FOR`
+    /// unanswered since.
+    fn deferred_unanswering(&self, id: &str, said: &str) {
+        self.unreconciled().unanswered.defer(id);
+        self.say_of_unanswering(id, said);
+    }
+
+    /// Says `said` of the unanswering holder at terminal `id`, unless it was said of it last.
+    fn say_of_unanswering(&self, id: &str, said: &str) {
+        if self.unreconciled().unanswered.says(id, said) {
+            tracing::warn!("bazhen: reconcile: {said}");
         }
     }
 
@@ -701,10 +843,12 @@ mod tests {
     use super::*;
     use crate::agents::restart::tests::{exited, exited_on, lost};
     use crate::agents::tests::{Fixture, request, setup_with, stubbed};
-    use crate::terminals::fake::{Held, MARK, recorded_at};
+    use crate::shells::tests::Said;
+    use crate::terminals::fake::{HOLDER_PID, Held, MARK, recorded_at};
     use crate::terminals::{Event, TerminalError};
     use crate::testing::runtime;
     use crate::testing::stub_harness::{STUB_SESSION, StubHarness, pull};
+    use crate::unanswered::UNANSWERED_FOR;
 
     /// A terminal no agent was made for.
     const STRAY: &str = "term_0190a1b2c3d47abc8def0123456789ff";
@@ -2150,6 +2294,106 @@ mod tests {
         closed_by_force(&f, &agent);
         let events = recorded(&f, || ticked(&f));
         assert_eq!((events, closed(&f)), (Vec::<String>::new(), vec![terminal]));
+    }
+
+    /// The terminals whose unanswering holders were ended after each tick, each tick `after` the
+    /// last.
+    fn ended_after_ticks(f: &Fixture, after: &[Duration]) -> Vec<Vec<String>> {
+        after
+            .iter()
+            .map(|by| {
+                f.agents.unreconciled().unanswered.backdate(*by);
+                ticked(f);
+                let mut ended = Vec::new();
+                f.fake()
+                    .set(|state| ended.clone_from(&state.unanswering_ended));
+                ended
+            })
+            .collect()
+    }
+
+    #[test]
+    fn ends_on_the_tick_the_unanswering_holder_of_an_agent_closed_by_force_once_it_goes_a_minute_unanswered()
+     {
+        let f = setup_with(crate::agents::tests::Setup::default());
+        let said = Said::default();
+        let _logging = said.logging();
+        let (agent, terminal) = launched(&f, "k-1");
+        f.fake().set(|state| {
+            state.unreadable.insert(terminal.clone());
+        });
+        closed_by_force(&f, &agent);
+        let ended = ended_after_ticks(
+            &f,
+            &[
+                Duration::ZERO,
+                Duration::from_secs(5),
+                Duration::from_secs(55),
+            ],
+        );
+        ticked(&f);
+        assert_eq!(
+            (
+                ended,
+                closed(&f),
+                said.times(&format!(
+                    "sent SIGKILL to holder pid {HOLDER_PID} of terminal {terminal}, which agent {agent} no longer runs in"
+                )),
+            ),
+            (
+                vec![vec![], vec![], vec![terminal]],
+                Vec::<String>::new(),
+                1
+            )
+        );
+    }
+
+    #[test]
+    fn tries_an_unanswering_holder_it_cant_prove_its_terminals_again_only_a_minute_later() {
+        let f = setup_with(crate::agents::tests::Setup::default());
+        let (agent, terminal) = launched(&f, "k-1");
+        f.fake().set(|state| {
+            state.unreadable.insert(terminal.clone());
+            state.unanswering_unproved.insert(terminal.clone());
+        });
+        closed_by_force(&f, &agent);
+        let asked: Vec<usize> = [
+            Duration::ZERO,
+            UNANSWERED_FOR,
+            Duration::from_secs(5),
+            Duration::from_secs(5),
+            Duration::from_secs(50),
+        ]
+        .into_iter()
+        .map(|by| {
+            f.agents.unreconciled().unanswered.backdate(by);
+            ticked(&f);
+            let mut asked = 0;
+            f.fake().set(|state| asked = state.unanswering_asked);
+            asked
+        })
+        .collect();
+        assert_eq!(
+            (asked, closed(&f)),
+            (vec![0, 1, 1, 1, 2], Vec::<String>::new())
+        );
+    }
+
+    #[test]
+    fn leaves_the_unanswering_holders_of_a_running_agent_and_of_a_terminal_no_agent_was_made_for() {
+        let f = setup_with(crate::agents::tests::Setup::default());
+        let (agent, terminal) = launched(&f, "k-1");
+        f.fake().start_unseen(STRAY, &agent, 0);
+        f.fake().set(|state| {
+            state.unreadable.insert(terminal.clone());
+            state.unservable.insert(STRAY.to_owned());
+        });
+        let was = state(&f, &agent);
+        let ended = ended_after_ticks(&f, &[UNANSWERED_FOR; 3]);
+        assert_eq!(
+            (ended, closed(&f), state(&f, &agent)),
+            (vec![Vec::<String>::new(); 3], Vec::<String>::new(), was)
+        );
     }
 
     #[test]

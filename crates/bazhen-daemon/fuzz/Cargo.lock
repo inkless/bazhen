@@ -314,6 +314,7 @@ dependencies = [
  "bazhen-holder-proto",
  "bazhen-host-guard",
  "bazhen-json",
+ "bazhen-pid",
  "bazhen-protocol",
  "futures-util",
  "rustix",

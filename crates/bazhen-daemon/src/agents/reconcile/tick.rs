@@ -134,6 +134,7 @@ impl Agents {
             .await
             .map_err(|err| format!("could not read the {RUNTIME} agents: {err}"))?;
         let mut orphans = read.found.clone();
+        let unanswering = super::unanswering(&read);
         let listed = Listed::from(read);
         // What a start's reconcile couldn't settle was left by a daemon that died.
         let restarted: BTreeSet<String> = self.unreconciled_ids().into_iter().collect();
@@ -190,6 +191,7 @@ impl Agents {
         }
         orphans.retain(|found| !closed.contains(&found.terminal.terminal_id));
         self.close_orphans_among(orphans).await;
+        self.end_unanswering_orphans(unanswering).await;
         Ok(())
     }
 
@@ -252,7 +254,7 @@ impl Agents {
         Ok(())
     }
 
-    fn unreconciled(&self) -> std::sync::MutexGuard<'_, super::Unreconciled> {
+    pub(super) fn unreconciled(&self) -> std::sync::MutexGuard<'_, super::Unreconciled> {
         self.unreconciled
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

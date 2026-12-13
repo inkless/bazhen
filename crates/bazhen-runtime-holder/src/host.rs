@@ -9,8 +9,8 @@ use std::pin::Pin;
 
 use bazhen_holder::{process, start_time};
 use bazhen_host_guard::holder::{
-    HolderProcess, Recorded, StartError, StartHolderOptions, StartedHolder, holder_mark,
-    holder_running, rebind_holder_socket, start_holder,
+    HolderProcess, HolderUse, Recorded, StartError, StartHolderOptions, StartedHolder, holder_mark,
+    holder_running, kill_holder, rebind_holder_socket, start_holder, vouch,
 };
 use bazhen_host_guard::scope::{
     CapsRefused, Containment, TerminalCaps, in_terminal_scope, probe_containment,
@@ -39,6 +39,9 @@ pub(crate) trait Host: Send + Sync + fmt::Debug {
     fn probe(&self, caps: TerminalCaps) -> Boxed<Result<Containment, CapsRefused>>;
     /// SIGUSR1 to a holder whose socket is gone, through host-guard's check of it.
     fn rebind(&self, holder: HolderProcess) -> Boxed<Result<bool, bazhen_host_guard::Error>>;
+    /// SIGKILL to a holder, through host-guard's check that the kernel still shows its pid as
+    /// that holder: whether it was sent.
+    fn kill(&self, holder: HolderProcess) -> Result<bool, bazhen_host_guard::Error>;
     /// host-guard's `holder_running`: whether the pid still belongs to the holder, or `None` when
     /// the read can't tell. This and the reads below are a few `/proc` or `libproc` reads, made
     /// inline.
@@ -86,6 +89,10 @@ impl Host for System {
 
     fn rebind(&self, holder: HolderProcess) -> Boxed<Result<bool, bazhen_host_guard::Error>> {
         Box::pin(rebind_holder_socket(holder))
+    }
+
+    fn kill(&self, holder: HolderProcess) -> Result<bool, bazhen_host_guard::Error> {
+        vouch(holder, HolderUse::Kill).map_or(Ok(false), kill_holder)
     }
 
     fn running(&self, holder: HolderProcess) -> Option<bool> {

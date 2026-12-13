@@ -7,7 +7,9 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use bazhen_holder::ring::RING_BYTES;
-use bazhen_holder_proto::body::{Count, ExitStatus, Generation, HistoryLines, Signal, Size};
+use bazhen_holder_proto::body::{
+    Count, ExitStatus, Generation, HistoryLines, Signal, Size, StartTime,
+};
 use bazhen_host_guard::holder::is_vouchable;
 use bazhen_host_guard::scope::{Containment, TerminalCaps, in_terminal_scope, probe_containment};
 use bazhen_protocol::ids::TerminalId;
@@ -18,7 +20,7 @@ use crate::fake_holder::fake_hello;
 use crate::locator::{HolderLocator, HolderRef, os_pid};
 use crate::runtime::{
     ForegroundProcess, HELLO, HolderRuntime, Needs, ProcessLaunch, REQUEST, RuntimeError,
-    RuntimeOptions, TerminalSpec,
+    RuntimeOptions, TerminalSpec, Unanswering,
 };
 use crate::sockets::HolderRoot;
 use crate::stream::{StreamEnd, StreamEvent, StreamEvents};
@@ -287,6 +289,41 @@ fn tells_an_exit_and_a_respawn_as_the_holder_pushes_them() {
             }
         );
         holders.close(&runtime, &next).await.unwrap();
+        runtime.shutdown().await;
+    });
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn ends_a_stopped_holder_only_at_the_start_recorded_for_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let dir = TempDir::new();
+    let runtime = runtime(&dir, None);
+    let holders = Holders::default();
+    block_on(async {
+        let made = holders.keep(runtime.create(spec(&id(1), "/")).await.unwrap());
+        let holder = made.holder().unwrap();
+        let stopped = bazhen_test_signal::signal_if(
+            holder.pid.as_raw_pid(),
+            bazhen_test_signal::Signal::STOP,
+            || is_vouchable(holder),
+        );
+        assert_eq!(stopped, Ok(true));
+        let mut restarted = made.clone();
+        restarted.locator.holder_start =
+            StartTime::new(made.locator.holder_start.get() + 1000).unwrap();
+        let elsewhere = runtime
+            .end_unanswering(&made.terminal_id, Some(&restarted))
+            .await
+            .unwrap();
+        assert!(matches!(elsewhere, Unanswering::Left(_)), "{elsewhere:?}");
+        assert!(is_vouchable(holder));
+        let ended = runtime
+            .end_unanswering(&made.terminal_id, Some(&made))
+            .await
+            .unwrap();
+        assert_eq!(ended, Unanswering::Ended(holder));
+        reaped(&runtime, &made).await;
         runtime.shutdown().await;
     });
 }

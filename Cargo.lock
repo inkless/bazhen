@@ -413,6 +413,7 @@ dependencies = [
  "bazhen-holder-proto",
  "bazhen-host-guard",
  "bazhen-json",
+ "bazhen-pid",
  "bazhen-protocol",
  "bazhen-test-signal",
  "futures-util",

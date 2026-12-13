@@ -183,11 +183,13 @@ pub(crate) struct FoundShell {
 }
 
 /// What one read of the shells finds: those read, and those whose holders are there but couldn't
-/// be read, which prove nothing either way.
+/// be read, which prove nothing either way. Those whose holders speak no protocol this build does
+/// are named apart, for the sweeps of ended terminals alone.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ShellsFound {
     pub(crate) found: Vec<FoundShell>,
     pub(crate) unreadable: Vec<TerminalId>,
+    pub(crate) unservable: Vec<TerminalId>,
 }
 
 impl ShellsFound {
@@ -222,11 +224,26 @@ pub(crate) struct FoundAgent {
 }
 
 /// What one read of the agents' terminals finds: those read, and those whose holders are there
-/// but couldn't be read, which prove nothing either way.
+/// but couldn't be read, which prove nothing either way. Those whose holders speak no protocol
+/// this build does are named apart, for the sweeps of ended terminals alone.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct AgentsFound {
     pub(crate) found: Vec<FoundAgent>,
     pub(crate) unreadable: Vec<TerminalId>,
+    pub(crate) unservable: Vec<TerminalId>,
+}
+
+/// What came of ending a holder that can't be read or spoken to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Unanswering {
+    /// The holder at this pid was sent SIGKILL.
+    Ended { pid: u64 },
+    /// A holder answers there: a close reaches it.
+    Answers,
+    /// Nothing listens there.
+    Gone,
+    /// It was left running, for the reason given.
+    Left(String),
 }
 
 /// What a running shell's foreground holds, as one read of them all finds it.
@@ -306,6 +323,15 @@ pub(crate) trait Terminals: Send + Sync + std::fmt::Debug {
 
     /// Nothing answers for the terminal, and what ran it provably runs no more.
     fn gone<'a>(&'a self, terminal: &'a Recorded) -> Answer<'a, bool>;
+
+    /// Ends the holder at the terminal's socket that can't be read or spoken to, as one that has
+    /// hung, by a signal the runtime sends: only where what listens there is the holder `recorded`
+    /// names, or one the runtime started there, and still is.
+    fn end_unanswering<'a>(
+        &'a self,
+        terminal: &'a TerminalId,
+        recorded: Option<&'a Recorded>,
+    ) -> Answer<'a, Result<Unanswering, TerminalError>>;
 
     /// The terminal's title, with the generation of the process that set it.
     fn title<'a>(
@@ -454,6 +480,14 @@ pub(crate) mod fake {
         pub(crate) unproven: BTreeSet<String>,
         /// Terminals whose holders are there but can't be read: listed as unreadable.
         pub(crate) unreadable: BTreeSet<String>,
+        /// Terminals whose holders speak no protocol this build does: listed as unservable.
+        pub(crate) unservable: BTreeSet<String>,
+        /// The terminals whose holders were ended as unanswering, in order.
+        pub(crate) unanswering_ended: Vec<String>,
+        /// How many times an unanswering holder was asked to be ended.
+        pub(crate) unanswering_asked: usize,
+        /// Terminals whose unanswering holders are left as not proved theirs.
+        pub(crate) unanswering_unproved: BTreeSet<String>,
         /// How long after a moment nothing could start a terminal its holder may still answer,
         /// as twice the holder's hello deadline is: none unless a test sets one.
         pub(crate) hello_margin: std::time::Duration,
@@ -988,6 +1022,10 @@ pub(crate) mod fake {
                         read.unreadable.push(TerminalId::parse(id).unwrap());
                         continue;
                     }
+                    if state.unservable.contains(id) {
+                        read.unservable.push(TerminalId::parse(id).unwrap());
+                        continue;
+                    }
                     read.found.push(FoundShell {
                         terminal: state.found(id, running.generation),
                         dead: running.exited,
@@ -1017,6 +1055,10 @@ pub(crate) mod fake {
                     };
                     if state.unreadable.contains(id) {
                         read.unreadable.push(TerminalId::parse(id).unwrap());
+                        continue;
+                    }
+                    if state.unservable.contains(id) {
+                        read.unservable.push(TerminalId::parse(id).unwrap());
                         continue;
                     }
                     read.found.push(FoundAgent {
@@ -1060,6 +1102,38 @@ pub(crate) mod fake {
                 let state = self.state.lock().unwrap();
                 let id = terminal.terminal_id.as_str();
                 !state.unproven.contains(id) && state.running.get(id).is_none_or(|r| r.gone)
+            })
+        }
+
+        fn end_unanswering<'a>(
+            &'a self,
+            terminal: &'a TerminalId,
+            recorded: Option<&'a Recorded>,
+        ) -> Answer<'a, Result<Unanswering, TerminalError>> {
+            Box::pin(async move {
+                let mut state = self.state.lock().unwrap();
+                let id = terminal.as_str();
+                state.unanswering_asked += 1;
+                if state.running.get(id).is_none_or(|running| running.gone) {
+                    return Ok(Unanswering::Gone);
+                }
+                if !state.unreadable.contains(id) && !state.unservable.contains(id) {
+                    return Ok(Unanswering::Answers);
+                }
+                let at_holder = recorded.is_some_and(|recorded| {
+                    serde_json::from_str::<serde_json::Value>(&recorded.locator)
+                        .ok()
+                        .and_then(|locator| locator["holderPid"].as_str().map(str::to_owned))
+                        == Some(HOLDER_PID.to_string())
+                });
+                if !at_holder || state.unanswering_unproved.contains(id) {
+                    return Ok(Unanswering::Left(
+                        "no holder recorded for it listens there".to_owned(),
+                    ));
+                }
+                state.running.get_mut(id).unwrap().gone = true;
+                state.unanswering_ended.push(id.to_owned());
+                Ok(Unanswering::Ended { pid: HOLDER_PID })
             })
         }
 
