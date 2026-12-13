@@ -47,10 +47,33 @@ that whole session, and so does respawning it, for what the old program left beh
 
 A respawn ends the old program's session in the same way while the new program starts.
 
-A process that left the session with `setsid`, as a daemon does, isn't the terminal's any more,
-and a close leaves it running. To keep a job running after its terminal closes, start it that
-way: `setsid -f <command>` on Linux. `nohup` isn't enough, since a `nohup` job stays in the
-session and the close kills it.
+### What keeps running after you close a terminal
+
+Like closing a tmux pane or a terminal emulator's window, a close leaves running what isn't in
+the terminal's session. These keep running:
+
+- **Programs that left the session on purpose**, with `setsid` or by daemonising, as a server or
+  a daemon does. They aren't the terminal's any more.
+- **Programs run as another user**, with `sudo`; see below.
+- **When the holder itself is killed**, rather than closed, the terminal hangs up, as when a tmux
+  server is killed. The kernel sends `SIGHUP` to the terminal's program alone, and a shell passes
+  it on to its jobs. Whatever ignores it, or never gets it, keeps running.
+
+To keep a job running after its terminal closes, start it outside the session. `nohup` isn't
+enough, since a `nohup` job stays in the session and the close kills it.
+
+- `setsid -f <command>` keeps it in the terminal's scope, under that terminal's memory cap (see
+  Containment).
+- `systemd-run --user <command>` starts it as a unit of its own, outside Bazhen. `systemctl --user
+  stop <unit>` ends it.
+
+To find what a closed terminal left, where terminals are contained, run `systemctl --user
+list-units 'bazhen-terminal-*'`. Each terminal has a scope named after its id
+(`bazhen shells list --all` shows ids), and one still listed for a terminal you closed holds only
+what it left. `systemd-cgls --user-unit <scope>` shows what that is, and `systemctl --user stop
+<scope>` ends all of it. Elsewhere, find each process with `ps` and end it with `kill <pid>`. Before
+you use `pkill -f <pattern>`, check what it matches with `pgrep -af <pattern>`: a pattern matches
+every process of yours whose command line contains it.
 
 ### `sudo` in a terminal
 
@@ -127,14 +150,16 @@ Everything the terminal runs is in that scope, outside the cgroup of the app tha
 `bazhen start` and of the daemon. So closing that app, or an OOM in it, leaves terminals running,
 and a runaway in one terminal can't take memory from the rest.
 
-- **Caps.** `terminals.memory_max` caps each terminal's scope (default `50%` of RAM), and
+- **Caps.** `terminals.memory_max` caps each terminal's program (default `50%` of RAM), and
   `terminals.total_memory_max` caps the slice they share (default `80%`). Each is bytes with an
   optional `K`, `M`, `G` or `T`, at least `64M`; a whole percentage of RAM from `1%` to `100%`; or
   `infinity`. `terminals.swap_max` caps each terminal's swap (default `0`): bytes, `0` for none, or
   `infinity`. A cap the daemon can't use stops it at start, naming the key.
-- **Past a cap**, the kernel kills the biggest process in that scope, which is the runaway rather
-  than its holder. With no swap a runaway reaches that kill at once, instead of filling swap first
-  and stalling every terminal. With systemd 253 or later each scope has `OOMPolicy=continue`, so
+- **Past a cap**, the kernel kills a process of the terminal's program rather than its holder.
+  Inside the scope the holder makes two cgroups: `holder`, for itself, and `terminal`, for the
+  program and everything it starts. `terminal` carries the cap; the scope's cap is that plus 512
+  MiB of room for the holder. With no swap a runaway reaches that kill at once, instead of filling
+  swap first and stalling every terminal. With systemd 253 or later each scope has `OOMPolicy=continue`, so
   systemd leaves the rest of the scope alone, and the holder reports its child's exit by SIGKILL.
   Older systemd takes no `OOMPolicy` on a scope, and doctor says the kernel alone decides what dies.
 - **Decided once, when first needed**: as the daemon starts when `runtime.default` is `holder`,
