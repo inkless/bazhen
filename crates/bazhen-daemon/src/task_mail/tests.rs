@@ -506,3 +506,14 @@ pub(crate) fn last_line_before<'a>(mail: &'a str, paragraph: &str) -> &'a str {
         .and_then(|(before, _)| before.lines().last())
         .unwrap_or_default()
 }
+
+#[test]
+fn a_handoff_shows_how_long_its_note_is_but_never_the_note() {
+    let handoff = Handoff {
+        text: "export TOKEN=s3cret",
+        at: "2026-11-16T12:00:00.000Z",
+        by: None,
+        role: None,
+    };
+    crate::redaction::hides_the_secret(&handoff, &["text: 19", "2026-11-16T12:00:00.000Z"]);
+}

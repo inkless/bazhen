@@ -32,12 +32,24 @@ pub(crate) struct Agent<'a> {
 pub(crate) type Who<'a> = Option<Agent<'a>>;
 
 /// The latest handoff note written on a task since it was last given out, and who wrote it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Handoff<'a> {
     pub(crate) text: &'a str,
     pub(crate) at: &'a str,
     pub(crate) by: Who<'a>,
     pub(crate) role: Option<&'a Role>,
+}
+
+/// A handoff note is text an agent wrote: it shows only how long it is.
+impl std::fmt::Debug for Handoff<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Handoff")
+            .field("text", &self.text.len())
+            .field("at", &self.at)
+            .field("by", &self.by)
+            .field("role", &self.role)
+            .finish()
+    }
 }
 
 fn agent_named(agent: Agent<'_>) -> String {
