@@ -66,8 +66,11 @@ pub mod reply_code {
 }
 
 const HEADER: usize = 4;
-/// What a decoder's buffer keeps allocated between reads.
-const KEPT_CAPACITY: usize = 64 << 10;
+/// What a decoder's buffer keeps once the frames that grew it past this are taken. A stream's
+/// steady state is a 64 KiB read appended to a partial `data` frame of up to 64 KiB of output, a
+/// little over 128 KiB, which the buffer's doubling makes 256 KiB: a smaller bound would have it
+/// shrunk and regrown on every read.
+const KEPT_CAPACITY: usize = 256 << 10;
 const LAST_REQUEST: u8 = 0x7f;
 const FIRST_REPLY: u8 = 0x81;
 const EVENTS: std::ops::RangeInclusive<u8> = 0xc0..=0xef;
@@ -703,7 +706,8 @@ fn decode_reply(code: u8, payload: &[u8]) -> Result<Reply, Malformed> {
 pub struct FrameDecoder<F> {
     buffer: Vec<u8>,
     /// Where the next frame starts in `buffer`: frames are read from here, and the bytes before it
-    /// dropped once per `push`, so many small frames in one read cost one copy, not one each.
+    /// dropped once per `push` or `compact`, so many small frames in one read cost one copy, not
+    /// one each.
     start: usize,
     max: usize,
     refused: Option<Malformed>,
@@ -737,15 +741,25 @@ impl<F> FrameDecoder<F> {
         if self.refused.is_some() {
             return;
         }
+        self.drop_taken();
+        self.buffer.extend_from_slice(chunk);
+    }
+
+    fn drop_taken(&mut self) {
         if self.start > 0 {
             self.buffer.drain(..self.start);
             self.start = 0;
         }
-        // A near-cap frame leaves its capacity behind, held for the connection's life otherwise.
-        if self.buffer.len() <= KEPT_CAPACITY {
+    }
+
+    /// Gives back a big frame's room once it is taken, rather than at the next read, which an idle
+    /// connection may not make for hours. Not while what is pending is bigger than the bound: that
+    /// is a frame still arriving, which would be copied whole on every read.
+    fn compact(&mut self) {
+        if self.buffer.capacity() > KEPT_CAPACITY && self.pending().len() <= KEPT_CAPACITY {
+            self.drop_taken();
             self.buffer.shrink_to(KEPT_CAPACITY);
         }
-        self.buffer.extend_from_slice(chunk);
     }
 
     /// The next whole frame, or `None` until more bytes come.
@@ -758,16 +772,23 @@ impl<F> FrameDecoder<F> {
             return Err(refused.clone());
         }
         let next = self.take();
-        if let Err(refused) = &next {
-            self.refused = Some(refused.clone());
-            self.buffer = Vec::new();
-            self.start = 0;
+        match &next {
+            Ok(_) => self.compact(),
+            Err(refused) => {
+                self.refused = Some(refused.clone());
+                self.buffer = Vec::new();
+                self.start = 0;
+            }
         }
         next
     }
 
+    fn pending(&self) -> &[u8] {
+        self.buffer.get(self.start..).unwrap_or_default()
+    }
+
     fn take(&mut self) -> Result<Option<F>, Malformed> {
-        let pending = self.buffer.get(self.start..).unwrap_or_default();
+        let pending = self.pending();
         let Some((header, rest)) = pending.split_first_chunk::<HEADER>() else {
             return Ok(None);
         };
@@ -815,12 +836,12 @@ mod tests {
         for chunk in chunks {
             decoder.push(chunk);
             loop {
-                let before = decoder.start;
+                let before = decoder.pending().len();
                 let Some(frame) = decoder.next_frame()? else {
                     break;
                 };
                 assert!(
-                    decoder.start > before,
+                    decoder.pending().len() < before,
                     "returned a frame without consuming it"
                 );
                 frames.push(frame);
@@ -1024,6 +1045,105 @@ mod tests {
                 data
             ]
         );
+    }
+
+    /// What one read takes from a holder's socket, on either side.
+    const READ: usize = 64 << 10;
+
+    fn data(offset: u64, length: usize) -> Vec<u8> {
+        Reply::Data {
+            offset: Bounded::new(offset).unwrap(),
+            bytes: vec![7; length],
+        }
+        .encode()
+        .unwrap()
+    }
+
+    /// Pushes `bytes` a read at a time, asking for one frame after each, as a connection that
+    /// then goes quiet does.
+    fn read_once_each<F>(decoder: &mut FrameDecoder<F>, bytes: &[u8]) -> Vec<F> {
+        let mut taken = Vec::new();
+        for chunk in bytes.chunks(READ) {
+            decoder.push(chunk);
+            taken.extend(decoder.next_frame().unwrap());
+        }
+        taken
+    }
+
+    #[test]
+    fn gives_a_big_frames_room_back_once_it_is_taken() {
+        let mut decoder = reply_decoder();
+        let taken = read_once_each(&mut decoder, &data(0, 10 << 20));
+        assert_eq!(taken.len(), 1);
+        assert!(
+            decoder.buffer.capacity() <= KEPT_CAPACITY,
+            "kept {} bytes after the frame was taken",
+            decoder.buffer.capacity()
+        );
+    }
+
+    /// Shrunk between reads, a frame still arriving would be copied whole on every read: its
+    /// buffer must only grow, and by doubling.
+    #[test]
+    fn keeps_a_big_frames_room_while_it_arrives() {
+        let mut decoder = reply_decoder();
+        let big = data(0, 10 << 20);
+        let (arriving, last) = big.split_at(big.len() - 1);
+        let mut most = 0;
+        for chunk in arriving.chunks(READ) {
+            decoder.push(chunk);
+            assert!(decoder.next_frame().unwrap().is_none());
+            let capacity = decoder.buffer.capacity();
+            assert!(
+                capacity == most || capacity >= 2 * most,
+                "went from {most} to {capacity} bytes, not by doubling"
+            );
+            most = capacity;
+        }
+        decoder.push(last);
+        assert!(decoder.next_frame().unwrap().is_some());
+    }
+
+    #[test]
+    fn keeps_the_next_frames_head_whole_when_it_gives_a_big_frames_room_back() {
+        let big = data(0, 10 << 20);
+        let small = data(1, 10);
+        let stream = [big.as_slice(), &small].concat();
+        let (head, tail) = stream.split_at(big.len() + 5);
+        let mut decoder = reply_decoder();
+        assert_eq!(read_once_each(&mut decoder, head).len(), 1);
+        assert!(
+            decoder.buffer.capacity() <= KEPT_CAPACITY,
+            "kept {} bytes after the frame was taken",
+            decoder.buffer.capacity()
+        );
+        decoder.push(tail);
+        assert_eq!(
+            decoder.next_frame().unwrap().unwrap().encode().unwrap(),
+            small
+        );
+    }
+
+    #[test]
+    fn streams_the_largest_data_frames_without_regrowing_its_buffer() {
+        let frames: Vec<u8> = (0..64).flat_map(|n| data(n, 64 << 10)).collect();
+        let mut decoder = reply_decoder();
+        let mut taken = 0;
+        let mut most = 0;
+        for chunk in frames.chunks(READ) {
+            decoder.push(chunk);
+            let capacity = decoder.buffer.capacity();
+            assert!(
+                capacity <= KEPT_CAPACITY,
+                "grew to {capacity} bytes streaming"
+            );
+            assert!(capacity >= most, "shrank from {most} to {capacity} bytes");
+            most = capacity;
+            while decoder.next_frame().unwrap().is_some() {
+                taken += 1;
+            }
+        }
+        assert_eq!(taken, 64);
     }
 
     #[test]
