@@ -1359,6 +1359,12 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   reached only through FrameDecoder::next_frame, fuzzed"""
 "crates/bazhen-holder-proto/src/frame.rs::FrameDecoder::take" = """\
   reached only through FrameDecoder::next_frame, fuzzed"""
+"crates/bazhen-holder-proto/src/frame.rs::FrameDecoder::compact" = """\
+  reached only through FrameDecoder::next_frame, fuzzed"""
+"crates/bazhen-holder-proto/src/frame.rs::FrameDecoder::drop_taken" = """\
+  reached only through FrameDecoder::push and FrameDecoder::next_frame, both fuzzed"""
+"crates/bazhen-holder-proto/src/frame.rs::FrameDecoder::pending" = """\
+  returns the buffer past its cursor as a slice; reads none of it"""
 "crates/bazhen-holder-engine/src/lib.rs::Engine::parse" = """\
   reached only through Engine::advance, which is fuzzed"""
 "crates/bazhen-holder-engine/src/lib.rs::whole_chars" = """\
