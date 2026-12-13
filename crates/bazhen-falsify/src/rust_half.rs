@@ -21,7 +21,9 @@ use serde_json::Value;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::build_scope::Scope;
+use crate::changes::parse_name_status;
 use crate::guards::breaks_of;
+use crate::moved_targets::{Side, TargetRoot, moved_targets, moved_tests};
 use crate::mutants::{Mutant, unmutate};
 use crate::nextest::{
     RustTest, TestEvent, added_rust_tests, filterable, left_out_ids, libtest_targets,
@@ -776,9 +778,11 @@ pub fn judge_within(
         .map_err(|e| Unjudged::Refused(e.to_string()))?
         .into_iter()
         .collect();
-    let (skipped, added): (Vec<RustTest>, Vec<RustTest>) = added_rust_tests(&at_base, &at_head)
-        .into_iter()
-        .partition(|t| left_out.contains(&t.key()));
+    let moved_from = moved_target_names(branch)?;
+    let (moved, added) = moved_tests(added_rust_tests(&at_base, &at_head), &at_base, &moved_from);
+    say_moved(&moved, &moved_from);
+    let (skipped, added): (Vec<RustTest>, Vec<RustTest>) =
+        added.into_iter().partition(|t| left_out.contains(&t.key()));
     let at_base: BTreeSet<String> = at_base.into_iter().collect();
     if added.is_empty() {
         return Ok(Judgement {
@@ -861,6 +865,85 @@ fn share_of(
         } else {
             Vec::new()
         },
+    }
+}
+
+/// Each test target HEAD has that is a base target moved whole, by the name nextest gives it,
+/// mapped to the base's name for it.
+fn moved_target_names(branch: &Branch) -> Result<BTreeMap<String, String>, Unjudged> {
+    let (top, env) = (&branch.top, &branch.env);
+    let changes = parse_name_status(&git(
+        &[
+            "diff",
+            "--name-status",
+            "-z",
+            "-M",
+            &branch.base,
+            &branch.head,
+        ],
+        top,
+        env,
+    )?);
+    let rev = |side| match side {
+        Side::Base => branch.base.as_str(),
+        Side::Head => branch.head.as_str(),
+    };
+    // A listing that fails reads as no file, which no moved target matches.
+    let files = |side, root: &TargetRoot| {
+        git(
+            &[
+                "ls-tree",
+                "-r",
+                "-z",
+                "--name-only",
+                rev(side),
+                "--",
+                &root.path(),
+            ],
+            top,
+            env,
+        )
+        .map_or_default(|out| {
+            out.split('\0')
+                .filter(|p| !p.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+    };
+    let package = |side, root: &TargetRoot| {
+        let manifest = git(
+            &["show", &format!("{}:{}/Cargo.toml", rev(side), root.krate)],
+            top,
+            env,
+        )
+        .ok()?;
+        package_name(&manifest).map(str::to_owned)
+    };
+    Ok(moved_targets(&changes, &files)
+        .into_iter()
+        .filter_map(|(to, from)| {
+            let to_package = package(Side::Head, &to)?;
+            let from_package = package(Side::Base, &from)?;
+            Some((
+                format!("{to_package}::{}", to.bin),
+                format!("{from_package}::{}", from.bin),
+            ))
+        })
+        .collect())
+}
+
+fn say_moved(moved: &[RustTest], moved_from: &BTreeMap<String, String>) {
+    let mut by_target: BTreeMap<&str, usize> = BTreeMap::new();
+    for t in moved {
+        *by_target.entry(&t.target).or_default() += 1;
+    }
+    for (target, n) in by_target {
+        let from = moved_from.get(target).map_or("", String::as_str);
+        say(&format!(
+            "falsify: {} of {target} are {from}'s, whose files all moved here unchanged, so none \
+             is new",
+            counted(n, "Rust test")
+        ));
     }
 }
 
