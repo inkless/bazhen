@@ -531,6 +531,7 @@ mod tests {
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
 
+    use bazhen_cgroup::ChildCgroup;
     use bazhen_holder_proto::body::{Argv, Env, Generation, NonEmpty, ProcessSpec};
     use proptest::prelude::*;
     use rustix::process::{WaitId, WaitIdOptions, waitid};
@@ -538,7 +539,6 @@ mod tests {
     use super::*;
     use crate::child::{ChildProcess, Reaper};
     use crate::pty::{self, Pty, WindowSize};
-    use bazhen_cgroup::ChildCgroup;
 
     const DEADLINE: Duration = Duration::from_secs(5);
 

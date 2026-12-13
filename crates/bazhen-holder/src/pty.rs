@@ -18,6 +18,7 @@ use std::os::unix::process::CommandExt as _;
 use std::process::{Command, Stdio};
 use std::ptr;
 
+use bazhen_cgroup::ChildCgroup;
 use bazhen_holder_proto::body::{Cols, ProcessSpec, Rows, Size};
 use rustix::fs::{Dev, fstat};
 use rustix::io::{FdFlags, fcntl_setfd, ioctl_fionbio};
@@ -31,7 +32,6 @@ use thiserror::Error;
 use crate::child::{ChildProcess, Reaper};
 use crate::ptmx::open_master;
 use crate::signals;
-use bazhen_cgroup::ChildCgroup;
 
 /// The terminal type the holder presents: the one its engine emulates and browsers render.
 const TERM: &str = "xterm-256color";

@@ -86,8 +86,9 @@ pub fn unit_name() -> String {
 }
 
 /// Whether systemd enforces `cap` here: it sets the shared slice's cap, then starts a scope like a
-/// real one, reads the caps from inside it, and splits it in two as a real one is split. A user manager without the memory controller takes
-/// `MemoryMax` and enforces nothing, and only reading it back tells the two apart.
+/// real one, reads the caps from inside it, and splits it in two as a real one is split. A user
+/// manager without the memory controller takes `MemoryMax` and enforces nothing, and only reading
+/// it back tells the two apart.
 ///
 /// # Errors
 ///
