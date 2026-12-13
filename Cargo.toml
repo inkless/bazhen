@@ -6,6 +6,7 @@ resolver = "3"
 edition = "2024"
 rust-version = "1.100"
 publish = false
+license = "MIT OR Apache-2.0"
 
 # Every third-party crate is pinned here, exactly, and members take it with `{ workspace = true }`
 # (docs/standards/rust.md § Dependencies).

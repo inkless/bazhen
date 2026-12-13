@@ -44,6 +44,7 @@ allow_attributes_without_reason = "forbid"
 "#;
 
 /// The root manifest's other tables, exactly: one workspace over crates/, nothing excluded, the
+/// licence every member takes (MIT OR Apache-2.0, as LICENSE-MIT and LICENSE-APACHE say), the
 /// profile the hook's release build uses, and the holder's, which must unwind: the holder catches a
 /// panic in its terminal engine and replaces the engine, and under `abort` the panic would end the
 /// holder and hang its terminal up. bazhen-client is optimized in `dev`, which `test` inherits:
@@ -59,6 +60,7 @@ resolver = "3"
 edition = "2024"
 rust-version = "1.100"
 publish = false
+license = "MIT OR Apache-2.0"
 
 [profile.release]
 lto = true
