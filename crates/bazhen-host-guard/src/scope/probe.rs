@@ -8,12 +8,13 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use bazhen_cgroup::Leaves;
 use tokio::process::Command;
 
 use super::{
     CapsRefused, Containment, Enforced, MIN_SYSTEMD, ProbeReading, SIZE_MAX, Scoped,
-    TERMINALS_SLICE, TerminalCaps, mem_total, memory_max_refusal, parse_probe, percentage,
-    scope_args, size_bytes, swap_max_refusal, systemd_version, terminal_probe_script,
+    TERMINALS_SLICE, TerminalCaps, delegating_probe_script, mem_total, memory_max_refusal,
+    parse_probe, percentage, scope_args, size_bytes, swap_max_refusal, systemd_version,
     terminal_properties, unique_unit,
 };
 use crate::group::{Ended, Ran, run_kept};
@@ -189,7 +190,7 @@ async fn probe_caps(caps: &TerminalCaps, deps: &impl ProbeDeps) -> Containment {
     probe_args.extend([
         PROBE_SHELL.to_owned(),
         "-c".to_owned(),
-        terminal_probe_script(),
+        delegating_probe_script(Leaves::TERMINAL),
     ]);
     let probe = deps.run(&systemd_run, &probe_args, &env).await;
     let reading = (probe.code == Some(0))

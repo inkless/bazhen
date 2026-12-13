@@ -62,17 +62,17 @@ esac
 :
 "#;
 
-/// What a terminal's probe scope runs: `PROBE_SCRIPT`, then the two cgroups a holder makes in its
-/// scope, made the same way, and `delegated=yes` once they are: a manager that won't delegate the
-/// memory controller refuses a step.
+/// What a probe scope runs whose real scope splits in two, as a terminal's holder and a capped run
+/// split theirs: `PROBE_SCRIPT`, then `leaves`, made the same way, and `delegated=yes` once they
+/// are: a manager that won't delegate the memory controller refuses a step.
 #[must_use]
-pub fn terminal_probe_script() -> String {
+pub fn delegating_probe_script(leaves: Leaves) -> String {
+    let Leaves { own, child } = leaves;
     format!(
-        "{PROBE_SCRIPT}{}",
-        r#"case $cg in /?*)
-  { mkdir "$mount$cg/holder" && echo 0 > "$mount$cg/holder/cgroup.procs" &&
-    echo +memory > "$mount$cg/cgroup.subtree_control" && mkdir "$mount$cg/terminal" &&
-    echo max > "$mount$cg/terminal/memory.max" && echo delegated=yes; } 2>/dev/null ;;
+        r#"{PROBE_SCRIPT}case $cg in /?*)
+  {{ mkdir "$mount$cg/{own}" && echo 0 > "$mount$cg/{own}/cgroup.procs" &&
+    echo +memory > "$mount$cg/cgroup.subtree_control" && mkdir "$mount$cg/{child}" &&
+    echo max > "$mount$cg/{child}/memory.max" && echo delegated=yes; }} 2>/dev/null ;;
 esac
 :
 "#
@@ -360,10 +360,10 @@ mod tests {
     use rustix::process::Pid;
 
     use super::{
-        CapsRefused, Containment, Enforced, HOLDER_ROOM, PROBE_SCRIPT, ProbeDeps, ProbeReading,
-        Scoped, Step, TERMINALS_SLICE, TerminalCaps, in_terminal_scope_by, is_terminal_scope,
-        mem_total, memory_max_refusal, parse_probe, probe_with, scope_args, swap_max_refusal,
-        systemd_version, terminal_probe_script, terminal_scope,
+        CapsRefused, Containment, Enforced, HOLDER_ROOM, Leaves, PROBE_SCRIPT, ProbeDeps,
+        ProbeReading, Scoped, Step, TERMINALS_SLICE, TerminalCaps, delegating_probe_script,
+        in_terminal_scope_by, is_terminal_scope, mem_total, memory_max_refusal, parse_probe,
+        probe_with, scope_args, swap_max_refusal, systemd_version, terminal_scope,
     };
 
     const GIB: u64 = 1 << 30;
@@ -469,7 +469,11 @@ mod tests {
         fn probe_args(&self) -> Vec<String> {
             self.calls()
                 .into_iter()
-                .find(|c| c.args.iter().any(|a| *a == terminal_probe_script()))
+                .find(|c| {
+                    c.args
+                        .iter()
+                        .any(|a| *a == delegating_probe_script(Leaves::TERMINAL))
+                })
                 .expect("no probe scope was started")
                 .args
         }
@@ -622,7 +626,11 @@ mod tests {
         );
         let probed = calls
             .iter()
-            .position(|c| c.args.iter().any(|a| *a == terminal_probe_script()))
+            .position(|c| {
+                c.args
+                    .iter()
+                    .any(|a| *a == delegating_probe_script(Leaves::TERMINAL))
+            })
             .unwrap();
         assert!(set < probed);
     }
@@ -647,7 +655,12 @@ mod tests {
         assert!(args.contains(&format!("--unit=bazhen-probe-{pid}-0123456789ab.scope")));
         assert_eq!(
             args[args.len() - 4..],
-            ["--", "/bin/sh", "-c", &terminal_probe_script()]
+            [
+                "--",
+                "/bin/sh",
+                "-c",
+                &delegating_probe_script(Leaves::TERMINAL)
+            ]
         );
     }
 
@@ -1254,22 +1267,35 @@ mod tests {
     }
 
     #[test]
-    fn a_terminals_probe_makes_the_holders_two_cgroups_in_its_own_and_says_so() {
+    fn a_delegating_probe_makes_the_two_cgroups_it_is_given_in_its_own_and_says_so() {
         let delegated = |text: &str| format!("{text}delegated=yes\n");
-        assert_eq!(
-            probed(&terminal_probe_script()),
-            [
-                (
-                    "nested",
-                    delegated("memory=3\nswap=4\nslice=2\nsliceSwap=8\n")
-                ),
-                ("below_root", delegated("memory=5\nslice=1\nsliceSwap=6\n")),
-                ("root", "memory=1\nswap=6\n".to_owned()),
-                ("no_slice_cap", delegated("memory=7\n")),
-                ("none", String::new()),
-                ("missing", String::new()),
-            ]
-        );
+        let capped = Leaves {
+            own: "runner",
+            child: "tests",
+        };
+        for leaves in [Leaves::TERMINAL, capped] {
+            let script = delegating_probe_script(leaves);
+            assert!(
+                script.contains(&format!("/{}/cgroup.procs", leaves.own))
+                    && script.contains(&format!("/{}/memory.max", leaves.child)),
+                "{script}"
+            );
+            assert_eq!(
+                probed(&script),
+                [
+                    (
+                        "nested",
+                        delegated("memory=3\nswap=4\nslice=2\nsliceSwap=8\n")
+                    ),
+                    ("below_root", delegated("memory=5\nslice=1\nsliceSwap=6\n")),
+                    ("root", "memory=1\nswap=6\n".to_owned()),
+                    ("no_slice_cap", delegated("memory=7\n")),
+                    ("none", String::new()),
+                    ("missing", String::new()),
+                ],
+                "{leaves:?}"
+            );
+        }
     }
 
     /// Only an executable file in an absolute directory, as the scope's `systemd-run` is kept.
