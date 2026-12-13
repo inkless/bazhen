@@ -6,6 +6,7 @@ pub mod capped;
 pub mod children;
 pub mod compiled;
 pub mod configs;
+pub mod content_debug;
 pub mod context;
 pub mod crate_names;
 pub mod decoder_fns;
@@ -119,7 +120,9 @@ pub fn check(
     ));
     out.extend(compiled::failures(&sources, &test_only));
     out.extend(protocol_objects::failures(&sources, &test_only));
-    out.extend(decoders::rule(tree, &sources, &test_only, &lists.decoders));
+    let product = product::Product::read(&sources, &test_only);
+    out.extend(decoders::rule(tree, &product, &lists.decoders));
+    out.extend(content_debug::failures(&product, &lists.content));
     out.extend(signals::failures(
         tree,
         &sources,

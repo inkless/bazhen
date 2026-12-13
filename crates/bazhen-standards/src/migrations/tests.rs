@@ -1798,7 +1798,7 @@ fn refuses_a_list_that_drops_reorders_or_puts_a_new_one_before_migrations_on_mai
 fn is_one_of_the_rules_check_runs() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut tree = store(&store_rs(&entry(A), &[A]), &[A]);
-    for list in ["signals", "decoders", "crates", "tests"] {
+    for list in ["signals", "decoders", "crates", "tests", "content"] {
         let path = format!("standards/{list}.toml");
         tree.insert(&path, std::fs::read(root.join(&path)).unwrap());
     }

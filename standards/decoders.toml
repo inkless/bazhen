@@ -1975,6 +1975,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-standards/src/manifests.rs::failures" = """\
   reads the repository's own Cargo manifests as UTF-8 text and hands them to the toml crate, \
   whose parser is the decoder and is fuzzed upstream; it compares the tables it gets"""
+"crates/bazhen-standards/src/content_debug.rs::Read::items" = """\
+  reads the syntax tree syn already parsed of the repository's own product files; parses nothing"""
 "crates/bazhen-standards/src/crate_names.rs::Manifests::read" = """\
   reads the repository's own Cargo manifests as UTF-8 text and hands them to the toml crate, \
   whose parser is the decoder and is fuzzed upstream; it reads names from the tables it gets"""

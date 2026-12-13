@@ -23,7 +23,7 @@ use crate::product::Product;
 use crate::resolver::{
     ItemId, ItemKind, ModuleId, ModuleTable, Named, Node, UseBinding, type_paths,
 };
-use crate::rust_source::{Lexed, Sources};
+use crate::rust_source::Lexed;
 use crate::tree::Tree;
 
 const LIST: &str = "standards/decoders.toml";
@@ -688,16 +688,10 @@ fn decoders_of(
 
 /// The decoder rule over the workspace's product Rust, whole: what keeps a file or a manifest from
 /// being read, what a macro pin or a type hides, and the decoders and lists.
-pub fn rule(
-    tree: &dyn Tree,
-    sources: &Sources,
-    test_only: &BTreeSet<String>,
-    lists: &Decoders,
-) -> Vec<Finding> {
-    let product = Product::read(sources, test_only);
+pub fn rule(tree: &dyn Tree, product: &Product, lists: &Decoders) -> Vec<Finding> {
     let manifests = Manifests::read(tree);
     let table = ModuleTable::new(&product.files, &manifests.crates(&product.crates));
-    let macros = Macros::read(tree, &table, &product, &lists.foreign_macros, &manifests);
+    let macros = Macros::read(tree, &table, product, &lists.foreign_macros, &manifests);
     let carriers = Carriers::of(&table);
     let mut out = product.failures.clone();
     out.extend(manifests.failures.iter().cloned());
@@ -705,10 +699,10 @@ pub fn rule(
     out.extend(item_failures(
         &table,
         &carriers,
-        &product,
+        product,
         &lists.public_byte_fields,
     ));
-    out.extend(failures(tree, &table, &carriers, &product, &macros, lists));
+    out.extend(failures(tree, &table, &carriers, product, &macros, lists));
     out
 }
 
@@ -860,6 +854,7 @@ fn implemented(fns: Option<&Functions>, owner: &str) -> BTreeSet<String> {
 mod tests {
     use super::*;
     use crate::lists::ForeignMacro;
+    use crate::rust_source::Sources;
     use crate::test_code::test_only_files;
     use crate::tree::MemTree;
 
@@ -877,10 +872,11 @@ mod tests {
     fn found(files: &BTreeMap<String, String>, lists: &Decoders) -> Vec<String> {
         let tree: MemTree = files.iter().collect();
         let sources = Sources::read(&tree);
+        let product = Product::read(&sources, &test_only_files(&sources));
         let mut out: Vec<String> = sources
             .failures
             .iter()
-            .chain(&rule(&tree, &sources, &test_only_files(&sources), lists))
+            .chain(&rule(&tree, &product, lists))
             .map(|f| format!("{} {f}", f.rule))
             .collect();
         out.sort();

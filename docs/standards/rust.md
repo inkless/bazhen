@@ -509,6 +509,55 @@ formatted strings, and spans around each connection or terminal. Never `println!
 for diagnostics: stdout and stderr may be the protocol. A short-lived client such as the hook,
 whose output the harness reads, logs nothing.
 
+**No type that holds content derives `Debug`.** Content is text a person, an agent or a terminal
+program wrote that Bazhen carries: prompts, briefs, notes, mail, summaries, hook and RPC JSON,
+terminal output, screens and keystrokes. `{:?}` of a derived `Debug` prints all of it, in a log
+line or an error's text. A product binary's panic hook tells a formatted message only by its
+length (§ Panics), but a panic in a test or a tool prints it whole, and the hook can't help a
+value that reaches a log or an error first. Such a type writes its own `Debug`, with a `///` line
+saying why: content shows
+as its length under the field's own name (`body: 41`), JSON as its kind and size or
+`<withheld>`, and every other field as the derive showed it.
+
+The standards check (`content_debug.rs`) fails on a type that derives `Debug`, plainly or under a
+`cfg_attr`, with a field that is content by either of two tests:
+
+- **Its type** holds bytes or JSON (`Vec<u8>`, `[u8]`, `[u8; N]`, `VecDeque<u8>`, `Bytes`,
+  `RawValue`, `serde_json::Value`, by its path, a `use` of it, a rename, a glob or a type alias),
+  whatever the field is called.
+- **Its name** holds a word of the rule's vocabulary (`body`, `prompt`, `text`, `output`, …), or
+  its plural (`bodies`), and its type holds text (`String`, `str`, `OsString`, `OsStr`,
+  `CString`, `CStr`, `char`) or a tuple struct of the workspace that derives `Debug` over text
+  (`brief: Bounded`, where `Bounded(String)` derives it). A tuple field is named by its variant
+  or its struct. A name ending in `id`, `hash` or `home` names something of content and not
+  content.
+
+A field that isn't content is listed in `NOT_CONTENT` (`standards/content.toml`) with why, and a
+crate of tools that carry no user content in `EXEMPT_CRATES`. An entry no flagged field matches
+fails, so the list can't go stale.
+
+The check reads names and types, so it has limits:
+
+- A `String` of content under a name outside the vocabulary gets through. `message` and `title`
+  are left out on purpose: a message is mostly an error's text, and a title is a name.
+- It doesn't read a hand-written `Debug`, so a type that writes one and prints content is
+  unseen, and so is a field of that type.
+- A type is known by its name: one its own crate names, or else any crate's of that name, since
+  the check doesn't follow a `use` to the crate it names. So a content-named field whose type is
+  a tuple struct over text from another crate gets through when its own crate names a type the
+  same: `brief: Bounded` reads its crate's `Bounded`, not the one it imports.
+- A struct with named fields, or an enum, is read at its own definition, so only a tuple struct
+  is followed into a field.
+
+These are redacted by hand for those limits, and a change to them is checked by review:
+
+- `ToolKey.key` in `crates/bazhen-harness/src/report.rs`, a tool call's whole input;
+- `Question.key` in `crates/bazhen-harness/src/codex/approvals.rs`, an elicitation's message;
+- `Js` in `crates/bazhen-harness/src/js.rs`, a hook's or a server's JSON;
+- `Out.message` in `crates/bazhen-daemon/src/events.rs`, a websocket frame;
+- `ServerError.message` in `crates/bazhen-daemon/src/channel/rpc.rs`, which may quote a
+  request's params.
+
 ## Signals
 
 `testing.md` § Hermeticity holds the rule and what the scan reads. In Rust, a signal goes through

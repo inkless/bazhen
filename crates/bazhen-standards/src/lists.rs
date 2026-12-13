@@ -152,6 +152,15 @@ pub struct Tests {
     pub covered_elsewhere: Reasons,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Content {
+    #[serde(rename = "NOT_CONTENT")]
+    pub not_content: Reasons,
+    #[serde(rename = "EXEMPT_CRATES")]
+    pub exempt_crates: Reasons,
+}
+
 /// Every list, by the file that holds it.
 #[derive(Debug)]
 pub struct Lists {
@@ -159,6 +168,7 @@ pub struct Lists {
     pub decoders: Decoders,
     pub crates: Crates,
     pub tests: Tests,
+    pub content: Content,
 }
 
 impl Lists {
@@ -172,6 +182,7 @@ impl Lists {
             decoders: one(tree, "standards/decoders.toml")?,
             crates: one(tree, "standards/crates.toml")?,
             tests: one(tree, "standards/tests.toml")?,
+            content: one(tree, "standards/content.toml")?,
         })
     }
 }
@@ -240,6 +251,12 @@ claude = { free = false, why = "why" }
 COUNTED_KILLS_TARGETS = ["test-falsify"]
 [COVERED_ELSEWHERE]
 "#;
+    const CONTENT: &str = r#"
+[NOT_CONTENT]
+"crates/a/src/lib.rs::Page.body" = "why"
+[EXEMPT_CRATES]
+"crates/x" = "why"
+"#;
 
     fn tree(edit: impl FnOnce(&mut MemTree)) -> MemTree {
         let mut tree: MemTree = [
@@ -247,6 +264,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify"]
             ("standards/decoders.toml", DECODERS),
             ("standards/crates.toml", CRATES),
             ("standards/tests.toml", TESTS),
+            ("standards/content.toml", CONTENT),
         ]
         .into_iter()
         .collect();

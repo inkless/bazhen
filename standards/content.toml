@@ -1,0 +1,43 @@
+# The content-Debug rule's lists, read by crates/bazhen-standards (docs/standards/rust.md
+# § Logging).
+
+# Fields the rule reads as content that aren't, each with why: as
+# `crates/<name>/src/<file>.rs::Type.field`, `::Type::Variant.field`, or `.0` for a tuple field.
+# A content field added to a listed type is still flagged, and an entry no flagged field matches
+# fails until it is taken out.
+[NOT_CONTENT]
+"crates/bazhen-client/src/paths.rs::Paths.data" = "a directory's path"
+"crates/bazhen-daemon/src/channel/rpc.rs::Reply.to" = "a channel's sending half, whose Debug shows no value"
+"crates/bazhen-daemon/src/channel/rpc.rs::RequestId::Text.0" = "a JSON-RPC request's id"
+"crates/bazhen-daemon/src/stream/hub.rs::JoinError::Snapshot.0" = "why a screen couldn't be taken: an error's text"
+"crates/bazhen-daemon/src/web.rs::Page::File.body" = "a web asset built into the daemon"
+"crates/bazhen-harness/src/codex/approvals.rs::RequestId::Text.0" = "a JSON-RPC request's id"
+"crates/bazhen-harness/src/codex/threads.rs::Setting::Text.0" = "a Codex setting Bazhen chose"
+"crates/bazhen-holder-proto/src/body.rs::ThemeColours.background" = "a theme colour's red, green and blue"
+"crates/bazhen-holder-proto/src/body.rs::ThemeColours.text" = "a theme colour's red, green and blue"
+"crates/bazhen-holder-proto/src/body.rs::Title.text" = "a terminal's title: a short label Bazhen shows in its lists"
+"crates/bazhen-host-guard/src/group.rs::Ran.stderr" = "what a system tool the guard runs printed"
+"crates/bazhen-host-guard/src/group.rs::Ran.stdout" = "what a system tool the guard runs printed"
+"crates/bazhen-host-guard/src/holder.rs::HolderStartFailed.stderr" = "why the holder couldn't start: its own error text"
+"crates/bazhen-host-guard/src/notify.rs::Notification.body" = "text the daemon chose, never text a client or an agent gave"
+"crates/bazhen-host-guard/src/scope.rs::ScopeLaunch.argv" = "the systemd-run words the guard puts before a command, never the command's own"
+"crates/bazhen-host-guard/src/scope/probe.rs::Step.stderr" = "what a system tool the guard runs printed"
+"crates/bazhen-host-guard/src/scope/probe.rs::Step.stdout" = "what a system tool the guard runs printed"
+"crates/bazhen-protocol/src/agents.rs::FleetHeadline.text" = "an agent's headline: a short label Bazhen shows in its lists"
+"crates/bazhen-protocol/src/agents.rs::Headline.text" = "an agent's headline: a short label Bazhen shows in its lists"
+"crates/bazhen-protocol/src/detach_keys.rs::DetachKeys.0" = "the keys a user set to detach: a setting, never what they typed"
+
+# The crates the rule doesn't read: tools that build, check and test Bazhen, which never run
+# beside a user's terminals or agents. A crate not listed is read.
+[EXEMPT_CRATES]
+"crates/bazhen-capped" = "caps a make target's memory and time; carries no user content"
+"crates/bazhen-falsify" = "judges the branch's new tests; carries no user content"
+"crates/bazhen-rails" = "what every xtask program shares; carries no user content"
+"crates/bazhen-soak" = "a soak test's driver, over terminals it starts itself"
+"crates/bazhen-stand-in-daemon" = "a daemon stand-in tests run against; carries no user content"
+"crates/bazhen-standards" = "this check; reads the repository's own source"
+"crates/bazhen-test-real" = "runs the sandbox suites; carries no user content"
+"crates/bazhen-test-signal" = "a signal fixture tests run; carries no user content"
+"crates/bazhen-testkit" = "test helpers; carries no user content"
+"crates/bazhen-tools" = "benchmarks and dev tools, over input they make themselves"
+"crates/bazhen-xtask" = "runs the gates; carries no user content"
