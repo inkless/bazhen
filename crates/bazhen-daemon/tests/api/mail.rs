@@ -499,8 +499,8 @@ fn folds_mail_sent_during_a_turn_into_it_and_leaves_mail_too_long_to_fold_for_a_
     assert_eq!(
         (came.is_ok(), copies, beside_the_result, long),
         (true, Some(1), came == Ok(Came::Folded), (true, true)),
-        "short mail folded beside the tool's result, or woken after a missed fold, and read once \
-         either way; long mail woken and whole. The short mail came {came:?}"
+        "short mail folded beside the tool's result, or woken after a missed or late fold, and \
+         read once either way; long mail woken and whole. The short mail came {came:?}"
     );
 }
 
@@ -509,10 +509,13 @@ fn folds_mail_sent_during_a_turn_into_it_and_leaves_mail_too_long_to_fold_for_a_
 enum Came {
     /// Folded into the turn at the tool call's end: no prompt carried it, so it was never seen.
     Folded,
-    /// The fold's hook client gave up on a slow daemon and wrote nothing, so the ack deadline took
-    /// the offer back and the Stop's waiter woke the agent with it. A fold written and then acked
-    /// too late gives these same events, and the model reads the message twice.
+    /// The fold's hook client gave up on a slow daemon and wrote nothing, so the turn's end took
+    /// the unacked offer back and the Stop's waiter woke the agent with it. A fold written whose
+    /// ack was lost gives these same events, and the model reads the message twice.
     WokenAfterAMissedFold,
+    /// The daemon answered the fold after its hook client had stopped waiting, so it handed
+    /// nothing over and left the message queued for the Stop's waiter to wake the agent with.
+    HeldBackFromALateFold,
 }
 
 /// How the message whose events these are came, or its events' kinds when neither way fits.
@@ -532,12 +535,21 @@ fn came(events: &[Event]) -> Res<Result<Came, Vec<String>>> {
         "mailbox.seen",
         "mailbox.delivered",
     ];
+    const HELD_BACK_FROM_A_LATE_FOLD: [&str; 5] = [
+        "mailbox.queued",
+        "mailbox.offered",
+        "mailbox.emitted",
+        "mailbox.seen",
+        "mailbox.delivered",
+    ];
     let kinds = kinds(events);
     Ok(if kinds == FOLDED {
         Ok(Came::Folded)
     } else if kinds == WOKEN_AFTER_A_MISSED_FOLD && requeues(events)? == [RequeueReason::NotWritten]
     {
         Ok(Came::WokenAfterAMissedFold)
+    } else if kinds == HELD_BACK_FROM_A_LATE_FOLD {
+        Ok(Came::HeldBackFromALateFold)
     } else {
         Err(kinds.into_iter().map(str::to_owned).collect())
     })
