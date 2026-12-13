@@ -12,8 +12,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bazhen_holder_proto::body::{
-    Argv, Count, Env, ErrorCode, ExitStatus, Generation, HelloReply, HistoryLines, NonEmpty,
-    PasteRequest, Pid, ProcessSpec, Screen, Signal, Size, SpawnSpec, Stats, Theme, Versions,
+    Argv, ArgvShape, Count, Env, ErrorCode, ExitStatus, Generation, HelloReply, HistoryLines,
+    NonEmpty, PasteRequest, Pid, ProcessSpec, Screen, Signal, Size, SpawnSpec, Stats, Theme,
+    Versions,
 };
 use bazhen_holder_proto::{PROTOCOL_VERSION, negotiate};
 use bazhen_host_guard::holder::{
@@ -106,11 +107,12 @@ pub struct ProcessLaunch {
     pub theme: Option<Theme>,
 }
 
-/// Its variables by name alone: a value may be a secret, as a shell's report token is.
+/// Its variables by name alone, since a value may be a secret such as a shell's report token, and
+/// its argv by [`ArgvShape`].
 impl std::fmt::Debug for ProcessLaunch {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ProcessLaunch")
-            .field("argv", &self.argv)
+            .field("argv", &ArgvShape(&self.argv))
             .field("cwd", &self.cwd)
             .field("env", &self.env.keys().collect::<Vec<_>>())
             .field("generation", &self.generation)
@@ -1998,6 +2000,27 @@ mod tests {
 
     use super::*;
     use crate::fake_holder::{FakeHolder, fake_hello};
+
+    #[test]
+    fn a_launch_shows_its_program_and_how_many_arguments_but_never_an_argument() {
+        let launch = ProcessLaunch {
+            argv: ["/bin/zsh", "-c", "export TOKEN=s3cret"]
+                .map(str::to_owned)
+                .to_vec(),
+            cwd: "/home/me/project".to_owned(),
+            env: BTreeMap::new(),
+            generation: Generation::new(0).unwrap(),
+            theme: None,
+        };
+        for shown in [format!("{launch:?}"), format!("{launch:#?}")] {
+            assert!(!shown.contains("s3cret"), "{shown}");
+            assert!(shown.contains("/home/me/project"), "{shown}");
+        }
+        assert!(
+            format!("{launch:?}").contains(r#"argv: Argv { program: "zsh", args: 2 }"#),
+            "{launch:?}"
+        );
+    }
     use crate::fake_host::{FakeHost, MARK, PID, START};
     use crate::host::Leader;
     use crate::test_support::{TempDir, block_on, me};

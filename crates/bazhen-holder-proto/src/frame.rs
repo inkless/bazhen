@@ -103,7 +103,7 @@ pub fn request_name(code: u8) -> Cow<'static, str> {
 pub struct RequestId(pub u32);
 
 /// What a holder reads.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Request {
     Hello {
         id: RequestId,
@@ -162,6 +162,49 @@ pub enum Request {
         code: u8,
         id: RequestId,
     },
+}
+
+/// Input by its length alone: it is what a human typed, and may hold a secret.
+impl std::fmt::Debug for Request {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let id_only = |f: &mut std::fmt::Formatter<'_>, name: &str, id: &RequestId| {
+            f.debug_struct(name).field("id", id).finish()
+        };
+        let with_body = |f: &mut std::fmt::Formatter<'_>,
+                         name: &str,
+                         id: &RequestId,
+                         body: &dyn std::fmt::Debug| {
+            f.debug_struct(name)
+                .field("id", id)
+                .field("body", body)
+                .finish()
+        };
+        match self {
+            Self::Hello { id, body } => with_body(f, "Hello", id, body),
+            Self::Snapshot { id } => id_only(f, "Snapshot", id),
+            Self::Stats { id } => id_only(f, "Stats", id),
+            Self::Foreground { id } => id_only(f, "Foreground", id),
+            Self::Screen { id, body } => with_body(f, "Screen", id, body),
+            Self::Subscribe { id, body } => with_body(f, "Subscribe", id, body),
+            Self::Input { id, bytes } => f
+                .debug_struct("Input")
+                .field("id", id)
+                .field("len", &bytes.len())
+                .finish_non_exhaustive(),
+            Self::Resize { id, body } => with_body(f, "Resize", id, body),
+            Self::Close { id } => id_only(f, "Close", id),
+            Self::Signal { id, body } => with_body(f, "Signal", id, body),
+            Self::Respawn { id, body } => with_body(f, "Respawn", id, body),
+            Self::SetTags { id, body } => with_body(f, "SetTags", id, body),
+            Self::SetTheme { id, body } => with_body(f, "SetTheme", id, body),
+            Self::Paste { id, body } => with_body(f, "Paste", id, body),
+            Self::Unknown { code, id } => f
+                .debug_struct("Unknown")
+                .field("code", code)
+                .field("id", id)
+                .finish(),
+        }
+    }
 }
 
 /// What a holder's client reads.
@@ -876,6 +919,23 @@ mod tests {
                 .unwrap_err()
                 .reason()
                 .contains("over the")
+        );
+    }
+
+    #[test]
+    fn an_input_shows_how_many_bytes_it_holds_but_never_a_byte() {
+        let typed = Request::Input {
+            id: RequestId(7),
+            bytes: b"export TOKEN=s3cret\r".to_vec(),
+        };
+        assert_eq!(
+            format!("{typed:?}"),
+            "Input { id: RequestId(7), len: 20, .. }"
+        );
+        assert!(!format!("{typed:#?}").contains("101"));
+        assert_eq!(
+            format!("{:?}", Request::Close { id: RequestId(1) }),
+            "Close { id: RequestId(1) }"
         );
     }
 

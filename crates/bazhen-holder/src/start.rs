@@ -26,7 +26,7 @@ use std::time::Instant;
 use bazhen_cgroup::{Caps, ChildCgroup, Leaves, make_leaves, own_cgroup};
 use bazhen_holder_engine::HistoryRows;
 use bazhen_holder_proto::body::{
-    self, Argv, Containment, Count, Env, NonEmpty, SpawnSpec, StartTime,
+    self, Argv, ArgvShape, Containment, Count, Env, NonEmpty, SpawnSpec, StartTime,
 };
 use bazhen_holder_proto::{MAX_REQUEST_BYTES, SpawnSpecError, decode_spawn_spec};
 use rustix::process::{Pid, getpid, setsid};
@@ -223,13 +223,11 @@ fn serve(
     };
     // Nothing fails from here: the child runs, and only a close may end it.
     let child_start = child_start(child.pid(), holder_start);
-    let program = Path::new(spec.argv.as_slice().first().map_or("", String::as_str))
-        .file_name()
-        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    let shape = ArgvShape(spec.argv.as_slice());
     tracing::info!(
         terminal = spec.terminal_id.as_str(),
-        program,
-        args = spec.argv.as_slice().len().saturating_sub(1),
+        program = shape.program(),
+        args = shape.args(),
         cols = WindowSize::from(spec.size).cols(),
         rows = WindowSize::from(spec.size).rows(),
         pid = child.pid().as_raw_nonzero(),

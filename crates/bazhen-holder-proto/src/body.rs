@@ -420,9 +420,42 @@ impl From<Env> for BTreeMap<String, String> {
 }
 
 /// A program's argv: at least its name.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "Vec<String>", into = "Vec<String>")]
 pub struct Argv(Vec<String>);
+
+impl std::fmt::Debug for Argv {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        ArgvShape(&self.0).fmt(f)
+    }
+}
+
+/// An argv as it is shown: its program's file name, and how many arguments follow. An argument
+/// may hold a prompt, a secret, or a line typed at a shell, so none is.
+pub struct ArgvShape<'a>(pub &'a [String]);
+
+impl ArgvShape<'_> {
+    pub fn program(&self) -> String {
+        self.0.first().map_or_else(String::new, |program| {
+            std::path::Path::new(program)
+                .file_name()
+                .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+        })
+    }
+
+    pub fn args(&self) -> usize {
+        self.0.len().saturating_sub(1)
+    }
+}
+
+impl std::fmt::Debug for ArgvShape<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Argv")
+            .field("program", &self.program())
+            .field("args", &self.args())
+            .finish()
+    }
+}
 
 impl Argv {
     /// # Errors
@@ -1283,6 +1316,25 @@ mod tests {
             None
         );
         assert!(read::<SetThemeRequest>(json!({})).is_err());
+    }
+
+    #[test]
+    fn a_process_shows_its_program_and_how_many_arguments_but_never_an_argument() {
+        let process = read::<ProcessSpec>(json!({
+            "argv": ["/bin/zsh", "-c", "export TOKEN=s3cret"],
+            "cwd": "/home/me/project",
+            "env": {},
+            "generation": 0,
+        }))
+        .unwrap();
+        for shown in [format!("{process:?}"), format!("{process:#?}")] {
+            assert!(!shown.contains("s3cret"), "{shown}");
+            assert!(shown.contains("/home/me/project"), "{shown}");
+        }
+        assert_eq!(
+            format!("{:?}", process.argv),
+            r#"Argv { program: "zsh", args: 2 }"#
+        );
     }
 
     #[test]

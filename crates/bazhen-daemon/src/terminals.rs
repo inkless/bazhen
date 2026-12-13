@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
 
+use bazhen_holder_proto::body::ArgvShape;
 use bazhen_protocol::daemon::{Containment, RunningHolder, RuntimeHealthReport};
 use bazhen_protocol::ids::{AgentId, TerminalId};
 use bazhen_protocol::record::Record;
@@ -41,13 +42,14 @@ pub(crate) struct NewTerminal {
     pub(crate) generation: u64,
 }
 
-/// Its variables by name alone: `BAZHEN_SHELL_TOKEN`'s value proves the shell.
+/// Its variables by name alone, as `BAZHEN_SHELL_TOKEN`'s value proves the shell, and its argv by
+/// [`ArgvShape`], as an argument may hold a prompt or a line typed at a shell.
 impl std::fmt::Debug for NewTerminal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("NewTerminal")
             .field("terminal_id", &self.terminal_id)
             .field("kind", &self.kind)
-            .field("argv", &self.argv)
+            .field("argv", &ArgvShape(&self.argv))
             .field("cwd", &self.cwd)
             .field("env", &self.env.keys().collect::<Vec<_>>())
             .field("theme", &self.theme)
@@ -67,11 +69,12 @@ pub(crate) struct Restart {
     pub(crate) generation: u64,
 }
 
-/// Its variables by name alone: `BAZHEN_AGENT_AUTH_FILE` names the agent's token.
+/// Its variables by name alone, as `BAZHEN_AGENT_AUTH_FILE` names the agent's token, and its argv
+/// by [`ArgvShape`].
 impl std::fmt::Debug for Restart {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Restart")
-            .field("argv", &self.argv)
+            .field("argv", &ArgvShape(&self.argv))
             .field("cwd", &self.cwd)
             .field("env", &self.env.keys().collect::<Vec<_>>())
             .field("theme", &self.theme)
@@ -1287,5 +1290,59 @@ pub(crate) mod fake {
                 self.state.lock().unwrap().told.clear();
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn argv() -> Vec<String> {
+        ["/bin/zsh", "-c", "export TOKEN=s3cret"]
+            .map(str::to_owned)
+            .to_vec()
+    }
+
+    fn shows_argv_by_its_shape_alone(shown: &str) {
+        assert!(!shown.contains("s3cret"), "{shown}");
+        assert!(shown.contains("/home/me/project"), "{shown}");
+    }
+
+    #[test]
+    fn a_new_terminal_shows_its_program_and_how_many_arguments_but_never_an_argument() {
+        let new = NewTerminal {
+            terminal_id: TerminalId::parse("term_01900000000070008000000000000001").unwrap(),
+            kind: Kind::Shell {
+                linked_agent_id: None,
+            },
+            argv: argv(),
+            cwd: "/home/me/project".to_owned(),
+            env: BTreeMap::new(),
+            theme: None,
+            generation: 0,
+        };
+        shows_argv_by_its_shape_alone(&format!("{new:?}"));
+        shows_argv_by_its_shape_alone(&format!("{new:#?}"));
+        assert!(
+            format!("{new:?}").contains(r#"argv: Argv { program: "zsh", args: 2 }"#),
+            "{new:?}"
+        );
+    }
+
+    #[test]
+    fn a_restart_shows_its_program_and_how_many_arguments_but_never_an_argument() {
+        let restart = Restart {
+            argv: argv(),
+            cwd: "/home/me/project".to_owned(),
+            env: BTreeMap::new(),
+            theme: None,
+            generation: 1,
+        };
+        shows_argv_by_its_shape_alone(&format!("{restart:?}"));
+        shows_argv_by_its_shape_alone(&format!("{restart:#?}"));
+        assert!(
+            format!("{restart:?}").contains(r#"argv: Argv { program: "zsh", args: 2 }"#),
+            "{restart:?}"
+        );
     }
 }
