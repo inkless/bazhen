@@ -239,8 +239,11 @@ fn replayed(w: &StoreWriter<'_>, key: &str, asked: &Asked) -> Result<Option<Repl
     let Some(prior) = w.recall(key)? else {
         return Ok(None);
     };
-    let prior: LaunchRecord = serde_json::from_value(prior)
-        .map_err(|err| AgentError::Internal(format!("launch key {key} holds no launch: {err}")))?;
+    // A record that isn't a launch's was kept for another kind of request, which a conflict
+    // answers as the store's own replay does, and never by quoting it.
+    let Ok(prior) = serde_json::from_value::<LaunchRecord>(prior) else {
+        return Err(AgentError::Idempotency(key.to_owned()));
+    };
     if prior.request != *asked {
         return Err(AgentError::Idempotency(key.to_owned()));
     }
@@ -767,7 +770,8 @@ impl Agents {
                 self.keep_connected(channel, running)
             }
             Err(StartFailed::Unknown(cause)) => {
-                tracing::warn!("bazhen: agent {agent}'s launch may have started it: {cause}");
+                let detail = failure_detail(&cause);
+                tracing::warn!("bazhen: agent {agent}'s launch may have started it: {detail}");
                 Err(from_runtime(
                     agent.as_str(),
                     Doing::Start,
@@ -775,9 +779,9 @@ impl Agents {
                 ))
             }
             Err(StartFailed::Refused(cause)) => {
-                tracing::error!("bazhen: agent {agent} failed to launch: {cause}");
-                self.deps.prompts.remove(&agent);
                 let detail = failure_detail(&cause);
+                tracing::error!("bazhen: agent {agent} failed to launch: {detail}");
+                self.deps.prompts.remove(&agent);
                 self.failed(key, asked, launched, &detail).await?;
                 Err(AgentError::LaunchFailed {
                     agent: agent.as_str().to_owned(),
@@ -1648,6 +1652,27 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn refuses_a_launch_under_a_key_another_request_used_as_a_conflict_quoting_none_of_it() {
+        let f = setup();
+        runtime()
+            .block_on(f.store.run(|s| {
+                s.write(|w| {
+                    w.answered(
+                        "k-1",
+                        r#"{"body":"s3cret"}"#,
+                        &serde_json::json!({ "messageId": "msg_1" }),
+                    )
+                })
+            }))
+            .unwrap()
+            .unwrap();
+        let launched = runtime().block_on(f.launch(request("k-1")));
+        assert!(!format!("{launched:?}").contains("s3cret"), "{launched:?}");
+        assert_eq!(launched, Err(AgentError::Idempotency("k-1".to_owned())));
+        assert_eq!(f.types(), Vec::<String>::new());
+    }
+
+    #[test]
     fn records_the_agent_before_starting_it_then_its_terminal_on_its_harness_session_still_starting()
      {
         let f = setup();
@@ -1931,6 +1956,29 @@ pub(crate) mod tests {
         assert_eq!(f.prompts(), Vec::<String>::new());
         // Its token, which nothing started with, is gone too.
         assert_eq!(std::fs::read_dir(f.run.join("agents")).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn logs_a_refused_launch_with_its_agent_and_the_failure_secrets_taken_out() {
+        let said = crate::shells::tests::Said::default();
+        let _logging = said.logging();
+        let stub = StubHarness::refusing(LaunchError::Refused(
+            "no such model; api_key = s3cr3t".to_owned(),
+        ));
+        let f = stubbed(&stub);
+        let launched = runtime().block_on(f.launch(request("k-1")));
+        let Err(AgentError::LaunchFailed { agent, .. }) = launched else {
+            panic!("launched: {launched:?}");
+        };
+        let logged = said.text();
+        assert!(!logged.contains("s3cr3t"), "{logged}");
+        assert_eq!(
+            said.times(&format!(
+                "agent {agent} failed to launch: no such model; api_key = [redacted]"
+            )),
+            1,
+            "{logged}"
+        );
     }
 
     #[test]

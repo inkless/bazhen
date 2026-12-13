@@ -32,7 +32,7 @@ use bazhen_harness::{
 use bazhen_peer::Peer;
 use bazhen_protocol::agent_events::{CompactedHook, ReadySign};
 use bazhen_protocol::agents::{Activity, ActivitySource, ActivityValue, AgentState, Usage};
-use bazhen_protocol::edge::edge;
+use bazhen_protocol::edge::{edge, hook_refusal_logged};
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{
     AttentionKind, HOOK_PROTOCOL_VERSION, HOOK_REPLY_TYPE, HookAck, HookReply, HookRequest,
@@ -299,7 +299,11 @@ pub(crate) async fn hook(
     let hook = match edge::<HookRequest>(&body) {
         Ok(hook) => hook,
         Err(refused) => {
-            tracing::warn!("dropped a hook request it can't read: {}", clip(&refused.0));
+            tracing::warn!(
+                "dropped a hook request it can't read: {} ({} bytes)",
+                hook_refusal_logged(&body, refused),
+                body.len()
+            );
             return framed(&quiet());
         }
     };

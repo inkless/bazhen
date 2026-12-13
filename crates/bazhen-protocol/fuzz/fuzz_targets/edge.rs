@@ -5,7 +5,9 @@ use bazhen_protocol::agents::{
     RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
 };
 use bazhen_protocol::daemon::EnvRefreshRequest;
-use bazhen_protocol::edge::{EdgeCheck, MAX_SAFE_INTEGER, edge, is_object, object};
+use bazhen_protocol::edge::{
+    EdgeCheck, MAX_SAFE_INTEGER, edge, hook_refusal_logged, is_object, object,
+};
 use bazhen_protocol::mail::{
     AnswerAttentionRequest, DismissAttentionRequest, HookAck, HookRequest, ReplyAttentionRequest,
     ResendAttentionRequest, SendMessageRequest, WaitMessagesRequest,
@@ -96,9 +98,14 @@ fuzz_target!(|body: &[u8]| {
     settled::<DelegateTaskRequest>(body);
     settled::<EscalateRequest>(body);
     // A hook's payload is any JSON, kept as its text, so a hook taken is held to its bounds rather
-    // than compared once written out again.
-    if let Ok(hook) = edge::<HookRequest>(body) {
-        assert!(hook.pid.unsigned_abs() <= MAX_SAFE_INTEGER);
-        assert!(hook.ppid.unsigned_abs() <= MAX_SAFE_INTEGER);
+    // than compared once written out again. One refused is told for a log without panicking.
+    match edge::<HookRequest>(body) {
+        Ok(hook) => {
+            assert!(hook.pid.unsigned_abs() <= MAX_SAFE_INTEGER);
+            assert!(hook.ppid.unsigned_abs() <= MAX_SAFE_INTEGER);
+        }
+        Err(refused) => {
+            hook_refusal_logged(body, refused);
+        }
     }
 });

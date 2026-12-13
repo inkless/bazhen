@@ -7,7 +7,9 @@
 //! [`EdgeCheck`] here. A task's creation, which names every rule it breaks as zod does, holds each
 //! field to the rule this module names for it.
 
+use bazhen_json::unquoted;
 use serde::de::DeserializeOwned;
+use serde_json::error::Category;
 
 use crate::agents::{
     COMPACT_WINDOW_TOKENS, CloseAgentRequest, DefaultAgentNameRequest, LaunchAgentRequest,
@@ -72,6 +74,32 @@ pub trait EdgeCheck: Sized {
 /// `T`'s rules.
 pub fn edge<T: DeserializeOwned + EdgeCheck>(body: &[u8]) -> Result<T, Refused> {
     object::<T>(body)?.checked()
+}
+
+/// Why `body` isn't a hook request, as a log may tell it: the rule it breaks where the edge names
+/// one, else where serde stopped and, for a value of the wrong kind, on which field. `refused`
+/// quotes the value serde refused, and a hook's payload carries prompts and tool input. Every
+/// field of a [`HookRequest`] is a scalar or its payload's text, so a path names one of its own.
+#[must_use]
+pub fn hook_refusal_logged(body: &[u8], refused: Refused) -> String {
+    if !is_object(body) {
+        return refused.0;
+    }
+    let mut read = serde_json::Deserializer::from_slice(body);
+    let Err(err) = serde_path_to_error::deserialize::<_, HookRequest>(&mut read) else {
+        return match read.end() {
+            Ok(()) => refused.0,
+            Err(err) => unquoted(&err),
+        };
+    };
+    let path = err.path().to_string();
+    let err = err.into_inner();
+    // A syntax error's path can end in a key the client sent that names no field.
+    if err.classify() == Category::Data && path != "." {
+        format!("field {path}: {}", unquoted(&err))
+    } else {
+        unquoted(&err)
+    }
 }
 
 /// The rule every request body holds to, as a refusal names it.

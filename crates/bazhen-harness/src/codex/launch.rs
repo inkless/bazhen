@@ -287,9 +287,12 @@ impl Starts {
                     let how = out
                         .code
                         .map_or_else(|| "on a signal".to_owned(), |c| c.to_string());
-                    failures.push(match out.stderr.trim() {
-                        "" => format!("codex queue to {to} exited {how}"),
-                        why => format!("codex queue to {to} exited {how}: {why}"),
+                    // Only how much Codex said: a refused argument is quoted, and the message is one.
+                    failures.push(match out.stderr.trim().len() {
+                        0 => format!("codex queue to {to} exited {how}"),
+                        said => {
+                            format!("codex queue to {to} exited {how} with {said} bytes on stderr")
+                        }
                     });
                 }
                 Err(err) => failures.push(format!("codex queue to {to} failed: {err}")),

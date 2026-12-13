@@ -597,6 +597,43 @@ fn ingests_a_hook_past_axums_default_body_limit_as_the_typescript_daemon_does() 
     );
 }
 
+#[test]
+fn logs_a_hook_request_it_cant_read_by_its_field_where_and_its_size_never_a_value_it_held() {
+    use tower::ServiceExt as _;
+    let said = crate::shells::tests::Said::default();
+    let _logging = said.logging();
+    let f = fixture();
+    let head = format!(
+        r#"{{"protocolVersion":"{HOOK_PROTOCOL_VERSION}","agentId":"{}","event":"UserPromptSubmit","#,
+        f.agent.as_str()
+    );
+    let typed = format!(r#"{head}"pid":"s3cret","ppid":1,"payload":{{"prompt":"s3cret"}}}}"#);
+    let unsafe_pid = format!(r#"{head}"pid":{},"ppid":1,"payload":{{}}}}"#, 1_u64 << 60);
+    let column = typed.find(r#""pid":"s3cret""#).unwrap() + r#""pid":"s3cret""#.len();
+    for body in [&typed, &unsafe_pid, &"[]".to_owned()] {
+        let request = axum::http::Request::post("/v1/hooks")
+            .header("content-type", "application/json")
+            .header("bazhen-agent-token", f.token())
+            .body(axum::body::Body::from(body.clone()))
+            .unwrap();
+        let router = crate::routes::socket_router(f.shared.clone());
+        let hooked = runtime().block_on(router.oneshot(request)).unwrap();
+        assert_eq!(hooked.status(), 200);
+    }
+    let logged = said.text();
+    assert!(!logged.contains("s3cret"), "{logged}");
+    let told = [
+        format!(
+            "field pid: a value it can't read, at line 1 column {column} ({} bytes)",
+            typed.len()
+        ),
+        format!("pid is a safe integer ({} bytes)", unsafe_pid.len()),
+        "the body is not a JSON object (2 bytes)".to_owned(),
+    ]
+    .map(|why| said.times(&format!("dropped a hook request it can't read: {why}")));
+    assert_eq!(told, [1, 1, 1], "{logged}");
+}
+
 /// An ack of no offers changes nothing a test can read, so this proves only that its body is
 /// taken and answered, not that it is acted on.
 #[test]
