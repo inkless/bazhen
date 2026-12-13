@@ -827,12 +827,12 @@ What differs:
   - A crate with a decoder needs a library target, because a fuzz crate can call only a
     library. The decoder is `pub` there; the binary, if any, is a `main` that calls the
     library, as `crates/bazhen-hook/src/main.rs` is.
-  - `.github/workflows/fuzz.yml` runs every target nightly, and for a minute on a pull request
-    that changes the Rust, side by side, each crate with its own build cache. A pull request
-    fuzzes every crate, not only those its change reaches (its `paths` filter decides whether the
-    workflow runs at all), in a few jobs of several crates each, `PR_JOBS` in the workflow,
-    balanced by their measured minutes. A draft fuzzes nothing, and its `fuzz` check is skipped;
-    marking it ready runs them. Nightly, ten minutes a target, a crate's targets are split across
+  - `.github/workflows/fuzz.yml` runs every target nightly, and for a minute on a push to main
+    that changes the Rust, side by side, each crate with its own build cache. It doesn't run on a
+    pull request: a broken target shows as main's red run. A push fuzzes every crate, not only
+    those its change reaches (its `paths` filter decides whether the workflow runs at all), in a
+    few jobs of several crates each, `PUSH_JOBS` in the workflow, balanced by their measured
+    minutes, and saves neither builds nor corpora. Nightly, ten minutes a target, a crate's targets are split across
     jobs of at most `TARGETS_PER_JOB` (3), so that none outlasts its timeout, and on main a
     `build` job builds each crate once, before its target jobs restore it. On main, a `corpus`
     job saves each crate's corpus once its target jobs have all passed. It fails, rather than

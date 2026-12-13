@@ -1,9 +1,15 @@
 name: CI
 
+# macOS runs off pull requests: on every push to main, nightly and when someone starts it. The free
+# plan runs 5 macOS jobs at once across the repository, so its legs held every pull request's run
+# behind the others', and no required check waits on them.
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
 
 # A newer push supersedes a pull request's older run, never main's: every commit on main keeps its
 # own run, because a cancelled run reports no verdict and a red main can hide behind the next push.
@@ -72,9 +78,10 @@ jobs:
   # every leg of their OS did, so the legs can change without the checks' names changing.
   # macOS runs clippy alone of the gates: rustfmt, cargo-deny and the Rust schema don't depend on
   # the OS (deny.toml checks every target triple), so Linux covers them.
-  # Like `check`, they run on every pull request, so a change to a crate, Cargo.*,
-  # rust-toolchain.toml or a gate script is always covered. No pnpm cache is saved on macOS: the
-  # cache is large enough to push the repo's other caches out.
+  # The Linux legs, like `check`, run on every pull request, so a change to a crate, Cargo.*,
+  # rust-toolchain.toml or a gate script is always covered. The macOS legs run off pull requests
+  # (`on:` above), so a macOS-only break shows as main's red run. No pnpm cache is saved on macOS:
+  # the cache is large enough to push the repo's other caches out.
   rust-linux:
     name: rust (linux, ${{ matrix.leg }})
     runs-on: ubuntu-latest
@@ -249,6 +256,7 @@ jobs:
 
   rust-macos:
     name: rust (macos, ${{ matrix.leg }})
+    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     timeout-minutes: 30
     strategy:
@@ -354,7 +362,7 @@ jobs:
   rust-macos-passed:
     name: rust (macos)
     needs: rust-macos
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
