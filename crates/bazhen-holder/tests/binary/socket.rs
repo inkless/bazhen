@@ -18,6 +18,7 @@ use rustix::process::{Pid, Signal};
 
 use super::{DEADLINE, HOLDER_CPU_SECONDS, Home, Result, Start, Started, home, spawn, spec, sweep};
 
+mod memory;
 mod paste;
 mod program;
 mod respawn;
