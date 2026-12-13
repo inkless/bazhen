@@ -177,10 +177,19 @@ pub fn read_regular(path: &Path, max: u64) -> Result<Vec<u8>, Unread> {
 
 /// A regular file's bytes, with the file they were read through still open, so where that file
 /// lies can be asked of the file itself and never of its path again.
-#[derive(Debug)]
 pub struct Regular {
     bytes: Vec<u8>,
     file: std::fs::File,
+}
+
+/// The bytes by their length alone: the file may be a role's prompt, a task's brief or a token.
+impl std::fmt::Debug for Regular {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Regular")
+            .field("bytes", &self.bytes.len())
+            .field("file", &self.file)
+            .finish()
+    }
 }
 
 impl Regular {
@@ -563,6 +572,21 @@ mod tests {
             printed.contains("agent_x") && printed.contains("<redacted>"),
             "{printed}"
         );
+    }
+
+    #[test]
+    fn a_file_read_shows_how_many_bytes_it_holds_but_never_a_byte() {
+        let dir = TempDir::new("regular");
+        let path = dir.0.join("brief.md");
+        std::fs::write(&path, "export TOKEN=s3cret").unwrap();
+        let read = Regular::read(&path, 64).unwrap();
+        for shown in [format!("{read:?}"), format!("{read:#?}")] {
+            assert!(!shown.contains("s3cret"), "{shown}");
+            let squashed: String = shown.split_whitespace().collect();
+            assert!(!squashed.contains("115,51,99,114,101,116"), "{shown}");
+            assert!(shown.contains("bytes: 19"), "{shown}");
+            assert!(shown.contains("file: File"), "{shown}");
+        }
     }
 
     #[test]
