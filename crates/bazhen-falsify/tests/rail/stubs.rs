@@ -187,7 +187,8 @@ exit 1
 "#;
 
 /// `cargo-nextest`: lists the tests in the tree's rust-tests.txt (and bin-tests.txt, and
-/// port-tests.txt as crate x's test binary `port`) and runs them, failing each on the line of
+/// port-tests.txt as crate x's test binary `port`, and target-tests.txt, `package binary test` a
+/// line, as that package's test binary) and runs them, failing each on the line of
 /// kills.txt whose marker the Rust source holds.
 pub(crate) const STUB_NEXTEST: &str = r#"#!/bin/sh
 echo "NEXTEST: $*" >> "$STUB_LOG"
@@ -263,7 +264,8 @@ if [ "$2" = run ]; then
     sleep "${STUB_HANG_SECS:-60}"
   fi
   # Each test with its binary: the library's, then an integration test binary's, x::port.
-  { sed 's/^/hook::hook /' rust-tests.txt; [ -e port-tests.txt ] && sed 's/^/x::port /' port-tests.txt; } |
+  { sed 's/^/hook::hook /' rust-tests.txt; [ -e port-tests.txt ] && sed 's/^/x::port /' port-tests.txt
+    [ -e target-tests.txt ] && sed 's/^\([^ ]*\) /\1::/' target-tests.txt; } |
   while read -r id name; do
     case "$*" in *"test(=$name)"*) ;; *) continue ;; esac
     # As the default filter, which the falsify profile inherits, leaves the test out of the run.
@@ -329,7 +331,17 @@ if listed hook lib hook; then suite hook rust-tests.txt; sep=","; fi
 # The crate's binary, whose tests share the library's target.
 if [ -e bin-tests.txt ] && listed hook bin hook; then printf '%s' "$sep"; suite hook::bin/hook bin-tests.txt; sep=","; fi
 # An integration test binary of crate x, whose tests a Port: commit adds.
-if [ -e port-tests.txt ] && listed x test port; then printf '%s' "$sep"; suite x::port port-tests.txt x port; fi
+if [ -e port-tests.txt ] && listed x test port; then printf '%s' "$sep"; suite x::port port-tests.txt x port; sep=","; fi
+# The integration test binaries target-tests.txt names, each its package's.
+if [ -e target-tests.txt ]; then
+  for target in $(cut -d' ' -f1,2 target-tests.txt | tr ' ' : | sort -u); do
+    package="${target%%:*}"; binary="${target#*:}"
+    if listed "$package" test "$binary"; then
+      grep "^$package $binary " target-tests.txt | cut -d' ' -f3 > "$STUB_LOG.target"
+      printf '%s' "$sep"; suite "$package::$binary" "$STUB_LOG.target" "$package" "$binary"; sep=","
+    fi
+  done
+fi
 printf '}}'
 "#;
 

@@ -150,6 +150,111 @@ fn lists_the_base_and_head_and_asks_a_control_only_for_the_test_head_adds() -> R
     })
 }
 
+/// A crate's manifest, naming its package and any more lines.
+fn manifest(package: &str, more: &str) -> String {
+    format!("[package]\nname = \"{package}\"\n{more}")
+}
+
+const TWO_TESTS: &str = "#[test]\nfn reordered_one() {}\n#[test]\nfn reordered_two() {}\n";
+const TWO_TESTS_SWAPPED: &str = "#[test]\nfn reordered_two() {}\n#[test]\nfn reordered_one() {}\n";
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn takes_a_target_moved_unchanged_as_the_bases_but_one_reordered_or_declared_anew_as_new()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let (a, c, d, g) = (
+            manifest("a", ""),
+            manifest("c", ""),
+            manifest("d", ""),
+            manifest("g", ""),
+        );
+        fx.rust_on_main(
+            &["tests::kept"],
+            &[
+                ("crates/a/Cargo.toml", &a),
+                ("crates/a/tests/moved.rs", "#[test]\nfn moved_case() {}\n"),
+                ("crates/c/Cargo.toml", &c),
+                ("crates/c/tests/reordered.rs", TWO_TESTS),
+                ("crates/d/Cargo.toml", &d),
+                ("crates/d/tests/listed.rs", "#[test]\nfn listed_case() {}\n"),
+                ("crates/g/Cargo.toml", &g),
+                ("crates/g/tests/api/main.rs", "#[test]\nfn api_case() {}\n"),
+                ("crates/g/tests/api/package.json", "{\"private\": true}\n"),
+                (
+                    "target-tests.txt",
+                    "a moved moved_case\nc reordered reordered_one\nc reordered reordered_two\n\
+                     d listed listed_case\ng api api_case\n",
+                ),
+            ],
+        )?;
+        let linked = fx.linked.clone();
+        for (from, to) in [
+            ("crates/a/tests/moved.rs", "crates/b/tests/moved.rs"),
+            ("crates/c/tests/reordered.rs", "crates/e/tests/reordered.rs"),
+            ("crates/d/tests/listed.rs", "crates/f/tests/listed.rs"),
+            ("crates/g/tests/api/main.rs", "crates/h/tests/api/main.rs"),
+            (
+                "crates/g/tests/api/package.json",
+                "crates/h/tests/api/package.json",
+            ),
+        ] {
+            fs::create_dir_all(linked.join(to).with_file_name(""))?;
+            fx.git(&linked, &["mv", from, to])?;
+        }
+        write(&linked, "crates/e/tests/reordered.rs", TWO_TESTS_SWAPPED)?;
+        write(&linked, "crates/b/Cargo.toml", &manifest("b", ""))?;
+        write(&linked, "crates/e/Cargo.toml", &manifest("e", ""))?;
+        write(&linked, "crates/h/Cargo.toml", &manifest("h", ""))?;
+        let declared = "\n[[test]]\nname = \"listed\"\npath = \"tests/listed.rs\"\n";
+        write(&linked, "crates/f/Cargo.toml", &manifest("f", declared))?;
+        write(
+            &linked,
+            "target-tests.txt",
+            "b moved moved_case\ne reordered reordered_one\ne reordered reordered_two\n\
+             f listed listed_case\nh api api_case\n",
+        )?;
+        write(&linked, LIB, "// a test\n")?;
+        fx.git(
+            &linked,
+            &[
+                "add",
+                "crates/b/Cargo.toml",
+                "crates/e/Cargo.toml",
+                "crates/e/tests/reordered.rs",
+                "crates/f/Cargo.toml",
+                "crates/h/Cargo.toml",
+                "target-tests.txt",
+                LIB,
+            ],
+        )?;
+        fx.commit(&["-m", "test: move four targets", "-m", CONTROL])?;
+        let result = fx.against_base(&[])?;
+        let asked = |name: &str| result.output.contains(&format!("Control: {name}:"));
+        assert_eq!(
+            (
+                result.status,
+                asked("moved_case"),
+                asked("reordered_one"),
+                asked("reordered_two"),
+                asked("listed_case"),
+                asked("api_case"),
+                result.output.contains(
+                    "b::moved is a::moved moved unchanged: 1 Rust test the base has, not new"
+                ),
+                result.output.contains(
+                    "h::api is g::api moved unchanged: 1 Rust test the base has, not new"
+                ),
+            ),
+            (Some(1), false, true, true, true, false, true, true),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
 /// How many times falsify had nextest list the workspace's tests.
 fn listings(log: &str) -> usize {
     log.lines()

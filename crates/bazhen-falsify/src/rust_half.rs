@@ -22,6 +22,7 @@ use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::build_scope::Scope;
 use crate::guards::breaks_of;
+use crate::moved_targets::{Side, Sides, TargetRoot, exact_renames, moved_targets, moved_tests};
 use crate::mutants::{Mutant, unmutate};
 use crate::nextest::{
     RustTest, TestEvent, added_rust_tests, filterable, left_out_ids, libtest_targets,
@@ -776,9 +777,9 @@ pub fn judge_within(
         .map_err(|e| Unjudged::Refused(e.to_string()))?
         .into_iter()
         .collect();
-    let (skipped, added): (Vec<RustTest>, Vec<RustTest>) = added_rust_tests(&at_base, &at_head)
-        .into_iter()
-        .partition(|t| left_out.contains(&t.key()));
+    let added = added_unmoved(branch, &at_base, &at_head)?;
+    let (skipped, added): (Vec<RustTest>, Vec<RustTest>) =
+        added.into_iter().partition(|t| left_out.contains(&t.key()));
     let at_base: BTreeSet<String> = at_base.into_iter().collect();
     if added.is_empty() {
         return Ok(Judgement {
@@ -861,6 +862,92 @@ fn share_of(
         } else {
             Vec::new()
         },
+    }
+}
+
+/// Each test target HEAD has that is a base target moved whole, by the name nextest gives it,
+/// mapped to the base's name for it.
+fn moved_target_names(branch: &Branch) -> Result<BTreeMap<String, String>, Unjudged> {
+    let (top, env) = (&branch.top, &branch.env);
+    let raw = git(
+        &[
+            "diff",
+            "--raw",
+            "-z",
+            "--no-abbrev",
+            "-M100%",
+            &branch.base,
+            &branch.head,
+        ],
+        top,
+        env,
+    )?;
+    let rev = |side| match side {
+        Side::Base => branch.base.as_str(),
+        Side::Head => branch.head.as_str(),
+    };
+    let files = |side, root: &TargetRoot| {
+        let listed = git(
+            &[
+                "ls-tree",
+                "-r",
+                "-z",
+                "--name-only",
+                rev(side),
+                "--",
+                &root.path(),
+            ],
+            top,
+            env,
+        )
+        .ok()?;
+        Some(
+            listed
+                .split('\0')
+                .filter(|p| !p.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        )
+    };
+    let text = |side, path: &str| git(&["show", &format!("{}:{path}", rev(side))], top, env).ok();
+    Ok(moved_targets(
+        &exact_renames(&raw),
+        &Sides {
+            files: &files,
+            text: &text,
+        },
+    ))
+}
+
+/// The tests HEAD lists and the base doesn't, less those of a target moved whole, which are the
+/// base's under its old name.
+fn added_unmoved(
+    branch: &Branch,
+    at_base: &[String],
+    at_head: &[String],
+) -> Result<Vec<RustTest>, Unjudged> {
+    let moved_from = moved_target_names(branch)?;
+    let (moved, added) = moved_tests(
+        added_rust_tests(at_base, at_head),
+        at_base,
+        at_head,
+        &moved_from,
+    );
+    say_moved(&moved, &moved_from);
+    Ok(added)
+}
+
+fn say_moved(moved: &[RustTest], moved_from: &BTreeMap<String, String>) {
+    let mut by_target: BTreeMap<&str, usize> = BTreeMap::new();
+    for t in moved {
+        *by_target.entry(&t.target).or_default() += 1;
+    }
+    for (target, n) in by_target {
+        let from = moved_from.get(target).map_or("", String::as_str);
+        say(&format!(
+            "falsify: {target} is {from} moved unchanged: {} the base has, not new",
+            counted(n, "Rust test")
+        ));
     }
 }
 
