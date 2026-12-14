@@ -381,9 +381,9 @@ fn gathers(line: &str, half: &str) -> bool {
     )
 }
 
-/// The job-level `if:`s the required job may have: it runs whatever became of the shards, but
-/// for a cancelled run, and only on pull requests. Any other can skip it, and a skipped required
-/// check counts as passed.
+/// The job-level `if:`s the required job must have one of: it runs whatever became of the
+/// shards, but for a cancelled run, and only on pull requests. Any other, or none, which is
+/// `success()`, can skip it, and a skipped required check counts as passed.
 const GATE_IFS: [&str; 2] = [
     "if: ${{ !cancelled() }}",
     "if: ${{ !cancelled() && github.event_name == 'pull_request' }}",
@@ -396,6 +396,15 @@ fn gather_fault(by: &str, lines: &[String], at: usize) -> Option<String> {
     if by != REQUIRED_GATE {
         return Some(format!(
             "job {by} runs it, not the {REQUIRED_GATE} job, whose result is the required check."
+        ));
+    }
+    if !lines
+        .iter()
+        .any(|line| indent(line) == 4 && key(line).starts_with("if:"))
+    {
+        return Some(format!(
+            "job {by} has no if:, so a failing shard skips it under the default success(), and a \
+             skipped required check passes."
         ));
     }
     if let Some(guard) = lines
@@ -650,7 +659,8 @@ mod tests {
         format!(
             "name: CI\non: push\njobs:\n  f:\n    timeout-minutes: 30\n    strategy:\n      \
              matrix:\n        include:\n{legs}          - half: base\n    steps:\n      - env:\n          \
-             S: ${{{{ matrix.shard }}}}\n        run: {step}\n  falsify:\n    needs: f\n    steps:\n      \
+             S: ${{{{ matrix.shard }}}}\n        run: {step}\n  falsify:\n    if: ${{{{ !cancelled() }}}}\n    \
+             needs: f\n    steps:\n      \
              - run: l/falsify gather {half} l\n"
         )
     }
@@ -725,9 +735,11 @@ mod tests {
         // step's own, either side of its run:, continue-on-error on the step or the job, a
         // command that goes on past it, a job-level if: that can skip the required job, or a
         // gather in any job but the required one, though that job checks its result.
-        let moved = "  falsify:\n    needs: h\n    steps:\n      - run: echo\n  h:\n    needs: f\n    \
-                     steps:\n      - run: l/falsify gather head l";
-        let gate = "  falsify:\n    needs: f\n    steps:\n      - run: l/falsify gather head l";
+        let guard = "    if: ${{ !cancelled() }}\n";
+        let moved = "  falsify:\n    if: ${{ !cancelled() }}\n    needs: h\n    steps:\n      - run: echo\n  \
+                     h:\n    needs: f\n    steps:\n      - run: l/falsify gather head l";
+        let gate = "  falsify:\n    if: ${{ !cancelled() }}\n    needs: f\n    steps:\n      - run: \
+                    l/falsify gather head l";
         let checked = moved.replace("- run: echo", "- run: test ${{ needs.h.result }} = success");
         let skipped = moved
             .replace("- run: echo", "- run: echo ${{ needs.h.result }}")
@@ -753,18 +765,11 @@ mod tests {
             (gate, &gate.replace("  falsify:", "  h:")),
             (gate, &checked),
             (gate, &skipped),
-            (
-                "    needs: f\n    steps:",
-                "    needs: f\n    if: x\n    steps:",
-            ),
-            (
-                "    needs: f\n    steps:",
-                "    needs: f\n    if: false\n    steps:",
-            ),
-            (
-                "    needs: f\n    steps:",
-                "    needs: f\n    if: ${{ !cancelled() || true }}\n    steps:",
-            ),
+            (guard, "    if: x\n"),
+            (guard, "    if: false\n"),
+            (guard, "    if: ${{ !cancelled() || true }}\n"),
+            // None at all is success(): a failing shard skips the required job.
+            (guard, ""),
         ] {
             assert_eq!(
                 ungathered(text(), from, to),
@@ -772,17 +777,13 @@ mod tests {
                 "{to}"
             );
         }
-        // The required job's own `!cancelled()`, on pull requests or not, an `if` in the step's
-        // script, and a script that runs more before the gather are all sound.
+        // The required job's `!cancelled()` on pull requests only, an `if` in the step's script,
+        // and a script that runs more before the gather are all sound, as the fixture's
+        // `!cancelled()` is.
         for (from, to) in [
             (
-                "    needs: f\n    steps:",
-                "    needs: f\n    if: ${{ !cancelled() }}\n    steps:",
-            ),
-            (
-                "    needs: f\n    steps:",
-                "    needs: f\n    if: ${{ !cancelled() && github.event_name == 'pull_request' }}\n    \
-                 steps:",
+                guard,
+                "    if: ${{ !cancelled() && github.event_name == 'pull_request' }}\n",
             ),
             (
                 "- run: l/falsify gather head l",
