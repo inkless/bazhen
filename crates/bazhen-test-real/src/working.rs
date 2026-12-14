@@ -6,19 +6,38 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::sweep::{Quiet, gone, lines, owner_of};
+use crate::sweep::{Quiet, errors, gone, lines, owner_of};
 use crate::{DockerResult, Host};
 
 /// The build argument naming the host and run a build's working containers belong to.
 pub const RUN_ARG: &str = "BZ_TEST_REAL_RUN";
 
-/// The value of [`RUN_ARG`] for the run `name` on the host `id`.
+/// What a tag names a host whose pid namespace can't be named with: no host's own name for it.
+const UNNAMED_SPACE: &str = "-";
+
+/// The value of [`RUN_ARG`] for the run `name` on `host`, `<host id>/<pid namespace>/<name>`. A
+/// host whose namespace can't be named still tags its builds, so its own cleanup finds them, but
+/// with a namespace no sweep's own matches.
 #[must_use]
-pub fn run_tag(id: &str, name: &str) -> String {
-    format!("{id}/{name}")
+pub fn run_tag(host: &dyn Host, name: &str) -> String {
+    let space = host.pid_space().unwrap_or(UNNAMED_SPACE);
+    format!("{}/{space}/{name}", host.id())
 }
 
-/// The host and run's owner pid a tag names, when it names a run.
+/// This host as its tags name it, `<host id>/<pid namespace>`, or why it can't be named. The
+/// namespace is what makes a tag's owner pid one whose liveness this host can check: a run in
+/// another namespace on a host of the same name, a devcontainer driving this host's Podman, has
+/// pids that name other processes here, or none.
+///
+/// # Errors
+///
+/// When the host's pid namespace can't be named, with why.
+pub fn tag_host(host: &dyn Host) -> Result<String, String> {
+    let space = host.pid_space()?;
+    Ok(format!("{}/{space}", host.id()))
+}
+
+/// The host, as [`tag_host`] names it, and the run's owner pid a tag names, when it names a run.
 #[must_use]
 pub fn tag_owner(tag: &str) -> Option<(&str, u32)> {
     let (id, name) = tag.rsplit_once('/')?;
@@ -63,23 +82,34 @@ pub struct Listing {
 /// container is one of them.
 const IN_STORAGE: &str = "storage";
 
-/// Lists the working containers in storage with their tags. A docker that knows no `--external`
-/// lists none. One whose file can't be found or read is left out, and named as what blinds the
-/// sweep: the file's place is the storage's layout, which a new Podman may move.
+/// Lists the working containers in storage with their tags. A listing that fails, a docker that
+/// knows no `--external` among them, blinds the sweep, as does a container whose file can't be
+/// found or read, which is left out: the file's place is the storage's layout, which a new Podman
+/// may move.
 pub fn working_containers(host: &dyn Host, quiet: &mut Quiet<'_>) -> Listing {
-    let listed = lines(
-        quiet,
-        &[
-            "ps",
-            "--all",
-            "--external",
-            "--no-trunc",
-            "--format",
-            "{{.ID}}\t{{.State}}",
-        ],
-    );
+    let args: Vec<String> = [
+        "ps",
+        "--all",
+        "--external",
+        "--no-trunc",
+        "--format",
+        "{{.ID}}\t{{.State}}",
+    ]
+    .map(str::to_owned)
+    .into();
+    let listed = quiet(&args);
+    if listed.code != Some(0) {
+        return Listing {
+            tagged: vec![],
+            blind: Some(format!(
+                "docker couldn't list the containers in storage: {}",
+                errors(&listed.err).join("; ")
+            )),
+        };
+    }
     let ids: Vec<String> = listed
-        .iter()
+        .out
+        .lines()
         .filter_map(|line| line.split_once('\t'))
         .filter(|(_, state)| *state == IN_STORAGE)
         .map(|(id, _)| id.to_owned())
@@ -163,11 +193,32 @@ pub fn short(id: &str) -> &str {
 mod tests {
     use super::*;
     use crate::fake::{
-        Fake, HOST, buildah_json, passing, result, with_args, with_storage, working_id,
+        Fake, HOST, SPACE, buildah_json, passing, result, with_args, with_storage, working_id,
     };
 
     fn listed(fake: &Fake) -> Listing {
         working_containers(fake, &mut |args| fake.quiet(args))
+    }
+
+    #[test]
+    fn tags_a_run_with_its_hosts_pid_namespace_and_a_host_without_one_with_none_a_sweep_names() {
+        let fake = Fake::new(passing);
+        assert_eq!(
+            run_tag(&fake, "bz-real-12-abc"),
+            format!("{HOST}/{SPACE}/bz-real-12-abc")
+        );
+        assert_eq!(tag_host(&fake), Ok(format!("{HOST}/{SPACE}")));
+        let unnamed = Fake::new(passing).unnamed_space("gone");
+        assert_eq!(
+            run_tag(&unnamed, "bz-real-12-abc"),
+            format!("{HOST}/-/bz-real-12-abc")
+        );
+        assert_eq!(tag_host(&unnamed), Err("gone".to_owned()));
+        let tag = run_tag(&fake, "bz-real-12-abc");
+        assert_eq!(
+            tag_owner(&tag),
+            Some((format!("{HOST}/{SPACE}").as_str(), 12))
+        );
     }
 
     #[test]
@@ -232,8 +283,22 @@ mod tests {
             assert_eq!(listed(&fake), Listing::default());
             assert_eq!(fake.calls().len(), 1);
         }
+    }
+
+    #[test]
+    fn is_blind_when_docker_cant_list_the_containers_in_storage() {
         let refuses = |_: &[String]| result(125, "", "Error: unknown flag: --external");
-        assert_eq!(listed(&Fake::new(refuses)), Listing::default());
+        let fake = Fake::new(refuses);
+        let listing = listed(&fake);
+        assert_eq!(listing.tagged, vec![]);
+        let blind = listing.blind;
+        assert!(
+            blind
+                .as_deref()
+                .is_some_and(|why| why.contains("unknown flag: --external")),
+            "{blind:?}"
+        );
+        assert_eq!(fake.calls().len(), 1);
     }
 
     #[test]

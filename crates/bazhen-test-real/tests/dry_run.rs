@@ -127,6 +127,21 @@ fn host() -> String {
         .into_owned()
 }
 
+/// The pid namespace the run sees pids in, as its tags name it: the machine id and the namespace's
+/// inode, or `-` where either can't be read.
+fn pid_space() -> String {
+    use std::os::unix::fs::MetadataExt as _;
+    let machine = std::fs::read_to_string("/etc/machine-id").unwrap_or_default();
+    let machine = machine.trim();
+    let namespace = std::fs::metadata("/proc/self/ns/pid").map(|meta| meta.ino());
+    match namespace {
+        Ok(inode) if !machine.is_empty() && machine.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            format!("{machine}:{inode}")
+        }
+        _ => "-".to_owned(),
+    }
+}
+
 /// A pinned version of `tool` in the repository's rust-tools.json.
 fn pinned(tool: &str) -> Result<String> {
     let tools: serde_json::Value = serde_json::from_str(&rust_tools()?)?;
@@ -146,11 +161,12 @@ fn printed(suites: &[(&str, &str)]) -> Result<String> {
          --build-arg NODE_VERSION=26.13.0 --build-arg PNPM_VERSION=12.16.1 \
          --build-arg PLAYWRIGHT_VERSION=1.65.1 --build-arg NEXTEST_VERSION={} \
          --build-arg CARGO_MUTANTS_VERSION={} --build-arg BASE_REF=refs/remotes/origin/main \
-         --build-arg BZ_TEST_REAL_RUN={}/bz-real-0-dry-run \
+         --build-arg BZ_TEST_REAL_RUN={}/{}/bz-real-0-dry-run \
          -f '<context>/tests/real/Dockerfile' '<context>'",
         pinned("cargo-nextest")?,
         pinned("cargo-mutants")?,
         host(),
+        pid_space(),
     )];
     for (suite, command) in suites {
         lines.push(format!(

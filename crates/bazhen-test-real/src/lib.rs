@@ -98,6 +98,14 @@ pub trait Host {
     fn pid(&self) -> u32;
     /// This machine, as the host label records it.
     fn id(&self) -> &str;
+    /// The pid namespace this process sees pids in, as `<machine id>:<namespace inode>`, or why
+    /// it can't be named. Two runs with one host id in different namespaces, a devcontainer
+    /// driving this host's Podman among them, see different processes under the same pid.
+    ///
+    /// # Errors
+    ///
+    /// When the machine id or the namespace can't be read, with why.
+    fn pid_space(&self) -> Result<&str, &str>;
     fn uid(&self) -> u32;
     /// Whether this host exists to be thrown away, a CI runner: no other run shares its memory,
     /// so containers may run outside the shared slice there, and nowhere else.

@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::io::Write as _;
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -35,11 +36,29 @@ static HUP: AtomicBool = AtomicBool::new(false);
 pub struct Machine {
     pid: u32,
     id: String,
+    pid_space: Result<String, String>,
     env: Env,
     git: Git,
     /// The repository the run builds from.
     top: PathBuf,
     origin: Instant,
+}
+
+/// This machine's id, the one systemd gives it, which no copy of an image shares.
+const MACHINE_ID: &str = "/etc/machine-id";
+/// This process's pid namespace, whose inode names it.
+const PID_NAMESPACE: &str = "/proc/self/ns/pid";
+
+/// The pid namespace this process sees pids in, as `<machine id>:<namespace inode>`.
+fn pid_space() -> Result<String, String> {
+    let read = fs::read_to_string(MACHINE_ID).map_err(|error| format!("{MACHINE_ID}: {error}"))?;
+    let machine = read.trim();
+    if machine.is_empty() || !machine.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(format!("{MACHINE_ID} holds {machine:?}, not a machine id"));
+    }
+    let namespace =
+        fs::metadata(PID_NAMESPACE).map_err(|error| format!("{PID_NAMESPACE}: {error}"))?;
+    Ok(format!("{machine}:{}", namespace.ino()))
 }
 
 /// Why the machine couldn't be read.
@@ -71,6 +90,7 @@ impl Machine {
         Ok(Self {
             pid: std::process::id(),
             id,
+            pid_space: pid_space(),
             env,
             git,
             top,
@@ -86,6 +106,10 @@ impl Host for Machine {
 
     fn id(&self) -> &str {
         &self.id
+    }
+
+    fn pid_space(&self) -> Result<&str, &str> {
+        self.pid_space.as_deref().map_err(String::as_str)
     }
 
     fn uid(&self) -> u32 {

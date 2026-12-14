@@ -2,7 +2,7 @@
 //! container, image and context dir a run makes is named `bz-real-<owner pid>-<random>`, and its
 //! containers and image are labelled with the owner pid and this host.
 
-use crate::working::{remove, tag_owner, working_containers};
+use crate::working::{remove, tag_host, tag_owner, working_containers};
 use crate::{DockerResult, Host};
 
 /// The repository every run's image is tagged in.
@@ -168,9 +168,20 @@ pub fn remove_leftovers(host: &dyn Host, quiet: &mut Quiet<'_>) -> Option<String
         }
     }
     let working = working_containers(host, quiet);
-    remove(&working, quiet, |tag| {
-        tag_owner(tag).is_some_and(|(id, pid)| id == host.id() && dead(Some(pid)))
-    });
+    let mut blind = working.blind.clone();
+    match tag_host(host) {
+        Ok(here) => {
+            remove(&working, quiet, |tag| {
+                tag_owner(tag).is_some_and(|(at, pid)| at == here && dead(Some(pid)))
+            });
+        }
+        Err(why) if !working.tagged.is_empty() => {
+            blind.get_or_insert(format!(
+                "this host's pid namespace can't be named, so no tag's owner can be checked: {why}"
+            ));
+        }
+        Err(_) => {}
+    }
     let reference = format!("reference={REPOSITORY}");
     let mut list = vec!["image", "ls", "--filter", &reference];
     list.extend(ours);
@@ -203,7 +214,7 @@ pub fn remove_leftovers(host: &dyn Host, quiet: &mut Quiet<'_>) -> Option<String
             host.remove_dir(&dir);
         }
     }
-    working.blind
+    blind
 }
 
 #[cfg(test)]
@@ -211,7 +222,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::fake::{Answer, Fake, HOST, OWN_PID, result, with_storage, working_id};
+    use crate::fake::{Answer, Fake, HOST, OWN_PID, SPACE, result, with_storage, working_id};
 
     const DEAD: &str = "bazhen-test-real:bz-real-111-aaaaaa";
     const LIVE: &str = "bazhen-test-real:bz-real-222-bbbbbb";
@@ -449,13 +460,16 @@ mod tests {
     #[test]
     fn force_removes_the_working_containers_of_this_hosts_gone_runs_before_their_images() {
         let tagged = [
-            ('a', Some(format!("{HOST}/bz-real-111-aaaaaa"))),
-            ('b', Some(format!("{HOST}/bz-real-222-bbbbbb"))),
-            ('c', Some(format!("{HOST}/bz-real-{OWN_PID}-cccccc"))),
-            ('d', Some(format!("{HOST}/bz-real-1-dddddd"))),
-            ('e', Some("devcontainer/bz-real-111-aaaaaa".to_owned())),
+            ('a', Some(format!("{HOST}/{SPACE}/bz-real-111-aaaaaa"))),
+            ('b', Some(format!("{HOST}/{SPACE}/bz-real-222-bbbbbb"))),
+            (
+                'c',
+                Some(format!("{HOST}/{SPACE}/bz-real-{OWN_PID}-cccccc")),
+            ),
+            ('d', Some(format!("{HOST}/{SPACE}/bz-real-1-dddddd"))),
+            ('e', Some(format!("elsewhere/{SPACE}/bz-real-111-aaaaaa"))),
             ('f', None),
-            ('0', Some(format!("{HOST}/bz-real-111-aaaaaa"))),
+            ('0', Some(format!("{HOST}/{SPACE}/bz-real-111-aaaaaa"))),
         ];
         let listed: Vec<(String, &str)> = tagged
             .iter()
@@ -482,6 +496,63 @@ mod tests {
                 call(&["image", "rm", &format!("localhost/{DEAD}")]),
             ]
         );
+    }
+
+    /// A host with one working container in storage, of the run 111, gone from here, tagged
+    /// `tag`.
+    fn one_working(tag: &str) -> Fake {
+        let listed = vec![(working_id('a'), "storage")];
+        Fake::new(with_storage(listed, cli(true))).working(&working_id('a'), Some(tag))
+    }
+
+    fn forced(fake: &Fake) -> Vec<Vec<String>> {
+        removals(fake)
+            .into_iter()
+            .filter(|call| call.get(1).is_some_and(|arg| arg == "--force"))
+            .collect()
+    }
+
+    #[test]
+    fn keeps_the_working_containers_of_a_run_in_another_pid_namespace_of_this_host() {
+        // A devcontainer that drives this host's Podman, and is named as it is: its run's pid is
+        // no process here, but that says nothing of whether the run is alive.
+        let fake = one_working(&format!("{HOST}/0123abcd:4026532999/bz-real-111-aaaaaa"));
+        assert_eq!(swept(&fake), None);
+        assert_eq!(forced(&fake), Vec::<Vec<String>>::new());
+    }
+
+    #[test]
+    fn forces_out_no_working_container_and_is_blind_where_its_pid_namespace_cant_be_named() {
+        let fake = one_working(&format!("{HOST}/{SPACE}/bz-real-111-aaaaaa"))
+            .unnamed_space("/proc/self/ns/pid: No such file or directory");
+        let blind = swept(&fake);
+        assert!(
+            blind
+                .as_deref()
+                .is_some_and(|why| why.contains("pid namespace can't be named")
+                    && why.contains("/proc/self/ns/pid")),
+            "{blind:?}"
+        );
+        assert_eq!(forced(&fake), Vec::<Vec<String>>::new());
+    }
+
+    #[test]
+    fn is_blind_and_forces_out_nothing_when_docker_cant_list_the_containers_in_storage() {
+        let fake = Fake::new(|args: &[String]| {
+            if args.iter().any(|arg| arg == "--external") {
+                result(125, "", "Error: unknown flag: --external")
+            } else {
+                cli(true)(args)
+            }
+        });
+        let blind = swept(&fake);
+        assert!(
+            blind
+                .as_deref()
+                .is_some_and(|why| why.contains("unknown flag: --external")),
+            "{blind:?}"
+        );
+        assert_eq!(forced(&fake), Vec::<Vec<String>>::new());
     }
 
     #[test]

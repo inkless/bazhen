@@ -307,7 +307,7 @@ fn suites(request: &Request, runner: &Runner<'_>, made: &mut Made) -> Result<i32
     let labels = labels(host.pid(), host.id());
     let mut build_args = prepared.build_args;
     build_args.push(("BASE_REF".to_owned(), BASE_REF.to_owned()));
-    let tag = run_tag(host.id(), &name);
+    let tag = run_tag(host, &name);
     build_args.push((RUN_ARG.to_owned(), tag.clone()));
     made.tag = Some(tag);
     if !runner.step(&build_command(&image, &labels, &build_args, &dir)) {
@@ -502,7 +502,7 @@ pub const DRY_RUN_CONTEXT: &str = "<context>";
 fn dry_run(request: &Request, host: &dyn Host) -> Result<(), Error> {
     let mut build_args = host.pins()?;
     build_args.push(("BASE_REF".to_owned(), BASE_REF.to_owned()));
-    build_args.push((RUN_ARG.to_owned(), run_tag(host.id(), DRY_RUN_NAME)));
+    build_args.push((RUN_ARG.to_owned(), run_tag(host, DRY_RUN_NAME)));
     let image = format!("{REPOSITORY}:{DRY_RUN_NAME}");
     let labels = labels(0, host.id());
     let limits = Limits {
@@ -530,7 +530,7 @@ mod tests {
 
     use super::*;
     use crate::fake::{
-        Answer, Fake, GIB, HOST, IMAGE, OWN_PID, PROBE_ID, PROBES, RUN, passing, result,
+        Answer, Fake, GIB, HOST, IMAGE, OWN_PID, PROBE_ID, PROBES, RUN, SPACE, passing, result,
         user_slice, verb, with_storage, working_id,
     };
     use crate::sweep::owner_of;
@@ -675,7 +675,7 @@ mod tests {
             [
                 "NODE_VERSION=26".to_owned(),
                 format!("BASE_REF={BASE_REF}"),
-                format!("{RUN_ARG}={HOST}/{RUN}"),
+                format!("{RUN_ARG}={HOST}/{SPACE}/{RUN}"),
             ]
         );
         assert_eq!(value_after(&suite, "--name"), Some(format!("{RUN}-api")));
@@ -950,7 +950,7 @@ mod tests {
     }
 
     fn own_tag() -> String {
-        format!("{HOST}/{RUN}")
+        format!("{HOST}/{SPACE}/{RUN}")
     }
 
     #[test]
@@ -958,9 +958,13 @@ mod tests {
         let fake = interrupted_build(&[
             ('a', "storage", Some(own_tag())),
             ('b', "storage", Some(own_tag())),
-            ('c', "storage", Some(format!("{HOST}/bz-real-222-cccccc"))),
+            (
+                'c',
+                "storage",
+                Some(format!("{HOST}/{SPACE}/bz-real-222-cccccc")),
+            ),
             ('d', "storage", Some(format!("devcontainer/{RUN}"))),
-            ('e', "storage", Some(format!("{HOST}/{RUN}-other"))),
+            ('e', "storage", Some(format!("{HOST}/{SPACE}/{RUN}-other"))),
             ('f', "storage", None),
             ('0', "exited", Some(own_tag())),
         ]);
@@ -1386,7 +1390,7 @@ mod tests {
             &format!(
                 "docker build --tag {image} --label {LABEL}=1 --label {OWNER_LABEL}=0 --label \
                  {HOST_LABEL}={HOST} --build-arg NODE_VERSION=26 --build-arg BASE_REF={BASE_REF} \
-                 --build-arg {RUN_ARG}={HOST}/{DRY_RUN_NAME} \
+                 --build-arg {RUN_ARG}={HOST}/{SPACE}/{DRY_RUN_NAME} \
                  -f '{DRY_RUN_CONTEXT}/tests/real/Dockerfile' '{DRY_RUN_CONTEXT}'"
             )
         );

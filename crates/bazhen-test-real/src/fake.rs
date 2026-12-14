@@ -12,6 +12,8 @@ use crate::{Call, DockerResult, Host, Prepared, Stop, context};
 
 pub(crate) const OWN_PID: u32 = 4242;
 pub(crate) const HOST: &str = "this-host";
+/// The pid namespace the fake runs in.
+pub(crate) const SPACE: &str = "0123abcd:4026531836";
 pub(crate) const UID: u32 = 1000;
 pub(crate) const RUN: &str = "bz-real-4242-AbC123";
 pub(crate) const IMAGE: &str = "bazhen-test-real:bz-real-4242-AbC123";
@@ -124,6 +126,7 @@ pub(crate) struct Fake {
     clock: Cell<Duration>,
     total_memory: Option<u64>,
     files: BTreeMap<PathBuf, Vec<u8>>,
+    pid_space: Result<String, String>,
 }
 
 impl std::fmt::Debug for Fake {
@@ -159,6 +162,7 @@ impl Fake {
             clock: Cell::new(START),
             total_memory: Some(64 * GIB),
             files: BTreeMap::new(),
+            pid_space: Ok(SPACE.to_owned()),
         }
     }
 
@@ -193,6 +197,12 @@ impl Fake {
     /// A file the host has, for its `read`.
     pub(crate) fn file(mut self, path: &str, bytes: &[u8]) -> Self {
         self.files.insert(PathBuf::from(path), bytes.to_vec());
+        self
+    }
+
+    /// A host whose pid namespace can't be named, and why.
+    pub(crate) fn unnamed_space(mut self, why: &str) -> Self {
+        self.pid_space = Err(why.to_owned());
         self
     }
 
@@ -305,6 +315,10 @@ impl Host for Fake {
 
     fn id(&self) -> &str {
         HOST
+    }
+
+    fn pid_space(&self) -> Result<&str, &str> {
+        self.pid_space.as_deref().map_err(String::as_str)
     }
 
     fn uid(&self) -> u32 {
