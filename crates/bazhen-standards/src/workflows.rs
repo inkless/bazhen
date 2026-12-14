@@ -331,12 +331,11 @@ fn gather_failures(p: &Patterns, file: &str, jobs: &BTreeMap<String, Vec<&str>>)
                 .filter(|(_, other)| needs(p, other).contains(job.as_str()))
                 .flat_map(|(by, _)| {
                     let lines = code_of(by);
-                    let gate = (jobs.get(REQUIRED_GATE), code_of(REQUIRED_GATE).as_slice());
                     lines
                         .iter()
                         .enumerate()
                         .filter(|(_, line)| gathers(line, half))
-                        .map(move |(at, _)| gather_fault(p, gate, by, lines, at))
+                        .map(move |(at, _)| gather_fault(by, lines, at))
                 })
                 .collect();
             if faults.is_empty() {
@@ -382,28 +381,31 @@ fn gathers(line: &str, half: &str) -> bool {
     )
 }
 
+/// The job-level `if:`s the required job may have: it runs whatever became of the shards, but
+/// for a cancelled run, and only on pull requests. Any other can skip it, and a skipped required
+/// check counts as passed.
+const GATE_IFS: [&str; 2] = [
+    "if: ${{ !cancelled() }}",
+    "if: ${{ !cancelled() && github.event_name == 'pull_request' }}",
+];
+
 /// Why the gather at `lines[at]`, of job `by`, can pass the required check without failing it
-/// when the ledgers disagree, if it can. `gate` is the required job, and its code.
-fn gather_fault(
-    p: &Patterns,
-    gate: (Option<&Vec<&str>>, &[String]),
-    by: &str,
-    lines: &[String],
-    at: usize,
-) -> Option<String> {
+/// when the ledgers disagree, if it can.
+fn gather_fault(by: &str, lines: &[String], at: usize) -> Option<String> {
     let key = |line: &str| line.trim_start().trim_start_matches("- ").to_owned();
-    let (gate_lines, gate_code) = gate;
-    let required = by == REQUIRED_GATE
-        || gate_lines.is_some_and(|gate| {
-            needs(p, gate).contains(by)
-                && gate_code
-                    .iter()
-                    .any(|line| line.contains(&format!("needs.{by}.result")))
-        });
-    if !required {
+    if by != REQUIRED_GATE {
         return Some(format!(
-            "job {by} runs it, and is neither the {REQUIRED_GATE} job nor one that job needs and \
-             checks the result of."
+            "job {by} runs it, not the {REQUIRED_GATE} job, whose result is the required check."
+        ));
+    }
+    if let Some(guard) = lines
+        .iter()
+        .find(|line| indent(line) == 4 && key(line).starts_with("if:"))
+        .filter(|line| !GATE_IFS.contains(&line.trim()))
+    {
+        return Some(format!(
+            "job {by}'s `{}` can skip it, and a skipped required check passes.",
+            guard.trim()
         ));
     }
     if lines
@@ -695,12 +697,41 @@ mod tests {
             ungathered(text(), "- run: l/falsify gather", "- run: echo gather"),
             ["shards.not-gathered"]
         );
+        // `needs:` as a list, inline or under it.
+        for needs in ["needs: [e, f]", "needs:\n      - e\n      - f"] {
+            assert_eq!(
+                ungathered(text(), "needs: f", needs),
+                Vec::<&str>::new(),
+                "{needs}"
+            );
+        }
+        // Each half sharded is gathered: the base's shards need `gather base`.
+        let both = sharded(&["1/2", "2/2"], run, "base");
+        assert_eq!(rules(&both), Vec::<&str>::new());
+        assert_eq!(
+            rules(&both.replace("gather base", "gather head")),
+            ["shards.not-gathered"]
+        );
+    }
+
+    #[test]
+    fn refuses_a_gather_the_required_check_can_pass_without() {
+        let text = || sharded(&["1/2", "2/2"], r#"x --shard "$S" --ledger d"#, "head");
+        let ungathered = |text: String, from: &str, to: &str| {
+            assert!(text.contains(from), "{from}");
+            rules(&text.replace(from, to))
+        };
         // A gather that can pass the required check without running or failing: an if: of its
         // step's own, either side of its run:, continue-on-error on the step or the job, a
-        // command that goes on past it, or a job the required check doesn't hold to its result.
+        // command that goes on past it, a job-level if: that can skip the required job, or a
+        // gather in any job but the required one, though that job checks its result.
         let moved = "  falsify:\n    needs: h\n    steps:\n      - run: echo\n  h:\n    needs: f\n    \
                      steps:\n      - run: l/falsify gather head l";
         let gate = "  falsify:\n    needs: f\n    steps:\n      - run: l/falsify gather head l";
+        let checked = moved.replace("- run: echo", "- run: test ${{ needs.h.result }} = success");
+        let skipped = moved
+            .replace("- run: echo", "- run: echo ${{ needs.h.result }}")
+            .replace("  h:\n    needs: f", "  h:\n    needs: f\n    if: false");
         for (from, to) in [
             (
                 "- run: l/falsify gather",
@@ -720,6 +751,20 @@ mod tests {
             ("gather head l", "gather head l & wait"),
             (gate, moved),
             (gate, &gate.replace("  falsify:", "  h:")),
+            (gate, &checked),
+            (gate, &skipped),
+            (
+                "    needs: f\n    steps:",
+                "    needs: f\n    if: x\n    steps:",
+            ),
+            (
+                "    needs: f\n    steps:",
+                "    needs: f\n    if: false\n    steps:",
+            ),
+            (
+                "    needs: f\n    steps:",
+                "    needs: f\n    if: ${{ !cancelled() || true }}\n    steps:",
+            ),
         ] {
             assert_eq!(
                 ungathered(text(), from, to),
@@ -727,13 +772,17 @@ mod tests {
                 "{to}"
             );
         }
-        // A job-level if:, an `if` in the step's script, a script that runs more before the
-        // gather, and a job the required check needs and checks the result of are all sound.
-        let checked = moved.replace("- run: echo", "- run: test ${{ needs.h.result }} = success");
+        // The required job's own `!cancelled()`, on pull requests or not, an `if` in the step's
+        // script, and a script that runs more before the gather are all sound.
         for (from, to) in [
             (
                 "    needs: f\n    steps:",
-                "    needs: f\n    if: x\n    steps:",
+                "    needs: f\n    if: ${{ !cancelled() }}\n    steps:",
+            ),
+            (
+                "    needs: f\n    steps:",
+                "    needs: f\n    if: ${{ !cancelled() && github.event_name == 'pull_request' }}\n    \
+                 steps:",
             ),
             (
                 "- run: l/falsify gather head l",
@@ -743,25 +792,9 @@ mod tests {
                 "- run: l/falsify gather head l",
                 "- run: |\n          chmod +x l/falsify\n\n          l/falsify gather head l",
             ),
-            (gate, &checked),
         ] {
             assert_eq!(ungathered(text(), from, to), Vec::<&str>::new(), "{to}");
         }
-        // `needs:` as a list, inline or under it.
-        for needs in ["needs: [e, f]", "needs:\n      - e\n      - f"] {
-            assert_eq!(
-                ungathered(text(), "needs: f", needs),
-                Vec::<&str>::new(),
-                "{needs}"
-            );
-        }
-        // Each half sharded is gathered: the base's shards need `gather base`.
-        let both = sharded(&["1/2", "2/2"], run, "base");
-        assert_eq!(rules(&both), Vec::<&str>::new());
-        assert_eq!(
-            rules(&both.replace("gather base", "gather head")),
-            ["shards.not-gathered"]
-        );
     }
 
     #[test]
