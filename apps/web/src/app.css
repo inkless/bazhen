@@ -339,7 +339,7 @@ body {
   width: var(--space-2);
   height: var(--space-2);
   border-radius: var(--radius-pill);
-  background: var(--color-warn);
+  background: var(--color-attention);
 }
 
 /* Outlined, not filled, so a neutral chip still shows on the selected row's fill. */

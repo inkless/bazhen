@@ -28,7 +28,7 @@ const SEEN_ON = {
     "color-surface-hover",
     "color-surface-selected",
   ],
-  "color-warn": ["color-bg", "color-surface-hover", "color-surface-selected"],
+  "color-attention": ["color-bg", "color-surface-hover", "color-surface-selected"],
   // A shell's busy dot, on a tab, a selected tab or a rail row.
   "color-ok": ["color-bg", "color-surface", "color-surface-hover", "color-surface-selected"],
   "color-terminal-cursor": ["color-terminal-bg"],

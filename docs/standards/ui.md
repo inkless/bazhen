@@ -26,7 +26,7 @@ the source isn't valid DTCG of the part Bazhen reads (`scripts/token-source.ts`)
 colour's `hex` isn't its components'.
 
 - **Primitives**, `primitives.tokens.json`: raw 12-step colour scales, one per hue (`neutral`,
-  `blue`, `green`, `amber`, `red`, `purple`, `cyan`), each in a light and a `-dark` variant. Every
+  `blue`, `green`, `amber`, `red`), each in a light and a `-dark` variant. Every
   step has a role: 1–2 app backgrounds, 3–5 component backgrounds (normal, hover, selected), 6–8
   borders (subtle, normal, strong), 9–10 solid fills, 11–12 text (low and high contrast). Only
   other tokens alias them (`{color.neutral.12}`); the generated CSS inlines them, so no screen
@@ -97,7 +97,8 @@ holds them to; a change to those steps changes all three, the `.icns` rebuilt as
 xterm.js draws from its own theme object, not CSS, so `terminalTheme()`
 (`apps/web/src/terminal/theme.ts`) builds it from a terminal set's resolved `color.terminal.*`
 tokens (`tokens.generated.json`): background, text, cursor, selection and the 16 ANSI colours,
-each an alias of a primitive like any other colour. The contrast test holds the text and every ANSI colour to 4.5:1 on the terminal's
+each its own value: the terminal's palette is apart from the app's, so retuning a primitive leaves
+it alone. The contrast test holds the text and every ANSI colour to 4.5:1 on the terminal's
 background, in every theme, with one exception: ANSI assumes a black background, so `ansi-black`
 in dark is the background's own end of the scale. Programs paint cells with it rather than write
 in it, so the test holds the text and `ansi-white` written on it to 4.5:1 instead. In light,

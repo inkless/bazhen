@@ -27,7 +27,7 @@ describe("the committed token source", () => {
 
   it("is filled once by make tokens when a hex is wrong, and left alone the second time", () => {
     const file = "primitives.tokens.json";
-    const broken = read(dir + file).replace('"hex": "#fdfdfd"', '"hex": "#000001"');
+    const broken = read(dir + file).replace(/"hex": "#(?!000001")[0-9a-f]{6}"/, '"hex": "#000001"');
     expect(broken).not.toBe(read(dir + file));
     const first = hexFills(
       sourceOf(reading({ [dir + file]: broken }), list),
