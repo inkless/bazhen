@@ -1,6 +1,11 @@
 use super::*;
 use crate::tree::MemTree;
 
+const MIGRATIONS_FILE: &str = "crates/bazhen-store/src/migrations.rs";
+const MIGRATIONS_DIR: &str = "crates/bazhen-store/src/migrations";
+const TESTS_FILE: &str = "crates/bazhen-store/src/migrations/tests.rs";
+const MIGRATIONS_CRATE: &str = "crates/bazhen-store";
+
 const A: &str = "2026-11-01-first";
 const B: &str = "2026-11-02-second";
 const C: &str = "2026-11-02-third";
@@ -96,8 +101,9 @@ fn sql_path(name: &str) -> String {
     format!("{MIGRATIONS_DIR}/{name}.sql")
 }
 
+/// What the rule finds of the store from `base` to `now`.
 fn found(now: &MemTree, base: &MemTree) -> Vec<Finding> {
-    failures(now, &Sources::read(now), Ok(base))
+    home_failures(STORE, now, &Sources::read(now), Ok(base))
 }
 
 fn printed(found: &[Finding]) -> Vec<String> {
@@ -118,11 +124,11 @@ fn parsed(text: &str) -> Source {
 }
 
 fn file_of(text: &str) -> Vec<String> {
-    printed(&file_failures(&parsed(text)))
+    printed(&file_failures(STORE, &parsed(text)))
 }
 
 fn lists_of(text: &str) -> Listed {
-    read_lists(&parsed(text).file)
+    read_lists(STORE, &parsed(text).file)
 }
 
 fn listed(name: Option<&str>, own: bool, text: &str) -> Entry {
@@ -169,10 +175,14 @@ fn refuses_a_name_listed_twice_a_name_not_dated_a_name_with_no_file_and_a_file_n
     let files = |files: &[&str]| files.iter().map(|f| format!("{f}.sql")).collect::<Vec<_>>();
     assert_eq!(
         [
-            printed(&list_failures(&names(&[A, A]), &files(&[A]))),
-            printed(&list_failures(&names(&["second"]), &files(&["second"]))),
-            printed(&list_failures(&names(&[A, B]), &files(&[A]))),
-            printed(&list_failures(&names(&[A]), &files(&[A, B]))),
+            printed(&list_failures(STORE, &names(&[A, A]), &files(&[A]))),
+            printed(&list_failures(
+                STORE,
+                &names(&["second"]),
+                &files(&["second"])
+            )),
+            printed(&list_failures(STORE, &names(&[A, B]), &files(&[A]))),
+            printed(&list_failures(STORE, &names(&[A]), &files(&[A, B]))),
         ],
         [
             vec![at_file(&format!("lists {A} twice."))],
@@ -190,7 +200,7 @@ fn refuses_a_name_listed_twice_a_name_not_dated_a_name_with_no_file_and_a_file_n
     );
     // From the corpus: names each once, for a file of that name, in any order of files.
     assert_eq!(
-        list_failures(&names(&[A, B]), &files(&[B, A])),
+        list_failures(STORE, &names(&[A, B]), &files(&[B, A])),
         Vec::<Finding>::new()
     );
 }
@@ -590,13 +600,18 @@ fn leaves_a_file_that_does_not_parse_to_the_rust_family_and_refuses_one_not_ther
         [("rust.unparsed", MIGRATIONS_FILE)]
     );
     assert_eq!(
-        failures(&tree, &sources, Err("no main")),
+        home_failures(STORE, &tree, &sources, Err("no main")),
         Vec::<Finding>::new()
     );
     let mut gone = store(&mid_file, &[A]);
     gone.remove(MIGRATIONS_FILE);
     assert_eq!(
-        printed(&failures(&gone, &Sources::read(&gone), Ok(&tree))),
+        printed(&home_failures(
+            STORE,
+            &gone,
+            &Sources::read(&gone),
+            Ok(&tree)
+        )),
         [at_file(
             "isn't there to list the migrations; the store's migrations are listed there."
         )]
@@ -650,7 +665,7 @@ fn crate_of(files: &[(&str, &str)]) -> Vec<String> {
         .map(|(path, text)| (format!("{MIGRATIONS_CRATE}/src/{path}"), *text))
         .collect();
     let types = ["Migration".to_owned()].into();
-    printed(&crate_failures(&Sources::read(&tree), &types))
+    printed(&crate_failures(STORE, &Sources::read(&tree), &types))
 }
 
 fn crate_finding(what: &str) -> String {
@@ -804,7 +819,7 @@ fn manifest_of(manifest: Option<&str>) -> Vec<String> {
     if let Some(manifest) = manifest {
         tree.insert("crates/bazhen-store/Cargo.toml", manifest);
     }
-    printed(&manifest_failures(&tree))
+    printed(&manifest_failures(STORE, &tree))
 }
 
 #[test]
@@ -862,6 +877,7 @@ fn fails_rather_than_reads_nothing_on_a_manifest_that_isnt_toml_or_isnt_there() 
 
 fn sources_of_entries(entries: &str) -> Vec<String> {
     printed(&source_failures(
+        STORE,
         &lists_of(&migrations_rs(entries, &[])).entries,
     ))
 }
@@ -939,7 +955,7 @@ fn refuses_an_entry_of_any_other_shape_than_the_two() {
             "{entry}: {:?}",
             read.entries
         );
-        assert_eq!(source_failures(&read.entries).len(), 1, "{entry}");
+        assert_eq!(source_failures(STORE, &read.entries).len(), 1, "{entry}");
     }
 }
 
@@ -1017,6 +1033,7 @@ fn shipped_base() -> String {
 
 fn shipped(base: &str, now: &str) -> Vec<String> {
     printed(&shipped_code_failures(
+        STORE,
         &parsed(base).file,
         &parsed(now).file,
     ))
@@ -1678,8 +1695,14 @@ fn fails_rather_than_checks_nothing_without_a_merge_base() {
     let tree = store(&store_rs(&entry(A), &[A]), &[A]);
     assert_eq!(
         [
-            printed(&failures(&tree, &Sources::read(&tree), Ok(&tree))),
-            printed(&failures(
+            printed(&home_failures(
+                STORE,
+                &tree,
+                &Sources::read(&tree),
+                Ok(&tree)
+            )),
+            printed(&home_failures(
+                STORE,
                 &tree,
                 &Sources::read(&tree),
                 Err("fatal: Not a valid object name origin/main")
@@ -1763,10 +1786,18 @@ fn refuses_numbered_migrations_swapped_or_one_missing_and_takes_them_first_in_or
     )];
     assert_eq!(
         [
-            printed(&numbered_failures(&names(&[B, A, C]), &names(&[A, B]))),
-            printed(&numbered_failures(&names(&[A]), &names(&[A, B]))),
-            printed(&numbered_failures(&names(&[A, B, C]), &names(&[A, B]))),
-            printed(&numbered_failures(&names(&[A, B]), &names(&[]))),
+            printed(&numbered_failures(
+                STORE,
+                &names(&[B, A, C]),
+                &names(&[A, B])
+            )),
+            printed(&numbered_failures(STORE, &names(&[A]), &names(&[A, B]))),
+            printed(&numbered_failures(
+                STORE,
+                &names(&[A, B, C]),
+                &names(&[A, B])
+            )),
+            printed(&numbered_failures(STORE, &names(&[A, B]), &names(&[]))),
         ],
         [wrong.clone(), wrong, vec![], vec![]]
     );
@@ -1797,7 +1828,7 @@ fn refuses_a_list_that_drops_reorders_or_puts_a_new_one_before_migrations_on_mai
 #[test]
 fn is_one_of_the_rules_check_runs() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut tree = store(&store_rs(&entry(A), &[A]), &[A]);
+    let mut tree = joined(store(&store_rs(&entry(A), &[A]), &[A]), &tested_layer(&[B]));
     for list in ["signals", "decoders", "crates", "tests", "content"] {
         let path = format!("standards/{list}.toml");
         tree.insert(&path, std::fs::read(root.join(&path)).unwrap());
@@ -1805,9 +1836,449 @@ fn is_one_of_the_rules_check_runs() {
     let found = crate::check(&tree, Err("no metadata"), Err("no main"));
     assert_eq!(
         of(&found, "migrations.base"),
-        [format!(
-            "{MIGRATIONS_DIR}: no merge base with main to check shipped migrations against (a \
-             shallow clone needs fetch-depth: 0): no main"
+        [MIGRATIONS_DIR, "crates/bazhen-work/src/migrations"].map(|dir| format!(
+            "{dir}: no merge base with main to check shipped migrations against (a shallow clone \
+             needs fetch-depth: 0): no main"
+        ))
+    );
+}
+
+// A layer's migrations
+
+/// The work layer, the first of `HOMES` past the store.
+const WORK: Home = Home::layer("crates/bazhen-work");
+
+const WORK_FILE: &str = "crates/bazhen-work/src/migrations.rs";
+const WORK_TESTS: &str = "crates/bazhen-work/src/migrations/tests.rs";
+
+/// One entry of a layer's `MIGRATIONS`, written out whole.
+fn written(name: &str) -> String {
+    format!(
+        "    Migration {{\n        name: \"{name}\",\n        \
+         sql: include_str!(\"migrations/{name}.sql\"),\n        run: None,\n    }},\n"
+    )
+}
+
+/// A layer's migrations file listing `entries`, with `above` ahead of the list.
+fn layer_rs(entries: &str, above: &str) -> String {
+    format!(
+        "//! The layer's migrations.\n\nuse bazhen_store::Migration;\n\n{above}\
+         /// A database runs each migration it hasn't recorded, in this order.\n\
+         pub(crate) const MIGRATIONS: &[Migration] = &[\n{entries}];\n\n#[cfg(test)]\nmod tests;\n"
+    )
+}
+
+/// A layer's upgrade test through `name`.
+fn upgrade_test(name: &str) -> String {
+    format!(
+        "/// Upgrades through it.\n#[test]\nfn upgrades_through_{}() {{\n    \
+         upgrades_through(\"{name}\");\n}}\n",
+        name.replace('-', "_")
+    )
+}
+
+/// The work layer's crate with migrations file `rs`, a SQL file for each of `names`, and `tests`
+/// as its tests where there are any.
+fn layer(rs: &str, names: &[&str], tests: Option<&str>) -> MemTree {
+    let mut tree: MemTree = [
+        (WORK_FILE.to_owned(), rs.to_owned()),
+        (
+            "crates/bazhen-work/Cargo.toml".to_owned(),
+            "[package]\nname = \"bazhen-work\"\n".to_owned(),
+        ),
+        (
+            "crates/bazhen-work/src/lib.rs".to_owned(),
+            "mod migrations;\n".to_owned(),
+        ),
+    ]
+    .into_iter()
+    .collect();
+    for name in names {
+        tree.insert(
+            &format!("crates/bazhen-work/src/migrations/{name}.sql"),
+            format!("CREATE TABLE \"{name}\" (x);\n"),
+        );
+    }
+    if let Some(tests) = tests {
+        tree.insert(WORK_TESTS, tests);
+    }
+    tree
+}
+
+/// The work layer with `names` listed, each with its file and its upgrade test.
+fn tested_layer(names: &[&str]) -> MemTree {
+    let entries: String = names.iter().map(|name| written(name)).collect();
+    let tests: String = names.iter().map(|name| upgrade_test(name)).collect();
+    layer(&layer_rs(&entries, ""), names, Some(&tests))
+}
+
+/// What the rule finds of the work layer from `base` to `now`, printed.
+fn in_layer(now: &MemTree, base: &MemTree) -> Vec<String> {
+    printed(&home_failures(WORK, now, &Sources::read(now), Ok(base)))
+}
+
+/// A finding on the work layer's migrations file, printed.
+fn at_work(message: &str) -> String {
+    format!("{WORK_FILE}: {message}")
+}
+
+/// A finding on the work layer's tests, printed.
+fn at_work_tests(message: &str) -> String {
+    format!("{WORK_TESTS}: {message}")
+}
+
+/// `tree` with each file of `layer` put in it.
+fn joined(mut tree: MemTree, layer: &MemTree) -> MemTree {
+    for path in layer.paths() {
+        tree.insert(path, layer.read(path).unwrap());
+    }
+    tree
+}
+
+#[test]
+fn holds_the_store_then_each_layer_and_refuses_a_layer_s_file_not_there() {
+    let both = || joined(store(&store_rs(&entry(A), &[A]), &[A]), &tested_layer(&[B]));
+    let mut no_layer = both();
+    no_layer.remove(WORK_FILE);
+    let no_main = |dir: &str| {
+        format!(
+            "{dir}: no merge base with main to check shipped migrations against (a shallow clone \
+             needs fetch-depth: 0): no main"
+        )
+    };
+    assert_eq!(
+        [
+            printed(&failures(&both(), &Sources::read(&both()), Ok(&both()))),
+            printed(&failures(&both(), &Sources::read(&both()), Err("no main"))),
+            printed(&failures(&no_layer, &Sources::read(&no_layer), Ok(&both()))),
+        ],
+        [
+            vec![],
+            vec![
+                no_main(MIGRATIONS_DIR),
+                no_main("crates/bazhen-work/src/migrations")
+            ],
+            vec![at_work(
+                "isn't there to list the migrations; this layer's migrations are listed there."
+            )],
+        ]
+    );
+    assert_eq!(
+        HOMES
+            .iter()
+            .map(|home| [home.file(), home.dir(), home.tests()])
+            .collect::<Vec<_>>(),
+        [
+            [MIGRATIONS_FILE, MIGRATIONS_DIR, TESTS_FILE].map(str::to_owned),
+            [WORK_FILE, "crates/bazhen-work/src/migrations", WORK_TESTS].map(str::to_owned),
+        ]
+    );
+}
+
+#[test]
+fn takes_a_layer_s_migrations_written_out_whole_each_with_its_upgrade_test() {
+    let empty = layer(
+        &layer_rs("", "").replace("\n#[cfg(test)]\nmod tests;\n", ""),
+        &[],
+        None,
+    );
+    let new = tested_layer(&[A, B]);
+    let returning = layer(
+        &layer_rs(&written(A), ""),
+        &[A],
+        Some(&format!(
+            "use super::*;\n\n#[test]\nfn upgrades() -> Result<(), String> {{\n    \
+             let up = crate::fixture::upgrades_through(\"{A}\");\n    drop(up);\n    Ok(())\n}}\n"
+        )),
+    );
+    let main = MemTree::default();
+    assert_eq!(
+        [
+            in_layer(&empty, &main),
+            in_layer(&empty, &empty),
+            in_layer(&new, &main),
+            in_layer(&new, &tested_layer(&[A])),
+            in_layer(&returning, &main),
+        ],
+        [(); 5].map(|()| Vec::<String>::new())
+    );
+}
+
+#[test]
+fn holds_a_layer_s_shipped_migration_to_main_s() {
+    let base = tested_layer(&[A, B]);
+    let mut edited = tested_layer(&[A, B]);
+    edited.insert(
+        "crates/bazhen-work/src/migrations/2026-11-01-first.sql",
+        "DROP TABLE x;\n",
+    );
+    let mut retested = tested_layer(&[A, B]);
+    retested.insert(WORK_TESTS, upgrade_test(B) + &upgrade_test(A));
+    let listing = |names: &[&str]| {
+        let entries: String = names.iter().map(|name| written(name)).collect();
+        layer(
+            &layer_rs(&entries, ""),
+            names,
+            Some(&(upgrade_test(A) + &upgrade_test(B))),
+        )
+    };
+    assert_eq!(
+        [
+            in_layer(&edited, &base),
+            in_layer(&listing(&[B, A]), &base),
+            in_layer(&listing(&[A]), &base),
+            in_layer(&retested, &base),
+        ],
+        [
+            vec![format!(
+                "crates/bazhen-work/src/migrations/2026-11-01-first.sql: edited after it was on \
+                 main. {SHIPPED_MESSAGE}"
+            )],
+            vec![at_work(
+                "changes the order of the migrations that were on main; add new ones after them."
+            )],
+            vec![
+                format!(
+                    "crates/bazhen-work/src/migrations/{B}.sql: removed after it was on main. \
+                     {SHIPPED_MESSAGE}"
+                ),
+                at_work(&format!("no longer lists {B}.")),
+            ],
+            vec![at_work_tests(&format!(
+                "changes, moves or removes upgrades_through_{} from main's. A shipped test holds \
+                 what a migration did to users' databases: append a new test after main's.",
+                A.replace('-', "_")
+            ))],
+        ]
+    );
+}
+
+#[test]
+fn takes_a_layer_main_has_none_of_as_shipping_nothing_and_fails_on_one_it_cant_read() {
+    let now = tested_layer(&[A]);
+    let mut files_only = tested_layer(&[A]);
+    files_only.remove(WORK_FILE);
+    let mut unparsed = tested_layer(&[A]);
+    unparsed.insert(WORK_FILE, "const X: u8 = ;\n");
+    let cant = |why: &str| {
+        vec![at_work(&format!(
+            "can't read it at the merge base with main, so this rule can't hold main's \
+             migrations to it: {why}"
+        ))]
+    };
+    assert_eq!(
+        [
+            in_layer(&now, &store(&store_rs(&entry(A), &[A]), &[A])),
+            in_layer(&now, &files_only),
+            in_layer(&now, &unparsed),
+        ],
+        [
+            vec![],
+            cant("not in the tree"),
+            cant("line 1: expected an expression")
+        ]
+    );
+}
+
+#[test]
+fn reads_a_layer_entry_only_written_out_whole_with_no_code_to_run() {
+    let file = format!("include_str!(\"migrations/{A}.sql\")");
+    let whole = format!("Migration {{ name: \"{A}\", sql: {file}, run: None }}");
+    assert_eq!(
+        read_lists(
+            WORK,
+            &parsed(&layer_rs(&format!("    {whole},\n"), "")).file
+        )
+        .entries,
+        [listed(
+            Some(A),
+            true,
+            &compact(&flatten(whole.parse().unwrap()))
         )]
+    );
+    for entry in [
+        format!("sql(\"{A}\", {file})"),
+        format!("Migration {{ run: Some(f), ..sql(\"{A}\", {file}) }}"),
+        format!("Migration {{ name: \"{A}\", sql: {file}, run: Some(f) }}"),
+        format!("Migration {{ name: \"{A}\", sql: {file}, run: NONE }}"),
+        format!("Migration {{ run: None, name: \"{A}\", sql: {file} }}"),
+        format!("Migration {{ name: \"{A}\", sql: {file} }}"),
+        format!("Migration {{ name: \"{A}\", sql: {file}, run: None, ..BASE }}"),
+        format!("Migration {{ name: \"{A}\", sql: \"CREATE TABLE a (x)\", run: None }}"),
+        format!(
+            "Migration {{ name: \"{A}\", sql: include_str!(\"migrations/{B}.sql\"), run: None }}"
+        ),
+        format!(
+            "Migration {{ name: \"{A}\", sql: std::include_str!(\"migrations/{A}.sql\"), run: None }}"
+        ),
+        format!("Migration {{ name: NAME, sql: {file}, run: None }}"),
+        format!("crate::Migration {{ name: \"{A}\", sql: {file}, run: None }}"),
+        format!("Migration {{ #[cfg(any())] name: \"{A}\", sql: {file}, run: None }}"),
+    ] {
+        let read = read_lists(
+            WORK,
+            &parsed(&layer_rs(&format!("    {entry},\n"), "")).file,
+        );
+        assert!(
+            read.entries.len() == 1 && read.entries.iter().all(|e| !e.own),
+            "{entry}: {:?}",
+            read.entries
+        );
+    }
+    let sql = format!("sql(\"{A}\",{file})");
+    assert_eq!(
+        printed(&source_failures(
+            WORK,
+            &read_lists(
+                WORK,
+                &parsed(&layer_rs(&format!("    sql(\"{A}\", {file}),\n"), "")).file
+            )
+            .entries
+        )),
+        [at_work(&format!(
+            "lists {A} as {sql}; each is Migration {{ name: \"<name>\", sql: \
+             include_str!(\"migrations/<name>.sql\"), run: None }}, its fields in that order."
+        ))]
+    );
+}
+
+#[test]
+fn refuses_in_a_layer_s_file_what_only_the_store_s_may_have_and_any_item_but_its_list() {
+    let file_of_layer =
+        |above: &str| printed(&file_failures(WORK, &parsed(&layer_rs(&written(A), above))));
+    let only_list = |name: &str| {
+        at_work(&format!(
+            "defines {name}; a layer's file defines MIGRATIONS alone, each entry written out \
+             whole, so nothing else can stand for what a migration runs."
+        ))
+    };
+    let has_at_work = |what: &str, why: &str| at_work(&format!("has `{what}`; {why}."));
+    let use_why = "its only uses may be use bazhen_store::Migration; as another could bring in a \
+                   name a shipped migration uses";
+    assert_eq!(
+        [
+            file_of_layer(""),
+            file_of_layer("use rusqlite::Connection;\n"),
+            file_of_layer("#[derive(Debug, Clone, Copy)]\nstruct M;\n"),
+            file_of_layer(
+                "const S: &str = \"x\";\nconst fn f() -> String {\n    format!(\"{S}\")\n}\n"
+            ),
+            file_of_layer("const None: Option<u8> = Some(1);\n"),
+            file_of_layer("pub const NUMBERED_MIGRATIONS: &[&str] = &[];\n"),
+        ],
+        [
+            vec![],
+            vec![has_at_work("use rusqlite::Connection;", use_why)],
+            vec![
+                has_at_work(
+                    "#[derive(Debug,Clone,Copy)]",
+                    "its only attributes may be doc comments and the one on #[cfg(test)]mod \
+                     tests;, as another could compile out what this rule reads"
+                ),
+                only_list("M"),
+            ],
+            vec![
+                has_at_work("format!", "the only macros it may call are include_str!"),
+                only_list("S"),
+                only_list("f"),
+            ],
+            vec![only_list("None")],
+            vec![only_list("NUMBERED_MIGRATIONS")],
+        ]
+    );
+    let mut tree = tested_layer(&[A]);
+    tree.insert(
+        "crates/bazhen-work/src/lib.rs",
+        "macro_rules! m {}\nmod migrations;\n",
+    );
+    assert_eq!(
+        in_layer(&tree, &MemTree::default()),
+        [format!(
+            "crates/bazhen-work/src/lib.rs: has `macro_rules`; nothing in {WORK_FILE}'s crate may \
+             declare or bring in a macro or a crate, include a file or point a module at another, \
+             as each would have Rust compile the migrations other than as this rule reads them."
+        )]
+    );
+}
+
+#[test]
+fn refuses_a_layer_migration_with_no_upgrade_test_of_its_own_through_it() {
+    let untested = |name: &str| {
+        at_work_tests(&format!(
+            "has no upgrade test through {name}: a fn with #[test] alone, taking nothing, with a \
+             statement of its own body calling upgrades_through(\"{name}\"). Each of a layer's \
+             migrations has one."
+        ))
+    };
+    let main = MemTree::default();
+    let with_tests = |tests: &str| layer(&layer_rs(&written(A), ""), &[A], Some(tests));
+    let seeming = |body: &str| with_tests(&format!("#[test]\nfn up() {{\n    {body}\n}}\n"));
+    let mut no_module = tested_layer(&[A]);
+    no_module.insert(
+        WORK_FILE,
+        layer_rs(&written(A), "").replace("#[cfg(test)]\nmod tests;\n", ""),
+    );
+    assert_eq!(
+        [
+            in_layer(
+                &layer(
+                    &layer_rs(&(written(A) + &written(B)), ""),
+                    &[A, B],
+                    Some(&upgrade_test(A))
+                ),
+                &main
+            ),
+            in_layer(&layer(&layer_rs(&written(A), ""), &[A], None), &main),
+            in_layer(&no_module, &main),
+            in_layer(
+                &with_tests(&format!("#![cfg(any())]\n{}", upgrade_test(A))),
+                &main
+            ),
+            in_layer(
+                &with_tests(&upgrade_test(A).replace("#[test]", "#[test]\n#[ignore]")),
+                &main
+            ),
+            in_layer(
+                &with_tests(&upgrade_test(A).replace("() {", "(x: u8) {")),
+                &main
+            ),
+            in_layer(
+                &seeming(&format!("if true {{ upgrades_through(\"{A}\"); }}")),
+                &main
+            ),
+            in_layer(
+                &seeming(&format!("let _later = || upgrades_through(\"{A}\");")),
+                &main
+            ),
+            in_layer(
+                &seeming(&format!("let _ = \"upgrades_through(\\\"{A}\\\")\";")),
+                &main
+            ),
+            in_layer(&seeming(&format!("upgrades_through(\"{B}\");")), &main),
+            in_layer(&seeming(&format!("upgrade(\"{A}\");")), &main),
+            in_layer(&seeming(&format!("upgrades_through(\"{A}\", 1);")), &main),
+        ],
+        [
+            vec![untested(B)],
+            vec![at_work_tests(
+                "can't be read as Rust, and each of this layer's migrations has its upgrade test \
+                 here: not in the tree"
+            )],
+            vec![at_work(
+                "lists migrations, and has no #[cfg(test)]mod tests; to compile their upgrade \
+                 tests; add it."
+            )],
+            vec![at_work_tests(
+                "has an inner attribute, which could compile out every upgrade test."
+            )],
+            vec![untested(A)],
+            vec![untested(A)],
+            vec![untested(A)],
+            vec![untested(A)],
+            vec![untested(A)],
+            vec![untested(A)],
+            vec![untested(A)],
+            vec![untested(A)],
+        ]
     );
 }

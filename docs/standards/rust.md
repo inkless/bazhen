@@ -781,6 +781,15 @@ appended to `crates/bazhen-store/src/migrations/tests.rs` and never changed once
 (testing.md § Writing the test, Migrations), and the store refuses a database whose recorded
 migrations it doesn't know.
 
+A layer's migrations, run after the core's, are held the same way: `HOMES` in
+`crates/bazhen-standards/src/migrations.rs` lists the store and each layer crate, starting with
+`crates/bazhen-work`, and a new layer joins with a line there. Each of its migrations is a SQL
+file in the layer crate's own migrations folder, listed in its migrations.rs and never changed once
+it is on main, and its migrations' tests.rs is append-only. Its file is narrower than the store's: it takes
+`Migration` from bazhen_store, defines `MIGRATIONS` alone, and writes each entry out whole, with
+no code to run. Each layer migration has an upgrade test of its own in that file, which calls
+`upgrades_through("<its name>")`.
+
 ## Dependencies
 
 - **Pin exactly in `[workspace.dependencies]`** (`proptest = { version = "=1.12.0" }`) and take

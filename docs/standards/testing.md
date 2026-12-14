@@ -964,6 +964,20 @@ A test owns everything it touches and leaves nothing behind.
   `impl`, a macro, a glob `use` or another attribute fails: one a new test needs is an edit to
   the check's allowlist in `crates/bazhen-standards/src/migrations.rs`, which goes to the
   reviewer.
+- **A layer's migrations.** Each crate outside the core with migrations of its own, run after the
+  core's, is one of `HOMES` in `crates/bazhen-standards/src/migrations.rs`, starting with
+  `crates/bazhen-work`; a layer joins with a line there, which goes to the reviewer. `make check`
+  holds the layer crate's migrations.rs, its migrations folder and the tests.rs in it as it holds
+  the store's above, with no `NUMBERED_MIGRATIONS`, and a layer main has none of has shipped nothing.
+  Its file is narrower: its one `use` is `use bazhen_store::Migration;`, it has no attribute but
+  the test module's, calls no macro but `include_str!`, and defines `MIGRATIONS` alone, each entry
+  written out whole as `Migration { name: "<name>", sql: include_str!("migrations/<name>.sql"),
+  run: None }`, its fields in that order, so it has no code to run; a layer migration that needs
+  some is an edit to the check, which goes to the reviewer. Once a layer lists a migration, its
+  file has `#[cfg(test)] mod tests;`, and its `tests.rs`, with no inner attribute, has an upgrade
+  test through each: a `fn` with `#[test]` alone, taking nothing, with a statement of its own body,
+  or a `let`'s value, calling `upgrades_through("<name>")` by any path, outside any block, closure
+  or macro. The layer writes that helper; review holds what it and the test assert.
 - **Frozen fixtures.** `frozen_fixtures` in `crates/bazhen-standards/src/frozen.rs` lists the
   fixtures nothing writes, each a file or a folder: the store golden above; what the TypeScript
   daemon's code recorded, case by case, in `packages/protocol/fixtures/core/`,
