@@ -90,7 +90,7 @@ test("draws an agent's terminal in the theme it started in, and respawns it in t
   // Its name and then its harness, so `web-1` doesn't also find `web-12`'s row.
   const row = notice.getByRole("listitem").filter({ hasText: new RegExp(`^${name} \\(`) });
   const theme = page.getByRole("radiogroup", { name: "Theme" });
-  await theme.getByRole("radio", { name: "Light" }).click();
+  await theme.getByText("Light", { exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   expect(await terminalBackground(page)).toBe(dark);
   expect(streams).toHaveLength(opened);

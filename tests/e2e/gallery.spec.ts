@@ -206,6 +206,10 @@ for (const id of STORIES) {
   test(`${id} draws in light and in dark, with no error`, async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    // A widget reports a misuse it survives, such as an icon button's blank label, on the console.
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
     for (const scheme of SCHEMES) {
       await page.goto(`/gallery.html?frame=${id}&scheme=${scheme}`);
       await expect(page.locator("html"), `${id} in ${scheme}`).toHaveAttribute(
@@ -264,11 +268,119 @@ test("coarse input draws the coarse pointer's tokens under a mouse", async ({ pa
   }
 });
 
+test("a segmented control's tabs are one tab stop, the arrows select, and a disabled one is skipped", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=segmented-control--tabs&scheme=light");
+  const views = page.getByRole("tablist", { name: "Agent" });
+  await page.keyboard.press("Tab");
+  await expect(views.getByRole("tab", { name: "Terminal" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(views.getByRole("tab", { name: "PRs" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel")).toHaveText("The prs panel.");
+  await page.keyboard.press("Tab");
+  expect(await read(page, "document.activeElement?.closest('[role=tablist]') ?? null")).toBeNull();
+
+  await page.goto("/gallery.html?frame=segmented-control--disabled&scheme=light");
+  await page.getByRole("tablist", { name: "Agent" }).getByRole("tab", { name: "Terminal" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Task" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "PRs" })).toHaveAttribute("aria-disabled", "true");
+});
+
+/** Whether focus is in the page's radio group, read with no waiting. */
+const inRadioGroup = async (page: Page) =>
+  (await read(page, "document.activeElement?.closest('[role=radiogroup]') ?? null")) !== null;
+
+test("a segmented control's radios are entered at the checked one, and Tab changes nothing", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=segmented-control--with-counts&scheme=light");
+  const waiting = page.getByRole("radio", { name: "Waiting, 3", exact: true });
+  await expect(waiting).toBeChecked();
+  await page.keyboard.press("Tab");
+  await expect(waiting).toBeFocused();
+  await expect(waiting).toBeChecked();
+  await page.keyboard.press("Tab");
+  expect(await inRadioGroup(page)).toBe(false);
+  await expect(waiting).toBeChecked();
+  await page.keyboard.press("Shift+Tab");
+  await expect(waiting).toBeFocused();
+  await expect(waiting).toBeChecked();
+  await expect(page.getByRole("radio", { name: "All, 12", exact: true })).not.toBeChecked();
+});
+
+test("a segmented control's radio picked by an arrow stays picked as Tab leaves and comes back", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=segmented-control--radio&scheme=light");
+  const you = page.getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name: "You" });
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("ArrowRight");
+  await expect(you).toBeChecked();
+  await page.keyboard.press("Tab");
+  expect(await inRadioGroup(page)).toBe(false);
+  // Checked while focus is away too: coming back could pick it again and hide a change.
+  await expect(you).toBeChecked();
+  await page.keyboard.press("Shift+Tab");
+  await expect(you).toBeFocused();
+  await expect(you).toBeChecked();
+});
+
+test("a segmented control whose chosen radio is disabled is still reached by Tab", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=segmented-control--chosen-disabled&scheme=light");
+  const show = page.getByRole("radiogroup", { name: "Show" });
+  await expect(show.getByRole("radio", { name: "Waiting" })).toBeDisabled();
+  await page.keyboard.press("Tab");
+  await expect(show.getByRole("radio", { name: "All" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(show.getByRole("radio", { name: "You" })).toBeChecked();
+});
+
+test("a segmented control's arrows move and select, in all four directions, wrapping", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=segmented-control--radio&scheme=light");
+  const show = page.getByRole("radiogroup", { name: "Show" });
+  const radio = (name: string) => show.getByRole("radio", { name, exact: true });
+  await page.keyboard.press("Tab");
+  await expect(radio("All")).toBeFocused();
+  for (const [key, name] of [
+    ["ArrowRight", "You"],
+    ["ArrowDown", "Agents"],
+    ["ArrowUp", "You"],
+    ["ArrowLeft", "All"],
+    ["ArrowLeft", "Waiting"],
+    ["ArrowRight", "All"],
+    ["ArrowUp", "Waiting"],
+    ["ArrowDown", "All"],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(radio(name), `${key} to ${name}`).toBeFocused();
+    await expect(radio(name), `${key} to ${name}`).toBeChecked();
+  }
+});
+
+test("a segmented control's arrows skip a disabled radio", async ({ page }) => {
+  await page.goto("/gallery.html?frame=segmented-control--disabled&scheme=light");
+  const show = page.getByRole("radiogroup", { name: "Show" });
+  const radio = (name: string) => show.getByRole("radio", { name, exact: true });
+  await expect(radio("Waiting")).toBeDisabled();
+  await radio("All").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(radio("Agents")).toBeChecked();
+  await page.keyboard.press("ArrowRight");
+  await expect(radio("All")).toBeChecked();
+  await expect(radio("Waiting")).not.toBeChecked();
+});
+
 test("the theme switch's story leaves the frame's scheme and the device's theme alone", async ({
   page,
 }) => {
   await page.goto("/gallery.html?frame=theme-switch--choice&scheme=light");
-  await page.getByRole("radio", { name: "Dark" }).click();
+  await page.getByText("Dark", { exact: true }).click();
   await expect(page.getByRole("radio", { name: "Dark" })).toBeChecked();
   expect(await read(page, "document.documentElement.dataset.theme")).toBe("light");
   expect(await read(page, "localStorage.getItem('bazhen.theme')")).toBeNull();

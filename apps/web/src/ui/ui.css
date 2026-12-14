@@ -84,6 +84,21 @@ pre {
   transition: background-color var(--duration-fast) var(--easing-standard);
 }
 
+/* Centred as a button's text is, where a layout stretches the button. */
+.button:has(> .icon) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+/* Its icon is centred by the rule above, as a button with an icon. */
+.icon-button {
+  width: var(--size-control);
+  height: var(--size-control);
+  padding: 0;
+}
+
 .button[data-hovered] {
   background: var(--color-surface-hover);
 }
@@ -138,13 +153,17 @@ pre {
 
 .segmented {
   display: inline-flex;
+  width: fit-content;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-s);
 }
 
 .segment {
-  min-height: var(--size-hit-min);
-  padding: 0 var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--size-control);
+  padding: 0 var(--space-3);
   border: 0;
   background: none;
   color: var(--color-text-muted);
@@ -160,6 +179,18 @@ pre {
 .segment[data-selected] {
   background: var(--color-surface-selected);
   color: var(--color-text);
+}
+
+/* Fainter than an unchosen segment's muted text; a disabled control is exempt from contrast. */
+.segment[data-disabled] {
+  color: var(--color-border-strong);
+  cursor: default;
+}
+
+.segment-count {
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+  font-variant-numeric: tabular-nums;
 }
 
 .modal-overlay {

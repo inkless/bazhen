@@ -26,3 +26,12 @@ export const Disabled = () =>
       </Button>
     </Case>
   ));
+
+export const WithIcon = () =>
+  VARIANTS.map((variant) => (
+    <Case key={variant} label={variant}>
+      <Button variant={variant} icon="plus">
+        Agent
+      </Button>
+    </Case>
+  ));

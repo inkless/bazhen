@@ -185,12 +185,12 @@ test("the theme switch pins this device's theme, and back to the system's", asyn
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
   const theme = page.getByRole("radiogroup", { name: "Theme" });
-  await theme.getByRole("radio", { name: "Dark" }).click();
+  await theme.getByText("Dark", { exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.reload();
   await expect(theme.getByRole("radio", { name: "Dark" })).toBeChecked();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
-  await theme.getByRole("radio", { name: "System" }).click();
+  await theme.getByText("System", { exact: true }).click();
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./);
 });

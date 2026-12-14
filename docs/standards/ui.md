@@ -230,14 +230,20 @@ in `ui.css`, styled on React Aria's `data-*` states (`data-hovered`, `data-press
 `data-focus-visible`, `data-selected`) rather than `:hover` and `:focus`, which stick after a
 tap on a phone.
 
-- `Button` for every action, with a `variant`: `primary`, `secondary`, `quiet`, `link`.
+- `Button` for every action, with a `variant`: `primary`, `secondary`, `quiet`, `link`, and an
+  optional leading `icon`, which the label names.
+- `IconButton` for an action that is an icon alone, square at a control's height. Its
+  `aria-label` is required, as nothing on screen names it.
 - `ConfirmDialog` for a button that asks first: a modal that traps focus, returns it to the
   trigger, and closes on Escape or a tap outside. Its confirm acts once per opening; the screen's
   own command should still refuse a second send while the first is in flight.
 - `Tabs` for a list shown one panel at a time, such as an agent's shells in a tabbed dock: arrow
   keys move between tabs, and only the selected tab's panel is drawn, so a hidden terminal never
   streams.
-- `ThemeSwitch`, the header's System / Light / Dark choice.
+- `SegmentedControl` for two to five views of one thing, one chosen, each with an optional count.
+  As `mode="tabs"` it switches panels and is a tab list, drawing only the selected panel; as
+  `mode="radio"` it picks a value or filters a list and is a radio group.
+- `ThemeSwitch`, the header's System / Light / Dark choice, a `SegmentedControl`.
 - `ToggleButton` for a button that stays pressed until pressed again, such as the key bar's
   sticky Ctrl.
 
