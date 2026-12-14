@@ -295,6 +295,28 @@ fn keeps_an_agents_labels_until_it_goes() {
     let unrecorded = code(store.write(|w| w.label("agent_3", &labels(&[("task", "t")]))));
     let again = code(store.write(|w| w.label("agent_2", &labels(&[("task", "t-3")]))));
     let db = Connection::open(&path).unwrap();
+    let long = "w".repeat(65);
+    let bad: Vec<_> = [
+        ("a b", "v"),
+        ("", "v"),
+        ("k", ""),
+        ("k", long.as_str()),
+        ("é", "v"),
+        ("k", "a\nb"),
+        ("k", "*"),
+        ("a\u{0}b", "v"),
+        ("k", "a\u{0}b"),
+    ]
+    .into_iter()
+    .map(|(key, value)| {
+        db.execute(
+            "INSERT INTO agent_labels (agent_id, key, value) VALUES ('agent_2', ?1, ?2)",
+            (key, value),
+        )
+        .map(|_| ())
+        .map_err(|e| e.sqlite_error_code())
+    })
+    .collect();
     db.execute_batch("PRAGMA foreign_keys = ON; DELETE FROM agent_sessions WHERE id = 'agent_1'")
         .unwrap();
     let kept: Vec<(String, String, String)> = db
@@ -307,14 +329,15 @@ fn keeps_an_agents_labels_until_it_goes() {
     let row = |a: &str, k: &str, v: &str| (a.to_owned(), k.to_owned(), v.to_owned());
     let refused = Err(Some(rusqlite::ErrorCode::ConstraintViolation));
     assert_eq!(
-        (kept, unrecorded, again),
+        (kept, unrecorded, again, bad),
         (
             vec![
                 row("agent_2", "task", "t-2"),
                 row("agent_2", "work.role", "dev")
             ],
             refused,
-            refused
+            refused,
+            vec![refused; 9]
         )
     );
 }

@@ -120,7 +120,9 @@ pub struct Launch {
     pub permission_mode: Option<PermissionMode>,
     pub prompt: String,
     /// What the agent is labelled with, each label's value by its key, which the snapshot serves
-    /// on it so the layer can find its own agents again.
+    /// on it so the layer can find its own agents again. Every agent reads every agent's labels,
+    /// so a label holds an id or a configuration's name, a task's id or a role's name, and never
+    /// a person's words, not even as a slug.
     pub labels: BTreeMap<LabelWord, LabelWord>,
 }
 

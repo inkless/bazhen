@@ -6,7 +6,9 @@ already checked (listed at the end).
 
 1. **Design.** Does the change belong in this package (`code.md` § Boundaries)? Is there a
    simpler shape? Does it add a seam, a dependency or a protocol change that needs a reason in
-   the commit message?
+   the commit message? Does a layer label the agents it launches only with ids and
+   configuration names, a task's id or a role's name, and never a person's words, not even as
+   a slug? Every agent reads every agent's labels.
 2. **Behaviour.** Does it do what the commit says? Look at the edge cases: an empty input, a
    process that exits immediately, the daemon restarting mid-operation, two clients at once.
 3. **Complexity.** Could a reader new to the code follow it? Is anything built for a future need
