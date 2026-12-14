@@ -690,19 +690,90 @@ fn reflow(term: &mut Term<Sink>, from: Size, size: Size, room: usize) {
 /// next row, its `buffered` branch, and leaves the cursor on its own row, clamped to the last
 /// column. And where a wide char would straddle the new edge it moves the char to the next row
 /// and leaves the cursor on the spacer it puts in its place. Where alacritty keeps the cursor
-/// itself, this is `term.resize`.
+/// itself, this is `term.resize`. It can also lose the cells a cursor's place counts, which
+/// [`HeldBlank`] keeps.
 ///
 /// Lines are counted from the oldest row, so where the narrowing fills the primary's `room` of
 /// scrollback, and alacritty may have dropped rows off its top, the cursor is left where
 /// alacritty put it.
 fn narrow_keeping_cursor(term: &mut Term<Sink>, size: Size, room: usize) {
-    let place = with_primary(term, |grid| PlaceInLine::of_cursor(grid, size.cols()));
+    let (place, held) = with_primary(term, |grid| {
+        (
+            PlaceInLine::of_cursor(grid, size.cols()),
+            HeldBlank::before_cursor(grid),
+        )
+    });
     term.resize(size);
     with_primary(term, |grid| {
-        if grid.history_size() < room {
+        let full = grid.history_size() >= room;
+        if !full {
             place.put_cursor(grid);
         }
+        if let Some(held) = held {
+            held.release(grid, full);
+        }
     });
+}
+
+/// The blank before the primary's cursor, held through a narrowing so the cells before the
+/// cursor are still there to put it back on.
+///
+/// `alacritty_terminal` 0.26.0's `Row::shrink` trims the empty cells off the end of what it cuts
+/// from a row. A row that wraps ends in a cell it counts as not empty, so only a line's last row
+/// loses blanks, and only where the cut also holds a cell that isn't empty: when all of it is
+/// blank, `Grid::shrink_columns` keeps the blanks before the cursor. Where a wide char straddling
+/// the new edge moves to the next row, the line needs a cell more, and a cursor past the dropped
+/// blanks has no cell left to be put on. A cell holding a zero-width char isn't empty, so marking
+/// the blank before the cursor with [`HELD`] keeps every blank up to it.
+struct HeldBlank {
+    cell: Cell,
+}
+
+/// The zero-width char that marks the held blank. alacritty holds a char as zero-width only when it
+/// has no width, and this one has a width of one, so no program can leave it on a cell.
+const HELD: char = '\u{10fffd}';
+
+impl HeldBlank {
+    /// Marks the cell just before the cursor's place on its row: the one under a cursor waiting
+    /// to wrap, else the one before it. Nothing is held where that cell isn't empty, as alacritty
+    /// keeps it then.
+    fn before_cursor(grid: &mut Grid<Cell>) -> Option<Self> {
+        let cursor = &grid.cursor;
+        let line = cursor.point.line;
+        let column =
+            (cursor.point.column.0 + usize::from(cursor.input_needs_wrap)).checked_sub(1)?;
+        let row = &mut grid[line];
+        if column >= row.len() || !row[Column(column)].is_empty() {
+            return None;
+        }
+        let cell = &mut row[Column(column)];
+        let held = Self { cell: cell.clone() };
+        cell.push_zerowidth(HELD);
+        Some(held)
+    }
+
+    /// Puts the held cell back as it was, with the wrap alacritty may have ended its row with.
+    /// It is searched for from the newest row, where the cursor's line is. Only a narrowing that
+    /// filled the scrollback, dropping rows off its top, can have dropped it.
+    fn release(self, grid: &mut Grid<Cell>, full: bool) {
+        let scrolled = grid.history_size();
+        for n in (0..scrolled + grid.screen_lines()).rev() {
+            let row = &mut grid[scrollback_line(scrolled, n)];
+            if let Some(cell) = row
+                .into_iter()
+                .find(|cell| cell.zerowidth().is_some_and(|marks| marks.contains(&HELD)))
+            {
+                let wraps = cell.flags & Flags::WRAPLINE;
+                *cell = self.cell;
+                cell.flags |= wraps;
+                return;
+            }
+        }
+        debug_assert!(
+            full,
+            "the held blank is in the grid unless it filled its scrollback"
+        );
+    }
 }
 
 /// Reallocates every row of the primary grid to hold only its cells.
