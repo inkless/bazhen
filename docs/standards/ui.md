@@ -256,9 +256,13 @@ tap on a phone.
 - `Kbd` for a key or chord, written as key maps write them (`mod+k`): glyphs on Apple's
   keyboards (⌘K), names elsewhere (Ctrl+Shift+K), and read as words ("Control Shift K"). Beside
   a control, as a `Button`'s `kbd` or a menu item's `chord`, it describes the control and leaves
-  the label its name. A chord an app's key map refuses is left out.
+  the label its name. `Button` and `Menu` leave out a chord an app's key map refuses; `Kbd` itself
+  refuses one.
 - `Tooltip` for a control's name, shown on hover and on keyboard focus. A tooltip repeats, never
-  adds: touch has no hover, so what it says is already the control's name, or on screen.
+  adds: touch has no hover, so what it says is already the control's name, or on screen. So a
+  `Button` with a key hint isn't put in one, and one drawn in one, at any depth, is reported: its
+  label is on screen, so the tooltip would only repeat it, and the hint's description replaces the
+  tooltip's.
 - `Popover` for content anchored to a button that isn't a list of actions: focus moves in, and
   Escape or a press outside closes it.
 - `Menu` for a short list of actions, or a choice of one, anchored to a button, each item with
