@@ -100,8 +100,9 @@ says otherwise. The workflow the core still holds is listed so it can only leave
 - `WORKFLOW_NAMED` lists, by crate, each name a core crate's product code defines that holds a
   `WORKFLOW_WORDS` word: a type, trait, variant, field, const, static, module, or a `use … as` or
   `extern crate … as` rename. A core file that doesn't parse fails the check.
-- `WORKFLOW_TABLES` lists the store's tables, views and columns that do; bazhen-store's own test
-  reads them from a migrated database.
+- `WORKFLOW_TABLES` lists the core's tables, views and columns that do; bazhen-daemon-bin's test
+  reads them from a database the core's migrations and the shipped layers' have run on, setting
+  aside the tables a layer owns.
 
 `make check` holds both lists to the merge base with main: they lose entries and never gain one,
 and they end empty. `WORKFLOW_FREE` takes an item whose name only looks like workflow, such as a

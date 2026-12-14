@@ -37,8 +37,6 @@ mod tasks;
 mod terminals;
 #[cfg(test)]
 mod testing;
-#[cfg(test)]
-mod workflow_schema;
 
 use std::cell::Cell;
 use std::collections::BTreeSet;
@@ -160,7 +158,14 @@ impl Store {
         Self::open_segments(path, migrations, &[])
     }
 
-    fn open_segments(
+    /// The database at `path`, migrated through `core` as the core's migrations, then each of
+    /// `layers` in turn, as `open_layered` does: for a test of a layer's migrations against the
+    /// core's at each point.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::open_layered`].
+    pub fn open_segments(
         path: &Path,
         core: &[Migration],
         layers: &[Segment],
