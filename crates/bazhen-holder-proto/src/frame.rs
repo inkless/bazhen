@@ -969,7 +969,7 @@ mod tests {
                 .to_owned()
         };
         let without = refused(serde_json::json!({ "version": "9.0" }));
-        assert_eq!(without, "hello: a value it can't read");
+        assert_eq!(without, "hello: missing field `protocol`");
         let foreign = refused(serde_json::json!({ "version": "9.0", "protocol": ["9.0"] }));
         assert!(foreign.starts_with("hello agrees on 9.0"), "{foreign}");
     }
@@ -1148,6 +1148,10 @@ mod tests {
         assert_eq!(
             refused_request(RESIZE, br#"{"cols":1001,"rows":24}"#),
             "resize: cols: a value it can't read"
+        );
+        assert_eq!(
+            refused_request(HELLO, br#"{"writer":true}"#),
+            "hello: missing field `protocol`"
         );
     }
 

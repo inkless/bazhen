@@ -603,7 +603,7 @@
     "direction": "request",
     "hex": "0000000701000000237b7d",
     "outcome": {
-      "malformed": "hello: a value it can't read"
+      "malformed": "hello: missing field `protocol`"
     }
   },
   {
@@ -683,7 +683,7 @@
     "direction": "request",
     "hex": "0000001a400000002d7b2266726f6d223a7b226f6666736574223a307d7d",
     "outcome": {
-      "malformed": "subscribe: from: a value it can't read"
+      "malformed": "subscribe: from: missing field `generation`"
     }
   },
   {
@@ -707,7 +707,7 @@
     "direction": "request",
     "hex": "0000000f42000000307b22726f7773223a317d",
     "outcome": {
-      "malformed": "resize: a value it can't read"
+      "malformed": "resize: missing field `cols`"
     }
   },
   {
@@ -935,7 +935,7 @@
     "direction": "request",
     "hex": "0000000747000000417b7d",
     "outcome": {
-      "malformed": "set-theme: a value it can't read"
+      "malformed": "set-theme: missing field `theme`"
     }
   },
   {
@@ -983,7 +983,7 @@
     "direction": "request",
     "hex": "0000002348000000527b2267656e65726174696f6e223a302c2274657874223a226d616b65227d",
     "outcome": {
-      "malformed": "paste: a value it can't read"
+      "malformed": "paste: missing field `brackets`"
     }
   },
   {
@@ -1014,7 +1014,7 @@
     "direction": "request",
     "hex": "0000000706000000577b7d",
     "outcome": {
-      "malformed": "screen: a value it can't read"
+      "malformed": "screen: missing field `history`"
     }
   },
   {
@@ -1868,7 +1868,7 @@
     "direction": "reply",
     "hex": "00000151810000001c7b2276657273696f6e223a22312e30222c2270726f746f636f6c223a5b22312e30225d2c227465726d696e616c4964223a227465726d5f3031393061316232633364343761626338646566303132333435363738396162222c2274616773223a7b2230223a227a65726f222c226b696e64223a226167656e74227d2c2267656e65726174696f6e223a322c22686f6c646572506964223a34312c22686f6c6465725374617274223a313736333030303030302c226368696c645374617274223a313736333030303030312c2265786974223a6e756c6c2c2273697a65223a7b22636f6c73223a38302c22726f7773223a32347d2c226f6666736574223a313233342c227469746c65223a22e29cb320636c61756465222c22616c7465726e617465223a747275652c22686973746f72794c696e6573223a31303030302c22777269746572223a66616c73657d",
     "outcome": {
-      "malformed": "hello: a value it can't read"
+      "malformed": "hello: missing field `childPid`"
     }
   },
   {
@@ -1884,7 +1884,7 @@
     "direction": "reply",
     "hex": "00000153810000001e7b2276657273696f6e223a22312e30222c2270726f746f636f6c223a5b22312e30225d2c227465726d696e616c4964223a227465726d5f3031393061316232633364343761626338646566303132333435363738396162222c2274616773223a7b2230223a227a65726f222c226b696e64223a226167656e74227d2c2267656e65726174696f6e223a322c22686f6c646572506964223a34312c22686f6c6465725374617274223a313736333030303030302c226368696c64506964223a34322c226368696c645374617274223a313736333030303030312c2273697a65223a7b22636f6c73223a38302c22726f7773223a32347d2c226f6666736574223a313233342c227469746c65223a22e29cb320636c61756465222c22616c7465726e617465223a747275652c22686973746f72794c696e6573223a31303030302c22777269746572223a66616c73657d",
     "outcome": {
-      "malformed": "hello: a value it can't read"
+      "malformed": "hello: missing field `exit`"
     }
   },
   {
@@ -1908,7 +1908,7 @@
     "direction": "reply",
     "hex": "0000003583000000207b22656e67696e654279746573223a302c2272696e674279746573223a302c22686973746f72794c696e6573223a307d",
     "outcome": {
-      "malformed": "stats: a value it can't read"
+      "malformed": "stats: missing field `rss`"
     }
   },
   {
@@ -1998,7 +1998,7 @@
     "direction": "reply",
     "hex": "0000001086000000287b2274657874223a22227d",
     "outcome": {
-      "malformed": "screen: a value it can't read"
+      "malformed": "screen: missing field `history`"
     }
   }
 ]

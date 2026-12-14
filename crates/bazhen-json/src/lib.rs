@@ -38,8 +38,9 @@ pub fn from_slice(bytes: &[u8]) -> Result<Value, serde_json::Error> {
 }
 
 /// `err` as a log may tell it, which is never a value the JSON held: serde's words for broken
-/// syntax or a text cut short are its own, but a value of the wrong type, an unknown variant or a
-/// type's own refusal quotes what it refused, which may be text a person typed or a message.
+/// syntax or a text cut short are its own, and so is a missing field's name, which the type wrote.
+/// A value of the wrong type, an unknown field or variant, or a type's own refusal quotes what it
+/// refused, which may be text a person typed or a message.
 pub fn unquoted(err: &serde_json::Error) -> String {
     match err.classify() {
         Category::Syntax | Category::Eof => err.to_string(),
@@ -47,13 +48,36 @@ pub fn unquoted(err: &serde_json::Error) -> String {
             Some(kind) => format!("an I/O error: {kind}"),
             None => "an I/O error".to_owned(),
         },
-        Category::Data if err.line() == 0 => "a value it can't read".to_owned(),
-        Category::Data => format!(
-            "a value it can't read, at line {} column {}",
-            err.line(),
-            err.column()
-        ),
+        Category::Data => {
+            let said = missing_field(err).map_or_else(
+                || "a value it can't read".to_owned(),
+                |field| format!("missing field `{field}`"),
+            );
+            if err.line() == 0 {
+                said
+            } else {
+                format!("{said}, at line {} column {}", err.line(), err.column())
+            }
+        }
     }
+}
+
+/// The field a data error says is missing: serde writes ``missing field `name` `` from the name the
+/// type gave the field, never from the JSON. Only a name of letters, digits, `_` and `-` is taken,
+/// so a type's own refusal worded the same way can't carry other text through.
+fn missing_field(err: &serde_json::Error) -> Option<String> {
+    let text = err.to_string();
+    let said = if err.line() == 0 {
+        text.as_str()
+    } else {
+        text.strip_suffix(&format!(" at line {} column {}", err.line(), err.column()))?
+    };
+    let field = said.strip_prefix("missing field `")?.strip_suffix('`')?;
+    let named = !field.is_empty()
+        && field
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    named.then(|| field.to_owned())
 }
 
 /// A `serde_json` error that tells itself only as [`unquoted`] does, in its Display and its Debug
@@ -246,6 +270,50 @@ mod tests {
             "{told:?}"
         );
         assert!(std::error::Error::source(&held).is_none());
+    }
+
+    #[test]
+    fn names_a_missing_field_as_its_type_names_it() {
+        #[derive(Debug, Deserialize)]
+        struct Hello {
+            protocol: Vec<String>,
+        }
+        let read: Hello = serde_json::from_value(json!({ "protocol": ["1.0"] })).unwrap();
+        assert_eq!(read.protocol, ["1.0"]);
+        let placed = serde_json::from_str::<Hello>("{}").unwrap_err();
+        let unplaced = serde_json::from_value::<Hello>(json!({})).unwrap_err();
+        assert_eq!(
+            [&placed, &unplaced].map(unquoted),
+            [
+                "missing field `protocol`, at line 1 column 2",
+                "missing field `protocol`"
+            ]
+        );
+    }
+
+    #[test]
+    fn refuses_an_unknown_field_without_naming_it() {
+        #[derive(Debug, Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Hello {}
+        let refused = serde_json::from_str::<Hello>(r#"{"s3cret":1}"#).unwrap_err();
+        assert!(refused.to_string().contains("s3cret"), "{refused}");
+        let told = unquoted(&refused);
+        assert!(!told.contains("s3cret"), "{told}");
+        assert_eq!(told, "a value it can't read, at line 1 column 9");
+    }
+
+    #[test]
+    fn refuses_an_unknown_variant_without_naming_it() {
+        #[derive(Debug, Deserialize)]
+        enum Status {
+            Exited,
+        }
+        let refused = serde_json::from_value::<Status>(json!("s3cret")).unwrap_err();
+        assert!(refused.to_string().contains("s3cret"), "{refused}");
+        let told = unquoted(&refused);
+        assert!(!told.contains("s3cret"), "{told}");
+        assert_eq!(told, "a value it can't read");
     }
 
     #[test]
