@@ -1,10 +1,17 @@
-import { type ReactNode, type Ref, useId } from "react";
-import { Button as AriaButton, type ButtonProps as AriaButtonProps } from "react-aria-components";
+import { type ReactNode, type Ref, useContext, useId } from "react";
+import {
+  Button as AriaButton,
+  type ButtonProps as AriaButtonProps,
+  TooltipTriggerStateContext,
+} from "react-aria-components";
 import { canonical, isApple } from "../terminal/keymap.ts";
 import { chordLabel } from "./chord.ts";
 import { Icon } from "./Icon.tsx";
 import type { IconName } from "./icons.generated.tsx";
 import { Kbd } from "./Kbd.tsx";
+
+/** The chords whose hint was drawn in a tooltip's trigger, so each is reported once. */
+const hintedInTooltip = new Set<string>();
 
 type Shared = Omit<AriaButtonProps, "className" | "style" | "children"> & {
   ref?: Ref<HTMLButtonElement>;
@@ -37,6 +44,15 @@ export function Button({ variant = "secondary", icon, kbd, children, ...props }:
   const hintId = useId();
   const hint = kbd !== undefined && canonical(kbd, "app") !== null ? kbd : undefined;
   const apple = isApple(navigator.userAgent);
+  // React Aria provides a tooltip trigger's state to everything inside it, at any depth.
+  const inTooltip = useContext(TooltipTriggerStateContext) !== null;
+  if (hint !== undefined && inTooltip && !hintedInTooltip.has(hint)) {
+    hintedInTooltip.add(hint);
+    console.error(
+      `A Button with the key hint ${hint} is drawn in a tooltip's trigger: its label is on ` +
+        "screen, so the tooltip only repeats it, and the hint's description replaces the tooltip's",
+    );
+  }
   // The label alone names it. The key describes it, as a menu item's does: React Aria passes no
   // aria-keyshortcuts through, and the drawn chord's words would otherwise join the name.
   const described =
