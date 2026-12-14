@@ -9,6 +9,8 @@
   },
   "devDependencies": {
     "@anthropic-ai/claude-code": "2.1.332",
-    "@playwright/test": "1.65.1"
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.1",
+    "axe-core": "4.14.1"
   }
 }

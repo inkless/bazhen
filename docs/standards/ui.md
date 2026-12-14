@@ -12,7 +12,9 @@ consistent with the rest and cheap to re-theme.
 | A new pair of foreground and background is added to that test                                | review                                                  |
 | Screens take interactive widgets from `apps/web/src/ui/`, never from `react-aria-components` | `make lint` (`onlyThrough` in `scripts/lint-config.ts`) |
 | Every component `apps/web/src/ui/` exports is the `component` of a story                     | `make check` (`scripts/check-standards.ts`)             |
-| Interactive targets are at least `--size-hit-min`                                            | review                                                  |
+| Every story passes axe's WCAG 2.2 AA rules, in both schemes at both widths                   | e2e and gallery (`tests/e2e/gallery.spec.ts`)           |
+| Every story draws as its baseline, to the pixel, in both schemes at both widths              | gallery (`tests/e2e/gallery.spec.ts`)                   |
+| Interactive targets are at least `--size-hit-min`                                            | review; axe's `target-size` (24 px) in the gallery      |
 | Icons are drawn by `Icon`, from the vendored set in `design/icons/`; no other `svg` element  | `make lint` (`bazhen/icon-only`), review for the rest   |
 | A keystroke's path does no work beyond sending it; work over 50 ms yields                    | review                                                  |
 | The page stays ready for a strict CSP: no `eval`, no HTML strings, no remote script          | review                                                  |
@@ -277,6 +279,25 @@ a Chromium on the Debian of a node image pinned by digest (`tests/real/node-imag
 `tests/e2e/gallery.config.ts` refuses to run outside. `make test-real ARGS=gallery` runs it there,
 and so does CI's gallery job, for a change to the client or the design. `make gallery-baselines`
 redraws its baselines there and copies back only the spec's folder of snapshots.
+
+In the renderer it compares a full-page screenshot of every story, in both schemes at 390×844 and
+1280×800, with its baseline in `tests/e2e/gallery.spec.ts-snapshots/`: no pixel may differ, by any
+amount of colour (`maxDiffPixels` and `threshold` 0). Those tests are tagged `@renderer`: e2e
+leaves them out, and they refuse to run wherever the renderer's marker is missing. A story is shot
+once it is ready, nothing in it is `aria-busy` and every face the page asked for has loaded, with
+motion reduced and the place and device set (`tests/e2e/gallery.config.ts`) and the clock fixed
+(the spec). So a story that waits on something before it draws, as the terminal well waits on its
+faces, is `aria-busy` until then. Each story is a test of its own, named from the story files as
+the spec loads, and a test checks that list against the gallery's.
+
+In e2e and in the renderer, axe checks every story in both schemes at both widths with the
+`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa` and `best-practice` rules, none disabled. A
+violation of a rule a WCAG tag names fails whatever its impact; one of a rule tagged
+`best-practice` alone fails only when serious or critical, since a story is a fragment of a page
+and the page-level ones, such as landmarks and regions, don't fit it. A test fails on a baseline no
+story makes or a story with none. What axe can't decide (`incomplete`, such as contrast over an
+image) doesn't fail: each test attaches it to the report for the review to read. A changed look is redrawn with `make gallery-baselines`, which
+drops the baselines of a story that's gone, and the review reads the images' diff.
 
 Every component `apps/web/src/ui/` exports needs a story whose default export, an object literal,
 names it as `component`, imported from that file. Components live in `.tsx` files, where every
