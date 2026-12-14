@@ -117,9 +117,9 @@ impl std::fmt::Debug for Sides<'_> {
 /// Each target HEAD has that is a base target moved whole, as nextest names it, mapped to the
 /// base's name for it. Every file under the base's root moved unchanged to the same place under
 /// HEAD's root, which holds no other; a folder holds `main.rs`, so is a target; neither crate's
-/// manifest declares or turns off its test targets; and every moved file parses and reaches
+/// manifest declares or turns off its test targets; and every moved Rust file parses and reaches
 /// nothing outside the root, by a `path` attribute, an `include` macro, or in a one-file target, a
-/// module of its own file.
+/// module of its own file. A file of another kind reaches the build only through such a macro.
 #[must_use]
 pub fn moved_targets(renamed: &[Renamed], sides: &Sides<'_>) -> BTreeMap<String, String> {
     let mut pairs: BTreeMap<(TargetRoot, TargetRoot), BTreeMap<String, String>> = BTreeMap::new();
@@ -144,7 +144,7 @@ pub fn moved_targets(renamed: &[Renamed], sides: &Sides<'_>) -> BTreeMap<String,
             let whole = (sides.files)(Side::Base, from)? == olds
                 && (sides.files)(Side::Head, to)? == news
                 && (!from.folder || olds.contains(&format!("{}main.rs", from.path())));
-            let closed = news.iter().all(|new| {
+            let closed = news.iter().filter(|new| is_rust(new)).all(|new| {
                 (sides.text)(Side::Head, new).is_some_and(|text| !reaches_out(&text, to.folder))
             });
             let from_package = package_of(sides, Side::Base, from)?;
@@ -157,6 +157,13 @@ pub fn moved_targets(renamed: &[Renamed], sides: &Sides<'_>) -> BTreeMap<String,
             })
         })
         .collect()
+}
+
+/// Whether `path` is a Rust file, as the compiler takes one.
+fn is_rust(path: &str) -> bool {
+    std::path::Path::new(path)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("rs"))
 }
 
 /// The package a root's crate names, unless its manifest doesn't parse, declares test targets
@@ -352,6 +359,8 @@ mod tests {
 
     const MAIN: &str = "mod launch;\n#[test]\nfn starts() {}\n";
     const LAUNCH: &str = "#[test]\nfn launches() {}\n";
+    /// Not Rust: a target compiles it only through an `include` macro.
+    const PACKAGE: &str = "{\"name\": \"api\", \"private\": true}\n";
 
     /// Crate a's folder target `api` and one-file target `refusals`, and crate b's manifest.
     fn base() -> Vec<(&'static str, &'static str)> {
@@ -359,6 +368,7 @@ mod tests {
             ("crates/a/Cargo.toml", MANIFEST_A),
             ("crates/a/tests/api/main.rs", MAIN),
             ("crates/a/tests/api/launch.rs", LAUNCH),
+            ("crates/a/tests/api/package.json", PACKAGE),
             ("crates/a/tests/refusals.rs", LAUNCH),
             ("crates/b/Cargo.toml", MANIFEST_B),
         ]
@@ -371,6 +381,7 @@ mod tests {
             ("crates/b/Cargo.toml", MANIFEST_B),
             ("crates/b/tests/api/main.rs", MAIN),
             ("crates/b/tests/api/launch.rs", LAUNCH),
+            ("crates/b/tests/api/package.json", PACKAGE),
             ("crates/b/tests/refusals.rs", LAUNCH),
         ]
     }
@@ -381,6 +392,10 @@ mod tests {
             renamed(
                 "crates/a/tests/api/launch.rs",
                 "crates/b/tests/api/launch.rs",
+            ),
+            renamed(
+                "crates/a/tests/api/package.json",
+                "crates/b/tests/api/package.json",
             ),
             renamed("crates/a/tests/refusals.rs", "crates/b/tests/refusals.rs"),
         ]
