@@ -157,11 +157,7 @@ const SYSTEM_COLOURS = new Set(
 const FORCED_COLOURS = "@media (forced-colors: active)";
 const BORDER_STYLE = /\b(solid|dashed|dotted|double|groove|ridge|inset|outset)\b/;
 /** The generated tokens, and the code that draws every token from them. */
-const TOKEN_FILES = new Set([
-  TOKENS_CSS,
-  "apps/web/src/ui/token-sheet.ts",
-  "apps/web/src/ui/colours.stories.tsx",
-]);
+const TOKEN_FILES = new Set([TOKENS_CSS, "apps/web/src/ui/token-sheet.ts"]);
 /**
  * The app icon, which the browser and the OS draw as an image outside any page, where no token
  * resolves. docs/standards/ui.md, under Adding a colour, names the palette steps it holds.

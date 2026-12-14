@@ -36,6 +36,12 @@ describe("the story index", () => {
     );
   });
 
+  it("refuses a named export that isn't a component, naming the file and the export", () => {
+    expect(() =>
+      storyIndex({ "../ui/Tabs.stories.tsx": { default: { title: "Tabs" }, Args: { args: {} } } }),
+    ).toThrow("../ui/Tabs.stories.tsx: Args is no story");
+  });
+
   it("refuses two stories with one id, naming both files", () => {
     expect(() =>
       storyIndex({

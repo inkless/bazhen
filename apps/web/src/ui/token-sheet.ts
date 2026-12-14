@@ -80,6 +80,9 @@ const hexChannel = (v: number) => {
 };
 
 /** An opaque colour as `#rrggbb`, for what takes no CSS colour function, as xterm.js's theme. */
+/** A token by name as a CSS value, for code that draws every token: the swatches. */
+export const tokenVar = (name: string) => `var(--${name})`;
+
 export const toHex = (colour: Oklch) => `#${linearSrgb(colour).map(hexChannel).join("")}`;
 
 /** Inside sRGB, allowing for the three decimals the scales are written to. */

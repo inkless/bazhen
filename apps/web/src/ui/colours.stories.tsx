@@ -1,5 +1,6 @@
 import type { StoryMeta } from "../gallery/gallery.ts";
 import { useScheme } from "../gallery/kit.tsx";
+import { tokenVar } from "./token-sheet.ts";
 import { themeColours } from "./token-values.ts";
 
 export default { title: "Colour tokens" } satisfies StoryMeta;
@@ -22,7 +23,7 @@ export const Semantic = () => {
                   width: "var(--space-5)",
                   height: "var(--space-4)",
                   border: "1px solid var(--color-border-strong)",
-                  background: `var(--${name})`,
+                  background: tokenVar(name),
                 }}
               />
             </td>

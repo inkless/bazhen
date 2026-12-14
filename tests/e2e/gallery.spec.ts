@@ -53,6 +53,10 @@ test("every story draws in light and in dark, with no error", async ({ page }) =
         "ready",
       );
       await expect(page.getByRole("alert"), `${id} in ${scheme}`).toHaveCount(0);
+      await expect(page.locator("html"), `${id} in ${scheme}`).toHaveAttribute(
+        "data-theme",
+        scheme,
+      );
     }
   }
   expect(errors).toEqual([]);

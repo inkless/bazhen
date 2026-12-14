@@ -55,8 +55,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isComponent = (value: unknown): value is ComponentType => typeof value === "function";
 
 /**
- * Every story in the story files `import.meta.glob` gathered, keyed by path. Named exports that
- * are components are its stories, in name order: a module's exports carry no order of their own.
+ * Every story in the story files `import.meta.glob` gathered, keyed by path: each named export,
+ * in name order, since a module's exports carry no order of their own. A named export that isn't
+ * a component is refused rather than dropped, so a story the gallery can't draw never counts as
+ * one: CSF's object stories (`{ args }`, `{ render }`) aren't read.
  */
 export function storyIndex(modules: Readonly<Record<string, unknown>>): Story[] {
   const byId = new Map<string, Story>();
@@ -67,7 +69,10 @@ export function storyIndex(modules: Readonly<Record<string, unknown>>): Story[] 
       throw new Error(`${file}: its default export needs a title`);
     }
     for (const [name, render] of Object.entries(module)) {
-      if (name === "default" || !isComponent(render)) continue;
+      if (name === "default") continue;
+      if (!isComponent(render)) {
+        throw new Error(`${file}: ${name} is no story; a story is a component that takes no props`);
+      }
       const id = `${kebab(title)}--${kebab(name)}`;
       const taken = byId.get(id);
       if (taken !== undefined) {
