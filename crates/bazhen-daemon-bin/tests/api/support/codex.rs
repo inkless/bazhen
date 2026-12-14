@@ -398,7 +398,9 @@ impl Daemon {
 impl Daemon {
     /// Has `launched` call the tool `tool` of Bazhen's MCP server, with no arguments. The call's
     /// output, once the model is sent it, and whether anything asked the human first: an approval
-    /// in the inbox naming the tool, which is left unanswered.
+    /// in the inbox naming the tool, which is left unanswered. A turn whose tools leave `tool`
+    /// out, or a call with no output in time, answers at once with text saying so, for the test's
+    /// own assertion to show.
     pub(crate) fn called(
         &self,
         model: &FakeResponses,
@@ -406,23 +408,33 @@ impl Daemon {
         tool: &str,
     ) -> Res<(String, bool)> {
         let before: BTreeSet<String> = tool_outputs(model).into_iter().collect();
-        self.prompt(launched, &format!("[[fake:mcp:{tool}]]"))?;
+        let sent = model.requests().len();
+        let marker = format!("[[fake:mcp:{tool}]]");
+        self.prompt(launched, &marker)?;
         let mut output = None;
         let mut asked = false;
-        wait_within(&format!("the output of {tool}"), UP, || {
+        let waited = wait_within(&format!("the output of {tool}"), UP, || {
             output = tool_outputs(model)
                 .into_iter()
                 .find(|o| !before.contains(o));
+            if output.is_none()
+                && let Some(offered) = turn_tools(model, sent, &marker)
+                && !offered.iter().any(|name| name.ends_with(tool))
+            {
+                output = Some(format!(
+                    "no tool {tool} in the turn; it offered {}",
+                    offered.join(" ")
+                ));
+            }
             asked = asked || !self.open_naming(tool)?.is_empty();
             Ok(output.is_some() || asked)
-        })
-        .map_err(|e| {
-            format!(
-                "{e}\n---- the tools the model was last offered\n{}",
-                offered(model)
-            )
-        })?;
-        Ok((output.unwrap_or_default(), asked))
+        });
+        let output = match (output, waited) {
+            (Some(output), _) => output,
+            (None, Ok(())) => String::new(),
+            (None, Err(why)) => format!("{why}; the model was last offered {}", offered(model)),
+        };
+        Ok((output, asked))
     }
 }
 
@@ -503,25 +515,44 @@ pub(crate) fn tool_outputs(model: &FakeResponses) -> Vec<String> {
 
 /// The names of the tools the model's latest request offered, each inside its namespace.
 fn offered(model: &FakeResponses) -> String {
-    fn names(tools: &Value, namespace: &str, seen: &mut Vec<String>) {
-        for tool in tools.as_array().into_iter().flatten() {
-            let name = tool.get("name").and_then(Value::as_str).unwrap_or("?");
-            match tool.get("tools") {
-                Some(inner) => names(inner, name, seen),
-                None => seen.push(format!("{namespace}{name}")),
-            }
-        }
-    }
-    let mut seen = Vec::new();
     let latest = model
         .requests()
         .iter()
         .rev()
         .find_map(|r| serde_json::from_str::<Value>(r).ok()?.get("tools").cloned());
-    if let Some(tools) = latest {
-        names(&tools, "", &mut seen);
+    latest
+        .map(|tools| tool_names(&tools).join(" "))
+        .unwrap_or_default()
+}
+
+/// The tools of the first turn the model was sent, from request `from` on, that carries `marker`;
+/// none before one has. Codex's side requests carrying the prompt offer no tools, so they aren't
+/// turns.
+fn turn_tools(model: &FakeResponses, from: usize, marker: &str) -> Option<Vec<String>> {
+    model
+        .requests()
+        .get(from..)?
+        .iter()
+        .filter(|r| r.contains(marker))
+        .filter_map(|r| serde_json::from_str::<Value>(r).ok()?.get("tools").cloned())
+        .map(|tools| tool_names(&tools))
+        .find(|names| !names.is_empty())
+}
+
+/// Each tool's name in a request's `tools`, a namespace's after the namespace and a slash.
+fn tool_names(tools: &Value) -> Vec<String> {
+    fn names(tools: &Value, namespace: &str, seen: &mut Vec<String>) {
+        for tool in tools.as_array().into_iter().flatten() {
+            let name = tool.get("name").and_then(Value::as_str).unwrap_or("?");
+            match tool.get("tools") {
+                Some(inner) => names(inner, &format!("{name}/"), seen),
+                None => seen.push(format!("{namespace}{name}")),
+            }
+        }
     }
-    seen.join(" ")
+    let mut seen = Vec::new();
+    names(tools, "", &mut seen);
+    seen
 }
 
 /// Every input item of every request the model was sent.
