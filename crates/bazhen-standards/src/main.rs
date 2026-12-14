@@ -9,13 +9,51 @@ use bazhen_rails::gate_env::gate_env;
 use bazhen_rails::{Env, remove_own_link, root_of};
 use bazhen_standards::check;
 use bazhen_standards::history::{BaseTree, merge_base};
-use bazhen_standards::metadata::Metadata;
+use bazhen_standards::metadata::{Features, Metadata};
 use bazhen_standards::tree::{RepoTree, Tree};
 
-/// The workspace as Cargo reads it, through the Rust gates' clean environment.
+/// The workspace as Cargo reads it, through the Rust gates' clean environment, with the features
+/// its resolve builds each package with.
 fn cargo_metadata(env: &Env, root: &Path) -> Result<Metadata, String> {
+    let mut meta = Metadata::parse(&cargo(env, root, &["--no-deps"])?)?;
+    meta.features = resolve(env, root).map_or_else(Features::Unreadable, |r| Features::parse(&r));
+    Ok(meta)
+}
+
+/// `cargo metadata`'s report with its resolve, for this machine's platform alone: the resolve of
+/// every platform needs the manifest of each package any of them builds, which a machine has only
+/// once it has fetched them. Offline first, so a machine that has built the workspace needs no
+/// network.
+fn resolve(env: &Env, root: &Path) -> Result<Vec<u8>, String> {
+    let host = host(env, root)?;
+    let platform = ["--filter-platform", host.as_str()];
+    cargo(env, root, &[&platform[..], &["--offline"]].concat()).or_else(|offline| {
+        cargo(env, root, &platform)
+            .map_err(|online| format!("offline:\n{offline}\nonline:\n{online}"))
+    })
+}
+
+/// The platform rustc builds for here, as `rustc -vV` names it.
+fn host(env: &Env, root: &Path) -> Result<String, String> {
+    let run = Command::new("rustc")
+        .arg("-vV")
+        .current_dir(root)
+        .env_clear()
+        .envs(gate_env(env.clone()))
+        .output()
+        .map_err(|error| format!("rustc didn't start: {error}"))?;
+    String::from_utf8_lossy(&run.stdout)
+        .lines()
+        .find_map(|line| line.strip_prefix("host: "))
+        .map(str::to_owned)
+        .ok_or_else(|| "`rustc -vV` named no host".to_owned())
+}
+
+/// `cargo metadata`'s report, with `args`.
+fn cargo(env: &Env, root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let run = Command::new("cargo")
-        .args(["metadata", "--no-deps", "--format-version", "1", "--locked"])
+        .args(["metadata", "--format-version", "1", "--locked"])
+        .args(args)
         .arg("--manifest-path")
         .arg(root.join("Cargo.toml"))
         .current_dir(root)
@@ -26,7 +64,7 @@ fn cargo_metadata(env: &Env, root: &Path) -> Result<Metadata, String> {
     if !run.status.success() {
         return Err(String::from_utf8_lossy(&run.stderr).trim_end().to_owned());
     }
-    Metadata::parse(&run.stdout)
+    Ok(run.stdout)
 }
 
 fn main() -> ExitCode {

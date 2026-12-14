@@ -4,7 +4,7 @@
 //! every dependency an exact version, or a path to a crate of ours. Read from Cargo, so no
 //! spelling of a manifest can say one thing to the checks and another to Cargo.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
@@ -16,6 +16,57 @@ use crate::tree::Tree;
 pub struct Metadata {
     pub workspace_root: String,
     pub packages: Vec<Package>,
+    /// The features each package is built with, which the report without dependencies lacks.
+    #[serde(skip)]
+    pub features: Features,
+}
+
+/// The features `cargo metadata`'s resolve builds each package with, all of them unified, by
+/// package id.
+#[derive(Debug, Default)]
+pub enum Features {
+    /// Not asked for, as in the checks' own tests.
+    #[default]
+    NotRead,
+    Unreadable(String),
+    Resolved(BTreeMap<String, BTreeSet<String>>),
+}
+
+impl Features {
+    /// The resolve of a `cargo metadata --format-version 1` report with dependencies.
+    #[must_use]
+    pub fn parse(report: &[u8]) -> Self {
+        #[derive(Deserialize)]
+        struct Report {
+            resolve: Option<Resolve>,
+        }
+        #[derive(Deserialize)]
+        struct Resolve {
+            nodes: Vec<Node>,
+        }
+        #[derive(Deserialize)]
+        struct Node {
+            id: String,
+            features: Vec<String>,
+        }
+        match serde_json::from_slice::<Report>(report) {
+            Ok(Report {
+                resolve: Some(resolve),
+            }) => Self::Resolved(
+                resolve
+                    .nodes
+                    .into_iter()
+                    .map(|n| (n.id, n.features.into_iter().collect()))
+                    .collect(),
+            ),
+            Ok(Report { resolve: None }) => {
+                Self::Unreadable("cargo metadata resolved no dependencies".to_owned())
+            }
+            Err(error) => Self::Unreadable(format!(
+                "cargo metadata printed a resolve the checks can't read: {error}"
+            )),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -207,6 +258,72 @@ fn dependency_failure(meta: &Metadata, manifest: &str, dependency: &Dependency) 
     })
 }
 
+/// The features of rusqlite the store's gate holds only while they are off, each with its rule and
+/// why. The gate checks a layer's SQL as each statement is prepared, so a statement cached before,
+/// prepared without the gate, would run for a layer unchecked. It lets a layer call any function,
+/// as only `SQLite`'s own exist on its connections, none of which writes; a function of Rust's,
+/// or an extension's, could do anything.
+const REFUSED_FEATURES: [(&str, &str, &str); 3] = [
+    (
+        "cache",
+        "metadata.statement-cache",
+        "rusqlite is built with its `cache` feature, so a statement prepared without the store's \
+         gate could be cached and handed to a layer's SQL unchecked",
+    ),
+    (
+        "functions",
+        "metadata.sql-functions",
+        "rusqlite is built with its `functions` feature, so a connection could take a function of \
+         Rust's, which the store's gate lets a layer's SQL call whatever it does",
+    ),
+    (
+        "load_extension",
+        "metadata.sql-functions",
+        "rusqlite is built with its `load_extension` feature, so a connection could load an \
+         extension's functions, which the store's gate lets a layer's SQL call whatever they do",
+    ),
+];
+
+/// rusqlite built with a feature in `REFUSED_FEATURES`, which any crate depending on it could
+/// turn on for every crate's connections.
+#[must_use]
+pub fn rusqlite_feature_failures(meta: &Metadata) -> Vec<Finding> {
+    let nodes = match &meta.features {
+        Features::NotRead => return Vec::new(),
+        Features::Unreadable(error) => {
+            return vec![Finding::new(
+                "metadata.unresolved",
+                "Cargo.toml",
+                format!(
+                    "`cargo metadata` couldn't resolve the workspace's features for this \
+                     platform, offline or online:\n{error}\nWith a network, `cargo fetch \
+                     --locked` fetches what it needs once; then run the check again"
+                ),
+            )];
+        }
+        Features::Resolved(nodes) => nodes,
+    };
+    nodes
+        .iter()
+        .filter(|(id, _)| {
+            id.rsplit_once('#')
+                .is_some_and(|(_, name)| name.starts_with("rusqlite@"))
+        })
+        .flat_map(|(_, features)| {
+            REFUSED_FEATURES
+                .iter()
+                .filter(|(feature, _, _)| features.contains(*feature))
+        })
+        .map(|(_, rule, why)| {
+            Finding::new(
+                rule,
+                "Cargo.toml",
+                format!("{why}: turn it off wherever a crate depending on rusqlite turns it on"),
+            )
+        })
+        .collect()
+}
+
 pub fn failures(meta: &Metadata, tree: &dyn Tree) -> Vec<Finding> {
     let mut out = Vec::new();
     let members: BTreeSet<&str> = meta
@@ -295,6 +412,7 @@ pub(crate) mod tests {
         Metadata {
             workspace_root: ROOT.to_owned(),
             packages,
+            features: Features::NotRead,
         }
     }
 
@@ -472,5 +590,62 @@ pub(crate) mod tests {
                 "metadata.no-target crates/a/tests/t.rs",
             ]
         );
+    }
+
+    fn resolved(nodes: &str) -> Metadata {
+        let mut read = meta(Vec::new());
+        read.features =
+            Features::parse(format!(r#"{{"resolve": {{"nodes": [{nodes}]}}}}"#).as_bytes());
+        read
+    }
+
+    fn rules(meta: &Metadata) -> Vec<String> {
+        rusqlite_feature_failures(meta)
+            .iter()
+            .map(|f| f.rule.to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn refuses_rusqlite_built_with_its_statement_cache_by_any_crate() {
+        const REG: &str = "registry+https://github.com/rust-lang/crates.io-index";
+        let plain = format!(
+            r#"{{"id": "{REG}#rusqlite@0.43.0", "features": ["bundled", "hooks"]}},
+               {{"id": "path+file:///w/crates/a#0.1.0", "features": ["cache"]}}"#
+        );
+        assert_eq!(rules(&resolved(&plain)), Vec::<String>::new());
+        let cached = format!(
+            r#"{{"id": "{REG}#rusqlite@0.43.0", "features": ["bundled", "cache", "hooks"]}}"#
+        );
+        assert_eq!(rules(&resolved(&cached)), ["metadata.statement-cache"]);
+        let renamed = format!(r#"{{"id": "{REG}#not-rusqlite@1.0.0", "features": ["cache"]}}"#);
+        assert_eq!(rules(&resolved(&renamed)), Vec::<String>::new());
+    }
+
+    #[test]
+    fn refuses_rusqlite_built_to_take_functions_of_rust_s_or_an_extension_s() {
+        const REG: &str = "registry+https://github.com/rust-lang/crates.io-index";
+        let functions = format!(
+            r#"{{"id": "{REG}#rusqlite@0.43.0", "features": ["bundled", "functions", "hooks"]}}"#
+        );
+        let extensions =
+            format!(r#"{{"id": "{REG}#rusqlite@0.43.0", "features": ["load_extension"]}}"#);
+        assert_eq!(
+            (rules(&resolved(&functions)), rules(&resolved(&extensions))),
+            (
+                vec!["metadata.sql-functions".to_owned()],
+                vec!["metadata.sql-functions".to_owned()]
+            )
+        );
+    }
+
+    #[test]
+    fn reports_a_resolve_it_cant_read_and_judges_none_it_wasnt_given() {
+        let mut unread = meta(Vec::new());
+        assert_eq!(rules(&unread), Vec::<String>::new());
+        unread.features = Features::parse(br#"{"resolve": null}"#);
+        assert_eq!(rules(&unread), ["metadata.unresolved"]);
+        unread.features = Features::parse(br#"{"resolve": {"nodes": [{"id": 1}]}}"#);
+        assert_eq!(rules(&unread), ["metadata.unresolved"]);
     }
 }
