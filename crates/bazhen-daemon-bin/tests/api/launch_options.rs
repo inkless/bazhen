@@ -136,7 +136,14 @@ fn carries_on_a_past_conversation_from_a_copy_leaving_the_original_and_a_new_lau
             "session": original,
         }))?;
         let copy = forked.agent_id.to_string();
-        daemon.agent_running(&copy)?;
+        wait_within("the copy to start or end", UP, || {
+            Ok(daemon.shown_agent(&copy)?.state != AgentState::Starting)
+        })?;
+        let held = held == Some(Some(agent.clone()));
+        if daemon.shown_agent(&copy)?.state != AgentState::Running {
+            let left = daemon.transcript(&agent)? == before;
+            return Ok((held, false, false, false, left, false));
+        }
         let carried = turn(&daemon, &model, &forked, "Which bird did I name?")?;
         let bound = daemon
             .shown_agent(&copy)?
@@ -148,7 +155,8 @@ fn carries_on_a_past_conversation_from_a_copy_leaving_the_original_and_a_new_lau
         daemon.agent_running(fresh.agent_id.as_str())?;
         let anew = turn(&daemon, &model, &fresh, "Which bird, if any?")?;
         Ok((
-            held == Some(Some(agent.clone())),
+            held,
+            true,
             carried.iter().any(|r| r.contains("kestrel")),
             bound != original,
             daemon.transcript(&agent)? == before,
@@ -157,9 +165,9 @@ fn carries_on_a_past_conversation_from_a_copy_leaving_the_original_and_a_new_lau
     };
     assert_eq!(
         daemon.explained(run()).unwrap(),
-        (true, true, true, true, false),
-        "the folder lists the session, held by its agent; the copy sends the earlier turn, bound \
-         to a session of its own; the original transcript is left as it was; and a launch naming \
-         no session sends none of it"
+        (true, true, true, true, true, false),
+        "the folder lists the session, held by its agent; the copy runs, and sends the earlier \
+         turn, bound to a session of its own; the original transcript is left as it was; and a \
+         launch naming no session sends none of it"
     );
 }
