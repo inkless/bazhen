@@ -5,8 +5,9 @@ use std::fs;
 use std::io::Write as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use bazhen_rails::{Env, sandboxed};
@@ -20,6 +21,7 @@ use bazhen_host_guard::scope::mem_total;
 use crate::budget::read_memory_max;
 use crate::context::{self, Git, build_context, pins, read_in};
 use crate::docker::{docker_env, start};
+use crate::run::QUIET_TIMEOUT;
 use crate::sweep::owner_of;
 use crate::{Call, Host, Prepared};
 
@@ -97,13 +99,11 @@ fn namespace_pid_space() -> Result<String, String> {
 }
 
 /// The one pid space of this Mac, as `<machine>:machine`, from what `ioreg` prints of it, read
-/// whole.
+/// whole within [`QUIET_TIMEOUT`].
 fn machine_pid_space() -> Result<String, String> {
-    let output = Command::new(IOREG)
-        .args(IOREG_ARGS)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|error| format!("{IOREG}: {error}"))?;
+    let mut ioreg = Command::new(IOREG);
+    ioreg.args(IOREG_ARGS).stdin(Stdio::null());
+    let output = output_within(ioreg, QUIET_TIMEOUT)?;
     if !output.status.success() {
         return Err(format!("{IOREG}: {}", output.status));
     }
@@ -112,12 +112,29 @@ fn machine_pid_space() -> Result<String, String> {
     Ok(format!("{}:{ONE_PID_SPACE}", platform_machine(&text)?))
 }
 
+/// What `command` printed and how it ended, or why it didn't within `limit`. One still running then
+/// is left to end on its own: stopping it would take a signal, which only the signal chokepoints
+/// send.
+fn output_within(mut command: Command, limit: Duration) -> Result<Output, String> {
+    let program = command.get_program().to_string_lossy().into_owned();
+    let (sent, received) = mpsc::channel();
+    std::thread::spawn(move || {
+        // The caller gave up on it once no one receives.
+        let _ = sent.send(command.output());
+    });
+    received
+        .recv_timeout(limit)
+        .map_err(|_| format!("{program} didn't end within {limit:?}"))?
+        .map_err(|error| format!("{program}: {error}"))
+}
+
 /// What names a Mac, from what `ioreg` prints of its platform expert: the hash of its hardware
 /// UUID, under the key a machine id's hash is under.
 ///
 /// # Errors
 ///
-/// When the text names no hardware UUID, names more than one, or names one that isn't a UUID.
+/// When the text names no hardware UUID, names more than one, or names one that isn't a UUID or
+/// is all zeros.
 pub fn platform_machine(ioreg: &str) -> Result<String, String> {
     let mut named = ioreg.lines().filter(|line| line.contains(PLATFORM_UUID));
     let (Some(line), None) = (named.next(), named.next()) else {
@@ -130,6 +147,11 @@ pub fn platform_machine(ioreg: &str) -> Result<String, String> {
         .and_then(|rest| rest.strip_suffix('"'))
         .and_then(uuid_hex)
         .ok_or_else(|| format!("ioreg's {PLATFORM_UUID} is no UUID"))?;
+    if uuid.bytes().all(|digit| digit == b'0') {
+        return Err(format!(
+            "ioreg's {PLATFORM_UUID} is all zeros, as some VMs give, which names no one machine"
+        ));
+    }
     Ok(keyed(MACHINE_KEY, &uuid))
 }
 
@@ -402,6 +424,31 @@ mod tests {
     #[test]
     fn names_no_mac_by_an_empty_hardware_uuid() {
         assert!(platform_machine(&ioreg("    \"IOPlatformUUID\" = \"\"")).is_err());
+    }
+
+    #[test]
+    fn names_no_mac_by_the_all_zero_hardware_uuid() {
+        let line = "    \"IOPlatformUUID\" = \"00000000-0000-0000-0000-000000000000\"";
+        assert!(platform_machine(&ioreg(line)).is_err());
+    }
+
+    #[test]
+    fn gives_up_on_a_command_still_running_at_its_limit() {
+        let mut sleep = Command::new("sleep");
+        sleep.arg("5");
+        let started = Instant::now();
+        let output = output_within(sleep, Duration::from_millis(200));
+        assert!(started.elapsed() < Duration::from_secs(4), "{output:?}");
+        assert!(output.is_err_and(|why| why.contains("didn't end within")));
+    }
+
+    #[test]
+    fn returns_what_a_command_printed_within_its_limit() {
+        let mut echo = Command::new("echo");
+        echo.arg("printed");
+        let output = output_within(echo, Duration::from_secs(30)).unwrap();
+        assert!(output.status.success());
+        assert_eq!(output.stdout, b"printed\n");
     }
 
     #[test]
