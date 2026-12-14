@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::fmt;
 
 /// One JSON value, as `JSON.parse` gives it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub(crate) enum Js {
     Null,
     Bool(bool),
@@ -18,6 +18,21 @@ pub(crate) enum Js {
     String(String),
     Array(Vec<Js>),
     Object(Vec<(String, Js)>),
+}
+
+/// A value by its kind and size alone: it is a hook's or a server's JSON, whose strings, numbers
+/// and keys may hold what a person or an agent wrote.
+impl fmt::Debug for Js {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Null => f.write_str("Null"),
+            Self::Bool(b) => f.debug_tuple("Bool").field(b).finish(),
+            Self::Number(_) => f.write_str("Number"),
+            Self::String(s) => f.debug_tuple("String").field(&s.len()).finish(),
+            Self::Array(items) => f.debug_tuple("Array").field(&items.len()).finish(),
+            Self::Object(entries) => f.debug_tuple("Object").field(&entries.len()).finish(),
+        }
+    }
 }
 
 impl Js {
@@ -259,6 +274,7 @@ impl<'de> Visitor<'de> for JsVisitor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::redaction::hides_the_secret;
 
     fn round_trip(text: &str) -> String {
         Js::parse(text.as_bytes()).map_or_else(|| "refused".to_owned(), |js| js.stringify())
@@ -347,5 +363,16 @@ mod tests {
         assert_eq!(round_trip("{not json"), "refused");
         assert_eq!(round_trip("1e400"), "refused");
         assert_eq!(round_trip("1e308"), "1e+308");
+    }
+
+    #[test]
+    fn a_value_shows_its_kind_and_size_but_never_a_string_a_key_or_a_number() {
+        let parse = |text: &str| Js::parse(text.as_bytes()).unwrap();
+        let object = parse(r#"{"s3cret_key": 1, "command": "export TOKEN=s3cret"}"#);
+        hides_the_secret(&object, &["Object(2)"]);
+        hides_the_secret(&parse(r#""export TOKEN=s3cret""#), &["String(19)"]);
+        hides_the_secret(&parse(r#"["s3cret", true]"#), &["Array(2)"]);
+        let number = format!("{:?}", parse("1153.5"));
+        assert_eq!(number, "Number");
     }
 }

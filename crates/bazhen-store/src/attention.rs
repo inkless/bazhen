@@ -29,7 +29,6 @@ const UNDELIVERABLE: &str = "A message could not be delivered";
 const TURN_FAILED: &str = "A turn failed";
 
 /// An item a harness asks of the human.
-#[derive(Debug)]
 pub struct Asked<'a> {
     pub kind: AttentionKind,
     pub summary: &'a str,
@@ -39,6 +38,19 @@ pub struct Asked<'a> {
     pub tool_use_id: Option<String>,
     /// Asked by the agent itself, rather than by a subagent.
     pub main_agent: bool,
+}
+
+/// A summary may quote a tool's input: it shows only how long it is.
+impl std::fmt::Debug for Asked<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Asked")
+            .field("kind", &self.kind)
+            .field("summary", &self.summary.len())
+            .field("detail", &self.detail)
+            .field("tool_use_id", &self.tool_use_id)
+            .field("main_agent", &self.main_agent)
+            .finish()
+    }
 }
 
 /// One item for the human, as the store records it.
@@ -442,6 +454,19 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{Asked, AttentionItem, raised};
+    use crate::redaction::hides_the_secret;
+
+    #[test]
+    fn an_item_asked_shows_how_long_its_summary_is_but_never_the_summary() {
+        let asked = Asked {
+            kind: AttentionKind::Approval,
+            summary: "export TOKEN=s3cret",
+            detail: None,
+            tool_use_id: Some("toolu_01".to_owned()),
+            main_agent: true,
+        };
+        hides_the_secret(&asked, &["summary: 19", "\"toolu_01\"", "main_agent: true"]);
+    }
     use crate::events::NewEvent;
     use crate::testing::TempDir;
     use crate::{AgentChange, MailChange, Store};

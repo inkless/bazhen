@@ -600,7 +600,7 @@ mod tests {
     fn is_one_of_the_rules_check_runs() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let mut tree = MemTree::default();
-        for list in ["signals", "decoders", "crates", "tests"] {
+        for list in ["signals", "decoders", "crates", "tests", "content"] {
             let path = format!("standards/{list}.toml");
             tree.insert(&path, std::fs::read(root.join(&path)).unwrap());
         }
