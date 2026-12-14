@@ -654,6 +654,11 @@ pre {
   min-width: 0;
 }
 
+/* A failure's icon and words are in the danger tone; its close button stays the toast's. */
+.toast-failure .toast-content {
+  color: var(--color-tone-danger-fg);
+}
+
 .toast-message {
   font: var(--typography-body);
   letter-spacing: var(--typography-body-letter-spacing);
