@@ -811,6 +811,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   reads the repository's own rust-tools.json for the pinned versions, through serde_json"""
 "crates/bazhen-falsify/src/ledger.rs::own_binary" = """\
   reads falsify's own executable only to hash it and copy it beside a ledger; parses nothing"""
+"crates/bazhen-falsify/src/by_base.rs::base_binary" = """\
+  reads the base's falsify executable only to copy it beside a ledger; parses nothing"""
 "crates/bazhen-falsify/src/ledger.rs::sha256_hex" = """\
   hashes the bytes it is given with sha2 and writes the digest in hex; parses nothing"""
 "crates/bazhen-falsify/src/ledger.rs::write" = """\

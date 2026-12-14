@@ -73,7 +73,8 @@ const TAIL_LINES: usize = 20;
 /// The reading server's time cap: the whole run's, as `make test-falsify` caps it.
 const SERVE_TIME: &str = "120m";
 const USAGE: &str = "usage: scripts/xtask.sh falsify [--base <ref>] [--shard <k>/<n> [--ledger \
-                     <dir>]] | --by-base --base <ref> | --harness | gather <head|base> <dir>";
+                     <dir>]] | --by-base --base <ref> [--shard <k>/<n> [--ledger <dir>]] | \
+                     --harness | gather <head|base> <dir>";
 
 /// What a judging run was asked to judge.
 #[derive(Debug, Default, PartialEq, Eq)]

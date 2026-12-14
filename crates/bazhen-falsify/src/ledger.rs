@@ -101,6 +101,26 @@ impl Ledger {
             mutants: None,
         }
     }
+
+    /// The ledger of a base shard when the branch changes none of `compared`, falsify's files, so
+    /// the base's falsify had nothing to judge: it passed, and its assignment is the files it
+    /// compared, which every shard compares alike.
+    #[must_use]
+    pub fn unneeded(
+        shard: Shard,
+        (judged, base): (&str, &str),
+        toolchain: &str,
+        compared: &[String],
+    ) -> Self {
+        let lines = compared.iter().map(|file| format!("unchanged {file}"));
+        Self::of(
+            shard,
+            (judged, base),
+            toolchain,
+            0,
+            &Assignment::of_lines(lines),
+        )
+    }
 }
 
 /// The sha256 of `bytes`, in hex.
@@ -160,13 +180,13 @@ pub fn keep(
     };
     let falsify = git(&["rev-parse", "HEAD"], rail_root, env)?;
     let binary = own_binary()?;
-    let toolchain = rustc_version(rail_root, env)?;
+    let toolchain = toolchain_of(rail_root, env)?;
     let ledger = Ledger {
         mutants: judged.mutants.clone(),
         ..Ledger::of(
             shard,
             (&judged.head, falsify.trim_end()),
-            &sha256_hex(toolchain.as_bytes()),
+            &toolchain,
             judged.code,
             &judged.assignment,
         )
@@ -175,8 +195,13 @@ pub fn keep(
     Ok(judged.code)
 }
 
-/// `rustc -vV` in `dir`, as its toolchain file picks it.
-fn rustc_version(dir: &Path, env: &Env) -> Result<String, Unjudged> {
+/// The sha256 of `rustc -vV` in `dir`, as its toolchain file picks it, in hex: a ledger's
+/// toolchain.
+///
+/// # Errors
+///
+/// rustc couldn't run there.
+pub fn toolchain_of(dir: &Path, env: &Env) -> Result<String, Unjudged> {
     let out = Command::new("rustc")
         .arg("-vV")
         .current_dir(dir)
@@ -190,7 +215,7 @@ fn rustc_version(dir: &Path, env: &Env) -> Result<String, Unjudged> {
             String::from_utf8_lossy(&out.stderr).trim()
         )));
     }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    Ok(sha256_hex(&out.stdout))
 }
 
 /// Reads the ledger in each folder in `dir`, by the folder's name.
@@ -643,6 +668,24 @@ mod tests {
             Ledger::of(shard, ("c1", "c0"), "b", 0, &assigned).half,
             Half::Base
         );
+    }
+
+    #[test]
+    fn passes_a_base_s_shards_that_compared_the_same_files_and_judged_nothing() {
+        let files = ["a/".to_owned(), "b.ts".to_owned()];
+        let unneeded = |k, compared: &[String]| {
+            let shard = Shard { index: k, count: 3 };
+            let l = Ledger::unneeded(shard, ("c1", "c0"), TOOLCHAIN, compared);
+            (format!("falsify-base-{k}"), l)
+        };
+        let all: BTreeMap<_, _> = (1..=3).map(|k| unneeded(k, &files)).collect();
+        let g = gather(Half::Base, &all);
+        assert_eq!(g.code, 0, "{}", said(&g));
+        let mut other = all.clone();
+        other.extend([unneeded(3, &files[..1])]);
+        let g = gather(Half::Base, &other);
+        assert_eq!(g.code, 1, "{}", said(&g));
+        assert!(said(&g).contains("  - unchanged b.ts"), "{}", said(&g));
     }
 
     #[test]
