@@ -81,7 +81,8 @@ crate::object::objects!(AppKey, TerminalKey, KeysProblem, KeysResponse,);
 pub enum Chords {
     /// What the browser sees, as a terminal's key map matches it.
     Terminal,
-    /// An app's, which also takes `mod`: ⌘ on Apple's platforms, Ctrl+Shift elsewhere.
+    /// An app's, which also takes `mod`: ⌘ on Apple's platforms, Ctrl+Shift elsewhere. So `mod`
+    /// takes no `ctrl`, `shift` or `meta` beside it, which would make it another chord's keys.
     App,
 }
 
@@ -110,6 +111,10 @@ pub fn action_name(name: &str) -> Result<(), String> {
 }
 
 const MODIFIERS: [&str; 5] = ["mod", "ctrl", "alt", "shift", "meta"];
+
+/// The modifiers `mod` stands for on Apple's platforms, and elsewhere.
+const MOD_ON_APPLE: [&str; 1] = ["meta"];
+const MOD_OFF_APPLE: [&str; 2] = ["ctrl", "shift"];
 
 /// The keys a chord names by more than one character, as a browser's `KeyboardEvent.key`, lowercase;
 /// and `space`, for the key a browser names " ".
@@ -187,8 +192,35 @@ pub fn canonical_chord(chord: &str, chords: Chords) -> Result<String, String> {
             format!("{part:?} isn't a modifier")
         });
     }
+    if parts.contains(&"mod")
+        && parts
+            .iter()
+            .any(|p| MOD_ON_APPLE.contains(p) || MOD_OFF_APPLE.contains(p))
+    {
+        return Err(
+            "mod is ⌘ on Apple's platforms and Ctrl+Shift elsewhere, so it takes no ctrl, \
+             shift or meta beside it: write the keys out, as meta+shift+p"
+                .to_owned(),
+        );
+    }
     let held = MODIFIERS.iter().filter(|m| parts.contains(m)).copied();
     Ok(held.chain([key]).collect::<Vec<_>>().join("+"))
+}
+
+/// The keys an app chord `canonical_chord` took is on Apple's platforms or elsewhere: `mod+k` is
+/// `meta+k` on Apple's and `ctrl+shift+k` elsewhere, and a chord without `mod` is itself.
+#[must_use]
+pub fn chord_keys(chord: &str, apple: bool) -> String {
+    let mut parts: Vec<&str> = chord.split('+').collect();
+    let key = parts.pop().unwrap_or_default();
+    let stands_for: &[&str] = if apple { &MOD_ON_APPLE } else { &MOD_OFF_APPLE };
+    let by_mod = parts.contains(&"mod");
+    let held = MODIFIERS
+        .iter()
+        .filter(|m| parts.contains(m) || (by_mod && stands_for.contains(m)))
+        .filter(|m| **m != "mod")
+        .copied();
+    held.chain([key]).collect::<Vec<_>>().join("+")
 }
 
 #[cfg(test)]
@@ -255,6 +287,86 @@ mod tests {
                 let got = canonical_chord(&case.chord, chords).ok();
                 assert_eq!(&got, want, "{:?} as {chords:?}", case.chord);
             }
+        }
+    }
+
+    #[test]
+    fn mod_beside_a_modifier_it_stands_for_is_refused_and_beside_alt_taken() {
+        for chord in ["mod+shift+k", "Shift+Mod+K", "mod+ctrl+k", "mod+meta+k"] {
+            let refused = canonical_chord(chord, Chords::App).unwrap_err();
+            assert!(
+                refused.starts_with("mod is ⌘ on Apple's"),
+                "{chord}: {refused}"
+            );
+        }
+        assert_eq!(
+            canonical_chord("alt+Mod+B", Chords::App),
+            Ok("mod+alt+b".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_chords_keys_are_mod_spelt_out_for_each_platform() {
+        assert_eq!(chord_keys("mod+alt+k", true), "alt+meta+k");
+        assert_eq!(chord_keys("mod+alt+k", false), "ctrl+alt+shift+k");
+        assert_eq!(chord_keys("mod+ ", false), "ctrl+shift+ ");
+        for apple in [true, false] {
+            assert_eq!(chord_keys("ctrl+shift+enter", apple), "ctrl+shift+enter");
+        }
+    }
+
+    /// Modifiers as a chord may write them, so a drawn chord can be any order, case or repeat.
+    const WRITTEN: [&str; 7] = ["mod", "ctrl", "alt", "shift", "meta", "Mod", "SHIFT"];
+    const KEYS: [&str; 7] = ["k", "K", "enter", "space", " ", "f5", "é"];
+
+    /// The keys held for a written chord, by a route of its own: a set of what each part presses.
+    fn pressed(chord: &str, apple: bool) -> (std::collections::BTreeSet<&'static str>, String) {
+        let lower = chord.to_lowercase();
+        let mut parts: Vec<&str> = lower.split('+').collect();
+        let key = match parts.pop().unwrap_or_default() {
+            "space" => " ".to_owned(),
+            key => key.to_owned(),
+        };
+        let mut held = std::collections::BTreeSet::new();
+        for part in parts {
+            if part != "mod" {
+                held.extend(MODIFIERS.into_iter().filter(|m| *m == part));
+            } else if apple {
+                held.insert("meta");
+            } else {
+                held.extend(["ctrl", "shift"]);
+            }
+        }
+        (held, key)
+    }
+
+    fn written_chord() -> impl proptest::strategy::Strategy<Value = String> {
+        use proptest::strategy::Strategy as _;
+        (
+            proptest::collection::vec(proptest::sample::select(&WRITTEN[..]), 0..4),
+            proptest::sample::select(&KEYS[..]),
+        )
+            .prop_map(|(held, key)| held.into_iter().chain([key]).collect::<Vec<_>>().join("+"))
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn a_taken_chords_keys_name_no_mod_are_canonical_and_meet_exactly_where_its_keys_do(
+            a in written_chord(),
+            b in written_chord(),
+            apple in proptest::bool::ANY,
+        ) {
+            let (Ok(ca), Ok(cb)) = (canonical_chord(&a, Chords::App), canonical_chord(&b, Chords::App)) else {
+                return Ok(());
+            };
+            let keys = chord_keys(&ca, apple);
+            proptest::prop_assert!(!keys.split('+').any(|p| p == "mod"), "{}", keys);
+            proptest::prop_assert_eq!(canonical_chord(&keys, Chords::Terminal), Ok(keys.clone()));
+            proptest::prop_assert_eq!(
+                keys == chord_keys(&cb, apple),
+                pressed(&a, apple) == pressed(&b, apple),
+                "{:?} and {:?}", a, b
+            );
         }
     }
 

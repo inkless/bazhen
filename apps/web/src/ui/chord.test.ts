@@ -52,11 +52,24 @@ describe("chordLabel", () => {
     expect(drawn.filter(({ spoken }) => /(^|\s)(\s|$)/.test(spoken))).toEqual([]);
   });
 
+  it("draws mod beside Option or Alt", () => {
+    expect(chordLabel("alt+mod+b", true)).toEqual({ shown: "⌥⌘B", spoken: "Option Command B" });
+    expect(chordLabel("alt+mod+b", false).shown).toBe("Ctrl+Alt+Shift+B");
+  });
+
   it("refuses a modifier or a key it doesn't know rather than drawing it as written", () => {
-    expect(() => chordLabel("cmd+k", true)).toThrow('no modifier "cmd" in "cmd+k"');
-    expect(() => chordLabel("mod+enterr", false)).toThrow('no key "enterr"');
-    expect(() => chordLabel("mod+", false)).toThrow('no key ""');
-    expect(() => chordLabel("f25", false)).toThrow('no key "f25"');
-    expect(() => chordLabel("constructor", false)).toThrow('no key "constructor"');
+    for (const chord of ["cmd+k", "mod+enterr", "mod+", "f25", "constructor"]) {
+      expect(() => chordLabel(chord, false)).toThrow(`"${chord}" isn't a chord an app key takes`);
+    }
+  });
+
+  it("refuses every chord the daemon refuses for an app, mod beside its own keys among them", () => {
+    const refused = chordCases().filter(({ app }) => app === null);
+    expect(refused.map(({ chord }) => chord)).toContain("shift+Mod+T");
+    for (const { chord } of refused) {
+      for (const apple of [true, false]) {
+        expect(() => chordLabel(chord, apple)).toThrow(`"${chord}" isn't a chord an app key takes`);
+      }
+    }
   });
 });

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   APPLE_KEY_MAP,
   canonical,
+  chordKeys,
   DEFAULT_KEY_MAP,
   isApple,
   matchKey,
@@ -108,12 +109,31 @@ describe("chords", () => {
     const cases = chordCases();
     expect(cases.length).toBeGreaterThan(0);
     expect(cases.some((c) => c.terminal === null)).toBe(true);
-    expect(cases.map(({ chord }) => [chord, canonical(chord)])).toEqual(
-      cases.map(({ chord, terminal }) => [chord, terminal]),
-    );
+    expect(cases).toContainEqual({ chord: "mod+k", terminal: null, app: "mod+k" });
+    expect(cases).toContainEqual({ chord: "shift+Mod+T", terminal: null, app: null });
+    expect(
+      cases.map(({ chord }) => [chord, canonical(chord, "terminal"), canonical(chord, "app")]),
+    ).toEqual(cases.map(({ chord, terminal, app }) => [chord, terminal, app]));
   });
 
   it.each(chordCases())("reads $chord as the daemon does for a terminal", ({ chord, terminal }) => {
-    expect(canonical(chord)).toBe(terminal);
+    expect(canonical(chord, "terminal")).toBe(terminal);
+  });
+
+  it.each(chordCases())("reads $chord as the daemon does for an app", ({ chord, app }) => {
+    expect(canonical(chord, "app")).toBe(app);
+  });
+});
+
+describe("chordKeys", () => {
+  it("spells mod out as Command on Apple's platforms and Control and Shift elsewhere", () => {
+    expect(chordKeys("mod+alt+k", true)).toBe("alt+meta+k");
+    expect(chordKeys("mod+alt+k", false)).toBe("ctrl+alt+shift+k");
+    expect(chordKeys("mod+ ", false)).toBe("ctrl+shift+ ");
+  });
+
+  it("leaves a chord without mod as it is", () => {
+    expect(chordKeys("ctrl+shift+enter", true)).toBe("ctrl+shift+enter");
+    expect(chordKeys("ctrl+shift+enter", false)).toBe("ctrl+shift+enter");
   });
 });

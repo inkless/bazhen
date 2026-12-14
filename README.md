@@ -164,6 +164,11 @@ every device, read again when the file changes and a page is next shown or focus
 A chord is modifiers (`ctrl`, `alt`, `shift`, `meta`) then a key, one character or a key's name
 such as `enter`, `escape`, `space` or `f5`, joined by `+`.
 
+An `[app]` chord may also write `mod`, which is ⌘ on Apple's platforms and Ctrl+Shift elsewhere.
+So `mod` takes no `ctrl`, `shift` or `meta` beside it: `mod+shift+p` would be `mod+p`'s keys off
+Apple, so write `meta+shift+p` instead. Two actions on the same keys, on any platform, are both
+skipped.
+
 The file's `[app]` table, for the app's own shortcuts, is read and checked but not applied yet:
 the web app has no shortcuts to rebind. A terminal's text is at most 256 bytes and the file at most 64 KiB. A file Bazhen can't read,
 or an entry it can't use, never stops the daemon: it is skipped, and the page shows what was and

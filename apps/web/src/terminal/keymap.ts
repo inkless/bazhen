@@ -28,6 +28,14 @@ export const isApple = (userAgent: string) => /Macintosh|iPhone|iPad|iPod/.test(
 
 const MODIFIERS = ["ctrl", "alt", "shift", "meta"] as const;
 
+/** Which chords a key map takes: a terminal's, the event the browser sees, or an app's. */
+export type Chords = "terminal" | "app";
+
+/** An app's chords also take `mod`, ⌘ on Apple's platforms and Ctrl+Shift elsewhere. */
+const APP_MODIFIERS = ["mod", ...MODIFIERS] as const;
+const MOD_ON_APPLE: readonly string[] = ["meta"];
+const MOD_OFF_APPLE: readonly string[] = ["ctrl", "shift"];
+
 /** The keys a chord names by more than one character, as `KeyboardEvent.key` has them, lowercase. */
 export const NAMED_KEYS: ReadonlySet<string> = new Set([
   "enter",
@@ -60,7 +68,7 @@ export function parseKeyMap(raw: unknown, defaults: KeyMap = DEFAULT_KEY_MAP): P
   }
   const map = new Map(defaults);
   for (const [chord, text] of Object.entries(raw)) {
-    const name = canonical(chord);
+    const name = canonical(chord, "terminal");
     if (name === null) return { ok: false, error: `unknown chord "${chord}"` };
     if (text === null) map.delete(name);
     else if (typeof text === "string") map.set(name, text);
@@ -76,22 +84,35 @@ export function matchKey(event: KeyChord, map: KeyMap): string | null {
   return map.get([...held, event.key.toLowerCase()].join("+")) ?? null;
 }
 
-/** `Shift+Ctrl+Enter` → `ctrl+shift+enter`, so chords compare however they were written. */
-export function canonical(chord: string): string | null {
+/**
+ * `Shift+Ctrl+Enter` → `ctrl+shift+enter`, so chords compare however they were written. An app's
+ * `mod` takes no `ctrl`, `shift` or `meta` beside it, which would make it another chord's keys.
+ */
+export function canonical(chord: string, chords: Chords): string | null {
+  const modifiers: readonly string[] = chords === "app" ? APP_MODIFIERS : MODIFIERS;
   const parts = chord.toLowerCase().split("+");
   const written = parts.pop();
   // `space` names the key the browser names " ".
   const key = written === "space" ? " " : written;
-  if (key === undefined || !isKey(key) || parts.some((p) => !isModifier(p))) return null;
-  return [...MODIFIERS.filter((m) => parts.includes(m)), key].join("+");
+  if (key === undefined || !isKey(key) || parts.some((p) => !modifiers.includes(p))) return null;
+  const standsFor = [...MOD_ON_APPLE, ...MOD_OFF_APPLE];
+  if (parts.includes("mod") && parts.some((p) => standsFor.includes(p))) return null;
+  return [...modifiers.filter((m) => parts.includes(m)), key].join("+");
+}
+
+/**
+ * The keys an app chord `canonical` took is on Apple's platforms or elsewhere: `mod+k` is `meta+k`
+ * on Apple's and `ctrl+shift+k` elsewhere, and a chord without `mod` is itself.
+ */
+export function chordKeys(chord: string, apple: boolean): string {
+  const parts = chord.split("+");
+  const key = parts.pop() ?? "";
+  const standsFor = parts.includes("mod") ? (apple ? MOD_ON_APPLE : MOD_OFF_APPLE) : [];
+  return [...MODIFIERS.filter((m) => parts.includes(m) || standsFor.includes(m)), key].join("+");
 }
 
 /** One character, or the name of a key that has none. */
 function isKey(key: string): boolean {
   const first = key.codePointAt(0);
   return (first !== undefined && String.fromCodePoint(first) === key) || NAMED_KEYS.has(key);
-}
-
-function isModifier(part: string): part is (typeof MODIFIERS)[number] {
-  return (MODIFIERS as readonly string[]).includes(part);
 }
