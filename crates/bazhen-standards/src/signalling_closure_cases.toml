@@ -1,0 +1,583 @@
+# Cases of how signalling.rs reads a closure's parameters, as data: in a Rust string there, each
+# close here would be one of signalling.rs's own, and no scan reads a .toml file. Laid out as
+# signalling_cases.toml is; each table is one test's cases. `passes`: a tracker's close that no
+# closure's parameters can rebind. `finds`: a closure that signals, or whose parameters bind the
+# tracker's name again, whatever comes before it. `either`: a pipe that may be an operator or
+# open a closure, after a block or leading a match arm, is taken as opening one, and a closure
+# after it is still read.
+
+[[passes]]
+name = "a closure comes before a mention of the tracker that a later closure follows"
+[passes.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+fn listen(ran: Option<&Agents>) -> Result<(), String> {
+    let tracker = TaskTracker::new();
+    if let Some(ran) = ran {
+        launcher.get_or_init(|| Arc::clone(ran));
+    }
+    start(&store, &tracker).map_err(|unopened| said(unopened))?;
+    tracker.spawn(every(move || forget()));
+    tracker.close();
+    Ok(())
+}
+#[test]
+fn a() { listen(None).unwrap(); }'''
+
+[[passes]]
+name = "the tracker is named between two closures, or in a closure's body"
+[passes.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let f = |x| x; drain(&tracker); let g = |y| y; tracker.close(); }
+#[test]
+fn b() { let tracker = TaskTracker::new(); run(|x| drain(&tracker, x)); run(|y| y); tracker.close(); }
+#[test]
+fn c() { let tracker = TaskTracker::new(); let f = || go(); drain(&tracker); let g = |y| y; tracker.close(); }'''
+
+[[passes]]
+name = "an or of either kind comes around the tracker's name"
+[passes.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let n = a || b; drain(&tracker); let m = c | d; tracker.close(); }
+#[test]
+fn b() { let tracker = TaskTracker::new(); let n = f(a) | v[0]; drain(&tracker); let m = s? | 1 | true | Self || self; tracker.close(); }
+#[test]
+async fn c() { let tracker = TaskTracker::new(); let n = f().await | b; drain(&tracker); let m = |x| x; tracker.close(); }
+#[test]
+fn d() { let tracker = TaskTracker::new(); let f = |_| 0; drain(&tracker); let g = |(a, b)| a; drain(&tracker); let h = |y| y; tracker.close(); }'''
+
+[[finds]]
+name = "its body closes a child or signals one"
+[finds.files]
+"crates/h/src/x.rs" = '''
+#[test]
+fn a() { run(|n| child.close(n)); }
+#[test]
+fn b() { run(|| leader.signal(9)); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 1
+text = "crates/h/src/x.rs:1: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, after an or"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let n = a || b; run(|tracker| tracker.close()); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, after an or of bits, spaced from it"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let f = a | |tracker| tracker.close(); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a closure a closure returns"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let f = |x| |tracker| tracker.close(); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a closure a closure returns, with no space between their pipes"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let f = |x||tracker| tracker.close(); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a closure returned with no space between their pipes by one whose last parameter's type ends in a >"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let f = |x: Vec<u8>||tracker| tracker.close(); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a closure returned with no space between their pipes by one whose last parameter's pattern ends in a }"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let f = |W { a }||tracker| tracker.close(); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a closure returned with no space between their pipes by one whose last parameter's pattern is a reference ending in a }"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let f = |&W { a }||tracker| tracker.close(); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a closure returned with no space between their pipes by one whose last parameter's type is a reference ending in a >"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let f = |x: &Vec<u8>||tracker| tracker.close(); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a closure returned with no space between their pipes by one whose last parameter's type ends in a >>"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let f = |x: &mut Vec<Box<u8>>||tracker| tracker.close(); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a closure returned with no space between their pipes by an async one whose last parameter's type ends in a >"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let f = async |x: Box<u8>||tracker| tracker.close(); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, after move"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); spawn(move |tracker| tracker.close()); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, after async move"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); spawn(async move |tracker| tracker.close()); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, after return"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let f = || { return |tracker| tracker.close(); }; }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, after break with a label"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let f = 'a: loop { break 'a |tracker| tracker.close(); }; }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, after in"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); for f in |tracker| tracker.close() {} }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, after an equals sign"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let f = |tracker| tracker.close(); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, after an opening parenthesis"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); run(|tracker| tracker.close()); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, after a comma"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); run(x, |tracker| tracker.close()); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, behind a reference"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); run(|&tracker| tracker.close()); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a tuple"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); run(|(n, tracker)| tracker.close()); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, after an attribute"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); run(#[allow(unused)] |tracker| tracker.close()); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, after an inner attribute"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let f = { #![allow(unused)] |tracker| tracker.close() }; }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, after an or of bits that follows a macro call"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let f = m![1] | |tracker| tracker.close(); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a macro_rules! transcriber, after a repetition's )?"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); macro_rules! m { ($($e:expr)?) => { { $( let _ = $e; )? |tracker| tracker.close() } } } }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a macro_rules! transcriber, after a $fragment in a call"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); macro_rules! m { ($mv:tt) => { run($mv |tracker| tracker.close()) } } }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a macro_rules! transcriber, after a $fragment in a block"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); macro_rules! m { ($b:block) => { { $b |tracker| tracker.close() } } } }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a function a macro_rules! transcriber defines, after a repetition's )?"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { macro_rules! make { ($($e:expr)?) => { fn fq() { let tracker = TaskTracker::new(); let g = { $( let _ = $e; )? |tracker| tracker.close() }; } } } }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a function a macro_rules! transcriber defines, after a $fragment in a call"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { macro_rules! make { ($mv:tt) => { fn fq() { let tracker = TaskTracker::new(); run($mv |tracker| tracker.close()); } } } }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a function a macro_rules! transcriber defines, after a $fragment in a block, in a macro_rules! with parentheses"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { macro_rules! make ( ($b:block) => { fn fq() { let tracker = TaskTracker::new(); let g = { $b |tracker| tracker.close() }; } } ); }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a test a module's macro_rules! transcriber defines, after a $fragment"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+macro_rules! make { ($b:block) => {
+#[test]
+fn a() { let tracker = TaskTracker::new(); let g = { $b |tracker| tracker.close() }; } } }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a test in the arguments of a macro that builds a macro_rules!, after a repetition's )?"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+macro_rules! def { ($n:ident; $($t:tt)*) => { macro_rules! $n { $($t)* } } }
+def! { make_d; ($($e:expr)?) => {
+#[test]
+fn a() { let tracker = TaskTracker::new(); let g = run({ $( let _ = $e; )? |tracker| tracker.close() }); } } }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 4
+text = "crates/h/src/x.rs:4: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a test in a module's macro call with braces, after a repetition's )?"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+m! {
+#[test]
+fn a() { let tracker = TaskTracker::new(); let g = run({ $( let _ = $e; )? |tracker| tracker.close() }); } }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a test in a module's macro call with brackets, after a repetition's )?"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+m! [
+#[test]
+fn a() { let tracker = TaskTracker::new(); let g = run({ $( let _ = $e; )? |tracker| tracker.close() }); } ];'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "its parameter binds the tracker's name again, in a test in a module's macro call with parentheses, after a repetition's )?"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+m! (
+#[test]
+fn a() { let tracker = TaskTracker::new(); let g = run({ $( let _ = $e; )? |tracker| tracker.close() }); } );'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[finds]]
+name = "a match arm's pattern after a leading pipe binds the tracker's name again"
+[finds.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); match x { | Some(tracker) => tracker.close(), None => {} } }'''
+[[finds.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[either]]
+name = "the tracker is named after a pipe that follows a block"
+[either.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let n = { 1 } | 2; drain(&tracker); let f = |x| x; tracker.close(); }'''
+[[either.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[either]]
+name = "a closure follows an or of bits after a block, and its parameter binds the tracker's name again"
+[either.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let f = { 1 } | |tracker| tracker.close(); }'''
+[[either.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[either]]
+name = "a closure follows a statement that an or of bits after a block starts, and its parameter binds the tracker's name again"
+[either.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); let n = { 1 } | 2; let f = |tracker| tracker.close(); }'''
+[[either.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[either]]
+name = "a closure follows a match arm's leading pipe, and its parameter binds the tracker's name again"
+[either.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let tracker = TaskTracker::new(); match x { | A => |tracker| tracker.close(), B => {} }; }'''
+[[either.finding]]
+rule = "signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
