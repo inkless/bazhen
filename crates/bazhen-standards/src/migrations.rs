@@ -1800,8 +1800,9 @@ const UNHOMED: &str = "builds or renames a Migration outside the store's code an
 /// own, so a literal or a rename is the usual way a crate builds one. Test code isn't read: a
 /// migration a test builds runs on that test's database alone, never on a user's. Two forms get
 /// past it: `Self { … }` inside an `impl … for Migration`, and a copy of a shipped migration whose
-/// public fields are then reassigned. A golden of every shipped layer migration's name and SQL is
-/// what will hold those.
+/// public fields are then reassigned. `crates/bazhen-daemon-bin/shipped.jsonl`, the golden of
+/// every shipped layer migration's name and SQL that the binary's tests hold its layers to, holds
+/// those.
 pub fn unhomed(product: &Product) -> Vec<Finding> {
     let mut out = Vec::new();
     for (path, tokens) in &product.tokens {

@@ -797,6 +797,16 @@ no code to run. Each layer migration has an upgrade test of its own in that file
 the store's crate and each listed migrations.rs, the check refuses `Migration { … }`,
 `Migration as` and a `type` alias of it, so a migration can't ship where no rule holds it.
 
+What a layer shipped is also held by value, whatever source builds it:
+`crates/bazhen-daemon-bin/shipped.jsonl` records each migration (layer, name, SQL) and event type
+(layer, name, entity) the layers in the binary's `LAYERS` have shipped, one JSON line each. A test
+of that crate fails on an entry the build changed or no longer has, and on one the build has that
+the file lacks, printing the line to append. So a layer that shipped a migration or event type
+can't leave `LAYERS`; one that shipped neither, only attention or wait kinds, has no line and can.
+The standards check holds the file append-only against main, as `APPENDED` in
+standards/tests.toml lists it: main's copy must be where it starts, byte for byte, and the list
+only gains entries, so the file can't move to be held to nothing.
+
 ## Dependencies
 
 - **Pin exactly in `[workspace.dependencies]`** (`proptest = { version = "=1.12.0" }`) and take

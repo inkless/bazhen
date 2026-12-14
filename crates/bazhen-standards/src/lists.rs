@@ -150,6 +150,8 @@ pub struct Tests {
     pub counted_kills_targets: Vec<String>,
     #[serde(rename = "COVERED_ELSEWHERE")]
     pub covered_elsewhere: Reasons,
+    #[serde(rename = "APPENDED")]
+    pub appended: Reasons,
 }
 
 #[derive(Debug, Deserialize)]
@@ -250,6 +252,7 @@ claude = { free = false, why = "why" }
     const TESTS: &str = r#"
 COUNTED_KILLS_TARGETS = ["test-falsify"]
 [COVERED_ELSEWHERE]
+[APPENDED]
 "#;
     const CONTENT: &str = r#"
 [NOT_CONTENT]
