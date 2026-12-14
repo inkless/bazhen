@@ -17,6 +17,17 @@ const TOOLS: [&str; 4] = [
     "cargo-llvm-cov",
 ];
 
+/// The web client, the design and the scripts that write its tokens, by the prefixes of their
+/// paths: none installs a tool, and a change to them doesn't run this test. A test of
+/// `affected.rs` holds this list to its `WEB_PATHS`.
+const SKIPPED: [&str; 5] = [
+    "apps/web/",
+    "design/",
+    "scripts/token-source.",
+    "scripts/tokens.",
+    "scripts/tokens-web.",
+];
+
 /// The pinned tools no CI job runs, so CI installs none of them: `make coverage-rust` uses
 /// cargo-llvm-cov, on demand.
 const ON_DEMAND: [&str; 1] = ["cargo-llvm-cov"];
@@ -75,7 +86,8 @@ fn named_in_tracked_files(root: &Path) -> Result<Vec<(String, &'static str, Stri
     let mut found = Vec::new();
     for file in String::from_utf8(listed.stdout)?.split('\0') {
         let path = root.join(file);
-        if file.is_empty() || file == "pnpm-lock.yaml" || !path.is_file() {
+        let skipped = SKIPPED.iter().any(|p| file.starts_with(p));
+        if file.is_empty() || file == "pnpm-lock.yaml" || skipped || !path.is_file() {
             continue;
         }
         let text = String::from_utf8_lossy(&fs::read(&path)?).into_owned();
