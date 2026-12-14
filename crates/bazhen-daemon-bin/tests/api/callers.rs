@@ -85,7 +85,9 @@ fn takes_a_caller_no_agent_vouches_for_as_the_human_and_refuses_one_under_a_code
             &[("bazhen-codex-thread", "t-1")][..],
         ] {
             let reply = daemon.call_with("GET", "/v1/caller", headers, None::<&()>)?;
-            answers.push((reply.status, reply.json::<Value>()?));
+            // Read whatever the status, a refusal's body as well as an answer's.
+            let body: Value = serde_json::from_slice(&reply.body)?;
+            answers.push((reply.status, body));
         }
         Ok((
             answers,
