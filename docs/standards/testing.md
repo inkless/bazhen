@@ -97,6 +97,18 @@ BuildKit's garbage collection bounds it, and `docker builder prune` reclaims it 
 own. Under Podman, where `docker` is the podman-docker shim, nothing bounds the cache;
 `podman image prune` reclaims it on a machine of your own.
 
+The image is built on the node image `tests/real/node-image` pins by its index digest, which must
+be the `-trixie` tag of `.nvmrc`'s version, so a tag moved to another build changes no image.
+`make test-real ARGS=gallery` runs the gallery's screenshot tests (`make test-gallery`) in the
+image's renderer, the one their baselines are made in; a run that doesn't name it doesn't run
+them. `make test-real ARGS='gallery --update'` has them write every baseline afresh, keeps the
+suite's container once it exits, and once the suite passes copies the baselines, the
+`-snapshots` folder beside `tests/e2e/gallery.spec.ts`, out of it into the worktree in place of
+those there, so a story that is gone takes its baseline with it. It is the one path a run copies out of a
+container, and `--update` refuses any suite but the gallery. `scripts/xtask.sh test-real --pins`
+prints the image's build arguments, a `NAME=VALUE` line each, and looks at nothing else of the
+machine, so CI's gallery job builds on the pins a run would.
+
 **Remove every scratch Docker image and container you build,** by its own tag or name, when you
 are done with it. Several agents share one Docker host, so never prune, and never remove an image
 you did not build: another run may be using it.

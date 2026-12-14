@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./page.ts";
+import { expect, test } from "./page-base.ts";
 
 const SCHEMES = ["light", "dark"] as const;
 

@@ -192,7 +192,18 @@
                   "@playwright/test"
                 ],
                 "importNamePattern": "^(?:test|default)$",
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes `test` from tests/e2e/page.ts, whose page stops its routes before the test's context closes."
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes `test` from tests/e2e/page-base.ts, whose page stops its routes before the test's context closes, or with its daemon's agents closed from tests/e2e/page.ts."
+              },
+              {
+                "group": [
+                  "./page-base.ts",
+                  "**/page-base.ts",
+                  "./page-base.js",
+                  "**/page-base.js",
+                  "./page-base",
+                  "**/page-base"
+                ],
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes `test` from tests/e2e/page.ts, with its daemon's agents closed: only tests/e2e/gallery.spec.ts, which start no daemon, take tests/e2e/page-base.ts."
               }
             ]
           }
@@ -201,7 +212,7 @@
     },
     {
       "files": [
-        "tests/e2e/page.ts"
+        "tests/e2e/page-base.ts"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -216,6 +227,37 @@
                   "**/web/src/**"
                 ],
                 "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "tests/e2e/page.ts",
+        "tests/e2e/gallery.spec.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
+                  "@playwright/test"
+                ],
+                "importNamePattern": "^(?:test|default)$",
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes `test` from tests/e2e/page-base.ts, whose page stops its routes before the test's context closes, or with its daemon's agents closed from tests/e2e/page.ts."
               }
             ]
           }
@@ -246,7 +288,18 @@
                   "@playwright/test"
                 ],
                 "importNamePattern": "^(?:test|default)$",
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes `test` from tests/e2e/page.ts, whose page stops its routes before the test's context closes."
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes `test` from tests/e2e/page-base.ts, whose page stops its routes before the test's context closes, or with its daemon's agents closed from tests/e2e/page.ts."
+              },
+              {
+                "group": [
+                  "./page-base.ts",
+                  "**/page-base.ts",
+                  "./page-base.js",
+                  "**/page-base.js",
+                  "./page-base",
+                  "**/page-base"
+                ],
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes `test` from tests/e2e/page.ts, with its daemon's agents closed: only tests/e2e/gallery.spec.ts, which start no daemon, take tests/e2e/page-base.ts."
               },
               {
                 "group": [
@@ -305,7 +358,18 @@
                   "@playwright/test"
                 ],
                 "importNamePattern": "^(?:test|default)$",
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes `test` from tests/e2e/page.ts, whose page stops its routes before the test's context closes."
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes `test` from tests/e2e/page-base.ts, whose page stops its routes before the test's context closes, or with its daemon's agents closed from tests/e2e/page.ts."
+              },
+              {
+                "group": [
+                  "./page-base.ts",
+                  "**/page-base.ts",
+                  "./page-base.js",
+                  "**/page-base.js",
+                  "./page-base",
+                  "**/page-base"
+                ],
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes `test` from tests/e2e/page.ts, with its daemon's agents closed: only tests/e2e/gallery.spec.ts, which start no daemon, take tests/e2e/page-base.ts."
               }
             ]
           }

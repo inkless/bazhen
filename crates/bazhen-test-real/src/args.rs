@@ -1,5 +1,5 @@
-//! What a run is asked to do: its suites in order, falsify's base, and for the holder's mutants
-//! their group, shard and narrowing. Everything it refuses, it refuses here, before an image is
+//! What a run is asked to do: its suites in order, falsify's base, for the holder's mutants their
+//! group, shard and narrowing, and for the gallery whether its baselines are brought back. Everything it refuses, it refuses here, before an image is
 //! built for a run that would refuse it later.
 
 use regex_automata::meta::Regex;
@@ -11,6 +11,7 @@ use crate::Refused;
 pub enum Suite {
     Api,
     E2e,
+    Gallery,
     Falsify,
     Rust,
     Holder,
@@ -20,9 +21,10 @@ pub enum Suite {
 
 impl Suite {
     /// Every suite test-real can run, in the order its usage names them.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Api,
         Self::E2e,
+        Self::Gallery,
         Self::Falsify,
         Self::Rust,
         Self::Holder,
@@ -31,7 +33,8 @@ impl Suite {
     ];
 
     /// The suites a run with none named runs: all but those that judge or sweep a branch, the
-    /// soak, and the holder's, whose tests the Rust suite runs among its own.
+    /// soak, the gallery's screenshots, which CI's gallery job compares, and the holder's, whose
+    /// tests the Rust suite runs among its own.
     pub const DEFAULT: [Self; 3] = [Self::Api, Self::E2e, Self::Rust];
 
     /// Its name on the command line, and in its container's name.
@@ -40,6 +43,7 @@ impl Suite {
         match self {
             Self::Api => "api",
             Self::E2e => "e2e",
+            Self::Gallery => "gallery",
             Self::Falsify => "falsify",
             Self::Rust => "rust",
             Self::Holder => "holder",
@@ -54,6 +58,7 @@ impl Suite {
         match self {
             Self::Api => "test-api",
             Self::E2e => "test-e2e",
+            Self::Gallery => "test-gallery",
             Self::Falsify => "test-falsify",
             Self::Rust => "test-rust-all",
             Self::Holder => "test-holder",
@@ -96,6 +101,11 @@ pub struct Request {
     pub mutants: Option<MutantsPart>,
     /// Print the docker commands the run would start, and start none.
     pub dry_run: bool,
+    /// Bring the baselines the gallery suite writes back into the worktree, in place of its own.
+    /// Set only when the gallery is the one suite named.
+    pub update: bool,
+    /// Print the image's build arguments, and run nothing. Set only when it is the one argument.
+    pub pins: bool,
 }
 
 /// The one-line usage every refusal of the command line ends with.
@@ -104,7 +114,7 @@ pub fn usage() -> String {
     let names: Vec<&str> = Suite::ALL.into_iter().map(Suite::name).collect();
     format!(
         "usage: make test-real ARGS='[{}]… [--base <ref>] [--group <g> [--shard k/n] [--only \
-         <regex>]] [--dry-run]'",
+         <regex>]] [--update] [--dry-run]', or ARGS=--pins",
         names.join("|")
     )
 }
@@ -114,6 +124,10 @@ const GROUP: &str = "--group";
 const SHARD: &str = "--shard";
 const ONLY: &str = "--only";
 const DRY_RUN: &str = "--dry-run";
+const UPDATE: &str = "--update";
+const PINS: &str = "--pins";
+/// What `--update` has the gallery's Playwright do: write every story's baseline afresh.
+const UPDATE_SNAPSHOTS: &str = "--update-snapshots=all";
 const OPTIONS: [&str; 4] = [BASE, GROUP, SHARD, ONLY];
 
 /// Reads a run's command line. An option takes the word after it as its value, even one that is
@@ -122,15 +136,20 @@ const OPTIONS: [&str; 4] = [BASE, GROUP, SHARD, ONLY];
 /// # Errors
 ///
 /// A suite it doesn't know, an option with no value, the mutants suite without a group or a group
-/// without it, a group the container can't run, or an `--only` that is no regex.
+/// without it, a group the container can't run, an `--only` that is no regex, `--update` with
+/// any suite but the gallery alone, or `--pins` with anything.
 pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
     let mut values: [Option<Option<&str>>; 4] = [None; 4];
     let mut names: Vec<&str> = Vec::new();
-    let mut dry_run = false;
+    let (mut dry_run, mut update, mut pins) = (false, false, false);
     let mut words = args.iter().map(String::as_str);
     while let Some(word) = words.next() {
         if word == DRY_RUN {
             dry_run = true;
+        } else if word == UPDATE {
+            update = true;
+        } else if word == PINS {
+            pins = true;
         } else if let Some(at) = OPTIONS.iter().position(|option| *option == word) {
             let value = words.next().filter(|value| !value.starts_with('-'));
             if let Some(slot) = values.get_mut(at) {
@@ -139,6 +158,9 @@ pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
         } else {
             names.push(word);
         }
+    }
+    if pins && args.len() > 1 {
+        return Err(Refused::PinsAlone);
     }
     let unknown: Vec<&str> = names
         .iter()
@@ -157,6 +179,9 @@ pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
         if !suites.contains(&suite) {
             suites.push(suite);
         }
+    }
+    if update && suites != [Suite::Gallery] {
+        return Err(Refused::UpdateOptions);
     }
     if suites.is_empty() {
         suites = Suite::DEFAULT.to_vec();
@@ -186,6 +211,8 @@ pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
         base: base.unwrap_or(DEFAULT_BASE).to_owned(),
         mutants,
         dry_run,
+        update,
+        pins,
     })
 }
 
@@ -198,16 +225,17 @@ fn regex_error(text: &str) -> Option<String> {
     Regex::new(text).err().map(|error| error.to_string())
 }
 
-/// What a suite's container runs. Falsify judges against the base the image carries, and then, as
-/// CI does, has the base's falsify judge a branch that changes falsify.
+/// What a suite's container runs for `request`. Falsify judges against the base the image carries,
+/// and then, as CI does, has the base's falsify judge a branch that changes falsify; the gallery
+/// writes its baselines afresh when they are to be brought back.
 ///
 /// # Errors
 ///
 /// The mutants suite without its part.
-pub fn suite_command(suite: Suite, mutants: Option<&MutantsPart>) -> Result<Vec<String>, Refused> {
+pub fn suite_command(suite: Suite, request: &Request) -> Result<Vec<String>, Refused> {
     match suite {
         Suite::Mutants => {
-            let part = mutants.ok_or(Refused::MutantsOptions)?;
+            let part = request.mutants.as_ref().ok_or(Refused::MutantsOptions)?;
             let mut args = vec![GROUP.to_owned(), part.group.clone()];
             if let Some(shard) = &part.shard {
                 args.extend([SHARD.to_owned(), shard.clone()]);
@@ -227,6 +255,9 @@ pub fn suite_command(suite: Suite, mutants: Option<&MutantsPart>) -> Result<Vec<
                     suite.target()
                 ),
             ])
+        }
+        Suite::Gallery if request.update => {
+            Ok(make_run(suite.target(), &[UPDATE_SNAPSHOTS.to_owned()]))
         }
         _ => Ok(make_run(suite.target(), &[])),
     }
@@ -278,7 +309,7 @@ mod tests {
         );
         assert_eq!(parse(&["soak"]).unwrap().suites, [Soak]);
         assert_eq!(
-            suite_command(Soak, None).unwrap(),
+            suite_command(Soak, &parse(&["soak"]).unwrap()).unwrap(),
             words(&["make", "test-soak"])
         );
     }
@@ -294,6 +325,7 @@ mod tests {
             [
                 ("api", "test-api"),
                 ("e2e", "test-e2e"),
+                ("gallery", "test-gallery"),
                 ("falsify", "test-falsify"),
                 ("rust", "test-rust-all"),
                 ("holder", "test-holder"),
@@ -313,6 +345,8 @@ mod tests {
                 base: "gz/below".to_owned(),
                 mutants: None,
                 dry_run: false,
+                update: false,
+                pins: false,
             }
         );
     }
@@ -321,7 +355,7 @@ mod tests {
     fn runs_falsify_against_the_images_base_then_the_bases_falsify() {
         let base = "ARGS='--base refs/remotes/origin/main'";
         assert_eq!(
-            suite_command(Suite::Falsify, None).unwrap(),
+            suite_command(Suite::Falsify, &parse(&["falsify"]).unwrap()).unwrap(),
             words(&[
                 "sh",
                 "-c",
@@ -341,7 +375,7 @@ mod tests {
         assert_eq!(request.suites, [Suite::Mutants]);
         assert_eq!(request.mutants.as_ref(), Some(&part));
         assert_eq!(
-            suite_command(Suite::Mutants, Some(&part)).unwrap(),
+            suite_command(Suite::Mutants, &request).unwrap(),
             words(&[
                 "make",
                 "test-mutants-holder",
@@ -354,10 +388,10 @@ mod tests {
     fn passes_on_only_quoted_for_the_shell_that_reads_args_back() {
         let only = r"^crates/bazhen-holder/src/ring\.rs:(?:10|12):";
         let request = parse(&["mutants", "--group", "rest", "--only", only]).unwrap();
-        let part = request.mutants.unwrap();
+        let part = request.mutants.as_ref().unwrap();
         assert_eq!(part.only.as_deref(), Some(only));
         assert_eq!(
-            suite_command(Suite::Mutants, Some(&part)).unwrap(),
+            suite_command(Suite::Mutants, &request).unwrap(),
             words(&[
                 "make",
                 "test-mutants-holder",
@@ -397,7 +431,7 @@ mod tests {
             assert_eq!(parse(args), Err(Refused::MutantsOptions), "{args:?}");
         }
         assert_eq!(
-            suite_command(Suite::Mutants, None),
+            suite_command(Suite::Mutants, &parse(&["api"]).unwrap()),
             Err(Refused::MutantsOptions)
         );
     }
@@ -432,5 +466,59 @@ mod tests {
         assert!(request.dry_run);
         assert_eq!(request.suites, [Suite::Falsify]);
         assert!(!parse(&["api"]).unwrap().dry_run);
+    }
+
+    #[test]
+    fn runs_the_gallery_only_when_named_and_writes_its_baselines_afresh_only_with_update() {
+        assert!(!parse(&[]).unwrap().suites.contains(&Suite::Gallery));
+        let plain = parse(&["gallery"]).unwrap();
+        assert_eq!(
+            (plain.suites.as_slice(), plain.update),
+            (&[Suite::Gallery][..], false)
+        );
+        assert_eq!(
+            suite_command(Suite::Gallery, &plain).unwrap(),
+            words(&["make", "test-gallery"])
+        );
+        let update = parse(&["--update", "gallery"]).unwrap();
+        assert_eq!(
+            (update.suites.as_slice(), update.update),
+            (&[Suite::Gallery][..], true)
+        );
+        assert_eq!(
+            suite_command(Suite::Gallery, &update).unwrap(),
+            words(&["make", "test-gallery", "ARGS=--update-snapshots=all"])
+        );
+    }
+
+    #[test]
+    fn refuses_update_with_any_suite_but_the_gallery_alone() {
+        for args in [
+            &["--update"][..],
+            &["api", "--update"],
+            &["gallery", "e2e", "--update"],
+            &["mutants", "--group", "rest", "--update"],
+        ] {
+            assert_eq!(parse(args), Err(Refused::UpdateOptions), "{args:?}");
+        }
+        assert!(parse(&["gallery", "gallery", "--update"]).unwrap().update);
+    }
+
+    #[test]
+    fn takes_pins_only_as_the_one_argument() {
+        let request = parse(&["--pins"]).unwrap();
+        assert!(request.pins);
+        assert!(!parse(&["api"]).unwrap().pins);
+        for args in [
+            &["--pins", "api"][..],
+            &["gallery", "--pins"],
+            &["--pins", "--dry-run"],
+            &["--pins", "--update"],
+            &["--pins", "--base", "main"],
+            &["--pins", "--pins"],
+            &["--pins", "lint"],
+        ] {
+            assert_eq!(parse(args), Err(Refused::PinsAlone), "{args:?}");
+        }
     }
 }

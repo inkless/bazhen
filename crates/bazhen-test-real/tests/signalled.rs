@@ -41,6 +41,10 @@ esac
 exit 0
 "#;
 
+/// The node image the fixture's `.nvmrc` pins, by an index digest the fake docker never checks.
+const NODE_IMAGE: &str =
+    "node:26.13.0-trixie@sha256:7cac8c49096be811e6fd4b965ace0998580f863837b09ad882cc236c461ac48a";
+
 /// A repository with the files a run reads its pins from, committed, a docker of the test's own,
 /// and a temp dir where runs make their contexts.
 struct Fixture {
@@ -63,6 +67,7 @@ impl Fixture {
         let repo = dir.join("repo");
         for (path, text) in [
             (".nvmrc", "26.13.0\n"),
+            ("tests/real/node-image", NODE_IMAGE),
             ("package.json", r#"{"packageManager":"pnpm@12.16.1"}"#),
             (
                 "tests/e2e/package.json",

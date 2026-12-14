@@ -13,6 +13,7 @@ pub mod args;
 pub mod budget;
 pub mod context;
 mod docker;
+pub mod gallery;
 pub mod host;
 pub mod run;
 pub mod slice;
@@ -37,6 +38,12 @@ pub enum Refused {
     Usage,
     #[error("--group, --shard and --only go with the mutants suite, which needs a group; {usage}", usage = usage())]
     MutantsOptions,
+    #[error("--update goes with the gallery suite alone, whose baselines it brings back; {usage}", usage = usage())]
+    UpdateOptions,
+    #[error("--pins prints the image's build arguments and takes no suite or other option; {usage}", usage = usage())]
+    PinsAlone,
+    #[error("a run copies nothing out of a container but the gallery's baselines, {baselines}, so not {0}", baselines = gallery::IN_CONTAINER)]
+    CopyOut(String),
     #[error("no mutant group {0}; it is one of {groups}", groups = MUTANT_GROUPS.join(", "))]
     UnknownGroup(String),
     #[error("--only takes a regex, without lookaround or backreferences: {0}")]
@@ -148,6 +155,15 @@ pub trait Host {
     ///
     /// Why the pins couldn't be read.
     fn pins(&self) -> Result<Vec<(String, String)>, context::Error>;
+    /// Replaces the worktree's gallery baselines, [`gallery::SNAPSHOTS`] beneath its top, with what
+    /// `copy` puts at the path it is handed, a sibling of theirs named for the run, which doesn't
+    /// exist before. It writes no other path of the worktree, and leaves the baselines as they
+    /// were when `copy` fails: whether it replaced them.
+    ///
+    /// # Errors
+    ///
+    /// Why the staged copy couldn't take their place.
+    fn replace_snapshots(&self, copy: &mut dyn FnMut(&Path) -> bool) -> std::io::Result<bool>;
     /// Starts docker with `args`; a quiet call captures its output instead of printing it.
     fn docker(&self, args: &[String], quiet: bool) -> Box<dyn Call>;
     /// How many of SIGINT, SIGTERM and SIGHUP have arrived since the last ask, each by number.

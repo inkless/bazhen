@@ -28,6 +28,12 @@ const FIXTURES: Record<string, string> = {
   "tests/e2e/w.spec.ts":
     'import t from "@playwright/test";\nimport { default as u } from "@playwright/test";\n' +
     "export { t, u };\n",
+  "tests/e2e/page-base.ts": 'export { test } from "@playwright/test";\n',
+  "tests/e2e/bare.spec.ts": 'export { test } from "./page-base.ts";\n',
+  "tests/e2e/support/bare.ts": 'export { test } from "../page-base.ts";\n',
+  "tests/e2e/bare-js.spec.ts": 'export { test } from "./page-base.js";\n',
+  "tests/e2e/bare-stem.spec.ts": 'export { test } from "./page-base";\n',
+  "tests/e2e/gallery.spec.ts": 'export { test } from "./page-base.ts";\n',
   "tests/e2e/page.ts": 'export { test } from "@playwright/test";\n',
   "apps/web/src/z.ts":
     'export const a = localStorage.getItem("k");\n' +
@@ -107,7 +113,16 @@ describe("the generated oxlint config, run by oxlint", () => {
       "tests/e2e/v.ts": ["eslint(no-restricted-imports)"],
       // @playwright/test's default export is its `test`.
       "tests/e2e/w.spec.ts": ["eslint(no-restricted-imports)", "eslint(no-restricted-imports)"],
-      "tests/e2e/page.ts": [],
+      "tests/e2e/page-base.ts": [],
+      // A spec with a daemon takes `test` from page.ts, whose fixtures close its agents: only the
+      // gallery, which starts none, takes the bare one.
+      "tests/e2e/bare.spec.ts": ["eslint(no-restricted-imports)"],
+      "tests/e2e/support/bare.ts": ["eslint(no-restricted-imports)"],
+      "tests/e2e/bare-js.spec.ts": ["eslint(no-restricted-imports)"],
+      "tests/e2e/bare-stem.spec.ts": ["eslint(no-restricted-imports)"],
+      "tests/e2e/gallery.spec.ts": [],
+      // The module built on it takes `test` from it, as every spec with a daemon does from it.
+      "tests/e2e/page.ts": ["eslint(no-restricted-imports)"],
       // A small test in tests/support takes no files; a medium one may.
       "tests/support/f.test.ts": ["eslint(no-restricted-imports)"],
       "tests/support/g.medium.test.ts": [],

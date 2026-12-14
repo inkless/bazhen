@@ -263,6 +263,11 @@ test-soak: ## A clean smoke soak that must pass and a faulty one that must fail:
 test-real: ## The sandbox suites in a throwaway container: ARGS='[suite...] [--base <ref>]'
 	exec scripts/xtask.sh capped --memory 16G --time 120m -- scripts/xtask.sh test-real $(value ARGS)
 
+# CI builds the image's stages with the same build arguments a run would.
+.PHONY: image-pins
+image-pins: ## Print the build arguments of test-real's image, one NAME=VALUE a line
+	exec scripts/xtask.sh capped --memory 2G --time 10m -- scripts/xtask.sh test-real --pins $(value ARGS)
+
 # Their 120m is the budget CI's falsify-half job timeout is derived from (.github/workflows/ci.yml):
 # change them together.
 .PHONY: test-falsify
@@ -396,3 +401,13 @@ test-e2e: ## The browser suite: a sandbox only
 	$(MAKE) build-holder-release
 	$(MAKE) build-testkit
 	cd tests/e2e && exec ../../scripts/xtask.sh capped --memory 10G --time 30m -- node_modules/.bin/playwright test $(value ARGS)
+
+# The gallery's stories, in the renderer their baselines were drawn in (tests/e2e/gallery.config.ts
+# refuses any other): test-real's gallery suite, and CI's gallery job, run it.
+.PHONY: test-gallery
+test-gallery: ## The gallery's stories in their renderer: a sandbox only
+	cd tests/e2e && exec ../../scripts/xtask.sh capped --memory 4G --time 15m -- node_modules/.bin/playwright test -c gallery.config.ts $(value ARGS)
+
+.PHONY: gallery-baselines
+gallery-baselines: ## Redraw the gallery's baselines in the renderer, into tests/e2e
+	exec scripts/xtask.sh capped --memory 16G --time 120m -- scripts/xtask.sh test-real gallery --update $(value ARGS)

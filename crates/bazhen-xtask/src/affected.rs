@@ -8,7 +8,8 @@
 //! dev-dependency or a binary they run (`TESTED_WITH`); with the tests that read every file of
 //! the repository (`READERS`). api and e2e run when a crate they build changed. A change to
 //! the web client or the design runs e2e, and of Rust only the tests that read it: `READERS`,
-//! and those `WEB_READ_BY` names. api runs too when it changes what `make dev` starts.
+//! and those `WEB_READ_BY` names. api runs too when it changes what `make dev` starts;
+//! the gallery job, which draws the client's stories, runs for a change to the client or the design.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -363,6 +364,9 @@ pub(crate) struct Selection {
     pub(crate) rust: Rust,
     pub(crate) api: bool,
     pub(crate) e2e: bool,
+    /// Whether the gallery job, which draws the client's stories, runs: for the client and the
+    /// design, and for what runs everything.
+    pub(crate) gallery: bool,
     /// Whether the Rust gates (clippy, cargo-deny, the schema, the holder's mutants and the
     /// namespace tests) run: only for what they read, a crate or what runs everything.
     pub(crate) gates: bool,
@@ -375,6 +379,7 @@ impl Selection {
             rust: Rust::All,
             api: true,
             e2e: true,
+            gallery: true,
             gates: true,
             why,
         }
@@ -388,8 +393,8 @@ impl Selection {
             Rust::Only(items) => items.iter().cloned().collect::<Vec<_>>().join(","),
         };
         format!(
-            "rust={rust}\napi={}\ne2e={}\ngates={}\n",
-            self.api, self.e2e, self.gates
+            "rust={rust}\napi={}\ne2e={}\ngallery={}\ngates={}\n",
+            self.api, self.e2e, self.gallery, self.gates
         )
     }
 }
@@ -534,6 +539,7 @@ pub(crate) fn select(event: &str, changed: &[String], graph: &Graph) -> Selectio
         rust: Rust::Only(rust),
         api: dev_server || meets(&API_ROOTS),
         e2e: web || meets(&E2E_ROOTS),
+        gallery: web,
         gates: !crates.is_empty(),
         why,
     }
@@ -881,6 +887,29 @@ mod tests {
     }
 
     #[test]
+    fn draws_the_gallery_for_the_client_and_the_design_and_for_what_runs_everything() {
+        for path in [
+            "apps/web/src/ui/Button.tsx",
+            "design/a.svg",
+            "scripts/tokens.ts",
+        ] {
+            assert!(on_pr(&[path]).gallery, "{path}");
+        }
+        for path in [
+            "tests/real/Dockerfile",
+            "tests/e2e/gallery.config.ts",
+            "Makefile",
+        ] {
+            assert!(on_pr(&[path]).gallery, "{path}");
+        }
+        assert!(select("push", &[], &Graph::new()).gallery);
+        // Control: what draws nothing of the client doesn't run it.
+        for path in ["crates/bazhen-daemon/src/lib.rs", "docs/a.md"] {
+            assert!(!on_pr(&[path]).gallery, "{path}");
+        }
+    }
+
+    #[test]
     fn runs_a_changed_crate_and_every_crate_that_depends_on_it() {
         let leaf = on_pr(&["crates/bazhen-leaf/src/lib.rs"]);
         assert_eq!(
@@ -1029,22 +1058,23 @@ mod tests {
             on_pr(&["crates/bazhen-leaf/src/lib.rs"]).lines(),
             "rust=bazhen-leaf,bazhen-leaf-tester,bazhen-leaf-user,bazhen-xtask::bin/bazhen-xtask,\
              bazhen-xtask::pins\n\
-             api=false\ne2e=false\ngates=true\n"
+             api=false\ne2e=false\ngallery=false\ngates=true\n"
         );
         assert_eq!(
             on_pr(&["Makefile"]).lines(),
-            "rust=all\napi=true\ne2e=true\ngates=true\n"
+            "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\n"
         );
         let none = Selection {
             rust: only(&[]),
             api: false,
             e2e: false,
+            gallery: false,
             gates: false,
             why: String::new(),
         };
         assert_eq!(
             none.lines(),
-            "rust=none\napi=false\ne2e=false\ngates=false\n"
+            "rust=none\napi=false\ne2e=false\ngallery=false\ngates=false\n"
         );
         // CI reads each key by name, and a key missing reads as empty.
         for paths in [
@@ -1059,10 +1089,17 @@ mod tests {
                 .lines()
                 .map(|line| line.split_once('=').map_or("", |(key, _)| key))
                 .collect();
-            assert_eq!(keys, ["rust", "api", "e2e", "gates"], "{paths:?}");
+            assert_eq!(
+                keys,
+                ["rust", "api", "e2e", "gallery", "gates"],
+                "{paths:?}"
+            );
         }
         let pushed = select("push", &[], &Graph::new()).lines();
-        assert_eq!(pushed, "rust=all\napi=true\ne2e=true\ngates=true\n");
+        assert_eq!(
+            pushed,
+            "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\n"
+        );
     }
 
     #[test]
@@ -1941,7 +1978,10 @@ mod tests {
         let (exit, out, err) = ran("pull_request", Some("origin/main"), &mut host);
         assert_eq!(
             (exit, out.as_str()),
-            (Exit::Done, "rust=all\napi=true\ne2e=true\ngates=true\n")
+            (
+                Exit::Done,
+                "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\n"
+            )
         );
         // The tables name crates this one-crate workspace lacks.
         assert!(err.contains("is no crate of the workspace"), "{err}");
@@ -1973,7 +2013,10 @@ mod tests {
         let (exit, out, _) = ran("push", None, &mut host);
         assert_eq!(
             (exit, out.as_str()),
-            (Exit::Done, "rust=all\napi=true\ne2e=true\ngates=true\n")
+            (
+                Exit::Done,
+                "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\n"
+            )
         );
         assert_eq!(host.1, Vec::<String>::new());
     }
