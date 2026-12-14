@@ -362,6 +362,9 @@ pub(crate) struct Selection {
     pub(crate) rust: Rust,
     pub(crate) api: bool,
     pub(crate) e2e: bool,
+    /// Whether the Rust gates (clippy, cargo-deny, the schema, the holder's mutants and the
+    /// namespace tests) run: only for what they read, a crate or what runs everything.
+    pub(crate) gates: bool,
     pub(crate) why: String,
 }
 
@@ -371,6 +374,7 @@ impl Selection {
             rust: Rust::All,
             api: true,
             e2e: true,
+            gates: true,
             why,
         }
     }
@@ -382,7 +386,10 @@ impl Selection {
             Rust::Only(items) if items.is_empty() => "none".to_owned(),
             Rust::Only(items) => items.iter().cloned().collect::<Vec<_>>().join(","),
         };
-        format!("rust={rust}\napi={}\ne2e={}\n", self.api, self.e2e)
+        format!(
+            "rust={rust}\napi={}\ne2e={}\ngates={}\n",
+            self.api, self.e2e, self.gates
+        )
     }
 }
 
@@ -517,6 +524,7 @@ pub(crate) fn select(event: &str, changed: &[String], graph: &Graph) -> Selectio
         rust: Rust::Only(rust),
         api: dev_server || meets(&API_ROOTS),
         e2e: web || meets(&E2E_ROOTS),
+        gates: !crates.is_empty(),
         why,
     }
 }
@@ -707,7 +715,7 @@ mod tests {
         ] {
             let selection = on_pr(&["docs/b.md", full]);
             assert_eq!(selection.rust, Rust::All, "{full}");
-            assert!(selection.api && selection.e2e, "{full}");
+            assert!(selection.api && selection.e2e && selection.gates, "{full}");
             assert!(selection.why.starts_with(full), "{full}: {}", selection.why);
             assert_ne!(on_pr(&["docs/b.md", control]).rust, Rust::All, "{control}");
         }
@@ -771,8 +779,13 @@ mod tests {
         ] {
             let selection = on_pr(web);
             assert_eq!(
-                (selection.rust, selection.api, selection.e2e),
-                (only(rust), false, true),
+                (
+                    selection.rust,
+                    selection.api,
+                    selection.e2e,
+                    selection.gates
+                ),
+                (only(rust), false, true, false),
                 "{web:?}"
             );
             assert!(!on_pr(control).e2e, "{control:?}");
@@ -821,11 +834,12 @@ mod tests {
         let alone = on_pr(&leaf);
         let with_web = on_pr(&[leaf[0], "apps/web/src/a.css", "design/a.svg"]);
         assert_eq!(
-            (&with_web.rust, with_web.api, with_web.e2e),
-            (&alone.rust, false, true)
+            (&with_web.rust, with_web.api, with_web.e2e, with_web.gates),
+            (&alone.rust, false, true, true)
         );
-        // Control: the crate is what runs Rust.
+        // Control: the crate is what runs Rust, and what runs the gates.
         assert_ne!(on_pr(&["apps/web/src/a.css"]).rust, alone.rust);
+        assert!(!on_pr(&["apps/web/src/a.css"]).gates);
     }
 
     #[test]
@@ -986,19 +1000,23 @@ mod tests {
             on_pr(&["crates/bazhen-leaf/src/lib.rs"]).lines(),
             "rust=bazhen-leaf,bazhen-leaf-tester,bazhen-leaf-user,bazhen-xtask::bin/bazhen-xtask,\
              bazhen-xtask::pins\n\
-             api=false\ne2e=false\n"
+             api=false\ne2e=false\ngates=true\n"
         );
         assert_eq!(
             on_pr(&["Makefile"]).lines(),
-            "rust=all\napi=true\ne2e=true\n"
+            "rust=all\napi=true\ne2e=true\ngates=true\n"
         );
         let none = Selection {
             rust: only(&[]),
             api: false,
             e2e: false,
+            gates: false,
             why: String::new(),
         };
-        assert_eq!(none.lines(), "rust=none\napi=false\ne2e=false\n");
+        assert_eq!(
+            none.lines(),
+            "rust=none\napi=false\ne2e=false\ngates=false\n"
+        );
         // CI reads each key by name, and a key missing reads as empty.
         for paths in [
             &[][..],
@@ -1012,10 +1030,10 @@ mod tests {
                 .lines()
                 .map(|line| line.split_once('=').map_or("", |(key, _)| key))
                 .collect();
-            assert_eq!(keys, ["rust", "api", "e2e"], "{paths:?}");
+            assert_eq!(keys, ["rust", "api", "e2e", "gates"], "{paths:?}");
         }
         let pushed = select("push", &[], &Graph::new()).lines();
-        assert_eq!(pushed, "rust=all\napi=true\ne2e=true\n");
+        assert_eq!(pushed, "rust=all\napi=true\ne2e=true\ngates=true\n");
     }
 
     #[test]
@@ -1524,6 +1542,65 @@ mod tests {
         );
     }
 
+    /// The script of the `rust (linux)` check's step that passes only when every leg did.
+    fn rust_check_script() -> String {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let ci = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
+        let lines: Vec<&str> = ci.lines().collect();
+        let indent = |line: &str| line.len() - line.trim_start().len();
+        let job = lines
+            .iter()
+            .position(|l| l.trim() == "name: rust (linux)")
+            .unwrap();
+        let step = (job..lines.len())
+            .find(|&i| lines[i].trim() == "- name: Every leg passed")
+            .unwrap();
+        let run = (step..lines.len())
+            .find(|&i| lines[i].trim() == "run: |")
+            .unwrap();
+        lines[run + 1..]
+            .iter()
+            .take_while(|l| l.trim().is_empty() || indent(l) > indent(lines[run]))
+            .map(|l| l.trim_start())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    // A skipped required job counts as passed, so the check may take the gates' skip only when
+    // `select` itself said no gate runs: not when they were skipped some other way.
+    #[test]
+    fn passes_the_rust_check_with_the_gates_skipped_only_when_select_named_no_gate() {
+        let script = rust_check_script();
+        let passes = |gates: &str, gated: &str| {
+            std::process::Command::new("bash")
+                .args(["--noprofile", "--norc", "-eo", "pipefail", "-c", &script])
+                .env("GATES", gates)
+                .env("GATED", gated)
+                .env("TESTS", "success")
+                .env("SELECTED", "success:bazhen-leaf")
+                .stdout(std::process::Stdio::null())
+                .status()
+                .unwrap()
+                .success()
+        };
+        for (gates, gated, expected) in [
+            // Controls: the gates ran and passed, or select said none run.
+            ("success", "success:true", true),
+            ("success", "success:false", true),
+            ("skipped", "success:false", true),
+            // Skipped though select named them, as by an `if: false`.
+            ("skipped", "success:true", false),
+            // Skipped with select failed, or with no word from it.
+            ("skipped", "failure:", false),
+            ("skipped", "skipped:", false),
+            ("skipped", "success:", false),
+            ("failure", "success:false", false),
+            ("cancelled", "success:false", false),
+        ] {
+            assert_eq!(passes(gates, gated), expected, "{gates} {gated}");
+        }
+    }
+
     /// The workspace, as cargo shows it.
     fn workspace() -> (PathBuf, Graph) {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -1808,7 +1885,7 @@ mod tests {
         let (exit, out, err) = ran("pull_request", Some("origin/main"), &mut host);
         assert_eq!(
             (exit, out.as_str()),
-            (Exit::Done, "rust=all\napi=true\ne2e=true\n")
+            (Exit::Done, "rust=all\napi=true\ne2e=true\ngates=true\n")
         );
         // The tables name crates this one-crate workspace lacks.
         assert!(err.contains("is no crate of the workspace"), "{err}");
@@ -1840,7 +1917,7 @@ mod tests {
         let (exit, out, _) = ran("push", None, &mut host);
         assert_eq!(
             (exit, out.as_str()),
-            (Exit::Done, "rust=all\napi=true\ne2e=true\n")
+            (Exit::Done, "rust=all\napi=true\ne2e=true\ngates=true\n")
         );
         assert_eq!(host.1, Vec::<String>::new());
     }
