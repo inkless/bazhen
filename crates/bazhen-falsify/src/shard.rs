@@ -119,6 +119,21 @@ impl Assignment {
         }
     }
 
+    /// One line each of `lines`, as the cut's mutants give theirs.
+    #[must_use]
+    pub fn of_lines(lines: impl IntoIterator<Item = String>) -> Self {
+        Self {
+            lines: lines.into_iter().collect(),
+        }
+    }
+
+    /// This assignment with `other`'s lines too, if there is one.
+    #[must_use]
+    pub fn joined(mut self, other: Option<Self>) -> Self {
+        self.lines.extend(other.into_iter().flat_map(|o| o.lines));
+        self
+    }
+
     /// The assignment a ledger wrote as [`Assignment::text`].
     #[must_use]
     pub fn from_text(text: &str) -> Self {

@@ -34,12 +34,15 @@ use crate::port::{
 };
 use crate::runner::{Ran, Runner};
 use crate::shard::{Assignment, Shard, assign};
+use crate::spread::{Facts, Here, MutantShare};
 use crate::test_code::{TestCode, failed_on_assertion};
 use crate::worktrees::Worktree;
 
 mod breaks;
+mod cut;
 mod fallback;
 
+use cut::{Cut, Cuts};
 use fallback::base_listing;
 pub use fallback::{Fallback, ListedAt};
 
@@ -143,6 +146,12 @@ pub struct Judgement {
     pub elsewhere: Vec<RustTest>,
     /// What every shard of a sharded run must agree on, or `None` for a run without shards.
     pub assignment: Option<Assignment>,
+    /// Tests the mutants judge that this shard's mutants didn't kill, which the shards' mutants
+    /// judge together, when gathered.
+    pub deferred: Vec<RustTest>,
+    /// What a shard's mutants came to for each test they judge, or `None` for a run without
+    /// shards.
+    pub mutants: Option<MutantShare>,
 }
 
 /// Why the branch's Rust tests weren't judged.
@@ -321,7 +330,7 @@ pub(crate) fn say(line: &str) {
 }
 
 /// `duration` in whole minutes, where it is some, else in seconds.
-fn span(duration: Duration) -> String {
+pub(crate) fn span(duration: Duration) -> String {
     let secs = duration.as_secs();
     if secs >= 60 && secs.is_multiple_of(60) {
         format!("{} min", secs / 60)
@@ -824,7 +833,7 @@ pub fn judge_within(
         base: fallback,
         skipped: share.skipped,
         elsewhere: share.elsewhere,
-        assignment: share.assignment,
+        assignment: share.assignment.map(|a| a.joined(judged.assignment)),
         ..judged
     })
 }
@@ -862,9 +871,17 @@ fn share_of(
         .map(|b| b.tests.iter().map(RustTest::key).collect())
         .collect();
     let shard_of = assign(&keys_of(&added), &judged, shard.count);
-    let by_breaks = judged.into_iter().flatten().collect();
+    let by_breaks: BTreeSet<String> = judged.into_iter().flatten().collect();
     let assignment = Assignment::of(&shard_of, &by_breaks, &keys_of(&skipped));
-    let (added, breaks, elsewhere) = breaks::of_shard(shard, &shard_of, added, breaks);
+    let (mut added, breaks, elsewhere) = breaks::of_shard(shard, &shard_of, added, breaks);
+    // Each shard runs its share of the mutants against every test they judge, shard 1's all.
+    if !shard.is_first() {
+        added.extend(
+            (elsewhere.iter())
+                .filter(|t| !by_breaks.contains(&t.key()))
+                .cloned(),
+        );
+    }
     if added.is_empty() {
         say("falsify: no new Rust test is this shard's to judge");
     }
@@ -1331,10 +1348,11 @@ fn mutant_limits(
 
 /// What the mutants' runs came to.
 struct Mutated {
-    killed_by: BTreeMap<String, String>,
-    /// The tests no mutant killed.
-    pending: Vec<RustTest>,
-    past_deadline: bool,
+    /// Each test a mutant killed, by key, with the mutant's index in the cut and its name.
+    killed_by: BTreeMap<String, (usize, String)>,
+    /// The tests the mutants ran against: those that passed unmutated and are theirs to judge.
+    against: BTreeSet<String>,
+    facts: Facts,
 }
 
 /// What one mutant's runs did.
@@ -1354,7 +1372,14 @@ struct MutantRuns<'a> {
     limits: &'a Limits,
     targets: &'a BTreeMap<String, String>,
     test_code: &'a TestCode,
-    mutants: &'a [Mutant],
+    /// The mutants the run tries, of which it runs its shard's share.
+    cuts: &'a Cuts<'a>,
+    shard: Option<Shard>,
+    /// How many mutants the listing has.
+    listed: usize,
+    diff_empty: bool,
+    /// The limit on each run under a mutant, in ms.
+    run_ms: u64,
     max_mutants: usize,
     deadline: Duration,
     elapsed: &'a dyn Fn() -> Duration,
@@ -1365,13 +1390,21 @@ impl MutantRuns<'_> {
     fn run(
         &self,
         mut pending: Vec<RustTest>,
-        judgement: &mut Judgement,
         leaks: &mut Leaks<'_>,
-    ) -> Result<Mutated, Unjudged> {
-        let mut killed_by: BTreeMap<String, String> = BTreeMap::new();
+    ) -> Result<(Mutated, Judgement), Unjudged> {
+        let mut judged = Judgement {
+            total: self.listed,
+            mutant_run_ms: self.run_ms,
+            ..Judgement::default()
+        };
+        let judgement = &mut judged;
+        let against = keys_where(&pending, &|_| true);
+        let mut killed_by: BTreeMap<String, (usize, String)> = BTreeMap::new();
         let mut past_deadline = false;
-        for mutant in self.mutants {
-            if pending.is_empty() || judgement.ran == self.max_mutants {
+        let mut tried = 0;
+        for cut in &self.cuts.share(self.shard) {
+            let mutant = cut.mutant;
+            if pending.is_empty() {
                 break;
             }
             if (self.elapsed)() >= self.deadline {
@@ -1379,12 +1412,13 @@ impl MutantRuns<'_> {
                 say(&format!(
                     "falsify: the Rust half's {} deadline passed after {} of {}, with {} unkilled",
                     span(self.deadline),
-                    judgement.ran + judgement.unapplied.len(),
-                    counted(self.mutants.len(), "mutant"),
+                    tried,
+                    counted(self.listed, "mutant"),
                     counted(pending.len(), "new Rust test")
                 ));
                 break;
             }
+            tried = cut.place + 1;
             let against = pending.len();
             let start = Instant::now();
             let attempt = self.attempt(mutant, &pending, judgement)?;
@@ -1407,25 +1441,46 @@ impl MutantRuns<'_> {
                 leaks.judge(&recheck, confirmed, "recheck");
                 let passes_again = passing(&test_events(&recheck.out, self.targets));
                 for t in confirmed.iter().filter(|t| passes_again(t)) {
-                    killed_by.insert(t.key(), mutant.name.clone());
+                    killed_by.insert(t.key(), (cut.index, mutant.name.clone()));
                 }
                 pending.retain(|t| !killed_by.contains_key(&t.key()));
             }
             if attempt.applied {
                 let killed = against - pending.len();
-                self.say_mutant(mutant, &attempt, (judgement.ran, against, killed), start);
+                self.say_mutant(cut, &attempt, (judgement.ran, against, killed), start);
             }
         }
-        Ok(Mutated {
-            killed_by,
-            pending,
+        // The serial run would have found these as it went.
+        let unapplied = self
+            .cuts
+            .unapplied
+            .iter()
+            .filter(|(place, _)| *place < tried);
+        judgement
+            .unapplied
+            .splice(0..0, unapplied.map(|(_, m)| m.name.clone()));
+        let facts = Facts {
+            diff_empty: self.diff_empty,
+            listed: self.listed,
+            rest: self.cuts.rest,
+            max_mutants: self.max_mutants,
+            tried,
             past_deadline,
-        })
+            deadline_ms: u64::try_from(self.deadline.as_millis()).unwrap_or(u64::MAX),
+            timed_out: judgement.timed_out.clone(),
+            run_ms: self.run_ms,
+        };
+        let mutated = Mutated {
+            killed_by,
+            against,
+            facts,
+        };
+        Ok((mutated, judged))
     }
 
     fn say_mutant(
         &self,
-        mutant: &Mutant,
+        cut: &Cut<'_>,
         attempt: &Attempt,
         (ran, against, killed): (usize, usize, usize),
         start: Instant,
@@ -1443,13 +1498,18 @@ impl MutantRuns<'_> {
             .as_ref()
             .map_or_else(String::new, |took| format!(", built in {took}"));
         say(&format!(
-            "falsify: mutant {ran} of at most {} ({} listed), against {}, killed {killed} \
+            "falsify: mutant {ran} of at most {} ({} listed{}), against {}, killed {killed} \
              in {} s{built}{stopped}: {}",
             self.max_mutants,
-            self.mutants.len(),
+            self.listed,
+            if self.shard.is_some() {
+                format!(", {} of the cut", cut.index + 1)
+            } else {
+                String::new()
+            },
             counted(against, "test"),
             start.elapsed().as_secs_f64().round(),
-            mutant.name
+            cut.mutant.name
         ));
     }
 
@@ -1503,38 +1563,15 @@ impl MutantRuns<'_> {
     }
 }
 
-/// What to add to the reason of a test no mutant killed when some mutants' runs were ended at
-/// their limit: it may have been ended with them, before it could fail.
-fn hit_cap(judgement: &Judgement, run_ms: u64) -> String {
-    match judgement.timed_out.len() {
-        0 => String::new(),
-        n => format!(
-            ", and the runs of {} hit their {} s limit",
-            counted(n, "mutant"),
-            seconds(run_ms)
-        ),
-    }
-}
-
 /// What each new test's verdict is judged from.
 struct Judged<'a> {
     candidates: &'a Candidates<'a>,
     unmutated: &'a Unmutated,
     held: &'a breaks::Held,
-    killed_by: &'a BTreeMap<String, String>,
+    killed_by: &'a BTreeMap<String, (usize, String)>,
     port: &'a BTreeMap<String, String>,
     passed_ported: &'a BTreeSet<String>,
-    diff_empty: bool,
-    past_deadline: bool,
-    /// The mutants ran out at `max_mutants` with some left unrun.
-    capped: bool,
-    mutants: usize,
-    /// Mutants run or found unapplied.
-    tried: usize,
-    /// What to add to a reason when some mutants' runs hit their limit.
-    hit_cap: String,
-    deadline: Duration,
-    max_mutants: usize,
+    facts: &'a Facts,
     /// The unmutated run's limit, in seconds.
     timeout: String,
 }
@@ -1544,7 +1581,7 @@ impl Judged<'_> {
         if let Some(why) = self.candidates.unrunnable(t) {
             return to_rename(t, why);
         }
-        if let Some(by) = self.killed_by.get(&t.key()) {
+        if let Some((_, by)) = self.killed_by.get(&t.key()) {
             return Verdict {
                 test: t.clone(),
                 outcome: Outcome::Killed,
@@ -1603,34 +1640,112 @@ impl Judged<'_> {
                 },
                 None => unheld(t, "none of its breaks ran"),
             };
-        } else if self.diff_empty {
+        } else if self.facts.diff_empty {
             "no Rust source changed".to_owned()
-        } else if self.mutants == 0 && !self.port.contains_key(&key) {
+        } else if self.facts.listed == 0 && !self.port.contains_key(&key) {
             "the change has no code to mutate".to_owned()
-        } else if self.past_deadline {
-            format!(
-                "no mutant failed it on an assertion before the Rust half's {} deadline, \
-                 after {} of the change's {}{}",
-                span(self.deadline),
-                self.tried,
-                counted(self.mutants, "mutant"),
-                self.hit_cap
-            )
-        } else if self.capped {
-            format!(
-                "no mutant failed it on an assertion within the first {}{}",
-                self.max_mutants, self.hit_cap
-            )
         } else {
-            format!(
-                "no mutant of the change failed it on an assertion{}",
-                self.hit_cap
-            )
+            self.facts.unkilled()
         };
         if by_control {
             return unheld(t, &why);
         }
         invalid(t, &why)
+    }
+}
+
+/// The cut of `mutants`, when some test is theirs to judge. Found before anything builds, as the
+/// check leaves each file as it was, its modified time too.
+fn cut_for<'a>(
+    runner: &Runner,
+    mutants: &'a [Mutant],
+    max_mutants: usize,
+    judged: bool,
+) -> Result<Cuts<'a>, Unjudged> {
+    if !judged {
+        return Ok(Cuts::default());
+    }
+    Cuts::of(mutants, max_mutants, &mut |m| runner.applies(m))
+}
+
+/// What a shard needs to sort its verdicts of the tests the mutants judge.
+struct Spread<'a> {
+    by_controls: &'a BTreeSet<String>,
+    killed_by: &'a BTreeMap<String, (usize, String)>,
+    /// The tests that passed unmutated and went to the mutants.
+    pending: &'a BTreeSet<String>,
+}
+
+impl Spread<'_> {
+    /// What this shard's mutants came to for the test `verdict` judges.
+    fn here(&self, verdict: &Verdict) -> Here {
+        let key = verdict.test.key();
+        if let Some((index, by)) = self.killed_by.get(&key) {
+            Here::Killed {
+                index: *index,
+                by: by.clone(),
+            }
+        } else if verdict.outcome == Outcome::Ported {
+            Here::Settled
+        } else if self.pending.contains(&key) {
+            Here::Survived
+        } else {
+            Here::NotRun {
+                why: verdict.note.clone(),
+            }
+        }
+    }
+
+    /// Puts `verdicts` into `judgement`: all of them without a shard. With one, as
+    /// [`Spread::sort`] has it, with what the shard's mutants came to and its share of the cut.
+    fn settle(
+        &self,
+        shard: Option<Shard>,
+        (verdicts, facts, cuts): (Vec<Verdict>, &Facts, &Cuts<'_>),
+        judgement: &mut Judgement,
+    ) {
+        let Some(shard) = shard else {
+            judgement.verdicts = verdicts;
+            return;
+        };
+        let records = self.sort(shard, verdicts, judgement);
+        judgement.mutants = Some(MutantShare {
+            records,
+            facts: facts.clone(),
+        });
+        judgement.assignment = Some(Assignment::of_lines(cuts.lines(shard.count)));
+    }
+
+    /// Puts `shard`'s `verdicts` into `judgement`, and returns what its mutants came to for each
+    /// test they judge. A test its breaks judge keeps its verdict. One the mutants judge is shard
+    /// 1's: it keeps the verdict unless none of the shard's mutants killed it, when the shards'
+    /// mutants together decide it, in gather. Another shard keeps none of their verdicts.
+    fn sort(
+        &self,
+        shard: Shard,
+        verdicts: Vec<Verdict>,
+        judgement: &mut Judgement,
+    ) -> BTreeMap<String, Here> {
+        let mut records = BTreeMap::new();
+        for verdict in verdicts {
+            let key = verdict.test.key();
+            if self.by_controls.contains(&key) {
+                judgement.verdicts.push(verdict);
+                continue;
+            }
+            let here = self.here(&verdict);
+            let survived = here == Here::Survived;
+            records.insert(key, here);
+            if !shard.is_first() {
+                continue;
+            }
+            if survived {
+                judgement.deferred.push(verdict.test);
+            } else {
+                judgement.verdicts.push(verdict);
+            }
+        }
+        records
     }
 }
 
@@ -1668,6 +1783,13 @@ fn mutate(
     // A ported test is judged by its unmutated run alone, so a branch that only ports runs it too.
     let judging = !runnable.is_empty()
         && (!mutants.is_empty() || breaks_run || runnable.iter().any(is_ported));
+    let by_mutants = |t: &RustTest| !candidates.by_controls.contains(&t.key()) && !is_ported(t);
+    let cuts = cut_for(
+        runner,
+        &mutants,
+        max_mutants,
+        runnable.iter().any(by_mutants),
+    )?;
     let scope = scope_for(runner, report, runnable, judging)?;
     let unmutated_limits = Limits::unmutated(runner.timeout_ms.saturating_mul(UNMUTATED_RUN_SCALE));
     let mut leaks = Leaks {
@@ -1702,29 +1824,23 @@ fn mutate(
             &mut held,
         )?;
     }
-    let pending = passing_tests
-        .iter()
-        .filter(|t| !candidates.by_controls.contains(&t.key()) && !is_ported(t))
-        .cloned()
-        .collect();
-    let mut judgement = Judgement {
-        total: mutants.len(),
-        mutant_run_ms: run_ms,
-        ..Judgement::default()
-    };
-    let mutated = MutantRuns {
+    let pending: Vec<RustTest> = passing_tests.into_iter().filter(by_mutants).collect();
+    let (mutated, mut judgement) = MutantRuns {
         runner,
         scope: &unmutated.scope,
         limits: &limits,
         targets: &targets,
         test_code: &test_code,
-        mutants: &mutants,
+        cuts: &cuts,
+        shard: branch.shard,
+        listed: mutants.len(),
+        diff_empty: diff.is_empty(),
+        run_ms,
         max_mutants,
         deadline,
         elapsed,
     }
-    .run(pending, &mut judgement, &mut leaks)?;
-    let tried = judgement.ran + judgement.unapplied.len();
+    .run(pending, &mut leaks)?;
     let judged = Judged {
         candidates: &candidates,
         unmutated: &unmutated,
@@ -1732,19 +1848,20 @@ fn mutate(
         killed_by: &mutated.killed_by,
         port: &port,
         passed_ported: &passed_ported,
-        diff_empty: diff.is_empty(),
-        past_deadline: mutated.past_deadline,
-        capped: !mutated.pending.is_empty()
-            && judgement.ran == max_mutants
-            && tried < mutants.len(),
-        mutants: mutants.len(),
-        tried,
-        hit_cap: hit_cap(&judgement, run_ms),
-        deadline,
-        max_mutants,
+        facts: &mutated.facts,
         timeout: seconds(unmutated_limits.run_ms),
     };
-    judgement.verdicts = added.iter().map(|t| judged.verdict(t)).collect();
+    let verdicts = added.iter().map(|t| judged.verdict(t)).collect();
+    Spread {
+        by_controls: &candidates.by_controls,
+        killed_by: &mutated.killed_by,
+        pending: &mutated.against,
+    }
+    .settle(
+        branch.shard,
+        (verdicts, &mutated.facts, &cuts),
+        &mut judgement,
+    );
     judgement.leaked = leaks.found;
     Ok(judgement)
 }

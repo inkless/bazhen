@@ -18,6 +18,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::rust_half::{Unjudged, git};
 use crate::shard::{Assignment, MAX_SHARDS, Shard};
+use crate::spread::{MutantShare, merged};
 use crate::vitest_half::{BranchJudged, Judging};
 
 /// The ledger's file, in the folder `--ledger` names.
@@ -69,6 +70,8 @@ pub struct Ledger {
     pub code: u8,
     /// [`Assignment::text`].
     pub assignment: String,
+    /// What the shard's mutants came to for each test they judge, when any do.
+    pub mutants: Option<MutantShare>,
 }
 
 impl Ledger {
@@ -95,6 +98,7 @@ impl Ledger {
             toolchain: toolchain.to_owned(),
             code,
             assignment: assignment.text(),
+            mutants: None,
         }
     }
 }
@@ -157,13 +161,16 @@ pub fn keep(
     let falsify = git(&["rev-parse", "HEAD"], rail_root, env)?;
     let binary = own_binary()?;
     let toolchain = rustc_version(rail_root, env)?;
-    let ledger = Ledger::of(
-        shard,
-        (&judged.head, falsify.trim_end()),
-        &sha256_hex(toolchain.as_bytes()),
-        judged.code,
-        &judged.assignment,
-    );
+    let ledger = Ledger {
+        mutants: judged.mutants.clone(),
+        ..Ledger::of(
+            shard,
+            (&judged.head, falsify.trim_end()),
+            &sha256_hex(toolchain.as_bytes()),
+            judged.code,
+            &judged.assignment,
+        )
+    };
     write(dir, &ledger, &binary)?;
     Ok(judged.code)
 }
@@ -312,14 +319,35 @@ pub fn gather(half: Half, ledgers: &BTreeMap<String, Ledger>) -> Gathered {
     if !wrong.is_empty() {
         return failed(wrong);
     }
+    let agree = format!(
+        "falsify: the {}'s {of} shards agree on the assignment {} of {}",
+        half.word(),
+        expected.digest().get(..12).unwrap_or_default(),
+        short(&first.judged)
+    );
+    with_mutants(agree, ledgers)
+}
+
+/// `said`, and the verdicts of the tests the mutants judge, by every shard's mutants together:
+/// failing if any is INVALID.
+fn with_mutants(agree: String, ledgers: &BTreeMap<String, Ledger>) -> Gathered {
+    let mut said = vec![agree];
+    let shares: BTreeMap<usize, &MutantShare> = ledgers
+        .values()
+        .filter_map(|l| Some((l.shard, l.mutants.as_ref()?)))
+        .collect();
+    if shares.is_empty() {
+        return Gathered { code: 0, said };
+    }
+    let (lines, invalid) = merged(&shares);
+    said.push(format!(
+        "falsify: the tests the mutants judge, by the {} shards' mutants together:",
+        shares.len()
+    ));
+    said.extend(lines);
     Gathered {
-        code: 0,
-        said: vec![format!(
-            "falsify: the {}'s {of} shards agree on the assignment {} of {}",
-            half.word(),
-            expected.digest().get(..12).unwrap_or_default(),
-            short(&first.judged)
-        )],
+        code: u8::from(invalid),
+        said,
     }
 }
 
@@ -411,6 +439,51 @@ mod tests {
                 "falsify: falsify-head-3 (shard 3/3) assigned the new Rust tests otherwise than \
               shard 1, from listings that differ:\n  + test 3 mutants c"
             ]
+        );
+    }
+
+    #[test]
+    fn gathers_the_mutants_verdicts_and_fails_a_test_no_shard_s_mutant_killed() {
+        use crate::spread::{Facts, Here};
+        let assigned = assignment(&[("t a", 1), ("t b", 1)]);
+        let mut all = ledgers(2, &assigned);
+        let share = |a: Here, b: Here| MutantShare {
+            records: [("t a".to_owned(), a), ("t b".to_owned(), b)].into(),
+            facts: Facts {
+                listed: 4,
+                max_mutants: 100,
+                ..Facts::default()
+            },
+        };
+        let killed = |index: usize| Here::Killed {
+            index,
+            by: format!("m{index}"),
+        };
+        all.get_mut("falsify-head-1").unwrap().mutants = Some(share(Here::Survived, killed(2)));
+        all.get_mut("falsify-head-2").unwrap().mutants = Some(share(killed(1), Here::Survived));
+        let g = gather(Half::Head, &all);
+        assert_eq!(
+            (g.code, &g.said[1..]),
+            (
+                0,
+                &[
+                    "falsify: the tests the mutants judge, by the 2 shards' mutants together:"
+                        .to_owned(),
+                    "  KILLED   t a (by m1)".to_owned(),
+                    "  KILLED   t b (by m2)".to_owned(),
+                ][..]
+            )
+        );
+        all.get_mut("falsify-head-1").unwrap().mutants =
+            Some(share(Here::Survived, Here::Survived));
+        let g = gather(Half::Head, &all);
+        assert_eq!(g.code, 1);
+        assert_eq!(
+            g.said.last().map(String::as_str),
+            Some(
+                "  INVALID  t b (Rust: no mutant of the change failed it on an assertion; needs a \
+                 control)"
+            )
         );
     }
 

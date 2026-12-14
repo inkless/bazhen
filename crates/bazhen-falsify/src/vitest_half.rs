@@ -45,6 +45,7 @@ use crate::rust_half::{
 };
 use crate::served::{ANSWER_WAIT, Served};
 use crate::shard::{Assignment, Shard};
+use crate::spread::MutantShare;
 use crate::text::{BadPattern, clipped, printable_lines};
 use crate::verdicts::{ByName, Found, Judged, MovedCase, strays_error, told};
 use crate::worktrees::{Worktree, sweep_stale};
@@ -92,6 +93,8 @@ pub struct BranchJudged {
     pub code: u8,
     pub head: String,
     pub assignment: Assignment,
+    /// What the shard's mutants came to, for gather to merge.
+    pub mutants: Option<MutantShare>,
 }
 
 impl BranchJudged {
@@ -250,6 +253,7 @@ struct Repo<'a> {
     failure: RefCell<Option<Unjudged>>,
     /// What the Rust half's shards must agree on, once it has judged.
     assignment: RefCell<Option<Assignment>>,
+    mutants: RefCell<Option<MutantShare>>,
 }
 
 impl Repo<'_> {
@@ -258,6 +262,7 @@ impl Repo<'_> {
             code,
             head: self.head.clone(),
             assignment: self.assignment.take().unwrap_or_default(),
+            mutants: self.mutants.take(),
         }
     }
 
@@ -482,6 +487,7 @@ pub fn judge_branch(
         texts: RefCell::new(HashMap::new()),
         failure: RefCell::new(None),
         assignment: RefCell::new(None),
+        mutants: RefCell::new(None),
     };
     let Some(found) = targets(&repo, &reader)? else {
         return Ok(repo.ran(1));
@@ -914,6 +920,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
     let rust_timeout_ms = run_timeout_ms(&repo.env)?;
     let rust_paths: Vec<&str> = (rust.verdicts.iter().map(|v| &v.test))
         .chain(&rust.elsewhere)
+        .chain(&rust.deferred)
         .map(|t| t.path.as_str())
         .collect();
     let strays = planned.strays(&rust_paths);
@@ -921,6 +928,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         && rust.verdicts.is_empty()
         && rust.skipped.is_empty()
         && rust.elsewhere.is_empty()
+        && rust.deferred.is_empty()
     {
         return Ok(no_new_tests(&repo.base, &strays));
     }
@@ -997,6 +1005,14 @@ fn rust_judged(repo: &Repo<'_>) -> Result<Judgement, Unjudged> {
         shard: repo.shard,
     })?;
     repo.assignment.replace(rust.assignment.clone());
+    repo.mutants.replace(rust.mutants.clone());
+    for t in &rust.deferred {
+        say(&format!(
+            "falsify: no mutant of this shard's share killed {}; the shards' mutants judge it \
+             together, as falsify gather merges them",
+            t.key()
+        ));
+    }
     Ok(rust)
 }
 
