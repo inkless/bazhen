@@ -372,6 +372,27 @@ message on both agents' pages, as sent and with delivery not tracked: Bazhen see
 arrive. It is matched to the agent whose session answers to the name it was sent to, the name
 that agent was last started with.
 
+A Codex agent calls the same verbs as tools (`agents_list`, `tasks_send`, …) of `bazhen mcp`, an
+MCP server Bazhen gives each of its threads: a command in Codex's `workspace-write` sandbox can't
+reach the daemon's socket, and Codex runs the server outside the sandbox. So a tool takes no path:
+none names a file, a directory or another daemon (`--file`, `--brief-file`, `--dir`, `--home`,
+`--port`), and a text that reads like a path is sent as text. Each answers with what its verb
+prints. The agent's permission mode picks the tools, which Codex runs without asking: `ask` and
+`auto` get all of them; `readOnly`, and a launch that names no mode, get those that only read,
+and `inbox_escalate`, so a thread that may only read can still reach you. That split is
+`tools_for` in `crates/bazhen-protocol/src/tools.rs`. A thread's tools are its launch mode's:
+Codex's `/permissions` presets change its sandbox, not its tools. Bazhen's `ask` is the TUI's
+read-only preset, whose tools run unasked as `ask`'s do, and no preset of the Codex Bazhen pins
+gives `readOnly`'s settings, so a preset can't leave a thread offered more than its mode; to change
+a thread's tools, launch the agent again in another mode. A later Codex with a preset that gives
+`readOnly`'s settings (`never` asking, a read-only sandbox) would leave a thread switched to it
+with its launch mode's tools: the presets are listed in the Codex harness's test
+`a_thread_gets_the_read_row_only_from_settings_no_tui_preset_gives`, to check when the pin moves.
+Bazhen sets each field of `mcp_servers.bazhen` for its threads, so a
+server of that name in your own Codex config can't switch theirs off or change it; but one with a
+`url` makes Codex refuse the thread's config (`url is not supported for stdio in
+mcp_servers.bazhen`), so rename yours.
+
 ### Waiting
 
 A wait blocks until what it waits for happens, then exits once, so an agent can run one in the
@@ -514,8 +535,11 @@ Every Codex agent's commands run under the same server, so only the thread a cal
 Codex agent from another, and any of them can name another's. A process in an agent's terminal
 stays that agent's for ordinary calls, whatever thread it names; an agent that deliberately fakes a
 Codex server above itself (`exec -a codex … app-server`) is outside these checks, like the other
-deliberate cases below. A command in Codex's
-`workspace-write` sandbox can't reach the daemon's socket at all; run `bazhen` outside it. On
+deliberate cases below. A command in Codex's `workspace-write` sandbox can't reach the daemon's
+socket at all; the agent reaches it through its thread's `bazhen mcp` server instead (above). The
+server calls as its thread and names the agent it serves, and the daemon refuses the call unless
+the thread is that agent's. A call that names a Codex thread and no agent, from no Codex command,
+is refused, never yours. On
 macOS, the kernel hides the environment of a process it restricts (`cs_restricted`, unless SIP is
 off), so a command left running after its shell exits is marked only when it isn't one; the
 `bazhen` CLI isn't. On Linux, the kernel hides a process's environment from the daemon when the
