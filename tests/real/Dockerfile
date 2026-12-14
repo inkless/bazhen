@@ -12,19 +12,47 @@ ARG NODE_IMAGE
 # toolchain that file pins.
 ARG RUSTUP_VERSION=1.27.1-3+b1
 
-# The node image, with every later apt call reading the Debian archive as it stood at one moment
-# (snapshot.debian.org) rather than trixie on the day a layer is built, so the libraries and fonts
-# Chromium draws with can't change under the gallery's baselines. The moment is a literal, not a
-# build argument, so no caller can move it. A snapshot's Release files expire within days, so their
-# expiry isn't checked; their signatures still are. By design the image gets no security update
-# until the moment moves: it is a test image, and its suites run with no network. An index that
-# can't be fetched fails the build rather than leaving apt on the ones it could.
+# The node image, with every later apt call reading the Debian archive as it stood at one moment,
+# from snapshot.debian.org alone, rather than trixie on the day a layer is built, so the libraries
+# and fonts Chromium draws with can't change under the gallery's baselines. The moment is a
+# literal, not a build argument, so no caller can move it. A snapshot's Release files expire within
+# days, so their expiry isn't checked; their signatures still are. By design the image gets no
+# security update until the moment moves: it is a test image, and its suites run with no network.
+# An index that can't be fetched fails the build rather than leaving apt on the ones it could.
 #
-# Move the moment, no earlier than the node image was built, in one change with that image's digest
-# (tests/real/node-image) when it moves too, and the baselines `make gallery-baselines` redraws.
+# Move the moment in one change with the baselines `make gallery-baselines` redraws, and with the
+# node image's digest (tests/real/node-image) when that moves too. The build refuses a moment
+# earlier than the one the node image's Debian was made from, which its debian.sources records.
 FROM ${NODE_IMAGE} AS debian
-RUN printf '%s\n' \
-    'APT::Snapshot "20261214T000000Z";' \
+RUN snapshot=20261214T000000Z \
+  && sources=/etc/apt/sources.list.d/debian.sources \
+  && keyring=/usr/share/keyrings/debian-archive-keyring.pgp \
+  && base=$(sed -n \
+    's|^# http://snapshot\.debian\.org/archive/debian/\([0-9]\{8\}T[0-9]\{6\}Z\)$|\1|p' \
+    "$sources") \
+  && if [ -z "$base" ]; then \
+    echo "$sources has no '# http://snapshot.debian.org/archive/debian/<YYYYMMDDTHHMMSSZ>'" \
+      "line naming the snapshot the node image's Debian was made from, so the snapshot here" \
+      "can't be checked against it" >&2; \
+    exit 1; fi \
+  && if ! printf '%s\n' "$base" "$snapshot" | sort -C; then \
+    echo "the Debian snapshot $snapshot is earlier than the node image's, $base:" \
+      "move it to $base or later" >&2; \
+    exit 1; fi \
+  && printf '%s\n' \
+    'Types: deb' \
+    "URIs: https://snapshot.debian.org/archive/debian/$snapshot" \
+    'Suites: trixie trixie-updates' \
+    'Components: main' \
+    "Signed-By: $keyring" \
+    '' \
+    'Types: deb' \
+    "URIs: https://snapshot.debian.org/archive/debian-security/$snapshot" \
+    'Suites: trixie-security' \
+    'Components: main' \
+    "Signed-By: $keyring" \
+    > "$sources" \
+  && printf '%s\n' \
     'Acquire::Check-Valid-Until "false";' \
     'Acquire::Retries "5";' \
     'APT::Update::Error-Mode "any";' \
