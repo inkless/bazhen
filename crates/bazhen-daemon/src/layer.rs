@@ -19,6 +19,7 @@ use axum::Router;
 use axum::response::Response;
 use bazhen_protocol::agents::LaunchAgentRequest;
 pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode};
+use bazhen_protocol::edge::is_key_length;
 pub use bazhen_protocol::ids::AgentId;
 pub use bazhen_protocol::names::{AgentName, ModelName};
 pub use bazhen_protocol::shells::TuiTheme;
@@ -136,6 +137,9 @@ impl fmt::Debug for Launch {
     }
 }
 
+/// The rule a layer's own key holds to, as a refusal of its launch names it.
+pub const LAYER_KEY_RULE: &str = "a layer's idempotencyKey is 1 to 200 characters";
+
 /// Why a layer's launch launched nothing.
 #[derive(Debug, thiserror::Error)]
 pub enum LaunchError<E> {
@@ -239,6 +243,10 @@ impl Handle {
         T: Send + 'static,
         E: Send + 'static,
     {
+        if !is_key_length(&launch.idempotency_key) {
+            let rule = LAYER_KEY_RULE.to_owned();
+            return Err(LaunchError::Refused(Refused(AgentError::Invalid(rule))));
+        }
         let agents = Arc::clone(self.agents.get().ok_or(LaunchError::Unavailable)?);
         let req = LaunchAgentRequest {
             idempotency_key: format!("layer:{}:{}", self.layer, launch.idempotency_key),
@@ -1198,6 +1206,50 @@ mod tests {
                     ("agent.running".to_owned(), "system".to_owned()),
                 ],
             )
+        );
+    }
+
+    #[test]
+    fn refuses_a_repeat_of_a_launch_s_key_with_another_prompt_as_another_request() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let other = Launch {
+            prompt: "Keep the notes long.".to_owned(),
+            ..launch("k-1")
+        };
+        let [first, changed, same] = [launch("k-1"), other, launch("k-1")].map(|asked| {
+            match runtime().block_on(core.launch(asked, keeping)) {
+                Ok((answer, _)) => Ok(answer.agent_id),
+                Err(LaunchError::Refused(refused)) => Err(refused.response().status()),
+                Err(other) => panic!("{other:?}"),
+            }
+        });
+        assert_eq!(
+            (
+                changed,
+                same,
+                stub.launches.lock().unwrap().len(),
+                notes_of(&f)
+            ),
+            (Err(StatusCode::CONFLICT), first, 1, 1)
+        );
+    }
+
+    #[test]
+    fn refuses_a_launch_whose_own_key_is_empty_or_longer_than_a_request_s_may_be() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let said = ["", &"k".repeat(201), &"k".repeat(200)].map(|key| {
+            match runtime().block_on(core.launch(launch(key), keeping)) {
+                Ok(_) => Ok(()),
+                Err(LaunchError::Refused(refused)) => Err(refused.to_string()),
+                Err(other) => panic!("{other:?}"),
+            }
+        });
+        let refused = Err(LAYER_KEY_RULE.to_owned());
+        assert_eq!(
+            (said, stub.launches.lock().unwrap().len(), notes_of(&f)),
+            ([refused.clone(), refused, Ok(())], 1, 1)
         );
     }
 

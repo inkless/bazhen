@@ -1187,6 +1187,69 @@ mod tests {
     }
 
     #[test]
+    fn starts_its_layers_on_the_agents_its_runner_runs() {
+        use crate::layer::{HarnessId, Launch, LaunchError, LayerTx, WorkCore};
+        static SAID: std::sync::OnceLock<&str> = std::sync::OnceLock::new();
+        fn launching(core: WorkCore, _: CancellationToken, tracker: &TaskTracker) {
+            tracker.spawn(async move {
+                let launch = Launch {
+                    idempotency_key: "k-1".to_owned(),
+                    harness: HarnessId::ClaudeCode,
+                    cwd: String::new(),
+                    project: None,
+                    name: None,
+                    theme: None,
+                    compact_window_tokens: None,
+                    model: None,
+                    permission_mode: None,
+                    prompt: "p".to_owned(),
+                };
+                let nothing = |_: &LayerTx<'_>, _: &_| Ok::<(), std::convert::Infallible>(());
+                let said = match core.launch(launch, nothing).await {
+                    Ok(_) => "launched",
+                    Err(LaunchError::Unavailable) => "unavailable",
+                    Err(LaunchError::Refused(_)) => "refused",
+                    Err(LaunchError::Also(never)) => match never {},
+                };
+                let _ = SAID.set(said);
+            });
+        }
+        const LAYERS: &[Layer] = &[Layer {
+            start: launching,
+            ..Layer::named("launching")
+        }];
+        let home = TempDir::new("layer-launch");
+        let startup = Startup {
+            layers: LAYERS,
+            ..startup(home.path())
+        };
+        std::fs::create_dir_all(&startup.home).unwrap();
+        let socket = PathBuf::from(&startup.paths.socket);
+        let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
+        let runner = faked(&startup);
+        runtime().block_on(async {
+            let tracker = TaskTracker::new();
+            let serving = tracker
+                .spawn(async move { bound_listen(&startup, QUICK, store, Some(runner)).await });
+            let health = b"GET /v1/health HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n";
+            ask(&socket, health).await;
+            let said = tokio::time::timeout(Duration::from_secs(5), async {
+                loop {
+                    if let Some(said) = SAID.get() {
+                        break *said;
+                    }
+                    tokio::task::yield_now().await;
+                }
+            })
+            .await;
+            ask(&socket, STOP).await;
+            let _ = tokio::time::timeout(Duration::from_secs(5), serving).await;
+            assert_eq!(said, Ok("refused"));
+        });
+        writer.finish();
+    }
+
+    #[test]
     fn refuses_to_start_in_a_line_naming_a_layer_whose_routes_take_a_core_path() {
         use crate::layer::{RouteCore, Routes};
         fn on_health(_: RouteCore) -> Routes {

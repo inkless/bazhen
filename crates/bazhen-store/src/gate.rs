@@ -98,11 +98,12 @@ fn decide(owns: &[&str], context: &AuthContext<'_>) -> Authorization {
 }
 
 /// What in the core's tables proves a caller or answers one, by table and column, or the whole
-/// table: device and agent tokens' hashes, a shell's report token's, and idempotent answers. No
-/// layer's migration reads it.
+/// table: device and agent tokens' hashes, a shell's report token's, idempotent answers, and the
+/// prompts layers gave the agents they launched. No layer's migration reads it.
 const SECRET: &[(&str, Option<&str>)] = &[
     ("devices", None),
     ("idempotency_keys", None),
+    ("agent_prompts", None),
     ("agent_sessions", Some("token_hash")),
     ("terminals", Some("report_token_hash")),
 ];
@@ -268,9 +269,52 @@ impl<'c> Gated<'c> {
         self.prepare(sql)?.query_map(params, read)?.collect()
     }
 
-    /// The core's typed reads, on the same connection, in the same transaction.
-    pub fn reads(&self) -> Reads<'c> {
-        Reads(self.db)
+    /// What a layer reads of the core's rows, on the same connection, in the same transaction.
+    pub fn reads(&self) -> CoreReads<'c> {
+        CoreReads(Reads(self.db))
+    }
+}
+
+/// The core's typed reads a layer may make: of an agent, where and how it runs, and none of what
+/// proves a caller, answers one, or was said to or by anyone.
+#[derive(Debug, Clone, Copy)]
+pub struct CoreReads<'c>(Reads<'c>);
+
+impl CoreReads<'_> {
+    /// As [`Reads::epoch`].
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn epoch(self) -> rusqlite::Result<String> {
+        self.0.epoch()
+    }
+
+    /// As [`Reads::agent_state`].
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn agent_state(self, agent_id: &str) -> rusqlite::Result<Option<String>> {
+        self.0.agent_state(agent_id)
+    }
+
+    /// As [`Reads::agent_project`].
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn agent_project(self, agent_id: &str) -> rusqlite::Result<Option<String>> {
+        self.0.agent_project(agent_id)
+    }
+
+    /// As [`Reads::agent_cwd`].
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn agent_cwd(self, agent_id: &str) -> rusqlite::Result<Option<String>> {
+        self.0.agent_cwd(agent_id)
     }
 }
 
@@ -477,6 +521,54 @@ mod tests {
             .gated(owner)
             .query_row("SELECT count(*) FROM over_core", (), |r| r.get::<_, i64>(0));
         assert_eq!((purged, tally, denied(over_core)), (true, 7, true));
+    }
+
+    #[test]
+    fn refuses_a_layer_s_migration_reading_the_prompts_layers_gave_their_agents() {
+        let dir = TempDir::new("gate-prompts");
+        let (mut store, _) = layered(&dir);
+        let tx = store.db.transaction().unwrap();
+        let copied = migrating(&store.gate, OWNS, || {
+            tx.execute_batch("INSERT INTO notes (body) SELECT text FROM agent_prompts")
+        });
+        let shown = format!("{copied:?}");
+        assert!(denied(copied), "{shown}");
+    }
+
+    #[test]
+    fn reads_an_agent_s_state_project_and_directory_for_a_layer() {
+        let dir = TempDir::new("gate-core-reads");
+        let (store, owner) = layered(&dir);
+        store
+            .db
+            .execute_batch(
+                "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+                   SELECT 1, id, '2026-11-01T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+                 INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+                 INSERT INTO agent_sessions
+                   (id, environment_id, harness, project, cwd, state, created_event_id,
+                    updated_event_id)
+                 VALUES ('agent_1', 'env_1', 'codex', 'p', '/r', 'running', 1, 1);",
+            )
+            .unwrap();
+        let reader = Reader::open(&dir.db("a.db")).unwrap();
+        let reads = reader.gated(owner).reads();
+        let read = |agent: &str| {
+            (
+                reads.agent_state(agent).unwrap(),
+                reads.agent_project(agent).unwrap(),
+                reads.agent_cwd(agent).unwrap(),
+            )
+        };
+        let some = |text: &str| Some(text.to_owned());
+        assert_eq!(
+            (read("agent_1"), read("agent_2"), reads.epoch().unwrap()),
+            (
+                (some("running"), some("p"), some("/r")),
+                (None, None, None),
+                reader.reads().epoch().unwrap()
+            )
+        );
     }
 
     #[test]

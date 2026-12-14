@@ -231,7 +231,7 @@ export type HostPtys = z.infer<typeof HostPtys>;
 export const HttpCallers = z.discriminatedUnion("state", [z.object({ state: z.literal("identified") }), z.object({ state: z.literal("unidentified"), why: z.string() })]);
 export type HttpCallers = z.infer<typeof HttpCallers>;
 
-export const IdempotencyKey = z.string().min(1).max(200);
+export const IdempotencyKey = z.string().min(1, { message: "idempotencyKey is 1 to 200 characters, and doesn't start with layer:" }).max(200, { message: "idempotencyKey is 1 to 200 characters, and doesn't start with layer:" }).regex(new RegExp("^(?!layer:)"), { message: "idempotencyKey is 1 to 200 characters, and doesn't start with layer:" });
 export type IdempotencyKey = z.infer<typeof IdempotencyKey>;
 
 export const MailboxState = z.enum(["queued", "offered", "emitted", "seen", "queued_in_codex", "delivered", "undeliverable"]);

@@ -63,7 +63,7 @@ pub use events::{
     Actor, AppendError, FrameError, Kinds, LayerEvent, NewEvent, OnceError, Page, Reads,
     StoredEvent, TerminalChange, Writer,
 };
-pub use gate::{Gated, Owner};
+pub use gate::{CoreReads, Gated, Owner};
 pub use hooks::{AgentBinding, MAX_TRANSCRIPT_PATH};
 pub use mail::IN_FLIGHT;
 pub use mail_events::{AttentionChange, MailChange};

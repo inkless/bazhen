@@ -28,7 +28,9 @@
     "idempotencyKey": {
       "maxLength": 200,
       "minLength": 1,
-      "type": "string"
+      "pattern": "^(?!layer:)",
+      "type": "string",
+      "x-bazhen-message": "idempotencyKey is 1 to 200 characters, and doesn't start with layer:"
     },
     "launch": {
       "properties": {

@@ -150,7 +150,8 @@ pub(crate) const NO_HOOK: &str = "this daemon can't launch agents: bazhen-hook, 
 /// The request as a launch key keeps it: as it was asked, before its directory was resolved.
 /// It holds no launcher, as the TypeScript daemon's held none: a launch an agent makes is under a
 /// key that names it, so keeping it too would only make this daemon's records differ from that
-/// one's.
+/// one's. A prompt a layer gives it is kept by its hash alone, so a repeat of the key with
+/// another prompt is another request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Asked {
     harness: HarnessId,
@@ -164,10 +165,12 @@ struct Asked {
     model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     permission_mode: Option<PermissionMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    given_hash: Option<String>,
 }
 
 impl Asked {
-    fn of(req: &LaunchAgentRequest) -> Self {
+    fn of(req: &LaunchAgentRequest, given: Option<&str>) -> Self {
         Self {
             harness: req.harness,
             cwd: req.cwd.clone(),
@@ -179,6 +182,7 @@ impl Asked {
             role: req.role.as_ref().map(|role| role.as_str().to_owned()),
             model: req.model.as_ref().map(|model| model.as_str().to_owned()),
             permission_mode: req.permission_mode,
+            given_hash: given.map(|text| Composed::given(text).hash),
         }
     }
 }
@@ -700,7 +704,7 @@ impl Agents {
         T: Send + 'static,
         E: Send + 'static,
     {
-        let asked = Asked::of(req);
+        let asked = Asked::of(req, given.as_deref());
         let key = req.idempotency_key.clone();
         // A retry gets the first answer, whatever has happened to the directory since.
         let (k, a) = (key.clone(), asked.clone());

@@ -16,9 +16,14 @@ export type EnvironmentKind = z.infer<typeof EnvironmentKind>;
 
 /**
  * Every mutation carries a key chosen by the client; repeating it returns the first answer
- * instead of acting twice (foundation-design §5.1).
+ * instead of acting twice (foundation-design §5.1). None starts with `layer:`, as only a layer's
+ * own keys do.
  */
-export const IdempotencyKey = z.string().min(1).max(200);
+export const IdempotencyKey = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^(?!layer:)/);
 
 /**
  * The harnesses Bazhen runs agents in, from the list the Rust protocol emits. It is read from

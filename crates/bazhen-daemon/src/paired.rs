@@ -976,8 +976,8 @@ mod tests {
                 dismiss(json!(["k"])),
             ],
             [
-                invalid("idempotencyKey is 1 to 200 characters"),
-                invalid("idempotencyKey is 1 to 200 characters"),
+                invalid("idempotencyKey is 1 to 200 characters, and doesn't start with layer:"),
+                invalid("idempotencyKey is 1 to 200 characters, and doesn't start with layer:"),
                 invalid("the body must carry an idempotencyKey"),
             ]
         );

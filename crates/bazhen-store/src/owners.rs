@@ -35,7 +35,7 @@ pub(crate) fn core_names(core: &[Migration]) -> rusqlite::Result<BTreeSet<String
 }
 
 /// What `layers` claim that they mayn't, each said in a line: a name the core or another layer
-/// has, a migration another segment names too or that runs code, and a table, view or trigger the
+/// has, or one with a `:`, which splits a layer's name from its keys, a migration another segment names too or that runs code, and a table, view or trigger the
 /// store or the core keeps or another layer owns.
 ///
 /// # Errors
@@ -48,6 +48,12 @@ pub(crate) fn clashes(core: &[Migration], layers: &[Segment]) -> rusqlite::Resul
         if layer.name.is_empty() || layer.name == "core" || !layer_names.insert(layer.name) {
             out.push(format!(
                 "a layer is named {:?}, as the core or another layer is, or not at all",
+                layer.name
+            ));
+        }
+        if layer.name.contains(':') {
+            out.push(format!(
+                "a layer is named {:?}, with a ':', which splits a layer's name from its keys",
                 layer.name
             ));
         }
@@ -267,6 +273,23 @@ mod tests {
                 "notes owns sqlite_sequence, which only the store keeps",
                 "notes owns NOTES, which notes owns",
                 "notes owns schema_version, which only the store keeps",
+            ]
+        );
+    }
+
+    #[test]
+    fn refuses_a_layer_whose_name_holds_the_colon_its_keys_are_split_from_it_by() {
+        let named = |name: &'static str| Segment {
+            name,
+            owns: &[],
+            migrations: &[],
+            events: &[],
+        };
+        assert_eq!(
+            clashes(MIGRATIONS, &[named("work:x"), named("work"), named("a:")]).unwrap(),
+            [
+                "a layer is named \"work:x\", with a ':', which splits a layer's name from its keys",
+                "a layer is named \"a:\", with a ':', which splits a layer's name from its keys",
             ]
         );
     }
