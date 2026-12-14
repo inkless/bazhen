@@ -15,6 +15,7 @@ export function ConfirmDialog({
   onConfirm,
   onOpen,
   isDisabled,
+  destructive = false,
 }: {
   trigger: string;
   title: string;
@@ -25,6 +26,8 @@ export function ConfirmDialog({
   /** Each time it opens, as for a body that starts afresh rather than as it was left. */
   onOpen?: () => void;
   isDisabled: boolean;
+  /** Whether the confirm ends or discards something: then it is drawn in the danger tone. */
+  destructive?: boolean;
 }) {
   const [confirmed, setConfirmed] = useState(false);
   return (
@@ -48,7 +51,7 @@ export function ConfirmDialog({
                 <div className="dialog-actions">
                   <Button onPress={close}>Cancel</Button>
                   <Button
-                    variant="primary"
+                    variant={destructive ? "danger" : "primary"}
                     isDisabled={confirmed}
                     onPress={() => {
                       setConfirmed(true);

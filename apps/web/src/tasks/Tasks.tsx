@@ -373,6 +373,7 @@ export function TaskPage({
               below.length === 0 ? "Cancel task" : `Cancel task and ${below.length} subtasks`
             }
             onConfirm={() => finish("cancelled")}
+            destructive
           />
           {below.length > 0 && (
             <span className="note">

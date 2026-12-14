@@ -114,6 +114,7 @@ export function ShellPane({
             title="Close shell"
             message={`${running} is running in ${shellLabel(shell)}. Close it anyway? Everything in the shell ends.`}
             confirm="Close anyway"
+            destructive
             onConfirm={() => close(running)}
           />
         )}

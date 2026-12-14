@@ -41,7 +41,10 @@ colour's `hex` isn't its components'.
 - **Tones**, `color.tone.<tone>.*`: what a status means. `neutral` is idle, unknown or ended;
   `accent` finished or selected; `positive` working or passed; `caution` a gate or a hold an
   agent waits on; `attention` needs you; `danger` failed, or destructive. Each has `fg` (text and
-  icons), `subtle` (a tint behind them), `solid` (a fill) and `on-solid` (text on the fill).
+  icons), `subtle` (a tint behind them), `solid` (a fill), `solid-hover` (the fill hovered or
+  pressed, one step on) and `on-solid` (text on either fill). Button's `attention` variant (what
+  waits on the user) and `danger` variant (the confirm of an action that ends or discards
+  something; ConfirmDialog's `destructive`) are drawn in those tones' fills.
   `attention` and `danger` share a hue, and stay two names so one can move without the other. A
   screen draws a status only through `Lamp` (a state as a shape: every state has its own, so it
   reads in forced colours and with no motion) or `StatusChip` (a status in words), and picks the
