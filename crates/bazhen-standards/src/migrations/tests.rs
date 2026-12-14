@@ -2329,3 +2329,24 @@ fn refuses_a_migration_built_or_renamed_outside_the_store_and_each_home_s_migrat
         ]
     );
 }
+
+#[test]
+fn holds_the_work_layer_s_migrations_among_every_home_s() {
+    let base = tested_layer(&[A]);
+    let mut edited = tested_layer(&[A]);
+    edited.insert(
+        "crates/bazhen-work/src/migrations/2026-11-01-first.sql",
+        "DROP TABLE x;\n",
+    );
+    let found: Vec<String> = printed(&failures(&edited, &Sources::read(&edited), Ok(&base)))
+        .into_iter()
+        .filter(|finding| finding.starts_with("crates/bazhen-work/"))
+        .collect();
+    assert_eq!(
+        found,
+        [format!(
+            "crates/bazhen-work/src/migrations/2026-11-01-first.sql: edited after it was on \
+             main. {SHIPPED_MESSAGE}"
+        )]
+    );
+}
