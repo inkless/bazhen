@@ -98,6 +98,150 @@
         "h": 265.2,
         "hex": "#2a4fb5"
       },
+      "color-tone-neutral-fg": {
+        "l": 0.491,
+        "c": 0.013,
+        "h": 256.7,
+        "hex": "#5c6168"
+      },
+      "color-tone-neutral-subtle": {
+        "l": 0.959,
+        "c": 0.005,
+        "h": 117.9,
+        "hex": "#f1f2ee"
+      },
+      "color-tone-neutral-solid": {
+        "l": 0.531,
+        "c": 0.011,
+        "h": 253.3,
+        "hex": "#686d72"
+      },
+      "color-tone-neutral-on-solid": {
+        "l": 0.991,
+        "c": 0.003,
+        "h": 106.4,
+        "hex": "#fcfcfa"
+      },
+      "color-tone-accent-fg": {
+        "l": 0.407,
+        "c": 0.142,
+        "h": 265.2,
+        "hex": "#234295"
+      },
+      "color-tone-accent-subtle": {
+        "l": 0.94,
+        "c": 0.021,
+        "h": 268.4,
+        "hex": "#e5ebfa"
+      },
+      "color-tone-accent-solid": {
+        "l": 0.464,
+        "c": 0.167,
+        "h": 265.2,
+        "hex": "#2a4fb5"
+      },
+      "color-tone-accent-on-solid": {
+        "l": 0.991,
+        "c": 0.003,
+        "h": 106.4,
+        "hex": "#fcfcfa"
+      },
+      "color-tone-positive-fg": {
+        "l": 0.421,
+        "c": 0.088,
+        "h": 160.1,
+        "hex": "#105c3c"
+      },
+      "color-tone-positive-subtle": {
+        "l": 0.942,
+        "c": 0.023,
+        "h": 161.7,
+        "hex": "#dff1e7"
+      },
+      "color-tone-positive-solid": {
+        "l": 0.484,
+        "c": 0.103,
+        "h": 160.1,
+        "hex": "#12704a"
+      },
+      "color-tone-positive-on-solid": {
+        "l": 0.991,
+        "c": 0.003,
+        "h": 106.4,
+        "hex": "#fcfcfa"
+      },
+      "color-tone-caution-fg": {
+        "l": 0.423,
+        "c": 0.091,
+        "h": 66.8,
+        "hex": "#6e4205"
+      },
+      "color-tone-caution-subtle": {
+        "l": 0.952,
+        "c": 0.034,
+        "h": 84.6,
+        "hex": "#faeed6"
+      },
+      "color-tone-caution-solid": {
+        "l": 0.486,
+        "c": 0.107,
+        "h": 67.3,
+        "hex": "#875100"
+      },
+      "color-tone-caution-on-solid": {
+        "l": 0.991,
+        "c": 0.003,
+        "h": 106.4,
+        "hex": "#fcfcfa"
+      },
+      "color-tone-attention-fg": {
+        "l": 0.467,
+        "c": 0.156,
+        "h": 32.9,
+        "hex": "#9f2a14"
+      },
+      "color-tone-attention-subtle": {
+        "l": 0.94,
+        "c": 0.025,
+        "h": 39.4,
+        "hex": "#fbe6df"
+      },
+      "color-tone-attention-solid": {
+        "l": 0.546,
+        "c": 0.183,
+        "h": 32.9,
+        "hex": "#c4361a"
+      },
+      "color-tone-attention-on-solid": {
+        "l": 0.991,
+        "c": 0.003,
+        "h": 106.4,
+        "hex": "#fcfcfa"
+      },
+      "color-tone-danger-fg": {
+        "l": 0.467,
+        "c": 0.156,
+        "h": 32.9,
+        "hex": "#9f2a14"
+      },
+      "color-tone-danger-subtle": {
+        "l": 0.94,
+        "c": 0.025,
+        "h": 39.4,
+        "hex": "#fbe6df"
+      },
+      "color-tone-danger-solid": {
+        "l": 0.546,
+        "c": 0.183,
+        "h": 32.9,
+        "hex": "#c4361a"
+      },
+      "color-tone-danger-on-solid": {
+        "l": 0.991,
+        "c": 0.003,
+        "h": 106.4,
+        "hex": "#fcfcfa"
+      },
       "color-ok": {
         "l": 0.421,
         "c": 0.088,
@@ -280,6 +424,150 @@
         "c": 0.126,
         "h": 272.1,
         "hex": "#93a9ff"
+      },
+      "color-tone-neutral-fg": {
+        "l": 0.699,
+        "c": 0.01,
+        "h": 150.6,
+        "hex": "#9aa09b"
+      },
+      "color-tone-neutral-subtle": {
+        "l": 0.241,
+        "c": 0.01,
+        "h": 248.2,
+        "hex": "#1c2024"
+      },
+      "color-tone-neutral-solid": {
+        "l": 0.616,
+        "c": 0.008,
+        "h": 166.2,
+        "hex": "#818784"
+      },
+      "color-tone-neutral-on-solid": {
+        "l": 0.185,
+        "c": 0.005,
+        "h": 248.1,
+        "hex": "#111315"
+      },
+      "color-tone-accent-fg": {
+        "l": 0.835,
+        "c": 0.081,
+        "h": 272.1,
+        "hex": "#b6c6ff"
+      },
+      "color-tone-accent-subtle": {
+        "l": 0.268,
+        "c": 0.056,
+        "h": 269.4,
+        "hex": "#1b2441"
+      },
+      "color-tone-accent-solid": {
+        "l": 0.753,
+        "c": 0.126,
+        "h": 272.1,
+        "hex": "#93a9ff"
+      },
+      "color-tone-accent-on-solid": {
+        "l": 0.185,
+        "c": 0.005,
+        "h": 248.1,
+        "hex": "#111315"
+      },
+      "color-tone-positive-fg": {
+        "l": 0.837,
+        "c": 0.124,
+        "h": 159.9,
+        "hex": "#7ae2ae"
+      },
+      "color-tone-positive-subtle": {
+        "l": 0.28,
+        "c": 0.049,
+        "h": 157.1,
+        "hex": "#11301f"
+      },
+      "color-tone-positive-solid": {
+        "l": 0.756,
+        "c": 0.142,
+        "h": 159.9,
+        "hex": "#4bcb90"
+      },
+      "color-tone-positive-on-solid": {
+        "l": 0.185,
+        "c": 0.005,
+        "h": 248.1,
+        "hex": "#111315"
+      },
+      "color-tone-caution-fg": {
+        "l": 0.867,
+        "c": 0.121,
+        "h": 78.2,
+        "hex": "#ffc973"
+      },
+      "color-tone-caution-subtle": {
+        "l": 0.278,
+        "c": 0.041,
+        "h": 80,
+        "hex": "#33260f"
+      },
+      "color-tone-caution-solid": {
+        "l": 0.807,
+        "c": 0.137,
+        "h": 78.2,
+        "hex": "#f0b44c"
+      },
+      "color-tone-caution-on-solid": {
+        "l": 0.185,
+        "c": 0.005,
+        "h": 248.1,
+        "hex": "#111315"
+      },
+      "color-tone-attention-fg": {
+        "l": 0.816,
+        "c": 0.105,
+        "h": 35,
+        "hex": "#ffaa95"
+      },
+      "color-tone-attention-subtle": {
+        "l": 0.27,
+        "c": 0.049,
+        "h": 35.8,
+        "hex": "#3b1d15"
+      },
+      "color-tone-attention-solid": {
+        "l": 0.719,
+        "c": 0.177,
+        "h": 35,
+        "hex": "#ff7452"
+      },
+      "color-tone-attention-on-solid": {
+        "l": 0.185,
+        "c": 0.005,
+        "h": 248.1,
+        "hex": "#111315"
+      },
+      "color-tone-danger-fg": {
+        "l": 0.816,
+        "c": 0.105,
+        "h": 35,
+        "hex": "#ffaa95"
+      },
+      "color-tone-danger-subtle": {
+        "l": 0.27,
+        "c": 0.049,
+        "h": 35.8,
+        "hex": "#3b1d15"
+      },
+      "color-tone-danger-solid": {
+        "l": 0.719,
+        "c": 0.177,
+        "h": 35,
+        "hex": "#ff7452"
+      },
+      "color-tone-danger-on-solid": {
+        "l": 0.185,
+        "c": 0.005,
+        "h": 248.1,
+        "hex": "#111315"
       },
       "color-ok": {
         "l": 0.837,
@@ -464,6 +752,150 @@
         "h": 265.2,
         "hex": "#2a4fb5"
       },
+      "color-tone-neutral-fg": {
+        "l": 0.491,
+        "c": 0.013,
+        "h": 256.7,
+        "hex": "#5c6168"
+      },
+      "color-tone-neutral-subtle": {
+        "l": 0.959,
+        "c": 0.005,
+        "h": 117.9,
+        "hex": "#f1f2ee"
+      },
+      "color-tone-neutral-solid": {
+        "l": 0.531,
+        "c": 0.011,
+        "h": 253.3,
+        "hex": "#686d72"
+      },
+      "color-tone-neutral-on-solid": {
+        "l": 0.991,
+        "c": 0.003,
+        "h": 106.4,
+        "hex": "#fcfcfa"
+      },
+      "color-tone-accent-fg": {
+        "l": 0.407,
+        "c": 0.142,
+        "h": 265.2,
+        "hex": "#234295"
+      },
+      "color-tone-accent-subtle": {
+        "l": 0.94,
+        "c": 0.021,
+        "h": 268.4,
+        "hex": "#e5ebfa"
+      },
+      "color-tone-accent-solid": {
+        "l": 0.464,
+        "c": 0.167,
+        "h": 265.2,
+        "hex": "#2a4fb5"
+      },
+      "color-tone-accent-on-solid": {
+        "l": 0.991,
+        "c": 0.003,
+        "h": 106.4,
+        "hex": "#fcfcfa"
+      },
+      "color-tone-positive-fg": {
+        "l": 0.421,
+        "c": 0.088,
+        "h": 160.1,
+        "hex": "#105c3c"
+      },
+      "color-tone-positive-subtle": {
+        "l": 0.942,
+        "c": 0.023,
+        "h": 161.7,
+        "hex": "#dff1e7"
+      },
+      "color-tone-positive-solid": {
+        "l": 0.484,
+        "c": 0.103,
+        "h": 160.1,
+        "hex": "#12704a"
+      },
+      "color-tone-positive-on-solid": {
+        "l": 0.991,
+        "c": 0.003,
+        "h": 106.4,
+        "hex": "#fcfcfa"
+      },
+      "color-tone-caution-fg": {
+        "l": 0.423,
+        "c": 0.091,
+        "h": 66.8,
+        "hex": "#6e4205"
+      },
+      "color-tone-caution-subtle": {
+        "l": 0.952,
+        "c": 0.034,
+        "h": 84.6,
+        "hex": "#faeed6"
+      },
+      "color-tone-caution-solid": {
+        "l": 0.486,
+        "c": 0.107,
+        "h": 67.3,
+        "hex": "#875100"
+      },
+      "color-tone-caution-on-solid": {
+        "l": 0.991,
+        "c": 0.003,
+        "h": 106.4,
+        "hex": "#fcfcfa"
+      },
+      "color-tone-attention-fg": {
+        "l": 0.467,
+        "c": 0.156,
+        "h": 32.9,
+        "hex": "#9f2a14"
+      },
+      "color-tone-attention-subtle": {
+        "l": 0.94,
+        "c": 0.025,
+        "h": 39.4,
+        "hex": "#fbe6df"
+      },
+      "color-tone-attention-solid": {
+        "l": 0.546,
+        "c": 0.183,
+        "h": 32.9,
+        "hex": "#c4361a"
+      },
+      "color-tone-attention-on-solid": {
+        "l": 0.991,
+        "c": 0.003,
+        "h": 106.4,
+        "hex": "#fcfcfa"
+      },
+      "color-tone-danger-fg": {
+        "l": 0.467,
+        "c": 0.156,
+        "h": 32.9,
+        "hex": "#9f2a14"
+      },
+      "color-tone-danger-subtle": {
+        "l": 0.94,
+        "c": 0.025,
+        "h": 39.4,
+        "hex": "#fbe6df"
+      },
+      "color-tone-danger-solid": {
+        "l": 0.546,
+        "c": 0.183,
+        "h": 32.9,
+        "hex": "#c4361a"
+      },
+      "color-tone-danger-on-solid": {
+        "l": 0.991,
+        "c": 0.003,
+        "h": 106.4,
+        "hex": "#fcfcfa"
+      },
       "color-ok": {
         "l": 0.421,
         "c": 0.088,
@@ -646,6 +1078,150 @@
         "c": 0.126,
         "h": 272.1,
         "hex": "#93a9ff"
+      },
+      "color-tone-neutral-fg": {
+        "l": 0.699,
+        "c": 0.01,
+        "h": 150.6,
+        "hex": "#9aa09b"
+      },
+      "color-tone-neutral-subtle": {
+        "l": 0.241,
+        "c": 0.01,
+        "h": 248.2,
+        "hex": "#1c2024"
+      },
+      "color-tone-neutral-solid": {
+        "l": 0.616,
+        "c": 0.008,
+        "h": 166.2,
+        "hex": "#818784"
+      },
+      "color-tone-neutral-on-solid": {
+        "l": 0.185,
+        "c": 0.005,
+        "h": 248.1,
+        "hex": "#111315"
+      },
+      "color-tone-accent-fg": {
+        "l": 0.835,
+        "c": 0.081,
+        "h": 272.1,
+        "hex": "#b6c6ff"
+      },
+      "color-tone-accent-subtle": {
+        "l": 0.268,
+        "c": 0.056,
+        "h": 269.4,
+        "hex": "#1b2441"
+      },
+      "color-tone-accent-solid": {
+        "l": 0.753,
+        "c": 0.126,
+        "h": 272.1,
+        "hex": "#93a9ff"
+      },
+      "color-tone-accent-on-solid": {
+        "l": 0.185,
+        "c": 0.005,
+        "h": 248.1,
+        "hex": "#111315"
+      },
+      "color-tone-positive-fg": {
+        "l": 0.837,
+        "c": 0.124,
+        "h": 159.9,
+        "hex": "#7ae2ae"
+      },
+      "color-tone-positive-subtle": {
+        "l": 0.28,
+        "c": 0.049,
+        "h": 157.1,
+        "hex": "#11301f"
+      },
+      "color-tone-positive-solid": {
+        "l": 0.756,
+        "c": 0.142,
+        "h": 159.9,
+        "hex": "#4bcb90"
+      },
+      "color-tone-positive-on-solid": {
+        "l": 0.185,
+        "c": 0.005,
+        "h": 248.1,
+        "hex": "#111315"
+      },
+      "color-tone-caution-fg": {
+        "l": 0.867,
+        "c": 0.121,
+        "h": 78.2,
+        "hex": "#ffc973"
+      },
+      "color-tone-caution-subtle": {
+        "l": 0.278,
+        "c": 0.041,
+        "h": 80,
+        "hex": "#33260f"
+      },
+      "color-tone-caution-solid": {
+        "l": 0.807,
+        "c": 0.137,
+        "h": 78.2,
+        "hex": "#f0b44c"
+      },
+      "color-tone-caution-on-solid": {
+        "l": 0.185,
+        "c": 0.005,
+        "h": 248.1,
+        "hex": "#111315"
+      },
+      "color-tone-attention-fg": {
+        "l": 0.816,
+        "c": 0.105,
+        "h": 35,
+        "hex": "#ffaa95"
+      },
+      "color-tone-attention-subtle": {
+        "l": 0.27,
+        "c": 0.049,
+        "h": 35.8,
+        "hex": "#3b1d15"
+      },
+      "color-tone-attention-solid": {
+        "l": 0.719,
+        "c": 0.177,
+        "h": 35,
+        "hex": "#ff7452"
+      },
+      "color-tone-attention-on-solid": {
+        "l": 0.185,
+        "c": 0.005,
+        "h": 248.1,
+        "hex": "#111315"
+      },
+      "color-tone-danger-fg": {
+        "l": 0.816,
+        "c": 0.105,
+        "h": 35,
+        "hex": "#ffaa95"
+      },
+      "color-tone-danger-subtle": {
+        "l": 0.27,
+        "c": 0.049,
+        "h": 35.8,
+        "hex": "#3b1d15"
+      },
+      "color-tone-danger-solid": {
+        "l": 0.719,
+        "c": 0.177,
+        "h": 35,
+        "hex": "#ff7452"
+      },
+      "color-tone-danger-on-solid": {
+        "l": 0.185,
+        "c": 0.005,
+        "h": 248.1,
+        "hex": "#111315"
       },
       "color-ok": {
         "l": 0.837,

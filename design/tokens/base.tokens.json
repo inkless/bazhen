@@ -57,6 +57,92 @@
     "focus-ring": {
       "$value": "{color.blue.9}"
     },
+    "tone": {
+      "neutral": {
+        "fg": {
+          "$value": "{color.neutral.11}"
+        },
+        "subtle": {
+          "$value": "{color.neutral.3}"
+        },
+        "solid": {
+          "$value": "{color.neutral.10}"
+        },
+        "on-solid": {
+          "$value": "{color.neutral.1}"
+        }
+      },
+      "accent": {
+        "fg": {
+          "$value": "{color.blue.11}"
+        },
+        "subtle": {
+          "$value": "{color.blue.3}"
+        },
+        "solid": {
+          "$value": "{color.blue.9}"
+        },
+        "on-solid": {
+          "$value": "{color.neutral.1}"
+        }
+      },
+      "positive": {
+        "fg": {
+          "$value": "{color.green.11}"
+        },
+        "subtle": {
+          "$value": "{color.green.3}"
+        },
+        "solid": {
+          "$value": "{color.green.9}"
+        },
+        "on-solid": {
+          "$value": "{color.neutral.1}"
+        }
+      },
+      "caution": {
+        "fg": {
+          "$value": "{color.amber.11}"
+        },
+        "subtle": {
+          "$value": "{color.amber.3}"
+        },
+        "solid": {
+          "$value": "{color.amber.9}"
+        },
+        "on-solid": {
+          "$value": "{color.neutral.1}"
+        }
+      },
+      "attention": {
+        "fg": {
+          "$value": "{color.red.11}"
+        },
+        "subtle": {
+          "$value": "{color.red.3}"
+        },
+        "solid": {
+          "$value": "{color.red.9}"
+        },
+        "on-solid": {
+          "$value": "{color.neutral.1}"
+        }
+      },
+      "danger": {
+        "fg": {
+          "$value": "{color.red.11}"
+        },
+        "subtle": {
+          "$value": "{color.red.3}"
+        },
+        "solid": {
+          "$value": "{color.red.9}"
+        },
+        "on-solid": {
+          "$value": "{color.neutral.1}"
+        }
+      }
+    },
     "ok": {
       "$root": {
         "$value": "{color.green.11}"
