@@ -13,6 +13,16 @@ const LIST: &str = "standards/crates.toml";
 /// The path the first statement of a binary's `main` calls.
 const HOOK: [&str; 2] = ["bazhen_panic", "log_panics"];
 
+/// The crates whose binaries run beside a person's terminals: the CLI, the daemon, the holder,
+/// the hook and bazhen-peer. None of their binaries may be exempt, whatever reason is given.
+const PRODUCTS: [&str; 5] = [
+    "bazhen",
+    "bazhen-daemon-bin",
+    "bazhen-holder",
+    "bazhen-hook",
+    "bazhen-peer",
+];
+
 pub fn failures(tree: &dyn Tree, sources: &Sources, exempt: &Reasons) -> Vec<Finding> {
     let mut out = Vec::new();
     for (file, source) in &sources.parsed {
@@ -27,9 +37,26 @@ pub fn failures(tree: &dyn Tree, sources: &Sources, exempt: &Reasons) -> Vec<Fin
                 LIST,
                 format!("PANIC_HOOK_EXEMPT lists {file}, which is no binary's root."),
             ));
+        } else if PRODUCTS.contains(&crate_of(file)) {
+            out.push(Finding::new(
+                "panic-hooks.product-exempt",
+                LIST,
+                format!(
+                    "PANIC_HOOK_EXEMPT lists {file}, a binary of a product crate, which runs \
+                     beside a person's terminals and must set the hook (docs/standards/rust.md \
+                     § Panics)."
+                ),
+            ));
         }
     }
     out
+}
+
+/// The name of the crate under `crates/` that `path` lies in.
+fn crate_of(path: &str) -> &str {
+    path.strip_prefix("crates/")
+        .and_then(|rest| rest.split_once('/'))
+        .map_or("", |(name, _)| name)
 }
 
 /// Whether `path` is a binary's root: a crate's `src/main.rs`, or a file or a directory's
@@ -68,6 +95,19 @@ pub fn file_failure(file: &str, parsed: &syn::File) -> Option<Finding> {
              (docs/standards/rust.md § Panics).",
         ));
     };
+    if let Some(attribute) = main.attrs.first() {
+        return Some(
+            Finding::new(
+                "panic-hooks.attributed",
+                file,
+                "main carries an attribute, and an attribute macro such as `#[tokio::main]` runs \
+                 code before main's first written statement, so before the hook is set. Write \
+                 main without one; a doc comment belongs on the module (docs/standards/rust.md \
+                 § Panics).",
+            )
+            .at_line(line(attribute.pound_token.spans[0])),
+        );
+    }
     if main.block.stmts.first().is_some_and(sets_hook) {
         return None;
     }
@@ -146,6 +186,71 @@ mod tests {
         assert_eq!(
             rules(root, "fn run() {}\n"),
             Some("panic-hooks.no-main 0".to_owned())
+        );
+    }
+
+    #[test]
+    fn refuses_an_attribute_on_main_whatever_main_starts_with() {
+        let root = "crates/a/src/main.rs";
+        for (text, at) in [
+            (
+                "#[tokio::main]\nasync fn main() {\n    bazhen_panic::log_panics(Also::Stderr);\n}\n",
+                1,
+            ),
+            (
+                "\n/// Runs.\nfn main() {\n    bazhen_panic::log_panics(Also::Stderr);\n}\n",
+                2,
+            ),
+            ("#[inline]\nfn main() {\n    run();\n}\n", 1),
+        ] {
+            assert_eq!(
+                rules(root, text),
+                Some(format!("panic-hooks.attributed {at}")),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_to_exempt_a_product_binary_whatever_the_reason() {
+        let unset = "fn main() {\n    run();\n}\n";
+        let products = [
+            "crates/bazhen/src/main.rs",
+            "crates/bazhen-daemon-bin/src/main.rs",
+            "crates/bazhen-holder/src/main.rs",
+            "crates/bazhen-hook/src/main.rs",
+            "crates/bazhen-peer/src/bin/peer.rs",
+        ];
+        let tree: MemTree = products
+            .iter()
+            .copied()
+            .chain(["crates/bazhen-tools/src/main.rs"])
+            .map(|file| (file, unset))
+            .collect();
+        let exempt: Reasons = products
+            .iter()
+            .copied()
+            .chain(["crates/bazhen-tools/src/main.rs"])
+            .map(|k| (k.to_owned(), "tooling: why".to_owned()))
+            .collect();
+        let found = failures(&tree, &Sources::read(&tree), &exempt);
+        let told: Vec<_> = found
+            .iter()
+            .map(|f| {
+                let named = products.iter().find(|file| f.message.contains(**file));
+                (f.rule, named.copied())
+            })
+            .collect();
+        assert_eq!(
+            told,
+            [
+                "crates/bazhen-daemon-bin/src/main.rs",
+                "crates/bazhen-holder/src/main.rs",
+                "crates/bazhen-hook/src/main.rs",
+                "crates/bazhen-peer/src/bin/peer.rs",
+                "crates/bazhen/src/main.rs",
+            ]
+            .map(|file| ("panic-hooks.product-exempt", Some(file)))
         );
     }
 

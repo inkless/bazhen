@@ -304,6 +304,26 @@ mod tests {
     }
 
     #[test]
+    fn names_a_missing_field_only_by_a_name_a_type_could_give_it() {
+        let told = |said: &str| unquoted(&<serde_json::Error as serde::de::Error>::custom(said));
+        assert_eq!(
+            ["exit_code", "exit-code", "Code2"]
+                .map(|name| told(&format!("missing field `{name}`"))),
+            ["exit_code", "exit-code", "Code2"].map(|name| format!("missing field `{name}`"))
+        );
+        for said in [
+            "missing field `a: s3cret`",
+            "missing field `s3cret.`",
+            "missing field ``",
+            "missing field `s3cret` and more",
+        ] {
+            let told = told(said);
+            assert!(!told.contains("s3cret"), "{told}");
+            assert_eq!(told, "a value it can't read", "{said}");
+        }
+    }
+
+    #[test]
     fn refuses_an_unknown_variant_without_naming_it() {
         #[derive(Debug, Deserialize)]
         enum Status {
