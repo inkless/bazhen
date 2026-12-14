@@ -314,3 +314,75 @@ fn logs_a_bad_file_by_its_name_and_kind_never_by_words_from_it() {
         );
     }
 }
+
+/// Each prompt Bazhen's own files compose, by the SHA-256 of its text, as the daemon composed it
+/// before the files: for no role and each built-in role at launch, and each role's mail on a task.
+#[test]
+fn composes_from_bazhen_s_own_files_byte_for_byte_what_the_daemon_composed_before_them() {
+    use sha2::Digest as _;
+    use std::fmt::Write as _;
+    let hash = |text: &str| -> String {
+        sha2::Sha256::digest(text.as_bytes())
+            .iter()
+            .fold(String::new(), |mut hex, b| {
+                let _ = write!(hex, "{b:02x}");
+                hex
+            })
+    };
+    let now = Config::new(None).current();
+    let task = "task_0190a1b2c3d47abc8def0123456789b1";
+    let mut composed = vec![("launch".to_owned(), hash(&now.launch_prompt(None)))];
+    for key in bazhen_protocol::roles::BUILTIN_ROLES {
+        composed.push((
+            format!("launch {key}"),
+            hash(&now.launch_prompt(Some(&role(key)))),
+        ));
+    }
+    for key in bazhen_protocol::roles::BUILTIN_ROLES {
+        let definition = now.book().get(&role(key)).unwrap();
+        composed.push((
+            format!("mail {key}"),
+            hash(&now.role_mail(task, definition)),
+        ));
+    }
+    let before = [
+        (
+            "launch",
+            "3e9e7439a71a064399c493974cf842ee53bced6eb43dbc8d7856862a3d51a3cb",
+        ),
+        (
+            "launch coordinator",
+            "2bf67002eab2fc97e413324e59597b553cb8f2a5425c440bf2dd08b6d3573f46",
+        ),
+        (
+            "launch lead",
+            "0ac8e2dde7b419bdd7b4be56bc0792da36c2e46598c8bf80ed9dc605506ff3cb",
+        ),
+        (
+            "launch worker",
+            "ef42d628e856417aff73a0b394a94cb19714010be448287b851aaae14c91ad09",
+        ),
+        (
+            "launch reviewer",
+            "1af0f51a5e46dc148d0f5a3269a41f8f82f435ae60b50d31a4b67ecd73002611",
+        ),
+        (
+            "mail coordinator",
+            "73761109ec9756b9273a446ea14145487616209eb776c27c01e395fe3a216395",
+        ),
+        (
+            "mail lead",
+            "646648f3219f21ffa58326b8875c42e1a4635ca48ce2a75ee920e2edb7eb2f2b",
+        ),
+        (
+            "mail worker",
+            "3fff18780f7522c5e6e31301daee779915d83bf6cf33e6b7b01564aea87a9f16",
+        ),
+        (
+            "mail reviewer",
+            "40235320af139cf81d75f8cc50ba6bb8624156b583094d198d8f1c0dd946eea8",
+        ),
+    ]
+    .map(|(what, sha)| (what.to_owned(), sha.to_owned()));
+    assert_eq!(composed, before);
+}
