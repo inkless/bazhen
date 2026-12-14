@@ -32,6 +32,10 @@ fn rust_tools() -> Result<String> {
     )?)
 }
 
+/// The node image the fixture pins, by a digest of the right shape.
+const NODE_IMAGE: &str =
+    "node:26.13.0-trixie@sha256:7cac8c49096be811e6fd4b965ace0998580f863837b09ad882cc236c461ac48a";
+
 /// A repository of its own for one case, with the files a run reads its pins from.
 struct Fixture {
     dir: PathBuf,
@@ -51,6 +55,7 @@ impl Fixture {
         let tools = rust_tools()?;
         let pinned = [
             (".nvmrc", "26.13.0\n"),
+            ("tests/real/node-image", NODE_IMAGE),
             ("package.json", r#"{"packageManager":"pnpm@12.16.1"}"#),
             (
                 "tests/e2e/package.json",
@@ -149,7 +154,7 @@ fn printed(suites: &[(&str, &str)]) -> Result<String> {
     );
     let mut lines = vec![format!(
         "docker build --tag bazhen-test-real:bz-real-0-dry-run {labels} \
-         --build-arg NODE_VERSION=26.13.0 --build-arg PNPM_VERSION=12.16.1 \
+         --build-arg NODE_IMAGE={NODE_IMAGE} --build-arg PNPM_VERSION=12.16.1 \
          --build-arg PLAYWRIGHT_VERSION=1.65.1 --build-arg NEXTEST_VERSION={} \
          --build-arg CARGO_MUTANTS_VERSION={} --build-arg BASE_REF=refs/remotes/origin/main \
          --build-arg BZ_TEST_REAL_RUN={}/{}/bz-real-0-dry-run \
@@ -343,4 +348,23 @@ fn refuses_bad_command_lines_and_settings_before_anything_is_built_and_says_why(
             assert!(err.starts_with(why), "{:?} {:?}: {err}", case.0, case.2);
         }
     }
+}
+
+#[test]
+fn prints_the_pins_alone_where_a_run_would_refuse_its_budgets() {
+    let case: Case = (&["--pins"], &[], &[("BZ_TEST_CPUS", "0.05")]);
+    let (code, out, err) = ran(&case).unwrap();
+    assert_eq!(
+        (code, out),
+        (
+            Some(0),
+            format!(
+                "NODE_IMAGE={NODE_IMAGE}\nPNPM_VERSION=12.16.1\nPLAYWRIGHT_VERSION=1.65.1\n\
+                 NEXTEST_VERSION={}\nCARGO_MUTANTS_VERSION={}\n",
+                pinned("cargo-nextest").unwrap(),
+                pinned("cargo-mutants").unwrap(),
+            )
+        ),
+        "{err}"
+    );
 }

@@ -24,9 +24,14 @@ export type Area = {
   onlyThrough?: { packages: string[]; via: string };
   /**
    * Its module that alone imports Playwright's `test`, extending it with the teardown every test
-   * needs; its other files take `test` from that module.
+   * needs; its other files take `test` from that module, or from `playwrightTestThrough`.
    */
   playwrightTestIn?: string;
+  /**
+   * The module its files take `test` from, built on `playwrightTestIn` with what it `adds`; only
+   * it and the files named in `bareFor`, which need none of that, may import `playwrightTestIn`.
+   */
+  playwrightTestThrough?: { module: string; adds: string; bareFor: string[] };
 };
 
 const PACKAGE_DIR: Record<string, string> = {
@@ -52,7 +57,13 @@ export const MATRIX: Area[] = [
   // The page against the real daemon: it reaches the daemon over its public surfaces too.
   {
     dir: "tests/e2e",
-    playwrightTestIn: "page.ts",
+    playwrightTestIn: "page-base.ts",
+    // The gallery starts no daemon (gallery.config.ts), so it has no agents to close.
+    playwrightTestThrough: {
+      module: "page.ts",
+      adds: "its daemon's agents closed",
+      bareFor: ["gallery.spec.ts"],
+    },
     banned: ["@bazhen/web"],
   },
   {
@@ -131,7 +142,7 @@ function packagePatterns(name: string, message: string): Pattern {
 }
 
 /** Files an area exempts from one of its bans, as they're the ones it allows that import in. */
-type Exempt = { extendsPlaywrightTest?: boolean };
+type Exempt = { extendsPlaywrightTest?: boolean; takesBareTest?: boolean };
 
 function restrictions(area: Area, smallTest: boolean, exempt: Exempt = {}): Restriction {
   const where = `${area.dir} (tech-stack-and-scaffold.md §3, docs/standards/code.md)`;
@@ -149,7 +160,26 @@ function restrictions(area: Area, smallTest: boolean, exempt: Exempt = {}): Rest
     patterns.push({
       group: ["@playwright/test"],
       importNamePattern: "^(?:test|default)$",
-      message: `${where} takes \`test\` from ${area.dir}/${area.playwrightTestIn}, whose page stops its routes before the test's context closes.`,
+      message:
+        `${where} takes \`test\` from ${area.dir}/${area.playwrightTestIn}, whose page stops its ` +
+        "routes before the test's context closes" +
+        (area.playwrightTestThrough === undefined
+          ? "."
+          : `, or with ${area.playwrightTestThrough.adds} from ${area.dir}/${area.playwrightTestThrough.module}.`),
+    });
+  }
+  const through = area.playwrightTestThrough;
+  if (through !== undefined && exempt.takesBareTest !== true) {
+    patterns.push({
+      // Each way an import can spell the module; a dynamic import() is review's to catch.
+      group: [".ts", ".js", ""].flatMap((ext) => {
+        const name = `${area.playwrightTestIn?.replace(/\.ts$/, "") ?? ""}${ext}`;
+        return [`./${name}`, `**/${name}`];
+      }),
+      message:
+        `${where} takes \`test\` from ${area.dir}/${through.module}, with ${through.adds}: ` +
+        `only ${through.bareFor.map((f) => `${area.dir}/${f}`).join(", ")}, which start no daemon, ` +
+        `take ${area.dir}/${area.playwrightTestIn}.`,
     });
   }
   if (area.thirdParty?.length) {
@@ -194,7 +224,21 @@ function overrides(): Override[] {
                 ...base,
                 "no-restricted-imports": restrictions(area, false, {
                   extendsPlaywrightTest: true,
+                  takesBareTest: true,
                 }),
+              },
+            },
+          ]),
+      ...(area.playwrightTestThrough === undefined
+        ? []
+        : [
+            {
+              files: [area.playwrightTestThrough.module, ...area.playwrightTestThrough.bareFor].map(
+                (f) => `${area.dir}/${f}`,
+              ),
+              rules: {
+                ...base,
+                "no-restricted-imports": restrictions(area, false, { takesBareTest: true }),
               },
             },
           ]),

@@ -25,6 +25,13 @@ pub(crate) const PROBES: [&str; 2] = [
 pub(crate) const PROBE_ID: &str =
     "8308b241d5e554f9f53cb7d564ac0d4005e37119f15c6cb6bbd630ea6d859ded";
 pub(crate) const GIB: u64 = 1024 * 1024 * 1024;
+/// The top of the worktree the fake runs in.
+pub(crate) const TOP: &str = "/work/bazhen";
+/// The build arguments the fake's worktree pins.
+pub(crate) const PINS: [(&str, &str); 2] = [
+    ("NODE_IMAGE", "node:26-trixie@sha256:0123"),
+    ("PNPM_VERSION", "12"),
+];
 /// How far the fake's clock moves each time a run waits.
 const TICK: Duration = Duration::from_millis(100);
 const START: Duration = Duration::from_secs(1000);
@@ -110,6 +117,8 @@ pub(crate) struct Fake {
     calls: RefCell<Vec<Vec<String>>>,
     stopped: Rc<RefCell<Vec<Stop>>>,
     removed: RefCell<Vec<PathBuf>>,
+    /// Each staged dir that took the place of the gallery's baselines.
+    replaced: RefCell<Vec<PathBuf>>,
     said: RefCell<Vec<String>>,
     told: RefCell<Vec<String>>,
     alive: Vec<u32>,
@@ -147,6 +156,7 @@ impl Fake {
             calls: RefCell::default(),
             stopped: Rc::default(),
             removed: RefCell::default(),
+            replaced: RefCell::default(),
             said: RefCell::default(),
             told: RefCell::default(),
             alive: vec![],
@@ -247,6 +257,10 @@ impl Fake {
 
     pub(crate) fn removed(&self) -> Vec<PathBuf> {
         self.removed.borrow().clone()
+    }
+
+    pub(crate) fn replaced(&self) -> Vec<PathBuf> {
+        self.replaced.borrow().clone()
     }
 
     pub(crate) fn said(&self) -> Vec<String> {
@@ -377,12 +391,29 @@ impl Host for Fake {
         }
         Ok(Prepared {
             dir: PathBuf::from(format!("/tmp/{RUN}")),
-            build_args: vec![("NODE_VERSION".to_owned(), "26".to_owned())],
+            build_args: self.pins()?,
         })
     }
 
     fn pins(&self) -> Result<Vec<(String, String)>, context::Error> {
-        Ok(vec![("NODE_VERSION".to_owned(), "26".to_owned())])
+        Ok(PINS
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect())
+    }
+
+    /// Hands `copy` the staging dir the run's pid names, and records it as replacing the
+    /// baselines when the copy passed.
+    fn replace_snapshots(&self, copy: &mut dyn FnMut(&Path) -> bool) -> std::io::Result<bool> {
+        let staging = PathBuf::from(format!(
+            "{TOP}/{}.staged-{OWN_PID}",
+            crate::gallery::SNAPSHOTS
+        ));
+        let copied = copy(&staging);
+        if copied {
+            self.replaced.borrow_mut().push(staging);
+        }
+        Ok(copied)
     }
 
     fn docker(&self, args: &[String], _quiet: bool) -> Box<dyn Call> {

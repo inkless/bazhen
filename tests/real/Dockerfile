@@ -6,14 +6,30 @@
 # Each build is also given BZ_TEST_REAL_RUN, unique to the run, which names the run in the working
 # containers a dying build leaves, so test-real can remove them. Don't declare it: a declared ARG
 # is part of the cache key of every RUN after it, so every run would rebuild the image.
-ARG NODE_VERSION
+# node:<.nvmrc>-trixie by its index digest, from tests/real/node-image.
+ARG NODE_IMAGE
 # rustup, not Debian's cargo, which is older and ignores rust-toolchain.toml; rustup installs the
 # toolchain that file pins.
 ARG RUSTUP_VERSION=1.27.1-3+b1
 
+# Playwright's Chromium and the libraries and fonts it draws with: the one renderer the gallery's
+# screenshot baselines are made and compared in, by test-real's image, built on it, and by CI's
+# gallery job, which builds the gallery stage below. The marker is how the gallery's config knows
+# it runs here.
+FROM ${NODE_IMAGE} AS browser
+ARG PLAYWRIGHT_VERSION
+ENV LANG=C.UTF-8
+RUN apt-get update \
+  && npx -y "playwright@${PLAYWRIGHT_VERSION}" install-deps chromium \
+  && rm -rf /var/lib/apt/lists/* \
+  && touch /etc/bazhen-gallery-renderer
+USER node
+RUN npx -y "playwright@${PLAYWRIGHT_VERSION}" install chromium
+USER root
+
 # The cargo tools falsify runs, at the versions crates/bazhen-xtask/rust-tools.json pins, built from source with
 # their lockfiles. A stage of their own, so only a toolchain or version change rebuilds them.
-FROM node:${NODE_VERSION}-trixie AS rust-tools
+FROM ${NODE_IMAGE} AS rust-tools
 ARG RUSTUP_VERSION
 ARG NEXTEST_VERSION
 ARG CARGO_MUTANTS_VERSION
@@ -26,13 +42,37 @@ RUN cd /tmp/rust-tools \
   && cargo install --locked --root /rust-tools \
     "cargo-nextest@${NEXTEST_VERSION}" "cargo-mutants@${CARGO_MUTANTS_VERSION}"
 
-FROM node:${NODE_VERSION}-trixie
+# What CI's gallery job runs `make test-gallery` in: the renderer, the repository's packages, and
+# the toolchain capped, which every test target runs under, is built with; none of the suites'
+# tools. Its layers are in the order test-real's are, so a source change rebuilds only the last.
+FROM browser AS gallery
+ARG PNPM_VERSION
+ARG RUSTUP_VERSION
+ENV HUSKY=0 CI=1
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends "rustup=${RUSTUP_VERSION}" \
+  && rm -rf /var/lib/apt/lists/* \
+  && npm install -g "pnpm@${PNPM_VERSION}"
+USER node
+WORKDIR /home/node/bazhen
+COPY --chown=node pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+RUN pnpm fetch
+COPY --chown=node rust-toolchain.toml ./
+RUN rustup show && cargo --version
+COPY --chown=node Cargo.toml Cargo.lock ./
+COPY --chown=node crates crates
+RUN cargo fetch --locked
+COPY --chown=node . .
+RUN pnpm install --offline --frozen-lockfile
+RUN scripts/xtask.sh capped > /dev/null; test -x target/xtask/debug/bazhen-capped
+
+# test-real's image, the last stage, so a build that names no target builds it.
+FROM browser
 
 ARG PNPM_VERSION
-ARG PLAYWRIGHT_VERSION
 # What the shell-terminal suite runs in a shell, pinned. Debian drops a package's old
 # version from trixie when it ships a new one, a security update included, and apt then fails the
-# build: refresh a pin from `apt-cache madison <package>` in a node:<NODE_VERSION>-trixie container.
+# build: refresh a pin from `apt-cache madison <package>` in a container of tests/real/node-image.
 ARG NEOVIM_VERSION=0.10.4-8+deb13u1
 ARG LESS_VERSION=668-1
 ARG MAN_DB_VERSION=2.13.1-1
@@ -54,7 +94,6 @@ RUN echo "man-db man-db/auto-update boolean false" | debconf-set-selections \
   && apt-get install -y --no-install-recommends "fish=${FISH_VERSION}" zsh \
     "neovim=${NEOVIM_VERSION}" "less=${LESS_VERSION}" "man-db=${MAN_DB_VERSION}" \
     "htop=${HTOP_VERSION}" "rustup=${RUSTUP_VERSION}" "iproute2=${IPROUTE2_VERSION}" \
-  && npx -y "playwright@${PLAYWRIGHT_VERSION}" install-deps chromium \
   && rm -rf /var/lib/apt/lists/* \
   && npm install -g "pnpm@${PNPM_VERSION}" \
   && touch /etc/bazhen-disposable-host
@@ -64,8 +103,6 @@ COPY --from=rust-tools /rust-tools/bin/cargo-nextest /rust-tools/bin/cargo-mutan
 
 USER node
 WORKDIR /home/node/bazhen
-
-RUN npx -y "playwright@${PLAYWRIGHT_VERSION}" install chromium
 
 # The store from the lockfile alone, so a source change reuses it.
 COPY --chown=node pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./

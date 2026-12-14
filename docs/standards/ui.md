@@ -271,13 +271,20 @@ reference: each pane's _Open alone_ goes to the story by itself,
 scheme as the app pins a device's. That page is what tests and screenshots read.
 
 `tests/e2e/gallery.spec.ts` opens every story alone in both schemes and fails on one that
-throws, and it covers every story file for the standards check's sibling-test rule.
+throws, and it covers every story file for the standards check's sibling-test rule. It needs no
+daemon. It runs in e2e, and in one renderer as well: the browser stage of `tests/real/Dockerfile`,
+a Chromium on the Debian of a node image pinned by digest (`tests/real/node-image`), which
+`tests/e2e/gallery.config.ts` refuses to run outside. `make test-real ARGS=gallery` runs it there,
+and so does CI's gallery job, for a change to the client or the design. `make gallery-baselines`
+redraws its baselines there and copies back only the spec's folder of snapshots.
 
 Every component `apps/web/src/ui/` exports needs a story whose default export, an object literal,
 names it as `component`, imported from that file. Components live in `.tsx` files, where every
 value export is read as one. A `.ts` file there holds helpers and constants, so the check holds
 it to what can't make an element: types from anywhere, but values only from react's hooks, other
-`.ts` modules and the generated tokens, and no re-export or `import()`. The standards check reads each export by its declaration (`export function Button`), so it refuses
+`.ts` modules and the generated tokens, and no re-export or `import()`. It doesn't read the
+`.ts` modules a file there takes values from, so one may take them only from a module that makes
+no element either, which review checks. The standards check reads each export by its declaration (`export function Button`), so it refuses
 `export { … }`, `export *` and an anonymous `export default` there. Types need no story, and
 neither does what a generator writes there (`icons.generated.tsx`, listed in
 `scripts/check-standards.ts`), whose data a component with a story draws (`ICONS`, through

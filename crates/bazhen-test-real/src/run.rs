@@ -10,6 +10,7 @@ use bazhen_rails::SLICE;
 use crate::args::{BASE_REF, Request, Suite, parse_args, shell_word, suite_command};
 use crate::budget::{CPUS_VAR, MEMORY_VAR, cpu_budget, memory_budget};
 use crate::context;
+use crate::gallery::{IN_CONTAINER, SNAPSHOTS, copy_out};
 use crate::slice::{Placement, Probe, slice_parent};
 use crate::sweep::{
     HOST_LABEL, LABEL, OWNER_LABEL, REPOSITORY, errors, gone, labelled_as, remove_leftovers,
@@ -170,6 +171,12 @@ struct Limits {
     placement: Placement,
 }
 
+/// Whether a suite's container is kept once it exits, for its baselines to be copied out of it:
+/// the gallery's, when they are to be brought back. The run's cleanup removes it.
+fn kept(suite: Suite, request: &Request) -> bool {
+    suite == Suite::Gallery && request.update
+}
+
 /// A suite's container.
 fn suite_run(
     suite: Suite,
@@ -179,9 +186,11 @@ fn suite_run(
     image: &str,
     limits: &Limits,
 ) -> Result<Vec<String>, Refused> {
-    let mut run = owned(&[
-        "run",
-        "--rm",
+    let mut run = owned(&["run"]);
+    if !kept(suite, request) {
+        run.push("--rm".to_owned());
+    }
+    run.extend(owned(&[
         "--init",
         // The init passes a forwarded signal to the suite's whole process group, not to make
         // alone, or to falsify's shell alone: each waits out a SIGINT for the child it is
@@ -195,7 +204,7 @@ fn suite_run(
         "BZ_CAPPED_OWNS_PID_NAMESPACE=1",
         "--name",
         container,
-    ]);
+    ]));
     run.extend(labels.iter().cloned());
     // Chromium needs more shared memory than a container's default 64 MB.
     run.extend(owned(&[
@@ -215,7 +224,7 @@ fn suite_run(
         &limits.memory,
         image,
     ]));
-    run.extend(suite_command(suite, request.mutants.as_ref())?);
+    run.extend(suite_command(suite, request)?);
     Ok(run)
 }
 
@@ -244,9 +253,16 @@ fn exit_for(signal: i32) -> i32 {
 /// # Errors
 ///
 /// What the command line or the budgets' variables refuse, before anything is done, and a build
-/// context that couldn't be made, after the run has cleaned up.
+/// context that couldn't be made, after the run has cleaned up. `--pins` errs only on pins that
+/// can't be read: it looks at nothing else of the machine, so it runs on a CI runner too.
 pub fn run(args: &[String], host: &dyn Host) -> Result<i32, Error> {
     let request = parse_args(args)?;
+    if request.pins {
+        for (name, value) in host.pins()? {
+            host.tell(&format!("{name}={value}"));
+        }
+        return Ok(0);
+    }
     check_budgets(host)?;
     if request.dry_run {
         return dry_run(&request, host).map(|()| 0);
@@ -363,9 +379,15 @@ fn suites(request: &Request, runner: &Runner<'_>, made: &mut Made) -> Result<i32
         let container = format!("{name}-{}", suite.name());
         made.containers.push(container.clone());
         let run = suite_run(*suite, request, &container, &labels, &image, &limits)?;
-        let passed = runner.step(&run);
+        let mut passed = runner.step(&run);
         if runner.interrupted.get().is_some() {
             return Ok(1);
+        }
+        if passed && kept(*suite, request) {
+            passed = bring_back(runner, &container);
+            if runner.interrupted.get().is_some() {
+                return Ok(1);
+            }
         }
         if !passed {
             failed.push(suite.name());
@@ -378,6 +400,52 @@ fn suites(request: &Request, runner: &Runner<'_>, made: &mut Made) -> Result<i32
         format!("test-real: {} failed", failed.join(", "))
     });
     Ok(i32::from(!failed.is_empty()))
+}
+
+/// Copies the gallery's baselines out of its passed suite's `container`, and puts them in the
+/// worktree in place of its own: whether it did. It says why when it didn't.
+fn bring_back(runner: &Runner<'_>, container: &str) -> bool {
+    let host = runner.host;
+    let mut why = String::new();
+    let replaced = host.replace_snapshots(&mut |staging| {
+        let Some(to) = staging.to_str() else {
+            why = format!("{} is no UTF-8 path", staging.display());
+            return false;
+        };
+        let copied = copy_out(container, IN_CONTAINER, to).map(|cp| runner.quiet(&cp));
+        match copied {
+            Ok(copied) if copied.code == Some(0) => true,
+            Ok(copied) => {
+                why = reason(&copied);
+                false
+            }
+            Err(refused) => {
+                why = refused.to_string();
+                false
+            }
+        }
+    });
+    match replaced {
+        Ok(true) => {
+            host.say(&format!(
+                "test-real: brought the gallery's baselines back into {SNAPSHOTS}"
+            ));
+            true
+        }
+        Ok(false) => {
+            host.say(&format!(
+                "test-real: couldn't copy the gallery's baselines out of {container}, so {SNAPSHOTS} \
+                 is as it was: {why}"
+            ));
+            false
+        }
+        Err(error) => {
+            host.say(&format!(
+                "test-real: couldn't put the gallery's baselines in {SNAPSHOTS}: {error}"
+            ));
+            false
+        }
+    }
 }
 
 /// Removes what the run made, and says what it couldn't and why.
@@ -530,8 +598,8 @@ mod tests {
 
     use super::*;
     use crate::fake::{
-        Answer, Fake, GIB, HOST, IMAGE, OWN_PID, PROBE_ID, PROBES, RUN, SPACE, passing, result,
-        user_slice, verb, with_storage, working_id,
+        Answer, Fake, GIB, HOST, IMAGE, OWN_PID, PINS, PROBE_ID, PROBES, RUN, SPACE, TOP, passing,
+        result, user_slice, verb, with_storage, working_id,
     };
     use crate::sweep::owner_of;
     use crate::working::{RUN_ARG, short};
@@ -543,8 +611,9 @@ mod tests {
     const GROUP_SIGNAL: &str = "TINI_KILL_PROCESS_GROUP=1";
     /// What asks a suite's outermost capped to claim the container's PID namespace.
     const OWNS_NAMESPACE: &str = "BZ_CAPPED_OWNS_PID_NAMESPACE=1";
-    const ALL_SUITES: [&str; 9] = [
-        "api", "e2e", "falsify", "rust", "holder", "mutants", "soak", "--group", "signal",
+    const ALL_SUITES: [&str; 10] = [
+        "api", "e2e", "gallery", "falsify", "rust", "holder", "mutants", "soak", "--group",
+        "signal",
     ];
 
     fn words(words: &[&str]) -> Vec<String> {
@@ -673,7 +742,8 @@ mod tests {
         assert_eq!(
             build_args,
             [
-                "NODE_VERSION=26".to_owned(),
+                format!("NODE_IMAGE={}", PINS[0].1),
+                format!("PNPM_VERSION={}", PINS[1].1),
                 format!("BASE_REF={BASE_REF}"),
                 format!("{RUN_ARG}={HOST}/{SPACE}/{RUN}"),
             ]
@@ -1389,9 +1459,11 @@ mod tests {
             told.first().unwrap(),
             &format!(
                 "docker build --tag {image} --label {LABEL}=1 --label {OWNER_LABEL}=0 --label \
-                 {HOST_LABEL}={HOST}/{SPACE} --build-arg NODE_VERSION=26 --build-arg BASE_REF={BASE_REF} \
+                 {HOST_LABEL}={HOST}/{SPACE} --build-arg NODE_IMAGE={} --build-arg PNPM_VERSION={} \
+                 --build-arg BASE_REF={BASE_REF} \
                  --build-arg {RUN_ARG}={HOST}/{SPACE}/{DRY_RUN_NAME} \
-                 -f '{DRY_RUN_CONTEXT}/tests/real/Dockerfile' '{DRY_RUN_CONTEXT}'"
+                 -f '{DRY_RUN_CONTEXT}/tests/real/Dockerfile' '{DRY_RUN_CONTEXT}'",
+                PINS[0].1, PINS[1].1,
             )
         );
         let suite = told.get(1).unwrap();
@@ -1404,5 +1476,179 @@ mod tests {
             suite.contains(&format!("--cgroup-parent {SLICE} ")),
             "{suite}"
         );
+    }
+
+    fn is_gallery(args: &[String]) -> bool {
+        is_suite_run(args) && args.iter().any(|arg| arg == "test-gallery")
+    }
+
+    fn copies(fake: &Fake) -> Vec<Vec<String>> {
+        fake.calls()
+            .into_iter()
+            .filter(|c| c.first().is_some_and(|w| w == "cp"))
+            .collect()
+    }
+
+    /// Where the fake's worktree stages the gallery's baselines.
+    fn staging() -> String {
+        format!("{TOP}/tests/e2e/gallery.spec.ts-snapshots.staged-{OWN_PID}")
+    }
+
+    fn gallery_answers(gallery: Answer, cp: Answer) -> impl Fn(&[String]) -> Answer {
+        move |args: &[String]| {
+            if is_gallery(args) {
+                gallery.clone()
+            } else if args.first().is_some_and(|w| w == "cp") {
+                cp.clone()
+            } else {
+                passing(args)
+            }
+        }
+    }
+
+    #[test]
+    fn runs_the_gallery_in_a_container_removed_as_it_exits_and_copies_nothing_out() {
+        let fake = Fake::new(passing);
+        assert_eq!(ran(&fake, &["gallery"]), 0);
+        let suite = first_suite_run(&fake);
+        assert_eq!(suite.get(..2), Some(&words(&["run", "--rm"])[..]));
+        assert!(
+            suite.ends_with(&words(&[IMAGE, "make", "test-gallery"])),
+            "{suite:?}"
+        );
+        assert_eq!(copies(&fake), [] as [Vec<String>; 0]);
+        assert_eq!(fake.replaced(), [] as [PathBuf; 0]);
+        assert_eq!(fake.told(), ["test-real: gallery passed"]);
+    }
+
+    #[test]
+    fn with_update_keeps_the_gallerys_container_and_brings_back_its_fresh_baselines_alone() {
+        let fake = Fake::new(passing);
+        assert_eq!(ran(&fake, &["gallery", "--update"]), 0);
+        let suite = first_suite_run(&fake);
+        assert_eq!(suite.get(..2), Some(&words(&["run", "--init"])[..]));
+        assert!(!suite.contains(&"--rm".to_owned()), "{suite:?}");
+        assert_eq!(value_after(&suite, "--network").as_deref(), Some("none"));
+        assert!(
+            suite.ends_with(&words(&[
+                IMAGE,
+                "make",
+                "test-gallery",
+                "ARGS=--update-snapshots=all"
+            ])),
+            "{suite:?}"
+        );
+        let cp = words(&[
+            "cp",
+            &format!("{RUN}-gallery:/home/node/bazhen/tests/e2e/gallery.spec.ts-snapshots"),
+            &staging(),
+        ]);
+        assert_eq!(copies(&fake), std::slice::from_ref(&cp));
+        assert_eq!(fake.replaced(), [PathBuf::from(staging())]);
+        let calls = fake.calls();
+        let at = |command: &[String]| calls.iter().position(|c| c == command);
+        assert!(at(&suite) < at(&cp) && at(&cp) < at(&removed_all(&["gallery"])));
+        assert_eq!(
+            cleanup(&fake),
+            [removed_all(&["gallery"]), words(&["image", "rm", IMAGE])]
+        );
+    }
+
+    #[test]
+    fn copies_no_baselines_back_from_a_gallery_that_failed_and_removes_its_container() {
+        let fake = Fake::new(gallery_answers(result(1, "", ""), result(0, "", "")));
+        assert_eq!(ran(&fake, &["gallery", "--update"]), 1);
+        assert_eq!(copies(&fake), [] as [Vec<String>; 0]);
+        assert_eq!(fake.replaced(), [] as [PathBuf; 0]);
+        assert_eq!(
+            cleanup(&fake),
+            [removed_all(&["gallery"]), words(&["image", "rm", IMAGE])]
+        );
+        assert_eq!(fake.told(), ["test-real: gallery failed"]);
+    }
+
+    #[test]
+    fn copies_no_baselines_back_once_interrupted_and_removes_the_gallerys_container() {
+        let in_suite = Fake::new(gallery_answers(Answer::Pending, result(0, "", "")))
+            .signal_when("run --init", SIGINT);
+        let cp = format!("cp {RUN}-gallery:{IN_CONTAINER}");
+        let in_copy =
+            Fake::new(gallery_answers(result(0, "", ""), Answer::Pending)).signal_when(&cp, SIGINT);
+        for (fake, copied) in [(&in_suite, 0), (&in_copy, 1)] {
+            assert_eq!(ran(fake, &["gallery", "--update"]), 130);
+            assert_eq!(fake.stopped(), [Stop::Int]);
+            assert_eq!(copies(fake).len(), copied);
+            assert_eq!(fake.replaced(), [] as [PathBuf; 0]);
+            assert_eq!(fake.told(), [] as [String; 0]);
+            assert_eq!(
+                cleanup(fake),
+                [removed_all(&["gallery"]), words(&["image", "rm", IMAGE])]
+            );
+        }
+    }
+
+    #[test]
+    fn fails_and_keeps_the_worktrees_baselines_when_the_copy_out_fails() {
+        let why = "Error: no such file or directory";
+        let fake = Fake::new(gallery_answers(result(0, "", ""), result(1, "", why)));
+        assert_eq!(ran(&fake, &["gallery", "--update"]), 1);
+        assert_eq!(copies(&fake).len(), 1);
+        assert_eq!(fake.replaced(), [] as [PathBuf; 0]);
+        assert!(
+            said(&fake).contains(&format!(
+                "couldn't copy the gallery's baselines out of {RUN}-gallery, so \
+                 tests/e2e/gallery.spec.ts-snapshots is as it was: {why}"
+            )),
+            "{}",
+            said(&fake)
+        );
+        assert_eq!(fake.told(), ["test-real: gallery failed"]);
+        assert_eq!(
+            cleanup(&fake),
+            [removed_all(&["gallery"]), words(&["image", "rm", IMAGE])]
+        );
+    }
+
+    #[test]
+    fn refuses_update_with_another_suite_or_none_before_it_sweeps_or_builds() {
+        for args in [
+            &["--update"][..],
+            &["api", "--update"],
+            &["gallery", "api", "--update"],
+        ] {
+            let fake = Fake::new(passing);
+            assert!(
+                matches!(
+                    run(&words(args), &fake),
+                    Err(Error::Refused(Refused::UpdateOptions))
+                ),
+                "{args:?}"
+            );
+            assert_eq!(fake.calls(), [] as [Vec<String>; 0], "{args:?}");
+        }
+    }
+
+    #[test]
+    fn prints_the_pins_in_order_and_looks_at_nothing_else_even_where_a_run_would_refuse() {
+        let fake = Fake::new(passing)
+            .workstation()
+            .unknown_memory()
+            .var(CPUS_VAR, "0.05");
+        let printed = run(&words(&["--pins"]), &fake);
+        assert!(matches!(printed, Ok(0)), "{printed:?}");
+        assert_eq!(
+            fake.told(),
+            PINS.map(|(name, value)| format!("{name}={value}"))
+        );
+        assert_eq!(fake.calls(), [] as [Vec<String>; 0]);
+        assert_eq!(fake.removed(), [] as [PathBuf; 0]);
+        assert_eq!(fake.said(), [] as [String; 0]);
+        let refused = Fake::new(passing);
+        assert!(matches!(
+            run(&words(&["--pins", "api"]), &refused),
+            Err(Error::Refused(Refused::PinsAlone))
+        ));
+        assert_eq!(refused.told(), [] as [String; 0]);
+        assert_eq!(refused.calls(), [] as [Vec<String>; 0]);
     }
 }

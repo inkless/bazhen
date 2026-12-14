@@ -84,6 +84,7 @@ jobs:
       rust: ${{ steps.affected.outputs.rust }}
       api: ${{ steps.affected.outputs.api }}
       e2e: ${{ steps.affected.outputs.e2e }}
+      gallery: ${{ steps.affected.outputs.gallery }}
       gates: ${{ steps.affected.outputs.gates }}
     steps:
       - uses: actions/checkout@v7
@@ -503,6 +504,102 @@ jobs:
         run: |
           echo "e2e (1/2) and e2e (2/2): $RESULT; select: $SELECTED"
           test "$RESULT" = success || { test "$RESULT" = skipped && test "$SELECTED" = success:false; }
+
+  # The gallery's stories, drawn in the renderer their baselines were drawn in: the gallery stage of
+  # tests/real/Dockerfile, which is test-real's browser stage with the repository's packages, so CI
+  # and `make test-real ARGS=gallery` draw with one Chromium on one Debian. It runs for a change to
+  # the client or the design (`select`), and reaches no network once the image is built. The
+  # image's layers are kept in GitHub Actions' cache, so a change to source alone rebuilds only the
+  # last ones. Not yet a check the branch ruleset requires.
+  gallery-run:
+    name: gallery (renderer)
+    needs: select
+    if: ${{ github.event_name != 'schedule' && !cancelled() && (needs.select.result != 'success' || needs.select.outputs.gallery != 'false') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      # The build arguments a test-real run builds with: the node image by digest, and the tools'
+      # pins.
+      - name: Read the image's pins
+        id: pins
+        run: |
+          {
+            echo "args<<PINS"
+            make -s image-pins
+            echo "PINS"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the renderer
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: tests/real/Dockerfile
+          target: gallery
+          build-args: ${{ steps.pins.outputs.args }}
+          tags: bazhen-gallery
+          load: true
+          # Only main's pushes write the cache, which pull requests read: one image's layers, not
+          # one set a branch.
+          cache-from: type=gha,scope=gallery
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max,scope=gallery' || '' }}
+      # As test-real runs a suite: the init passes a stop to the suite's process group, and the
+      # suite's capped claims the container's PID namespace. Chromium needs more shared memory than
+      # a container's default.
+      - name: make test-gallery
+        timeout-minutes: 15
+        run: >-
+          docker run --name gallery --init
+          --env TINI_KILL_PROCESS_GROUP=1 --env BZ_CAPPED_OWNS_PID_NAMESPACE=1
+          --network none --shm-size 1g --memory 6g --memory-swap 6g
+          bazhen-gallery make test-gallery
+      # The report, and each failed screenshot's expected, actual and diff, from the stopped
+      # container. They hold only the stories' synthetic content, and nothing but files and
+      # folders: a link the container made would upload whatever it named.
+      - name: Copy out the report
+        id: report
+        if: always()
+        run: |
+          mkdir -p gallery-report
+          for dir in playwright-report test-results; do
+            docker cp "gallery:/home/node/bazhen/tests/e2e/$dir" gallery-report/ || echo "no $dir"
+          done
+          odd=$(find gallery-report ! -type f ! -type d)
+          if [ -n "$odd" ]; then
+            echo "neither a file nor a folder, so nothing is uploaded: $odd"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() && steps.report.outcome == 'success' }}
+        with:
+          name: gallery-report
+          path: gallery-report
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The gallery's verdict under a name that stays put, as `api` stands for its suites: it passes
+  # only when the run did, or `select` said the change draws nothing of the client
+  # (`make job-passed`), and a cancelled run cancels it.
+  gallery:
+    needs: [select, gallery-run]
+    if: ${{ !cancelled() && github.event_name != 'schedule' }}
+    runs-on: ubuntu-latest
+    # It builds xtask, with no cache, to judge.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - name: The gallery passed
+        env:
+          RESULT: ${{ needs.gallery-run.result }}
+          SELECT: ${{ needs.select.result }}
+          RUNS: ${{ needs.select.outputs.gallery }}
+        run: |
+          echo "gallery (renderer): $RESULT; select: $SELECT, gallery $RUNS"
+          make -s job-passed ARGS="--job=$RESULT --select=$SELECT --runs=$RUNS"
 
   # The branch's falsify, and the base's for a branch that changes falsify (`falsify --by-base`),
   # each on a runner of its own: one triggered base run does the head's work over again, and the two

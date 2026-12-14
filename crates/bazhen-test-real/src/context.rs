@@ -313,13 +313,18 @@ fn copy_entry(from: &Path, root: &Path, file: &Path) -> Result<(), Error> {
 /// Where the cargo tools' pins live, which CI, the container and xtask's gates read.
 pub const RUST_TOOLS: &str = "crates/bazhen-xtask/rust-tools.json";
 
-/// The image's build arguments, in the order they're passed: the repository's own pins of node,
-/// pnpm and Playwright, and the Rust tools falsify runs, read with `read` from the tree the image
-/// is built from.
+/// Where the node image the test image and the gallery's renderer are built on is pinned, by its
+/// index digest.
+pub const NODE_IMAGE: &str = "tests/real/node-image";
+
+/// The image's build arguments, in the order they're passed: the repository's own pins of the
+/// node image, pnpm and Playwright, and the Rust tools falsify runs, read with `read` from the
+/// tree the image is built from.
 ///
 /// # Errors
 ///
-/// When a file can't be read or parsed, a pin is missing, or `.nvmrc` holds no Node version.
+/// When a file can't be read or parsed, a pin is missing, `.nvmrc` holds no Node version, or the
+/// node image isn't `.nvmrc`'s version by its digest.
 pub fn pins(read: impl Fn(&str) -> Result<String, Error>) -> Result<Vec<(String, String)>, Error> {
     let json = |path: &str| -> Result<Value, Error> {
         serde_json::from_str(&read(path)?)
@@ -349,8 +354,12 @@ pub fn pins(read: impl Fn(&str) -> Result<String, Error>) -> Result<Vec<(String,
             .map(str::to_owned)
             .ok_or_else(|| Error::Pins(format!("{RUST_TOOLS} doesn't pin {name}")))
     };
+    let version = node_version(&read(".nvmrc")?)?;
     Ok(vec![
-        ("NODE_VERSION".to_owned(), node_version(&read(".nvmrc")?)?),
+        (
+            "NODE_IMAGE".to_owned(),
+            node_image(&read(NODE_IMAGE)?, &version)?,
+        ),
         ("PNPM_VERSION".to_owned(), pnpm),
         ("PLAYWRIGHT_VERSION".to_owned(), playwright),
         ("NEXTEST_VERSION".to_owned(), tool("cargo-nextest")?),
@@ -359,7 +368,7 @@ pub fn pins(read: impl Fn(&str) -> Result<String, Error>) -> Result<Vec<(String,
 }
 
 /// The version `.nvmrc` pins, digits and dots, without the `v` it may be written with: the image
-/// is built `FROM node:<version>-trixie`, and no such tag starts with one.
+/// is built on `node:<version>-trixie`, and no such tag starts with one.
 fn node_version(nvmrc: &str) -> Result<String, Error> {
     let version = nvmrc.trim();
     let version = version.strip_prefix('v').unwrap_or(version);
@@ -374,6 +383,41 @@ fn node_version(nvmrc: &str) -> Result<String, Error> {
                 .to_owned(),
         ))
     }
+}
+
+/// The node image [`NODE_IMAGE`] pins, `node:<version>-trixie@sha256:<digest>`: the tag of
+/// `.nvmrc`'s `version`, by the digest of its index, so a tag moved to another build changes no
+/// image.
+fn node_image(pin: &str, version: &str) -> Result<String, Error> {
+    let pin = pin.trim();
+    let tag = format!("node:{version}-trixie");
+    let fix = format!("pin {tag} by its index digest");
+    let (named, digest) = pin
+        .split_once('@')
+        .map_or((pin, None), |(named, digest)| (named, Some(digest)));
+    if named != tag {
+        return Err(Error::Pins(format!(
+            "{NODE_IMAGE} pins {named}, but .nvmrc pins {version}: {fix}"
+        )));
+    }
+    let Some(digest) = digest else {
+        return Err(Error::Pins(format!(
+            "{NODE_IMAGE} pins {tag} by no digest: {fix}, as {tag}@sha256:<digest>"
+        )));
+    };
+    let is_digest = digest.strip_prefix("sha256:").is_some_and(|hex| {
+        hex.len() == 64
+            && hex
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    });
+    if !is_digest {
+        return Err(Error::Pins(format!(
+            "{NODE_IMAGE} pins {tag} by {digest:?}, which is no sha256 digest of 64 lowercase \
+             hex digits: {fix}"
+        )));
+    }
+    Ok(pin.to_owned())
 }
 
 /// Reads a regular file beneath `root` as text, for [`pins`]. No symlink beneath `root` is
@@ -549,7 +593,7 @@ mod tests {
             "/etc/hostname",
         ];
         for nvmrc in nvmrcs {
-            let pinned = pins(repo(&[(".nvmrc", nvmrc), PACKAGE, E2E, TOOLS]));
+            let pinned = pins(repo(&[(".nvmrc", nvmrc), NODE, PACKAGE, E2E, TOOLS]));
             assert!(
                 matches!(&pinned, Err(Error::Pins(message)) if message.starts_with(".nvmrc ")),
                 "{nvmrc:?}: {pinned:?}"
@@ -557,20 +601,124 @@ mod tests {
         }
     }
 
+    /// A node image pin of `tag`, by a digest of the right shape.
+    fn node_pin(tag: &str) -> String {
+        format!("{tag}@sha256:{DIGEST}")
+    }
+
+    /// The node image `files` pin, or why they pin none.
+    fn node_image_of(files: &[(&str, &str)]) -> Result<String, String> {
+        match pins(repo(files)) {
+            Ok(pinned) => Ok(pinned[0].1.clone()),
+            Err(Error::Pins(message)) => Err(message),
+            Err(error) => panic!("{error}"),
+        }
+    }
+
     #[test]
-    fn builds_the_image_on_the_node_pin_without_the_v_nvmrc_may_write_it_with() {
+    fn builds_the_image_on_the_node_image_of_nvmrcs_version_without_the_v_it_may_be_written_with() {
         let nvmrcs = [
-            ("v26.13.0\n", "26.13.0"),
-            ("26.13.0\n", "26.13.0"),
-            ("26\n", "26"),
+            ("v26.13.0\n", "node:26.13.0-trixie"),
+            ("26.13.0\n", "node:26.13.0-trixie"),
+            ("26\n", "node:26-trixie"),
         ];
-        for (nvmrc, version) in nvmrcs {
-            let pinned = pins(repo(&[(".nvmrc", nvmrc), PACKAGE, E2E, TOOLS])).unwrap();
+        for (nvmrc, tag) in nvmrcs {
+            let pin = node_pin(tag);
+            let written = format!("{pin}\n");
+            let pinned = pins(repo(&[
+                (".nvmrc", nvmrc),
+                (NODE_IMAGE, &written),
+                PACKAGE,
+                E2E,
+                TOOLS,
+            ]))
+            .unwrap();
             let node = &pinned[0];
             assert_eq!(
                 (node.0.as_str(), node.1.as_str()),
-                ("NODE_VERSION", version),
+                ("NODE_IMAGE", pin.as_str()),
                 "{nvmrc:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_a_node_image_of_another_version_than_nvmrcs_and_names_the_tag_to_pin() {
+        let pin = node_pin("node:26.13.0-trixie");
+        let refused = node_image_of(&[
+            (".nvmrc", "26.14.0\n"),
+            (NODE_IMAGE, &pin),
+            PACKAGE,
+            E2E,
+            TOOLS,
+        ]);
+        assert_eq!(
+            refused,
+            Err(
+                "tests/real/node-image pins node:26.13.0-trixie, but .nvmrc pins 26.14.0: pin \
+                 node:26.14.0-trixie by its index digest"
+                    .to_owned()
+            )
+        );
+        for named in [
+            "node:26.13.0",
+            "node:26.13.0-bookworm",
+            "node:26.13-trixie",
+            "26.13.0",
+        ] {
+            let pin = node_pin(named);
+            let refused = node_image_of(&[NVMRC, (NODE_IMAGE, &pin), PACKAGE, E2E, TOOLS]);
+            assert!(
+                refused
+                    .as_ref()
+                    .is_err_and(|why| why.contains(", but .nvmrc pins 26.13.0: ")),
+                "{named}: {refused:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_a_node_image_pinned_by_its_tag_alone() {
+        for pin in ["node:26.13.0-trixie", "node:26.13.0-trixie\n"] {
+            let refused = node_image_of(&[NVMRC, (NODE_IMAGE, pin), PACKAGE, E2E, TOOLS]);
+            assert_eq!(
+                refused,
+                Err(
+                    "tests/real/node-image pins node:26.13.0-trixie by no digest: pin \
+                     node:26.13.0-trixie by its index digest, as \
+                     node:26.13.0-trixie@sha256:<digest>"
+                        .to_owned()
+                ),
+                "{pin:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_a_node_image_whose_digest_is_no_sha256_of_64_lowercase_hex_digits() {
+        let digests = [
+            String::new(),
+            "sha256:".to_owned(),
+            DIGEST.to_owned(),
+            format!("sha512:{DIGEST}"),
+            format!("sha256:{}", DIGEST.get(1..).unwrap()),
+            format!("sha256:{DIGEST}0"),
+            format!("sha256:{}", DIGEST.to_uppercase()),
+            format!("sha256:g{}", DIGEST.get(1..).unwrap()),
+            format!("sha256:{DIGEST}\nRUN true"),
+            format!("sha256:{DIGEST}@sha256:{DIGEST}"),
+        ];
+        for digest in digests {
+            let pin = format!("node:26.13.0-trixie@{digest}");
+            let refused = node_image_of(&[NVMRC, (NODE_IMAGE, &pin), PACKAGE, E2E, TOOLS]);
+            assert_eq!(
+                refused,
+                Err(format!(
+                    "tests/real/node-image pins node:26.13.0-trixie by {digest:?}, which is no \
+                     sha256 digest of 64 lowercase hex digits: pin node:26.13.0-trixie by its \
+                     index digest"
+                )),
+                "{digest:?}"
             );
         }
     }
@@ -652,6 +800,11 @@ mod tests {
         r#"{"cargo-deny": "0.1.0", "cargo-mutants": "27.0.0", "cargo-nextest": "0.9.100"}"#,
     );
     const NVMRC: (&str, &str) = (".nvmrc", "26.13.0\n");
+    const DIGEST: &str = "7cac8c49096be811e6fd4b965ace0998580f863837b09ad882cc236c461ac48a";
+    const NODE: (&str, &str) = (
+        NODE_IMAGE,
+        "node:26.13.0-trixie@sha256:7cac8c49096be811e6fd4b965ace0998580f863837b09ad882cc236c461ac48a\n",
+    );
     const PACKAGE: (&str, &str) = ("package.json", r#"{"packageManager": "pnpm@12.16.1"}"#);
     const E2E: (&str, &str) = (
         "tests/e2e/package.json",
@@ -660,9 +813,9 @@ mod tests {
 
     #[test]
     fn builds_the_image_on_the_repositorys_own_node_pnpm_playwright_and_rust_tool_pins() {
-        let pinned = pins(repo(&[NVMRC, PACKAGE, E2E, TOOLS])).unwrap();
+        let pinned = pins(repo(&[NVMRC, NODE, PACKAGE, E2E, TOOLS])).unwrap();
         let expected = [
-            ("NODE_VERSION", "26.13.0"),
+            ("NODE_IMAGE", NODE.1.trim()),
             ("PNPM_VERSION", "12.16.1"),
             ("PLAYWRIGHT_VERSION", "1.64.1"),
             ("NEXTEST_VERSION", "0.9.100"),
@@ -680,21 +833,30 @@ mod tests {
         let unpinned = [
             vec![
                 NVMRC,
+                NODE,
                 ("package.json", r#"{"packageManager": "npm@10"}"#),
                 E2E,
                 TOOLS,
             ],
-            vec![NVMRC, ("package.json", "{}"), E2E, TOOLS],
-            vec![NVMRC, PACKAGE, ("tests/e2e/package.json", "{}"), TOOLS],
+            vec![NVMRC, NODE, ("package.json", "{}"), E2E, TOOLS],
             vec![
                 NVMRC,
+                NODE,
+                PACKAGE,
+                ("tests/e2e/package.json", "{}"),
+                TOOLS,
+            ],
+            vec![
+                NVMRC,
+                NODE,
                 PACKAGE,
                 E2E,
                 (RUST_TOOLS, r#"{"cargo-nextest": "1"}"#),
             ],
-            vec![NVMRC, PACKAGE, E2E],
-            vec![PACKAGE, E2E, TOOLS],
-            vec![NVMRC, ("package.json", "{"), E2E, TOOLS],
+            vec![NVMRC, NODE, PACKAGE, E2E],
+            vec![NODE, PACKAGE, E2E, TOOLS],
+            vec![NVMRC, PACKAGE, E2E, TOOLS],
+            vec![NVMRC, NODE, ("package.json", "{"), E2E, TOOLS],
         ];
         for files in unpinned {
             assert!(pins(repo(&files)).is_err(), "{files:?}");
