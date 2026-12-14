@@ -8,6 +8,7 @@
     "packages/protocol/schema/**",
     "packages/protocol/src/gen/protocol.ts",
     "packages/protocol/src/gen/constants.ts",
-    "packages/protocol/fixtures/**"
+    "packages/protocol/fixtures/**",
+    "apps/web/src/ui/icons.generated.tsx"
   ]
 }

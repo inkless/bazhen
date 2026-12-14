@@ -106,6 +106,7 @@ export type Override = {
     "import/no-nodejs-modules"?: "error";
     "no-restricted-imports"?: Restriction;
     "bazhen/stdio-guard"?: "error" | "off";
+    "bazhen/icon-only"?: "error" | "off";
     "no-restricted-globals"?: ["error", ...{ name: string; message: string }[]] | "off";
     "no-restricted-properties"?: ["error", ...{ property: string; message: string }[]] | "off";
   };
@@ -221,6 +222,9 @@ function overrides(): Override[] {
       files: ["**/*.test.ts", "**/*.test.tsx", "**/testing/**"],
       rules: { "bazhen/stdio-guard": "off" },
     },
+    // Icons are drawn in one component: no other JSX in the web app has an svg of its own.
+    { files: ["apps/web/src/**/*.tsx"], rules: { "bazhen/icon-only": "error" } },
+    { files: ["apps/web/src/ui/Icon.tsx"], rules: { "bazhen/icon-only": "off" } },
     // Bare, and as a property of anything: window, globalThis, self, or destructured.
     {
       files: ["apps/web/src/**"],
@@ -267,6 +271,7 @@ export const config = {
     "bazhen/signal-guard": "error",
     "bazhen/start-guard": "error",
     "bazhen/stdio-guard": "off",
+    "bazhen/icon-only": "off",
   },
   overrides: overrides(),
   ignorePatterns: ["dist/**", "**/node_modules/**"],

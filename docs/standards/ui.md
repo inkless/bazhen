@@ -10,6 +10,7 @@ consistent with the rest and cheap to re-theme.
 | A new pair of foreground and background is added to that test                                | review                                                  |
 | Screens take interactive widgets from `apps/web/src/ui/`, never from `react-aria-components` | `make lint` (`onlyThrough` in `scripts/lint-config.ts`) |
 | Interactive targets are at least `--size-hit-min`                                            | review                                                  |
+| Icons are drawn only by `Icon`, from the vendored set in `design/icons/`                     | `make lint` (`bazhen/icon-only`)                        |
 | A keystroke's path does no work beyond sending it; work over 50 ms yields                    | review                                                  |
 | The page stays ready for a strict CSP: no `eval`, no HTML strings, no remote script          | review                                                  |
 | The page reaches storage only through `deviceStorage` (`apps/web/src/storage.ts`)            | `make lint` (`scripts/lint-config.ts`)                  |
@@ -125,6 +126,25 @@ can't tell. The confirm checks that again against the latest snapshot, and an ag
 exited 15 seconds after the stop is left as it is, with a message. If the page goes away between
 the stop and the respawn, the agent is left exited, with its own Respawn. An agent started without the web client, from the CLI or by a daemon
 restart, is drawn dark and keeps the user's own setting.
+
+## Icons
+
+Icons are [Lucide](https://lucide.dev)'s (ISC), a subset of its SVGs vendored in `design/icons/`,
+pinned to a release in `design/icons/lucide.json`, with its licence notices. The SVGs are the source for every
+client; the web draws them through `apps/web/src/ui/Icon.tsx`, from `icons.generated.tsx`, which
+`make icons` writes and `make check` finds stale.
+
+- `<Icon name="check" />` is the only way to draw one: a screen with an `svg` of its own fails
+  `make lint`. `name` is typed from the generated file, so a name the set lacks fails
+  `make typecheck`.
+- An icon takes the text's colour, so it follows the theme and forced colours; it has no colour or
+  `className` of its own. `size` is `sm` or `md` (`--size-icon-sm`, `--size-icon-md`).
+- With no `label` it is decoration, hidden from assistive technology: the text beside it, or the
+  accessible name of the button around it, says what it means. Give it a `label` only when it
+  stands alone.
+- To add one, follow `design/icons/README.md`: copy its SVG from the pinned release, list it,
+  run `make icons`, then `make icons-verify`, which CI runs nightly, and on a change to the icons,
+  to keep the files equal to upstream's.
 
 ## Interactive widgets
 

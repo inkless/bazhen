@@ -64,3 +64,16 @@ describe("the web app's storage ban", () => {
     ]);
   });
 });
+
+const overridesWith = (value: string) =>
+  config.overrides.filter((o) => o.rules["bazhen/icon-only"] === value).flatMap((o) => o.files);
+
+describe("the web app's icon rule", () => {
+  it("is on for every tsx of apps/web/src, and off for Icon alone", () => {
+    expect([overridesWith("error"), overridesWith("off")]).toEqual([
+      ["apps/web/src/**/*.tsx"],
+      ["apps/web/src/ui/Icon.tsx"],
+    ]);
+    expect(config.rules["bazhen/icon-only"]).toBe("off");
+  });
+});

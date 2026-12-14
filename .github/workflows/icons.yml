@@ -1,0 +1,39 @@
+name: Icons
+
+# design/icons/ against the Lucide release it pins (`make icons-verify`): the release's integrity,
+# and each vendored file byte for byte. It needs the network, so `make check` leaves it out; it runs
+# when the icons or the script change, and nightly, in case the registry's copy has moved.
+on:
+  schedule:
+    - cron: "29 3 * * *"
+  pull_request:
+    paths:
+      - "design/icons/**"
+      - "scripts/icons.ts"
+      - ".github/workflows/icons.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  HUSKY: 0
+
+jobs:
+  icons:
+    name: icons (upstream)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: make icons-verify

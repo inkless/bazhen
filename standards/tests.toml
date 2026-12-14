@@ -28,6 +28,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/shells/ShellsRail.tsx" = "tests/e2e/shells.spec.ts"
 "apps/web/src/shells/ShellPane.tsx" = "tests/e2e/shells.spec.ts"
 "apps/web/src/ui/Tabs.tsx" = "tests/e2e/shells.spec.ts"
+"apps/web/src/ui/icons.generated.tsx" = "scripts/icons.medium.test.ts"
 "apps/web/src/inbox/Inbox.tsx" = "tests/e2e/inbox.spec.ts"
 "apps/web/src/tasks/Tasks.tsx" = "tests/e2e/tasks.spec.ts"
 "apps/web/src/fleet/ThemeNotice.tsx" = "tests/e2e/terminal.spec.ts"

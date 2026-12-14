@@ -6,6 +6,8 @@
 // `start-guard`: a start from child_process is called where it is named, and child_process is
 // loaded only by a static import, so the import matrix and the signal scan read each start.
 // `stdio-guard`: product source starts no async child process.
+// `icon-only`: the web draws an `svg` in one place, `Icon`, which draws Lucide's icons from
+// design/icons/; a screen with an `svg` of its own would be an icon outside the set.
 
 import { CHILD_PROCESS_MODULES, CHILD_PROCESS_STARTS } from "./child-process.ts";
 
@@ -427,9 +429,28 @@ const stdioGuard = {
   },
 };
 
+/** `icon-only`: a JSX `svg` is an error; the one file that draws icons has the rule off. */
+const iconOnly = {
+  create(context: Context) {
+    return {
+      JSXOpeningElement(node: Node) {
+        const name = node["name"];
+        if (isNode(name) && name.type === "JSXIdentifier" && name["name"] === "svg") {
+          context.report({
+            node,
+            message:
+              "Draw an icon with <Icon name=... /> from apps/web/src/ui/Icon.tsx; add the icon to design/icons/ (make icons) if the set lacks it.",
+          });
+        }
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "bazhen" },
   rules: {
+    "icon-only": iconOnly,
     "signal-guard": signalGuard,
     "start-guard": startGuard,
     "stdio-guard": stdioGuard,
