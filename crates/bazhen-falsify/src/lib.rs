@@ -10,6 +10,7 @@ pub mod changes;
 pub mod controls;
 pub mod guards;
 pub mod holder_mutants;
+pub mod ledger;
 pub mod moved_targets;
 pub mod mutants;
 pub mod new_tests;
