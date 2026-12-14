@@ -357,17 +357,21 @@ mod tests {
     }
 
     #[test]
-    fn names_a_shard_whose_listing_gave_another_assignment() {
+    fn names_each_shard_whose_listing_dropped_or_added_a_test() {
         let mut all = ledgers(3, &assignment(&[("a", 1), ("b", 2)]));
         let dropped = assignment(&[("a", 1)]).text();
+        let added = assignment(&[("a", 1), ("b", 2), ("c", 3)]).text();
         all.get_mut("falsify-head-2").unwrap().assignment = dropped;
+        all.get_mut("falsify-head-3").unwrap().assignment = added;
         let g = gather(Half::Head, &all, BINARY);
         assert_eq!(g.code, 1);
         assert_eq!(
             g.said,
             [
                 "falsify: falsify-head-2 (shard 2/3) assigned the new Rust tests otherwise than \
-              shard 1, from listings that differ:\n  - test 2 mutants b"
+              shard 1, from listings that differ:\n  - test 2 mutants b",
+                "falsify: falsify-head-3 (shard 3/3) assigned the new Rust tests otherwise than \
+              shard 1, from listings that differ:\n  + test 3 mutants c"
             ]
         );
     }
