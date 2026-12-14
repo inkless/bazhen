@@ -464,9 +464,19 @@ const takesValuesFrom = (spec: string) =>
   (/^\.\.?\//.test(spec) && spec.endsWith(".ts"));
 
 /**
+ * The values a `.ts` file in `ui/` may take from a module it otherwise may not, by name: each holds
+ * state and makes no element. React Aria's toast queue is the one, since the app keeps a single
+ * queue outside any component.
+ */
+const STATE_VALUES: Readonly<Record<string, readonly string[]>> = {
+  "react-stately": ["ToastQueue"],
+};
+
+/**
  * What a `.ts` file in `ui/` takes that could make an element. Components live in `.tsx` files,
  * which the story check reads, so a `.ts` file there takes types from anywhere but values only from
- * react's hooks, other `.ts` modules and the generated tokens, and re-exports and loads nothing.
+ * react's hooks, other `.ts` modules, the generated tokens and `STATE_VALUES`, and re-exports and
+ * loads nothing.
  */
 function elementImports(source: string): string[] {
   const code = stripComments(source);
@@ -486,8 +496,15 @@ function elementImports(source: string): string[] {
         .replace(/\{[^}]*\}/, "")
         .replace(/,/g, " ")
         .trim();
-      if (outside !== "" || named.some((n) => !n.startsWith("type "))) {
+      const values = named.filter((n) => !n.startsWith("type "));
+      const allowed = STATE_VALUES[spec];
+      if (outside !== "" || (allowed === undefined && values.length > 0)) {
         found.push(`an import from ${spec}`);
+      } else if (allowed !== undefined) {
+        for (const item of values) {
+          const name = item.split(/\s+as\s+/)[0] ?? "";
+          if (!allowed.includes(name)) found.push(`${name} from ${spec}`);
+        }
       }
       continue;
     }
@@ -556,7 +573,8 @@ export function storyGaps(
         ...elementImports(source).map(
           (what) =>
             `${file}: takes ${what}, but a .ts file holds no component, so it takes values only ` +
-            "from react's hooks, other .ts modules and the generated tokens. Write the component " +
+            "from react's hooks, other .ts modules, the generated tokens and react-stately's " +
+            "ToastQueue. Write the component " +
             "in a .tsx file with a story (docs/standards/ui.md, The gallery).",
         ),
       );

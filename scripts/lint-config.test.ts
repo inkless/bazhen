@@ -13,7 +13,11 @@ const patterns = (glob: string) => {
   return rule[1].patterns;
 };
 
-const banned = (glob: string) => patterns(glob).flatMap((p) => p.group);
+/** The modules a glob's files may import nothing from, leaving out bans on some names only. */
+const banned = (glob: string) =>
+  patterns(glob)
+    .filter((p) => p.importNamePattern === undefined)
+    .flatMap((p) => p.group);
 
 describe("generated oxlint config", () => {
   it("bans every form of a web import from packages/protocol, and no package the workspace lacks", () => {

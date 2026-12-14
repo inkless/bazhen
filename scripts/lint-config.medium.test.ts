@@ -22,6 +22,8 @@ const FIXTURES: Record<string, string> = {
   "packages/protocol/src/c.test.ts": 'export { readFileSync } from "node:fs";\n',
   "apps/web/src/d.tsx": 'export { Button } from "react-aria-components";\n',
   "apps/web/src/ui/e.tsx": 'export { Button } from "react-aria-components";\n',
+  "apps/web/src/ui/Menu.tsx": 'export { UNSTABLE_Toast as Toast } from "react-aria-components";\n',
+  "apps/web/src/ui/Toast.tsx": 'export { UNSTABLE_Toast } from "react-aria-components";\n',
   "tests/e2e/u.spec.ts":
     'export { test } from "@playwright/test";\nexport { expect } from "@playwright/test";\n',
   "tests/e2e/v.ts": 'import * as playwright from "@playwright/test";\nexport { playwright };\n',
@@ -101,6 +103,9 @@ describe("the generated oxlint config, run by oxlint", () => {
       ],
       "apps/web/src/d.tsx": ["eslint(no-restricted-imports)"],
       "apps/web/src/ui/e.tsx": [],
+      // React Aria's UNSTABLE_ exports only in the one module an upgrade looks at.
+      "apps/web/src/ui/Menu.tsx": ["eslint(no-restricted-imports)"],
+      "apps/web/src/ui/Toast.tsx": [],
       // Storage only through the web app's storage module; a name of the code's own is no use of it.
       "apps/web/src/z.ts": [
         "eslint(no-restricted-globals)",

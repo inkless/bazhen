@@ -12,7 +12,8 @@
     "@xterm/xterm": "6.0.0",
     "react": "19.3.1",
     "react-aria-components": "1.22.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-stately": "3.51.0"
   },
   "devDependencies": {
     "@react-aria/optimize-locales-plugin": "2.1.0",

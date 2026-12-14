@@ -548,6 +548,46 @@
               },
               {
                 "group": [
+                  "react-aria-components",
+                  "react-aria-components/*"
+                ],
+                "importNamePattern": "^UNSTABLE_",
+                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in apps/web/src/ui/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/ui/Toast.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
                   "ws"
                 ],
                 "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
@@ -578,6 +618,14 @@
                   "!@bazhen/protocol/id"
                 ],
                 "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*"
+                ],
+                "importNamePattern": "^UNSTABLE_",
+                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in apps/web/src/ui/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
               },
               {
                 "group": [
@@ -639,6 +687,14 @@
                   "!@bazhen/protocol/id"
                 ],
                 "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*"
+                ],
+                "importNamePattern": "^UNSTABLE_",
+                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in apps/web/src/ui/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
               },
               {
                 "group": [

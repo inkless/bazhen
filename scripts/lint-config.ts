@@ -32,6 +32,11 @@ export type Area = {
    * it and the files named in `bareFor`, which need none of that, may import `playwrightTestIn`.
    */
   playwrightTestThrough?: { module: string; adds: string; bareFor: string[] };
+  /**
+   * Its one module that may take React Aria's `UNSTABLE_` exports, whose API can change in any
+   * release, so an upgrade has one file to look at (docs/standards/ui.md).
+   */
+  unstableIn?: string;
 };
 
 const PACKAGE_DIR: Record<string, string> = {
@@ -81,6 +86,7 @@ export const MATRIX: Area[] = [
     onlySubpaths: { "@bazhen/protocol": WEB_PROTOCOL },
     platformFree: true,
     thirdParty: ["ws"],
+    unstableIn: "Toast.tsx",
   },
   // Repository scripts: Node tools with no package bans, listed so their small tests get the
   // small-test bans.
@@ -142,7 +148,11 @@ function packagePatterns(name: string, message: string): Pattern {
 }
 
 /** Files an area exempts from one of its bans, as they're the ones it allows that import in. */
-type Exempt = { extendsPlaywrightTest?: boolean; takesBareTest?: boolean };
+type Exempt = {
+  extendsPlaywrightTest?: boolean;
+  takesBareTest?: boolean;
+  takesUnstable?: boolean;
+};
 
 function restrictions(area: Area, smallTest: boolean, exempt: Exempt = {}): Restriction {
   const where = `${area.dir} (tech-stack-and-scaffold.md §3, docs/standards/code.md)`;
@@ -180,6 +190,15 @@ function restrictions(area: Area, smallTest: boolean, exempt: Exempt = {}): Rest
         `${where} takes \`test\` from ${area.dir}/${through.module}, with ${through.adds}: ` +
         `only ${through.bareFor.map((f) => `${area.dir}/${f}`).join(", ")}, which start no daemon, ` +
         `take ${area.dir}/${area.playwrightTestIn}.`,
+    });
+  }
+  if (area.unstableIn !== undefined && exempt.takesUnstable !== true) {
+    patterns.push({
+      group: WIDGET_LIBS,
+      importNamePattern: "^UNSTABLE_",
+      message:
+        `${where} takes React Aria's UNSTABLE_ exports only in ${area.dir}/${area.unstableIn}, ` +
+        "so an upgrade that changes them has one file to look at (docs/standards/ui.md).",
     });
   }
   if (area.thirdParty?.length) {
@@ -226,6 +245,17 @@ function overrides(): Override[] {
                   extendsPlaywrightTest: true,
                   takesBareTest: true,
                 }),
+              },
+            },
+          ]),
+      ...(area.unstableIn === undefined
+        ? []
+        : [
+            {
+              files: [`${area.dir}/${area.unstableIn}`],
+              rules: {
+                ...base,
+                "no-restricted-imports": restrictions(area, false, { takesUnstable: true }),
               },
             },
           ]),
