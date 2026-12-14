@@ -26,7 +26,9 @@ async fn wait(shared: Shared, caller: Option<AgentId>, body: Value) -> (u16, Val
     let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
         .await
         .unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap())
+    let body = serde_json::from_slice(&bytes)
+        .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()));
+    (status, body)
 }
 
 fn on_agent(agent: &str, until: &str, timeout_ms: u64) -> Value {
@@ -335,4 +337,346 @@ fn reads_the_roles_for_a_waits_first_snapshot_off_the_routes_thread() {
         !read_on.contains(&std::thread::current().id()),
         "the wait read the roles on the route's thread"
     );
+}
+
+const NOTE: &str = "note_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b";
+
+const NOTES: crate::layer::Layer = crate::layer::Layer {
+    owns: &["notes"],
+    migrations: &[bazhen_store::Migration {
+        name: "2026-12-14-notes",
+        sql: "CREATE TABLE notes (id TEXT NOT NULL, state TEXT NOT NULL)",
+        run: None,
+    }],
+    waits: &[
+        crate::layer::WaitKindSpec {
+            on: "note.read",
+            judge: read_note,
+        },
+        crate::layer::WaitKindSpec {
+            on: "note.shown",
+            judge: show_call,
+        },
+        crate::layer::WaitKindSpec {
+            on: "note.stuck",
+            judge: stuck,
+        },
+        crate::layer::WaitKindSpec {
+            on: "note.panics",
+            judge: panics,
+        },
+    ],
+    ..crate::layer::Layer::named("notes")
+};
+
+/// Whether a note is read: an agent may not wait on one, and a note's state says where it stands.
+fn read_note(call: &crate::layer::WaitCall<'_>) -> Result<LayerJudged, WaitRefused> {
+    if call.caller.is_some() {
+        return Err(WaitRefused::Forbidden("agents don't wait on notes"));
+    }
+    let Some(Value::String(id)) = call.fields.get("noteId") else {
+        return Err(WaitRefused::Invalid("noteId names the note"));
+    };
+    let state = call
+        .store
+        .query_row("SELECT state FROM notes WHERE id = ?1", [id], |row| {
+            row.get::<_, String>(0)
+        })
+        .map_err(|_| WaitRefused::Unknown("no such note"))?;
+    let (verdict, said, subject) = match state.as_str() {
+        "read" => (LayerVerdict::Met, "is read", id.clone()),
+        "lost" => (
+            LayerVerdict::Never,
+            "is lost, and can't be read now",
+            id.clone(),
+        ),
+        "odd" => (LayerVerdict::Pending, "is odd", "not an id".to_owned()),
+        _ => (LayerVerdict::Pending, "isn't read yet", id.clone()),
+    };
+    Ok(LayerJudged {
+        verdict,
+        said,
+        subject: Some(subject),
+    })
+}
+
+/// What `show_call` saw of each call, as Debug shows it.
+static SHOWN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn show_call(call: &crate::layer::WaitCall<'_>) -> Result<LayerJudged, WaitRefused> {
+    SHOWN.lock().unwrap().push(format!("{call:?}"));
+    Err(WaitRefused::Invalid("shown"))
+}
+
+/// How many of `stuck`'s judgements have started, and whether they may end.
+static STUCK: (std::sync::Mutex<(usize, bool)>, std::sync::Condvar) =
+    (std::sync::Mutex::new((0, false)), std::sync::Condvar::new());
+
+/// A judge that blocks its thread until the test lets it go.
+fn stuck(_: &crate::layer::WaitCall<'_>) -> Result<LayerJudged, WaitRefused> {
+    let (state, freed) = &STUCK;
+    let mut state = state.lock().unwrap();
+    state.0 += 1;
+    while !state.1 {
+        state = freed.wait(state).unwrap();
+    }
+    Err(WaitRefused::Invalid("stuck"))
+}
+
+/// A judge that panics with a field's value in its message, as an `unwrap` over a field would.
+fn panics(call: &crate::layer::WaitCall<'_>) -> Result<LayerJudged, WaitRefused> {
+    let said = call
+        .fields
+        .get("said")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    call.fields.get("missing").expect(said);
+    Err(WaitRefused::Invalid("unpanicked"))
+}
+
+/// Lets every `stuck` judgement end.
+fn free_the_stuck() {
+    let (state, freed) = &STUCK;
+    state.lock().unwrap().1 = true;
+    freed.notify_all();
+}
+
+/// The fixture, its store opened with the notes layer and its waits judged.
+fn notes_fixture() -> Fixture {
+    let mut f = crate::mail::tests::fixture_on(pull(), &[NOTES.segment()]);
+    let kinds = crate::layer::wait_kinds(&f.shared.store, &[NOTES]).unwrap();
+    f.shared = f.shared.clone().with_layer_waits(kinds);
+    f
+}
+
+/// Sets the note `NOTE`'s state, in a commit that adds an event.
+async fn note(shared: &Shared, state: &'static str) {
+    let owner = shared.store.owner("notes").unwrap();
+    shared
+        .store
+        .run(move |store| {
+            store.write(|w| {
+                let notes = w.gated(owner);
+                notes.execute("DELETE FROM notes WHERE id = ?1", [NOTE])?;
+                notes.execute(
+                    "INSERT INTO notes (id, state) VALUES (?1, ?2)",
+                    (NOTE, state),
+                )?;
+                w.connection().execute(
+                    "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+                       SELECT id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}'
+                       FROM host",
+                    (),
+                )?;
+                Ok::<_, AppendError>(())
+            })
+        })
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+fn on_note(fields: &Value, timeout_ms: u64) -> Value {
+    let mut condition = json!({ "on": "note.read" });
+    condition
+        .as_object_mut()
+        .unwrap()
+        .extend(fields.as_object().unwrap().clone());
+    json!({ "condition": condition, "timeoutMs": timeout_ms })
+}
+
+#[test]
+fn judges_a_wait_on_a_layer_s_kind_as_its_judge_says_after_the_subject_s_id_and_nothing_else() {
+    let f = notes_fixture();
+    crate::testing::runtime().block_on(async {
+        note(&f.shared, "new").await;
+        let now = wait(
+            f.shared.clone(),
+            None,
+            on_note(&json!({ "noteId": NOTE }), 0),
+        )
+        .await;
+        let mut waiting = tokio::task::JoinSet::new();
+        waiting.spawn(wait(
+            f.shared.clone(),
+            None,
+            on_note(&json!({ "noteId": NOTE }), 60_000),
+        ));
+        holding(&f.shared.waits, 1).await;
+        note(&f.shared, "read").await;
+        let answer = tokio::time::timeout(DEADLINE, waiting.join_next())
+            .await
+            .expect("still waiting once the note was read")
+            .unwrap()
+            .unwrap();
+        let keys: Vec<&str> = answer
+            .1
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            (said(&now), said(&answer), keys),
+            (
+                (200, "pending", format!("{NOTE}: isn't read yet").as_str()),
+                (200, "met", format!("{NOTE}: is read").as_str()),
+                vec!["said", "verdict"],
+            )
+        );
+    });
+}
+
+#[test]
+fn refuses_a_wait_its_layer_s_judge_refuses_one_on_a_kind_no_layer_serves_and_a_subject_not_an_id()
+{
+    let f = notes_fixture();
+    let agent = Some(f.to.clone());
+    crate::testing::runtime().block_on(async {
+        let noted = json!({ "noteId": NOTE });
+        let unknown = wait(f.shared.clone(), None, on_note(&noted, 60_000)).await;
+        let mut resumed = on_note(&noted, 60_000);
+        resumed["resumed"] = json!(true);
+        let resumed = wait(f.shared.clone(), None, resumed).await;
+        let by_agent = wait(f.shared.clone(), agent, on_note(&noted, 0)).await;
+        let invalid = wait(f.shared.clone(), None, on_note(&json!({ "id": NOTE }), 0)).await;
+        let unserved = json!({ "condition": { "on": "note.lost" }, "timeoutMs": 0 });
+        let unserved = wait(f.shared.clone(), None, unserved).await;
+        note(&f.shared, "lost").await;
+        let lost = wait(f.shared.clone(), None, on_note(&noted, 0)).await;
+        note(&f.shared, "odd").await;
+        let odd = wait(f.shared.clone(), None, on_note(&noted, 0)).await;
+        assert_eq!(
+            [
+                said(&unknown),
+                said(&resumed),
+                said(&by_agent),
+                said(&invalid),
+                said(&unserved),
+                said(&lost),
+            ],
+            [
+                (404, "", "note.read: no such note"),
+                (200, "never", "note.read: no such note"),
+                (403, "", "note.read: agents don't wait on notes"),
+                (400, "", "note.read: noteId names the note"),
+                (400, "", "no layer serves a wait on note.lost"),
+                (
+                    200,
+                    "never",
+                    format!("{NOTE}: is lost, and can't be read now").as_str()
+                ),
+            ]
+        );
+        assert_eq!(odd, (500, json!("Internal Server Error")));
+    });
+}
+
+#[test]
+fn shows_a_layer_s_judge_how_many_fields_a_wait_holds_but_never_a_field() {
+    let f = notes_fixture();
+    crate::testing::runtime().block_on(async {
+        let shown = json!({
+            "condition": { "on": "note.shown", "said": "a secret", "noteId": NOTE },
+            "timeoutMs": 0
+        });
+        assert_eq!(said(&wait(f.shared.clone(), None, shown).await).0, 400);
+    });
+    assert_eq!(
+        *SHOWN.lock().unwrap(),
+        ["WaitCall { fields: 2, caller: None, resumed: false, first: true, .. }"]
+    );
+}
+
+#[test]
+fn judges_a_layer_s_waits_on_a_lane_of_their_own_so_a_stuck_judge_holds_up_no_core_wait() {
+    let f = notes_fixture();
+    let started = || STUCK.0.lock().unwrap().0;
+    crate::testing::runtime().block_on(async {
+        let mut stuck = tokio::task::JoinSet::new();
+        for _ in 0..=crate::layer::LAYER_JUDGES {
+            let body = json!({ "condition": { "on": "note.stuck" }, "timeoutMs": 0 });
+            stuck.spawn(wait(f.shared.clone(), None, body));
+        }
+        tokio::time::timeout(DEADLINE, async {
+            while started() < crate::layer::LAYER_JUDGES {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the lane never filled");
+        let core = tokio::time::timeout(
+            DEADLINE,
+            wait(f.shared.clone(), None, on_agent(f.to.as_str(), "ended", 0)),
+        )
+        .await
+        .expect("a core wait waited on the layers' lane");
+        let waiting = started();
+        free_the_stuck();
+        let ended = tokio::time::timeout(DEADLINE, stuck.join_all())
+            .await
+            .expect("the stuck waits never ended");
+        assert_eq!(
+            (
+                core.0,
+                waiting,
+                ended.iter().map(|a| a.0).collect::<Vec<_>>()
+            ),
+            (
+                200,
+                crate::layer::LAYER_JUDGES,
+                vec![400; crate::layer::LAYER_JUDGES + 1]
+            )
+        );
+    });
+}
+
+#[test]
+fn fails_a_wait_whose_layer_s_judge_panics_logging_its_kind_and_none_of_the_panic_s_message() {
+    let f = notes_fixture();
+    let said = crate::shells::tests::Said::default();
+    let _logging = said.logging();
+    let answer = crate::testing::runtime().block_on(async {
+        let body =
+            json!({ "condition": { "on": "note.panics", "said": "s3cret" }, "timeoutMs": 0 });
+        wait(f.shared.clone(), None, body).await
+    });
+    let logged = said.text();
+    assert_eq!(
+        (
+            answer,
+            logged.contains("layer wait note.panics's judge panicked"),
+            logged.contains("s3cret")
+        ),
+        ((500, json!("Internal Server Error")), true, false)
+    );
+}
+
+#[test]
+fn names_a_layer_s_judge_in_the_log_once_it_runs_past_its_time_while_it_still_runs() {
+    let f = notes_fixture();
+    let said = crate::shells::tests::Said::default();
+    let _logging = said.logging();
+    let warned = "bazhen: layer wait note.stuck's judge has run past 50 ms";
+    crate::testing::runtime().block_on(async {
+        let mut stuck = tokio::task::JoinSet::new();
+        let body = json!({ "condition": { "on": "note.stuck" }, "timeoutMs": 0 });
+        stuck.spawn(wait(f.shared.clone(), None, body));
+        // Well past the 50 ms it warns at, and well inside falsify's least limit.
+        let named = tokio::time::timeout(Duration::from_secs(2), async {
+            while said.times(warned) == 0 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await;
+        let running = stuck.len();
+        free_the_stuck();
+        let ended = tokio::time::timeout(DEADLINE, stuck.join_all())
+            .await
+            .expect("the stuck wait never ended");
+        assert_eq!(
+            (named.is_ok(), running, ended.len(), said.times(warned)),
+            (true, 1, 1, 1)
+        );
+    });
 }

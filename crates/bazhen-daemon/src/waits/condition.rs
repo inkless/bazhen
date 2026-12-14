@@ -17,13 +17,16 @@ use bazhen_protocol::agents::StateSnapshot;
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, MessageId};
-use bazhen_protocol::waits::{AgentCondition, WaitCondition, WaitRequest, WaitResponse};
+use bazhen_protocol::waits::{
+    AgentCondition, LayerWait, WaitCondition, WaitRequest, WaitResponse, WaitVerdict,
+};
 use bazhen_store::{Reads, Sent, SnapshotError, TurnAfterMail};
 
 use super::judges::{self, Unknown};
 use super::{Judged, On, Registry, Waiter, Waits, Watching};
 use crate::accept::Holdable;
 use crate::callers::Caller;
+use crate::layer::{LayerJudged, LayerVerdict, WaitCall, WaitRefused};
 use crate::paired::Viewer;
 use crate::routes::{Shared, Snapshotter, fail, internal};
 
@@ -45,7 +48,8 @@ impl Target {
             WaitCondition::Reply { message_id } => Some(Self::Reply(message_id.clone())),
             WaitCondition::Agent { .. }
             | WaitCondition::Shell { .. }
-            | WaitCondition::Task { .. } => None,
+            | WaitCondition::Task { .. }
+            | WaitCondition::Layer(_) => None,
         }
     }
 }
@@ -76,6 +80,10 @@ enum Unjudged {
     NotSender(MessageId),
     Snapshot(SnapshotError),
     Failed(String),
+    /// A wait on a kind no layer serves.
+    Unserved(String),
+    /// A layer's judge refused the wait, with its status and what it said, after its kind.
+    Layer(StatusCode, ErrorCode, String),
 }
 
 impl Unjudged {
@@ -98,6 +106,12 @@ impl Unjudged {
             ),
             Self::Snapshot(err) => internal(err),
             Self::Failed(err) => internal(err),
+            Self::Unserved(on) => fail(
+                StatusCode::BAD_REQUEST,
+                ErrorCode::InvalidRequest,
+                &format!("no layer serves a wait on {on}"),
+            ),
+            Self::Layer(status, code, said) => fail(*status, *code, said),
         }
     }
 }
@@ -257,8 +271,130 @@ async fn targets(
 /// Where `req`'s condition stands: at its first judgement read alone, refusing a reply waited on
 /// by anyone but the agent `sender`, so the human's own mail too; after, from each commit's
 /// shared read. A target missing at the first judgement is unknown, unless the caller waited on
-/// it before.
+/// it before. A wait on a layer's kind is the layer's to judge.
 async fn judge(
+    shared: &Shared,
+    req: &WaitRequest,
+    target: Option<&Target>,
+    sender: Option<&AgentId>,
+    first: bool,
+) -> Result<Judged<WaitResponse>, Unjudged> {
+    match &req.condition {
+        WaitCondition::Layer(wait) => {
+            layer_judgement(shared, wait, sender, req.resumed == Some(true), first).await
+        }
+        _ => judge_core(shared, req, target, sender, first).await,
+    }
+}
+
+/// Where a wait on a layer's kind stands, as the layer's judge says from what it reads, on a
+/// reader of its own under the layer's owner, in its turn on the layers' lane, which no core wait
+/// takes. A judge slower than [`SLOW_JUDGE`] is logged, by its
+/// kind, the first time.
+async fn layer_judgement(
+    shared: &Shared,
+    wait: &LayerWait,
+    sender: Option<&AgentId>,
+    resumed: bool,
+    first: bool,
+) -> Result<Judged<WaitResponse>, Unjudged> {
+    let Some((spec, owner)) = shared.layer_waits.kind(wait.on()) else {
+        return Err(Unjudged::Unserved(wait.on().to_owned()));
+    };
+    let (fields, caller, store) = (wait.fields().clone(), sender.cloned(), shared.store.clone());
+    let turn = shared.layer_waits.turn().await;
+    let mut judging = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        let reader = store.reader()?;
+        let gated = reader.gated(owner);
+        Ok::<_, Unjudged>((spec.judge)(&WaitCall {
+            fields: &fields,
+            caller: caller.as_ref(),
+            resumed,
+            first,
+            store: &gated,
+        }))
+    });
+    let joined = if let Ok(joined) = tokio::time::timeout(SLOW_JUDGE, &mut judging).await {
+        joined
+    } else {
+        shared.layer_waits.slow(spec.on);
+        judging.await
+    };
+    // A panic's message can hold a field or a row the judge read, so it is told by kind alone.
+    let judged = joined.map_err(|err| {
+        let how = if err.is_panic() {
+            "panicked"
+        } else {
+            "was cancelled"
+        };
+        Unjudged::Failed(format!("layer wait {}'s judge {how}", spec.on))
+    })??;
+    layer_answer(spec.on, judged, first && !resumed)
+}
+
+/// How long a layer's judge may run before the daemon logs its kind, while it still runs.
+pub(crate) const SLOW_JUDGE: Duration = Duration::from_millis(50);
+
+/// The answer to a wait on `on` that its layer judged so: what it says is the layer's fixed text
+/// after the subject's id or the kind. A subject not an id fails the wait. What the wait is on
+/// missing is unknown at a first judgement not `resumed`, and gone after.
+fn layer_answer(
+    on: &str,
+    judged: Result<LayerJudged, WaitRefused>,
+    unknown: bool,
+) -> Result<Judged<WaitResponse>, Unjudged> {
+    let answer = |done, verdict, said: String| Judged {
+        done,
+        value: WaitResponse {
+            verdict,
+            said,
+            agent: None,
+            shell: None,
+            task: None,
+            reply_id: None,
+        },
+    };
+    let refused =
+        |status, code, said: &str| Err(Unjudged::Layer(status, code, format!("{on}: {said}")));
+    match judged {
+        Ok(LayerJudged {
+            verdict,
+            said,
+            subject,
+        }) => {
+            if subject
+                .as_deref()
+                .is_some_and(|id| !bazhen_store::id_shaped(id))
+            {
+                return Err(Unjudged::Failed(format!(
+                    "layer wait {on}'s judge named a subject that isn't an id"
+                )));
+            }
+            let said = format!("{}: {said}", subject.as_deref().unwrap_or(on));
+            Ok(match verdict {
+                LayerVerdict::Met => answer(true, WaitVerdict::Met, said),
+                LayerVerdict::Never => answer(true, WaitVerdict::Never, said),
+                LayerVerdict::Pending => answer(false, WaitVerdict::Pending, said),
+            })
+        }
+        Err(WaitRefused::Invalid(said)) => {
+            refused(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, said)
+        }
+        Err(WaitRefused::Forbidden(said)) => {
+            refused(StatusCode::FORBIDDEN, ErrorCode::Forbidden, said)
+        }
+        Err(WaitRefused::Unknown(said)) if unknown => {
+            refused(StatusCode::NOT_FOUND, ErrorCode::NotFound, said)
+        }
+        Err(WaitRefused::Unknown(said)) => {
+            Ok(answer(true, WaitVerdict::Never, format!("{on}: {said}")))
+        }
+    }
+}
+
+/// Where a wait on one of the core's kinds stands.
+async fn judge_core(
     shared: &Shared,
     req: &WaitRequest,
     target: Option<&Target>,
@@ -296,6 +432,11 @@ async fn judge(
                 _ => None,
             };
             judges::reply(&view, message_id, sent)
+        }
+        WaitCondition::Layer(_) => {
+            return Err(Unjudged::Failed(
+                "a layer's wait reached the core's judges".to_owned(),
+            ));
         }
     };
     judged.map_err(Unjudged::Unknown)

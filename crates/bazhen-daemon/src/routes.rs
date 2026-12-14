@@ -122,6 +122,8 @@ pub(crate) struct Shared {
     pub(crate) push: Option<crate::mail::PushTo>,
     /// The waits held open, under each listener's cap and each caller's.
     pub(crate) waits: crate::waits::Waits,
+    /// The kinds of wait the layers serve.
+    pub(crate) layer_waits: crate::layer::WaitKinds,
     /// Which dashboards are in sight, as their event streams say.
     pub(crate) presence: Arc<crate::presence::Presence>,
 }
@@ -157,7 +159,14 @@ impl Shared {
                 crate::accept::HTTP.connections,
             ),
             presence: Arc::default(),
+            layer_waits: crate::layer::WaitKinds::default(),
         }
+    }
+
+    /// The same, judging the layers' kinds of wait, `waits`.
+    pub(crate) fn with_layer_waits(mut self, waits: crate::layer::WaitKinds) -> Self {
+        self.layer_waits = waits;
+        self
     }
 
     /// The same, holding waits on at most half of each listener's connections: the socket's

@@ -545,7 +545,8 @@ pub struct LayerEvent {
 }
 
 /// Whether `text` is an id as the daemon's are: a lowercase prefix, `_`, then a `UUIDv7`.
-fn id_shaped(text: &str) -> bool {
+#[must_use]
+pub fn id_shaped(text: &str) -> bool {
     text.split_once('_').is_some_and(|(prefix, _)| {
         !prefix.is_empty() && prefix.bytes().all(|b| b.is_ascii_lowercase()) && is_id(prefix, text)
     })

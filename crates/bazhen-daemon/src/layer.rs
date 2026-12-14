@@ -25,6 +25,7 @@ pub use bazhen_protocol::ids::{AgentId, AttentionId};
 pub use bazhen_protocol::mail::AttentionAction;
 pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName};
 pub use bazhen_protocol::shells::TuiTheme;
+use bazhen_protocol::waits::{CORE_WAITS, is_wait_kind};
 pub use bazhen_store::{Actor, AppendError, AttentionKindSpec, EventKind, LayerEvent};
 use bazhen_store::{Gated, Migration, Owner, Segment};
 use tokio::sync::watch;
@@ -53,6 +54,9 @@ pub struct Layer {
     /// kind and no other layer's is, offering only reply and dismiss, or the daemon refuses to
     /// start.
     pub attention: &'static [AttentionKindSpec],
+    /// The kinds of wait it serves on `POST /v1/waits`: each `on` named as no core wait and no
+    /// other layer's is, or the daemon refuses to start.
+    pub waits: &'static [WaitKindSpec],
     /// Its routes, given the handle each request's caller acts through.
     pub routes: fn(RouteCore) -> Routes,
     /// Starts what it runs beside the daemon, on `TaskTracker`, which the daemon waits on as it
@@ -70,6 +74,7 @@ impl Layer {
             migrations: &[],
             events: &[],
             attention: &[],
+            waits: &[],
             routes: |_| Routes::default(),
             start: |_, _, _| {},
         }
@@ -530,6 +535,159 @@ impl<'a> Deref for LayerTx<'a> {
     }
 }
 
+/// A kind of wait a layer serves: a wait whose condition's `on` names it is judged by `judge`, on
+/// each commit while it is open.
+#[derive(Debug, Clone, Copy)]
+pub struct WaitKindSpec {
+    /// The kind's name, a condition's `on`: lowercase letters, digits, `_` and `.`.
+    pub on: &'static str,
+    /// Where a wait stands, from what the call shows. It runs on a reader of its own, off the
+    /// async threads, once a commit for each open wait of its kind, so it reads little.
+    pub judge: fn(&WaitCall<'_>) -> Result<LayerJudged, WaitRefused>,
+}
+
+/// What a layer's judge sees of a wait: the fields its condition holds, who waits, and reads of
+/// the core's typed rows and the layer's own tables.
+pub struct WaitCall<'a> {
+    /// The condition's fields besides `on`, which the layer reads as its own type.
+    pub fields: &'a serde_json::Map<String, serde_json::Value>,
+    /// The agent waiting, or none for the human.
+    pub caller: Option<&'a AgentId>,
+    /// Whether the caller waited on this condition before, and the daemon answered.
+    pub resumed: bool,
+    /// Whether this is the wait's first judgement.
+    pub first: bool,
+    /// The layer's tables, and the core's typed reads through [`Gated::reads`].
+    pub store: &'a Gated<'a>,
+}
+
+/// The condition's fields may hold what a human wrote: by how many there are alone.
+impl fmt::Debug for WaitCall<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WaitCall")
+            .field("fields", &self.fields.len())
+            .field("caller", &self.caller)
+            .field("resumed", &self.resumed)
+            .field("first", &self.first)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Where a layer's wait stands. The waiting caller is told the verdict and `said`, after the
+/// subject's id or else the kind: text fixed in the layer and an id, never a person's words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LayerJudged {
+    pub verdict: LayerVerdict,
+    pub said: &'static str,
+    /// The id of what the wait is on, if it says it: an id as the daemon's are, or the wait fails.
+    pub subject: Option<String>,
+}
+
+/// A layer's wait's verdict: met and can't be, which answer it, or not yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LayerVerdict {
+    Met,
+    Never,
+    Pending,
+}
+
+/// Why a layer won't judge a wait, said in text fixed in the layer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaitRefused {
+    /// Its fields aren't the kind's: 400.
+    Invalid(&'static str),
+    /// The caller may not wait on it: 403.
+    Forbidden(&'static str),
+    /// What it waits on doesn't exist: 404 at a first judgement not resumed, after which the wait
+    /// can never be met.
+    Unknown(&'static str),
+}
+
+/// How many layers' judgements run at once, each on a blocking thread: a slow judge holds up the
+/// layers' other waits alone, and leaves the rest of the blocking pool to the core's. A judge that
+/// never returns holds its turn for good, so the lane is a turn narrower from then on; the
+/// slow-judge warning names its kind once it has run past `SLOW_JUDGE`.
+pub(crate) const LAYER_JUDGES: usize = 4;
+
+/// The kinds of wait the layers serve, each with the layer's owner, which its judge reads under;
+/// the lane their judgements take turns on; and the kinds a judge was logged slow for, each once.
+#[derive(Debug, Clone)]
+pub(crate) struct WaitKinds {
+    kinds: Arc<[(WaitKindSpec, Owner)]>,
+    lane: Arc<tokio::sync::Semaphore>,
+    slow: Arc<std::sync::Mutex<std::collections::HashSet<&'static str>>>,
+}
+
+impl Default for WaitKinds {
+    fn default() -> Self {
+        Self {
+            kinds: Arc::new([]),
+            lane: Arc::new(tokio::sync::Semaphore::new(LAYER_JUDGES)),
+            slow: Arc::default(),
+        }
+    }
+}
+
+impl WaitKinds {
+    /// A turn on the layers' lane, held while one judgement runs.
+    pub(crate) async fn turn(&self) -> Option<tokio::sync::OwnedSemaphorePermit> {
+        Arc::clone(&self.lane).acquire_owned().await.ok()
+    }
+
+    /// The kind named `on`, if a layer serves it.
+    pub(crate) fn kind(&self, on: &str) -> Option<(WaitKindSpec, Owner)> {
+        self.kinds.iter().find(|(spec, _)| spec.on == on).copied()
+    }
+
+    /// Notes that a judgement of `on` has run past
+    /// [`SLOW_JUDGE`](crate::waits::condition::SLOW_JUDGE), logging the kind the first time.
+    pub(crate) fn slow(&self, on: &'static str) {
+        let first = self
+            .slow
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(on);
+        if first {
+            tracing::warn!(
+                "bazhen: layer wait {on}'s judge has run past {} ms; it runs once a commit for \
+                 each open wait on {on}",
+                crate::waits::condition::SLOW_JUDGE.as_millis()
+            );
+        }
+    }
+}
+
+/// The kinds of wait `layers` serve.
+///
+/// # Errors
+///
+/// A line naming the first kind named as no kind may be, as a core wait is or as an earlier
+/// layer's is, or a layer the store didn't open with.
+pub(crate) fn wait_kinds(store: &Writer, layers: &[Layer]) -> Result<WaitKinds, String> {
+    let mut kinds: Vec<(WaitKindSpec, Owner)> = Vec::new();
+    for (layer, owner) in owners(store, layers)? {
+        for spec in layer.waits {
+            if !is_wait_kind(spec.on) || CORE_WAITS.contains(&spec.on) {
+                return Err(format!(
+                    "layer {} serves a wait on {:?}, a core wait's kind or no kind's name",
+                    layer.name, spec.on
+                ));
+            }
+            if kinds.iter().any(|(kind, _)| kind.on == spec.on) {
+                return Err(format!(
+                    "layer {} serves a wait on {}, which an earlier layer serves",
+                    layer.name, spec.on
+                ));
+            }
+            kinds.push((*spec, owner));
+        }
+    }
+    Ok(WaitKinds {
+        kinds: kinds.into(),
+        ..WaitKinds::default()
+    })
+}
+
 /// Each of `layers`, with what it owns in the store.
 ///
 /// # Errors
@@ -960,6 +1118,53 @@ mod tests {
             .into_iter()
             .map(|event| event.actor)
             .collect()
+    }
+
+    #[test]
+    fn refuses_a_layer_serving_a_wait_on_a_core_kind_an_earlier_layer_s_or_no_kind_s_name() {
+        const fn judge(_: &WaitCall<'_>) -> Result<LayerJudged, WaitRefused> {
+            Err(WaitRefused::Invalid("none"))
+        }
+        const fn serving(name: &'static str, on: &'static [WaitKindSpec]) -> Layer {
+            Layer {
+                waits: on,
+                ..Layer::named(name)
+            }
+        }
+        const fn kind(on: &'static str) -> WaitKindSpec {
+            WaitKindSpec { on, judge }
+        }
+        const A: &[WaitKindSpec] = &[kind("note.read")];
+        const CORE: &[WaitKindSpec] = &[kind("task")];
+        const NAMELESS: &[WaitKindSpec] = &[kind("Note")];
+        let refused = |layers: &[Layer]| {
+            let dir = TempDir::new("layer-waits");
+            let path = dir.path().join("bazhen.db");
+            let segments: Vec<Segment> = layers.iter().map(Layer::segment).collect();
+            let store = bazhen_store::Store::open_layered(&path, &segments).unwrap();
+            let writer = crate::writer::start(store, &path).unwrap().0;
+            wait_kinds(&writer, layers).map(|kinds| kinds.kind("note.read").is_some())
+        };
+        assert_eq!(
+            [
+                refused(&[serving("a", A)]),
+                refused(&[serving("a", A), serving("b", A)]),
+                refused(&[serving("a", CORE)]),
+                refused(&[serving("a", NAMELESS)]),
+            ],
+            [
+                Ok(true),
+                Err("layer b serves a wait on note.read, which an earlier layer serves".to_owned()),
+                Err(
+                    "layer a serves a wait on \"task\", a core wait's kind or no kind's name"
+                        .to_owned()
+                ),
+                Err(
+                    "layer a serves a wait on \"Note\", a core wait's kind or no kind's name"
+                        .to_owned()
+                ),
+            ]
+        );
     }
 
     #[test]

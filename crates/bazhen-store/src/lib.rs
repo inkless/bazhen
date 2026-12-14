@@ -61,7 +61,7 @@ pub use devices::{
 };
 pub use events::{
     Actor, AppendError, FrameError, Kinds, LayerEvent, NewEvent, OnceError, Page, Reads,
-    StoredEvent, TerminalChange, Writer,
+    StoredEvent, TerminalChange, Writer, id_shaped,
 };
 pub use gate::{CoreReads, Gated, Owner};
 pub use hooks::{AgentBinding, MAX_TRANSCRIPT_PATH};
