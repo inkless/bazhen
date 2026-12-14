@@ -445,9 +445,9 @@ impl Writer<'_> {
         Reads(&self.tx)
     }
 
-    /// Writes and reads from outside the core, of what `owns` names alone, in this transaction.
-    pub fn gated(&self, owns: &'static [&'static str]) -> crate::Gated<'_> {
-        crate::Gated::new(&self.tx, self.gate, owns)
+    /// Writes and reads from outside the core, of what `owner` owns alone, in this transaction.
+    pub fn gated(&self, owner: crate::Owner) -> crate::Gated<'_> {
+        crate::Gated::new(&self.tx, self.gate, owner)
     }
 
     /// The connection, for reading inside the transaction.

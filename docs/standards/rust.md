@@ -760,7 +760,12 @@ async runtime (§ Crates). A crate the CLI or the hook shares stays blocking.
   WebSockets go through axum's.
 - **SQLite:** rusqlite with SQLite bundled, so the version is the lockfile's, not the host's. WAL,
   `STRICT` tables, and a database file of mode 0600. One thread owns the connection that writes;
-  readers open their own. Migrations are a named set the database records as applied.
+  readers open their own. Migrations are a named set the database records as applied. A layer's
+  SQL runs through the store's gate, a SQLite authorizer holding each statement, its migrations'
+  too, to what the layer owns, every index included; after each of its migrations the store reads
+  the schema left, refusing a name no segment owns and a foreign key acting across owners, which
+  no authorizer sees. The gate holds only while rusqlite is built without `cache`,
+  `functions` and `load_extension`, which `make check` checks in Cargo's resolve.
 - **Logging:** § Logging, with a span per connection, terminal and agent, and no token, device
   secret or brief in a field.
 - **The daemon serves only what it has.** A `/v1` path it has no route for answers 404: a surface

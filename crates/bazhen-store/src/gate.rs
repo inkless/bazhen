@@ -4,6 +4,16 @@
 //! any schema change and anything that would reach past the transaction. The gate is disarmed
 //! once the statement is prepared, so the core's own statements, in the same transaction too, run
 //! as before. Every connection the store opens has it.
+//!
+//! A layer's migrations run with the gate armed to its schema: they may make, change and drop
+//! only what the layer owns, an index or trigger only on a table it owns, write only its own rows,
+//! and read any table but what proves a caller or answers one, so a layer can fill a table from
+//! the core's; no pragma, attachment or transaction. Renaming names only the old name to the
+//! gate, so the store checks the schema each migration leaves behind as well (`owners`).
+//!
+//! `SQLite` prepares a statement again when the schema changed after it was prepared, with the
+//! gate disarmed by then. That statement is the same text the gate passed, and only migrations
+//! change the schema, all run as the store opens, before any layer's statement is prepared.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -12,25 +22,50 @@ use rusqlite::{Connection, Params, Row, Statement};
 
 use crate::events::Reads;
 
-/// What the statement being prepared may touch, or none while no layer's is.
-pub(crate) type Gate = Arc<Mutex<Option<&'static [&'static str]>>>;
+/// What the statement being prepared may do, or none while no layer's is.
+pub(crate) type Gate = Arc<Mutex<Option<Policy>>>;
+
+/// What the gate lets a layer's statement do, with the names it owns.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Policy {
+    /// Its rows, as its code reads and writes them.
+    Rows(&'static [&'static str]),
+    /// Its schema, as its migrations make it.
+    Schema(&'static [&'static str]),
+}
+
+/// What a layer the store opened with owns: the tables, views and triggers it declared, which the
+/// store checked no other segment owns. Only the store makes one.
+#[derive(Debug, Clone, Copy)]
+pub struct Owner {
+    owns: &'static [&'static str],
+}
+
+impl Owner {
+    pub(crate) const fn new(owns: &'static [&'static str]) -> Self {
+        Self { owns }
+    }
+}
 
 /// Sets the gate's authorizer on `db`, disarmed.
 pub(crate) fn install(db: &mut Connection) -> rusqlite::Result<Gate> {
     let gate = Gate::default();
     let held = Arc::clone(&gate);
     db.authorizer(Some(move |context: AuthContext<'_>| {
-        held_by(&held).map_or(Authorization::Allow, |owns| decide(owns, &context))
+        held_by(&held).map_or(Authorization::Allow, |policy| match policy {
+            Policy::Rows(owns) => decide(owns, &context),
+            Policy::Schema(owns) => decide_schema(owns, &context),
+        })
     }))?;
     Ok(gate)
 }
 
 /// The gate's setting. Nothing panics while holding it, and a setting is whole either way.
-fn held_by(gate: &Gate) -> Option<&'static [&'static str]> {
+fn held_by(gate: &Gate) -> Option<Policy> {
     *lock(gate)
 }
 
-fn lock(gate: &Gate) -> MutexGuard<'_, Option<&'static [&'static str]>> {
+fn lock(gate: &Gate) -> MutexGuard<'_, Option<Policy>> {
     gate.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -59,14 +94,107 @@ fn decide(owns: &[&str], context: &AuthContext<'_>) -> Authorization {
     }
 }
 
-/// The gate armed to `owns` until dropped, an unwinding panic or an early return too.
+/// What in the core's tables proves a caller or answers one, by table and column, or the whole
+/// table: device and agent tokens' hashes, a shell's report token's, and idempotent answers. No
+/// layer's migration reads it.
+const SECRET: &[(&str, Option<&str>)] = &[
+    ("devices", None),
+    ("idempotency_keys", None),
+    ("agent_sessions", Some("token_hash")),
+    ("terminals", Some("report_token_hash")),
+];
+
+fn secret(table: &str, column: &str) -> bool {
+    SECRET.iter().any(|(t, c)| {
+        t.eq_ignore_ascii_case(table) && c.is_none_or(|c| c.eq_ignore_ascii_case(column))
+    })
+}
+
+/// Whether a migration of a layer owning `owns` may take `context`'s action: make, alter or drop
+/// what it owns, an index or trigger on a table it owns, write its own rows and the schema's rows
+/// that record it, check its own table, and read any table but [`SECRET`]'s; nothing else.
+fn decide_schema(owns: &[&str], context: &AuthContext<'_>) -> Authorization {
+    let owned = |name: &str| owns.iter().any(|o| o.eq_ignore_ascii_case(name));
+    let main = matches!(context.database_name, None | Some("main"));
+    // A schema change reads and rewrites the schema's own table, in `temp` too when it renames.
+    let schema = |table: &str| {
+        [
+            "sqlite_master",
+            "sqlite_schema",
+            "sqlite_temp_master",
+            "sqlite_temp_schema",
+        ]
+        .iter()
+        .any(|t| t.eq_ignore_ascii_case(table))
+    };
+    let allowed = match context.action {
+        AuthAction::CreateTable { table_name: name }
+        | AuthAction::DropTable { table_name: name }
+        | AuthAction::CreateView { view_name: name }
+        | AuthAction::DropView { view_name: name } => main && owned(name),
+        // Dropping a column names it where the database would be; the action names the database.
+        AuthAction::AlterTable {
+            database_name,
+            table_name,
+        } => database_name == "main" && owned(table_name),
+        AuthAction::CreateIndex {
+            index_name,
+            table_name,
+        }
+        | AuthAction::DropIndex {
+            index_name,
+            table_name,
+        } => main && owned(index_name) && owned(table_name),
+        AuthAction::CreateTrigger {
+            trigger_name,
+            table_name,
+        }
+        | AuthAction::DropTrigger {
+            trigger_name,
+            table_name,
+        } => main && owned(trigger_name) && owned(table_name),
+        AuthAction::Insert { table_name }
+        | AuthAction::Update { table_name, .. }
+        | AuthAction::Delete { table_name } => schema(table_name) || (main && owned(table_name)),
+        AuthAction::Read {
+            table_name,
+            column_name,
+        } => (main && !secret(table_name, column_name)) || schema(table_name),
+        // Building an index again orders its rows afresh, which changes no row.
+        AuthAction::Reindex { index_name } => main && owned(index_name),
+        // Adding a column to a strict table checks the rows it holds, reading them alone.
+        AuthAction::Pragma {
+            pragma_name,
+            pragma_value,
+        } => main && pragma_name == "quick_check" && pragma_value.is_some_and(owned),
+        AuthAction::Select | AuthAction::Recursive | AuthAction::Function { .. } => true,
+        _ => false,
+    };
+    if allowed {
+        Authorization::Allow
+    } else {
+        Authorization::Deny
+    }
+}
+
+/// The gate armed to `policy` until dropped, an unwinding panic or an early return too.
 struct Armed<'g>(&'g Gate);
 
 impl<'g> Armed<'g> {
-    fn new(gate: &'g Gate, owns: &'static [&'static str]) -> Self {
-        *lock(gate) = Some(owns);
+    fn new(gate: &'g Gate, policy: Policy) -> Self {
+        *lock(gate) = Some(policy);
         Self(gate)
     }
+}
+
+/// Runs `migrate`, a migration of a layer owning `owns`, with the gate armed to its schema.
+pub(crate) fn migrating<T>(
+    gate: &Gate,
+    owns: &'static [&'static str],
+    migrate: impl FnOnce() -> T,
+) -> T {
+    let _armed = Armed::new(gate, Policy::Schema(owns));
+    migrate()
 }
 
 impl Drop for Armed<'_> {
@@ -76,7 +204,7 @@ impl Drop for Armed<'_> {
 }
 
 /// SQL from outside the core, on a connection the store opened: each statement may touch only
-/// what `owns` names, and is one statement, prepared afresh so the gate always sees it. It offers
+/// what its [`Owner`] owns, and is one statement, prepared afresh so the gate always sees it. It offers
 /// no connection, and rusqlite is built without its statement cache, so nothing prepared without
 /// the gate reaches it.
 #[derive(Debug)]
@@ -87,16 +215,16 @@ pub struct Gated<'c> {
 }
 
 impl<'c> Gated<'c> {
-    pub(crate) const fn new(
-        db: &'c Connection,
-        gate: &'c Gate,
-        owns: &'static [&'static str],
-    ) -> Self {
-        Self { db, gate, owns }
+    pub(crate) const fn new(db: &'c Connection, gate: &'c Gate, owner: Owner) -> Self {
+        Self {
+            db,
+            gate,
+            owns: owner.owns,
+        }
     }
 
     fn prepare(&self, sql: &str) -> rusqlite::Result<Statement<'c>> {
-        let _armed = Armed::new(self.gate, self.owns);
+        let _armed = Armed::new(self.gate, Policy::Rows(self.owns));
         self.db.prepare(sql)
     }
 
@@ -155,20 +283,43 @@ mod tests {
         name: "2026-12-13-a-layers-notes",
         sql: "CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL) STRICT;\n\
               CREATE VIEW recent AS SELECT body FROM notes;\n\
-              CREATE VIEW unowned AS SELECT body FROM notes;\n",
+              CREATE TABLE pinned (id INTEGER PRIMARY KEY) STRICT;\n\
+              CREATE TRIGGER pinned_purge AFTER INSERT ON pinned BEGIN DELETE FROM events; END;\n\
+              CREATE TABLE counted (id INTEGER PRIMARY KEY) STRICT;\n\
+              CREATE TABLE tally (n INTEGER NOT NULL) STRICT;\n\
+              CREATE TRIGGER counted_tally AFTER INSERT ON counted \
+                BEGIN INSERT INTO tally (n) VALUES (new.id); END;\n\
+              CREATE VIEW over_core AS SELECT id FROM terminals;\n",
         run: None,
     };
-    const OWNS: &[&str] = &["notes", "recent"];
+    const OWNS: &[&str] = &[
+        "notes",
+        "recent",
+        "pinned",
+        "pinned_purge",
+        "counted",
+        "tally",
+        "counted_tally",
+        "over_core",
+    ];
+    const LAYER: Segment = Segment {
+        name: "a layer",
+        owns: OWNS,
+        migrations: &[NOTES],
+    };
 
-    fn layered(dir: &TempDir) -> Store {
-        let layer = Segment {
-            name: "a layer",
-            migrations: &[NOTES],
-        };
-        Store::open_layered(&dir.db("a.db"), &[layer]).unwrap()
+    /// A store with the layer, and a view over its notes that the core made, which it doesn't own.
+    fn layered(dir: &TempDir) -> (Store, Owner) {
+        let store = Store::open_layered(&dir.db("a.db"), &[LAYER]).unwrap();
+        store
+            .db
+            .execute_batch("CREATE VIEW unowned AS SELECT body FROM notes")
+            .unwrap();
+        let owner = store.owner(LAYER.name).unwrap();
+        (store, owner)
     }
 
-    fn denied(result: rusqlite::Result<usize>) -> bool {
+    fn denied<T>(result: rusqlite::Result<T>) -> bool {
         result.is_err_and(|e| {
             e.sqlite_error_code() == Some(ErrorCode::AuthorizationForStatementDenied)
         })
@@ -177,10 +328,10 @@ mod tests {
     #[test]
     fn lets_a_layer_write_and_read_its_own_tables_and_views_beside_the_core_s_reads() {
         let dir = TempDir::new("gate-own");
-        let mut store = layered(&dir);
+        let (mut store, owner) = layered(&dir);
         let (written, epoch, events) = store
             .write(|w| -> rusqlite::Result<_> {
-                let gated = w.gated(OWNS);
+                let gated = w.gated(owner);
                 gated.execute("INSERT INTO notes (body) VALUES (?1)", ["a"])?;
                 gated.execute("UPDATE notes SET body = body || 'b'", ())?;
                 let written: Vec<String> =
@@ -194,7 +345,7 @@ mod tests {
             .unwrap();
         let reader = Reader::open(&dir.db("a.db")).unwrap();
         let read: String = reader
-            .gated(OWNS)
+            .gated(owner)
             .query_row("SELECT body FROM notes", (), |r| r.get(0))
             .unwrap();
         assert_eq!(
@@ -206,7 +357,7 @@ mod tests {
     #[test]
     fn refuses_a_layer_anything_but_rows_of_its_own_as_an_authorization_denial() {
         let dir = TempDir::new("gate-refuses");
-        let mut store = layered(&dir);
+        let (mut store, owner) = layered(&dir);
         let refused = [
             "PRAGMA foreign_keys = OFF",
             "PRAGMA user_version",
@@ -232,7 +383,7 @@ mod tests {
         ];
         let written: Vec<(&str, bool)> = store
             .write(|w| -> rusqlite::Result<_> {
-                let gated = w.gated(OWNS);
+                let gated = w.gated(owner);
                 Ok(refused
                     .iter()
                     .map(|sql| (*sql, denied(gated.execute(sql, ()))))
@@ -242,7 +393,7 @@ mod tests {
         let reader = Reader::open(&dir.db("a.db")).unwrap();
         let read: Vec<(&str, bool)> = refused
             .iter()
-            .map(|sql| (*sql, denied(reader.gated(OWNS).execute(sql, ()))))
+            .map(|sql| (*sql, denied(reader.gated(owner).execute(sql, ()))))
             .collect();
         let all: Vec<(&str, bool)> = refused.iter().map(|sql| (*sql, true)).collect();
         assert_eq!((written, read), (all.clone(), all));
@@ -251,10 +402,10 @@ mod tests {
     #[test]
     fn runs_one_statement_of_a_layer_s_at_a_time_and_checks_a_second_as_it_would_the_first() {
         let dir = TempDir::new("gate-one");
-        let mut store = layered(&dir);
+        let (mut store, owner) = layered(&dir);
         let (two, reaching, notes) = store
             .write(|w| -> rusqlite::Result<_> {
-                let gated = w.gated(OWNS);
+                let gated = w.gated(owner);
                 let two = gated.execute(
                     "INSERT INTO notes (body) VALUES ('a'); INSERT INTO notes (body) VALUES ('b')",
                     (),
@@ -277,14 +428,14 @@ mod tests {
     #[test]
     fn disarms_the_gate_after_a_refusal_or_a_panic_while_armed() {
         let dir = TempDir::new("gate-panic");
-        let mut store = layered(&dir);
+        let (mut store, owner) = layered(&dir);
         let refused = store.write(|w| -> rusqlite::Result<usize> {
-            w.gated(OWNS).execute("DELETE FROM events", ())
+            w.gated(owner).execute("DELETE FROM events", ())
         });
         let after_refusal = store.db.prepare("SELECT count(*) FROM events").is_ok();
         let gate = Arc::clone(&store.gate);
         let panicked = std::panic::catch_unwind(move || {
-            let _armed = Armed::new(&gate, OWNS);
+            let _armed = Armed::new(&gate, Policy::Rows(OWNS));
             panic!("while armed");
         });
         let after_panic = store
@@ -301,6 +452,105 @@ mod tests {
                 after_panic
             ),
             (true, true, true, true)
+        );
+    }
+
+    #[test]
+    fn holds_a_layer_s_triggers_and_views_to_its_own_tables_as_its_statements_are() {
+        let dir = TempDir::new("gate-accessor");
+        let (mut store, owner) = layered(&dir);
+        let (purged, tally) = store
+            .write(|w| -> rusqlite::Result<_> {
+                let gated = w.gated(owner);
+                let purged = denied(gated.execute("INSERT INTO pinned (id) VALUES (1)", ()));
+                gated.execute("INSERT INTO counted (id) VALUES (7)", ())?;
+                let tally: i64 = gated.query_row("SELECT n FROM tally", (), |r| r.get(0))?;
+                Ok((purged, tally))
+            })
+            .unwrap();
+        let reader = Reader::open(&dir.db("a.db")).unwrap();
+        let over_core = reader
+            .gated(owner)
+            .query_row("SELECT count(*) FROM over_core", (), |r| r.get::<_, i64>(0));
+        assert_eq!((purged, tally, denied(over_core)), (true, 7, true));
+    }
+
+    #[test]
+    fn lets_a_layer_s_migration_change_only_what_it_owns_and_read_the_rest() {
+        const MORE: &[&str] = &["notes", "more", "more_v", "more_t", "more_new", "more_body"];
+        let dir = TempDir::new("gate-schema");
+        let (mut store, _) = layered(&dir);
+        let allowed = [
+            "CREATE TABLE more (id INTEGER PRIMARY KEY, body TEXT) STRICT",
+            "INSERT INTO more (body) SELECT body FROM notes",
+            "INSERT INTO more (id) SELECT id FROM terminals",
+            "CREATE INDEX more_body ON more (body)",
+            "REINDEX more_body",
+            "INSERT INTO more (body) SELECT id FROM agent_sessions",
+            "ALTER TABLE more ADD COLUMN extra TEXT",
+            "ALTER TABLE more RENAME COLUMN extra TO spare",
+            "ALTER TABLE more DROP COLUMN spare",
+            "CREATE VIEW more_v AS SELECT body FROM more",
+            "CREATE TRIGGER more_t AFTER DELETE ON more BEGIN DELETE FROM notes; END",
+            "DROP TRIGGER more_t",
+            "DROP VIEW more_v",
+            "DROP INDEX more_body",
+            "CREATE TABLE more_new (id INTEGER PRIMARY KEY) STRICT",
+            "INSERT INTO more_new (id) SELECT id FROM more",
+            "DROP TABLE more",
+            "ALTER TABLE more_new RENAME TO more",
+        ];
+        let refused = [
+            "CREATE TABLE stray (id INTEGER)",
+            "CREATE TEMP TABLE more_temp (id INTEGER)",
+            "DROP TABLE terminals",
+            "ALTER TABLE terminals ADD COLUMN y TEXT",
+            "ALTER TABLE events RENAME TO old_events",
+            "CREATE INDEX terminals_more ON terminals (id)",
+            "CREATE INDEX stray_i ON more (body)",
+            "REINDEX agent_sessions_token",
+            "INSERT INTO notes (body) SELECT name FROM devices",
+            "INSERT INTO notes (body) SELECT response FROM idempotency_keys",
+            "INSERT INTO notes (body) SELECT token_hash FROM agent_sessions",
+            "INSERT INTO notes (body) SELECT report_token_hash FROM terminals",
+            "CREATE VIEW stray_v AS SELECT 1",
+            "DROP VIEW unowned",
+            "CREATE TRIGGER more_t AFTER INSERT ON events BEGIN SELECT 1; END",
+            "CREATE TRIGGER stray_t AFTER INSERT ON notes BEGIN SELECT 1; END",
+            "DELETE FROM events",
+            "UPDATE terminals SET id = id",
+            "PRAGMA writable_schema = ON",
+            "PRAGMA foreign_keys = OFF",
+            "ATTACH DATABASE ':memory:' AS other",
+            "ANALYZE notes",
+            "SAVEPOINT s",
+        ];
+        let tx = store.db.transaction().unwrap();
+        let ran: Vec<(&str, bool)> = allowed
+            .iter()
+            .map(|sql| {
+                (
+                    *sql,
+                    migrating(&store.gate, MORE, || tx.execute_batch(sql)).is_ok(),
+                )
+            })
+            .collect();
+        let held: Vec<(&str, bool)> = refused
+            .iter()
+            .map(|sql| {
+                (
+                    *sql,
+                    denied(migrating(&store.gate, MORE, || tx.execute_batch(sql))),
+                )
+            })
+            .collect();
+        drop(tx);
+        assert_eq!(
+            (ran, held),
+            (
+                allowed.iter().map(|sql| (*sql, true)).collect(),
+                refused.iter().map(|sql| (*sql, true)).collect()
+            )
         );
     }
 }
