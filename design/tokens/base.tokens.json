@@ -1,0 +1,190 @@
+{
+  "color": {
+    "$type": "color",
+    "bg": {
+      "$value": "{color.neutral.1}"
+    },
+    "surface": {
+      "$root": {
+        "$value": "{color.neutral.3}"
+      },
+      "hover": {
+        "$value": "{color.neutral.4}"
+      },
+      "selected": {
+        "$value": "{color.neutral.5}"
+      }
+    },
+    "border": {
+      "strong": {
+        "$value": "{color.neutral.9}"
+      }
+    },
+    "text": {
+      "$root": {
+        "$value": "{color.neutral.12}"
+      },
+      "muted": {
+        "$value": "{color.neutral.11}"
+      }
+    },
+    "accent": {
+      "$root": {
+        "$value": "{color.blue.10}"
+      },
+      "hover": {
+        "$value": "{color.blue.11}"
+      }
+    },
+    "on-accent": {
+      "$value": "{color.neutral.1}"
+    },
+    "backdrop": {
+      "$value": "{color.black.a5}"
+    },
+    "link": {
+      "$value": "{color.blue.11}"
+    },
+    "focus-ring": {
+      "$value": "{color.blue.9}"
+    },
+    "ok": {
+      "$root": {
+        "$value": "{color.green.11}"
+      },
+      "subtle": {
+        "$value": "{color.green.3}"
+      }
+    },
+    "warn": {
+      "$root": {
+        "$value": "{color.amber.11}"
+      },
+      "subtle": {
+        "$value": "{color.amber.3}"
+      }
+    },
+    "danger": {
+      "$root": {
+        "$value": "{color.red.11}"
+      },
+      "subtle": {
+        "$value": "{color.red.3}"
+      }
+    }
+  },
+  "space": {
+    "$type": "dimension",
+    "1": {
+      "$value": { "value": 4, "unit": "px" }
+    },
+    "2": {
+      "$value": { "value": 8, "unit": "px" }
+    },
+    "3": {
+      "$value": { "value": 12, "unit": "px" }
+    },
+    "4": {
+      "$value": { "value": 16, "unit": "px" }
+    },
+    "5": {
+      "$value": { "value": 24, "unit": "px" }
+    }
+  },
+  "radius": {
+    "$type": "dimension",
+    "s": {
+      "$value": { "value": 4, "unit": "px" }
+    },
+    "m": {
+      "$value": { "value": 8, "unit": "px" }
+    },
+    "pill": {
+      "$value": { "value": 999, "unit": "px" }
+    }
+  },
+  "size": {
+    "$type": "dimension",
+    "hit-min": {
+      "$value": { "value": 24, "unit": "px" }
+    },
+    "icon": {
+      "sm": {
+        "$value": { "value": 14, "unit": "px" }
+      },
+      "md": {
+        "$value": { "value": 16, "unit": "px" }
+      }
+    }
+  },
+  "font": {
+    "size": {
+      "$type": "dimension",
+      "xs": {
+        "$value": { "value": 12, "unit": "px" }
+      },
+      "sm": {
+        "$value": { "value": 13.6, "unit": "px" }
+      },
+      "md": {
+        "$value": { "value": 16, "unit": "px" }
+      },
+      "lg": {
+        "$value": { "value": 20, "unit": "px" }
+      }
+    },
+    "family": {
+      "$type": "fontFamily",
+      "sans": {
+        "$value": ["system-ui", "sans-serif"]
+      },
+      "mono": {
+        "$value": ["ui-monospace", "SF Mono", "Menlo", "Consolas", "monospace"]
+      }
+    }
+  },
+  "line-height": {
+    "$type": "number",
+    "body": {
+      "$value": 1.4
+    }
+  },
+  "z": {
+    "$type": "number",
+    "key-bar": {
+      "$value": 5,
+      "$extensions": { "me.guangda.bazhen": { "platforms": ["web"] } }
+    },
+    "modal": {
+      "$value": 10,
+      "$extensions": { "me.guangda.bazhen": { "platforms": ["web"] } }
+    }
+  },
+  "duration": {
+    "$type": "duration",
+    "fast": {
+      "$value": { "value": 100, "unit": "ms" }
+    },
+    "normal": {
+      "$value": { "value": 200, "unit": "ms" }
+    }
+  },
+  "easing": {
+    "$type": "cubicBezier",
+    "standard": {
+      "$value": [0.2, 0, 0, 1]
+    }
+  },
+  "shadow": {
+    "$type": "shadow",
+    "overlay": {
+      "$value": {
+        "color": "{color.black.a5}",
+        "offsetX": { "value": 0, "unit": "px" },
+        "offsetY": { "value": 8, "unit": "px" },
+        "blur": { "value": 32, "unit": "px" },
+        "spread": { "value": 0, "unit": "px" }
+      }
+    }
+  }
+}

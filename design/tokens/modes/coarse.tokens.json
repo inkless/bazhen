@@ -1,0 +1,8 @@
+{
+  "size": {
+    "$type": "dimension",
+    "hit-min": {
+      "$value": { "value": 44, "unit": "px" }
+    }
+  }
+}

@@ -6,6 +6,7 @@ consistent with the rest and cheap to re-theme.
 | Rule                                                                                         | Enforced by                                             |
 | -------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | Screens use only semantic tokens: no literal colours, no primitives                          | `make check` (`scripts/check-standards.ts`)             |
+| The tokens are valid DTCG and the generated CSS is what `design/tokens/` makes               | `make check` (`scripts/tokens.ts --check`)              |
 | Every text/background pair the UI draws meets WCAG 2.2 AA, in every theme                    | `make test` (`apps/web/src/ui/token-sheet.test.ts`)     |
 | A new pair of foreground and background is added to that test                                | review                                                  |
 | Screens take interactive widgets from `apps/web/src/ui/`, never from `react-aria-components` | `make lint` (`onlyThrough` in `scripts/lint-config.ts`) |
@@ -17,68 +18,84 @@ consistent with the rest and cheap to re-theme.
 
 ## Tokens
 
-Two tiers, both CSS custom properties in `apps/web/src/ui/`:
+The tokens live once, in `design/tokens/`, as Design Tokens Community Group (DTCG) 2025.10 JSON,
+because no one platform owns them. Every platform's code is generated from them and never edited
+by hand: `make tokens` writes the web's `apps/web/src/ui/tokens.generated.css` and
+`tokens.generated.json`, and `make check` fails when either isn't what the source makes, when
+the source isn't valid DTCG of the part Bazhen reads (`scripts/token-source.ts`), or when a
+colour's `hex` isn't its components'.
 
-- **Primitives**, `palette.css`: raw 12-step scales, one per hue (`neutral`, `blue`, `green`,
-  `amber`, `red`), each in a light and a `-dark` variant. Every step has a role: 1–2 app
-  backgrounds, 3–5 component backgrounds (normal, hover, selected), 6–8 borders (subtle, normal,
-  strong), 9–10 solid fills, 11–12 text (low and high contrast). Only `tokens.css` reads them.
-- **Semantic tokens**, `tokens.css`: what a colour is for (`--color-text`, `--color-surface`,
-  `--color-danger-subtle`), each mapped onto a primitive. Screens and components use these and
+- **Primitives**, `primitives.tokens.json`: raw 12-step colour scales, one per hue (`neutral`,
+  `blue`, `green`, `amber`, `red`, `purple`, `cyan`), each in a light and a `-dark` variant. Every
+  step has a role: 1–2 app backgrounds, 3–5 component backgrounds (normal, hover, selected), 6–8
+  borders (subtle, normal, strong), 9–10 solid fills, 11–12 text (low and high contrast). Only
+  other tokens alias them (`{color.neutral.12}`); the generated CSS inlines them, so no screen
+  can name one.
+- **Semantic tokens**, `base.tokens.json`: what a colour is for (`color.text`,
+  `color.surface.hover`), each an alias of a primitive. Screens and components use these and
   nothing else.
 
-Spacing, radius, sizes, type and motion have one tier, also in `tokens.css`: the scale is the
-token (`--space-1` to `--space-5` on 4px steps, `--font-size-sm`, `--duration-fast`). A category
-gets a second tier when a theme first needs to remap it. Layout widths and breakpoints stay
-literal; they belong to one screen's layout, not to the look.
+Spacing, radius, sizes, type and motion have one tier, also in `base.tokens.json`: the scale is
+the token (`space.1` to `space.5` on 4px steps, `font.size.sm`, `duration.fast`). A category gets
+a second tier when a theme first needs to remap it. Layout widths and breakpoints stay literal;
+they belong to one screen's layout, not to the look.
 
-Names follow the Design Tokens Community Group format: a CSS name is the token's path with
-hyphens for dots (`--color-text` is `color.text`, an alias of `{color.neutral.12}`), and each
-group in `tokens.css` notes its `$type`. That keeps a DTCG JSON export a mechanical step for
-when a second client needs the same tokens.
+A token's CSS name is its path with hyphens for dots, less `$root`: `color.text.muted` is
+`--color-text-muted`, and `color.surface.$root` is `--color-surface`. Dimensions are px in the
+source; font sizes become rem on the web, so the browser's text size scales them. Colours are
+oklch, with `hex` as the sRGB fallback that other platforms read; `make tokens` writes the `hex`,
+so nobody writes a colour twice.
 
 ## Themes
 
-A theme is a mapping from semantic tokens to primitives, written once in `tokens.css`, one line
-per token, light then dark:
+A theme is a mode: a file that overrides some semantic tokens, picked by a modifier in
+`design/tokens/bazhen.resolver.json` (the DTCG Resolver Module). Its modifiers:
 
-```css
---color-text: light-dark(var(--color-neutral-12), var(--color-neutral-dark-12));
-```
+- `theme`: `light`, `dark`, `light-more-contrast`, `dark-more-contrast`. The page's scheme and
+  contrast are one modifier, not two, on purpose: the Resolver Module forbids a modifier's
+  context from depending on another modifier (2025.10, §4.1.5.1), and more contrast overrides
+  different steps in light and dark (`design/tokens/modes/more-contrast-light.tokens.json`,
+  `design/tokens/modes/more-contrast-dark.tokens.json`). Splitting it would need the dark override chosen by
+  the scheme, which the format can't say.
+- `input`: `fine` or `coarse`, the hit sizes for a finger (`design/tokens/modes/coarse.tokens.json`).
+- `motion`: `full` or `reduced`, which sets the durations to zero.
+- `terminal`: the terminal's own colour set (`design/tokens/terminal/light.tokens.json`, `design/tokens/terminal/dark.tokens.json`).
+  It is apart from `theme` in the source; the web draws the set of the page's scheme.
 
-The system's light or dark preference picks the side. A device can pin one by storing
-`bazhen.theme` (`light` or `dark`) in local storage, which sets `data-theme` on `<html>`. A
-preference for more contrast remaps a few tokens in the block at the end of `tokens.css`, and
-forced colours (Windows High Contrast) replace backgrounds with system colours, so anything a
-background alone marks also gets a border or outline (`ui.css`). Reduced motion sets the
-durations to zero.
+In the CSS a colour that differs by scheme is one `light-dark()` line, and the system's light or
+dark preference picks the side. A device can pin one by storing `bazhen.theme` (`light` or
+`dark`) in local storage, which sets `data-theme` on `<html>`. More contrast, coarse input and
+reduced motion are media blocks with only the tokens they change. Forced colours (Windows High
+Contrast) replace backgrounds with system colours, so anything a background alone marks also gets
+a border or outline (`ui.css`).
 
-A new theme is another mapping block; it never touches a screen.
+A new theme is a new context and its file of overrides; it never touches a screen.
 
-To see every semantic colour in both themes, open `/swatches.html` on the dev server
+To see every semantic colour in both schemes, open `/swatches.html` on the dev server
 (`make dev`). It is not part of the build.
 
 ## Adding a colour
 
 1. Pick the role it plays. If an existing semantic token plays it, use that token.
-2. Otherwise add a semantic token to the mapping in `tokens.css`, onto the primitive step whose
-   role matches (a hover background is step 4, body text is step 12), in both themes.
+2. Otherwise add a semantic token to `base.tokens.json`, aliasing the primitive step whose role
+   matches (a hover background is step 4, body text is step 12), and its dark step to
+   `design/tokens/modes/dark.tokens.json`. Run `make tokens`.
 3. Add each pair it is drawn with to `TEXT_ON` or `SEEN_ON` in
    `apps/web/src/ui/token-sheet.test.ts`, and run `make test`.
-4. A new hue is a new 12-step scale in `palette.css`, light and dark.
+4. A new hue is a new 12-step scale in `primitives.tokens.json`, light and dark.
 
-The app icon holds palette colours of its own, since the browser and the OS draw it as an image,
+The app icon holds colours of its own, since the browser and the OS draw it as an image,
 where no token resolves: `apps/web/public/icon.svg`, and its copy on the macOS icon grid for
-Bazhen.app, `apps/notify-mac/icon.svg`, with the `AppIcon.icns` built from it. They are
-`--color-neutral-12`, `--color-neutral-1` and `--color-blue-dark-9` in sRGB; a change to those
-steps changes all three, the `.icns` rebuilt as its SVG says.
+Bazhen.app, `apps/notify-mac/icon.svg`, with the `AppIcon.icns` built from it. They are the `hex`
+of `color.neutral.12`, `color.neutral.1` and `color.blue-dark.9`, which `scripts/tokens.medium.test.ts`
+holds them to; a change to those steps changes all three, the `.icns` rebuilt as its SVG says.
 
 ## The terminal
 
 xterm.js draws from its own theme object, not CSS, so `terminalTheme()`
-(`apps/web/src/terminal/theme.ts`) builds it from the `--color-terminal-*` tokens in `tokens.css`:
-background, text, cursor, selection and the 16 ANSI colours, each mapped onto the palette like any
-other colour. The contrast test holds the text and every ANSI colour to 4.5:1 on the terminal's
+(`apps/web/src/terminal/theme.ts`) builds it from a terminal set's resolved `color.terminal.*`
+tokens (`tokens.generated.json`): background, text, cursor, selection and the 16 ANSI colours,
+each an alias of a primitive like any other colour. The contrast test holds the text and every ANSI colour to 4.5:1 on the terminal's
 background, in every theme, with one exception: ANSI assumes a black background, so `ansi-black`
 in dark is the background's own end of the scale. Programs paint cells with it rather than write
 in it, so the test holds the text and `ansi-white` written on it to 4.5:1 instead. In light,
@@ -139,8 +156,8 @@ client; the web draws them through `apps/web/src/ui/Icon.tsx`, from `icons.gener
   `apps/web/src` outside `apps/web/src/ui/Icon.tsx`: a JSX `<svg>`; `createElement("svg")` (also
   `React.createElement` and any `x.createElement`) and `createElementNS(ns, "svg")`;
   `dangerouslySetInnerHTML`; an assignment to `innerHTML` or `outerHTML`; and `insertAdjacentHTML`.
-  It doesn't see an svg whose tag is a variable, or an SVG file or `data:` URI used as an image or
-  a CSS background: review keeps those out.
+  It doesn't see an svg whose tag is a variable, an SVG file or `data:` URI used as an image or a
+  CSS background, or HTML written another way: review keeps those out.
 - An icon takes the text's colour, so it follows the theme and forced colours; it has no colour or
   `className` of its own. `size` is `sm` or `md` (`--size-icon-sm`, `--size-icon-md`).
 - With no `label` it is decoration, hidden from assistive technology: the text beside it, or the

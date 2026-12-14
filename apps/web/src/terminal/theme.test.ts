@@ -30,13 +30,13 @@ describe("toHex", () => {
 
 describe("terminalTheme", () => {
   test("sets every colour xterm.js would otherwise take from its own dark default", () => {
-    const theme = terminalTheme("light", false);
+    const theme = terminalTheme("light");
     for (const key of COLOUR_KEYS) expect(Reflect.get(theme, key)).toMatch(/^#[0-9a-f]{6}$/);
   });
 
   test("is dark text on a light background in light, and the reverse in dark", () => {
-    const light = terminalTheme("light", false);
-    const dark = terminalTheme("dark", false);
+    const light = terminalTheme("light");
+    const dark = terminalTheme("dark");
     expect(grey(light.background)).toBeGreaterThan(200);
     expect(grey(light.foreground)).toBeLessThan(80);
     expect(grey(dark.background)).toBeLessThan(40);
@@ -45,20 +45,12 @@ describe("terminalTheme", () => {
 });
 
 describe("the colours the holder tells programs", () => {
-  // Every variant terminalTheme() draws, so a more-contrast override can't drift from them.
-  const variants = (["light", "dark"] as const).flatMap((scheme) =>
-    [false, true].map((more) => [scheme, more] as const),
-  );
-  test.each(variants)(
-    "are the %s terminal's text and background (more contrast: %s)",
-    (scheme, more) => {
-      const theme = terminalTheme(scheme, more);
-      expect({
-        text: theme.foreground,
-        background: theme.background,
-      }).toEqual(TERMINAL_COLOURS[scheme]);
-    },
-  );
+  test.each(["light", "dark"] as const)("are the %s terminal's text and background", (scheme) => {
+    const theme = terminalTheme(scheme);
+    expect({ text: theme.foreground, background: theme.background }).toEqual(
+      TERMINAL_COLOURS[scheme],
+    );
+  });
 });
 
 describe("inOtherTheme", () => {

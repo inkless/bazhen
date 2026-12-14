@@ -19,7 +19,10 @@ export function saveTheme(theme: Theme, storage: Pick<DeviceStorage, "write">) {
   storage.write(THEME_KEY, theme === "system" ? null : theme);
 }
 
-/** "system" leaves the choice to `prefers-color-scheme`, through tokens.css's `color-scheme`. */
+/**
+ * "system" leaves the choice to `prefers-color-scheme`, through the token stylesheet's
+ * `color-scheme`.
+ */
 export function applyTheme(
   theme: Theme,
   root: Pick<HTMLElement, "dataset"> = document.documentElement,
@@ -51,16 +54,14 @@ export interface ThemeStore {
   readonly choose: (theme: Theme) => void;
   /** Light or dark as shown: the choice, or the system's under "system". */
   readonly scheme: () => Scheme;
-  readonly moreContrast: () => boolean;
   /**
    * Calls `listener` whenever what is shown may have changed: a choice here or in another tab of
-   * this device, or the system's scheme or contrast preference. Returns the unsubscribe.
+   * this device, or the system's scheme. Returns the unsubscribe.
    */
   readonly subscribe: (listener: () => void) => () => void;
 }
 
 const DARK = "(prefers-color-scheme: dark)";
-const MORE_CONTRAST = "(prefers-contrast: more)";
 
 export function themeStore(host: ThemeHost): ThemeStore {
   let theme = loadTheme(host.storage);
@@ -69,9 +70,7 @@ export function themeStore(host: ThemeHost): ThemeStore {
     for (const listener of listeners) listener();
   };
   const dark = host.matchMedia(DARK);
-  const contrast = host.matchMedia(MORE_CONTRAST);
   dark.addEventListener("change", announce);
-  contrast.addEventListener("change", announce);
   host.events.addEventListener("storage", (event) => {
     // A null key is another tab clearing all of storage.
     if (event.key !== null && event.key !== THEME_KEY) return;
@@ -88,7 +87,6 @@ export function themeStore(host: ThemeHost): ThemeStore {
       announce();
     },
     scheme: () => (theme === "system" ? (dark.matches ? "dark" : "light") : theme),
-    moreContrast: () => contrast.matches,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {

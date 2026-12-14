@@ -1,18 +1,6 @@
 import { describe, expect, test } from "vitest";
-import paletteCss from "./palette.css?raw";
-import {
-  contrast,
-  cssDeclarations,
-  inSrgb,
-  mappingOf,
-  paletteOf,
-  themeOf,
-  type Declaration,
-  type Scheme,
-} from "./token-sheet.ts";
-import tokensCss from "./tokens.css?raw";
-
-const palette = paletteOf(paletteCss);
+import { contrast, inSrgb, type Scheme } from "./token-sheet.ts";
+import { terminalColours, themeColours } from "./token-values.ts";
 
 // Every foreground the screens draw over every background it is drawn on (app.css, ui.css).
 const TEXT_ON = {
@@ -72,8 +60,9 @@ const THEMES: [Scheme, boolean][] = [
   ["dark", true],
 ];
 
+// The terminal follows the page's scheme: each theme draws the terminal set of its scheme.
 describe.each(THEMES)("the %s theme (more contrast: %s)", (scheme, more) => {
-  const theme = themeOf(tokensCss, palette, scheme, more);
+  const theme = new Map([...themeColours(scheme, more), ...terminalColours(scheme)]);
   const ratio = (fg: string, bg: string) => {
     const [a, b] = [theme.get(fg), theme.get(bg)];
     if (a === undefined || b === undefined) throw new Error(`no token ${a ? bg : fg}`);
@@ -104,11 +93,14 @@ describe.each(THEMES)("the %s theme (more contrast: %s)", (scheme, more) => {
 });
 
 describe("the terminal's ANSI colours", () => {
-  test("are all mapped, so none falls back to xterm.js's own", () => {
-    const mapped = mappingOf(tokensCss, false);
-    expect(ANSI.filter((name) => !mapped.has(name))).toEqual([]);
-    expect(ANSI).toHaveLength(16);
-  });
+  test.each(["light", "dark"] as const)(
+    "are all in the %s set, so none falls back to xterm.js's own",
+    (set) => {
+      const colours = terminalColours(set);
+      expect(ANSI.filter((name) => !colours.has(name))).toEqual([]);
+      expect(ANSI).toHaveLength(16);
+    },
+  );
 });
 
 describe("contrast", () => {
@@ -123,7 +115,7 @@ describe("contrast", () => {
   });
 
   test("refuses a translucent colour, whose contrast depends on what is under it", () => {
-    const scrim = palette.get("color-black-a5");
+    const scrim = themeColours("light", false).get("color-backdrop");
     expect(scrim?.alpha).toBe(0.3);
     expect(() => contrast({ l: 1, c: 0, h: 0 }, { l: 0, c: 0, h: 0, alpha: 0.3 })).toThrow(
       /opaque/,
@@ -136,62 +128,9 @@ describe("contrast", () => {
   });
 });
 
-const root = (body: string) => `:root {\n${body}\n}`;
-const isRootColour = (d: Declaration) =>
-  d.property.startsWith("--color-") && d.within.join(" ") === ":root";
-const declared = new Set(
-  cssDeclarations(tokensCss)
-    .filter(isRootColour)
-    .map((d) => d.property.slice(2)),
-);
-
-describe("the theme mapping", () => {
-  test("covers every colour token tokens.css declares, in both themes", () => {
-    for (const [scheme, more] of THEMES) {
-      expect(new Set(themeOf(tokensCss, palette, scheme, more).keys())).toEqual(declared);
-    }
-    expect(declared.size).toBeGreaterThan(10);
-  });
-
-  test("fails on a token mapped to a primitive that doesn't exist", () => {
-    const broken = root(
-      "--color-bg: light-dark(var(--color-nope-1), var(--color-neutral-dark-1));",
-    );
-    expect(() => themeOf(broken, palette, "light", false)).toThrow(/color-nope-1/);
-  });
-
-  test("fails on a colour token in any form it can't resolve, rather than skip it", () => {
-    expect(() => mappingOf(root("--color-bg: var(--color-neutral-1);"), false)).toThrow(/color-bg/);
-    expect(() => mappingOf(root("--color-bg: #fff;"), false)).toThrow(/color-bg/);
-    const later = `${root("--color-bg: light-dark(var(--a), var(--b));")}
-@media (pointer: coarse) {
-  :root {
-    --color-text: light-dark(var(--a), var(--b));
-  }
-}`;
-    expect(() => mappingOf(later, false)).toThrow(/color-text/);
-  });
-
-  test("reads a mapping written over several lines, and more-contrast overrides only with it", () => {
-    const css = `${root("--color-bg: light-dark(\n  var(--a),\n  var(--b)\n);")}
-@media (prefers-contrast: more) {
-  :root {
-    --color-bg: light-dark(var(--c), var(--d));
-  }
-}`;
-    expect(mappingOf(css, false).get("color-bg")).toEqual({ light: "a", dark: "b" });
-    expect(mappingOf(css, true).get("color-bg")).toEqual({ light: "c", dark: "d" });
-  });
-});
-
-describe("the palette", () => {
-  test("is inside sRGB, so no contrast here rests on a browser's gamut mapping", () => {
-    const outside = [...palette].filter(([, colour]) => !inSrgb(colour)).map(([name]) => name);
-    expect(outside).toEqual([]);
-    expect(palette.size).toBe(170);
-  });
-
-  test("can tell a colour outside sRGB", () => {
+describe("sRGB", () => {
+  test("can tell a colour outside it", () => {
     expect(inSrgb({ l: 0.7, c: 0.3, h: 258 })).toBe(false);
+    expect(inSrgb({ l: 0.55, c: 0.2, h: 258 })).toBe(true);
   });
 });

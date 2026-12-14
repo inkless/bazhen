@@ -110,8 +110,7 @@ function checkSiblingTests(): void {
 }
 
 // apps/web's screens use only its semantic tokens (docs/standards/ui.md); oxlint doesn't read CSS.
-const PALETTE_CSS = "apps/web/src/ui/palette.css";
-const TOKENS_CSS = "apps/web/src/ui/tokens.css";
+const TOKENS_CSS = "apps/web/src/ui/tokens.generated.css";
 const COLOUR_FUNCTION = /\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(/i;
 const HEX_COLOUR = /(#|%23)[0-9a-f]{3,8}\b/i;
 const NAMED_COLOURS = new Set(
@@ -146,9 +145,8 @@ const SYSTEM_COLOURS = new Set(
 );
 const FORCED_COLOURS = "@media (forced-colors: active)";
 const BORDER_STYLE = /\b(solid|dashed|dotted|double|groove|ridge|inset|outset)\b/;
-/** The token files, and the code that reads them and draws every token from their text. */
+/** The generated tokens, and the code that draws every token from them. */
 const TOKEN_FILES = new Set([
-  PALETTE_CSS,
   TOKENS_CSS,
   "apps/web/src/ui/token-sheet.ts",
   "apps/web/src/ui/swatches.tsx",
@@ -225,10 +223,16 @@ export function offTokenLines(
 }
 
 function checkWebTokens(): void {
-  const tokens = declaredTokens(readFileSync(join(root, TOKENS_CSS), "utf8"));
   const files = filesUnder("apps/web")
     .filter((f) => !/\/(node_modules|dist|dist-types)\//.test(f))
     .filter((f) => /\.(css|tsx?|html|svg)$/.test(f) && !/\.test\.tsx?$/.test(f));
+  // The tokens, and a layout's own variables a stylesheet declares (`--app-height`), whose values
+  // are checked like any other declaration's.
+  const tokens = new Set(
+    files
+      .filter((f) => f.endsWith(".css"))
+      .flatMap((f) => [...declaredTokens(readFileSync(join(root, f), "utf8"))]),
+  );
   for (const file of files) {
     if (TOKEN_FILES.has(file) || ICON_FILES.has(file)) continue;
     const source = readFileSync(join(root, file), "utf8");
@@ -236,7 +240,7 @@ function checkWebTokens(): void {
     for (const { line, text } of offTokenLines(source, kind, tokens)) {
       failures.push(
         `${file}:${line}: \`${text}\` goes around the semantic tokens; use one ${TOKENS_CSS} ` +
-          "defines, adding it there (mapped onto palette.css) if none fits (docs/standards/ui.md).",
+          "defines, adding it to design/tokens/ if none fits (docs/standards/ui.md).",
       );
     }
   }

@@ -32,7 +32,7 @@ help: ## This menu
 
 .PHONY: check
 check: ## Every gate, in order, all run though one is red: what CI runs and a pull request must pass
-	exec scripts/check.sh standards schema-check rust-schema-check lint format-check typecheck lint-rust deny test-rust test test-medium test-bench -- $(value ARGS)
+	exec scripts/check.sh standards tokens-check schema-check rust-schema-check lint format-check typecheck lint-rust deny test-rust test test-medium test-bench -- $(value ARGS)
 
 # check less test-rust, in the halves CI runs as steps of their own: CI runs test-rust-all in its
 # place, the same nextest run with the ignored tests too. crates/bazhen-standards/src/make.rs
@@ -40,6 +40,7 @@ check: ## Every gate, in order, all run though one is red: what CI runs and a pu
 .PHONY: check-ts
 check-ts: ## check's standards, schema, TypeScript and formatting gates, and its vitest suites
 	$(MAKE) standards
+	$(MAKE) tokens-check
 	$(MAKE) schema-check
 	$(MAKE) lint
 	$(MAKE) format-check
@@ -58,6 +59,14 @@ check-rust: ## check's Rust gates but its tests: clippy, cargo-deny and the Rust
 standards:
 	exec node --disable-warning=ExperimentalWarning scripts/check-standards.ts $(value ARGS)
 	exec scripts/xtask.sh standards $(value ARGS)
+
+.PHONY: tokens-check
+tokens-check:
+	exec node scripts/tokens.ts --check $(value ARGS)
+
+.PHONY: tokens
+tokens: ## Write each colour's hex in design/tokens/, and the web's stylesheet and colours from it
+	exec node scripts/tokens.ts $(value ARGS)
 
 .PHONY: schema-check
 schema-check:
