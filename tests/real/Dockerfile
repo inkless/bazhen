@@ -12,11 +12,29 @@ ARG NODE_IMAGE
 # toolchain that file pins.
 ARG RUSTUP_VERSION=1.27.1-3+b1
 
+# The node image, with every later apt call reading the Debian archive as it stood at one moment
+# (snapshot.debian.org) rather than trixie on the day a layer is built, so the libraries and fonts
+# Chromium draws with can't change under the gallery's baselines. The moment is a literal, not a
+# build argument, so no caller can move it. A snapshot's Release files expire within days, so their
+# expiry isn't checked; their signatures still are. By design the image gets no security update
+# until the moment moves: it is a test image, and its suites run with no network. An index that
+# can't be fetched fails the build rather than leaving apt on the ones it could.
+#
+# Move the moment, no earlier than the node image was built, in one change with that image's digest
+# (tests/real/node-image) when it moves too, and the baselines `make gallery-baselines` redraws.
+FROM ${NODE_IMAGE} AS debian
+RUN printf '%s\n' \
+    'APT::Snapshot "20261214T000000Z";' \
+    'Acquire::Check-Valid-Until "false";' \
+    'Acquire::Retries "5";' \
+    'APT::Update::Error-Mode "any";' \
+    > /etc/apt/apt.conf.d/50snapshot
+
 # Playwright's Chromium and the libraries and fonts it draws with: the one renderer the gallery's
 # screenshot baselines are made and compared in, by test-real's image, built on it, and by CI's
 # gallery job, which builds the gallery stage below. The marker is how the gallery's config knows
 # it runs here.
-FROM ${NODE_IMAGE} AS browser
+FROM debian AS browser
 ARG PLAYWRIGHT_VERSION
 ENV LANG=C.UTF-8
 RUN apt-get update \
@@ -29,7 +47,7 @@ USER root
 
 # The cargo tools falsify runs, at the versions crates/bazhen-xtask/rust-tools.json pins, built from source with
 # their lockfiles. A stage of their own, so only a toolchain or version change rebuilds them.
-FROM ${NODE_IMAGE} AS rust-tools
+FROM debian AS rust-tools
 ARG RUSTUP_VERSION
 ARG NEXTEST_VERSION
 ARG CARGO_MUTANTS_VERSION
@@ -70,9 +88,9 @@ RUN scripts/xtask.sh capped > /dev/null; test -x target/xtask/debug/bazhen-cappe
 FROM browser
 
 ARG PNPM_VERSION
-# What the shell-terminal suite runs in a shell, pinned. Debian drops a package's old
-# version from trixie when it ships a new one, a security update included, and apt then fails the
-# build: refresh a pin from `apt-cache madison <package>` in a container of tests/real/node-image.
+# What the shell-terminal suite runs in a shell, pinned: versions the debian stage's snapshot
+# holds. When the snapshot moves past one, apt fails the build: refresh the pin from
+# `apt-cache madison <package>` in a container of the debian stage.
 ARG NEOVIM_VERSION=0.10.4-8+deb13u1
 ARG LESS_VERSION=668-1
 ARG MAN_DB_VERSION=2.13.1-1

@@ -283,8 +283,9 @@ scheme as the app pins a device's. That page is what tests and screenshots read.
 `tests/e2e/gallery.spec.ts` opens every story alone in both schemes and fails on one that
 throws, and it covers every story file for the standards check's sibling-test rule. It needs no
 daemon. It runs in e2e, and in one renderer as well: the browser stage of `tests/real/Dockerfile`,
-a Chromium on the Debian of a node image pinned by digest (`tests/real/node-image`), which
-`tests/e2e/gallery.config.ts` refuses to run outside. `make test-real ARGS=gallery` runs it there,
+a Chromium on the Debian of a node image pinned by digest (`tests/real/node-image`), drawing
+with libraries and fonts from a dated snapshot of the Debian archive. `tests/e2e/gallery.config.ts`
+refuses to run outside it. `make test-real ARGS=gallery` runs it there,
 and so does CI's gallery job, for a change to the client or the design. `make gallery-baselines`
 redraws its baselines there and copies back only the spec's folder of snapshots.
 
