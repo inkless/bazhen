@@ -28,10 +28,11 @@ use crate::{Exit, Handler, dispatch, paths, route, waits};
 use Kind::{Assignment, Flag, Seconds, Task, Text};
 
 pub(crate) const MCP_USAGE: &str = "usage:
-  bazhen mcp [--permission-mode ask|auto|readOnly]
+  bazhen mcp [--permission-mode ask|auto|acceptEdits|plan|readOnly]
 mcp serves a Codex thread's agent verbs as MCP tools on stdin and stdout, the tools its
-permission mode offers: Bazhen starts it for each Codex thread, with BAZHEN_SOCKET and
-BAZHEN_AGENT_ID set.";
+permission mode offers: ask, auto and acceptEdits offer every agent verb; plan, readOnly and no
+mode only those that change nothing. Bazhen starts it for each Codex thread, with BAZHEN_SOCKET
+and BAZHEN_AGENT_ID set.";
 
 /// The most bytes one message may take, its newline left out. A message holds what a tool is
 /// given, as the text of a message to send, which the daemon caps well under this.
@@ -65,6 +66,8 @@ pub enum Unread {
     NotJson,
     /// A message with an id but no method this server could run.
     NotRequest { id: Value },
+    /// A JSON array, a batch of messages, which this server doesn't take: refused under no id.
+    Batch,
 }
 
 /// A message's arguments hold what the model wrote: they show only how long they are.
@@ -87,6 +90,7 @@ impl std::fmt::Debug for Unread {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotJson => f.write_str("NotJson"),
+            Self::Batch => f.write_str("Batch"),
             Self::NotRequest { id } => f
                 .debug_struct("NotRequest")
                 .field("id", &id.to_string().len())
@@ -102,8 +106,10 @@ impl std::fmt::Debug for Unread {
 /// `Unread` when `line` is no JSON-RPC request or notification.
 pub fn message(line: &[u8]) -> Result<Message, Unread> {
     let value = bazhen_json::from_slice(line).map_err(|_| Unread::NotJson)?;
-    let Value::Object(mut object) = value else {
-        return Err(Unread::NotJson);
+    let mut object = match value {
+        Value::Object(object) => object,
+        Value::Array(_) => return Err(Unread::Batch),
+        _ => return Err(Unread::NotJson),
     };
     let id = match object.remove("id") {
         None => None,
@@ -373,6 +379,10 @@ fn spec(name: &str) -> Option<Spec> {
 }
 
 /// `tool` as `tools/list` gives it.
+/// The one tool of the read row that changes something: it puts a question in the human's inbox,
+/// so a thread that may only read can still reach its human.
+const READ_ROW_WRITER: &str = "inbox_escalate";
+
 fn listed(tool: &AgentTool) -> Value {
     let spec = spec(tool.name).unwrap_or(Spec {
         about: "",
@@ -407,6 +417,7 @@ fn listed(tool: &AgentTool) -> Value {
     json!({
         "name": tool.name,
         "description": spec.about,
+        "annotations": { "readOnlyHint": tool.read_only && tool.name != READ_ROW_WRITER },
         "inputSchema": {
             "type": "object",
             "properties": properties,
@@ -565,6 +576,12 @@ impl Server {
         let server = Arc::new(self);
         let running = Arc::new(AtomicUsize::new(0));
         while let Ok(Some(line)) = next_line(input) {
+            if line
+                .as_ref()
+                .is_ok_and(|line| line.iter().all(u8::is_ascii_whitespace))
+            {
+                continue;
+            }
             let answer = match line.map(|line| message(&line)) {
                 Err(TooLong) | Ok(Err(Unread::NotJson)) => {
                     Some(failure(&Value::Null, -32700, "not a JSON-RPC message"))
@@ -572,6 +589,13 @@ impl Server {
                 Ok(Err(Unread::NotRequest { id })) => {
                     Some(failure(&id, -32600, "not a JSON-RPC request"))
                 }
+                Ok(Err(Unread::Batch)) => Some(failure(
+                    &Value::Null,
+                    -32600,
+                    "a batch isn't taken: send each message on a line of its own",
+                )),
+                // notifications/cancelled among them: a call already running runs on, and its
+                // answer still goes, which the client that cancelled it ignores.
                 Ok(Ok(Message::Notification)) => None,
                 Ok(Ok(Message::Request { id, method, params })) => match method.as_str() {
                     "initialize" => Some(success(&id, &initialized(&params))),
@@ -620,12 +644,15 @@ impl Server {
             ));
         }
         let server = Arc::clone(self);
-        let running = Arc::clone(running);
-        let answers = Arc::clone(answers);
+        let slot = Slot {
+            id,
+            running: Arc::clone(running),
+            answers: Arc::clone(answers),
+            answered: false,
+        };
         thread::spawn(move || {
             let result = server.ran(&parsed, thread);
-            running.fetch_sub(1, Ordering::SeqCst);
-            say(&answers, &success(&id, &result));
+            slot.answer(&result);
         });
         None
     }
@@ -727,6 +754,36 @@ fn failure(id: &Value, code: i32, message: &str) -> Value {
 }
 
 /// Writes `answer` as one line. A client that stopped reading is gone, and there is no one to tell.
+/// A tool call running, which holds one of the `CALLS_MAX` until it ends. One that ends without
+/// its answer, as by a panic, frees its place all the same and is answered with an error, so the
+/// model isn't left waiting on it.
+struct Slot {
+    id: Value,
+    running: Arc<AtomicUsize>,
+    answers: Arc<Mutex<dyn Write + Send>>,
+    answered: bool,
+}
+
+impl Slot {
+    /// Ends the call with `result` as its answer.
+    fn answer(mut self, result: &Value) {
+        say(&self.answers, &success(&self.id, result));
+        self.answered = true;
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        if !self.answered {
+            say(
+                &self.answers,
+                &failure(&self.id, -32603, "the tool call failed in the server"),
+            );
+        }
+        self.running.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 fn say(answers: &Mutex<dyn Write + Send>, answer: &Value) {
     let mut to = answers.lock().unwrap_or_else(PoisonError::into_inner);
     let _ = writeln!(to, "{answer}").and_then(|()| to.flush());
@@ -767,6 +824,7 @@ fn next_line(input: &mut impl BufRead) -> io::Result<Option<Result<Vec<u8>, TooL
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::io::Cursor;
 
     use bazhen_protocol::tools::AGENT_TOOLS;
@@ -971,6 +1029,119 @@ mod tests {
         assert!(line("agents_whoami", &Value::Null).is_ok());
     }
 
+    /// What a server in ask mode, with no daemon, answers `input`.
+    fn answered(input: &[u8]) -> Vec<Value> {
+        let socket = paths::Socket {
+            path: "/nowhere/b.sock".to_owned(),
+            from_env: true,
+        };
+        let ask = Parsed::given_as(
+            vec!["mcp".into()],
+            vec![("permission-mode", Some("ask".into()))],
+        );
+        let server = Server::new(
+            &ask,
+            &socket,
+            Some("agent_0190a1b2c3d47abc8def0123456789a1"),
+        )
+        .unwrap();
+        let out = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let answers: Arc<Mutex<dyn Write + Send>> = out.clone();
+        server.run(&mut Cursor::new(input.to_vec()), &answers);
+        said(&out)
+    }
+
+    fn said(out: &Mutex<Vec<u8>>) -> Vec<Value> {
+        let out = out.lock().unwrap();
+        out.split(|&b| b == b'\n')
+            .filter(|line| !line.is_empty())
+            .map(|line| serde_json::from_slice(line).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn refuses_a_batch_under_no_id_and_passes_over_a_blank_line() {
+        let ping = |id: u32| json!({ "jsonrpc": "2.0", "id": id, "method": "ping" });
+        let input = format!("\n  \n{}\n\t\r\n{}\n", json!([ping(1)]), ping(2));
+        assert_eq!(
+            answered(input.as_bytes()),
+            [
+                failure(
+                    &Value::Null,
+                    -32600,
+                    "a batch isn't taken: send each message on a line of its own"
+                ),
+                success(&json!(2), &json!({})),
+            ]
+        );
+    }
+
+    #[test]
+    fn marks_each_tool_that_changes_nothing_read_only() {
+        let hinted: Vec<(&str, Value)> = AGENT_TOOLS
+            .iter()
+            .map(|tool| {
+                (
+                    tool.name,
+                    listed(tool)["annotations"]["readOnlyHint"].clone(),
+                )
+            })
+            .collect();
+        let read_only = [
+            "agents_list",
+            "agents_whoami",
+            "agents_wait",
+            "tasks_list",
+            "tasks_show",
+            "tasks_wait",
+            "roles_list",
+        ];
+        let want: Vec<(&str, Value)> = AGENT_TOOLS
+            .iter()
+            .map(|tool| (tool.name, json!(read_only.contains(&tool.name))))
+            .collect();
+        assert_eq!(hinted, want);
+    }
+
+    #[test]
+    fn a_call_that_panics_frees_its_place_and_is_answered_with_an_error() {
+        let running = Arc::new(AtomicUsize::new(2));
+        let out = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let slot = |id: u32| Slot {
+            id: json!(id),
+            running: Arc::clone(&running),
+            answers: out.clone(),
+            answered: false,
+        };
+        let (panics, answers) = (slot(7), slot(8));
+        let ended = thread::spawn(move || {
+            let _held = panics;
+            panic!("a verb panicked");
+        })
+        .join();
+        assert!(ended.is_err());
+        answers.answer(&json!({ "content": [] }));
+        assert_eq!(running.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            said(&out),
+            [
+                failure(&json!(7), -32603, "the tool call failed in the server"),
+                success(&json!(8), &json!({ "content": [] })),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_usage_names_every_mode_the_server_takes() {
+        let named: BTreeSet<&str> = MCP_USAGE
+            .split_once("--permission-mode ")
+            .and_then(|(_, after)| after.split_once(']'))
+            .map(|(modes, _)| modes.split('|').collect())
+            .unwrap_or_default();
+        let taken: BTreeSet<&str> = PermissionMode::ALL.iter().map(|m| m.as_str()).collect();
+        assert_eq!(named, taken);
+    }
+
     #[test]
     fn the_server_starts_only_with_its_socket_and_its_mode() {
         let from_env = paths::Socket {
@@ -1014,7 +1185,12 @@ mod tests {
             Ok(Message::Notification)
         );
         for (bytes, refused) in [
-            (&b"[]"[..], Unread::NotJson),
+            (&b"[]"[..], Unread::Batch),
+            (
+                b"[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}]",
+                Unread::Batch,
+            ),
+            (b"7", Unread::NotJson),
             (b"{\"id\":true,\"method\":\"x\"}", Unread::NotJson),
             (b"\xff", Unread::NotJson),
             (b"{\"id\":\"a\"}", Unread::NotRequest { id: json!("a") }),
