@@ -8,11 +8,20 @@ on:
   pull_request:
     paths:
       - "design/fonts/**"
+      # scripts/fonts.ts and every module it imports.
       - "scripts/fonts.ts"
-      - "scripts/token-source.ts"
-      - "scripts/woff2.ts"
       - "scripts/is-main.ts"
+      - "scripts/number-fixtures.ts"
+      - "scripts/protocol-schema.ts"
+      - "scripts/token-source.ts"
+      - "scripts/tokens-rust.ts"
+      - "scripts/tokens-web.ts"
+      - "scripts/tokens.ts"
+      - "scripts/woff2.ts"
+      - "apps/web/src/ui/token-sheet.ts"
+      - "apps/web/src/ui/tokens.generated.json"
       - "Makefile"
+      - ".nvmrc"
       - ".github/workflows/fonts.yml"
   workflow_dispatch:
 

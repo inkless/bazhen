@@ -44,7 +44,11 @@ export function zipFiles(zip: Uint8Array): Map<string, Buffer> {
     const data = local + 30 + bytes.readUInt16LE(local + 26) + bytes.readUInt16LE(local + 28);
     const stored = bytes.subarray(data, data + compressed);
     const body =
-      method === 0 ? Buffer.from(stored) : method === 8 ? inflateRawSync(stored) : undefined;
+      method === 0
+        ? Buffer.from(stored)
+        : method === 8
+          ? inflateRawSync(stored, { maxOutputLength: Math.max(size, 1) })
+          : undefined;
     if (body === undefined) throw new Error(`${name}: compression method ${method}`);
     if (body.length !== size) throw new Error(`${name}: ${body.length} bytes, not ${size}`);
     files.set(name, body);

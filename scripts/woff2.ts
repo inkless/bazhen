@@ -52,7 +52,11 @@ function tablesOf(woff2: Uint8Array) {
     tables.set(index, { offset, transformed: !nullTransform });
     offset += stored;
   }
-  const data = brotliDecompressSync(woff2.subarray(at, at + compressedSize));
+  // The stream holds the tables back to back, so it decompresses to their lengths' sum.
+  const data = brotliDecompressSync(woff2.subarray(at, at + compressedSize), {
+    maxOutputLength: Math.max(offset, 1),
+  });
+  if (data.length !== offset) throw new Error(`tables of ${data.length} bytes, not ${offset}`);
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const table = (index: number) => {
     const found = tables.get(index);
@@ -101,6 +105,7 @@ export function readWoff2(woff2: Uint8Array): Woff2 {
   const { view, table } = tablesOf(woff2);
   const hhea = table(TABLE.hhea).offset;
   const numberOfHMetrics = view.getUint16(hhea + 34);
+  if (numberOfHMetrics === 0) throw new Error("an hhea with no horizontal metrics");
   const numGlyphs = view.getUint16(table(TABLE.maxp).offset + 4);
   // A transformed hmtx drops the side bearings glyf can give. fontTools writes one only when its
   // `woff2 compress` is asked to (`--hmtx-transform`), never from `subset`, so one is refused
