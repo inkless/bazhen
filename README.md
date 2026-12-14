@@ -400,8 +400,18 @@ Markdown file whose front matter says which roles it may hand on (`grants`), whe
 only one (`singlePerTask`) and how many tasks an agent may hold in it at once
 (`maxActiveTasks`), and whose body is the role's prompt. A file
 `~/.config/bazhen/roles/<role>.md` replaces the built-in of its name whole, or adds a role, and
-takes effect at its next use. A file that doesn't parse is reported and skipped, and the built-in
-stands; `bazhen roles` lists both.
+takes effect at its next use. A file that doesn't parse is reported and skipped, and the copy read
+before it changed, or the built-in, stands; `bazhen roles` lists both.
+
+What agents are told is configuration too, in `~/.config/bazhen/prompts/`: `fleet.md`, what every
+agent Bazhen launches is told; `role.md`, what one launched in a role starts with, from `{{fleet}}`,
+`{{title}}` and `{{prompt}}`; and `role-mail.md`, what one given a role it wasn't launched in is
+sent, from `{{task}}`, `{{title}}` and `{{prompt}}`. Each replaces Bazhen's own and takes effect at
+its next use. A placeholder is `{{name}}`, from its file's set, and there is no escape: a prompt
+can't hold a literal `{{`. A file with a placeholder its set doesn't have, or a `{{` that opens
+none, is reported and skipped, and the copy read before, or Bazhen's own, stands; one that leaves a
+placeholder out is used as written, and `bazhen roles` notes it. Agents can ask for the roles too,
+so a problem names its file, its line and what kind of problem it is, never what the file says.
 
 An agent launched in a role starts with Bazhen's fleet instructions, then `## Your role: <title>`
 and the role's prompt. `tasks delegate --launch` launches in the role it delegates; a launch request

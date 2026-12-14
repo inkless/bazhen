@@ -1,5 +1,6 @@
 //! A prompt template: text with `{{name}}` placeholders, each from a set its kind fixes. It has no
-//! conditions, loops or includes, so a template can only say something, never run anything.
+//! conditions, loops or includes, so a template can only say something, never run anything. Nor
+//! has it an escape: every `{{` opens a placeholder, so a template can't hold a literal `{{`.
 
 use bazhen_protocol::text::{is_js_space, trim};
 
