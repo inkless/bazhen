@@ -18,7 +18,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::rust_half::{Unjudged, git};
 use crate::shard::{Assignment, MAX_SHARDS, Shard};
-use crate::spread::{MutantShare, merged};
+use crate::spread::{Here, MutantShare, merged};
 use crate::vitest_half::{BranchJudged, Judging};
 
 /// The ledger's file, in the folder `--ledger` names.
@@ -101,6 +101,26 @@ impl Ledger {
             mutants: None,
         }
     }
+
+    /// The ledger of a base shard when the branch changes none of `compared`, falsify's files, so
+    /// the base's falsify had nothing to judge: it passed, and its assignment is the files it
+    /// compared, which every shard compares alike.
+    #[must_use]
+    pub fn unneeded(
+        shard: Shard,
+        (judged, base): (&str, &str),
+        toolchain: &str,
+        compared: &[String],
+    ) -> Self {
+        let lines = compared.iter().map(|file| format!("unchanged {file}"));
+        Self::of(
+            shard,
+            (judged, base),
+            toolchain,
+            0,
+            &Assignment::of_lines(lines),
+        )
+    }
 }
 
 /// The sha256 of `bytes`, in hex.
@@ -160,13 +180,13 @@ pub fn keep(
     };
     let falsify = git(&["rev-parse", "HEAD"], rail_root, env)?;
     let binary = own_binary()?;
-    let toolchain = rustc_version(rail_root, env)?;
+    let toolchain = toolchain_of(rail_root, env)?;
     let ledger = Ledger {
         mutants: judged.mutants.clone(),
         ..Ledger::of(
             shard,
             (&judged.head, falsify.trim_end()),
-            &sha256_hex(toolchain.as_bytes()),
+            &toolchain,
             judged.code,
             &judged.assignment,
         )
@@ -175,8 +195,13 @@ pub fn keep(
     Ok(judged.code)
 }
 
-/// `rustc -vV` in `dir`, as its toolchain file picks it.
-fn rustc_version(dir: &Path, env: &Env) -> Result<String, Unjudged> {
+/// The sha256 of `rustc -vV` in `dir`, as its toolchain file picks it, in hex: a ledger's
+/// toolchain.
+///
+/// # Errors
+///
+/// rustc couldn't run there.
+pub fn toolchain_of(dir: &Path, env: &Env) -> Result<String, Unjudged> {
     let out = Command::new("rustc")
         .arg("-vV")
         .current_dir(dir)
@@ -190,7 +215,7 @@ fn rustc_version(dir: &Path, env: &Env) -> Result<String, Unjudged> {
             String::from_utf8_lossy(&out.stderr).trim()
         )));
     }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    Ok(sha256_hex(&out.stdout))
 }
 
 /// Reads the ledger in each folder in `dir`, by the folder's name.
@@ -329,8 +354,9 @@ pub fn gather(half: Half, ledgers: &BTreeMap<String, Ledger>) -> Gathered {
 }
 
 /// `said`, and the verdicts of the tests the mutants judge, by every shard's mutants together:
-/// failing if any is INVALID, or if a shard says nothing of one `assigned` to the mutants, as
-/// each shard tries its mutants against all of them.
+/// failing if any is INVALID, if a shard says nothing of one `assigned` to the mutants, as each
+/// shard tries its mutants against all of them, or if a shard credits a kill to a mutant that
+/// `assigned` doesn't give it by that name.
 fn with_mutants(
     agree: String,
     assigned: &Assignment,
@@ -355,8 +381,30 @@ fn with_mutants(
                 })
         })
         .collect();
-    if !unrecorded.is_empty() {
-        return failed(unrecorded);
+    let cut = &assigned.mutants();
+    let misrecorded = ledgers.iter().flat_map(|(name, l)| {
+        let records = l.mutants.iter().flat_map(|m| &m.records);
+        records.filter_map(move |(key, here)| {
+            let Here::Killed { index, by } = here else {
+                return None;
+            };
+            let given = cut.get(index);
+            (given != Some(&(l.shard, by.as_str()))).then(|| {
+                let given = given.map_or_else(
+                    || "no mutant of the cut".to_owned(),
+                    |(shard, named)| format!("mutant {index}, {named}, of shard {shard}"),
+                );
+                format!(
+                    "falsify: {name} (shard {}/{}) credits {key}'s kill to mutant {index}, {by}, \
+                     where the assignment has {given}",
+                    l.shard, l.of
+                )
+            })
+        })
+    });
+    let wrong: Vec<String> = unrecorded.into_iter().chain(misrecorded).collect();
+    if !wrong.is_empty() {
+        return failed(wrong);
     }
     let mut said = vec![agree];
     let shares: BTreeMap<usize, &MutantShare> = ledgers
@@ -426,6 +474,19 @@ mod tests {
         Assignment::of(&shard_of, &BTreeSet::new(), &[])
     }
 
+    /// The cut of `listed` mutants `m<index>`, spread over `of` shards as `rust_half::cut` spreads
+    /// it.
+    fn cut(of: usize, listed: usize) -> Assignment {
+        Assignment::of_lines((0..listed).map(|i| format!("mutant {i} {} m{i}", i % of + 1)))
+    }
+
+    fn killed(index: usize, by: &str) -> Here {
+        Here::Killed {
+            index,
+            by: by.to_owned(),
+        }
+    }
+
     fn ledgers(of: usize, assigned: &Assignment) -> BTreeMap<String, Ledger> {
         (1..=of)
             .map(|k| {
@@ -479,8 +540,8 @@ mod tests {
 
     #[test]
     fn gathers_the_mutants_verdicts_and_fails_a_test_no_shard_s_mutant_killed() {
-        use crate::spread::{Facts, Here};
-        let assigned = by_mutants(&["t a", "t b"]);
+        use crate::spread::Facts;
+        let assigned = by_mutants(&["t a", "t b"]).joined(Some(cut(2, 4)));
         let mut all = ledgers(2, &assigned);
         let share = |a: Here, b: Here| MutantShare {
             records: [("t a".to_owned(), a), ("t b".to_owned(), b)].into(),
@@ -490,12 +551,10 @@ mod tests {
                 ..Facts::default()
             },
         };
-        let killed = |index: usize| Here::Killed {
-            index,
-            by: format!("m{index}"),
-        };
-        all.get_mut("falsify-head-1").unwrap().mutants = Some(share(Here::Survived, killed(2)));
-        all.get_mut("falsify-head-2").unwrap().mutants = Some(share(killed(1), Here::Survived));
+        all.get_mut("falsify-head-1").unwrap().mutants =
+            Some(share(Here::Survived, killed(2, "m2")));
+        all.get_mut("falsify-head-2").unwrap().mutants =
+            Some(share(killed(1, "m1"), Here::Survived));
         let g = gather(Half::Head, &all);
         assert_eq!(
             (g.code, &g.said[1..]),
@@ -524,16 +583,12 @@ mod tests {
 
     #[test]
     fn fails_a_test_the_mutants_judge_that_a_shard_records_nothing_of() {
-        use crate::spread::{Facts, Here};
-        let assigned = by_mutants(&["t a", "t b"]);
-        let killed = Here::Killed {
-            index: 0,
-            by: "m0".to_owned(),
-        };
+        use crate::spread::Facts;
+        let assigned = by_mutants(&["t a", "t b"]).joined(Some(cut(3, 1)));
         let share = |records: &[&str]| MutantShare {
             records: records
                 .iter()
-                .map(|k| ((*k).to_owned(), killed.clone()))
+                .map(|k| ((*k).to_owned(), Here::Survived))
                 .collect(),
             facts: Facts::default(),
         };
@@ -541,6 +596,12 @@ mod tests {
         for l in all.values_mut() {
             l.mutants = Some(share(&["t a", "t b"]));
         }
+        all.get_mut("falsify-head-1").unwrap().mutants = Some(MutantShare {
+            records: ["t a", "t b"]
+                .map(|k| (k.to_owned(), killed(0, "m0")))
+                .into(),
+            facts: Facts::default(),
+        });
         assert_eq!(gather(Half::Head, &all).code, 0);
         // One shard that left `t b` out, one with no share, and `t b` in no ledger at all.
         all.get_mut("falsify-head-2").unwrap().mutants = Some(share(&["t a"]));
@@ -567,6 +628,46 @@ mod tests {
             l.mutants = Some(share(&["t a"]));
         }
         assert_eq!(gather(Half::Head, &all).code, 1);
+    }
+
+    #[test]
+    fn fails_a_kill_credited_to_a_mutant_the_assignment_gives_another_shard_or_name() {
+        use crate::spread::Facts;
+        let assigned = by_mutants(&["t a"]).joined(Some(cut(2, 3)));
+        let with = |one: Here, two: Here| {
+            let mut all = ledgers(2, &assigned);
+            for (name, here) in [("falsify-head-1", one), ("falsify-head-2", two)] {
+                all.get_mut(name).unwrap().mutants = Some(MutantShare {
+                    records: [("t a".to_owned(), here)].into(),
+                    facts: Facts::default(),
+                });
+            }
+            gather(Half::Head, &all)
+        };
+        assert_eq!(with(killed(2, "m2"), killed(1, "m1")).code, 0);
+        for (one, two, why) in [
+            (
+                killed(1, "m1"),
+                Here::Survived,
+                "falsify: falsify-head-1 (shard 1/2) credits t a's kill to mutant 1, m1, where \
+                 the assignment has mutant 1, m1, of shard 2",
+            ),
+            (
+                killed(2, "m0"),
+                Here::Survived,
+                "falsify: falsify-head-1 (shard 1/2) credits t a's kill to mutant 2, m0, where \
+                 the assignment has mutant 2, m2, of shard 1",
+            ),
+            (
+                Here::Survived,
+                killed(5, "m5"),
+                "falsify: falsify-head-2 (shard 2/2) credits t a's kill to mutant 5, m5, where \
+                 the assignment has no mutant of the cut",
+            ),
+        ] {
+            let g = with(one, two);
+            assert_eq!((g.code, g.said), (1, vec![why.to_owned()]), "{why}");
+        }
     }
 
     #[test]
@@ -643,6 +744,24 @@ mod tests {
             Ledger::of(shard, ("c1", "c0"), "b", 0, &assigned).half,
             Half::Base
         );
+    }
+
+    #[test]
+    fn passes_a_base_s_shards_that_compared_the_same_files_and_judged_nothing() {
+        let files = ["a/".to_owned(), "b.ts".to_owned()];
+        let unneeded = |k, compared: &[String]| {
+            let shard = Shard { index: k, count: 3 };
+            let l = Ledger::unneeded(shard, ("c1", "c0"), TOOLCHAIN, compared);
+            (format!("falsify-base-{k}"), l)
+        };
+        let all: BTreeMap<_, _> = (1..=3).map(|k| unneeded(k, &files)).collect();
+        let g = gather(Half::Base, &all);
+        assert_eq!(g.code, 0, "{}", said(&g));
+        let mut other = all.clone();
+        other.extend([unneeded(3, &files[..1])]);
+        let g = gather(Half::Base, &other);
+        assert_eq!(g.code, 1, "{}", said(&g));
+        assert!(said(&g).contains("  - unchanged b.ts"), "{}", said(&g));
     }
 
     #[test]

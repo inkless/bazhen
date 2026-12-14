@@ -12,17 +12,19 @@
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
+use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use bazhen_rails::Env;
 
+use crate::ledger::{self, Ledger};
 use crate::rust_half::{
     INSTALL_ARGS, INSTALL_MODES, INSTALL_TIME, RUN_MEMORY, Unjudged, git, isolated, say,
     stop_on_signals, unless_stopped,
 };
-use crate::vitest_half::{fresh_dir, from_root, indented_tail};
+use crate::vitest_half::{Judging, fresh_dir, from_root, indented_tail};
 use crate::worktrees::{Worktree, sweep_stale};
 
 /// falsify's own files, which `--harness` lists: the rail's crates, the script that builds and
@@ -55,6 +57,10 @@ pub const RUNNERS: [&str; 10] = [
     "tests/real/Dockerfile",
 ];
 
+/// Where the base's `scripts/xtask.sh` builds its falsify, which its `--harness` runs: the binary
+/// a base shard leaves beside its ledger when the base's falsify has nothing to judge.
+const BASE_BINARY: &str = "target/xtask/debug/bazhen-falsify";
+
 /// The file whose presence in a tree says its falsify is the rail.
 const RAIL_MANIFEST: &str = "crates/bazhen-falsify/Cargo.toml";
 
@@ -81,15 +87,26 @@ fn tell(line: &str) {
 }
 
 /// Judges the branch checked out here with the base's falsify, from a worktree of the merge base
-/// of `base` and HEAD, when the branch changes falsify; its exit code, or 0 when it doesn't.
+/// of `judging`'s base and HEAD, when the branch changes falsify; its exit code, or 0 when it
+/// doesn't. A shard's `--shard` and `--ledger` go to the base's falsify, which judges that share
+/// and leaves its ledger. When the base's falsify has nothing to judge, the shard leaves a ledger
+/// saying so, with the base's falsify beside shard 1's, so the base half is gathered alike either
+/// way, and by the base's falsify.
 ///
 /// # Errors
 ///
-/// git, the base's install or the base's falsify couldn't run, or the base has no rail.
-pub fn judge_by_base(rail_root: &Path, env: &Env, base: &str) -> Result<u8, Unjudged> {
+/// git, the base's install or the base's falsify couldn't run, the base has no rail, or a
+/// ledger couldn't be written.
+pub fn judge_by_base(rail_root: &Path, env: &Env, judging: &Judging) -> Result<u8, Unjudged> {
+    let Some(base) = judging.base.as_deref() else {
+        return Err(Unjudged::Refused(
+            "falsify: --by-base judges against a base: pass --base <ref>.".to_owned(),
+        ));
+    };
     stop_on_signals()?;
     let env = isolated(&from_root(env)?);
     let here = std::env::current_dir()?;
+    let ledger_dir = judging.ledger.as_ref().map(|dir| here.join(dir));
     let top = PathBuf::from(git(&["rev-parse", "--show-toplevel"], &here, &env)?.trim_end());
     let Ok(merge_base) = git(&["merge-base", base, "HEAD"], &top, &env) else {
         say(&format!(
@@ -126,6 +143,14 @@ pub fn judge_by_base(rail_root: &Path, env: &Env, base: &str) -> Result<u8, Unju
     match unchanged.code() {
         Some(0) => {
             tell("falsify: falsify, what it runs and how it is run are unchanged.");
+            if let (Some(shard), Some(ledger_dir)) = (judging.shard, &ledger_dir) {
+                let head = git(&["rev-parse", "HEAD"], &top, &env)?;
+                let binary = base_binary(dir)?;
+                let toolchain = ledger::toolchain_of(dir, &env)?;
+                let ledger =
+                    Ledger::unneeded(shard, (head.trim_end(), merge_base), &toolchain, &files);
+                ledger::write(ledger_dir, &ledger, &binary)?;
+            }
             return Ok(0);
         }
         Some(1) => {}
@@ -136,8 +161,18 @@ pub fn judge_by_base(rail_root: &Path, env: &Env, base: &str) -> Result<u8, Unju
         }
     }
     tell("falsify: the branch changes falsify, so the base's falsify judges it too.");
+    let mut args = vec![OsString::from("falsify"), "--base".into(), base.into()];
+    if let Some(shard) = judging.shard {
+        args.extend([
+            "--shard".into(),
+            format!("{}/{}", shard.index, shard.count).into(),
+        ]);
+    }
+    if let Some(ledger_dir) = &ledger_dir {
+        args.extend(["--ledger".into(), ledger_dir.into()]);
+    }
     let judged = Command::new(dir.join("scripts/xtask.sh"))
-        .args([OsString::from("falsify"), "--base".into(), base.into()])
+        .args(&args)
         .current_dir(&top)
         .env_clear()
         .envs(&env)
@@ -148,6 +183,17 @@ pub fn judge_by_base(rail_root: &Path, env: &Env, base: &str) -> Result<u8, Unju
         .code()
         .and_then(|code| u8::try_from(code).ok())
         .unwrap_or(1))
+}
+
+/// The base's falsify, as its `--harness` built it in the worktree at `dir`, to copy beside a
+/// ledger.
+fn base_binary(dir: &Path) -> Result<Vec<u8>, Unjudged> {
+    fs::read(dir.join(BASE_BINARY)).map_err(|e| {
+        Unjudged::Refused(format!(
+            "falsify: the base's falsify isn't at {BASE_BINARY} in its worktree, where its \
+             --harness builds it, to leave beside the ledger: {e}"
+        ))
+    })
 }
 
 /// Installs the base's dependencies in its worktree, offline first, each try under capped, as the

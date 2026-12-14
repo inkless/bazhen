@@ -1,5 +1,5 @@
 //! The falsify rail, `scripts/xtask.sh falsify [--base <ref>] [--shard <k>/<n> [--ledger <dir>]]
-//! | --by-base --base <ref> | --harness`: it judges a branch's new tests against its base, both
+//! | --by-base --base <ref> [--shard <k>/<n> [--ledger <dir>]] | --harness`: it judges a branch's new tests against its base, both
 //! its TypeScript and its Rust, or, with `--by-base`, has the base's falsify judge a branch that
 //! changes falsify (docs/standards/testing.md § Falsification). It reverts and mutates code that
 //! may signal processes, so it judges only in a sandbox. `falsify gather <head|base> <dir>`, run
@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use bazhen_falsify::by_base::{HARNESS, judge_by_base};
 use bazhen_falsify::ledger::{self, Half, keep};
 use bazhen_falsify::rust_half::{Unjudged, stopped_by};
-use bazhen_falsify::vitest_half::{judge_args, judge_branch};
+use bazhen_falsify::vitest_half::{Judging, judge_args, judge_branch};
 use bazhen_rails::{Env, remove_own_link, root_of, sandboxed};
 
 /// What a run does with its arguments.
@@ -26,8 +26,8 @@ enum Entry {
     Gather { half: Option<Half>, dir: PathBuf },
     /// Judges the branch.
     Judge,
-    /// Judges the branch with the base's falsify, when it changes falsify.
-    ByBase { base: String },
+    /// Judges the branch with the base's falsify, when it changes falsify: `judging` names a base.
+    ByBase { judging: Judging },
     /// Refuses to judge outside a sandbox.
     Refuse,
 }
@@ -44,14 +44,12 @@ fn entry(args: &[OsString], sandboxed: bool) -> Entry {
         }
     } else if !sandboxed {
         Entry::Refuse
-    } else if let [flag, base_flag, base] = args
+    } else if let [flag, rest @ ..] = args
         && flag == "--by-base"
-        && base_flag == "--base"
-        && !base.to_string_lossy().starts_with('-')
+        && let Ok(judging) = judge_args(rest)
+        && judging.base.is_some()
     {
-        Entry::ByBase {
-            base: base.to_string_lossy().into_owned(),
-        }
+        Entry::ByBase { judging }
     } else {
         Entry::Judge
     }
@@ -91,7 +89,7 @@ fn main() -> ExitCode {
                 .and_then(|()| out.flush());
             ExitCode::from(u8::from(listed.is_err()))
         }
-        Entry::ByBase { base } => exit_of(judge_by_base(&root, &env, &base)),
+        Entry::ByBase { judging } => exit_of(judge_by_base(&root, &env, &judging)),
         Entry::Judge => match judge_args(&args) {
             Ok(judging) => exit_of(
                 judge_branch(&root, &env, &judging)
@@ -142,6 +140,7 @@ fn exit_of(judged: Result<u8, Unjudged>) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bazhen_falsify::shard::Shard;
 
     #[test]
     fn lists_its_files_anywhere_and_judges_only_in_a_sandbox() {
@@ -158,6 +157,26 @@ mod tests {
             (args(&["--by-base", "--base", "main"]), false),
             (args(&["--by-base", "--base", "--x"]), true),
             (args(&["--by-base"]), true),
+            (
+                args(&[
+                    "--by-base",
+                    "--base",
+                    "main",
+                    "--shard",
+                    "2/3",
+                    "--ledger",
+                    "d",
+                ]),
+                true,
+            ),
+            (
+                args(&["--by-base", "--shard", "2/3", "--ledger", "d"]),
+                true,
+            ),
+            (
+                args(&["--by-base", "--base", "main", "--ledger", "d"]),
+                true,
+            ),
         ];
         assert_eq!(
             runs.map(|(args, sandboxed)| entry(&args, sandboxed)),
@@ -170,9 +189,21 @@ mod tests {
                 Entry::Judge,
                 Entry::Judge,
                 Entry::ByBase {
-                    base: "main".to_owned(),
+                    judging: Judging {
+                        base: Some("main".to_owned()),
+                        ..Judging::default()
+                    },
                 },
                 Entry::Refuse,
+                Entry::Judge,
+                Entry::Judge,
+                Entry::ByBase {
+                    judging: Judging {
+                        base: Some("main".to_owned()),
+                        shard: Shard::parse("2/3"),
+                        ledger: Some(PathBuf::from("d")),
+                    },
+                },
                 Entry::Judge,
                 Entry::Judge,
             ]

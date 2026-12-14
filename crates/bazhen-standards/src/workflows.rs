@@ -152,30 +152,57 @@ fn names_variable(line: &str, name: &str) -> bool {
         })
 }
 
+/// Each leg's `<key>: <k>/<n>`, by the first word of the leg's `half:`, or by "" for a leg that
+/// names none.
+fn slices_by_half<'a>(
+    split: &Split,
+    half_of: &Regex,
+    lines: &[&'a str],
+) -> BTreeMap<&'a str, Vec<(u64, u64)>> {
+    let mut out: BTreeMap<&str, Vec<(u64, u64)>> = BTreeMap::new();
+    let mut half = "";
+    for line in lines {
+        if line.trim_start().starts_with("- ") {
+            half = "";
+        }
+        if let Some(word) = groups(half_of, line).and_then(|caps| caps.get(1).copied().flatten()) {
+            half = word;
+        }
+        let Some(caps) = groups(&split.given, line) else {
+            continue;
+        };
+        let number = |i: usize| caps.get(i).copied().flatten()?.parse().ok();
+        if let (Some(k), Some(n)) = (number(1), number(2)) {
+            out.entry(half).or_default().push((k, n));
+        }
+    }
+    out
+}
+
 /// Why a job's legs would not run each of its test partitions, or falsify's shards, once. A job
 /// whose matrix names `partition: <k>/<n>` hands each leg's to `--partition`, which runs that slice
 /// alone, so between them its legs must name each of 1..n for one n, once: a leg left out drops
-/// its slice of the tests, with every check still green. `shard: <k>/<n>` and `--shard` likewise.
-fn split_failures(split: &Split, file: &str, job: &str, lines: &[&str]) -> Vec<Finding> {
+/// its slice of the tests, with every check still green. `shard: <k>/<n>` and `--shard` likewise,
+/// for each falsify half the legs name apart: each half shards the tests of its own.
+fn split_failures(
+    split: &Split,
+    half_of: &Regex,
+    file: &str,
+    job: &str,
+    lines: &[&str],
+) -> Vec<Finding> {
     let (key, family) = (split.key, split.family);
     let [fixed, not_every_slice] = split.rules;
     let flag = format!("--{key}");
     let mut out = Vec::new();
-    let given: Vec<(u64, u64)> = lines
-        .iter()
-        .filter_map(|line| groups(&split.given, line))
-        .filter_map(|caps| {
-            let number = |i: usize| caps.get(i).copied().flatten()?.parse().ok();
-            Some((number(1)?, number(2)?))
-        })
-        .collect();
+    let by_half = slices_by_half(split, half_of, lines);
     let code: Vec<&str> = lines
         .iter()
         .copied()
         .filter(|line| !line.trim_start().starts_with('#'))
         .collect();
     let passing: Vec<&str> = code.iter().copied().filter(|l| l.contains(&flag)).collect();
-    if given.is_empty() {
+    if by_half.is_empty() {
         if let Some(no_matrix) = split.no_matrix
             && !passing.is_empty()
         {
@@ -210,21 +237,28 @@ fn split_failures(split: &Split, file: &str, job: &str, lines: &[&str]) -> Vec<F
             ));
         }
     }
-    let counts: BTreeSet<u64> = given.iter().map(|(_, n)| *n).collect();
-    let mut indexes: Vec<u64> = given.iter().map(|(k, _)| *k).collect();
-    indexes.sort_unstable();
-    let whole: Vec<u64> = (1..=counts.first().copied().unwrap_or(0)).collect();
-    if counts.len() != 1 || indexes != whole {
-        let named: Vec<String> = given.iter().map(|(k, n)| format!("{k}/{n}")).collect();
-        out.push(Finding::new(
-            not_every_slice,
-            file,
-            format!(
-                "job {job}'s legs name the {family} {}: they must be 1/n to n/n for one n, each \
-                 once, or a share of the tests runs nowhere.",
-                named.join(", ")
-            ),
-        ));
+    for (half, given) in &by_half {
+        let counts: BTreeSet<u64> = given.iter().map(|(_, n)| *n).collect();
+        let mut indexes: Vec<u64> = given.iter().map(|(k, _)| *k).collect();
+        indexes.sort_unstable();
+        let whole: Vec<u64> = (1..=counts.first().copied().unwrap_or(0)).collect();
+        if counts.len() != 1 || indexes != whole {
+            let named: Vec<String> = given.iter().map(|(k, n)| format!("{k}/{n}")).collect();
+            let legs = if half.is_empty() {
+                "legs".to_owned()
+            } else {
+                format!("{half} legs")
+            };
+            out.push(Finding::new(
+                not_every_slice,
+                file,
+                format!(
+                    "job {job}'s {legs} name the {family} {}: they must be 1/n to n/n for one n, \
+                     each once, or a share of the tests runs nowhere.",
+                    named.join(", ")
+                ),
+            ));
+        }
     }
     out
 }
@@ -574,7 +608,7 @@ pub fn failures(tree: &dyn Tree, targets: &BTreeMap<String, Target>) -> Vec<Find
         let jobs = jobs(&text);
         for (job, lines) in &jobs {
             for split in &p.splits {
-                out.extend(split_failures(split, file, job, lines));
+                out.extend(split_failures(split, &p.half, file, job, lines));
             }
             out.extend(cap_timeout_failures(p, file, job, lines, targets));
         }
@@ -814,6 +848,21 @@ mod tests {
         assert_eq!(
             rules(&shards(&["1/2", "2/2"], "x --shard 1/2 --ledger d")),
             ["shards.fixed"]
+        );
+        // Each half's legs are held apart: both halves in three shards, then the base's missing one.
+        let base: String = ["1/3", "2/3", "3/3"]
+            .iter()
+            .flat_map(|leg| ["          - half: base x\n            shard: ", leg, "\n"])
+            .collect();
+        let both = shards(&["1/3", "2/3", "3/3"], run).replace("          - half: base\n", &base)
+            + "      - run: l/falsify gather base l\n";
+        assert_eq!(rules(&both), Vec::<&str>::new());
+        assert_eq!(
+            rules(&both.replace(
+                "            shard: 2/3\n          - half: base x",
+                "          - half: base x"
+            )),
+            ["shards.not-every-slice"]
         );
         // A `--shard` with no `shard: <k>/<n>` legs is another job's, which this doesn't hold.
         assert_eq!(rules(&job(&[], "x --shard 1/2")), Vec::<&str>::new());
