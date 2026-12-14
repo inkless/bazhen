@@ -1797,7 +1797,11 @@ const UNHOMED: &str = "builds or renames a Migration outside the store's code an
 /// Each `Migration` that `product`'s code builds, `Migration { … }`, or renames, `Migration as`
 /// or a `type` alias, outside the store's crate and the migrations file of each of `HOMES`: such
 /// a migration ships, and no rule holds it to what it shipped as. The store's constructor is its
-/// own, so a literal or a rename is the only way a crate builds one.
+/// own, so a literal or a rename is the usual way a crate builds one. Test code isn't read: a
+/// migration a test builds runs on that test's database alone, never on a user's. Two forms get
+/// past it: `Self { … }` inside an `impl … for Migration`, and a copy of a shipped migration whose
+/// public fields are then reassigned. A golden of every shipped layer migration's name and SQL is
+/// what will hold those.
 pub fn unhomed(product: &Product) -> Vec<Finding> {
     let mut out = Vec::new();
     for (path, tokens) in &product.tokens {
