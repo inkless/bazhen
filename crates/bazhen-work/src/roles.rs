@@ -39,8 +39,60 @@ fn now_of(snapshot: &Arc<Snapshot>) -> RolesNow {
     RolesNow {
         book,
         problems: snapshot.problems().to_vec(),
+        notices: snapshot.notices().to_vec(),
         alone: snapshot.launch_prompt(None),
         launch,
         mail: Box::new(move |task, role| mailing.role_mail(task, role)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gives_the_core_the_roles_problems_notices_and_prompts_of_the_config_folder_as_read() {
+        let config = std::env::temp_dir().join(format!("bz-work-roles-{}", std::process::id()));
+        std::fs::create_dir_all(config.join("prompts")).unwrap();
+        std::fs::write(config.join("prompts/role.md"), "{{fleet}} as {{title}}\n").unwrap();
+        std::fs::write(config.join("prompts/role-mail.md"), "{{task}}: {{title}}\n").unwrap();
+        let read = read(&config);
+        let now = read();
+        let role = |key: &str| {
+            now.book
+                .roles()
+                .iter()
+                .find(|role| role.key.as_str() == key)
+                .unwrap()
+        };
+        let lead = &now.launch[&role("lead").key];
+        let told = (
+            now.notices
+                .iter()
+                .map(|n| format!("{}: {}", n.file, n.problem))
+                .collect::<Vec<_>>(),
+            lead.starts_with(&now.alone) && lead.ends_with(" as Lead"),
+            (now.mail)("t1", role("worker")),
+        );
+        let again = Arc::ptr_eq(&now, &read());
+        let _ = std::fs::remove_dir_all(&config);
+        assert_eq!(
+            (told, again),
+            (
+                (
+                    vec![
+                        "prompts/role.md: it leaves out {{prompt}}, which Bazhen's own fills in; \
+                         it is used as written"
+                            .to_owned(),
+                        "prompts/role-mail.md: it leaves out {{prompt}}, which Bazhen's own fills \
+                         in; it is used as written"
+                            .to_owned(),
+                    ],
+                    true,
+                    "t1: Worker".to_owned(),
+                ),
+                true
+            )
+        );
     }
 }

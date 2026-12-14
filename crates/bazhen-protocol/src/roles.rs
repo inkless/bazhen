@@ -51,7 +51,8 @@ impl std::fmt::Debug for RoleDefinition {
     }
 }
 
-/// A role file that was skipped, and why.
+/// A role or prompt file that was skipped, or taken with a notice, and why. It names a file, a line
+/// and a fixed kind of problem, or quotes a role file's parser, never a prompt file's text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "RoleProblem")]
@@ -66,7 +67,10 @@ pub struct RoleProblem {
 #[serde(remote = "RolesResponse")]
 pub struct RolesResponse {
     pub roles: Vec<RoleDefinition>,
+    /// Each file that wasn't taken, and why.
     pub problems: Vec<RoleProblem>,
+    /// Each file taken as written that a human may not have meant to write so.
+    pub notices: Vec<RoleProblem>,
 }
 
 crate::object::objects!(RoleDefinition, RoleProblem, RolesResponse,);

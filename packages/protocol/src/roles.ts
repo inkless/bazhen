@@ -35,7 +35,7 @@ export const RoleDefinition = z.object({
 });
 export type RoleDefinition = z.infer<typeof RoleDefinition>;
 
-/** A role file that was skipped, and why; the built-in of its key, if any, stands. */
+/** A role or prompt file that was skipped, or taken with a notice, and why. */
 export const RoleProblem = z.object({ file: z.string(), problem: z.string() });
 export type RoleProblem = z.infer<typeof RoleProblem>;
 
@@ -43,5 +43,6 @@ export type RoleProblem = z.infer<typeof RoleProblem>;
 export const RolesResponse = z.object({
   roles: z.array(RoleDefinition),
   problems: z.array(RoleProblem),
+  notices: z.array(RoleProblem),
 });
 export type RolesResponse = z.infer<typeof RolesResponse>;

@@ -334,6 +334,7 @@ pub(crate) fn roles_with(user: &[bazhen_core::roles::UserRole]) -> crate::roles:
     let now = Arc::new(crate::roles::RolesNow {
         book,
         problems,
+        notices: Vec::new(),
         alone: "fleet".to_owned(),
         launch,
         mail: Box::new(|task, role| {

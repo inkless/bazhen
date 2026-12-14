@@ -679,7 +679,8 @@ fn rename_says_whether_the_name_changed() -> Res<()> {
 }
 
 #[test]
-fn roles_lists_each_role_with_its_grants_and_limits_then_each_file_skipped() -> Res<()> {
+fn roles_lists_each_role_with_its_grants_and_limits_then_each_file_skipped_then_each_noted()
+-> Res<()> {
     let s = Scene::new()?;
     let worker = json!({
         "key": "worker", "title": "Worker", "description": "", "grants": [], "singlePerTask": false,
@@ -691,14 +692,19 @@ fn roles_lists_each_role_with_its_grants_and_limits_then_each_file_skipped() -> 
     });
     s.daemon.answer::<roles::RolesResponse>(
         "GET /v1/roles",
-        json!({ "roles": [worker, lead], "problems": [{ "file": "/r/x.md", "problem": "no prompt" }] }),
+        json!({
+            "roles": [worker, lead],
+            "problems": [{ "file": "/r/x.md", "problem": "no prompt" }],
+            "notices": [{ "file": "prompts/role.md", "problem": "it leaves out {{prompt}}" }],
+        }),
     )?;
     let ran = s.bazhen(&["roles"])?;
     assert_eq!(
         ran.stdout,
         "worker  Worker  grants nothing  at most 1 task(s) at once\n\
          lead  Lead  grants delegate, assign  one per task  Runs the task.\n\
-         skipped /r/x.md: no prompt\n"
+         skipped /r/x.md: no prompt\n\
+         note prompts/role.md: it leaves out {{prompt}}\n"
     );
     Ok(())
 }

@@ -132,7 +132,10 @@ const VERBS: &[(&[&str], Set)] = &[
     }),
     (&["agents", "--json"], state),
     (&["roles"], |d| {
-        d.answer::<roles::RolesResponse>("GET /v1/roles", json!({ "roles": [], "problems": [] }))?;
+        d.answer::<roles::RolesResponse>(
+            "GET /v1/roles",
+            json!({ "roles": [], "problems": [], "notices": [] }),
+        )?;
         Ok(())
     }),
     (&["agents", "rename", OTHER, "reviewer"], |d| {

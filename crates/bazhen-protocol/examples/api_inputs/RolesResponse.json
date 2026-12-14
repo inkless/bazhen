@@ -29,6 +29,12 @@
           "file": "/r/x.md",
           "problem": "no prompt"
         }
+      ],
+      "notices": [
+        {
+          "file": "prompts/role.md",
+          "problem": "it leaves out {{prompt}}, which Bazhen's own fills in; it is used as written"
+        }
       ]
     }
   },
@@ -62,7 +68,8 @@
           "file": "/r/x.md",
           "problem": "no prompt"
         }
-      ]
+      ],
+      "notices": []
     }
   },
   {
@@ -95,7 +102,8 @@
           "file": "/r/x.md",
           "problem": "no prompt"
         }
-      ]
+      ],
+      "notices": []
     }
   },
   {
@@ -133,6 +141,15 @@
         {
           "file": "/r/x.md",
           "problem": "no prompt",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "notices": [
+        {
+          "file": "prompts/role.md",
+          "problem": "it leaves out {{prompt}}, which Bazhen's own fills in; it is used as written",
           "fieldFromANewerDaemon": {
             "any": [1]
           }

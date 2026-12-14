@@ -23,6 +23,8 @@ pub type Mailer = Box<dyn Fn(&str, &RoleDefinition) -> String + Send + Sync>;
 pub struct RolesNow {
     pub book: RoleBook,
     pub problems: Vec<RoleProblem>,
+    /// Each file taken as written that a human may not have meant to write so.
+    pub notices: Vec<RoleProblem>,
     /// What an agent launched in no role is told, or in a role no file defines now.
     pub alone: String,
     /// What an agent launched in each role the book has is told.
@@ -38,6 +40,7 @@ impl std::fmt::Debug for RolesNow {
         f.debug_struct("RolesNow")
             .field("book", &self.book)
             .field("problems", &self.problems)
+            .field("notices", &self.notices)
             .field("alone", &self.alone.len())
             .field("launch", &self.launch.len())
             .finish_non_exhaustive()
@@ -49,6 +52,7 @@ impl RolesNow {
         RolesResponse {
             roles: self.book.roles().to_vec(),
             problems: self.problems.clone(),
+            notices: self.notices.clone(),
         }
     }
 
@@ -88,6 +92,7 @@ impl Roles {
         let none = Arc::new(RolesNow {
             book: RoleBook::new(Vec::new()),
             problems: Vec::new(),
+            notices: Vec::new(),
             alone: String::new(),
             launch: HashMap::new(),
             mail: Box::new(|_, _| String::new()),

@@ -1154,6 +1154,7 @@ mod tests {
                 Arc::new(RolesNow {
                     book: bazhen_core::roles::resolve_roles(&[], &[]).0,
                     problems: Vec::new(),
+                    notices: Vec::new(),
                     alone: alone.clone(),
                     launch: std::collections::HashMap::new(),
                     mail: Box::new(|_, _| String::new()),
