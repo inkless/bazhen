@@ -157,6 +157,15 @@ impl Assignment {
         sha256_hex(self.text().as_bytes())
     }
 
+    /// The new tests the mutants judge.
+    pub fn by_mutants(&self) -> impl Iterator<Item = &str> {
+        self.lines.iter().filter_map(|line| {
+            let mut words = line.splitn(4, ' ');
+            let judged = words.next() == Some("test") && words.nth(1) == Some("mutants");
+            judged.then(|| words.next()).flatten()
+        })
+    }
+
     /// The lines of this assignment `other` lacks.
     pub fn lacking_in<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'a str> {
         self.lines.difference(&other.lines).map(String::as_str)
