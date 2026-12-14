@@ -32,6 +32,16 @@ input {
   color: inherit;
 }
 
+/* Read out, not shown. In this sheet, not app.css, since the gallery loads only this one. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* An icon draws in the text's colour, and is never the shrinking part of a row. */
 .icon {
   flex: none;
@@ -278,4 +288,16 @@ pre {
 .toolbar {
   display: flex;
   gap: var(--space-1);
+}
+
+/* The border is decoration: the glyphs say what it is, so it needs no contrast of its own. */
+.kbd {
+  display: inline-block;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-s);
+  color: var(--color-text-muted);
+  font: var(--typography-code);
+  letter-spacing: var(--typography-code-letter-spacing);
+  white-space: nowrap;
 }
