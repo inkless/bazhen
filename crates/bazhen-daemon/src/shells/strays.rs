@@ -99,6 +99,11 @@ impl Shells {
     /// sends it only to the pid the kernel names as listening at that terminal's socket, and only
     /// when that pid is the holder this store recorded for the shell, or one the runtime's create
     /// started there, and still is.
+    ///
+    /// On macOS the runtime also lists a stray whose socket refused the connection, as a hung
+    /// holder's does once its accept queue is full. It is ended on the same terms, but only while
+    /// the holder recorded for the shell still runs: a socket file a killed holder left refuses one
+    /// too, and is passed over without a word.
     pub(crate) async fn close_strays(&self) {
         let read = match self.deps.terminals.shells().await {
             Ok(read) => {
@@ -115,8 +120,13 @@ impl Shells {
                 return;
             }
         };
-        let unanswering: Vec<&TerminalId> =
-            read.unreadable.iter().chain(&read.unservable).collect();
+        let refused: HashSet<&TerminalId> = read.refused.iter().collect();
+        let unanswering: Vec<&TerminalId> = read
+            .unreadable
+            .iter()
+            .chain(&read.unservable)
+            .chain(&read.refused)
+            .collect();
         let listed: HashSet<&str> = read
             .found
             .iter()
@@ -137,7 +147,7 @@ impl Shells {
         }
         for id in unanswering {
             if self.stray_due(id.as_str()) {
-                self.end_stray(id).await;
+                self.end_stray(id, refused.contains(id)).await;
             }
         }
     }
@@ -193,8 +203,10 @@ impl Shells {
     }
 
     /// Ends the holder of `id` that can't be read or spoken to if its shell has ended, in the
-    /// shell's turn unless a command holds it, once it has gone unanswered long enough.
-    async fn end_stray(&self, terminal: &TerminalId) {
+    /// shell's turn unless a command holds it, once it has gone unanswered long enough. One whose
+    /// socket `refused` the connection is a hung holder's only while the holder recorded for it
+    /// still runs: otherwise it is a file a dead holder left, and is passed over, unsaid.
+    async fn end_stray(&self, terminal: &TerminalId, refused: bool) {
         let id = terminal.as_str();
         let Some(_turn) = self.deps.turns.try_take(id) else {
             return;
@@ -211,6 +223,20 @@ impl Shells {
             }
         };
         let state = shell.state.as_str();
+        let recorded = shell.locator.map(|locator| Recorded {
+            terminal_id: terminal.clone(),
+            locator,
+        });
+        if refused {
+            let runs = match &recorded {
+                Some(recorded) => !self.deps.terminals.gone(recorded).await,
+                None => false,
+            };
+            if !runs {
+                self.stray_forgotten(id);
+                return;
+            }
+        }
         let look = self.strays().unanswered.look(id);
         match look {
             Look::First => {
@@ -222,10 +248,6 @@ impl Shells {
             Look::Waiting => return,
             Look::Due => {}
         }
-        let recorded = shell.locator.map(|locator| Recorded {
-            terminal_id: terminal.clone(),
-            locator,
-        });
         match self
             .deps
             .terminals
@@ -612,6 +634,51 @@ mod tests {
                     h.strays_failed(),
                 ),
                 (vec![true, true, false], vec![id], Vec::<String>::new(), 1, 0)
+            );
+        });
+    }
+
+    /// On macOS a hung holder whose accept queue is full refuses every connection, and the
+    /// runtime lists its shell refused. While the holder recorded for the shell still runs, it is
+    /// ended as an unreadable one is, once it goes a minute so.
+    #[test]
+    fn ends_the_refused_holder_of_a_shell_closed_past_it_while_that_holder_runs() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let id = h.closed_past_its_holder("open").await;
+            h.fake.set(|state| {
+                state.refused.insert(id.clone());
+            });
+            let runs = h.runs_after_sweeps(&id, &TWO_LOOKS).await;
+            assert_eq!(
+                (runs, h.ended_unanswering()),
+                (vec![true, true, false], vec![id])
+            );
+        });
+    }
+
+    /// A socket file a killed holder left refuses a connection too, and its shell is listed
+    /// refused, but the holder recorded for it runs no more: it is passed over, asked of no one
+    /// and said nothing of.
+    #[test]
+    fn passes_over_a_refused_shell_whose_recorded_holder_is_gone_without_a_word() {
+        let h = setup(100);
+        let said = Said::default();
+        let _logging = said.logging();
+        runtime().block_on(async {
+            let id = h.closed_past_its_holder("open").await;
+            h.fake.set(|state| {
+                state.refused.insert(id.clone());
+            });
+            h.fake.gone(&id);
+            for _ in 0..4 {
+                h.aged(UNANSWERED_FOR);
+                h.shells.close_strays().await;
+            }
+            let asked = h.fake.state.lock().unwrap().unanswering_asked;
+            assert_eq!(
+                (asked, said.times("doesn't answer"), h.strays_failed()),
+                (0, 0, 0)
             );
         });
     }

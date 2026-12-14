@@ -59,6 +59,9 @@ const MARK_ANSWER: Duration = Duration::from_secs(1);
 const UNLISTED: &str = "its socket file's device and inode match no listening socket in the \
      kernel's sock_diag dump: it stopped listening since, or its filesystem or network namespace \
      hides it from the dump";
+/// Why a holder is left when the kernel shows no holder recorded or started for it holding the
+/// socket that listens at its file.
+const UNHELD: &str = "no holder recorded or started for it holds the socket listening at its file";
 /// The most foreground reads `foregrounds` has in flight at once.
 const FOREGROUND_ASKS: usize = 8;
 const DEFAULT_COLORTERM: &str = "truecolor";
@@ -168,11 +171,19 @@ pub struct InventoryEntry {
 
 /// What `listing` finds: each terminal a holder answers for, each whose holder's socket is there
 /// but couldn't be read, and each whose holder answers in no protocol this build speaks.
+///
+/// On macOS it also names each terminal whose socket refused the connection. macOS refuses
+/// one to a listener whose accept queue is full, as a hung holder's fills with the connections
+/// made to it, just as it refuses one to a file nothing listens at, as a holder that was killed
+/// leaves. So `refused` is neither unreadable nor gone: a sweep of ended terminals looks at one
+/// whose recorded holder still runs. Elsewhere a full queue reads as unreadable, and `refused` is
+/// empty.
 #[derive(Debug, Clone)]
 pub struct Listing {
     pub entries: Vec<InventoryEntry>,
     pub unreadable: Vec<TerminalId>,
     pub unservable: Vec<TerminalId>,
+    pub refused: Vec<TerminalId>,
 }
 
 /// What `end_unanswering` came to.
@@ -484,6 +495,14 @@ async fn reach(
     (socket, reached)
 }
 
+/// Why no holder was shown listening at a terminal's socket.
+enum Unproven {
+    /// One may listen there: what would show it couldn't be read, or named no candidate.
+    Unread(String),
+    /// What would show it was read, and showed no candidate holding a socket listening there.
+    Unheld(String),
+}
+
 /// The terminal whose holder binds `socket`, by its name.
 fn terminal_at(socket: &Path) -> Option<TerminalId> {
     let name = socket.file_name()?.to_str()?.strip_suffix(".sock")?;
@@ -626,12 +645,14 @@ fn is_started(hello: &HelloReply, holder: HolderProcess) -> bool {
 /// The holder each create started that never answered, by its terminal.
 type Unanswered = Mutex<HashMap<TerminalId, HolderProcess>>;
 
-/// The sockets a listing found and couldn't list: those it couldn't read, and those whose holder
-/// speaks no protocol this build does.
+/// The sockets a listing found and couldn't list: those it couldn't read, those whose holder
+/// speaks no protocol this build does, and, on macOS, those that refused the connection
+/// (`Listing::refused`).
 #[derive(Debug, Default)]
 struct Unlisted {
     unreadable: Vec<PathBuf>,
     unservable: Vec<PathBuf>,
+    refused: Vec<PathBuf>,
 }
 
 struct Starting {
@@ -1154,8 +1175,11 @@ impl HolderRuntime {
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)
                         .remove(&socket);
-                    if matches!(unreached, Unreached::Outdated { .. }) {
-                        unlisted.unservable.push(socket);
+                    match unreached {
+                        Unreached::Outdated { .. } => unlisted.unservable.push(socket),
+                        #[cfg(target_os = "macos")]
+                        Unreached::None { stale: true, .. } => unlisted.refused.push(socket),
+                        _ => {}
                     }
                     continue;
                 }
@@ -1254,15 +1278,21 @@ impl HolderRuntime {
             entries,
             unreadable: terminals(unlisted.unreadable),
             unservable: terminals(unlisted.unservable),
+            refused: terminals(unlisted.refused),
         })
     }
 
     /// Ends the holder at `terminal_id`'s socket that this build can't speak to, as one that has
-    /// hung or speaks no shared protocol, by SIGKILL. It is sent only to the pid the kernel names
-    /// as listening at that socket in this runtime's root, and only when that pid is the holder
-    /// `recorded` names, or the one this runtime's create started there and never heard from,
-    /// and host-guard shows it still is that holder, by its name, start and mark. A holder that
-    /// answers is left to a close.
+    /// hung or speaks no shared protocol, by SIGKILL. It is sent only to a holder shown listening
+    /// at that socket in this runtime's root, and only when that is the holder `recorded` names,
+    /// or the one this runtime's create started there and never heard from, and host-guard shows
+    /// it still is that holder, by its name, start and mark. A holder that answers is left to a
+    /// close.
+    ///
+    /// The listener is named without connecting (`Host::listener`). A hung holder's accept queue
+    /// fills with the connections made to it, after which macOS refuses every connect, as it does
+    /// where nothing listens; so there a refused connect is gone only once no candidate is shown
+    /// holding the socket.
     ///
     /// # Errors
     ///
@@ -1273,7 +1303,7 @@ impl HolderRuntime {
         recorded: Option<&HolderRef>,
     ) -> Result<Unanswering, RuntimeError> {
         let socket = self.socket_of(terminal_id)?;
-        match reach(
+        let refused = match reach(
             socket.clone(),
             self.client_options(),
             false,
@@ -1285,9 +1315,11 @@ impl HolderRuntime {
                 answered.client.end();
                 return Ok(Unanswering::Answers);
             }
+            #[cfg(target_os = "macos")]
+            (_, Reached::Not(Unreached::None { stale: true, .. })) => true,
             (_, Reached::Not(Unreached::None { .. })) => return Ok(Unanswering::Gone),
-            (_, Reached::Not(Unreached::Unreadable { .. } | Unreached::Outdated { .. })) => {}
-        }
+            (_, Reached::Not(Unreached::Unreadable { .. } | Unreached::Outdated { .. })) => false,
+        };
         let started = self
             .unanswered
             .lock()
@@ -1301,7 +1333,10 @@ impl HolderRuntime {
             .collect();
         let holder = match self.proven_holder(&socket, &candidates).await {
             Ok(holder) => holder,
-            Err(why) => return Ok(Unanswering::Left(why)),
+            Err(Unproven::Unheld(_)) if refused => return Ok(Unanswering::Gone),
+            Err(Unproven::Unread(why) | Unproven::Unheld(why)) => {
+                return Ok(Unanswering::Left(why));
+            }
         };
         Ok(match self.host.kill(holder) {
             Ok(true) => {
@@ -1323,13 +1358,13 @@ impl HolderRuntime {
     }
 
     /// The one of `candidates` the kernel shows listening at `socket`; why not, where it shows
-    /// none. `sock_diag` names it without connecting, so a holder whose queue is full is named too;
-    /// only where `sock_diag` can't be asked at all is the socket connected to.
+    /// none. It is named without connecting (`Host::listener`), so a holder whose queue is full is
+    /// named too; only where that can't be asked at all is the socket connected to.
     async fn proven_holder(
         &self,
         socket: &Path,
         candidates: &[HolderProcess],
-    ) -> Result<HolderProcess, String> {
+    ) -> Result<HolderProcess, Unproven> {
         let pids: Vec<rustix::process::Pid> = candidates.iter().map(|holder| holder.pid).collect();
         let host = Arc::clone(&self.host);
         let at = socket.to_owned();
@@ -1339,31 +1374,38 @@ impl HolderRuntime {
         )
         .await;
         let named = match asked {
-            Err(_) => return Err("sock_diag named no listener at its socket in time".to_owned()),
-            Ok(Err(failed)) => return Err(format!("sock_diag couldn't be asked: {failed}")),
+            Err(_) => {
+                return Err(Unproven::Unread(
+                    "the kernel named no listener at its socket in time".to_owned(),
+                ));
+            }
+            Ok(Err(failed)) => {
+                return Err(Unproven::Unread(format!(
+                    "its listener couldn't be asked for: {failed}"
+                )));
+            }
             Ok(Ok(Ok(Listener::Held(pid)))) => {
                 tracing::debug!(
                     socket = %socket.display(),
                     pid = pid.as_raw_pid(),
-                    "sock_diag names the listener"
+                    "the kernel names the listener"
                 );
                 pid
             }
             Ok(Ok(Ok(Listener::Unheld))) => {
-                return Err(
-                    "a socket listens at its file, and no holder recorded or started for it holds it"
-                        .to_owned(),
-                );
+                return Err(Unproven::Unheld(UNHELD.to_owned()));
             }
             Ok(Ok(Ok(Listener::Unlisted))) => {
-                return Err(UNLISTED.to_owned());
+                return Err(Unproven::Unread(UNLISTED.to_owned()));
+            }
+            Ok(Ok(Err(Unnamed::Failed(why)))) => {
+                return Err(Unproven::Unread(format!(
+                    "what listens at its socket can't be named: {why}"
+                )));
             }
             #[cfg(target_os = "linux")]
-            Ok(Ok(Err(Unnamed::Failed(why)))) => {
-                return Err(format!("what listens at its socket can't be named: {why}"));
-            }
             Ok(Ok(Err(Unnamed::Unavailable(why)))) => {
-                let pid = self.listener_at(socket).await?;
+                let pid = self.listener_at(socket).await.map_err(Unproven::Unread)?;
                 tracing::debug!(
                     socket = %socket.display(),
                     pid = pid.as_raw_pid(),
@@ -1374,22 +1416,26 @@ impl HolderRuntime {
             }
         };
         if named.as_raw_pid() <= 1 {
-            return Err(format!("pid {} listens at its socket", named.as_raw_pid()));
+            return Err(Unproven::Unread(format!(
+                "pid {} listens at its socket",
+                named.as_raw_pid()
+            )));
         }
         candidates
             .iter()
             .copied()
             .find(|holder| holder.pid == named)
             .ok_or_else(|| {
-                format!(
+                Unproven::Unread(format!(
                     "pid {} listens at its socket, and no holder recorded or started for it has that pid",
                     named.as_raw_pid()
-                )
+                ))
             })
     }
 
     /// The pid the kernel names as listening at `socket`, from a connection it accepts; why not,
     /// where it accepts none or names no process this one can see.
+    #[cfg(target_os = "linux")]
     async fn listener_at(&self, socket: &Path) -> Result<rustix::process::Pid, String> {
         let connected = tokio::time::timeout(
             self.options.request,
@@ -2311,9 +2357,15 @@ mod tests {
             answering: Answering,
             answer: fn(&Request) -> Vec<Reply>,
         ) {
-            let listener = UnixListener::bind(self.socket(terminal_id)).unwrap();
+            let socket = self.socket(terminal_id);
+            let listener = UnixListener::bind(&socket).unwrap();
+            // Held as a holder holds its own, which macOS's naming of the listener reads.
+            let lock = std::fs::File::create(socket.with_extension("lock")).unwrap();
             let seen = Arc::clone(&self.seen);
-            self.servers.spawn(serve(listener, answering, answer, seen));
+            self.servers.spawn(async move {
+                serve(listener, answering, answer, seen).await;
+                drop(lock);
+            });
         }
 
         /// A socket at `terminal_id`'s whose holder has gone.
@@ -3191,6 +3243,111 @@ mod tests {
         }
     }
 
+    /// A listener at `terminal_id`'s socket that accepts nothing, as a hung holder's, its accept
+    /// queue filled until a connect is refused, and the connections waiting in it.
+    #[cfg(target_os = "macos")]
+    fn hung_full(
+        fixture: &Fixture,
+        terminal_id: &TerminalId,
+    ) -> (
+        std::os::unix::net::UnixListener,
+        Vec<std::os::unix::net::UnixStream>,
+    ) {
+        let socket = fixture.socket(terminal_id);
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        rustix::net::listen(&listener, 2).unwrap();
+        let mut queued = Vec::new();
+        while let Ok(stream) = std::os::unix::net::UnixStream::connect(&socket) {
+            queued.push(stream);
+            assert!(
+                queued.len() <= 16,
+                "the queue took more than 16 connections"
+            );
+        }
+        (listener, queued)
+    }
+
+    /// A hung holder whose accept queue is full refuses every connect on macOS. A listing names it
+    /// refused, for the sweeps of ended terminals to look at, and not unreadable, which would fail
+    /// an inventory: as it names a socket file nothing listens at.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn lists_a_socket_that_refuses_connections_as_refused_and_not_unreadable() {
+        let (mut fixture, _) = Fixture::new(FakeHost::default(), |_| {});
+        let listing = block_on(async {
+            let _hung = hung_full(&fixture, &id(1));
+            fixture.stale(&id(2));
+            fixture.serve(&id(3), Answering::Silent);
+            let listing = fixture.runtime.listing().await.unwrap();
+            fixture.runtime.shutdown().await;
+            listing
+        });
+        let mut refused: Vec<&str> = listing.refused.iter().map(TerminalId::as_str).collect();
+        refused.sort_unstable();
+        assert_eq!(
+            (refused, listing.unreadable),
+            (vec![id(1).as_str(), id(2).as_str()], vec![id(3)])
+        );
+    }
+
+    /// A hung holder's accept queue fills with the connections made to it, and then macOS refuses
+    /// every connect, as where nothing listens. The holder recorded for it is still shown
+    /// listening from its descriptors, and ended. One that holds no lock file of its socket's
+    /// shows no holder there, which is gone, as one recorded at a pid no process has; one whose
+    /// descriptors can't be read is left.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn ends_a_hung_holder_whose_accept_queue_is_full() {
+        let (fixture, host) = Fixture::new(FakeHost::default(), |_| {});
+        let own = rustix::process::getpid();
+        let came = block_on(async {
+            let _hung = hung_full(&fixture, &id(1));
+            let _lock =
+                std::fs::File::create(fixture.socket(&id(1)).with_extension("lock")).unwrap();
+            let _unlocked = hung_full(&fixture, &id(2));
+            let _unread = hung_full(&fixture, &id(3));
+            let _unread_lock =
+                std::fs::File::create(fixture.socket(&id(3)).with_extension("lock")).unwrap();
+            let _exited = hung_full(&fixture, &id(4));
+            let _exited_lock =
+                std::fs::File::create(fixture.socket(&id(4)).with_extension("lock")).unwrap();
+            let mut child = std::process::Command::new("/usr/bin/true").spawn().unwrap();
+            let exited = i32::try_from(child.id()).unwrap();
+            child.wait().unwrap();
+            let mut came = Vec::new();
+            for (n, pid) in [
+                (1, own.as_raw_pid()),
+                (2, own.as_raw_pid()),
+                (3, 1),
+                (4, exited),
+            ] {
+                let recorded = recorded_at(&fixture, &id(n), pid);
+                came.push(
+                    fixture
+                        .runtime
+                        .end_unanswering(&id(n), Some(&recorded))
+                        .await
+                        .unwrap(),
+                );
+            }
+            fixture.runtime.shutdown().await;
+            came
+        });
+        assert!(
+            matches!(
+                came.as_slice(),
+                [
+                    Unanswering::Ended(_),
+                    Unanswering::Gone,
+                    Unanswering::Left(why),
+                    Unanswering::Gone,
+                ] if why.contains("pid 1")
+            ),
+            "{came:?}"
+        );
+        assert_eq!(host.killed.lock().unwrap().clone(), vec![ours_at(own)]);
+    }
+
     /// A holder the host won't vouch for, its name, start or mark another's now, is left running,
     /// though the kernel names its pid at the socket.
     #[test]
@@ -3277,11 +3434,7 @@ mod tests {
                 false,
                 "can't be named: a malformed sock_diag reply",
             ),
-            (
-                Ok(Listener::Unheld),
-                false,
-                "a socket listens at its file, and no holder recorded or started for it holds it",
-            ),
+            (Ok(Listener::Unheld), false, UNHELD),
             (Ok(Listener::Unlisted), false, UNLISTED),
         ];
         for (listener, full, expected) in cases {

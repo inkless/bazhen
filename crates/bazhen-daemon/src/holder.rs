@@ -665,6 +665,7 @@ impl Terminals for Holder {
                 found,
                 unreadable: listing.unreadable,
                 unservable: listing.unservable,
+                refused: listing.refused,
             })
         })
     }
@@ -704,6 +705,7 @@ impl Terminals for Holder {
                 found,
                 unreadable: listing.unreadable,
                 unservable: listing.unservable,
+                refused: listing.refused,
             })
         })
     }

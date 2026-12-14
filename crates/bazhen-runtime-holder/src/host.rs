@@ -38,10 +38,11 @@ pub(crate) struct Leader {
 /// Why no process was named as the listener at a socket.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Unnamed {
-    /// `sock_diag` can't be asked on this host, so it says nothing about the socket.
+    /// `sock_diag` can't be asked on this host, so it says nothing about the socket. macOS's
+    /// libproc is always there to ask.
+    #[cfg(target_os = "linux")]
     Unavailable(String),
     /// It was asked, and its answer couldn't be had or read.
-    #[cfg(target_os = "linux")]
     Failed(String),
 }
 
@@ -64,9 +65,9 @@ pub(crate) trait Host: Send + Sync + fmt::Debug {
     /// host-guard's `holder_mark`: the mark of the process at the holder's pid, if the kernel
     /// shows it as that holder.
     fn mark(&self, holder: HolderProcess) -> Option<u64>;
-    /// The one of `candidates` that holds the listening socket bound at `socket`'s file, named by
-    /// `sock_diag` and `/proc` with no connection to it, or `None` when none of them does. It
-    /// blocks, on a few syscalls.
+    /// The one of `candidates` that holds the listening socket bound at `socket`'s file, named
+    /// with no connection to it (by `sock_diag` and `/proc` on Linux, by libproc on macOS), or
+    /// `Unheld` when none of them does. It blocks, on a few syscalls.
     fn listener(&self, socket: &Path, candidates: &[Pid]) -> Result<Listener, Unnamed>;
 }
 
@@ -137,13 +138,13 @@ impl Host for System {
     }
 
     fn listener(&self, socket: &Path, candidates: &[Pid]) -> Result<Listener, Unnamed> {
-        sock_diag_listener(socket, candidates)
+        kernel_listener(socket, candidates)
     }
 }
 
-/// `Host::listener` on this machine.
+/// `Host::listener` on this machine, by `sock_diag` and `/proc`.
 #[cfg(target_os = "linux")]
-pub(crate) fn sock_diag_listener(socket: &Path, candidates: &[Pid]) -> Result<Listener, Unnamed> {
+pub(crate) fn kernel_listener(socket: &Path, candidates: &[Pid]) -> Result<Listener, Unnamed> {
     use bazhen_pid::listener::{ListenerError, listener_among};
     listener_among(socket, candidates).map_err(|error| match error {
         ListenerError::Unavailable(_) => Unnamed::Unavailable(error.to_string()),
@@ -151,10 +152,47 @@ pub(crate) fn sock_diag_listener(socket: &Path, candidates: &[Pid]) -> Result<Li
     })
 }
 
-/// `Host::listener` on this machine.
+/// `Host::listener` on this machine: the one of `candidates` that holds a Unix socket listening
+/// under `socket`'s name, and a descriptor of the lock file beside it, by its device and inode, as
+/// libproc describes their descriptors (`bazhen_peer::listener`). A holder binds its socket by its
+/// bare name, from inside its directory, so libproc's name for it says nothing of the root: the
+/// lock, which a holder holds for its whole life and binds the name only under, does. With no lock
+/// there, or every candidate shown holding no such pair or gone, none holds it.
 #[cfg(target_os = "macos")]
-pub(crate) fn sock_diag_listener(_: &Path, _: &[Pid]) -> Result<Listener, Unnamed> {
-    Err(Unnamed::Unavailable("sock_diag is Linux's".to_owned()))
+pub(crate) fn kernel_listener(socket: &Path, candidates: &[Pid]) -> Result<Listener, Unnamed> {
+    use std::io;
+    use std::os::unix::ffi::OsStrExt as _;
+
+    use bazhen_peer::listener::{NotShown, file_at, listens};
+
+    let lock = match file_at(&socket.with_extension("lock")) {
+        Ok(Some(lock)) => lock,
+        Ok(None) => return Ok(Listener::Unheld),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Listener::Unheld),
+        Err(e) => return Err(Unnamed::Failed(format!("its lock file can't be read: {e}"))),
+    };
+    let path = socket.as_os_str().as_bytes();
+    let name = socket.file_name().map_or(path, std::ffi::OsStr::as_bytes);
+    let mut unread = Vec::new();
+    for &pid in candidates {
+        if pid.as_raw_pid() <= 1 {
+            unread.push(format!("pid {} is never read", pid.as_raw_pid()));
+            continue;
+        }
+        match listens(pid, &[name, path], lock) {
+            Ok(_) => return Ok(Listener::Held(pid)),
+            Err(e @ NotShown::Unreadable(_)) => {
+                unread.push(format!("pid {}: {e}", pid.as_raw_pid()));
+            }
+            // One that has exited holds nothing, as one shown holding no listener or lock.
+            Err(NotShown::Exited | NotShown::NoListener | NotShown::NoLock { .. }) => {}
+        }
+    }
+    if unread.is_empty() {
+        Ok(Listener::Unheld)
+    } else {
+        Err(Unnamed::Failed(unread.join("; ")))
+    }
 }
 
 #[cfg(test)]

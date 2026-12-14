@@ -186,13 +186,17 @@ pub(crate) struct FoundShell {
 }
 
 /// What one read of the shells finds: those read, and those whose holders are there but couldn't
-/// be read, which prove nothing either way. Those whose holders speak no protocol this build does
-/// are named apart, for the sweeps of ended terminals alone.
+/// be read, which prove nothing either way. Those whose holders speak no protocol this build does,
+/// and those whose sockets refused the connection, are named apart, for the sweeps of ended
+/// terminals alone. On macOS a socket refuses one where a hung holder's accept queue is full, and
+/// where nothing listens at its file, so a refused terminal is looked at only while its recorded
+/// holder still runs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ShellsFound {
     pub(crate) found: Vec<FoundShell>,
     pub(crate) unreadable: Vec<TerminalId>,
     pub(crate) unservable: Vec<TerminalId>,
+    pub(crate) refused: Vec<TerminalId>,
 }
 
 impl ShellsFound {
@@ -228,12 +232,14 @@ pub(crate) struct FoundAgent {
 
 /// What one read of the agents' terminals finds: those read, and those whose holders are there
 /// but couldn't be read, which prove nothing either way. Those whose holders speak no protocol
-/// this build does are named apart, for the sweeps of ended terminals alone.
+/// this build does, and those whose sockets refused the connection (as [`ShellsFound`] says), are
+/// named apart, for the sweeps of ended terminals alone.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct AgentsFound {
     pub(crate) found: Vec<FoundAgent>,
     pub(crate) unreadable: Vec<TerminalId>,
     pub(crate) unservable: Vec<TerminalId>,
+    pub(crate) refused: Vec<TerminalId>,
 }
 
 /// What came of ending a holder that can't be read or spoken to.
@@ -485,6 +491,9 @@ pub(crate) mod fake {
         pub(crate) unreadable: BTreeSet<String>,
         /// Terminals whose holders speak no protocol this build does: listed as unservable.
         pub(crate) unservable: BTreeSet<String>,
+        /// Terminals whose sockets refuse a connection, as macOS's do where a hung holder's queue
+        /// is full or nothing listens at the file: listed as refused, their holders gone or not.
+        pub(crate) refused: BTreeSet<String>,
         /// The terminals whose holders were ended as unanswering, in order.
         pub(crate) unanswering_ended: Vec<String>,
         /// How many times an unanswering holder was asked to be ended.
@@ -667,6 +676,16 @@ pub(crate) mod fake {
         /// `terminal_id`'s process of `generation`, as the fake reads its holder now.
         fn found(&self, terminal_id: &str, generation: u64) -> Recorded {
             marked_recorded_at(terminal_id, generation, self.mark)
+        }
+
+        /// The refused terminals it runs or ran of a kind `of` takes, their holders gone or not:
+        /// a socket file outlives a holder that was killed.
+        fn refused_of(&self, of: impl Fn(&Kind) -> bool) -> Vec<TerminalId> {
+            self.running
+                .iter()
+                .filter(|(id, running)| self.refused.contains(*id) && of(&running.spec.kind))
+                .map(|(id, _)| TerminalId::parse(id).unwrap())
+                .collect()
         }
     }
 
@@ -1021,6 +1040,9 @@ pub(crate) mod fake {
                     let Kind::Shell { linked_agent_id } = &running.spec.kind else {
                         continue;
                     };
+                    if state.refused.contains(id) {
+                        continue;
+                    }
                     if state.unreadable.contains(id) {
                         read.unreadable.push(TerminalId::parse(id).unwrap());
                         continue;
@@ -1035,6 +1057,7 @@ pub(crate) mod fake {
                         linked_agent_id: linked_agent_id.clone(),
                     });
                 }
+                read.refused = state.refused_of(|kind| matches!(kind, Kind::Shell { .. }));
                 Ok(read)
             })
         }
@@ -1056,6 +1079,9 @@ pub(crate) mod fake {
                     else {
                         continue;
                     };
+                    if state.refused.contains(id) {
+                        continue;
+                    }
                     if state.unreadable.contains(id) {
                         read.unreadable.push(TerminalId::parse(id).unwrap());
                         continue;
@@ -1075,6 +1101,7 @@ pub(crate) mod fake {
                         harness_session: harness_session.clone(),
                     });
                 }
+                read.refused = state.refused_of(|kind| matches!(kind, Kind::Agent { .. }));
                 Ok(read)
             })
         }
@@ -1120,7 +1147,10 @@ pub(crate) mod fake {
                 if state.running.get(id).is_none_or(|running| running.gone) {
                     return Ok(Unanswering::Gone);
                 }
-                if !state.unreadable.contains(id) && !state.unservable.contains(id) {
+                if !state.unreadable.contains(id)
+                    && !state.unservable.contains(id)
+                    && !state.refused.contains(id)
+                {
                     return Ok(Unanswering::Answers);
                 }
                 let at_holder = recorded.is_some_and(|recorded| {
