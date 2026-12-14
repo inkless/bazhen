@@ -201,6 +201,8 @@ fn launch_of(f: &Fixture, key: &str, by: &AgentId) -> LaunchAgentRequest {
         name: None,
         role: Some(Role::worker()),
         compact_window_tokens: None,
+        model: None,
+        permission_mode: None,
     }
 }
 

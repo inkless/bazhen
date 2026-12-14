@@ -43,7 +43,7 @@ use bazhen_protocol::mail::{
     ResendAttentionRequest, ResendAttentionResponse, SendMessageRequest, SendMessageResponse,
     WaitMessagesRequest, WaitMessagesResponse,
 };
-use bazhen_protocol::names::{AGENT_NAME_MAX, AgentName, AgentRef, Role};
+use bazhen_protocol::names::{AGENT_NAME_MAX, AgentName, AgentRef, ModelName, Role};
 use bazhen_protocol::notices::{
     DEVICE_NAME_MAX, DEVICE_PAIRED, DevicesResponse, DismissNoticeRequest, DismissNoticeResponse,
     PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest, PairResponse, PairingCodeResponse,
@@ -540,6 +540,11 @@ const CHECKS: &[(&str, Check)] = &[
     }),
     ("role", |input| {
         json(&taken(input, Role::parse(input), |r| r.as_str().to_owned()))
+    }),
+    ("modelName", |input| {
+        json(&taken(input, ModelName::parse(input), |m| {
+            m.as_str().to_owned()
+        }))
     }),
     ("offerToken", |input| {
         json(&taken(input, OfferToken::parse(input), |t| {

@@ -182,3 +182,29 @@ fn reads_mail_from_before_words_as_its_body_from_its_agent_or_a_sender_unknown()
         ]
     );
 }
+
+#[test]
+fn reads_agents_from_before_launch_options_as_launched_with_no_model_or_mode() {
+    crate::fixture::upgrades_through("2026-12-13-agent-model-and-mode");
+    let dir = crate::testing::TempDir::new("agent-model-and-mode");
+    let path = dir.db("bazhen.db");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-13-agent-model-and-mode")
+        .unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT 1, id, '2026-11-01T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, created_event_id, updated_event_id)
+         VALUES ('agent_1', 'env_1', 'codex', 'p', '/', 'running', 1, 1);",
+    )
+    .unwrap();
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    let launch = store.reads().agent_launch("agent_1").unwrap().unwrap();
+    assert_eq!((launch.model, launch.permission_mode), (None, None));
+}

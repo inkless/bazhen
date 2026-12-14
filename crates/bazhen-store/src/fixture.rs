@@ -70,6 +70,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-13-mailbox-words",
         "reads_mail_from_before_words_as_its_body_from_its_agent_or_a_sender_unknown",
     ),
+    (
+        "2026-12-13-agent-model-and-mode",
+        "reads_agents_from_before_launch_options_as_launched_with_no_model_or_mode",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

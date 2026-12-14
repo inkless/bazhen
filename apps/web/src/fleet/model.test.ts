@@ -45,6 +45,8 @@ const agentIn = (project: string, state: AgentState = "running", over: Partial<A
   promptChanged: false,
   startRequestedAt: null,
   lastStartedAt: null,
+  model: null,
+  permissionMode: null,
   ...over,
 });
 

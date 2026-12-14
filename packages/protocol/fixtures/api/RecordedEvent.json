@@ -6930,5 +6930,210 @@
         "composed": false
       }
     }
+  },
+  {
+    "name": ".(type=agent.launched).payload.permissionMode = \"ask\"",
+    "wire": {
+      "type": "agent.launched",
+      "payload": {
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "project": "bazhen",
+        "cwd": "/work",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "runtime": "holder",
+        "role": "worker",
+        "promptHash": "9f86d081",
+        "compactWindowTokens": 200000,
+        "model": "opus",
+        "permissionMode": "ask"
+      }
+    },
+    "parsed": {
+      "type": "agent.launched",
+      "payload": {
+        "compactWindowTokens": 200000,
+        "cwd": "/work",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "model": "opus",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "permissionMode": "ask",
+        "project": "bazhen",
+        "promptHash": "9f86d081",
+        "role": "worker",
+        "runtime": "holder",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      }
+    }
+  },
+  {
+    "name": ".(type=agent.launched).payload.permissionMode = \"acceptEdits\"",
+    "wire": {
+      "type": "agent.launched",
+      "payload": {
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "project": "bazhen",
+        "cwd": "/work",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "runtime": "holder",
+        "role": "worker",
+        "promptHash": "9f86d081",
+        "compactWindowTokens": 200000,
+        "model": "opus",
+        "permissionMode": "acceptEdits"
+      }
+    },
+    "parsed": {
+      "type": "agent.launched",
+      "payload": {
+        "compactWindowTokens": 200000,
+        "cwd": "/work",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "model": "opus",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "permissionMode": "acceptEdits",
+        "project": "bazhen",
+        "promptHash": "9f86d081",
+        "role": "worker",
+        "runtime": "holder",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      }
+    }
+  },
+  {
+    "name": ".(type=agent.launched).payload.permissionMode = \"plan\"",
+    "wire": {
+      "type": "agent.launched",
+      "payload": {
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "project": "bazhen",
+        "cwd": "/work",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "runtime": "holder",
+        "role": "worker",
+        "promptHash": "9f86d081",
+        "compactWindowTokens": 200000,
+        "model": "opus",
+        "permissionMode": "plan"
+      }
+    },
+    "parsed": {
+      "type": "agent.launched",
+      "payload": {
+        "compactWindowTokens": 200000,
+        "cwd": "/work",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "model": "opus",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "permissionMode": "plan",
+        "project": "bazhen",
+        "promptHash": "9f86d081",
+        "role": "worker",
+        "runtime": "holder",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      }
+    }
+  },
+  {
+    "name": ".(type=agent.launched).payload.permissionMode = \"auto\"",
+    "wire": {
+      "type": "agent.launched",
+      "payload": {
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "codex",
+        "project": "bazhen",
+        "cwd": "/work",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "runtime": "holder",
+        "role": "worker",
+        "promptHash": "9f86d081",
+        "compactWindowTokens": 200000,
+        "model": "gpt-5.5",
+        "permissionMode": "auto"
+      }
+    },
+    "parsed": {
+      "type": "agent.launched",
+      "payload": {
+        "compactWindowTokens": 200000,
+        "cwd": "/work",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "codex",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "model": "gpt-5.5",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "permissionMode": "auto",
+        "project": "bazhen",
+        "promptHash": "9f86d081",
+        "role": "worker",
+        "runtime": "holder",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      }
+    }
+  },
+  {
+    "name": ".(type=agent.launched).payload.permissionMode = \"readOnly\"",
+    "wire": {
+      "type": "agent.launched",
+      "payload": {
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "codex",
+        "project": "bazhen",
+        "cwd": "/work",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "runtime": "holder",
+        "role": "worker",
+        "promptHash": "9f86d081",
+        "compactWindowTokens": 200000,
+        "model": "gpt-5.5",
+        "permissionMode": "readOnly"
+      }
+    },
+    "parsed": {
+      "type": "agent.launched",
+      "payload": {
+        "compactWindowTokens": 200000,
+        "cwd": "/work",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "codex",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "model": "gpt-5.5",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "permissionMode": "readOnly",
+        "project": "bazhen",
+        "promptHash": "9f86d081",
+        "role": "worker",
+        "runtime": "holder",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      }
+    }
   }
 ]

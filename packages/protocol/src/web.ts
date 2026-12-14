@@ -8,3 +8,4 @@ export * from "./gen/constants.ts";
 export { nameBase } from "./agent-name.ts";
 export { withoutEventReports } from "./input.ts";
 export { parseJson } from "./json.ts";
+export { permissionModeFitsHarness } from "./checks.ts";

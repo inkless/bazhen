@@ -186,6 +186,8 @@ async fn launch_and_delegate(
         name: launch.name.clone(),
         role: Some(req.role.clone()),
         compact_window_tokens: None,
+        model: None,
+        permission_mode: None,
     };
     let launched = Launched {
         shared,

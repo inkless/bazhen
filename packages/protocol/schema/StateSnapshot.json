@@ -248,6 +248,19 @@
             "default": false,
             "type": "boolean"
           },
+          "model": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._:/\\[\\]-]{0,99}$",
+                "type": "string",
+                "x-bazhen-message": "a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "name": {
             "default": "",
             "type": "string"
@@ -274,6 +287,24 @@
                   "holderPid"
                 ],
                 "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "permissionMode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ask",
+                  "acceptEdits",
+                  "plan",
+                  "auto",
+                  "readOnly"
+                ],
+                "type": "string"
               },
               {
                 "type": "null"

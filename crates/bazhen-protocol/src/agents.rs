@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{AgentId, AssignmentId, AttentionId, EnvironmentId, TaskId, TerminalId};
 use crate::mail::{Attention, AttentionKind, Message, ObservedMessage};
-use crate::names::{AgentName, Role};
+use crate::names::{AgentName, ModelName, Role};
 use crate::notices::Notice;
 use crate::shells::{BusyShell, NeedsRestart, Shell, TuiTheme};
 use crate::tasks::{Assignment, Task};
@@ -98,6 +98,64 @@ impl HarnessId {
         match self {
             Self::ClaudeCode => ExternalRefKind::ClaudeSession,
             Self::Codex => ExternalRefKind::CodexThread,
+        }
+    }
+}
+
+/// What an agent may do without asking, as its launch chose it. Each harness takes some of these,
+/// and each means the harness's own setting:
+///
+/// | Mode | Claude Code `--permission-mode` | Codex `approval_policy` / `sandbox_mode` |
+/// |---|---|---|
+/// | `ask` | `default` | `untrusted` / `workspace-write` |
+/// | `acceptEdits` | `acceptEdits` | — |
+/// | `plan` | `plan` | — |
+/// | `auto` | — | `on-request` / `workspace-write` |
+/// | `readOnly` | — | `on-request` / `read-only` |
+///
+/// None lets an agent act unasked beyond what its harness calls safe: a launch never bypasses
+/// approvals or the sandbox.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum PermissionMode {
+    Ask,
+    AcceptEdits,
+    Plan,
+    Auto,
+    ReadOnly,
+}
+
+impl PermissionMode {
+    pub const ALL: [Self; 5] = [
+        Self::Ask,
+        Self::AcceptEdits,
+        Self::Plan,
+        Self::Auto,
+        Self::ReadOnly,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ask => "ask",
+            Self::AcceptEdits => "acceptEdits",
+            Self::Plan => "plan",
+            Self::Auto => "auto",
+            Self::ReadOnly => "readOnly",
+        }
+    }
+
+    /// The mode `text` names, as a row records it.
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|mode| mode.as_str() == text)
+    }
+
+    /// Whether `harness` has a setting this mode means.
+    pub fn fits(self, harness: HarnessId) -> bool {
+        match self {
+            Self::Ask => true,
+            Self::AcceptEdits | Self::Plan => harness == HarnessId::ClaudeCode,
+            Self::Auto | Self::ReadOnly => harness == HarnessId::Codex,
         }
     }
 }
@@ -360,6 +418,14 @@ pub struct Agent {
     /// The role whose prompt it was launched with.
     #[serde(default)]
     pub role: Option<Role>,
+    /// The model its launch asked for, which every start of it is given; null for the harness's
+    /// own. What the harness reports it runs on is `usage.model`.
+    #[serde(default)]
+    pub model: Option<ModelName>,
+    /// The permission mode its launch asked for, which every start of it is given; null for the
+    /// daemon's default or the harness's own.
+    #[serde(default)]
+    pub permission_mode: Option<PermissionMode>,
     /// Whether the prompt it would start with now differs from the one its last start gave it.
     #[serde(default)]
     pub prompt_changed: bool,
@@ -549,6 +615,7 @@ pub const COMPACT_WINDOW_TOKENS: std::ops::RangeInclusive<u32> = 100_000..=10_00
 /// `POST /v1/agents`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(extend("x-bazhen-check" = "permissionModeFitsHarness")))]
 #[serde(remote = "LaunchAgentRequest", rename_all = "camelCase")]
 pub struct LaunchAgentRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
@@ -595,6 +662,23 @@ pub struct LaunchAgentRequest {
         schemars(with = "crate::schema::CompactWindowTokens")
     )]
     pub compact_window_tokens: Option<u32>,
+    /// The model the harness starts on; absent, the harness's own choice.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "ModelName"))]
+    pub model: Option<ModelName>,
+    /// What the agent may do without asking; absent, the daemon's default or the harness's own.
+    /// One its harness doesn't take is refused.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "PermissionMode"))]
+    pub permission_mode: Option<PermissionMode>,
 }
 
 /// What a launch produced: the agent, its terminal once it has one, and the events recorded.

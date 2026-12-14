@@ -131,6 +131,8 @@ pub(crate) fn fixture_with(
             name: None,
             role: None,
             compact_window_tokens: None,
+            model: None,
+            permission_mode: None,
         };
         runtime.block_on(agents.launch(&request)).unwrap().agent_id
     };

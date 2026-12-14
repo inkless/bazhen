@@ -1,7 +1,8 @@
 //! What starting a harness's TUI takes and gives.
 
 use crate::{ChannelError, ChannelErrorKind};
-use bazhen_protocol::agents::ExternalRefKind;
+use bazhen_protocol::agents::{ExternalRefKind, PermissionMode};
+use bazhen_protocol::names::ModelName;
 use bazhen_protocol::shells::TuiTheme;
 use std::fmt;
 
@@ -24,6 +25,11 @@ pub struct LaunchRequest {
     pub name: Option<String>,
     /// How many tokens of context the harness compacts at; none, and its own setting stands.
     pub compact_window_tokens: Option<u64>,
+    /// The model the launch named; none, and the user's own setting stands.
+    pub model: Option<ModelName>,
+    /// What the agent may do unasked, as the launch named it; none, and the user's own setting
+    /// stands.
+    pub permission_mode: Option<PermissionMode>,
 }
 
 /// Instructions are a prompt the agent is told: they show only how long they are.
@@ -37,6 +43,8 @@ impl std::fmt::Debug for LaunchRequest {
             .field("instructions_changed", &self.instructions_changed)
             .field("name", &self.name)
             .field("compact_window_tokens", &self.compact_window_tokens)
+            .field("model", &self.model)
+            .field("permission_mode", &self.permission_mode)
             .finish()
     }
 }

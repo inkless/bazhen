@@ -121,6 +121,21 @@ body {
   width: 0;
 }
 
+.launch-more {
+  flex-basis: 100%;
+}
+
+.launch-more[open] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.launch-more summary {
+  cursor: pointer;
+}
+
 .app-head .segmented {
   margin-left: auto;
 }

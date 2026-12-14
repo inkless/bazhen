@@ -17,6 +17,12 @@ const ID_PREFIXES: [&str; 13] = [
     "obs",
 ];
 
+/// The most characters a model's name has.
+pub const MODEL_NAME_MAX: usize = 100;
+
+/// Why a model's name isn't one, as the protocol words it.
+pub const MODEL_NAME_RULE: &str = "a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit";
+
 /// Why a name isn't one, as the protocol words it.
 pub const AGENT_NAME_RULE: &str =
     "a name is 1 to 40 letters, digits, - or _, starts with a letter or digit, and isn't an id";
@@ -74,6 +80,28 @@ fn is_agent_name(text: &str) -> bool {
         && text.len() <= AGENT_NAME_MAX
         && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
         && !ID_PREFIXES.iter().any(|prefix| is_id(prefix, text))
+}
+
+/// A model a harness is started on, by its name or alias: 1 to 100 ASCII letters, digits, `.`,
+/// `_`, `:`, `/`, `-`, `[` or `]`, starting with a letter or digit. It is never read as an option,
+/// and it holds no space or other text, so it is shown and recorded as an identifier.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct ModelName(String);
+
+impl ModelName {
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut bytes = text.bytes();
+        let starts = bytes.next().is_some_and(|b| b.is_ascii_alphanumeric());
+        let rest = bytes.all(|b| {
+            b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'/' | b'-' | b'[' | b']')
+        });
+        (starts && rest && text.len() <= MODEL_NAME_MAX).then(|| Self(text.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// An agent as a request names it: by its id, or by the name of one not ended.
@@ -176,6 +204,21 @@ impl schemars::JsonSchema for AgentName {
 }
 
 #[cfg(feature = "schema")]
+impl schemars::JsonSchema for ModelName {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "ModelName".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "pattern": format!(r"^[A-Za-z0-9][A-Za-z0-9\._:/\[\]-]{{0,{}}}$", MODEL_NAME_MAX - 1),
+            "x-bazhen-message": MODEL_NAME_RULE,
+        })
+    }
+}
+
+#[cfg(feature = "schema")]
 impl schemars::JsonSchema for AgentRef {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "AgentRef".into()
@@ -222,6 +265,16 @@ impl TryFrom<String> for AgentRef {
     }
 }
 
+impl TryFrom<String> for ModelName {
+    type Error = Refused;
+    fn try_from(value: String) -> Result<Self, Refused> {
+        Self::parse(&value).ok_or(Refused {
+            what: "a model",
+            value,
+        })
+    }
+}
+
 impl TryFrom<String> for Role {
     type Error = Refused;
     fn try_from(value: String) -> Result<Self, Refused> {
@@ -244,6 +297,12 @@ impl From<AgentRef> for String {
     }
 }
 
+impl From<ModelName> for String {
+    fn from(model: ModelName) -> Self {
+        model.0
+    }
+}
+
 impl From<Role> for String {
     fn from(role: Role) -> Self {
         role.0
@@ -257,6 +316,12 @@ impl fmt::Display for AgentName {
 }
 
 impl fmt::Display for AgentRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl fmt::Display for ModelName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
@@ -316,6 +381,48 @@ mod name_base_tests {
             (&format!("{}-y", "x".repeat(31)), &"x".repeat(31)),
         ] {
             assert_eq!(name_base(project), base, "{project}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod model_name_tests {
+    use super::{MODEL_NAME_MAX, ModelName};
+
+    #[test]
+    fn takes_the_names_and_aliases_harnesses_use() {
+        for model in [
+            "opus",
+            "claude-opus-5-5",
+            "claude-opus-5-5[1m]",
+            "gpt-5.5",
+            "us.anthropic.claude-sonnet-5-5:0",
+            "openrouter/some_model",
+            &"m".repeat(MODEL_NAME_MAX),
+        ] {
+            assert_eq!(
+                ModelName::parse(model).map(|m| m.as_str().to_owned()),
+                Some(model.to_owned())
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_text_that_is_not_one_identifier() {
+        for text in [
+            "",
+            "-m",
+            "--model",
+            ".opus",
+            "op us",
+            "opus\n",
+            "opus;rm",
+            "opus\u{0}",
+            "öpus",
+            "opus\u{200b}",
+            &"m".repeat(MODEL_NAME_MAX + 1),
+        ] {
+            assert_eq!(ModelName::parse(text), None, "{text:?}");
         }
     }
 }

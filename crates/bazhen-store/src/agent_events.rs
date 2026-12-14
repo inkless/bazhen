@@ -372,6 +372,12 @@ fn launched(
     if let Some(tokens) = payload.compact_window_tokens {
         set("compact_window", Value::Integer(tokens.into()))?;
     }
+    if let Some(model) = &payload.model {
+        set("model", text(model.as_str()))?;
+    }
+    if let Some(mode) = payload.permission_mode {
+        set("permission_mode", text(mode.as_str()))?;
+    }
     delivered_prompt(tx, id, payload.prompt_hash.as_deref())?;
     if let Some(ordinal) = payload.name_ordinal {
         tx.execute(
@@ -845,6 +851,40 @@ mod tests {
         fn prompt_hash(&self, _: Option<&bazhen_protocol::names::Role>) -> String {
             String::new()
         }
+    }
+
+    #[test]
+    fn snapshots_an_agent_with_the_model_and_mode_its_launch_named_and_none_without() {
+        let dir = TempDir::new("agent-model-and-mode");
+        let mut store = running(&dir, 1);
+        let launched = format!(
+            r#"launched {{"environmentId":"{ENV}","harness":"codex","project":"p","cwd":"/","terminalId":null,"model":"gpt-5.5","permissionMode":"readOnly"}}"#
+        );
+        append(&mut store, &agent(2), &launched).unwrap();
+        let agents = store
+            .reads()
+            .snapshot_with_agents(&crate::testing::view(), &Unknowing, None)
+            .unwrap()
+            .agents;
+        let named: Vec<_> = agents
+            .iter()
+            .map(|a| {
+                (
+                    a.model.as_ref().map(|m| m.as_str().to_owned()),
+                    a.permission_mode,
+                )
+            })
+            .collect();
+        assert_eq!(
+            named,
+            [
+                (None, None),
+                (
+                    Some("gpt-5.5".to_owned()),
+                    Some(bazhen_protocol::agents::PermissionMode::ReadOnly)
+                )
+            ]
+        );
     }
 
     #[test]

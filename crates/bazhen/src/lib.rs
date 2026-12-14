@@ -85,7 +85,7 @@ pub(crate) const AGENTS_USAGE: &str = "usage:
   bazhen agents whoami
   bazhen agents rename <agent> <name>
   bazhen agents send <agent> (<text> | --file <path>) [--wait | --reply] [--timeout <seconds>] [--json]
-  bazhen agents launch claude-code|codex [--dir <dir>] [--name <name>] [--role <role>] [--compact-window <tokens>] [--json]
+  bazhen agents launch claude-code|codex [--dir <dir>] [--name <name>] [--role <role>] [--compact-window <tokens>] [--model <model>] [--permission-mode <mode>] [--json]
   bazhen agents close <agent> [--confirm-busy] [--force] [--json]
   bazhen agents respawn <agent> [--json]
   bazhen agents relaunch <agent> [--fresh] [--json]
@@ -97,7 +97,9 @@ if it bounced, and 5 if it is still on its way when the timeout (60 s unless giv
 send --reply, from inside an agent, waits instead for the agent's reply, and prints who replied
 and the reply's id; the reply arrives as mail.
 launch starts in --dir, else where it runs, and --compact-window sets the tokens of context the
-harness compacts at, on every start of the agent. close --confirm-busy ends what runs in the agent's
+harness compacts at, on every start of the agent. --model names the harness's model, and
+--permission-mode what the agent may do unasked: ask, acceptEdits or plan for claude-code, ask,
+auto or readOnly for codex; each holds on every start of the agent. close --confirm-busy ends what runs in the agent's
 shells; --force records closed an agent whose terminal's server can't be shown gone, though it
 may still run. relaunch --fresh starts a new harness session when the old one can't resume.
 launch, respawn and relaunch wait up to 60 s for the harness to start, and exit 5 if the agent is

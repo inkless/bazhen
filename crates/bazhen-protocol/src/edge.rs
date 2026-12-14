@@ -214,6 +214,10 @@ pub const FROM_TASK_RULE: &str = "fromTaskId is a task id";
 /// The rule a delegation's agent holds to, as zod's refinement names it.
 pub const AGENT_OR_LAUNCH_RULE: &str = "name the agent to delegate to, or one to launch, not both";
 
+/// Why a launch's permission mode is refused: its harness has no such setting.
+pub const PERMISSION_MODE_RULE: &str = "permissionMode is one its harness takes: ask, or \
+acceptEdits and plan for claude-code, auto and readOnly for codex";
+
 /// The rule a launch's directory holds to, as a refusal names it.
 pub const LAUNCH_CWD_RULE: &str = "launch.cwd is a path";
 
@@ -498,6 +502,11 @@ impl EdgeCheck for LaunchAgentRequest {
             self.compact_window_tokens
                 .is_none_or(|tokens| COMPACT_WINDOW_TOKENS.contains(&tokens)),
             "compactWindowTokens is from 100000 to 10000000",
+        )?;
+        holds(
+            self.permission_mode
+                .is_none_or(|mode| mode.fits(self.harness)),
+            PERMISSION_MODE_RULE,
         )?;
         Ok(self)
     }

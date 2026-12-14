@@ -92,6 +92,16 @@ fn launch_starts_the_harness_where_it_runs_or_in_dir_named_with_the_role_and_win
     s.bazhen(&["agents", "launch", "codex", "--compact-window", "300000"])?;
     s.bazhen(&["agents", "launch", "codex", "--dir", "sub/../app"])?;
     s.bazhen(&["agents", "launch", "codex", "--dir", "~/app"])?;
+    s.bazhen(&[
+        "agents",
+        "launch",
+        "claude-code",
+        "--model",
+        "claude-opus-5-5[1m]",
+        "--permission-mode",
+        "acceptEdits",
+    ])?;
+    s.bazhen(&["agents", "launch", "codex", "--permission-mode", "readOnly"])?;
     let unnamed = s.bazhen(&["agents", "launch", "codex"])?;
     let json: Value =
         serde_json::from_str(&s.bazhen(&["agents", "launch", "codex", "--json"])?.stdout)?;
@@ -104,12 +114,14 @@ fn launch_starts_the_harness_where_it_runs_or_in_dir_named_with_the_role_and_win
     let dir = s.dir.display().to_string();
     let bodies: Vec<Value> = posted(&s).into_iter().map(|(_, body)| body).collect();
     assert_eq!(
-        bodies[..4],
+        bodies[..6],
         [
             json!({ "idempotencyKey": KEY, "harness": "claude-code", "cwd": dir, "name": "reviewer", "role": "worker" }),
             json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": dir, "compactWindowTokens": 300_000 }),
             json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": format!("{dir}/app") }),
             json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": "~/app" }),
+            json!({ "idempotencyKey": KEY, "harness": "claude-code", "cwd": dir, "model": "claude-opus-5-5[1m]", "permissionMode": "acceptEdits" }),
+            json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": dir, "permissionMode": "readOnly" }),
         ]
     );
     Ok(())
@@ -614,6 +626,28 @@ fn refuses_a_malformed_lifecycle_command_as_usage() -> Res<()> {
         (
             &["agents", "launch", "codex", "--compact-window", "300k"],
             "--compact-window is whole tokens, 100000 to 10000000, not 300k",
+        ),
+        (
+            &["agents", "launch", "codex", "--permission-mode", "plan"],
+            "--permission-mode for codex is ask, auto, readOnly, not plan",
+        ),
+        (
+            &[
+                "agents",
+                "launch",
+                "claude-code",
+                "--permission-mode",
+                "bypassPermissions",
+            ],
+            "--permission-mode for claude-code is ask, acceptEdits, plan, not bypassPermissions",
+        ),
+        (
+            &["agents", "launch", "codex", "--model", ".x"],
+            "--model: a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit, not .x",
+        ),
+        (
+            &["agents", "launch", "codex", "--model", "gpt 5"],
+            "--model: a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit, not gpt 5",
         ),
         (
             &["agents", "respawn", AGENT, "--fresh"],

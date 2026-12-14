@@ -35,7 +35,7 @@ use bazhen_protocol::mail::{
     ResendAttentionRequest, ResendAttentionResponse, SendMessageRequest, SendMessageResponse,
     WaitMessagesRequest, WaitMessagesResponse,
 };
-use bazhen_protocol::names::{AGENT_NAME_MAX, AgentName, AgentRef, Role};
+use bazhen_protocol::names::{AGENT_NAME_MAX, AgentName, AgentRef, ModelName, Role};
 use bazhen_protocol::notices::{
     DEVICE_NAME_MAX, DEVICE_PAIRED, DevicesResponse, DismissNoticeRequest, DismissNoticeResponse,
     PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest, PairResponse, PairingCodeResponse,
@@ -933,13 +933,14 @@ fn verdict(case: &Value) -> std::result::Result<String, String> {
 }
 
 /// Each section of `checks.json` a test here reads; one it doesn't fails.
-const CHECKS: [&str; 14] = [
+const CHECKS: [&str; 15] = [
     "agentName",
     "agentRef",
     "constants",
     "datetime",
     "detachKeys",
     "keystrokes",
+    "modelName",
     "offerToken",
     "origin",
     "plainRemote",
@@ -983,6 +984,13 @@ fn names_and_references_are_what_the_protocol_takes() {
     for case in cases("role").unwrap() {
         assert_eq!(
             Role::parse(input(&case)).is_some(),
+            case["ok"] == true,
+            "{case}"
+        );
+    }
+    for case in cases("modelName").unwrap() {
+        assert_eq!(
+            ModelName::parse(input(&case)).is_some(),
             case["ok"] == true,
             "{case}"
         );

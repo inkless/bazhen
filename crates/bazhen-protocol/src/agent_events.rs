@@ -3,10 +3,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::agents::{ExitStatus, ExternalRef, HarnessId, Signal, Usage};
+use crate::agents::{ExitStatus, ExternalRef, HarnessId, PermissionMode, Signal, Usage};
 use crate::events::RuntimeRefPayload;
 use crate::ids::{AgentId, EnvironmentId, TerminalId};
-use crate::names::Role;
+use crate::names::{ModelName, Role};
 use crate::shells::TuiTheme;
 
 /// The payload of `agent.launched`.
@@ -54,6 +54,15 @@ pub struct AgentLaunched {
         schemars(with = "u32", range(min = 100_000, max = 10_000_000))
     )]
     pub compact_window_tokens: Option<u32>,
+    /// The model every start of it is given; absent, the harness's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "ModelName"))]
+    pub model: Option<ModelName>,
+    /// The permission mode every start of it is given; absent, the daemon's default or the
+    /// harness's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "PermissionMode"))]
+    pub permission_mode: Option<PermissionMode>,
 }
 
 /// The payload of `agent.renamed`.

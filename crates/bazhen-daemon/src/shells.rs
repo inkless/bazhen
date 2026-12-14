@@ -1868,6 +1868,8 @@ pub(crate) mod tests {
                             role: None,
                             prompt_hash: None,
                             compact_window_tokens: None,
+                            model: None,
+                            permission_mode: None,
                         }),
                     })?;
                     Ok(())

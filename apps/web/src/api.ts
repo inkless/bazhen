@@ -23,6 +23,8 @@ import {
   type ApprovalDecision,
   type BusyShell,
   type HarnessId,
+  type ModelName,
+  type PermissionMode,
   type Signal,
   type TuiTheme,
 } from "@bazhen/protocol/web";
@@ -232,18 +234,33 @@ export async function pairDevice(code: string, name: string): Promise<PairRespon
   return PairResponse.parse(JSON.parse(text));
 }
 
+/** What a launch may name beyond its harness and directory; each left out is the default. */
+export interface LaunchOptions {
+  name?: string | undefined;
+  model?: ModelName | undefined;
+  permissionMode?: PermissionMode | undefined;
+}
+
 /**
  * `theme` is the background the agent's terminal shows, which its TUI is started for. Without a
- * `name`, the daemon gives the project's next default.
+ * `name`, the daemon gives the project's next default; without a model or permission mode, the
+ * harness keeps the user's own.
  */
 export const launchAgent = async (
   harness: HarnessId,
   cwd: string,
   theme: TuiTheme,
-  name?: string,
+  { name, model, permissionMode }: LaunchOptions = {},
 ) =>
   LaunchAgentResponse.parse(
-    await act("/v1/agents", { harness, cwd, theme, ...(name === undefined ? {} : { name }) }),
+    await act("/v1/agents", {
+      harness,
+      cwd,
+      theme,
+      ...(name === undefined ? {} : { name }),
+      ...(model === undefined ? {} : { model }),
+      ...(permissionMode === undefined ? {} : { permissionMode }),
+    }),
   );
 
 /** By id, never by name: once a rename lands, a retry by the old name finds no agent. */

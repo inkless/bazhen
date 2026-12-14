@@ -14,7 +14,7 @@ use crate::{
     LaunchSpec, Listen, MailRefusal, Outgoing, Pending, PushPort, Pushed, ReadySource, Report,
     Resolution, RunPort, Session, SessionRef, Waiting,
 };
-use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind};
+use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind, PermissionMode};
 use bazhen_protocol::shells::TuiTheme;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -112,9 +112,21 @@ const AGENT_VERBS: [&str; 8] = [
 /// any file the agent can read into mail and the event log with no prompt. Ask overrides allow.
 const READS_A_FILE: &str = "Bash(bazhen *-file*)";
 
+/// Claude Code's `--permission-mode` for `mode`; none for a mode that doesn't fit Claude Code,
+/// which the launch refuses.
+fn claude_mode(mode: PermissionMode) -> Option<&'static str> {
+    match mode {
+        PermissionMode::Ask => Some("default"),
+        PermissionMode::AcceptEdits => Some("acceptEdits"),
+        PermissionMode::Plan => Some("plan"),
+        PermissionMode::Auto | PermissionMode::ReadOnly => None,
+    }
+}
+
 pub(crate) struct ClaudeCode {
     deps: HarnessDeps,
-    /// A mode every agent starts in, overriding the user's settings; unset by default.
+    /// A mode every agent starts in unless its launch names one, overriding the user's settings;
+    /// unset by default.
     permission_mode: Option<String>,
     /// When each transcript was last found to hold a conversation: a snapshot asks per agent.
     held: Mutex<HashMap<String, i64>>,
@@ -206,8 +218,15 @@ impl ClaudeCode {
             argv.extend(["--autocompact".to_owned(), tokens.to_string()]);
         }
         argv.extend(["--settings".to_owned(), self.settings(request).stringify()]);
-        if let Some(mode) = &self.permission_mode {
-            argv.extend(["--permission-mode".to_owned(), mode.clone()]);
+        if let Some(model) = &request.model {
+            argv.extend(["--model".to_owned(), model.as_str().to_owned()]);
+        }
+        let mode = request
+            .permission_mode
+            .and_then(claude_mode)
+            .or(self.permission_mode.as_deref());
+        if let Some(mode) = mode {
+            argv.extend(["--permission-mode".to_owned(), mode.to_owned()]);
         }
         // From their file when there is one, which keeps a user's role prompt out of the
         // process's arguments.

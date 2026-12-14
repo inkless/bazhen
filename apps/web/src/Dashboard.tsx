@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   AGENT_NAME_MAX,
   AgentName,
+  ModelName,
+  PermissionMode,
+  permissionModeFitsHarness,
   type HarnessId,
   type StateSnapshot,
 } from "@bazhen/protocol/web";
@@ -21,6 +24,25 @@ import { ShellPane } from "./shells/ShellPane.tsx";
 import { ShellsRail } from "./shells/ShellsRail.tsx";
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** What each permission mode lets an agent do unasked, by the harness that has it. */
+const MODES: { group: string; modes: [PermissionMode, string][] }[] = [
+  { group: "Either", modes: [["ask", "Ask before acting"]] },
+  {
+    group: "Claude Code",
+    modes: [
+      ["acceptEdits", "Accept edits"],
+      ["plan", "Plan only"],
+    ],
+  },
+  {
+    group: "Codex",
+    modes: [
+      ["auto", "Edit in the folder"],
+      ["readOnly", "Read only"],
+    ],
+  },
+];
 
 const AGENT_HASH = /^#\/agent\/(.+)$/;
 const SHELL_HASH = /^#\/shell\/(.+)$/;
@@ -70,6 +92,9 @@ export function Dashboard() {
   const [cwd, setCwd] = useState("");
   const [name, setName] = useState("");
   const [nameInvalid, setNameInvalid] = useState(false);
+  const [model, setModel] = useState("");
+  const [modelInvalid, setModelInvalid] = useState(false);
+  const [mode, setMode] = useState("");
   // Kept apart: every state read clears a stream error, and a refusal must outlast them.
   const [streamError, setStreamError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -98,7 +123,20 @@ export function Dashboard() {
       setActionError(parsed.error.issues[0]?.message ?? "not a name");
       return;
     }
-    void launchAgent(harness, cwd, scheme, parsed?.data).then((r) => {
+    const named = model.trim();
+    const parsedModel = named === "" ? undefined : ModelName.safeParse(named);
+    if (parsedModel?.success === false) {
+      setModelInvalid(true);
+      setActionError(parsedModel.error.issues[0]?.message ?? "not a model");
+      return;
+    }
+    const permissionMode = mode === "" ? undefined : PermissionMode.parse(mode);
+    if (!permissionModeFitsHarness({ harness, permissionMode })) {
+      setActionError(permissionModeFitsHarness.message);
+      return;
+    }
+    const options = { name: parsed?.data, model: parsedModel?.data, permissionMode };
+    void launchAgent(harness, cwd, scheme, options).then((r) => {
       // The name is this agent's now; a second launch with it would be refused.
       setName("");
       select(r.agentId);
@@ -153,6 +191,39 @@ export function Dashboard() {
           Launch Claude Code
         </Button>
         <Button onPress={() => launch("codex")}>Launch Codex</Button>
+        <details className="launch-more">
+          <summary>More…</summary>
+          <label>
+            Model{" "}
+            <input
+              value={model}
+              aria-invalid={modelInvalid}
+              onChange={(e) => {
+                setModel(e.target.value);
+                setModelInvalid(false);
+              }}
+              placeholder="the harness's default"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+          </label>
+          <label>
+            Permissions{" "}
+            <select value={mode} onChange={(e) => setMode(e.target.value)}>
+              <option value="">The harness's default</option>
+              {MODES.map(({ group, modes }) => (
+                <optgroup key={group} label={group}>
+                  {modes.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        </details>
       </form>
       <div className="notices">
         {actionError !== null && (

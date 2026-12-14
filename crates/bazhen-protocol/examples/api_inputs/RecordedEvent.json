@@ -4006,5 +4006,115 @@
         "composed": false
       }
     }
+  },
+  {
+    "name": ".(type=agent.launched).payload.permissionMode = \"ask\"",
+    "wire": {
+      "type": "agent.launched",
+      "payload": {
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "project": "bazhen",
+        "cwd": "/work",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "runtime": "holder",
+        "role": "worker",
+        "promptHash": "9f86d081",
+        "compactWindowTokens": 200000,
+        "model": "opus",
+        "permissionMode": "ask"
+      }
+    }
+  },
+  {
+    "name": ".(type=agent.launched).payload.permissionMode = \"acceptEdits\"",
+    "wire": {
+      "type": "agent.launched",
+      "payload": {
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "project": "bazhen",
+        "cwd": "/work",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "runtime": "holder",
+        "role": "worker",
+        "promptHash": "9f86d081",
+        "compactWindowTokens": 200000,
+        "model": "opus",
+        "permissionMode": "acceptEdits"
+      }
+    }
+  },
+  {
+    "name": ".(type=agent.launched).payload.permissionMode = \"plan\"",
+    "wire": {
+      "type": "agent.launched",
+      "payload": {
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "project": "bazhen",
+        "cwd": "/work",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "runtime": "holder",
+        "role": "worker",
+        "promptHash": "9f86d081",
+        "compactWindowTokens": 200000,
+        "model": "opus",
+        "permissionMode": "plan"
+      }
+    }
+  },
+  {
+    "name": ".(type=agent.launched).payload.permissionMode = \"auto\"",
+    "wire": {
+      "type": "agent.launched",
+      "payload": {
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "codex",
+        "project": "bazhen",
+        "cwd": "/work",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "runtime": "holder",
+        "role": "worker",
+        "promptHash": "9f86d081",
+        "compactWindowTokens": 200000,
+        "model": "gpt-5.5",
+        "permissionMode": "auto"
+      }
+    }
+  },
+  {
+    "name": ".(type=agent.launched).payload.permissionMode = \"readOnly\"",
+    "wire": {
+      "type": "agent.launched",
+      "payload": {
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "codex",
+        "project": "bazhen",
+        "cwd": "/work",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "runtime": "holder",
+        "role": "worker",
+        "promptHash": "9f86d081",
+        "compactWindowTokens": 200000,
+        "model": "gpt-5.5",
+        "permissionMode": "readOnly"
+      }
+    }
   }
 ]

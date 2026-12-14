@@ -137,6 +137,8 @@ fn fixture_with(hooks: Hooks) -> Fixture {
             name: Some(bazhen_protocol::names::AgentName::parse("rev").unwrap()),
             role: None,
             compact_window_tokens: Some(200_000),
+            model: None,
+            permission_mode: None,
         }))
         .unwrap()
         .agent_id;
@@ -233,6 +235,8 @@ impl Fixture {
                 name: Some(bazhen_protocol::names::AgentName::parse(name).unwrap()),
                 role: None,
                 compact_window_tokens: None,
+                model: None,
+                permission_mode: None,
             }))
             .unwrap()
             .agent_id;
@@ -371,6 +375,8 @@ impl Fixture {
             name: None,
             role: None,
             compact_window_tokens: None,
+            model: None,
+            permission_mode: None,
         };
         self.tracker
             .spawn(async move { agents.launch(&request).await })
@@ -1186,6 +1192,8 @@ fn picks_up_each_served_agent_on_its_session_with_what_its_launch_set() {
                 instructions_changed: false,
                 name: Some("rev".to_owned()),
                 compact_window_tokens: Some(200_000),
+                model: None,
+                permission_mode: None,
             }
         )]
     );
