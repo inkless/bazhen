@@ -206,6 +206,10 @@ for (const id of STORIES) {
   test(`${id} draws in light and in dark, with no error`, async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    // A widget reports a misuse it survives, such as an icon button's blank label, on the console.
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
     for (const scheme of SCHEMES) {
       await page.goto(`/gallery.html?frame=${id}&scheme=${scheme}`);
       await expect(page.locator("html"), `${id} in ${scheme}`).toHaveAttribute(
