@@ -11,6 +11,7 @@ use bazhen_client::paths::Inputs;
 use crate::config::{InvalidConfig, OriginsFrom, Settings, load_settings};
 use crate::detach::{Detach, SESSION_ARG, detach};
 use crate::env::Env;
+use crate::layer::Layer;
 use crate::private_dir::ensure_private_dir;
 use crate::serve::{Startup, serve};
 use crate::session::leads_own_session;
@@ -37,9 +38,9 @@ fn verb(args: &[OsString]) -> Option<Verb> {
     }
 }
 
-/// Runs the daemon with `args`, this program's arguments after its name. Output that can't be
-/// written has no one to tell.
-pub fn run(args: &[OsString]) -> ExitCode {
+/// Runs the daemon with `args`, this program's arguments after its name, and `layers` beside its
+/// core. Output that can't be written has no one to tell.
+pub fn run(args: &[OsString], layers: &'static [Layer]) -> ExitCode {
     crate::log::init();
     // The log is the daemon's stderr, so a panic is told there once.
     bazhen_panic::log_panics(bazhen_panic::Also::Nowhere);
@@ -73,7 +74,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
             let _ = writeln!(err, "{NOT_DETACHED}");
             ExitCode::FAILURE
         }
-        Verb::Detached | Verb::Serve => serve(&startup(settings, uid, inputs.home)),
+        Verb::Detached | Verb::Serve => serve(&startup(settings, uid, inputs.home, layers)),
     }
 }
 
@@ -91,7 +92,7 @@ fn as_node_reads(value: &OsStr) -> String {
 }
 
 /// What serving needs, from the settings and `BAZHEN_WEB_PORT`, an empty one unset.
-fn startup(settings: Settings, uid: u32, home: String) -> Startup {
+fn startup(settings: Settings, uid: u32, home: String, layers: &'static [Layer]) -> Startup {
     let config = settings.config.clone();
     Startup {
         paths: settings.paths.clone(),
@@ -107,6 +108,7 @@ fn startup(settings: Settings, uid: u32, home: String) -> Startup {
         external_origins_from: config.external_origins_from.map(OriginsFrom::as_str),
         pairing: config.pairing.as_str(),
         pairing_required: config.pairing_required,
+        layers,
     }
 }
 

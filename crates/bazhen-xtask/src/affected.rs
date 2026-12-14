@@ -560,8 +560,8 @@ mod tests {
     }
 
     /// Every crate the tables name, depending on nothing but the daemon on the protocol and its
-    /// binary on the daemon, and a
-    /// leaf with one crate that builds on it and one whose tests use it.
+    /// binary on the daemon, and a leaf with one crate that builds on it and one whose tests use
+    /// it.
     fn graph_of_names() -> Graph {
         let named = API_ROOTS
             .iter()

@@ -12,7 +12,8 @@ use super::{fail, internal};
 /// The one path parameter of a route, decoded. A route reads its id through this and never
 /// through axum's `Path`, whose rejection of a path that isn't UTF-8 (`%FF`) is a plain-text 400
 /// where every other bad request is the protocol's JSON error.
-pub(crate) struct PathId(pub(crate) String);
+#[derive(Debug)]
+pub struct PathId(pub String);
 
 impl<S: Send + Sync> FromRequestParts<S> for PathId {
     type Rejection = Response;

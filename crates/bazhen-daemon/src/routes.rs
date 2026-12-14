@@ -3,7 +3,7 @@
 //! the pairing gate. Each identifies its caller with one guard: the socket's peer, or the
 //! processes holding a TCP caller's socket.
 
-mod path_id;
+pub(crate) mod path_id;
 
 pub(crate) use path_id::PathId;
 
@@ -35,6 +35,7 @@ use crate::callers::{self, Caller};
 use crate::events::{self, Streaming};
 use crate::guard::{self, Allowlists, Arrival, Refusal};
 use crate::heartbeat::{HEARTBEAT, Heartbeat};
+use crate::layer::Routes;
 use crate::paired::{self, Gated, Pairing, Viewer};
 use crate::peer::Peers;
 use crate::roles::Roles;
@@ -233,7 +234,7 @@ pub(crate) struct Gate {
 }
 
 /// The protocol's error shape, made in this one place.
-pub(crate) fn fail(status: StatusCode, error: ErrorCode, message: &str) -> Response {
+pub fn fail(status: StatusCode, error: ErrorCode, message: &str) -> Response {
     let body = ErrorResponse {
         error,
         message: message.to_owned(),
@@ -493,6 +494,18 @@ pub(crate) fn upgrading(headers: &HeaderMap) -> bool {
 /// one to a path no route serves is.
 const UPGRADE_ROUTES: [&str; 2] = ["/v1/events", "/v1/terminals/{id}/stream"];
 
+/// A layer's routes, each refusing an upgrade as the core's that serve none do, and a method it
+/// doesn't serve with the protocol's error.
+fn switching_none(layers: Router) -> Router {
+    if layers.has_routes() {
+        layers
+            .route_layer(middleware::from_fn(upgrade_routes_only))
+            .method_not_allowed_fallback(unrouted)
+    } else {
+        layers
+    }
+}
+
 /// Holds an upgrade to the API's `UPGRADE_ROUTES`, and a request that isn't an `upgrading` one
 /// to nothing that can switch protocols. Layered on the routes, inside the guards, so who an
 /// upgrade is, and whether its host and origin are admitted, are answered first as for any route.
@@ -542,7 +555,13 @@ pub(crate) fn refuse_upgrade(status: StatusCode) -> Response {
 
 /// The socket's routes. Stop is here only: over HTTP, anything able to send a request could end
 /// the daemon.
+#[cfg(test)]
 pub(crate) fn socket_router(shared: Shared) -> Router {
+    socket_router_with(shared, Routes::default())
+}
+
+/// The socket's routes and the layers', theirs under `/v1`, every route behind the same guards.
+pub(crate) fn socket_router_with(shared: Shared, layers: Routes) -> Router {
     Router::new()
         .route("/v1/health", get(health))
         .route("/v1/caller", get(callers::caller))
@@ -627,6 +646,9 @@ pub(crate) fn socket_router(shared: Shared) -> Router {
         .fallback(unrouted)
         .method_not_allowed_fallback(unrouted)
         .with_state(shared.clone())
+        .merge(switching_none(
+            Router::new().nest("/v1", layers.both.merge(layers.socket_only)),
+        ))
         .layer(Extension(crate::waits::On::Socket))
         .layer(middleware::from_fn_with_state(shared, callers::guard))
 }
@@ -636,7 +658,14 @@ pub(crate) fn socket_router(shared: Shared) -> Router {
 /// fallback included, is gated and its caller identified: no test of the path's text can miss
 /// one. Every other path is the web client's, served to a
 /// browser yet to pair so it can.
+#[cfg(test)]
 pub(crate) fn http_router(shared: Shared, gate: Gate) -> Router {
+    http_router_with(shared, gate, Router::new())
+}
+
+/// The loopback HTTP listener's routes with `layers`', their paths under `/v1`, behind the same
+/// gates.
+pub(crate) fn http_router_with(shared: Shared, gate: Gate, layers: Router) -> Router {
     let web = shared.web.clone();
     let gate = Arc::new(gate);
     let gated = Gated {
@@ -688,6 +717,7 @@ pub(crate) fn http_router(shared: Shared, gate: Gate) -> Router {
         .fallback(unrouted)
         .method_not_allowed_fallback(unrouted)
         .with_state(shared.clone())
+        .merge(switching_none(layers))
         .layer(Extension(crate::waits::On::Http))
         // Past the pairing gate, the caller's process: an agent is refused as on the socket.
         .layer(middleware::from_fn_with_state(

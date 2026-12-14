@@ -26,6 +26,7 @@ use crate::config::Settings;
 use crate::doctor::Settled;
 use crate::former_folder;
 use crate::guard;
+use crate::layer::{self, Layer, Routes};
 use crate::lock::{Claim, Lock, claim};
 use crate::private_dir::ensure_private_dir;
 use crate::probe::{probe, silence};
@@ -100,6 +101,8 @@ pub(crate) struct Startup {
     pub(crate) external_origins_from: Option<&'static str>,
     pub(crate) pairing: &'static str,
     pub(crate) pairing_required: bool,
+    /// What runs beside the core, each read once here.
+    pub(crate) layers: &'static [Layer],
 }
 
 /// A start-up failure, said in one line before the daemon exits 1.
@@ -190,8 +193,9 @@ fn prepare(startup: &Startup, wait: Duration) -> Result<(Lock, (Writer, writer::
     former_folder::settle(Path::new(&p.data), Path::new(&p.notebook)).map_err(Refused::Said)?;
     std::fs::create_dir_all(&p.notebook)
         .map_err(|err| Refused::Said(format!("bazhen can't create {}: {err}", p.notebook)))?;
+    let segments: Vec<_> = startup.layers.iter().map(Layer::segment).collect();
     let path = PathBuf::from(&p.data).join("bazhen.db");
-    let mut store = Store::open(&path).map_err(|err| match err {
+    let mut store = Store::open_layered(&path, &segments).map_err(|err| match err {
         OpenError::Io(io) if io.kind() == std::io::ErrorKind::PermissionDenied => {
             Refused::Said(format!(
                 "bazhen can't open {} as its own ({}): check who owns it",
@@ -199,6 +203,10 @@ fn prepare(startup: &Startup, wait: Duration) -> Result<(Lock, (Writer, writer::
                 errno_name(&io)
             ))
         }
+        OpenError::Layers(clashes) => Refused::Said(format!(
+            "bazhen won't start: its layers clash: {}",
+            clashes.join("; ")
+        )),
         other => Refused::Said(other.to_string()),
     })?;
     if !store.missed().is_empty() {
@@ -254,9 +262,10 @@ fn run(
         .map_err(|err| Refused::Said(format!("bazhen can't start its runtime: {err}")))
         .and_then(|runtime| {
             runtime.block_on(async {
+                let layered = layered(startup, &store)?;
                 let http = bind_http(startup).await?;
                 let runner = runner::holders(startup).await?;
-                listen(startup, serving, store, Some(runner), http).await
+                listen(startup, serving, store, layered, Some(runner), http).await
             })
         });
     writer.finish();
@@ -649,13 +658,20 @@ async fn bind_http(startup: &Startup) -> Result<TcpListener, Refused> {
         })
 }
 
-/// Serves the socket and loopback HTTP, on `http`, until a stop, then drains them, and says why it
-/// stopped. With `runner`, it runs shells on its terminals, and ends the runtime's watches at the
-/// drain.
+/// The layers' routes, joined and checked to join the core's, before anything starts or binds.
+fn layered(startup: &Startup, store: &Writer) -> Result<Routes, Refused> {
+    layer::routes(store, startup.layers)
+        .map_err(|clash| Refused::Said(format!("bazhen won't start: {clash}")))
+}
+
+/// Serves the socket and loopback HTTP, on `http`, with the layers' `layered` routes, until a stop,
+/// then drains them, and says why it stopped. With `runner`, it runs shells on its terminals, and
+/// ends the runtime's watches at the drain.
 async fn listen(
     startup: &Startup,
     serving: Serving,
     store: Writer,
+    layered: Routes,
     runner: Option<Runner>,
     http: TcpListener,
 ) -> Result<Reason, Refused> {
@@ -682,6 +698,8 @@ async fn listen(
         (watching, commands) = (Some(watched), Some(runs));
     }
     let_go(&shared, &tracker, startup, commands.as_ref()).await;
+    layer::start(&store, startup.layers, stop.token(), &tracker)
+        .map_err(|unopened| Refused::Said(format!("bazhen won't start: {unopened}")))?;
     let gate = Gate {
         allow: guard::allowlists(
             startup.port,
@@ -732,7 +750,7 @@ async fn listen(
     }));
     tracker.spawn(serve_on(
         http,
-        routes::http_router(shared.clone(), gate),
+        routes::http_router_with(shared.clone(), gate, layered.both.clone()),
         serving.http,
         token.clone(),
         tracker.clone(),
@@ -740,7 +758,7 @@ async fn listen(
     ));
     tracker.spawn(serve_on(
         socket,
-        routes::socket_router(shared),
+        routes::socket_router_with(shared, layered),
         serving.socket,
         token.clone(),
         tracker.clone(),
@@ -888,7 +906,16 @@ mod tests {
         store: Writer,
         runner: Option<Runner>,
     ) -> Result<Reason, Refused> {
-        listen(startup, serving, store, runner, bind_http(startup).await?).await
+        let layered = layered(startup, &store)?;
+        listen(
+            startup,
+            serving,
+            store,
+            layered,
+            runner,
+            bind_http(startup).await?,
+        )
+        .await
     }
 
     /// An agent's process that exits while no view watches its terminal is recorded exited, as
@@ -971,6 +998,7 @@ mod tests {
             external_origins_from: None,
             pairing: "auto",
             pairing_required: false,
+            layers: &[],
         }
     }
 
@@ -1097,6 +1125,91 @@ mod tests {
             commands: Arc::new(Commands::new(crate::env::Env::new())),
             notifier: None,
         }
+    }
+
+    #[test]
+    fn migrates_for_its_layers_and_refuses_to_start_with_layers_that_clash() {
+        use crate::layer::Core;
+        use bazhen_store::Migration;
+        const NOTES: &[Migration] = &[Migration {
+            name: "2026-12-13-notes",
+            sql: "CREATE TABLE notes (id INTEGER PRIMARY KEY)",
+            run: None,
+        }];
+        const LAYERS: &[Layer] = &[Layer {
+            owns: &["notes"],
+            migrations: NOTES,
+            ..Layer::named("notes")
+        }];
+        const CLASHING: &[Layer] = &[Layer::named("notes"), Layer::named("notes")];
+        let home = TempDir::new("layered");
+        let refused = prepare(
+            &Startup {
+                layers: CLASHING,
+                ..startup(home.path())
+            },
+            QUICK.drain,
+        )
+        .map(|_| ())
+        .map_err(|refused| refused.to_string());
+        let (_lock, (store, _thread)) = prepare(
+            &Startup {
+                layers: LAYERS,
+                ..startup(home.path())
+            },
+            QUICK.drain,
+        )
+        .unwrap();
+        let notes = runtime().block_on(
+            Core::new(store.clone(), store.owner("notes").unwrap()).read(|db| {
+                db.query_row("SELECT count(*) FROM notes", (), |row| row.get::<_, i64>(0))
+            }),
+        );
+        assert_eq!(
+            (refused, notes),
+            (
+                Err(
+                    "bazhen won't start: its layers clash: a layer is named \"notes\", as the \
+                     core or another layer is, or not at all"
+                        .to_owned()
+                ),
+                Ok(Ok(0))
+            )
+        );
+    }
+
+    #[test]
+    fn refuses_to_start_in_a_line_naming_a_layer_whose_routes_take_a_core_path() {
+        use crate::layer::{Core, Routes};
+        fn on_health(_: Core) -> Routes {
+            Routes {
+                both: axum::Router::new().route("/health", axum::routing::get(|| async { "" })),
+                socket_only: axum::Router::new(),
+            }
+        }
+        const LAYERS: &[Layer] = &[Layer {
+            routes: on_health,
+            ..Layer::named("health")
+        }];
+        let home = TempDir::new("layered-routes");
+        let startup = Startup {
+            layers: LAYERS,
+            ..startup(home.path())
+        };
+        let (_lock, (store, thread)) = prepare(&startup, QUICK.drain).unwrap();
+        let refused = layered(&startup, &store)
+            .map(drop)
+            .map_err(|r| r.to_string());
+        drop(store);
+        thread.finish();
+        assert_eq!(
+            refused,
+            Err(
+                "bazhen won't start: layer health's routes clash with the core's: Overlapping \
+                 method route. Handler for `GET /v1/health` already exists"
+                    .to_owned()
+            )
+        );
     }
 
     #[test]
