@@ -44,8 +44,10 @@ async function terminalBox(page: Page) {
 
 interface Probe {
   readonly agentId: string;
-  /** What the program received since `since`, as hex. */
-  received(since: number): string;
+  /** How much the program has received so far: a point to read on from. */
+  mark(): number;
+  /** What the program received after `mark`, as hex. */
+  received(mark?: number): string;
   /** Binary frames the page sent: what the browser typed, or answered. */
   readonly sent: Buffer[];
   /** Each stream the page opened, when it opened and when it closed. */
@@ -80,12 +82,18 @@ async function launchProbe(page: Page, ...options: string[]): Promise<Probe> {
     (done, what) => expect.poll(done, { message: what, timeout: 20_000 }).toBe(true),
   );
   await expect.poll(() => screen(page), { timeout: 10_000 }).toContain("key-probe ready");
-  const received = (since: number) =>
+  // What had arrived, not a time: a chunk logged in the same millisecond as a time would count.
+  const all = () =>
     readKeyLog(log)
-      .filter((a) => a.at >= since)
       .map((a) => a.hex)
       .join("");
-  return { agentId, received, sent, sockets };
+  return {
+    agentId,
+    mark: () => all().length,
+    received: (mark = 0) => all().slice(mark),
+    sent,
+    sockets,
+  };
 }
 
 /** Opens the page afresh on the same terminal, which gets the lines from its holder's history. */
@@ -97,9 +105,28 @@ async function reopen(page: Page): Promise<void> {
   await expect.poll(() => screen(page), { timeout: 10_000 }).toContain("key-probe ready");
 }
 
-async function drive(page: Page): Promise<void> {
-  await page.getByRole("region", { name: "terminal" }).locator(".xterm-screen").click();
+const hex = (text: string) => Buffer.from(text, "latin1").toString("hex");
+
+/**
+ * Clicks or taps into the terminal, which takes the lease, and waits for the program to be told
+ * of the focus as well: the report can reach it after the lease reaches the page, and would
+ * otherwise land among the keys a test types next.
+ */
+async function drive(
+  page: Page,
+  program: Probe,
+  gesture: "click" | "tap" = "click",
+): Promise<void> {
+  const mark = program.mark();
+  const terminal = page.getByRole("region", { name: "terminal" }).locator(".xterm-screen");
+  await (gesture === "click" ? terminal.click() : terminal.tap());
   await expect(status(page)).toHaveText("Driving");
+  await expect
+    .poll(() => program.received(mark), {
+      message: "no focus-in report from the program after engaging",
+      timeout: 10_000,
+    })
+    .toContain(hex("\x1b[I"));
 }
 
 /**
@@ -111,8 +138,6 @@ function reattachDelay(sockets: Probe["sockets"]): number {
   if (lost?.closed === undefined || replacement === undefined) return Number.POSITIVE_INFINITY;
   return replacement.opened - lost.closed;
 }
-
-const hex = (text: string) => Buffer.from(text, "latin1").toString("hex");
 
 /**
  * Passes every terminal stream the page opens through the test. `silenceNewest` cuts the latest
@@ -203,8 +228,8 @@ const TAKEN_OVER = "Viewing — e2e is driving";
 
 test("sends ESC CR for Shift+Enter, and a plain CR for Enter", async ({ page }) => {
   const program = await launchProbe(page);
-  await drive(page);
-  const since = Date.now();
+  await drive(page, program);
+  const since = program.mark();
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.press("Enter");
   await expect.poll(() => program.received(since)).toBe(hex("\x1b\r\r"));
@@ -212,8 +237,8 @@ test("sends ESC CR for Shift+Enter, and a plain CR for Enter", async ({ page }) 
 
 test("sends the wheel as mouse reports to a program that asked for them", async ({ page }) => {
   const program = await launchProbe(page, "--mouse");
-  await drive(page);
-  const since = Date.now();
+  await drive(page, program);
+  const since = program.mark();
   await page.mouse.wheel(0, -100);
   await expect.poll(() => program.received(since)).toContain(hex("\x1b[<64;"));
 });
@@ -223,7 +248,7 @@ test("scrolls the page's own scrollback on the normal screen, sending nothing", 
 }) => {
   const program = await launchProbe(page, "--lines=200");
   await reopen(page);
-  await drive(page);
+  await drive(page, program);
   const [top, before] = [await viewportTop(page), program.sent.length];
   await page.mouse.wheel(0, -400);
   await expect.poll(() => viewportTop(page)).toBeLessThan(top);
@@ -233,10 +258,10 @@ test("scrolls the page's own scrollback on the normal screen, sending nothing", 
 test("sends nothing for the wheel over an agent on its alternate screen", async ({ page }) => {
   const program = await launchProbe(page, "--lines=200", "--alternate-on-key");
   await reopen(page);
-  await drive(page);
+  await drive(page, program);
   await page.keyboard.type("!");
   await expect.poll(() => onAlternateScreen(page)).toBe(true);
-  const [top, before, since] = [await viewportTop(page), program.sent.length, Date.now()];
+  const [top, before, since] = [await viewportTop(page), program.sent.length, program.mark()];
   await page.mouse.wheel(0, -400);
   // Input is delivered in order: once this key arrives, anything the wheel sent has too.
   await page.keyboard.type("s");
@@ -412,9 +437,9 @@ async function flickToTop(page: Page, cdp: CDPSession): Promise<void> {
 }
 
 test("stops a glide at once for a key", async ({ browser }) => {
-  const { context, page, cdp } = await touchPage(browser);
+  const { context, page, program, cdp } = await touchPage(browser);
   // Driving sizes the terminal to this view, and its screen is drawn again: a flick waits for that.
-  await drive(page);
+  await drive(page, program);
   await settled(page);
   await swipe(page, cdp, "flick");
   await expect.poll(() => gliding(page)).toBe(true);
@@ -451,15 +476,15 @@ test("moves the lease to the view clicked on another device, and its first key a
   browser,
 }) => {
   const program = await launchProbe(page);
-  await drive(page);
+  await drive(page, program);
   const phone = await openSecondView(browser, "key-probe ready");
-  await drive(phone);
+  await drive(phone, program);
   await expect(status(page)).toContainText(TAKEN_OVER);
   // Read out to a screen reader too, once it has held for a second.
   await expect(page.locator('section[aria-label="terminal"] [aria-live="polite"]')).toContainText(
     TAKEN_OVER,
   );
-  const since = Date.now();
+  const since = program.mark();
   await phone.keyboard.type("x");
   await expect.poll(() => program.received(since)).toContain(hex("x"));
   await phone.context().close();
@@ -472,7 +497,7 @@ test("sends the keys typed after a focus, before the lease it asked for comes ba
   const program = await launchProbe(page);
   await expect(status(page)).toHaveText("Viewing — click to type");
   const release = streams.holdNewest();
-  const since = Date.now();
+  const since = program.mark();
   // Focused as Tab or a script does it, with no click: the focus alone engages the view.
   await page.getByRole("textbox", { name: "Terminal input" }).focus();
   await page.keyboard.type("ab");
@@ -496,7 +521,7 @@ test("sends the keys typed once a view focused while it opened has attached, bef
   release("attached");
   // Its claim on attaching, which the focus asked for before there was a socket to ask on.
   await expect.poll(() => streams.saidOnNewest()).toContain("engage");
-  const since = Date.now();
+  const since = program.mark();
   await page.keyboard.type("ab");
   release();
   await expect(status(page)).toHaveText("Driving");
@@ -508,13 +533,13 @@ test("leaves the lease where it is when a view that isn't driving loses focus", 
   browser,
 }) => {
   const program = await launchProbe(page);
-  await drive(page);
+  await drive(page, program);
   const phone = await openSecondView(browser, "key-probe ready");
-  await drive(phone);
+  await drive(phone, program);
   await expect(status(page)).toContainText(TAKEN_OVER);
   // xterm.js reports losing focus, as the probe asked it to, and the report must not take the lease.
   await page.getByRole("textbox", { name: "Terminal input" }).blur();
-  const since = Date.now();
+  const since = program.mark();
   await phone.keyboard.type("k");
   await expect.poll(() => program.received(since)).toContain(hex("k"));
   await expect(status(phone)).toHaveText("Driving");
@@ -522,8 +547,8 @@ test("leaves the lease where it is when a view that isn't driving loses focus", 
 });
 
 test("takes the lease when its window gains focus", async ({ page, browser }) => {
-  await launchProbe(page);
-  await drive(page);
+  const program = await launchProbe(page);
+  await drive(page, program);
   const phone = await openSecondView(browser, "key-probe ready");
   await phone.evaluate('window.dispatchEvent(new FocusEvent("focus"))');
   await expect(status(phone)).toHaveText("Driving");
@@ -537,7 +562,7 @@ test("scrolls a watching phone on a swipe without taking the lease, and takes it
 }) => {
   const program = await launchProbe(page, "--lines=200");
   await reopen(page);
-  await drive(page);
+  await drive(page, program);
   const phone = await openSecondView(browser, "key-probe ready", { hasTouch: true });
   const box = await terminalBox(phone);
   const cdp = await phone.context().newCDPSession(phone);
@@ -550,7 +575,7 @@ test("scrolls a watching phone on a swipe without taking the lease, and takes it
     await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints });
   }
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  const since = Date.now();
+  const since = program.mark();
   await page.keyboard.type("w");
   await expect.poll(() => program.received(since)).toContain(hex("w"));
   await expect(status(page)).toHaveText("Driving");
@@ -569,14 +594,14 @@ test("reattaches at once after the daemon loses the terminal's stream, and drive
 }) => {
   const streams = await routeStreams(page);
   const program = await launchProbe(page);
-  await drive(page);
+  await drive(page, program);
   await streams.endNewest();
   await expect(status(page)).toHaveText("Reconnecting…");
   // The page still has focus, which no event will announce again: it claims the lease itself.
   await expect(status(page)).toHaveText("Driving", { timeout: 10_000 });
   // One backoff step, 250 ms, not two: the lost socket is retried once.
   expect(reattachDelay(program.sockets)).toBeLessThan(450);
-  const since = Date.now();
+  const since = program.mark();
   await page.keyboard.type("y");
   await expect.poll(() => program.received(since)).toContain(hex("y"));
 });
@@ -587,10 +612,10 @@ test("gives up a socket that went silent, drops what was typed on it, and drives
   const streams = await routeStreams(page);
   await page.clock.install();
   const program = await launchProbe(page);
-  await drive(page);
+  await drive(page, program);
   const opened = streams.count();
   streams.silenceNewest();
-  const before = Date.now();
+  const before = program.mark();
   await page.keyboard.type("z");
   // Two heartbeats: a ping, then a beat that finds it unanswered, which the view warns of. The
   // beats are 10 s apart at a phase set when the view mounted, so only 20 s is sure to hold two.
@@ -613,16 +638,16 @@ test("comes back from a silent socket without taking the lease from a view that 
   const streams = await routeStreams(page);
   await page.clock.install();
   const program = await launchProbe(page);
-  await drive(page);
+  await drive(page, program);
   const opened = streams.count();
   streams.silenceNewest();
   const phone = await openSecondView(browser, "key-probe ready");
-  await drive(phone);
+  await drive(phone, program);
   await page.clock.runFor(35_000);
   await expect.poll(() => streams.count(), { timeout: 10_000 }).toBeGreaterThan(opened);
   // Back, focused, and told another view drives: it waits for the user rather than taking over.
   await expect(status(page)).toContainText(TAKEN_OVER, { timeout: 10_000 });
-  const since = Date.now();
+  const since = program.mark();
   await phone.keyboard.type("p");
   await expect.poll(() => program.received(since)).toContain(hex("p"));
   await expect(status(phone)).toHaveText("Driving");
@@ -633,7 +658,7 @@ test("answers none of the program's terminal queries itself, which its holder an
   page,
 }) => {
   const program = await launchProbe(page, "--queries");
-  await drive(page);
+  await drive(page, program);
   const before = program.sent.length;
   // The probe asks while the view shows it, so each query reaches the view's xterm.js live.
   await page.keyboard.press("?");
@@ -653,20 +678,18 @@ const keyBar = (page: Page) => page.getByRole("toolbar", { name: "terminal keys"
 
 /** Taps `key` on the key bar and waits for exactly `bytes` to reach the program. */
 async function tapKey(page: Page, program: Probe, key: string, bytes: string): Promise<void> {
-  // What arrived before, not a time: a key logged in the same millisecond would count twice.
-  const before = program.received(0).length;
+  const before = program.mark();
   await keyBar(page).getByRole("button", { name: key, exact: true }).tap();
   // Exactly: a key that moved focus off the terminal would add a focus report.
-  await expect.poll(() => program.received(0).slice(before)).toBe(hex(bytes));
+  await expect.poll(() => program.received(before)).toBe(hex(bytes));
 }
 
 test("stops a glide when a key on the key bar is pressed", async ({ browser }) => {
   const context = await browser.newContext(PHONE);
   const phone = await context.newPage();
-  await launchProbe(phone, "--lines=400");
+  const program = await launchProbe(phone, "--lines=400");
   await reopen(phone);
-  await phone.locator(".xterm-screen").tap();
-  await expect(status(phone)).toHaveText("Driving");
+  await drive(phone, program, "tap");
   const cdp = await context.newCDPSession(phone);
   await swipe(phone, cdp, "flick");
   await expect.poll(() => gliding(phone)).toBe(true);
@@ -689,8 +712,7 @@ test("types the keys a phone's keyboard lacks from the key bar", async ({ browse
   ] as const) {
     await expect(field).toHaveAttribute(name, value);
   }
-  await phone.locator(".xterm-screen").tap();
-  await expect(status(phone)).toHaveText("Driving");
+  await drive(phone, program, "tap");
   for (const [key, bytes] of [
     ["Escape", "\x1b"],
     ["Tab", "\t"],
@@ -706,7 +728,7 @@ test("types the keys a phone's keyboard lacks from the key bar", async ({ browse
   const ctrl = keyBar(phone).getByRole("button", { name: "Ctrl" });
   await ctrl.tap();
   await expect(ctrl).toHaveAttribute("aria-pressed", "true");
-  const since = Date.now();
+  const since = program.mark();
   await phone.keyboard.type("c");
   await expect.poll(() => program.received(since)).toBe(hex("\x03"));
   // For one key only.
@@ -715,14 +737,14 @@ test("types the keys a phone's keyboard lacks from the key bar", async ({ browse
   await tapKey(phone, program, "Right arrow", "\x1b[1;5C");
   // A key the key map sends, from an iPad's keyboard, is the key Ctrl was armed for.
   await ctrl.tap();
-  const before = Date.now();
+  const before = program.mark();
   await phone.keyboard.press("Shift+Enter");
   await expect.poll(() => program.received(before)).toBe(hex("\x1b\r"));
   await expect(ctrl).toHaveAttribute("aria-pressed", "false");
   // Hidden, it stays hidden on this device, until shown again, and takes an armed Ctrl with it.
   await ctrl.tap();
   await keyBar(phone).getByRole("button", { name: "Hide" }).tap();
-  const hidden = Date.now();
+  const hidden = program.mark();
   await phone.keyboard.type("c");
   await expect.poll(() => program.received(hidden)).toBe(hex("c"));
   await expect(keyBar(phone)).toHaveCount(0);
@@ -739,8 +761,7 @@ test("sends the key bar's arrows as a program in application cursor mode reads t
 }) => {
   const phone = await (await browser.newContext(PHONE)).newPage();
   const program = await launchProbe(phone, "--app-cursor");
-  await phone.locator(".xterm-screen").tap();
-  await expect(status(phone)).toHaveText("Driving");
+  await drive(phone, program, "tap");
   await tapKey(phone, program, "Up arrow", "\x1bOA");
   await tapKey(phone, program, "Left arrow", "\x1bOD");
   await phone.context().close();
@@ -751,11 +772,11 @@ test("takes over with the first key bar key on a phone that is watching, and sen
   browser,
 }) => {
   const program = await launchProbe(page);
-  await drive(page);
+  await drive(page, program);
   // A laptop has no key bar: its keyboard has the keys.
   await expect(keyBar(page)).toHaveCount(0);
   const phone = await openSecondView(browser, "key-probe ready", PHONE);
-  const since = Date.now();
+  const since = program.mark();
   const escape = keyBar(phone).getByRole("button", { name: "Escape" });
   await escape.tap();
   await expect(status(phone)).toHaveText("Driving");
@@ -770,8 +791,8 @@ test("sends Esc for Cmd+. on an Apple device, for an iPad keyboard, which has no
 }) => {
   const page = await (await browser.newContext({ userAgent: MAC })).newPage();
   const program = await launchProbe(page);
-  await drive(page);
-  const since = Date.now();
+  await drive(page, program);
+  const since = program.mark();
   await page.keyboard.press("Meta+Period");
   await expect.poll(() => program.received(since)).toBe(hex("\x1b"));
   await page.context().close();
@@ -783,14 +804,13 @@ test("keeps Ctrl armed when its key only takes over, and sends it with the next"
 }) => {
   const program = await launchProbe(page);
   const phone = await openSecondView(browser, "key-probe ready", PHONE);
-  await phone.locator(".xterm-screen").tap();
-  await expect(status(phone)).toHaveText("Driving");
-  await drive(page);
+  await drive(phone, program, "tap");
+  await drive(page, program);
   await expect(status(phone)).toContainText(TAKEN_OVER);
   // The phone's terminal still has focus, so arming Ctrl doesn't engage it: its `c` does.
   const ctrl = keyBar(phone).getByRole("button", { name: "Ctrl" });
   await ctrl.tap();
-  const since = Date.now();
+  const since = program.mark();
   await phone.keyboard.type("c");
   await expect(status(phone)).toHaveText("Driving");
   await expect(ctrl).toHaveAttribute("aria-pressed", "true");
@@ -838,8 +858,8 @@ test("leaves a Mac with no manifest, so Add to Home Screen is as it was", async 
 test("asks before a close while Ctrl is down in a terminal, and says why once the user stays", async ({
   page,
 }) => {
-  await launchProbe(page);
-  await drive(page);
+  const program = await launchProbe(page);
+  await drive(page, program);
   const dialogs: string[] = [];
   page.on("dialog", (dialog) => {
     dialogs.push(dialog.type());
@@ -855,8 +875,8 @@ test("asks before a close while Ctrl is down in a terminal, and says why once th
 });
 
 test("closes without asking once Ctrl is up", async ({ page }) => {
-  await launchProbe(page);
-  await drive(page);
+  const program = await launchProbe(page);
+  await drive(page, program);
   const dialogs: string[] = [];
   page.on("dialog", (dialog) => {
     dialogs.push(dialog.type());
@@ -872,8 +892,8 @@ test("closes without asking once Ctrl is up", async ({ page }) => {
 
 test("never asks before a close on a Mac, which doesn't lose Ctrl+W", async ({ browser }) => {
   const page = await (await browser.newContext({ userAgent: MAC })).newPage();
-  await launchProbe(page);
-  await drive(page);
+  const program = await launchProbe(page);
+  await drive(page, program);
   const dialogs: string[] = [];
   page.on("dialog", (dialog) => {
     dialogs.push(dialog.type());
