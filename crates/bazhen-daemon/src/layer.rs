@@ -1,7 +1,10 @@
 //! Where code outside the core joins the daemon. A layer is a value its binary hands to
 //! [`run`](crate::run): the tables it owns and the migrations that make them, its routes, and what
-//! it starts beside the daemon. It reaches the store only through [`Core`], whose SQL touches only
-//! what it owns, and the core's typed reads. The core reads each layer once, at start-up, and
+//! it starts beside the daemon. It reaches the store only through its handles, whose SQL touches
+//! only what it owns, and the core's typed reads: [`RouteCore`] for its routes, which writes only
+//! as [`ActingCore`], for the caller the guard found, and [`WorkCore`] for what it starts, which
+//! writes for the system. Only the daemon makes either, or a [`Caller`], so a layer can't say who
+//! what it writes came from. The core reads each layer once, at start-up, and
 //! refuses to start when the store refuses its layers as clashing, or a layer's routes would take
 //! a path the core or another layer serves. A layer never holds the store, its `Writer` or a
 //! connection.
@@ -34,10 +37,11 @@ pub struct Layer {
     /// The event types it appends, through [`LayerTx::append`]: named as no core type and no other
     /// layer's is, or the daemon refuses to start. A frame of one keeps only the keys it streams.
     pub events: &'static [EventKind],
-    pub routes: fn(Core) -> Routes,
+    /// Its routes, given the handle each request's caller acts through.
+    pub routes: fn(RouteCore) -> Routes,
     /// Starts what it runs beside the daemon, on `TaskTracker`, which the daemon waits on as it
     /// stops, once the token is cancelled.
-    pub start: fn(Core, CancellationToken, &TaskTracker),
+    pub start: fn(WorkCore, CancellationToken, &TaskTracker),
 }
 
 impl Layer {
@@ -73,31 +77,41 @@ pub struct Routes {
     pub socket_only: Router,
 }
 
-/// A layer's handle on the daemon's store.
+/// What every handle of a layer's holds: the store, and what the layer owns there.
 #[derive(Debug, Clone)]
-pub struct Core {
+struct Handle {
     store: Writer,
     owner: Owner,
 }
+
+/// A layer's routes' handle on the daemon's store: it reads, and writes only once
+/// [`RouteCore::acting_for`] names the request's caller, so what a route writes is the caller's.
+#[derive(Debug, Clone)]
+pub struct RouteCore(Handle);
+
+/// A handle writing for the human, whose request the caller guard let through.
+#[derive(Debug, Clone)]
+pub struct ActingCore(Handle);
+
+/// The handle of what a layer starts beside the daemon, which writes for the system.
+#[derive(Debug, Clone)]
+pub struct WorkCore(Handle);
+
+/// An agent called a layer's route: none may write through one yet, and an event has no actor
+/// to name an agent by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("an agent can't act through a layer's route")]
+pub struct AgentCaller;
 
 /// The daemon's store has closed, as it does when the daemon stops, or a read panicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("the daemon's store isn't open")]
 pub struct Unavailable;
 
-impl Core {
-    pub(crate) const fn new(store: Writer, owner: Owner) -> Self {
-        Self { store, owner }
-    }
-
-    /// Runs `job` in one write transaction on the writer's thread, committed only when it answers
-    /// `Ok`.
-    ///
-    /// # Errors
-    ///
-    /// [`Unavailable`]; otherwise what `job` answered.
-    pub async fn write<T, E>(
+impl Handle {
+    async fn write<T, E>(
         &self,
+        actor: Actor,
         job: impl FnOnce(&LayerTx<'_>) -> Result<T, E> + Send + 'static,
     ) -> Result<Result<T, E>, Unavailable>
     where
@@ -112,11 +126,44 @@ impl Core {
                         gated: w.gated(owner),
                         writer: w,
                         owner,
+                        actor,
                     })
                 })
             })
             .await
             .map_err(|_| Unavailable)
+    }
+
+    async fn reading<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&Gated<'_>) -> rusqlite::Result<T> + Send + 'static,
+    ) -> Result<rusqlite::Result<T>, Unavailable> {
+        let (store, owner) = (self.store.clone(), self.owner);
+        tokio::task::spawn_blocking(move || job(&store.reader()?.gated(owner)))
+            .await
+            .map_err(|_| Unavailable)
+    }
+
+    fn committed(&self) -> watch::Receiver<u64> {
+        self.store.committed()
+    }
+}
+
+impl RouteCore {
+    pub(crate) const fn new(store: Writer, owner: Owner) -> Self {
+        Self(Handle { store, owner })
+    }
+
+    /// A handle writing for `caller`, the request's as the caller guard found it: the human.
+    ///
+    /// # Errors
+    ///
+    /// [`AgentCaller`], for an agent's call.
+    pub fn acting_for(&self, caller: &Caller) -> Result<ActingCore, AgentCaller> {
+        match caller.agent() {
+            None => Ok(ActingCore(self.0.clone())),
+            Some(_) => Err(AgentCaller),
+        }
     }
 
     /// Runs `job` on a read-only connection of its own, off the async threads.
@@ -128,16 +175,91 @@ impl Core {
         &self,
         job: impl FnOnce(&Gated<'_>) -> rusqlite::Result<T> + Send + 'static,
     ) -> Result<rusqlite::Result<T>, Unavailable> {
-        let (store, owner) = (self.store.clone(), self.owner);
-        tokio::task::spawn_blocking(move || job(&store.reader()?.gated(owner)))
-            .await
-            .map_err(|_| Unavailable)
+        self.0.reading(job).await
     }
 
     /// The id of the newest event committed, changing as each commit adds one.
     #[must_use]
     pub fn committed(&self) -> watch::Receiver<u64> {
-        self.store.committed()
+        self.0.committed()
+    }
+}
+
+impl ActingCore {
+    /// Runs `job` in one write transaction on the writer's thread, committed only when it answers
+    /// `Ok`. What it appends came from the human.
+    ///
+    /// # Errors
+    ///
+    /// [`Unavailable`]; otherwise what `job` answered.
+    pub async fn write<T, E>(
+        &self,
+        job: impl FnOnce(&LayerTx<'_>) -> Result<T, E> + Send + 'static,
+    ) -> Result<Result<T, E>, Unavailable>
+    where
+        T: Send + 'static,
+        E: From<rusqlite::Error> + Send + 'static,
+    {
+        self.0.write(Actor::User, job).await
+    }
+
+    /// Runs `job` on a read-only connection of its own, off the async threads.
+    ///
+    /// # Errors
+    ///
+    /// [`Unavailable`]; otherwise what `job` answered, or `SQLite`'s opening the connection.
+    pub async fn read<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&Gated<'_>) -> rusqlite::Result<T> + Send + 'static,
+    ) -> Result<rusqlite::Result<T>, Unavailable> {
+        self.0.reading(job).await
+    }
+
+    /// The id of the newest event committed, changing as each commit adds one.
+    #[must_use]
+    pub fn committed(&self) -> watch::Receiver<u64> {
+        self.0.committed()
+    }
+}
+
+impl WorkCore {
+    pub(crate) const fn new(store: Writer, owner: Owner) -> Self {
+        Self(Handle { store, owner })
+    }
+
+    /// Runs `job` in one write transaction on the writer's thread, committed only when it answers
+    /// `Ok`. What it appends came from the system.
+    ///
+    /// # Errors
+    ///
+    /// [`Unavailable`]; otherwise what `job` answered.
+    pub async fn write<T, E>(
+        &self,
+        job: impl FnOnce(&LayerTx<'_>) -> Result<T, E> + Send + 'static,
+    ) -> Result<Result<T, E>, Unavailable>
+    where
+        T: Send + 'static,
+        E: From<rusqlite::Error> + Send + 'static,
+    {
+        self.0.write(Actor::System, job).await
+    }
+
+    /// Runs `job` on a read-only connection of its own, off the async threads.
+    ///
+    /// # Errors
+    ///
+    /// [`Unavailable`]; otherwise what `job` answered, or `SQLite`'s opening the connection.
+    pub async fn read<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&Gated<'_>) -> rusqlite::Result<T> + Send + 'static,
+    ) -> Result<rusqlite::Result<T>, Unavailable> {
+        self.0.reading(job).await
+    }
+
+    /// The id of the newest event committed, changing as each commit adds one.
+    #[must_use]
+    pub fn committed(&self) -> watch::Receiver<u64> {
+        self.0.committed()
     }
 }
 
@@ -147,17 +269,19 @@ pub struct LayerTx<'a> {
     gated: Gated<'a>,
     writer: &'a bazhen_store::Writer<'a>,
     owner: Owner,
+    actor: Actor,
 }
 
 impl LayerTx<'_> {
-    /// Appends `event`, of a type the layer appends, in this transaction, answering its id. Once
-    /// it commits, the event stream sends it, its payload cut to the keys its type streams.
+    /// Appends `event`, of a type the layer appends, in this transaction, from the human or the
+    /// system as its handle writes for, answering its id. Once it commits, the event stream sends
+    /// it, its payload cut to the keys its type streams.
     ///
     /// # Errors
     ///
     /// [`AppendError`]: refused for a type the layer doesn't append.
     pub fn append(&self, event: &LayerEvent) -> Result<u64, AppendError> {
-        self.writer.append_layer(self.owner, event)
+        self.writer.append_layer(self.owner, self.actor, event)
     }
 }
 
@@ -169,16 +293,16 @@ impl<'a> Deref for LayerTx<'a> {
     }
 }
 
-/// Each of `layers`, with a handle of its own.
+/// Each of `layers`, with what it owns in the store.
 ///
 /// # Errors
 ///
 /// A line naming a layer the store didn't open with, which owns nothing there.
-fn cores<'l>(store: &Writer, layers: &'l [Layer]) -> Result<Vec<(&'l Layer, Core)>, String> {
+fn owners<'l>(store: &Writer, layers: &'l [Layer]) -> Result<Vec<(&'l Layer, Owner)>, String> {
     layers
         .iter()
         .map(|layer| match store.owner(layer.name) {
-            Some(owner) => Ok((layer, Core::new(store.clone(), owner))),
+            Some(owner) => Ok((layer, owner)),
             None => Err(format!(
                 "layer {} isn't one its store opened with",
                 layer.name
@@ -221,7 +345,8 @@ fn joining(store: &Writer, routes: &Routes) -> Result<(), String> {
 /// or an earlier layer serves, or bring a fallback of their own.
 pub(crate) fn routes(store: &Writer, layers: &[Layer]) -> Result<Routes, String> {
     let mut all = Routes::default();
-    for (layer, core) in cores(store, layers)? {
+    for (layer, owner) in owners(store, layers)? {
+        let core = RouteCore::new(store.clone(), owner);
         let own = catch_unwind(AssertUnwindSafe(|| (layer.routes)(core))).map_err(|refusal| {
             format!(
                 "layer {}'s routes can't be built: {}",
@@ -256,25 +381,27 @@ pub(crate) fn routes(store: &Writer, layers: &[Layer]) -> Result<Routes, String>
 ///
 /// # Errors
 ///
-/// As [`cores`], before any layer's work starts.
+/// As [`owners`], before any layer's work starts.
 pub(crate) fn start(
     store: &Writer,
     layers: &[Layer],
     token: &CancellationToken,
     tracker: &TaskTracker,
 ) -> Result<(), String> {
-    for (layer, core) in cores(store, layers)? {
-        (layer.start)(core, token.clone(), tracker);
+    for (layer, owner) in owners(store, layers)? {
+        (layer.start)(WorkCore::new(store.clone(), owner), token.clone(), tracker);
     }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    use axum::Extension;
     use axum::body::Body;
     use axum::extract::{Request, State};
     use axum::http::StatusCode;
     use axum::routing::{get, post};
+    use bazhen_protocol::ids::AgentId;
     use tower::ServiceExt as _;
 
     use super::*;
@@ -302,10 +429,11 @@ mod tests {
         ..Layer::named("notes")
     };
 
-    fn notes(core: Core) -> Routes {
+    fn notes(core: RouteCore) -> Routes {
         Routes {
             both: Router::new()
                 .route("/notes", get(count).post(add))
+                .route("/notes/kept", post(keep))
                 .with_state(core.clone()),
             socket_only: Router::new()
                 .route("/notes/terminals", post(reach))
@@ -313,8 +441,14 @@ mod tests {
         }
     }
 
-    async fn add(State(core): State<Core>) -> StatusCode {
-        match core
+    async fn add(
+        State(core): State<RouteCore>,
+        Extension(caller): Extension<Caller>,
+    ) -> StatusCode {
+        let Ok(acting) = core.acting_for(&caller) else {
+            return StatusCode::FORBIDDEN;
+        };
+        match acting
             .write(|tx| tx.execute("INSERT INTO notes (body) VALUES ('a')", ()))
             .await
         {
@@ -323,7 +457,30 @@ mod tests {
         }
     }
 
-    async fn count(State(core): State<Core>) -> String {
+    /// A `note.kept` event, about the one note.
+    fn kept() -> LayerEvent {
+        let payload = serde_json::json!({"title": "Ship", "body": "kept back"});
+        LayerEvent {
+            kind: "note.kept",
+            entity_id: "note_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b".to_owned(),
+            payload: payload.as_object().unwrap().clone(),
+        }
+    }
+
+    async fn keep(
+        State(core): State<RouteCore>,
+        Extension(caller): Extension<Caller>,
+    ) -> StatusCode {
+        let Ok(acting) = core.acting_for(&caller) else {
+            return StatusCode::FORBIDDEN;
+        };
+        match acting.write(|tx| tx.append(&kept())).await {
+            Ok(Ok(_)) => StatusCode::CREATED,
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+
+    async fn count(State(core): State<RouteCore>) -> String {
         let read = core
             .read(|db| db.query_row("SELECT count(*) FROM notes", (), |row| row.get::<_, i64>(0)))
             .await;
@@ -331,8 +488,11 @@ mod tests {
     }
 
     /// A core table, which the layer doesn't own.
-    async fn reach(State(core): State<Core>) -> String {
-        let wrote = core
+    async fn reach(State(core): State<RouteCore>, Extension(caller): Extension<Caller>) -> String {
+        let Ok(acting) = core.acting_for(&caller) else {
+            return "an agent".to_owned();
+        };
+        let wrote = acting
             .write(|tx| tx.execute("DELETE FROM terminals", ()))
             .await;
         format!(
@@ -428,16 +588,11 @@ mod tests {
     fn streams_the_event_a_layer_s_job_appends_with_only_the_keys_its_type_streams() {
         let dir = TempDir::new("layer-events");
         let writer = layered_store(&dir);
-        let core = Core::new(writer.clone(), writer.owner("notes").unwrap());
-        let payload = serde_json::json!({"title": "Ship", "body": "kept back"});
-        let event = LayerEvent {
-            kind: "note.kept",
-            entity_id: "note_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b".to_owned(),
-            actor: Actor::User,
-            payload: payload.as_object().unwrap().clone(),
-        };
+        let core = RouteCore::new(writer.clone(), writer.owner("notes").unwrap())
+            .acting_for(&Caller(None))
+            .unwrap();
         let id = runtime()
-            .block_on(core.write(move |tx| tx.append(&event)))
+            .block_on(core.write(|tx| tx.append(&kept())))
             .unwrap()
             .unwrap();
         let reader = writer.reader().unwrap();
@@ -478,7 +633,7 @@ mod tests {
     }
 
     /// Notes one note once `token` is cancelled, on `tasks`.
-    fn note_once_cancelled(core: Core, token: CancellationToken, tasks: &TaskTracker) {
+    fn note_once_cancelled(core: WorkCore, token: CancellationToken, tasks: &TaskTracker) {
         tasks.spawn(async move {
             token.cancelled().await;
             core.write(|tx| tx.execute("INSERT INTO notes (body) VALUES ('b')", ()))
@@ -486,10 +641,17 @@ mod tests {
         });
     }
 
+    fn keep_once_cancelled(core: WorkCore, token: CancellationToken, tasks: &TaskTracker) {
+        tasks.spawn(async move {
+            token.cancelled().await;
+            core.write(|tx| tx.append(&kept())).await
+        });
+    }
+
     /// How many notes `writer`'s store holds.
     fn notes_in(writer: &Writer) -> Result<rusqlite::Result<i64>, Unavailable> {
         runtime().block_on(
-            Core::new(writer.clone(), writer.owner(LAYER.name).unwrap())
+            RouteCore::new(writer.clone(), writer.owner(LAYER.name).unwrap())
                 .read(|db| db.query_row("SELECT count(*) FROM notes", (), |row| row.get(0))),
         )
     }
@@ -511,6 +673,62 @@ mod tests {
             tracker.wait().await;
         });
         assert_eq!(notes_in(&writer), Ok(Ok(1)));
+    }
+
+    /// Who each event `writer`'s store holds came from, in order.
+    fn actors(writer: &Writer) -> Vec<String> {
+        writer
+            .reader()
+            .unwrap()
+            .reads()
+            .events(0, 10)
+            .unwrap()
+            .into_iter()
+            .map(|event| event.actor)
+            .collect()
+    }
+
+    #[test]
+    fn credits_what_a_route_appends_for_the_human_s_call_to_the_human() {
+        let dir = TempDir::new("layer-actor-route");
+        let writer = layered_store(&dir);
+        let (socket, _) = routers(&writer);
+        let sent = runtime().block_on(send(&socket, "POST", "/v1/notes/kept"));
+        assert_eq!(sent, (201, String::new()));
+        assert_eq!(actors(&writer), ["user"]);
+    }
+
+    #[test]
+    fn credits_what_a_layer_s_started_work_appends_to_the_system() {
+        let dir = TempDir::new("layer-actor-start");
+        let writer = layered_store(&dir);
+        let keeping = Layer {
+            start: keep_once_cancelled,
+            ..LAYER
+        };
+        let token = CancellationToken::new();
+        let tracker = TaskTracker::new();
+        runtime().block_on(async {
+            start(&writer, &[keeping], &token, &tracker).unwrap();
+            tracker.close();
+            token.cancel();
+            tracker.wait().await;
+        });
+        assert_eq!(actors(&writer), ["system"]);
+    }
+
+    #[test]
+    fn refuses_an_agent_s_call_to_a_layer_s_route_and_writes_nothing() {
+        let dir = TempDir::new("layer-actor-refused");
+        let writer = layered_store(&dir);
+        let core = RouteCore::new(writer.clone(), writer.owner(LAYER.name).unwrap());
+        let agent = Caller(Some(AgentId::mint(1, [1; 16])));
+        let status = runtime().block_on(keep(State(core.clone()), Extension(agent.clone())));
+        assert_eq!(
+            (status, core.acting_for(&agent).map(|_| ())),
+            (StatusCode::FORBIDDEN, Err(AgentCaller))
+        );
+        assert_eq!(actors(&writer), Vec::<String>::new());
     }
 
     const OTHERS: &[Migration] = &[Migration {
@@ -536,21 +754,21 @@ mod tests {
         StatusCode::CREATED
     }
 
-    fn on_health(_: Core) -> Routes {
+    fn on_health(_: RouteCore) -> Routes {
         Routes {
             both: Router::new().route("/health", get(made)),
             socket_only: Router::new(),
         }
     }
 
-    fn on_notes(_: Core) -> Routes {
+    fn on_notes(_: RouteCore) -> Routes {
         Routes {
             both: Router::new(),
             socket_only: Router::new().route("/notes", post(made)),
         }
     }
 
-    fn falling_back(_: Core) -> Routes {
+    fn falling_back(_: RouteCore) -> Routes {
         Routes {
             both: Router::new().route("/others", get(made)).fallback(made),
             socket_only: Router::new(),
@@ -592,14 +810,14 @@ mod tests {
         );
     }
 
-    fn unrooted(_: Core) -> Routes {
+    fn unrooted(_: RouteCore) -> Routes {
         Routes {
             both: Router::new().route("notes", get(made)),
             socket_only: Router::new(),
         }
     }
 
-    fn twice(_: Core) -> Routes {
+    fn twice(_: RouteCore) -> Routes {
         Routes {
             both: Router::new()
                 .route("/others", get(made))

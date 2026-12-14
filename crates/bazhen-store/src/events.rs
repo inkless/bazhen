@@ -365,7 +365,8 @@ impl Writer<'_> {
         Ok(id)
     }
 
-    /// Appends `event`, of a type the layer `owner` is registered as appending, answering its id.
+    /// Appends `event`, of a type the layer `owner` is registered as appending, from `actor`,
+    /// answering its id.
     /// The core's read models and items for the human never follow from it.
     ///
     /// # Errors
@@ -376,6 +377,7 @@ impl Writer<'_> {
     pub fn append_layer(
         &self,
         owner: crate::Owner,
+        actor: Actor,
         event: &LayerEvent,
     ) -> Result<u64, AppendError> {
         let host = self.host.ok_or(AppendError::NoHost)?;
@@ -399,7 +401,7 @@ impl Writer<'_> {
             &crate::now(),
             kind,
             &event.entity_id,
-            event.actor.as_str(),
+            actor.as_str(),
             &payload,
         )
     }
@@ -531,13 +533,12 @@ impl Writer<'_> {
 }
 
 /// An event of a type a layer appends, about the entity of that type with `entity_id`, an id as
-/// the daemon's are, a lowercase prefix, `_`, then a `UUIDv7`, from the human or the system: an
-/// agent reaches no layer's routes.
+/// the daemon's are, a lowercase prefix, `_`, then a `UUIDv7`. Who it came from isn't the
+/// layer's to say: the daemon gives it with the layer's handle.
 #[derive(Clone, PartialEq)]
 pub struct LayerEvent {
     pub kind: &'static str,
     pub entity_id: String,
-    pub actor: Actor,
     pub payload: serde_json::Map<String, serde_json::Value>,
 }
 
@@ -548,13 +549,12 @@ fn id_shaped(text: &str) -> bool {
     })
 }
 
-/// By its type, entity and actor alone: its payload may hold what a human wrote.
+/// By its type and entity alone: its payload may hold what a human wrote.
 impl std::fmt::Debug for LayerEvent {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LayerEvent")
             .field("kind", &self.kind)
             .field("entity_id", &self.entity_id)
-            .field("actor", &self.actor)
             .finish_non_exhaustive()
     }
 }
@@ -1772,7 +1772,6 @@ mod tests {
         LayerEvent {
             kind,
             entity_id: NOTE.to_owned(),
-            actor: Actor::User,
             payload: payload.as_object().unwrap().clone(),
         }
     }
@@ -1785,7 +1784,7 @@ mod tests {
         let mut store = Store::open_layered(&dir.db("a.db"), &[NOTES]).unwrap();
         let owner = store.owner("notes").unwrap();
         let id = store
-            .write(|w| w.append_layer(owner, &kept("note.kept")))
+            .write(|w| w.append_layer(owner, Actor::User, &kept("note.kept")))
             .unwrap();
         let event = store.reads().events(id - 1, 1).unwrap().remove(0);
         let frame: serde_json::Value =
@@ -1811,7 +1810,7 @@ mod tests {
         let owner = store.owner("notes").unwrap();
         let before = store.reads().latest_event_id().unwrap();
         for kind in ["task.created", "note.lost"] {
-            let refused = store.write(|w| w.append_layer(owner, &kept(kind)));
+            let refused = store.write(|w| w.append_layer(owner, Actor::User, &kept(kind)));
             assert!(
                 matches!(refused, Err(AppendError::Refused { event, .. }) if event == kind),
                 "{refused:?}"
@@ -1838,7 +1837,7 @@ mod tests {
                 entity_id: entity_id.to_owned(),
                 ..kept("note.kept")
             };
-            let refused = store.write(|w| w.append_layer(owner, &event));
+            let refused = store.write(|w| w.append_layer(owner, Actor::User, &event));
             assert!(
                 matches!(&refused, Err(AppendError::Refused { reason, .. }) if reason.contains("id")),
                 "{entity_id:?}: {refused:?}"
@@ -1848,10 +1847,10 @@ mod tests {
     }
 
     #[test]
-    fn shows_a_layer_event_by_its_type_entity_and_actor_alone() {
+    fn shows_a_layer_event_by_its_type_and_entity_alone() {
         hides_the_secret(
             &kept("note.kept"),
-            &["\"note.kept\"", &format!("\"{NOTE}\""), "User"],
+            &["\"note.kept\"", &format!("\"{NOTE}\"")],
         );
     }
 }

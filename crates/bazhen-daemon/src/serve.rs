@@ -1129,7 +1129,7 @@ mod tests {
 
     #[test]
     fn migrates_for_its_layers_and_refuses_to_start_with_layers_that_clash() {
-        use crate::layer::Core;
+        use crate::layer::RouteCore;
         use bazhen_store::Migration;
         const NOTES: &[Migration] = &[Migration {
             name: "2026-12-13-notes",
@@ -1161,7 +1161,7 @@ mod tests {
         )
         .unwrap();
         let notes = runtime().block_on(
-            Core::new(store.clone(), store.owner("notes").unwrap()).read(|db| {
+            RouteCore::new(store.clone(), store.owner("notes").unwrap()).read(|db| {
                 db.query_row("SELECT count(*) FROM notes", (), |row| row.get::<_, i64>(0))
             }),
         );
@@ -1180,8 +1180,8 @@ mod tests {
 
     #[test]
     fn refuses_to_start_in_a_line_naming_a_layer_whose_routes_take_a_core_path() {
-        use crate::layer::{Core, Routes};
-        fn on_health(_: Core) -> Routes {
+        use crate::layer::{RouteCore, Routes};
+        fn on_health(_: RouteCore) -> Routes {
             Routes {
                 both: axum::Router::new().route("/health", axum::routing::get(|| async { "" })),
                 socket_only: axum::Router::new(),
