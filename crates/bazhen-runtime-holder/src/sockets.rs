@@ -149,6 +149,13 @@ fn take_lock(socket: &Path) -> std::io::Result<Result<std::fs::File, Untaken>> {
     }
 }
 
+/// Whether the lock of the terminal whose socket is `socket` is free: taken, and let go of at
+/// once. A holder that starts while it is taken waits it out (`bazhen_holder::socket`'s
+/// `LOCK_WAIT`).
+pub(crate) fn lock_free(socket: &Path) -> std::io::Result<Result<(), Untaken>> {
+    Ok(take_lock(socket)?.map(drop))
+}
+
 /// Removes a dead holder's socket at `socket`, only while its terminal's lock is taken, so that
 /// no holder serves it and none can bind it meanwhile. Nothing else is done while the lock is
 /// held, a moment a holder starting then waits out. The lock file itself is never removed: two
@@ -190,6 +197,20 @@ mod tests {
     /// A socket file nothing listens at, as a killed holder leaves.
     fn dead_socket(path: &Path) {
         drop(std::os::unix::net::UnixListener::bind(path).unwrap());
+    }
+
+    /// A terminal's lock is free once no holder holds it; held, or with no lock file a holder
+    /// could hold, it isn't, and it is free to take again after a look.
+    #[test]
+    fn finds_a_lock_free_only_while_no_holder_holds_it() {
+        let dir = TempDir::new();
+        let at = |n: u32| dir.path().join(format!("t{n}.sock"));
+        drop(std::fs::File::create(at(1).with_extension("lock")).unwrap());
+        let _held = held(&at(2).with_extension("lock"));
+        let found: Vec<_> = (1..=3).map(|n| lock_free(&at(n)).unwrap()).collect();
+        assert_eq!(found, [Ok(()), Err(Untaken::Held), Err(Untaken::Missing)]);
+        assert_eq!(lock_free(&at(1)).unwrap(), Ok(()));
+        drop(held(&at(1).with_extension("lock")));
     }
 
     /// A dead holder's socket is removed only while its lock is free; one whose lock a holder

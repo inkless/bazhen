@@ -512,6 +512,15 @@ fn remove_dead(socket: &Path) {
     }
 }
 
+/// What a doubted read of a refused socket came to, each logged once for each socket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Doubted {
+    /// It was passed over as gone, on a doubted `Unheld`.
+    Gone,
+    /// It wasn't taken for unstarted, its lock file missing.
+    Unproven,
+}
+
 /// Why no holder was shown listening at a terminal's socket.
 enum Unproven {
     /// One may listen there: what would show it couldn't be read, or named no candidate.
@@ -777,8 +786,8 @@ pub struct HolderRuntime {
     containment: OnceCell<Result<Containment, CapsRefused>>,
     /// The sockets reported unreadable, each reported again only once it has been readable.
     unreadable: Mutex<HashSet<PathBuf>>,
-    /// The refused sockets passed over as gone on a doubted `Unheld`, each logged only once.
-    doubted: Mutex<HashSet<PathBuf>>,
+    /// The refused sockets read with a doubt, each logged only once for each `Doubted`.
+    doubted: Mutex<HashSet<(PathBuf, Doubted)>>,
     /// The holder each create started that never answered, by its terminal, until it is seen
     /// ended: while it runs, it may yet bind its socket.
     unanswered: Arc<Unanswered>,
@@ -1358,7 +1367,7 @@ impl HolderRuntime {
             Ok(holder) => holder,
             Err(Unproven::Unheld { doubt, .. }) if refused => {
                 match doubt {
-                    Some(doubt) => self.doubted_once(&socket, &doubt),
+                    Some(doubt) => self.doubted_once(&socket, &doubt, Doubted::Gone),
                     None if !candidates.iter().any(|holder| self.host.may_run(*holder)) => {
                         remove_dead(&socket);
                     }
@@ -1485,22 +1494,32 @@ impl HolderRuntime {
         }
     }
 
-    /// Logs, the first time only for each socket, that a refused one is passed over as gone on an
-    /// `Unheld` read that `doubt` says may be wrong. Nothing is signalled or removed on one: it is
-    /// safe, and would otherwise pass unseen at every sweep.
-    fn doubted_once(&self, socket: &Path, doubt: &str) {
+    /// Logs, the first time only for each socket and each `what`, a doubted read of a refused
+    /// socket: passed over as gone on an `Unheld` that `doubt` says may be wrong, or not proven
+    /// unstarted. Nothing is signalled or removed on one: it is safe, and would otherwise pass
+    /// unseen at every sweep.
+    fn doubted_once(&self, socket: &Path, doubt: &str, what: Doubted) {
         let first = self
             .doubted
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(socket.to_owned());
-        if first {
-            tracing::warn!(
+            .insert((socket.to_owned(), what));
+        if !first {
+            return;
+        }
+        match what {
+            Doubted::Gone => tracing::warn!(
                 socket = %socket.display(),
                 %doubt,
                 "no holder is shown holding a socket that refuses connections, so it is passed \
                  over as gone, though that read can't be sure; its socket is left"
-            );
+            ),
+            Doubted::Unproven => tracing::warn!(
+                socket = %socket.display(),
+                %doubt,
+                "a socket that refuses connections isn't taken for unstarted, as its lock can't \
+                 show that no holder serves it; its socket is left"
+            ),
         }
     }
 
@@ -1610,8 +1629,39 @@ impl HolderRuntime {
         let Ok(socket) = self.socket_of(terminal_id) else {
             return false;
         };
-        let (_, reached) = reach(socket, self.client_options(), false, self.options.request).await;
-        matches!(reached, Reached::Not(Unreached::None { .. }))
+        let (_, reached) = reach(
+            socket.clone(),
+            self.client_options(),
+            false,
+            self.options.request,
+        )
+        .await;
+        match reached {
+            #[cfg(target_os = "macos")]
+            Reached::Not(Unreached::None { stale: true, .. }) => self.lock_is_free(&socket),
+            Reached::Not(Unreached::None { .. }) => true,
+            _ => false,
+        }
+    }
+
+    /// Whether no holder holds the lock of the terminal whose socket at `socket` refuses
+    /// connections, which on macOS may be a hung holder's whose accept queue is full: one no
+    /// holder is recorded for to ask the host about. A lock held, or no lock file, is no proof;
+    /// no lock file is logged once.
+    #[cfg(target_os = "macos")]
+    fn lock_is_free(&self, socket: &Path) -> bool {
+        match crate::sockets::lock_free(socket) {
+            Ok(Ok(())) => true,
+            Ok(Err(crate::sockets::Untaken::Held)) => false,
+            Ok(Err(crate::sockets::Untaken::Missing)) => {
+                self.doubted_once(socket, crate::host::NO_LOCK, Doubted::Unproven);
+                false
+            }
+            Err(error) => {
+                tracing::warn!(socket = %socket.display(), %error, "its lock can't be taken");
+                false
+            }
+        }
     }
 
     /// A stream of the terminal, on a connection of its own, attached on its holder's snapshot:
@@ -2672,6 +2722,43 @@ mod tests {
             })
         });
         assert_eq!(proved, [false, true, false]);
+    }
+
+    /// On macOS a socket that refuses connections may be an unrecorded hung holder's, so it is
+    /// taken for unstarted only while its lock is free: held, or with no lock file, it isn't, and
+    /// no lock file is logged once however often it is asked.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn takes_a_refused_socket_for_unstarted_only_while_its_lock_is_free() {
+        let (fixture, _) = Fixture::new(FakeHost::default(), |_| {});
+        let long_ago = Instant::now().checked_sub(Duration::from_secs(60)).unwrap();
+        let lock = |n: u8| fixture.socket(&id(n)).with_extension("lock");
+        let mut proved = Vec::new();
+        let log = crate::test_support::logged(|| {
+            block_on(async {
+                for n in 1..=3 {
+                    fixture.stale(&id(n));
+                }
+                let held = std::fs::File::open(lock(2)).unwrap();
+                rustix::fs::flock(&held, rustix::fs::FlockOperation::NonBlockingLockExclusive)
+                    .unwrap();
+                std::fs::remove_file(lock(3)).unwrap();
+                for n in [1, 2, 3, 3] {
+                    proved.push(fixture.runtime.unstarted(&id(n), long_ago).await);
+                }
+                fixture.runtime.shutdown().await;
+            });
+        });
+        assert_eq!(proved, [true, false, false, false]);
+        let told: Vec<&str> = log
+            .lines()
+            .filter(|line| line.contains("isn't taken for unstarted"))
+            .collect();
+        assert_eq!(told.len(), 1, "{log}");
+        assert!(
+            told[0].contains("no lock file is beside its socket"),
+            "{log}"
+        );
     }
 
     #[test]
