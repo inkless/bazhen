@@ -8,6 +8,9 @@
 //! that doesn't parse fails. Against the merge base, `WORKFLOW_WORDS` only gains entries,
 //! `CORE_CRATES` loses only a crate that is gone, and `WORKFLOW_NAMED` and `WORKFLOW_TABLES` only
 //! lose entries, but for a rename `WORKFLOW_RENAMED` names: one new name in place of one old.
+//! A rename whose new name main's list holds has landed. Its entry passes while `WORKFLOW_RENAMED`
+//! is main's, so merging a rename never fails main or the branches after it, and `renames_landed`
+//! names it to drop. A change that edits the table fails on each landed entry until it drops it.
 //! `WORKFLOW_FREE` may grow, and `free_added` names what it gains. Functions, locals, macro-made
 //! items and the text of strings aren't read: accepted gaps. bazhen-daemon-bin's
 //! `workflow_schema` test holds the schema a database migrated for the core and the shipped layers
@@ -19,7 +22,7 @@ use syn::visit::{self, Visit};
 
 use crate::finding::Finding;
 use crate::harness_names::src_crate;
-use crate::lists::{Crates, Reasons};
+use crate::lists::{Crates, Reasons, Renamed};
 use crate::metadata::Metadata;
 use crate::rust_source::{Sources, line};
 use crate::test_code::product;
@@ -457,12 +460,7 @@ fn shrink_failures(
             )];
         }
     };
-    let Some(lists) = base
-        .read(LIST)
-        .ok()
-        .and_then(|bytes| String::from_utf8(bytes).ok())
-        .and_then(|text| text.parse::<toml::Table>().ok())
-    else {
+    let Some(lists) = base_lists(base) else {
         return Vec::new();
     };
     let mut out = Vec::new();
@@ -500,10 +498,53 @@ fn shrink_failures(
     }
     if let Some(was) = entries(&lists, "WORKFLOW_NAMED", "names") {
         out.extend(named_grew(&was, crates));
-        out.extend(rename_failures(&was, crates));
+        out.extend(rename_failures(&was, &renamed_at(&lists), crates));
     }
     if let Some(was) = entries(&lists, "WORKFLOW_TABLES", "columns") {
         out.extend(tables_grew(&was, crates));
+    }
+    out
+}
+
+/// The lists main holds at `base`, where it holds them.
+fn base_lists(base: &dyn Tree) -> Option<toml::Table> {
+    base.read(LIST)
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .and_then(|text| text.parse().ok())
+}
+
+type Renames = BTreeMap<String, BTreeMap<String, Renamed>>;
+
+/// Main's `WORKFLOW_RENAMED`: empty where it has none, or one these lists can't read.
+fn renamed_at(lists: &toml::Table) -> Renames {
+    lists
+        .get("WORKFLOW_RENAMED")
+        .cloned()
+        .and_then(|table| table.try_into().ok())
+        .unwrap_or_default()
+}
+
+/// Each `WORKFLOW_RENAMED` entry whose new name main's list, at `base`, holds, as `crate new`,
+/// while the table is main's: the renames that have landed, which pass until a change drops
+/// them. None once the table differs from main's, since `check` then fails each.
+#[must_use]
+pub fn renames_landed(base: &dyn Tree, crates: &Crates) -> Vec<String> {
+    let Some(lists) = base_lists(base) else {
+        return Vec::new();
+    };
+    let Some(was) = entries(&lists, "WORKFLOW_NAMED", "names") else {
+        return Vec::new();
+    };
+    if renamed_at(&lists) != crates.workflow_renamed {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for (crate_name, renames) in &crates.workflow_renamed {
+        let landed = renames
+            .keys()
+            .filter(|new| was.get(crate_name).is_some_and(|old| old.contains(*new)));
+        out.extend(landed.map(|new| format!("{crate_name} {new}")));
     }
     out
 }
@@ -518,11 +559,7 @@ fn bare(key: &str) -> &str {
 /// named in the check's output for review.
 #[must_use]
 pub fn free_added(base: &dyn Tree, crates: &Crates) -> Vec<String> {
-    let was = base
-        .read(LIST)
-        .ok()
-        .and_then(|bytes| String::from_utf8(bytes).ok())
-        .and_then(|text| text.parse::<toml::Table>().ok())
+    let was = base_lists(base)
         .and_then(|lists| {
             lists
                 .get("WORKFLOW_FREE")
@@ -595,22 +632,34 @@ fn named_grew(was: &BTreeMap<String, BTreeSet<String>>, crates: &Crates) -> Vec<
     out
 }
 
-/// The `WORKFLOW_RENAMED` entries that aren't one new name, in `WORKFLOW_NAMED` and not yet in
-/// main's list, `was`, for each old name.
-fn rename_failures(was: &BTreeMap<String, BTreeSet<String>>, crates: &Crates) -> Vec<Finding> {
+/// The `WORKFLOW_RENAMED` entries that aren't one new name, in `WORKFLOW_NAMED`, for each old
+/// name, and, where the table differs from main's, `renamed`, those whose new name main's list,
+/// `was`, holds already. A landed entry main carries fails only then: the change that next
+/// edits the table drops it, and one that doesn't is never failed for it. An entry whose new
+/// name `WORKFLOW_NAMED` no longer holds fails whether it landed or not, so the change that drops
+/// the name drops the entry too, and doesn't leave it to fail main once merged.
+fn rename_failures(
+    was: &BTreeMap<String, BTreeSet<String>>,
+    renamed: &Renames,
+    crates: &Crates,
+) -> Vec<Finding> {
     let empty = BTreeSet::new();
+    let edited = *renamed != crates.workflow_renamed;
     let mut out = Vec::new();
     for (crate_name, renames) in &crates.workflow_renamed {
         let old = was.get(crate_name).unwrap_or(&empty);
         let named = crates.workflow_named.get(crate_name);
+        let carried = renamed.get(crate_name);
         let mut by_old: BTreeMap<&str, &str> = BTreeMap::new();
         for (new, rename) in renames {
-            let problem = if old.contains(new) {
-                Some("which main's list holds already: the rename has landed, so drop the entry")
-            } else if !named.is_some_and(|e| e.names.contains(new)) {
+            let problem = if !named.is_some_and(|e| e.names.contains(new)) {
                 Some("which WORKFLOW_NAMED doesn't hold: drop the entry")
-            } else {
+            } else if !old.contains(new) || !edited {
                 None
+            } else if carried.is_some_and(|c| c.contains_key(new)) {
+                Some("which main's list holds already: the rename has landed, so drop the entry")
+            } else {
+                Some("which main's list holds already, so it renames nothing: drop the entry")
             };
             if let Some(problem) = problem {
                 out.push(Finding::new(

@@ -62,6 +62,17 @@ pub fn free_added(tree: &dyn Tree, base: &dyn Tree) -> Vec<String> {
     )
 }
 
+/// Each `WORKFLOW_RENAMED` entry `tree` lists whose rename has landed at `base`, the tree at the
+/// merge base with main, as `crate new`, while the table is main's: none when the lists can't
+/// be read, which `check` reports, or when the table differs, which `check` fails.
+#[must_use]
+pub fn renames_landed(tree: &dyn Tree, base: &dyn Tree) -> Vec<String> {
+    Lists::read(tree).map_or_else(
+        |_| Vec::new(),
+        |lists| layers::renames_landed(base, &lists.crates),
+    )
+}
+
 /// Every rule broken in `tree`, with `metadata` as `cargo metadata` reports the workspace or why
 /// it couldn't, and `base` the tree at the branch's merge base with main or why there is none, in
 /// file order. Lists that can't be read are the one finding: no rule that reads them can be

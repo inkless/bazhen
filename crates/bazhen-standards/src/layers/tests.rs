@@ -622,6 +622,100 @@ tasks = { columns = ["task_id"], why = "why" }
         );
     }
 
+    /// Main's lists once `bank` is renamed to `notebook` in a, the rename's entry still there.
+    fn main_after_the_rename() -> String {
+        let named = BASE.replace("\"bank\", \"bank_dir\"", "\"notebook\", \"bank_dir\"");
+        format!("{named}\n[WORKFLOW_RENAMED.a]\nnotebook = {{ was = \"bank\", why = \"why\" }}\n")
+    }
+
+    fn landed(base: &str, given: &Given<'_>) -> Vec<String> {
+        let base: MemTree = [(LIST, base)].into_iter().collect();
+        renames_landed(&base, &crates(given))
+    }
+
+    #[test]
+    fn takes_a_rename_on_its_branch_on_main_and_after_until_the_table_is_next_edited() {
+        let entry = &[("a", "notebook", "bank")];
+        let renamed = given(&["Task", "notebook", "bank_dir"], entry);
+        assert_eq!(found(Ok(BASE), &renamed), Vec::<String>::new());
+        assert_eq!(landed(BASE, &renamed), Vec::<String>::new());
+
+        let main = main_after_the_rename();
+        assert_eq!(found(Ok(&main), &renamed), Vec::<String>::new());
+        assert_eq!(landed(&main, &renamed), ["a notebook"]);
+
+        let later = given(&["Task", "notebook"], entry);
+        assert_eq!(found(Ok(&main), &later), Vec::<String>::new());
+        assert_eq!(landed(&main, &later), ["a notebook"]);
+
+        let named = &["Task", "notebook", "notebook_dir"];
+        let edits = given(
+            named,
+            &[("a", "notebook", "bank"), ("a", "notebook_dir", "bank_dir")],
+        );
+        let found_edits = found(Ok(&main), &edits);
+        assert_eq!(found_edits.len(), 1, "{found_edits:#?}");
+        assert!(
+            found_edits[0].contains(
+                "renames to notebook in a, which main's list holds already: the rename has landed"
+            ),
+            "{found_edits:#?}"
+        );
+        assert_eq!(landed(&main, &edits), Vec::<String>::new());
+        let dropped = given(named, &[("a", "notebook_dir", "bank_dir")]);
+        assert_eq!(found(Ok(&main), &dropped), Vec::<String>::new());
+
+        let name_gone = found(Ok(&main), &given(&["Task", "bank_dir"], entry));
+        assert_eq!(name_gone.len(), 1, "{name_gone:#?}");
+        assert!(
+            name_gone[0].contains("renames to notebook in a, which WORKFLOW_NAMED doesn't hold"),
+            "{name_gone:#?}"
+        );
+        assert_eq!(
+            found(Ok(&main), &given(&["Task", "bank_dir"], &[])),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn counts_any_change_to_main_s_renames_as_an_edit_of_the_table() {
+        let main = format!(
+            "{}notebook_dir = {{ was = \"bank_dir\", why = \"why\" }}\n",
+            main_after_the_rename().replace(
+                "\"notebook\", \"bank_dir\"",
+                "\"notebook\", \"notebook_dir\""
+            )
+        );
+        let named = &["Task", "notebook", "notebook_dir"];
+        let both = &[("a", "notebook", "bank"), ("a", "notebook_dir", "bank_dir")];
+        assert_eq!(found(Ok(&main), &given(named, both)), Vec::<String>::new());
+        assert_eq!(
+            landed(&main, &given(named, both)),
+            ["a notebook", "a notebook_dir"]
+        );
+
+        let one_dropped = found(Ok(&main), &given(named, &[("a", "notebook", "bank")]));
+        assert_eq!(one_dropped.len(), 1, "{one_dropped:#?}");
+        assert!(
+            one_dropped[0].contains("renames to notebook in a"),
+            "{one_dropped:#?}"
+        );
+
+        let mut why_changed = crates(&given(named, both));
+        if let Some(rename) = why_changed
+            .workflow_renamed
+            .get_mut("a")
+            .and_then(|r| r.get_mut("notebook"))
+        {
+            rename.why = "a reason reworded".to_owned();
+        }
+        let base: MemTree = [(LIST, main.as_str())].into_iter().collect();
+        let now: MemTree = [("crates/a/Cargo.toml", "")].into_iter().collect();
+        let found = messages(&shrink_failures(&now, Ok(&base), &why_changed));
+        assert_eq!(found.len(), 2, "{found:#?}");
+        assert_eq!(renames_landed(&base, &why_changed), Vec::<String>::new());
+    }
+
     #[test]
     fn refuses_a_rename_main_has_landed_or_the_list_doesnt_hold() {
         let landed = BASE.replace("\"bank\", \"bank_dir\"", "\"notebook\", \"bank_dir\"");
@@ -634,7 +728,7 @@ tasks = { columns = ["task_id"], why = "why" }
         );
         assert_eq!(found_landed.len(), 1, "{found_landed:#?}");
         assert!(
-            found_landed[0].contains("the rename has landed"),
+            found_landed[0].contains("which main's list holds already, so it renames nothing"),
             "{found_landed:#?}"
         );
         let unlisted = found(

@@ -641,5 +641,7 @@ tasks = { columns = ["delegated_from", "parent_task_id"], why = """\
 
 # Renames only: a name WORKFLOW_NAMED adds to a crate in place of one main's list holds for it,
 # which it no longer does, `new = { was = "old", why = "…" }`, one new name for each old one. An
-# entry whose new name main's list holds has landed, and is dropped.
+# entry whose new name main's list holds has landed. It passes while this table is main's, and the
+# check names it to drop. A change that adds, changes or removes any entry here drops every one,
+# and a change that drops a renamed name from WORKFLOW_NAMED drops its entry too.
 [WORKFLOW_RENAMED]
