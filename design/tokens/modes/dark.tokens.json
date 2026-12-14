@@ -64,6 +64,9 @@
         "$value": "{color.amber-dark.3}"
       }
     },
+    "attention": {
+      "$value": "{color.red-dark.9}"
+    },
     "danger": {
       "$root": {
         "$value": "{color.red-dark.11}"
