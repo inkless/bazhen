@@ -3,10 +3,10 @@
 //! connections of their own, so none waits behind a write.
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 
-use bazhen_store::{Reader, Store};
+use bazhen_store::{Owner, Reader, Store};
 use tokio::sync::{oneshot, watch};
 
 /// A job, which answers what to send whoever asked once the commit it made is announced.
@@ -29,6 +29,8 @@ pub(crate) struct Writer {
     work: mpsc::Sender<Work>,
     committed: watch::Receiver<u64>,
     path: PathBuf,
+    /// What each layer the store opened with owns, by the layer's name.
+    owners: Arc<[(&'static str, Owner)]>,
     /// The jobs sent so far, for tests that pin how many a step costs.
     #[cfg(test)]
     sent: std::sync::Arc<std::sync::atomic::AtomicU64>,
@@ -60,6 +62,7 @@ pub(crate) fn start(store: Store, path: &Path) -> std::io::Result<(Writer, Threa
         .reads()
         .latest_event_id()
         .map_err(std::io::Error::other)?;
+    let owners = store.owners().collect();
     let (committed_tx, committed) = watch::channel(newest);
     let (work, jobs) = mpsc::channel();
     let thread = std::thread::Builder::new()
@@ -70,6 +73,7 @@ pub(crate) fn start(store: Store, path: &Path) -> std::io::Result<(Writer, Threa
             work: work.clone(),
             committed,
             path: path.to_owned(),
+            owners,
             #[cfg(test)]
             sent: std::sync::Arc::default(),
         },
@@ -153,6 +157,14 @@ impl Writer {
     pub(crate) fn reader(&self) -> rusqlite::Result<Reader> {
         Reader::open(&self.path)
     }
+
+    /// What the layer named `layer` owns, if the store opened with it.
+    pub(crate) fn owner(&self, layer: &str) -> Option<Owner> {
+        self.owners
+            .iter()
+            .find(|(name, _)| *name == layer)
+            .map(|(_, owner)| *owner)
+    }
 }
 
 #[cfg(test)]
@@ -164,6 +176,7 @@ impl Writer {
             work,
             committed: watch::channel(0).1,
             path: PathBuf::from("/nonexistent/bazhen.db"),
+            owners: Arc::new([]),
             sent: std::sync::Arc::default(),
         }
     }

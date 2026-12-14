@@ -16,7 +16,7 @@ use crate::writer::Writer;
 
 /// Who called, as the guard found it: an agent, or the human as none.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Caller(pub(crate) Option<AgentId>);
+pub struct Caller(pub Option<AgentId>);
 
 /// Who a socket caller is: the human, an agent, or refused, `retry` when it wasn't read in time
 /// or runs where a respawn isn't recorded yet, so the same call may yet be answered.
@@ -1090,7 +1090,9 @@ mod tests {
 
         use super::{HUMANS_ONLY, THREAD, TOKEN, agent};
         use crate::peer::{PeerSocket, Peers, READ, UNPROBED};
-        use crate::routes::{Shared, Stop, http_router, socket_router};
+        use crate::routes::{
+            Shared, Stop, http_router, http_router_with, socket_router, socket_router_with,
+        };
         use crate::testing::{Gate, Opens, TempDir, runtime};
         use crate::writer::{self, Thread, Writer};
 
@@ -1853,6 +1855,47 @@ mod tests {
                 pairing_required,
             };
             http_router(shared, gate)
+        }
+
+        #[test]
+        fn refuses_an_agent_a_layer_s_routes_on_the_socket_and_over_http() {
+            let (_dir, store, thread) = daemon();
+            let made = || async { axum::http::StatusCode::CREATED };
+            let layered = crate::layer::Routes {
+                both: Router::new().route("/notes", axum::routing::post(made)),
+                socket_only: Router::new().route("/notes/socket", axum::routing::post(made)),
+            };
+            let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone());
+            shared.peers = reading(Ok(peer(150, &[100, 10, 1], None)));
+            let gate = crate::routes::Gate {
+                allow: crate::guard::allowlists(7900, None, &[]),
+                pairing_required: false,
+            };
+            let http = http_router_with(shared.clone(), gate, layered.both.clone());
+            let socket = socket_router_with(shared, layered);
+            let started = format!(
+                "the caller, pid 150, was started from {}'s terminal",
+                agent('1').as_str()
+            );
+            let forbidden = |path: &str| {
+                refused(
+                    "forbidden",
+                    &format!("an agent can't use POST {path}: {started}"),
+                )
+            };
+            assert_eq!(
+                [
+                    ask(socket.clone(), "POST", "/v1/notes", &[], None, true),
+                    ask(socket, "POST", "/v1/notes/socket", &[], None, true),
+                    ask(http, "POST", "/v1/notes", &[HOST], None, true),
+                ],
+                [
+                    forbidden("/v1/notes"),
+                    forbidden("/v1/notes/socket"),
+                    forbidden("/v1/notes"),
+                ]
+            );
+            thread.finish();
         }
 
         #[test]
