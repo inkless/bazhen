@@ -283,6 +283,8 @@ mod tests {
     }
 
     const URL: &str = "http://127.0.0.1:1";
+    /// What a lingering stand-in waits for before it ends: made once `detach` has returned.
+    const RELEASE: &str = "release";
     const PROTOCOL: &str = "this-build";
 
     /// A daemon in `dir` that writes its pid to `dir/pid`, then runs `script` in place of serving,
@@ -377,6 +379,7 @@ mod tests {
             &mut err,
         );
         let took = begun.elapsed();
+        std::fs::write(dir.join(RELEASE), b"").unwrap();
         ended(dir);
         let text = |bytes| String::from_utf8(bytes).unwrap();
         (code, text(out), text(err), took)
@@ -434,9 +437,17 @@ mod tests {
         assert!(took >= Duration::from_secs(1), "took {took:?}");
     }
 
-    /// The line a daemon logs as `step` begins.
+    /// The line a daemon logs as `step` begins, quoted for the shell whatever the name holds.
     fn begins(step: Step) -> String {
-        format!("echo 'bazhen: starting: {}' >&2", step.name())
+        let line = format!("bazhen: starting: {}", step.name());
+        format!("printf '%s\\n' '{}' >&2", line.replace('\'', r"'\''"))
+    }
+
+    /// What a stand-in that has logged `steps` runs until the test lets it end, once `detach` has
+    /// returned: it neither answers nor exits while `detach` waits.
+    fn logs_then_lingers(dir: &Path, steps: &[Step]) -> String {
+        let logged: Vec<String> = steps.iter().map(|&step| begins(step)).collect();
+        format!("{}\n{}", logged.join("\n"), until_there(&dir.join(RELEASE)))
     }
 
     #[test]
@@ -446,10 +457,7 @@ mod tests {
         let exe = stand_in(
             dir.path(),
             &format!(
-                "{}
-{}
-touch '{}'
-{}",
+                "{}\n{}\ntouch '{}'\n{}",
                 begins(Step::Lock),
                 begins(Step::Holder),
                 ready.display(),
@@ -457,15 +465,17 @@ touch '{}'
             ),
         );
         let waits = Waits {
-            notice_after: Duration::from_millis(300),
-            give_up_after: Duration::from_secs(30),
+            notice_after: Duration::from_secs(2),
+            give_up_after: Duration::from_secs(60),
         };
+        // Answered at least 4 s after the stand-in logs its steps, which it does in far less than
+        // the 2 s before the notice: the notice comes first and names the stand-in's last step.
         answers(
             dir.path().join("bazhen.sock"),
             dir.path().join("answering"),
             move || {
                 appeared(&ready);
-                std::thread::sleep(Duration::from_secs(1));
+                std::thread::sleep(Duration::from_secs(4));
             },
         );
         let (code, out, err, _) = started_waiting(&exe, dir.path(), waits);
@@ -474,8 +484,8 @@ touch '{}'
             (
                 ExitCode::SUCCESS,
                 format!("bazhen is running at {URL}\n"),
-                "bazhen is still starting after 300ms: installing its holder build; it waits up \
-                 to 30s\n"
+                "bazhen is still starting after 2s: installing its holder build; it waits up to \
+                 60s\n"
                     .to_owned()
             )
         );
@@ -486,31 +496,36 @@ touch '{}'
         let dir = crate::testing::TempDir::new("detach-give-up");
         let exe = stand_in(
             dir.path(),
-            &format!(
-                "{}
-sleep 2",
-                begins(Step::Store)
-            ),
+            &logs_then_lingers(dir.path(), &[Step::Lock, Step::Store]),
         );
         let waits = Waits {
-            notice_after: Duration::from_millis(100),
-            give_up_after: Duration::from_millis(600),
+            notice_after: Duration::from_secs(1),
+            give_up_after: Duration::from_secs(3),
         };
         let (code, out, err, took) = started_waiting(&exe, dir.path(), waits);
+        // The notice may come before the stand-in has logged a step, on a loaded machine.
+        let (notice, gave_up) = err.split_once('\n').unwrap_or_default();
         assert_eq!(
-            (code, out, err),
+            (
+                code,
+                out,
+                notice.starts_with("bazhen is still starting after 1s: "),
+                gave_up
+            ),
             (
                 ExitCode::FAILURE,
                 String::new(),
+                true,
                 format!(
-                    "bazhen is still starting after 100ms: opening its store; it waits up to \
-                     600ms\n\
-                     bazhen did not start within 600ms: it was still opening its store, and runs \
-                     on, so may yet answer (`bazhen status` says); {} ends:\n\
+                    "bazhen did not start within 3s: it was still opening its store, and runs on, \
+                     so may yet answer (`bazhen status` says); {} ends:\n\
+                     bazhen: starting: taking the start-up lock\n\
                      bazhen: starting: opening its store\n",
                     dir.path().join("daemon.log").display()
                 )
-            )
+                .as_str()
+            ),
+            "{err}"
         );
         assert!(took >= waits.give_up_after, "took {took:?}");
     }
@@ -523,19 +538,18 @@ sleep 2",
             "bazhen: starting: starting its layers\n",
         )
         .unwrap();
-        let exe = stand_in(dir.path(), "sleep 1");
+        let exe = stand_in(dir.path(), &logs_then_lingers(dir.path(), &[]));
         let waits = Waits {
-            notice_after: Duration::from_millis(100),
-            give_up_after: Duration::from_millis(400),
+            notice_after: Duration::from_secs(1),
+            give_up_after: Duration::from_secs(3),
         };
         let (code, _, err, _) = started_waiting(&exe, dir.path(), waits);
         assert_eq!(code, ExitCode::FAILURE);
         assert!(
             err.starts_with(
-                "bazhen is still starting after 100ms: it has begun no step yet; it waits up to \
-                 400ms\n\
-                 bazhen did not start within 400ms: it had begun no step, and runs on, so may \
-                 yet answer (`bazhen status` says); "
+                "bazhen is still starting after 1s: it has begun no step yet; it waits up to 3s\n\
+                 bazhen did not start within 3s: it had begun no step, and runs on, so may yet \
+                 answer (`bazhen status` says); "
             ),
             "{err}"
         );
