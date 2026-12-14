@@ -79,6 +79,15 @@ const hexChannel = (v: number) => {
     .padStart(2, "0");
 };
 
+/** A semantic colour's name, as `make tokens` generates them: no primitive, and no typo. */
+export type ThemeToken = keyof (typeof import(
+  "./tokens.generated.json",
+  { with: { type: "json" } }
+))["theme"]["light"];
+
+/** A semantic colour as a CSS value, for code that draws every colour by its name: the swatches. */
+export const tokenVar = (name: ThemeToken) => `var(--${name})`;
+
 /** An opaque colour as `#rrggbb`, for what takes no CSS colour function, as xterm.js's theme. */
 export const toHex = (colour: Oklch) => `#${linearSrgb(colour).map(hexChannel).join("")}`;
 

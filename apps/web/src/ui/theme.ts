@@ -107,9 +107,8 @@ export const pageTheme = (): ThemeStore =>
     events: window,
   }));
 
-/** This device's theme, and a setter that stores and applies it. */
-export function useTheme(): [Theme, (theme: Theme) => void] {
-  const store = pageTheme();
+/** A store's theme, the page's unless given one, and a setter that stores and applies it. */
+export function useTheme(store: ThemeStore = pageTheme()): [Theme, (theme: Theme) => void] {
   const theme = useSyncExternalStore(store.subscribe, store.theme);
   return [theme, store.choose];
 }

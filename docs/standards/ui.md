@@ -73,8 +73,8 @@ a border or outline (`ui.css`).
 
 A new theme is a new context and its file of overrides; it never touches a screen.
 
-To see every semantic colour in both schemes, open `/swatches.html` on the dev server
-(`make dev`). It is not part of the build.
+To see every semantic colour in both schemes, open the gallery's _Colour tokens_ story
+(`/gallery.html` on the dev server, under [The gallery](#the-gallery)).
 
 ## Adding a colour
 
@@ -201,11 +201,36 @@ Stacking goes by `--z-key-bar` and `--z-modal`; a terminal's host isolates xterm
 A new widget (a menu, a combo box, a toast) is a new wrapper: import the React Aria component by
 name, style it from semantic tokens, and add the pairs it draws to the contrast test. Its
 translated strings ship for `en-US` only (`optimizeLocales` in `apps/web/vite.config.ts`); a
-locale the UI is translated into goes in that list too.
+locale the UI is translated into goes in that list too. It gets a story in the gallery.
 
 Not everything needs one. A list that navigates, like the fleet, stays a native list of
 buttons: React Aria's `GridList` is a selection widget, with `role="grid"`. Native inputs and
 `<details>` stay native too, since React Aria adds nothing to them.
+
+## The gallery
+
+`/gallery.html` on the dev server (`make dev`) shows every component on its own, in stories. It is
+not part of the build.
+
+A story file is `X.stories.tsx` beside the component, in the Component Story Format's shape. Its
+default export is `{ title, component }`, with `satisfies StoryMeta`
+(`apps/web/src/gallery/gallery.ts`). `component` names what the file covers, and only a story of no
+component, such as the colour tokens, leaves it out. Each named export is a story: a function component that
+takes no props that shows one variant or state, or a few as labelled rows (`Case` in
+`apps/web/src/gallery/kit.tsx`). A story uses the wrappers in `apps/web/src/ui/` and semantic
+tokens only, as a screen does. One that needs the scheme it is drawn in reads `useScheme()`, never
+the page's root.
+
+The index shows the chosen story twice, in a light pane and a dark pane, each a `color-scheme` of
+its own. _Coarse input_ sets the tokens of `@media (pointer: coarse)` on both, so finger sizes
+can be seen under a mouse. An overlay a story opens, such as a dialog, is portalled to the page's
+body and drawn in the page's scheme, not the pane's. So the index panes are for looking, not the
+reference: each pane's _Open alone_ goes to the story by itself,
+`/gallery.html?frame=<id>&scheme=light|dark[&input=coarse]`, with the page pinned to that
+scheme as the app pins a device's. That page is what tests and screenshots read.
+
+`tests/e2e/gallery.spec.ts` opens every story alone in both schemes and fails on one that
+throws, and it covers every story file for the standards check's sibling-test rule.
 
 ## The app shell
 
