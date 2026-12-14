@@ -1060,7 +1060,19 @@ mod tests {
         .into_iter()
         .filter(|read| text.contains(read))
         .chain(modules)
+        .chain(dynamic(text).then_some("import("))
         .collect()
+    }
+
+    /// Whether `text` imports what no literal names: `import(` and no quote.
+    fn dynamic(text: &str) -> bool {
+        text.match_indices("import").any(|(at, found)| {
+            text.get(at + found.len()..)
+                .unwrap_or_default()
+                .trim_start()
+                .strip_prefix('(')
+                .is_some_and(|rest| !rest.trim_start().starts_with(['"', '\'', '`']))
+        })
     }
 
     /// Whether a relative `spec` stays where it starts, with no `..` segment.
@@ -1110,6 +1122,8 @@ mod tests {
             "import.meta.glob(\"./*.ts\")",
             "import { stat } from \"node:fs\";",
             "import fs from 'fs/promises';",
+            "const m = await import(name);",
+            "const m = await import ( x );",
         ] {
             assert_ne!(file_reads(read), [] as [&str; 0], "{read}");
         }
@@ -1142,7 +1156,7 @@ mod tests {
 
     /// Where a crate's source may name `apps/web`, `design/` or `"apps"`: `(file, what the line
     /// holds, why)`. Each reads nothing of `WEB_DIRS` that `WEB_READ_BY` doesn't name.
-    const WEB_MENTIONS: [(&str, &str, &str); 16] = [
+    const WEB_MENTIONS: [(&str, &str, &str); 17] = [
         (
             "crates/bazhen-daemon/src/web.rs",
             "apps/web/dist",
@@ -1152,6 +1166,11 @@ mod tests {
             "crates/bazhen-daemon/src/web.rs",
             "dir.path().join(\"apps",
             "a checkout its tests make in a temp dir",
+        ),
+        (
+            "crates/bazhen-daemon/src/notifier.rs",
+            "dir.join(\"open/apps\")",
+            "a checkout its tests make in a temp dir, for the notifier",
         ),
         (
             "crates/bazhen-falsify/src/changes.rs",
@@ -1306,10 +1325,15 @@ mod tests {
                         .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
                 })
             });
-            // The apps folder itself, which a path to the client can be joined onto, or the design.
-            let literal = ["\"apps\"", "\"apps/\"", "\"design"]
-                .iter()
-                .any(|l| line.contains(l));
+            // A path ending at the apps folder, which one to the client can be joined onto, or at
+            // the design, as `../../apps`; or one into the design.
+            let literal = line.split('"').skip(1).step_by(2).any(|l| {
+                l.starts_with("design")
+                    || matches!(
+                        l.trim_end_matches('/').rsplit('/').next(),
+                        Some("apps" | "design")
+                    )
+            });
             (named || literal) && !held(line)
         });
         let includes = included_outside(file, text).into_iter().filter(|i| {
@@ -1384,6 +1408,9 @@ mod tests {
             "let p = root.join(\"apps\").join(\"web\");",
             "let p = root.join(\"apps/\").join(\"web\");",
             "let p = root.join(\"design\").join(\"x\");",
+            "let p = Path::new(env!(\"CARGO_MANIFEST_DIR\")).join(\"../../apps\").join(\"web\");",
+            "let p = Path::new(env!(\"CARGO_MANIFEST_DIR\")).join(\"../../design\").join(\"x\");",
+            "let p = root.join(\"./apps/\");",
             "const B: &[u8] = include_bytes!(\"../../bazhen-other/a.bin\");",
             "const C: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../README.md\"));",
         ] {
@@ -1579,6 +1606,41 @@ mod tests {
             "(found but not so declared in RUNS, TESTED_WITH or NOT_EDGES, declared but not \
              so found)"
         );
+    }
+
+    /// Whether `<crate>::bin/<name>` is a test binary cargo builds: the unit tests of a binary
+    /// crate's only target, its `src/main.rs`, or of its `src/bin/<name>.rs`. With a lib beside
+    /// it, the guards could move into the lib and the binary run none of them.
+    fn builds_bin_tests(root: &Path, krate: &str, name: &str) -> bool {
+        let dir = root.join("crates").join(krate);
+        let source = if name == krate {
+            dir.join("src/main.rs")
+        } else {
+            dir.join("src/bin").join(format!("{name}.rs"))
+        };
+        source.is_file() && !dir.join("src/lib.rs").exists()
+    }
+
+    // nextest passes a selection whose binary is missing (`--no-tests=pass`), and the listing
+    // guard below skips `bin/` readers: a misnamed one would run nothing and pass.
+    #[test]
+    fn names_by_each_bin_reader_a_test_binary_its_crate_builds() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let bins: Vec<(&str, &str)> = READERS
+            .iter()
+            .filter_map(|r| {
+                let (krate, binary) = r.binary.split_once("::")?;
+                Some((krate, binary.strip_prefix("bin/")?))
+            })
+            .collect();
+        assert_ne!(bins, [] as [(&str, &str); 0]);
+        for (krate, name) in bins {
+            assert!(builds_bin_tests(&root, krate, name), "{krate}::bin/{name}");
+        }
+        // Controls: a misnamed binary, and a binary crate with a lib beside its main.rs.
+        assert!(!builds_bin_tests(&root, "bazhen-xtask", "bazhen-xtasks"));
+        assert!(root.join("crates/bazhen-falsify/src/main.rs").is_file());
+        assert!(!builds_bin_tests(&root, "bazhen-falsify", "bazhen-falsify"));
     }
 
     #[test]
