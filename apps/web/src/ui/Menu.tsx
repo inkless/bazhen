@@ -9,6 +9,7 @@ import {
   type Key,
   type PopoverProps,
 } from "react-aria-components";
+import { canonical } from "../terminal/keymap.ts";
 import { Icon } from "./Icon.tsx";
 import type { IconName } from "./icons.generated.tsx";
 import { Kbd } from "./Kbd.tsx";
@@ -17,7 +18,10 @@ export type MenuAction = {
   readonly id: string;
   readonly label: string;
   readonly icon?: IconName;
-  /** The key that does the same from anywhere, as key maps write chords. */
+  /**
+   * The key that does the same from anywhere, as key maps write chords. One an app's key map
+   * refuses, as a daemon of another version may serve, leaves the item without it.
+   */
   readonly chord?: string;
   readonly description?: string;
   readonly isDisabled?: boolean;
@@ -116,7 +120,9 @@ export function Menu({
                         </Text>
                       )}
                     </span>
-                    {entry.chord !== undefined && <Kbd chord={entry.chord} apple={apple} />}
+                    {entry.chord !== undefined && canonical(entry.chord, "app") !== null && (
+                      <Kbd chord={entry.chord} apple={apple} />
+                    )}
                   </>
                 )}
               </MenuItem>

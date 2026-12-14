@@ -12,7 +12,7 @@ use std::time::UNIX_EPOCH;
 use bazhen_client::{Unread, read_regular};
 use bazhen_protocol::keys::{
     ACTION_CHORDS_MAX, ACTION_NAME_MAX, AppKey, Chords, KeysProblem, KeysResponse,
-    TERMINAL_TEXT_MAX, TerminalKey, action_name, canonical_chord,
+    TERMINAL_TEXT_MAX, TerminalKey, action_name, canonical_chord, chord_keys,
 };
 use toml::de::{DeTable, DeValue};
 
@@ -182,38 +182,56 @@ fn app_keys(entries: &DeTable<'_>, problems: &mut Vec<KeysProblem>) -> Vec<AppKe
             Err(problem) => problems.push(KeysProblem { key, problem }),
         }
     }
-    let mut by_chord: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for (action, (_, chords)) in &bound {
-        for chord in chords {
-            by_chord.entry(chord).or_default().push(action);
-        }
-    }
-    let shared: BTreeMap<String, (String, String)> = by_chord
-        .iter()
-        .filter(|(_, actions)| actions.len() > 1)
-        .flat_map(|(chord, actions)| {
-            actions.iter().map(move |action| {
-                let other = actions.iter().find(|a| *a != action).unwrap_or(action);
-                (
-                    (*action).to_owned(),
-                    ((*chord).to_owned(), (*other).to_owned()),
-                )
-            })
-        })
-        .collect();
+    let shared = colliding(&bound);
     bound
         .into_iter()
         .filter_map(|(action, (key, chords))| match shared.get(&action) {
-            Some((chord, other)) => {
+            Some(problem) => {
                 problems.push(KeysProblem {
                     key,
-                    problem: format!("{chord} is bound to {other} too"),
+                    problem: problem.clone(),
                 });
                 None
             }
             None => Some(AppKey { action, chords }),
         })
         .collect()
+}
+
+/// Why each action that shares its keys with another's, on Apple's platforms or elsewhere, can't
+/// be used: one file serves every device, so a chord two actions meet at on any is neither's.
+fn colliding(bound: &BTreeMap<String, (String, Vec<String>)>) -> BTreeMap<String, String> {
+    let mut why = BTreeMap::new();
+    for apple in [false, true] {
+        let mut by_keys: BTreeMap<String, Vec<(&str, &str)>> = BTreeMap::new();
+        for (action, (_, chords)) in bound {
+            for chord in chords {
+                by_keys
+                    .entry(chord_keys(chord, apple))
+                    .or_default()
+                    .push((action, chord));
+            }
+        }
+        for held in by_keys.values() {
+            for (action, chord) in held {
+                let Some((other, theirs)) = held.iter().find(|(a, _)| a != action) else {
+                    continue;
+                };
+                let platform = if apple { "on" } else { "off" };
+                why.entry((*action).to_owned()).or_insert_with(|| {
+                    if chord == theirs {
+                        format!("{chord} is bound to {other} too")
+                    } else {
+                        format!(
+                            "{chord} is the same keys as {theirs}, bound to {other}, {platform} \
+                             Apple's platforms"
+                        )
+                    }
+                });
+            }
+        }
+    }
+    why
 }
 
 /// `[app]`'s entries by their whole names, in the file's order. A table there is never an action's
@@ -545,6 +563,114 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn two_actions_on_the_same_keys_on_either_platform_are_both_skipped_and_named() {
+        let read = parse_keys(
+            br#"
+            [app]
+            goto = "mod+k"
+            tasks = "ctrl+shift+k"
+            agent.previous = "mod+j"
+            agent.next = "meta+j"
+            shell.new = ["mod+t", "ctrl+shift+t", "meta+t"]
+            shortcuts = "mod+/"
+            "#,
+        );
+        assert_eq!(
+            app(&read),
+            [
+                ("shell.new", vec!["mod+t", "ctrl+shift+t", "meta+t"]),
+                ("shortcuts", vec!["mod+/"]),
+            ]
+        );
+        assert_eq!(
+            problems(&read),
+            [
+                (
+                    "app.\"agent.next\"",
+                    "meta+j is the same keys as mod+j, bound to agent.previous, on Apple's platforms"
+                ),
+                (
+                    "app.\"agent.previous\"",
+                    "mod+j is the same keys as meta+j, bound to agent.next, on Apple's platforms"
+                ),
+                (
+                    "app.goto",
+                    "mod+k is the same keys as ctrl+shift+k, bound to tasks, off Apple's platforms"
+                ),
+                (
+                    "app.tasks",
+                    "ctrl+shift+k is the same keys as mod+k, bound to goto, off Apple's platforms"
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn mod_beside_shift_is_skipped_and_named() {
+        let read = parse_keys(
+            b"[app]
+needs-you = \"mod+shift+i\"\ngoto = \"mod+k\"\n",
+        );
+        assert_eq!(app(&read), [("goto", vec!["mod+k"])]);
+        assert_eq!(
+            problems(&read),
+            [(
+                "app.needs-you",
+                "mod is ⌘ on Apple's platforms and Ctrl+Shift elsewhere, so it takes no ctrl, \
+                 shift or meta beside it: write the keys out, as meta+shift+p"
+            )]
+        );
+    }
+
+    /// Modifiers as a chord may write them, and keys, so two drawn chords often meet.
+    const WRITTEN: [&str; 6] = ["mod", "ctrl", "alt", "shift", "meta", "MOD"];
+    const KEYS: [&str; 3] = ["k", "K", "enter"];
+
+    fn written_chord() -> impl proptest::strategy::Strategy<Value = String> {
+        use proptest::strategy::Strategy as _;
+        (
+            proptest::collection::vec(proptest::sample::select(&WRITTEN[..]), 0..3),
+            proptest::sample::select(&KEYS[..]),
+        )
+            .prop_map(|(held, key)| held.into_iter().chain([key]).collect::<Vec<_>>().join("+"))
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn two_actions_are_skipped_exactly_when_their_keys_meet_and_named_where(
+            a in written_chord(),
+            b in written_chord(),
+        ) {
+            let (Ok(ca), Ok(cb)) = (
+                canonical_chord(&a, Chords::App),
+                canonical_chord(&b, Chords::App),
+            ) else {
+                return Ok(());
+            };
+            let read = parse_keys(format!("[app]\ngoto = \"{a}\"\ntasks = \"{b}\"\n").as_bytes());
+            let meet = |apple| chord_keys(&ca, apple) == chord_keys(&cb, apple);
+            if !meet(false) && !meet(true) {
+                proptest::prop_assert_eq!(read.app.len(), 2, "{:?} {:?}", a, b);
+                proptest::prop_assert!(read.problems.is_empty());
+                return Ok(());
+            }
+            proptest::prop_assert!(read.app.is_empty(), "{:?} {:?}", a, b);
+            let said = problems(&read);
+            let named = if ca == cb {
+                "too"
+            } else if meet(false) {
+                "off Apple's platforms"
+            } else {
+                "on Apple's platforms"
+            };
+            proptest::prop_assert_eq!(said.len(), 2);
+            for (_, problem) in said {
+                proptest::prop_assert!(problem.ends_with(named), "{:?} {:?}: {}", a, b, problem);
+            }
+        }
     }
 
     #[test]

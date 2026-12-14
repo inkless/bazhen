@@ -1,3 +1,5 @@
+import { canonical, chordKeys } from "../terminal/keymap.ts";
+
 /** How a chord is drawn, and what a screen reader says for it. */
 export interface ChordLabel {
   readonly shown: string;
@@ -47,39 +49,28 @@ const NAMED_KEYS: Readonly<Record<string, Name>> = {
   pagedown: both("PgDn", "Page down"),
 };
 
-const isModifier = (part: string): part is Modifier => Object.hasOwn(MODIFIERS, part);
-
+/** A key `canonical` took: one of the named keys, a function key or one character. */
 function keyName(key: string): Name {
-  const named = Object.hasOwn(NAMED_KEYS, key) ? NAMED_KEYS[key] : undefined;
-  if (named !== undefined) return named;
-  if (/^(f([1-9]|1\d|2[0-4])|.)$/u.test(key)) return both(key.toUpperCase());
-  throw new Error(`no key "${key}"`);
+  return (Object.hasOwn(NAMED_KEYS, key) ? NAMED_KEYS[key] : undefined) ?? both(key.toUpperCase());
 }
 
 /**
  * `chord` drawn for the platform: `mod` is Command on Apple's and Control and Shift elsewhere, since
  * there the terminal keeps Control and a letter for itself. Apple's glyphs run together (`⌃⇧↵`), the
- * others' names are joined by `+` (`Ctrl+Shift+K`). A chord is written as key maps write them,
- * `mod+shift+k`, and a name it doesn't know is refused rather than drawn as written.
+ * others' names are joined by `+` (`Ctrl+Shift+K`). A chord is written as an app's key map writes
+ * them, `mod+alt+k`, and one that grammar refuses is refused here too rather than drawn as written.
  */
 export function chordLabel(chord: string, apple: boolean): ChordLabel {
-  const parts = chord.toLowerCase().split("+");
-  const written = parts.pop() ?? "";
+  const taken = canonical(chord, "app");
+  if (taken === null) throw new Error(`"${chord}" isn't a chord an app key takes`);
+  const parts = chordKeys(taken, apple).split("+");
   // The daemon serves Space as the browser names it, " ".
+  const written = parts.pop() ?? "";
   const key = written === " " ? "space" : written;
-  const held = new Set<Modifier>();
-  for (const part of parts) {
-    if (part === "mod") {
-      for (const m of apple ? (["meta"] as const) : (["ctrl", "shift"] as const)) held.add(m);
-    } else if (isModifier(part)) {
-      held.add(part);
-    } else {
-      throw new Error(`no modifier "${part}" in "${chord}"`);
-    }
-  }
-  const faces = [...ORDER.filter((m) => held.has(m)).map((m) => MODIFIERS[m]), keyName(key)].map(
-    (name) => (apple ? name.apple : name.other),
-  );
+  const faces = [
+    ...ORDER.filter((m) => parts.includes(m)).map((m) => MODIFIERS[m]),
+    keyName(key),
+  ].map((name) => (apple ? name.apple : name.other));
   return {
     shown: faces.map((f) => f.shown).join(apple ? "" : "+"),
     spoken: faces.map((f) => f.spoken).join(" "),

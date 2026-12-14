@@ -4,7 +4,7 @@ import { Kbd } from "./Kbd.tsx";
 
 export default { title: "Kbd", component: Kbd } satisfies StoryMeta;
 
-const CHORDS = ["mod+k", "mod+shift+p", "ctrl+shift+enter", "escape", "alt+arrowup", "f2"];
+const CHORDS = ["mod+k", "mod+alt+b", "ctrl+shift+enter", "escape", "alt+arrowup", "f2"];
 
 export const Apple = () =>
   CHORDS.map((chord) => (

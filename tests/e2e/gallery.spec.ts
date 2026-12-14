@@ -312,6 +312,21 @@ test("a menu item's key is read as words, as the item's shortcut", async ({ page
   );
 });
 
+test("a menu item whose chord an app refuses is drawn without it, and the menu works", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=menu--refused-chord&scheme=light");
+  const menu = page.getByRole("menu", { name: "Shell" });
+  await expect(menu.getByRole("menuitem", { name: "New shell" })).toHaveAccessibleDescription(
+    "Control Shift T",
+  );
+  const close = menu.getByRole("menuitem", { name: "Close shell" });
+  await expect(close).toHaveAccessibleDescription("");
+  await close.click();
+  await expect(menu).toBeHidden();
+  await expect(page.getByText("picked: close")).toBeVisible();
+});
+
 test("a choice menu checks the chosen item and reports another", async ({ page }) => {
   await page.goto("/gallery.html?frame=menu--choice&scheme=light");
   const menu = page.getByRole("menu", { name: "Sort: Recent" });

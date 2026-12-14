@@ -17,7 +17,7 @@ const AGENT_ACTIONS: readonly MenuEntry[] = [
   { id: "pin", label: "Pin to the top", icon: "pin" },
   { separator: true, id: "end" },
   { id: "relaunch", label: "Relaunch", isDisabled: true },
-  { id: "close", label: "Close agent", icon: "trash-2", chord: "mod+shift+w" },
+  { id: "close", label: "Close agent", icon: "trash-2", chord: "mod+alt+w" },
 ];
 
 /** An agent's actions: icons, keys, a description, a line before the last group, one disabled. */
@@ -28,6 +28,28 @@ export const Actions = () => {
       <Menu
         trigger={<Button>Agent</Button>}
         items={AGENT_ACTIONS}
+        onAction={setPicked}
+        apple={false}
+        defaultOpen
+      />
+    </Case>
+  );
+};
+
+/**
+ * A chord an app's key map refuses, as a daemon of another version may serve: its item is drawn
+ * without it, and the menu works.
+ */
+export const RefusedChord = () => {
+  const [picked, setPicked] = useState("nothing");
+  return (
+    <Case label={`picked: ${picked}`}>
+      <Menu
+        trigger={<Button>Shell</Button>}
+        items={[
+          { id: "new", label: "New shell", chord: "mod+t" },
+          { id: "close", label: "Close shell", chord: "mod+shift+w" },
+        ]}
         onAction={setPicked}
         apple={false}
         defaultOpen
