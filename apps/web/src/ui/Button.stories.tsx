@@ -37,3 +37,19 @@ export const WithIcon = () =>
       </Button>
     </Case>
   ));
+
+export const WithKbd = () => (
+  <>
+    {(["primary", "secondary", "quiet", "attention", "danger"] as const).map((variant) => (
+      <Case key={variant} label={variant}>
+        <Button variant={variant} kbd="mod+k">
+          Search
+        </Button>
+      </Case>
+    ))}
+    {/* Mod stands for Control and Shift here, so mod+shift is a chord an app refuses. */}
+    <Case label="refused chord">
+      <Button kbd="mod+shift+w">Close shell</Button>
+    </Case>
+  </>
+);

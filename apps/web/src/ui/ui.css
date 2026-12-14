@@ -85,7 +85,8 @@ pre {
 }
 
 /* Centred as a button's text is, where a layout stretches the button. */
-.button:has(> .icon) {
+.button:has(> .icon),
+.button:has(> .button-kbd) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -122,6 +123,20 @@ pre {
 .button-primary[data-hovered],
 .button-primary[data-pressed] {
   background: var(--color-accent-hover);
+}
+
+/* A key hint follows the label, a little further off than an icon precedes it. */
+.button-kbd {
+  display: inline-flex;
+  margin-inline-start: var(--space-1);
+}
+
+/* Muted text and a faint border vanish on a solid fill, so there the hint takes the label's colour. */
+.button-primary .kbd,
+.button-attention .kbd,
+.button-danger .kbd {
+  border-color: currentcolor;
+  color: inherit;
 }
 
 .button-quiet {

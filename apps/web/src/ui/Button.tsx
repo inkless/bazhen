@@ -1,29 +1,66 @@
-import type { ReactNode, Ref } from "react";
+import { type ReactNode, type Ref, useId } from "react";
 import { Button as AriaButton, type ButtonProps as AriaButtonProps } from "react-aria-components";
+import { canonical, isApple } from "../terminal/keymap.ts";
+import { chordLabel } from "./chord.ts";
 import { Icon } from "./Icon.tsx";
 import type { IconName } from "./icons.generated.tsx";
+import { Kbd } from "./Kbd.tsx";
 
 type Shared = Omit<AriaButtonProps, "className" | "style" | "children"> & {
   ref?: Ref<HTMLButtonElement>;
 };
 
 export type ButtonProps = Shared & {
-  /**
-   * `attention` is the attention tone's fill, for what waits on the user; `danger` the danger
-   * tone's, for the confirm of an action that ends or discards something.
-   */
-  variant?: "primary" | "secondary" | "quiet" | "attention" | "danger" | "link";
   /** Drawn before the label, which names the button: the icon says nothing of its own. */
   icon?: IconName;
   children: ReactNode;
-};
+} & (
+    | {
+        /**
+         * `attention` is the attention tone's fill, for what waits on the user; `danger` the
+         * danger tone's, for the confirm of an action that ends or discards something.
+         */
+        variant?: "primary" | "secondary" | "quiet" | "attention" | "danger";
+        /**
+         * The key that does the same from anywhere, as key maps write chords, drawn after the
+         * label. One an app's key map refuses, as a daemon of another version may serve, leaves
+         * the button without it.
+         */
+        kbd?: string;
+      }
+    // A link reads as words in a line, which a key hint would break; its underline would cross it.
+    | { variant: "link"; kbd?: never }
+  );
 
 /** Every action button. Press handling is React Aria's: one press for mouse, touch, pen and keys. */
-export function Button({ variant = "secondary", icon, children, ...props }: ButtonProps) {
+export function Button({ variant = "secondary", icon, kbd, children, ...props }: ButtonProps) {
+  const hintId = useId();
+  const hint = kbd !== undefined && canonical(kbd, "app") !== null ? kbd : undefined;
+  const apple = isApple(navigator.userAgent);
+  // The label alone names it. The key describes it, as a menu item's does: React Aria passes no
+  // aria-keyshortcuts through, and the drawn chord's words would otherwise join the name.
+  const described =
+    hint === undefined
+      ? {}
+      : {
+          "aria-describedby": [props["aria-describedby"], hintId]
+            .filter((id) => id !== undefined)
+            .join(" "),
+        };
   return (
-    <AriaButton {...props} className={`button button-${variant}`}>
+    <AriaButton {...props} {...described} className={`button button-${variant}`}>
       {icon !== undefined && <Icon name={icon} size="sm" />}
       {children}
+      {hint !== undefined && (
+        <>
+          <span className="button-kbd" aria-hidden="true">
+            <Kbd chord={hint} apple={apple} />
+          </span>
+          <span id={hintId} hidden>
+            {chordLabel(hint, apple).spoken}
+          </span>
+        </>
+      )}
     </AriaButton>
   );
 }

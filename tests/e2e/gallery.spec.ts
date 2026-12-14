@@ -486,6 +486,24 @@ test("a menu item whose chord an app refuses is drawn without it, and the menu w
   await expect(page.getByText("picked: close")).toBeVisible();
 });
 
+test("a button's key is read as words describing it, and leaves the label its name", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=button--with-kbd&scheme=light");
+  const search = page.getByRole("button", { name: "Search", exact: true });
+  await expect(search).toHaveCount(5);
+  for (const button of await search.all()) {
+    await expect(button).toHaveAccessibleDescription("Control Shift K");
+  }
+});
+
+test("a button whose chord an app refuses is drawn without it", async ({ page }) => {
+  await page.goto("/gallery.html?frame=button--with-kbd&scheme=light");
+  const close = page.getByRole("button", { name: "Close shell", exact: true });
+  await expect(close).toHaveAccessibleDescription("");
+  await expect(close.locator(".kbd")).toHaveCount(0);
+});
+
 test("a choice menu checks the chosen item and reports another", async ({ page }) => {
   await page.goto("/gallery.html?frame=menu--choice&scheme=light");
   const menu = page.getByRole("menu", { name: "Sort: Recent" });
