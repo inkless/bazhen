@@ -34,6 +34,7 @@ use crate::routes::{self, Gate, Reason, Shared, Stop};
 use crate::runner::{self, Runner};
 use crate::shells::integration::{Integration, install_shell_integration};
 use crate::shells::{ShellError, Shells, ShellsDeps};
+use crate::starting::Step;
 use crate::terminals::{Event, Events};
 use crate::tokens::{self, AgentTokens};
 use crate::web::State;
@@ -176,6 +177,7 @@ fn prepare(startup: &Startup, wait: Duration) -> Result<(Lock, (Writer, writer::
     // store shared.
     let socket = Path::new(&p.socket);
     let lock_file = lock_of(socket);
+    Step::Lock.begins();
     let lock = claim(&lock_file, wait, || probe(socket)).map_err(|claimed| match claimed {
         Claim::Running => Refused::Running(p.socket.clone()),
         Claim::Silent { seen } => Refused::Silent {
@@ -195,6 +197,7 @@ fn prepare(startup: &Startup, wait: Duration) -> Result<(Lock, (Writer, writer::
         .map_err(|err| Refused::Said(format!("bazhen can't create {}: {err}", p.notebook)))?;
     let segments: Vec<_> = startup.layers.iter().map(Layer::segment).collect();
     let path = PathBuf::from(&p.data).join("bazhen.db");
+    Step::Store.begins();
     let mut store = Store::open_layered(&path, &segments).map_err(|err| match err {
         OpenError::Io(io) if io.kind() == std::io::ErrorKind::PermissionDenied => {
             Refused::Said(format!(
@@ -617,6 +620,7 @@ async fn run_on(
         runner.doctor.notifications.desktop &= on;
     }
     let streaming = runner.streams.clone();
+    Step::Terminals.begins();
     let Running {
         watched,
         doctor,
@@ -707,8 +711,10 @@ async fn listen(
         shared = served;
         (watching, commands) = (Some(watched), Some(runs));
     }
+    Step::Agents.begins();
     let_go(&shared, &tracker, startup, commands.as_ref()).await;
     let (ran, token) = (shared.agents.as_ref(), stop.token());
+    Step::Layers.begins();
     layer::start(&store, startup.layers, &launcher, ran, token, &tracker)
         .map_err(|unopened| Refused::Said(format!("bazhen won't start: {unopened}")))?;
     let gate = Gate {

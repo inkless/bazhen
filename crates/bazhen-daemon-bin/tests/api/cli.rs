@@ -200,6 +200,24 @@ fn starts_detached_says_it_runs_and_stops_it_then_fails_doctor_saying_it_isnt_ru
         [0, 0, 0, 0, 3, 1].map(|code| (Some(code), true)),
         "start, start again, status, stop, status and doctor: {runs:#?}"
     );
+    let log = std::fs::read_to_string(daemon.home.join("state/daemon.log")).unwrap();
+    let steps: Vec<&str> = log
+        .lines()
+        .take_while(|line| !line.starts_with("bazhen daemon listening on "))
+        .filter_map(|line| line.strip_prefix("bazhen: starting: "))
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            "taking the start-up lock",
+            "opening its store",
+            "installing its holder build",
+            "resuming its terminals",
+            "resuming its agents' mail",
+            "starting its layers",
+        ],
+        "the steps the daemon said it began, in order, before it listened:\n{log}"
+    );
 }
 
 #[test]
