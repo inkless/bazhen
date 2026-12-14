@@ -212,7 +212,6 @@ struct LaunchRecord {
     failed: bool,
 }
 
-/// The project a launch records: the one asked for, or else the resolved folder's last part.
 /// How `harness` starts the TUI `request` asks for: on a copy of `past`, or on a new session.
 async fn spec_of(
     harness: &dyn Harness,
@@ -227,48 +226,7 @@ async fn spec_of(
     }
 }
 
-/// The folder `cwd`'s past sessions on `harness`, as it lists them.
-async fn listed(
-    harness: &dyn Harness,
-    channel: Option<&Channel>,
-    cwd: &str,
-) -> Result<Vec<bazhen_harness::PastSession>, AgentError> {
-    let port = channel.map(|c| c as &dyn ChannelPort);
-    harness
-        .past_sessions(cwd, port)
-        .await
-        .map_err(|err| match err {
-            LaunchError::Refused(why) => AgentError::HarnessRefused(format!(
-                "the folder's past sessions can't be listed: {}",
-                failure_detail(&why)
-            )),
-            LaunchError::Unavailable(why) => AgentError::Unavailable(format!(
-                "the folder's past sessions can't be listed: {}",
-                failure_detail(&why)
-            )),
-        })
-}
-
-/// That `session` is one of the folder `cwd`'s past sessions on `harness`, which `id` names.
-async fn listed_past(
-    harness: &dyn Harness,
-    channel: Option<&Channel>,
-    id: HarnessId,
-    cwd: &str,
-    session: &PastSessionId,
-) -> Result<(), AgentError> {
-    let past = listed(harness, channel, cwd).await?;
-    if past.iter().any(|p| p.id == session.as_str()) {
-        return Ok(());
-    }
-    Err(AgentError::NoSession(format!(
-        "{} lists no session {} in {cwd}: bazhen agents sessions {} lists those it has",
-        id.as_str(),
-        session.as_str(),
-        id.as_str()
-    )))
-}
-
+/// The project a launch records: the one asked for, or else the resolved folder's last part.
 fn project_of(asked: Option<String>, cwd: &str) -> String {
     asked.unwrap_or_else(|| basename(cwd).to_owned())
 }
@@ -812,7 +770,7 @@ impl Agents {
             None => cwd,
         };
         if let Some(session) = &req.session {
-            listed_past(harness, channel, req.harness, &cwd, session).await?;
+            self.listed_past(req.harness, &cwd, session).await?;
         }
         let project = project_of(req.project.clone(), &cwd);
         let agent: AgentId = minted()?;
@@ -884,6 +842,60 @@ impl Agents {
         ))
     }
 
+    /// The folder `cwd`'s past sessions on harness `id`, as it lists them. It lists them off the
+    /// runtime, as a harness may read many files to.
+    async fn listed(
+        &self,
+        id: HarnessId,
+        cwd: &str,
+    ) -> Result<Vec<bazhen_harness::PastSession>, AgentError> {
+        let harnesses = Arc::clone(&self.deps.harnesses);
+        let channel = self.channel(id)?.cloned();
+        let cwd = cwd.to_owned();
+        let runtime = tokio::runtime::Handle::current();
+        let listed = self
+            .deps
+            .tracker
+            .spawn_blocking(move || {
+                let harness = harnesses.get(id).ok_or_else(|| {
+                    LaunchError::Unavailable(format!("this environment cannot run {}", id.as_str()))
+                })?;
+                let port = channel.as_ref().map(|c| c as &dyn ChannelPort);
+                runtime.block_on(harness.past_sessions(&cwd, port))
+            })
+            .await
+            .map_err(|err| AgentError::Internal(format!("a past sessions list ended: {err}")))?;
+        listed.map_err(|err| match err {
+            LaunchError::Refused(why) => AgentError::HarnessRefused(format!(
+                "the folder's past sessions can't be listed: {}",
+                failure_detail(&why)
+            )),
+            LaunchError::Unavailable(why) => AgentError::Unavailable(format!(
+                "the folder's past sessions can't be listed: {}",
+                failure_detail(&why)
+            )),
+        })
+    }
+
+    /// That `session` is one of the folder `cwd`'s past sessions on harness `id`.
+    async fn listed_past(
+        &self,
+        id: HarnessId,
+        cwd: &str,
+        session: &PastSessionId,
+    ) -> Result<(), AgentError> {
+        let past = self.listed(id, cwd).await?;
+        if past.iter().any(|p| p.id == session.as_str()) {
+            return Ok(());
+        }
+        Err(AgentError::NoSession(format!(
+            "{} lists no session {} in {cwd}: bazhen agents sessions {} lists those it has",
+            id.as_str(),
+            session.as_str(),
+            id.as_str()
+        )))
+    }
+
     /// Up to 50 of the folder `cwd`'s past sessions on `harness`, newest first, each with the agent
     /// not ended that holds it, if one does.
     pub(crate) async fn past_sessions(
@@ -891,12 +903,14 @@ impl Agents {
         id: HarnessId,
         cwd: &str,
     ) -> Result<Vec<PastSession>, AgentError> {
-        let harness = self.deps.harnesses.get(id).ok_or_else(|| {
-            AgentError::Unsupported(format!("this environment cannot run {}", id.as_str()))
-        })?;
-        let channel = self.channel(id)?;
+        if self.deps.harnesses.get(id).is_none() {
+            return Err(AgentError::Unsupported(format!(
+                "this environment cannot run {}",
+                id.as_str()
+            )));
+        }
         let cwd = resolve_directory(cwd, &self.deps.home)?;
-        let past = listed(harness, channel, &cwd).await?;
+        let past = self.listed(id, &cwd).await?;
         let (store, kind) = (self.deps.store.clone(), id.session_kind());
         let ids: Vec<String> = past.iter().map(|p| p.id.clone()).collect();
         let holders = self
