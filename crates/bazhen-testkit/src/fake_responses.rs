@@ -9,6 +9,9 @@
 //!   thread's mode gives it.
 //! - `[[fake:slow:<ms>]]`: the reply, sent `<ms>` milliseconds late.
 //! - `[[fake:ask]]`: a `request_user_input` call, one question with two choices; then `done`.
+//! - `[[fake:mcp:<tool>]]`: a call of the MCP tool `<tool>` with no arguments, inside its server's
+//!   namespace when Codex offers it in one; then `done`. A request that offers no such tool gets a
+//!   text reply naming the tools it did.
 //! - Anything else: a short text reply echoing it.
 //!
 //! Every Responses request is kept, so a test can check what the model was sent.
@@ -90,6 +93,8 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
         shell_call(request.get("tools"), command, false)
     } else if user.contains("[[fake:ask]]") {
         ask_call()
+    } else if let Some(tool) = markers(&user, "mcp").first() {
+        mcp_call(request.get("tools"), tool)
     } else {
         let tail: String = {
             let chars: Vec<char> = user.chars().collect();
@@ -205,6 +210,59 @@ fn shell_call(tools: Option<&Value>, command: &str, escalated: bool) -> Vec<Valu
         arguments.insert("justification".to_owned(), json!("the test asks"));
     }
     function_call(name, &arguments)
+}
+
+/// A call of the MCP tool `wanted` with no arguments, as Codex offers it: alone, or inside the
+/// namespace of its server, which the call then names. A message listing what was offered, when
+/// it isn't.
+fn mcp_call(tools: Option<&Value>, wanted: &str) -> Vec<Value> {
+    let mut offered = Vec::new();
+    let found = tools.and_then(|tools| find_tool(tools, None, wanted, &mut offered));
+    let Some((name, namespace)) = found else {
+        return message(&format!(
+            "no tool {wanted} offered; saw {}",
+            offered.join(",")
+        ));
+    };
+    let mut call = function_call(&name, &json!({}));
+    if let Some(namespace) = namespace {
+        for event in &mut call {
+            if let Some(item) = event.get_mut("item").and_then(Value::as_object_mut) {
+                item.insert("namespace".to_owned(), json!(namespace));
+            }
+        }
+    }
+    call
+}
+
+/// The tool `wanted` in `tools`, by its name or one ending `__<wanted>`, with the namespace it is
+/// in, noting in `offered` each name passed on the way.
+fn find_tool(
+    tools: &Value,
+    namespace: Option<&str>,
+    wanted: &str,
+    offered: &mut Vec<String>,
+) -> Option<(String, Option<String>)> {
+    match tools {
+        Value::Array(items) => items
+            .iter()
+            .find_map(|item| find_tool(item, namespace, wanted, offered)),
+        Value::Object(fields) => {
+            let name = fields.get("name").and_then(Value::as_str);
+            let is_namespace = fields.get("type").and_then(Value::as_str) == Some("namespace");
+            if let Some(name) = name {
+                offered.push(namespace.map_or_else(|| name.to_owned(), |n| format!("{n}/{name}")));
+                if !is_namespace && (name == wanted || name.ends_with(&format!("__{wanted}"))) {
+                    return Some((name.to_owned(), namespace.map(str::to_owned)));
+                }
+            }
+            let inner = if is_namespace { name } else { namespace };
+            fields
+                .values()
+                .find_map(|value| find_tool(value, inner, wanted, offered))
+        }
+        _ => None,
+    }
 }
 
 /// A `request_user_input` call, Codex's tool for asking the human, with one question.

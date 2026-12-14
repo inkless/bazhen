@@ -409,6 +409,12 @@ impl Daemon {
         Ok(())
     }
 
+    /// Links the agents' `bazhen` beside the daemon's binary, where an install has it.
+    pub(crate) fn link_cli_beside(&self) -> Res<()> {
+        std::os::unix::fs::symlink(&self.cli, self.binary.with_file_name("bazhen"))?;
+        Ok(())
+    }
+
     /// Starts the daemon on its home, on a port it is free to take, and waits until it answers.
     pub(crate) fn restart(&mut self) -> Res<()> {
         self.start_on(port::free()?)

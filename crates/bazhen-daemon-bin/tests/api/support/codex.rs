@@ -130,6 +130,9 @@ impl Daemon {
         // Codex, as a user's PATH would have it, for the daemon to run. Only here: doctor runs
         // the `codex` it finds, which would slow every other daemon's doctor.
         std::os::unix::fs::symlink(CODEX, daemon.home.join("cli/codex"))?;
+        // The CLI beside the daemon, as an install has it, for each thread's `bazhen mcp` to run.
+        // Only here: every other daemon's doctor would then report it.
+        daemon.link_cli_beside()?;
         write_config(&daemon.codex_dir(), &daemon.work(), model.url())?;
         daemon.write_config(toml)?;
         daemon.restart()?;
@@ -392,6 +395,37 @@ impl Daemon {
     }
 }
 
+impl Daemon {
+    /// Has `launched` call the tool `tool` of Bazhen's MCP server, with no arguments. The call's
+    /// output, once the model is sent it, and whether anything asked the human first: an approval
+    /// in the inbox naming the tool, which is left unanswered.
+    pub(crate) fn called(
+        &self,
+        model: &FakeResponses,
+        launched: &LaunchAgentResponse,
+        tool: &str,
+    ) -> Res<(String, bool)> {
+        let before: BTreeSet<String> = tool_outputs(model).into_iter().collect();
+        self.prompt(launched, &format!("[[fake:mcp:{tool}]]"))?;
+        let mut output = None;
+        let mut asked = false;
+        wait_within(&format!("the output of {tool}"), UP, || {
+            output = tool_outputs(model)
+                .into_iter()
+                .find(|o| !before.contains(o));
+            asked = asked || !self.open_naming(tool)?.is_empty();
+            Ok(output.is_some() || asked)
+        })
+        .map_err(|e| {
+            format!(
+                "{e}\n---- the tools the model was last offered\n{}",
+                offered(model)
+            )
+        })?;
+        Ok((output.unwrap_or_default(), asked))
+    }
+}
+
 /// Whether `title` names the thread `thread`. Codex cuts a long title short with an ellipsis, so
 /// the title is a long enough start of it: thread ids are version 7 UUIDs, and a thread started later
 /// differs well within 20 characters.
@@ -465,6 +499,29 @@ pub(crate) fn tool_outputs(model: &FakeResponses) -> Vec<String> {
         .filter(|i| i.get("type").and_then(Value::as_str) == Some("function_call_output"))
         .map(|i| i.to_string())
         .collect()
+}
+
+/// The names of the tools the model's latest request offered, each inside its namespace.
+fn offered(model: &FakeResponses) -> String {
+    fn names(tools: &Value, namespace: &str, seen: &mut Vec<String>) {
+        for tool in tools.as_array().into_iter().flatten() {
+            let name = tool.get("name").and_then(Value::as_str).unwrap_or("?");
+            match tool.get("tools") {
+                Some(inner) => names(inner, name, seen),
+                None => seen.push(format!("{namespace}{name}")),
+            }
+        }
+    }
+    let mut seen = Vec::new();
+    let latest = model
+        .requests()
+        .iter()
+        .rev()
+        .find_map(|r| serde_json::from_str::<Value>(r).ok()?.get("tools").cloned());
+    if let Some(tools) = latest {
+        names(&tools, "", &mut seen);
+    }
+    seen.join(" ")
 }
 
 /// Every input item of every request the model was sent.
