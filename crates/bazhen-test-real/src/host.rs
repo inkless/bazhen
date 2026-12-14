@@ -5,6 +5,7 @@ use std::fs;
 use std::io::Write as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -57,21 +58,89 @@ const MACHINE_KEY: &str = "bazhen-test-real";
 const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";
 /// What the boot id is hashed with, other than [`MACHINE_KEY`], so the two never name alike.
 const BOOT_KEY: &str = "bazhen-test-real-boot";
-/// This process's pid namespace, whose inode names it.
+/// This process's pid namespace, whose inode names it. Only Linux has it, so on any other OS but
+/// macOS no pid space is named.
 const PID_NAMESPACE: &str = "/proc/self/ns/pid";
+/// What prints a Mac's hardware UUID, as its platform expert's [`PLATFORM_UUID`], called by its
+/// own path so that nothing on `PATH` stands in for it.
+const IOREG: &str = "/usr/sbin/ioreg";
+const IOREG_ARGS: [&str; 5] = ["-r", "-d", "1", "-c", "IOPlatformExpertDevice"];
+/// The key `ioreg` prints a Mac's hardware UUID under.
+const PLATFORM_UUID: &str = "\"IOPlatformUUID\"";
+/// What stands in for the pid namespace on macOS, which has none: every process there sees the
+/// one pid space of the machine. It is no number, so no Linux namespace's inode names alike.
+const ONE_PID_SPACE: &str = "machine";
 
-/// The pid namespace this process sees pids in, as `<machine>:<namespace inode>`, the machine
-/// named by [`machine_name`].
+/// The pid space this process sees pids in: on macOS `<machine>:machine`, the machine named by
+/// [`platform_machine`]; elsewhere `<machine>:<pid namespace inode>`, the machine named by
+/// [`machine_name`].
 ///
 /// # Errors
 ///
-/// When neither id nor the namespace can be read, with why.
+/// When the machine or its pid space can't be named, with why.
 pub fn pid_space() -> Result<String, String> {
+    if cfg!(target_os = "macos") {
+        machine_pid_space()
+    } else {
+        namespace_pid_space()
+    }
+}
+
+/// The pid namespace this process sees pids in, as `<machine>:<namespace inode>`.
+fn namespace_pid_space() -> Result<String, String> {
     let read = |path: &str| fs::read_to_string(path).ok();
     let machine = machine_name(read(MACHINE_ID).as_deref(), read(BOOT_ID).as_deref())?;
     let namespace =
         fs::metadata(PID_NAMESPACE).map_err(|error| format!("{PID_NAMESPACE}: {error}"))?;
     Ok(format!("{machine}:{}", namespace.ino()))
+}
+
+/// The one pid space of this Mac, as `<machine>:machine`, from what `ioreg` prints of it, read
+/// whole.
+fn machine_pid_space() -> Result<String, String> {
+    let output = Command::new(IOREG)
+        .args(IOREG_ARGS)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| format!("{IOREG}: {error}"))?;
+    if !output.status.success() {
+        return Err(format!("{IOREG}: {}", output.status));
+    }
+    let text =
+        String::from_utf8(output.stdout).map_err(|error| format!("{IOREG}'s output: {error}"))?;
+    Ok(format!("{}:{ONE_PID_SPACE}", platform_machine(&text)?))
+}
+
+/// What names a Mac, from what `ioreg` prints of its platform expert: the hash of its hardware
+/// UUID, under the key a machine id's hash is under.
+///
+/// # Errors
+///
+/// When the text names no hardware UUID, names more than one, or names one that isn't a UUID.
+pub fn platform_machine(ioreg: &str) -> Result<String, String> {
+    let mut named = ioreg.lines().filter(|line| line.contains(PLATFORM_UUID));
+    let (Some(line), None) = (named.next(), named.next()) else {
+        return Err(format!("ioreg printed no single {PLATFORM_UUID}"));
+    };
+    let uuid = line
+        .trim()
+        .strip_prefix(PLATFORM_UUID)
+        .and_then(|rest| rest.strip_prefix(" = \""))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .and_then(uuid_hex)
+        .ok_or_else(|| format!("ioreg's {PLATFORM_UUID} is no UUID"))?;
+    Ok(keyed(MACHINE_KEY, &uuid))
+}
+
+/// A UUID's 32 hex digits, lowercased and without its dashes, if `text` is one in its 8-4-4-4-12
+/// form.
+fn uuid_hex(text: &str) -> Option<String> {
+    let groups: Vec<&str> = text.split('-').collect();
+    let shaped = groups.iter().map(|group| group.len()).eq([8, 4, 4, 4, 12]);
+    let hex = groups
+        .iter()
+        .all(|group| group.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    (shaped && hex).then(|| groups.concat().to_ascii_lowercase())
 }
 
 /// What names this machine, from what its machine id file and its boot id file hold: the hash of
@@ -290,6 +359,66 @@ mod tests {
         assert_eq!(machine_name(Some("uninitialized\n"), Some(boot)), by_boot);
         assert!(machine_name(None, None).is_err());
         assert!(machine_name(Some(""), Some("not an id")).is_err());
+    }
+
+    /// What `ioreg -rd1 -c IOPlatformExpertDevice` prints, its hardware UUID line `uuid`.
+    fn ioreg(uuid: &str) -> String {
+        format!(
+            "+-o Mac14,2  <class IOPlatformExpertDevice, id 0x100000254, registered, matched>\n  \
+             {{\n    \"IOPlatformSerialNumber\" = \"C02ABCDEFGHJ\"\n{uuid}\n    \"model\" = \
+             <\"Mac14,2\">\n  }}\n"
+        )
+    }
+
+    const UUID_LINE: &str = "    \"IOPlatformUUID\" = \"4B3E3D1A-2C5F-5D6E-9A7B-8C9D0E1F2A3B\"";
+
+    #[test]
+    fn names_a_mac_by_its_hardware_uuids_hash_as_a_machine_id_is_named() {
+        assert_eq!(
+            platform_machine(&ioreg(UUID_LINE)),
+            machine_name(Some("4b3e3d1a2c5f5d6e9a7b8c9d0e1f2a3b"), None)
+        );
+    }
+
+    #[test]
+    fn names_no_mac_where_ioreg_printed_no_hardware_uuid() {
+        for text in [ioreg(""), String::new()] {
+            assert!(platform_machine(&text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn names_no_mac_where_ioreg_printed_two_hardware_uuids() {
+        let other = "    \"IOPlatformUUID\" = \"00000000-1111-2222-3333-444444444444\"";
+        for lines in [
+            format!("{UUID_LINE}\n{UUID_LINE}"),
+            format!("{UUID_LINE}\n{other}"),
+        ] {
+            assert!(platform_machine(&ioreg(&lines)).is_err(), "{lines}");
+        }
+    }
+
+    #[test]
+    fn names_no_mac_by_an_empty_hardware_uuid() {
+        assert!(platform_machine(&ioreg("    \"IOPlatformUUID\" = \"\"")).is_err());
+    }
+
+    #[test]
+    fn names_no_mac_by_a_hardware_uuid_that_isnt_one() {
+        for value in [
+            "\"not-a-uuid\"",
+            "\"4B3E3D1A2C5F5D6E9A7B8C9D0E1F2A3B\"",
+            "\"4B3E3D1A-2C5F-5D6E-9A7B-8C9D0E1F2A3\"",
+            "\"4B3E3D1A-2C5F-5D6E-9A7B-8C9D0E1F2A3BC\"",
+            "\"4B3E3D1G-2C5F-5D6E-9A7B-8C9D0E1F2A3B\"",
+            "\"4B3E3D1A-2C5F-5D6E-9A7B-8C9D0E1F2A3B",
+            "4B3E3D1A-2C5F-5D6E-9A7B-8C9D0E1F2A3B",
+            "\"4B3E3D1A-2C5F-5D6E-9A7B-8C9D0E1F2A3B\" x",
+            "<\"4B3E3D1A-2C5F-5D6E-9A7B-8C9D0E1F2A3B\">",
+        ] {
+            let line = format!("    \"IOPlatformUUID\" = {value}");
+            assert!(platform_machine(&ioreg(&line)).is_err(), "{line}");
+        }
     }
 
     #[test]
