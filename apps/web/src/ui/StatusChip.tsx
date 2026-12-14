@@ -3,15 +3,23 @@ import type { IconName } from "./icons.generated.tsx";
 import { Lamp } from "./Lamp.tsx";
 import type { LampState, Tone } from "./tone.ts";
 
+/** A chip leads with a lamp or an icon, never both. */
+type Lead =
+  | { lamp?: never; icon?: never }
+  | { lamp: LampState; icon?: never }
+  | { lamp?: never; icon: IconName };
+
+/**
+ * `subtle` is the tone's tint behind its text; `solid` its fill, for a status that must stand out.
+ * A lamp is drawn in the tone's solid colour, which a solid chip would hide, so it takes none.
+ */
+type Variant = { variant?: "subtle" } | { variant: "solid"; lamp?: never };
+
 export type StatusChipProps = {
   tone: Tone;
   label: string;
-  /** `subtle` is the tone's tint behind its text; `solid` its fill, for a status that must stand out. */
-  variant?: "subtle" | "solid";
-  /** A lamp, or else an icon, before the label. */
-  lamp?: LampState;
-  icon?: IconName;
-};
+} & Lead &
+  Variant;
 
 /**
  * A status in words. The label carries the meaning; the tone repeats it. It is static: a chip that

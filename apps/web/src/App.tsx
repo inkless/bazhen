@@ -1,12 +1,13 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { HealthResponse } from "@bazhen/protocol/web";
 import { PAGE_PROTOCOL, noticeUnpaired, onAnotherBuild, onUnpaired } from "./api.ts";
-import { isAnotherBuild } from "./build.ts";
+import { RUNTIME_TONE, isAnotherBuild } from "./build.ts";
 import { Dashboard } from "./Dashboard.tsx";
 import { Pairing } from "./Pairing.tsx";
 import { inTerminal } from "./terminal/focus.ts";
 import { KeyBar } from "./terminal/KeyBar.tsx";
 import { Button } from "./ui/Button.tsx";
+import { StatusChip } from "./ui/StatusChip.tsx";
 import { ThemeSwitch } from "./ui/ThemeSwitch.tsx";
 import { guardPan } from "./ui/pan-guard.ts";
 import { followViewport } from "./ui/viewport.ts";
@@ -77,7 +78,7 @@ export function App() {
                 <Fragment key={r.kind}>
                   <dt>{r.kind}</dt>
                   <dd>
-                    {r.state}
+                    <StatusChip tone={RUNTIME_TONE[r.state]} label={r.state} />
                     {r.version ? ` (${r.version})` : ""}
                   </dd>
                 </Fragment>

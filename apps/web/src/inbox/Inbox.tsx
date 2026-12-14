@@ -15,7 +15,7 @@ import {
   closedNotices,
   closedRows,
   noticeClosed,
-  noticeLabel,
+  noticeKind,
   openNotices,
   openRows,
   pairedFrom,
@@ -236,12 +236,12 @@ function ItemList({
 function NoticeRow({ notice, failed }: { notice: Notice; failed: (e: unknown) => void }) {
   const now = useNow();
   const { busy, act } = useOneAtATime(() => {}, failed);
-  const label = noticeLabel(notice.kind);
+  const { label, tone } = noticeKind(notice.kind);
   const { device } = notice;
   return (
     <li className="inbox-item" aria-label={`${label}: ${device?.name ?? notice.summary}`}>
       <p className="inbox-line">
-        <StatusChip tone="danger" label={label} />
+        <StatusChip tone={tone} label={label} />
         <span className="summary">{device === null ? notice.summary : device.name}</span>
         {device !== null && <span className="note">{pairedFrom(device)}</span>}
         <span className="waited">{waited(notice.openedAt, now)}</span>
@@ -356,7 +356,7 @@ export function Inbox({ state, ...acting }: Acting & { state: StateSnapshot }) {
           ))}
           {closedNotices(state).map((notice) => (
             <li key={notice.id}>
-              <StatusChip tone="neutral" label={noticeLabel(notice.kind)} />{" "}
+              <StatusChip tone="neutral" label={noticeKind(notice.kind).label} />{" "}
               {notice.device?.name ?? notice.summary}
               {notice.closeReason !== null && (
                 <span className="waited"> — {noticeClosed(notice)}</span>

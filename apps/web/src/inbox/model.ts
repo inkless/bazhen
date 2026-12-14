@@ -95,10 +95,17 @@ export const CLOSED: Record<NonNullable<Attention["closeReason"]>, string> = {
   resent: "sent again",
 };
 
-/** What the inbox calls each notice kind it knows; a later kind shows as a plain notice. */
-const NOTICE_KINDS: ReadonlyMap<string, string> = new Map([["device_paired", "New device"]]);
+/**
+ * What the inbox calls each notice kind it knows, and its tone: a device paired is danger, since
+ * a pairing nobody here made gives someone else this daemon. A later kind is a plain notice.
+ */
+const NOTICE_KINDS: ReadonlyMap<string, { label: string; tone: Tone }> = new Map([
+  ["device_paired", { label: "New device", tone: "danger" }],
+]);
 
-export const noticeLabel = (kind: string) => NOTICE_KINDS.get(kind) ?? "Notice";
+const PLAIN_NOTICE: { label: string; tone: Tone } = { label: "Notice", tone: "neutral" };
+
+export const noticeKind = (kind: string) => NOTICE_KINDS.get(kind) ?? PLAIN_NOTICE;
 
 /**
  * How a closed notice ended, as the inbox says it. The device a dismissal came from is the claim

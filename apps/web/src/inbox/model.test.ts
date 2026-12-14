@@ -14,7 +14,7 @@ import {
   closedNotices,
   closedRows,
   noticeClosed,
-  noticeLabel,
+  noticeKind,
   openNotices,
   openRows,
   pairedFrom,
@@ -194,10 +194,10 @@ describe("inbox notices", () => {
     ]);
   });
 
-  it("calls a pairing a new device, and a kind it doesn't know a plain notice", () => {
-    expect([noticeLabel("device_paired"), noticeLabel("kind_from_a_newer_daemon")]).toEqual([
-      "New device",
-      "Notice",
+  it("calls a pairing a new device in danger, and a kind it doesn't know a plain, neutral notice", () => {
+    expect([noticeKind("device_paired"), noticeKind("kind_from_a_newer_daemon")]).toEqual([
+      { label: "New device", tone: "danger" },
+      { label: "Notice", tone: "neutral" },
     ]);
   });
 
