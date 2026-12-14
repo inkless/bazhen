@@ -99,6 +99,11 @@ own. Under Podman, where `docker` is the podman-docker shim, nothing bounds the 
 
 The image is built on the node image `tests/real/node-image` pins by its index digest, which must
 be the `-trixie` tag of `.nvmrc`'s version, so a tag moved to another build changes no image.
+Every apt call in it reads Debian as it stood at one moment, the snapshot the Dockerfile's
+`debian` stage names, so a layer rebuilt after the cache drops it installs the same packages, and
+the gallery's renderer draws the same. Move that moment, and the node image's digest with it when
+it moves, in one change that also redraws the gallery's baselines. The build refuses a moment
+earlier than the node image's own Debian, and a node image that doesn't record one.
 `make test-real ARGS=gallery` runs the gallery's screenshot tests (`make test-gallery`) in the
 image's renderer, the one their baselines are made in; a run that doesn't name it doesn't run them.
 Those tests are tagged `@renderer`, which e2e's config leaves out, and each refuses to run where the
