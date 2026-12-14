@@ -288,7 +288,7 @@ impl Starts {
         let listed = channel.request("thread/list", params).await?;
         Ok(Js::parse(listed.to_string().as_bytes())
             .as_ref()
-            .map_or_else(Vec::new, read_past_threads))
+            .map_or_else(Vec::new, |listed| read_past_threads(listed, cwd)))
     }
 
     /// The TUI again, on the agent's own thread. A thread with no subscriber unloads, so it is

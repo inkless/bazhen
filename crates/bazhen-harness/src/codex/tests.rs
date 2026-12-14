@@ -2010,7 +2010,7 @@ fn codex_is_on_the_server_in_the_users_codex_home_and_its_threads_reach_the_daem
 }
 
 #[test]
-fn refuses_to_launch_or_resume_in_a_mode_codex_has_none_of_asking_its_server_nothing() {
+fn refuses_to_launch_resume_or_fork_in_a_mode_codex_has_none_of_asking_its_server_nothing() {
     let session = ExternalRef {
         environment_id: EnvironmentId::parse("env_01900000000070008000000000000001").unwrap(),
         kind: ExternalRefKind::CodexThread,
@@ -2032,14 +2032,17 @@ fn refuses_to_launch_or_resume_in_a_mode_codex_has_none_of_asking_its_server_not
             ready(codex.resume(&request, &session, Some(&server)).unwrap()),
             refused
         );
+        assert_eq!(ready(codex.fork(&request, "old", Some(&server))), refused);
         assert_eq!(server.sent(), json!([]));
     }
 }
 
 #[test]
-fn lists_a_folders_shown_threads_newest_first_titled_by_their_names() {
+fn lists_the_shown_threads_its_folder_ran_newest_first_titled_by_their_names() {
     let thread = |id: &str, extra: Value| {
-        let mut t = json!({ "id": id, "ephemeral": false, "updatedAt": 1_763_000_100 });
+        let mut t = json!({
+            "id": id, "ephemeral": false, "updatedAt": 1_763_000_100, "cwd": "/work",
+        });
         t.as_object_mut()
             .unwrap()
             .extend(extra.as_object().unwrap().clone());
@@ -2052,6 +2055,9 @@ fn lists_a_folders_shown_threads_newest_first_titled_by_their_names() {
             thread("t3", json!({ "ephemeral": true, "name": "x" })),
             thread("t4", json!({ "threadSource": "thread_title" })),
             thread("t5", json!({ "name": "  " })),
+            thread("t6", json!({ "cwd": "/work/sub" })),
+            thread("t7", json!({ "cwd": "/other" })),
+            thread("t8", json!({ "cwd": null })),
         ], "nextCursor": null },
     }));
     let listed = ready(harness().past_sessions("/work", Some(&server))).unwrap();

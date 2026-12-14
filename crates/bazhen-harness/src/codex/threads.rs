@@ -53,13 +53,15 @@ pub(super) fn read_thread_list(result: &Js) -> ThreadPage {
     page().unwrap_or_default()
 }
 
-/// The shown threads of a `thread/list` answer as a folder's past conversations, with each one's
-/// name for its title; none for an answer it can't read.
-pub(super) fn read_past_threads(result: &Js) -> Vec<PastSession> {
+/// The shown threads of a `thread/list` answer that ran in the folder `cwd`, as its past
+/// conversations, with each one's name for its title; none for an answer it can't read. A thread
+/// another folder ran is never listed, whatever the server's filter let through.
+pub(super) fn read_past_threads(result: &Js, cwd: &str) -> Vec<PastSession> {
     let Some(Js::Array(data)) = field(result, "data") else {
         return Vec::new();
     };
     data.iter()
+        .filter(|thread| field(thread, "cwd").and_then(Js::as_str) == Some(cwd))
         .filter_map(|thread| {
             let id = shown(thread)?;
             let updated_at = field(thread, "updatedAt")
