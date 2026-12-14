@@ -24,7 +24,7 @@ use serde_json::{Map, Value, json};
 use crate::args::Parsed;
 use crate::call::{CALL, Daemon, Failed};
 use crate::out::Out;
-use crate::{Exit, Handler, dispatch, not_running, paths, route, waits};
+use crate::{Exit, Handler, dispatch, paths, route, waits};
 use Kind::{Assignment, Flag, Seconds, Task, Text};
 
 pub(crate) const MCP_USAGE: &str = "usage:
@@ -502,6 +502,15 @@ fn text(value: &Value) -> Result<String, String> {
 
 /// The server: the daemon it calls, the agent it serves, the tools its mode offers, and the
 /// thread it serves once one has called.
+/// What a tool call answers when no daemon answers on `socket`. The agent can't point its server at
+/// another socket, as a person at a shell can, so it hears only that the daemon is down.
+fn daemon_down(socket: &paths::Socket) -> String {
+    format!(
+        "the Bazhen daemon isn't running on {}; this tool works again once it is",
+        socket.path
+    )
+}
+
 struct Server {
     socket: paths::Socket,
     agent: AgentId,
@@ -639,7 +648,7 @@ impl Server {
         }
         let daemon = Daemon::as_caller(&self.socket.path, self.caller(named));
         let caller: CallerResponse = daemon.get("/v1/caller", CALL).map_err(|f| match f {
-            Failed::NotRunning => not_running(&self.socket, false),
+            Failed::NotRunning => daemon_down(&self.socket),
             Failed::Refused(why) | Failed::Unsendable(why) => why,
             Failed::Rejected(rejection) => rejection.to_string(),
         })?;

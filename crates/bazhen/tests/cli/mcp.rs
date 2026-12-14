@@ -12,7 +12,7 @@ use bazhen::bazhen_protocol::tools::{AGENT_TOOLS, tools_for};
 use serde_json::{Value, json};
 
 use crate::support::fixtures::{AGENT, MSG, OTHER, agent, snapshot};
-use crate::support::{Ran, Received, Res, Running, Scene};
+use crate::support::{FakeDaemon, Ran, Received, Res, Running, Scene};
 
 const THREAD: &str = "01a1e0f0-593e-7ae1-9d31-769db26227fc";
 const ANOTHER_THREAD: &str = "01a1e0f0-0000-7ae1-9d31-769db26227fc";
@@ -93,7 +93,11 @@ fn serve(s: &Scene, mode: Option<&str>, requests: &[Value], env: &[(&str, &str)]
     let mut server = start(s, mode, env)?;
     server.feed(&lines(requests))?;
     server.printed_lines(requests.iter().filter(|r| r.get("id").is_some()).count())?;
-    let ran = server.ended()?;
+    answered(server.ended()?)
+}
+
+/// The answers `ran` printed.
+fn answered(ran: Ran) -> Res<Served> {
     let answers = ran
         .stdout
         .lines()
@@ -134,8 +138,13 @@ fn ends_as_its_input_closes_though_a_call_still_waits() -> Res<()> {
 /// The daemon takes thread `THREAD` for `agent`, as `/v1/caller` says, in a state where `AGENT`
 /// runs on it.
 fn bound(s: &Scene, agent_id: &str) -> Res<()> {
-    s.daemon.takes(Some(agent_id))?;
-    s.daemon.answer::<agents::StateSnapshot>(
+    bind(&s.daemon, agent_id)
+}
+
+/// As `bound`, on `daemon`.
+fn bind(daemon: &FakeDaemon, agent_id: &str) -> Res<()> {
+    daemon.takes(Some(agent_id))?;
+    daemon.answer::<agents::StateSnapshot>(
         "GET /v1/state",
         snapshot(json!({ "agents": [
             agent(AGENT, "dev-27", json!({ "externalRef": { "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d", "kind": "codex-thread", "id": THREAD } })),
@@ -293,22 +302,99 @@ fn refuses_a_call_that_names_no_thread() -> Res<()> {
 }
 
 #[test]
-fn refuses_a_first_call_from_another_agents_thread() -> Res<()> {
+fn refuses_a_first_call_from_another_agents_thread_and_asks_again_at_the_next() -> Res<()> {
     let s = Scene::new()?;
     bound(&s, OTHER)?;
     let served = serve(
         &s,
         Some("ask"),
-        &[call(1, Some(THREAD), "agents_whoami", &json!({}))],
+        &[
+            call(1, Some(THREAD), "agents_whoami", &json!({})),
+            call(2, Some(THREAD), "agents_whoami", &json!({})),
+        ],
         &[],
     )?;
-    let (text, error) = served.tool(1)?;
-    assert!(error);
-    assert_eq!(
-        text,
+    let refused = (
         format!(
             "Codex thread {THREAD} is agent {OTHER}'s, not {AGENT}'s, which this server serves"
-        )
+        ),
+        true,
+    );
+    assert_eq!(
+        [served.tool(1)?, served.tool(2)?],
+        [refused.clone(), refused]
+    );
+    assert_eq!(s.daemon.routes(), ["GET /v1/caller", "GET /v1/caller"]);
+    Ok(())
+}
+
+#[test]
+fn serves_no_thread_the_daemon_takes_for_no_agent_and_asks_again_at_the_next_call() -> Res<()> {
+    let s = Scene::new()?;
+    bound(&s, AGENT)?;
+    s.daemon.takes(None)?;
+    let served = serve(
+        &s,
+        Some("ask"),
+        &[
+            call(1, Some(THREAD), "agents_whoami", &json!({})),
+            call(2, Some(THREAD), "agents_whoami", &json!({})),
+        ],
+        &[],
+    )?;
+    let refused = (
+        format!("the daemon takes Codex thread {THREAD} for no agent"),
+        true,
+    );
+    assert_eq!(
+        [served.tool(1)?, served.tool(2)?],
+        [refused.clone(), refused]
+    );
+    assert_eq!(s.daemon.routes(), ["GET /v1/caller", "GET /v1/caller"]);
+    Ok(())
+}
+
+/// A first call the daemon wasn't there to check serves no thread: the next is checked as a
+/// first, so a thread that has passed to another agent meanwhile is refused.
+#[test]
+fn serves_no_thread_while_the_daemon_is_down_and_checks_the_next_call_as_a_first() -> Res<()> {
+    let mut s = Scene::new()?;
+    s.daemon.stop();
+    let mut server = start(&s, Some("ask"), &[])?;
+    server.feed(&lines(&[call(
+        1,
+        Some(THREAD),
+        "agents_whoami",
+        &json!({}),
+    )]))?;
+    server.printed_lines(1)?;
+    s.daemon_back(|d| bind(d, OTHER))?;
+    server.feed(&lines(&[call(
+        2,
+        Some(THREAD),
+        "agents_whoami",
+        &json!({}),
+    )]))?;
+    server.printed_lines(2)?;
+    let served = answered(server.ended()?)?;
+    assert_eq!(
+        [served.tool(1)?, served.tool(2)?],
+        [
+            (
+                format!(
+                    "the Bazhen daemon isn't running on {}; this tool works again once it is",
+                    s.socket.display()
+                ),
+                true
+            ),
+            (
+                format!(
+                    "Codex thread {THREAD} is agent {OTHER}'s, not {AGENT}'s, which this server \
+                     serves"
+                ),
+                true
+            ),
+        ]
     );
     assert_eq!(s.daemon.routes(), ["GET /v1/caller"]);
     Ok(())
