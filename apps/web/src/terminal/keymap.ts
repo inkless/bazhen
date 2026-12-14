@@ -31,6 +31,9 @@ const MODIFIERS = ["ctrl", "alt", "shift", "meta"] as const;
 /** Which chords a key map takes: a terminal's, the event the browser sees, or an app's. */
 export type Chords = "terminal" | "app";
 
+/** The longest chord, in UTF-8 bytes, as the daemon caps it. */
+const CHORD_MAX = 64;
+
 /** An app's chords also take `mod`, ⌘ on Apple's platforms and Ctrl+Shift elsewhere. */
 const APP_MODIFIERS = ["mod", ...MODIFIERS] as const;
 const MOD_ON_APPLE: readonly string[] = ["meta"];
@@ -89,6 +92,7 @@ export function matchKey(event: KeyChord, map: KeyMap): string | null {
  * `mod` takes no `ctrl`, `shift` or `meta` beside it, which would make it another chord's keys.
  */
 export function canonical(chord: string, chords: Chords): string | null {
+  if (new TextEncoder().encode(chord).length > CHORD_MAX) return null;
   const modifiers: readonly string[] = chords === "app" ? APP_MODIFIERS : MODIFIERS;
   const parts = chord.toLowerCase().split("+");
   const written = parts.pop();

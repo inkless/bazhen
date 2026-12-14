@@ -165,9 +165,11 @@ A chord is modifiers (`ctrl`, `alt`, `shift`, `meta`) then a key, one character 
 such as `enter`, `escape`, `space` or `f5`, joined by `+`.
 
 An `[app]` chord may also write `mod`, which is ⌘ on Apple's platforms and Ctrl+Shift elsewhere.
-So `mod` takes no `ctrl`, `shift` or `meta` beside it: `mod+shift+p` would be `mod+p`'s keys off
-Apple, so write `meta+shift+p` instead. Two actions on the same keys, on any platform, are both
-skipped.
+So `mod` takes no `ctrl`, `shift` or `meta` beside it: off Apple, `mod+shift+p` names the same
+modifiers and key as `mod+p`, so write `meta+shift+p` instead. Two actions whose chords name the
+same modifiers and key on any platform are both skipped. Chords are compared as written, by the
+key's name, not by the key pressed: Shift with a digit or a symbol, or Option with a letter on a
+Mac, can be one press under two names, and that isn't caught.
 
 The file's `[app]` table, for the app's own shortcuts, is read and checked but not applied yet:
 the web app has no shortcuts to rebind. A terminal's text is at most 256 bytes and the file at most 64 KiB. A file Bazhen can't read,

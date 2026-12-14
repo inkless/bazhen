@@ -27,5 +27,7 @@
   {"chord": "mod+Tab", "terminal": null, "app": "mod+tab"},
   {"chord": "ctrl+space", "terminal": "ctrl+ ", "app": "ctrl+ "},
   {"chord": "ctrl+ ", "terminal": "ctrl+ ", "app": "ctrl+ "},
-  {"chord": "Space", "terminal": " ", "app": " "}
+  {"chord": "Space", "terminal": " ", "app": " "},
+  {"chord": "ctrl+ctrl+ctrl+ctrl+ctrl+ctrl+ctrl+ctrl+ctrl+ctrl+ctrl+ctrl+home", "terminal": "ctrl+home", "app": "ctrl+home"},
+  {"chord": "ctrl+ctrl+ctrl+ctrl+ctrl+ctrl+ctrl+ctrl+ctrl+ctrl+ctrl+ctrl+ctrl+k", "terminal": null, "app": null}
 ]
