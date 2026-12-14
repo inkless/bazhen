@@ -134,8 +134,8 @@ The crates this gives, by what builds them:
   `attach --direct`.
 - **The daemon and the holder both.** `bazhen-malloc`, the glibc malloc setting each makes at
   start, so a process that lives for days hands its big freed buffers back to the kernel.
-  `bazhen-panic`, the panic hook each sets at start, which tells where a panic happened and never
-  what its message formatted.
+  `bazhen-panic`, the panic hook each sets at start, as the CLI, the hook and `bazhen-peer` do too
+  (§ Panics).
 - **Tests and tooling.** `bazhen-test-signal`, the one way the Rust tests send a signal.
   `bazhen-stand-in-daemon`, the daemon's holder side as a process a chaos test can kill.
   `bazhen-xtask`, the repository's own commands: the gates and the schema. `bazhen-falsify`, the
@@ -490,6 +490,17 @@ FFI by hand; the module then shrinks to what no such crate covers.
   silently says so once, at its top, instead of at every call: the hook's crate doc says that on
   any failure it exits 0 with no output, so the harness carries on as it would without Bazhen.
 - **Decoders return errors, never panic, on any input.** Bytes from a socket are input.
+
+## Panics
+
+Each product binary's `main` sets `bazhen_panic::log_panics` as its first statement. Rust's
+default hook prints a panic's whole message to stderr. `unwrap`, `expect` on a `Result` and
+`assert_eq!` format whatever they held into that message, and a log or an agent reads each
+product binary's stderr. The hook tells where a panic happened, always. A message that is a
+literal from the source is told as it is, and one formatted at run time only by its length.
+The standards check refuses a binary's `main` that doesn't start with it. A binary may keep the
+default hook only from `PANIC_HOOK_EXEMPT` in `standards/crates.toml`, with why: tooling whose
+panic only a developer reads.
 
 ## Logging
 

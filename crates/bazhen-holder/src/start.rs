@@ -89,9 +89,6 @@ pub const EXIT_AFTER_READY: u8 = 5;
 
 /// Starts a holder from the spec on stdin, and runs it until it ends.
 pub fn run() -> ExitCode {
-    // Before the spec is read, so a panic reading it reaches the daemon, which reads stderr until
-    // `ready`, without its message.
-    bazhen_panic::log_panics(bazhen_panic::Also::Stderr);
     // Before the spec is read: reading it can free a buffer of up to a MiB, which would raise
     // glibc's trim threshold for good.
     #[cfg(target_os = "linux")]

@@ -289,6 +289,7 @@ name = "bazhen-peer"
 version = "0.1.0"
 dependencies = [
  "bazhen-holder",
+ "bazhen-panic",
  "bazhen-pid",
  "rustix",
  "thiserror",

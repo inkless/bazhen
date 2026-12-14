@@ -131,6 +131,7 @@ dependencies = [
  "bazhen-client",
  "bazhen-holder-proto",
  "bazhen-json",
+ "bazhen-panic",
  "bazhen-protocol",
  "bazhen-test-signal",
  "clap",
@@ -239,6 +240,7 @@ dependencies = [
  "bazhen-holder-proto",
  "bazhen-host-guard",
  "bazhen-json",
+ "bazhen-panic",
  "bazhen-protocol",
  "bazhen-test-signal",
  "bazhen-testkit",
@@ -342,6 +344,7 @@ name = "bazhen-hook"
 version = "0.1.0"
 dependencies = [
  "bazhen-client",
+ "bazhen-panic",
  "bazhen-pid",
  "bazhen-test-signal",
  "libc",
@@ -396,6 +399,7 @@ name = "bazhen-peer"
 version = "0.1.0"
 dependencies = [
  "bazhen-holder",
+ "bazhen-panic",
  "bazhen-pid",
  "bazhen-test-signal",
  "proptest",

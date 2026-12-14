@@ -29,6 +29,7 @@ pub mod manifests;
 pub mod metadata;
 pub mod migrations;
 pub mod names;
+pub mod panic_hooks;
 mod pattern;
 pub mod product;
 pub mod protocol_objects;
@@ -95,6 +96,11 @@ pub fn check(
         tree,
         &sources,
         &lists.crates.unsafe_modules,
+    ));
+    out.extend(panic_hooks::failures(
+        tree,
+        &sources,
+        &lists.crates.panic_hook_exempt,
     ));
     let test_only = test_code::test_only_files(&sources);
     out.extend(harness_names::failures(

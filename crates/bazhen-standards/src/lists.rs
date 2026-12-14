@@ -115,6 +115,8 @@ pub struct Crates {
     pub cfg_values: BTreeMap<String, Vec<String>>,
     #[serde(rename = "MACRO_MODULES")]
     pub macro_modules: Reasons,
+    #[serde(rename = "PANIC_HOOK_EXEMPT")]
+    pub panic_hook_exempt: Reasons,
     #[serde(rename = "RUST_FLAG_EXEMPT")]
     pub rust_flag_exempt: Reasons,
     #[serde(rename = "HEAVY_ALLOWED")]
@@ -217,6 +219,7 @@ HEAVY_CRATES = ["tokio"]
 [CFG_VALUES]
 target_os = ["linux"]
 [MACRO_MODULES]
+[PANIC_HOOK_EXEMPT]
 [RUST_FLAG_EXEMPT]
 "scripts/xtask.sh" = "why"
 [HEAVY_ALLOWED]

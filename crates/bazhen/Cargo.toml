@@ -10,6 +10,7 @@ license.workspace = true
 bazhen-client = { workspace = true }
 bazhen-holder-proto = { workspace = true }
 bazhen-json = { workspace = true }
+bazhen-panic = { workspace = true }
 bazhen-protocol = { workspace = true }
 clap = { workspace = true }
 jiff = { workspace = true }
