@@ -45,11 +45,13 @@ describe("terminalTheme", () => {
 });
 
 describe("the colours the holder tells programs", () => {
-  test.each(["light", "dark"] as const)("are the %s terminal's text and background", (scheme) => {
-    const theme = terminalTheme(scheme);
-    expect({ text: theme.foreground, background: theme.background }).toEqual(
-      TERMINAL_COLOURS[scheme],
-    );
+  test("are each terminal set's text and background", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      const theme = terminalTheme(scheme);
+      expect({ text: theme.foreground, background: theme.background }).toEqual(
+        TERMINAL_COLOURS[scheme],
+      );
+    }
   });
 });
 

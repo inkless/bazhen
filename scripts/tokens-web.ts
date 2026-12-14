@@ -7,7 +7,7 @@ import type { Choice, Colour, Resolver, Shadow, Token, Value } from "./token-sou
 /**
  * The modifiers the web knows how to draw, and the contexts each must have. `theme` holds the
  * page's scheme and contrast in one modifier, because a resolver's modifier can't depend on
- * another's context; the terminal follows the page's scheme here.
+ * another's context.
  */
 const MODIFIERS = {
   theme: ["light", "dark", "light-more-contrast", "dark-more-contrast"],
@@ -18,28 +18,32 @@ const MODIFIERS = {
 
 type Scheme = "light" | "dark";
 
+/**
+ * The terminal set the stylesheet draws on each side of `light-dark()`: the one of that scheme.
+ * The terminal's element sets its own `color-scheme`, so it picks the side.
+ */
+const terminalFor = (scheme: Scheme): string => scheme;
+
+/** The permutation one side of a block draws: the page's scheme, and what the block changes. */
+const page = (scheme: Scheme, change: Choice = {}): Choice => ({
+  theme: scheme,
+  input: "fine",
+  motion: "full",
+  terminal: terminalFor(scheme),
+  ...change,
+});
+
 /** Each block of the stylesheet: the media it applies under, and the choice it draws. */
 const BLOCKS = [
-  {
-    media: undefined,
-    choice: (s: Scheme): Choice => ({ theme: s, input: "fine", motion: "full", terminal: s }),
-  },
+  { media: undefined, choice: (s: Scheme) => page(s) },
   {
     media: "(prefers-contrast: more)",
-    choice: (s: Scheme): Choice => ({
-      theme: `${s}-more-contrast`,
-      input: "fine",
-      motion: "full",
-      terminal: s,
-    }),
+    choice: (s: Scheme) => page(s, { theme: `${s}-more-contrast` }),
   },
-  {
-    media: "(pointer: coarse)",
-    choice: (s: Scheme): Choice => ({ theme: s, input: "coarse", motion: "full", terminal: s }),
-  },
+  { media: "(pointer: coarse)", choice: (s: Scheme) => page(s, { input: "coarse" }) },
   {
     media: "(prefers-reduced-motion: reduce)",
-    choice: (s: Scheme): Choice => ({ theme: s, input: "fine", motion: "reduced", terminal: s }),
+    choice: (s: Scheme) => page(s, { motion: "reduced" }),
   },
 ] as const;
 
@@ -122,6 +126,8 @@ function declaration(path: string, light: Token, dark: Token): string {
   return `light-dark(${l}, ${d})`;
 }
 
+const schemeOf = (theme: string): Scheme => (theme.startsWith("dark") ? "dark" : "light");
+
 const key = (c: Choice) =>
   Object.keys(c)
     .toSorted()
@@ -188,8 +194,8 @@ export function css(
 /**
  * Every permutation the stylesheet can be under, drawn as the browser would cascade the blocks,
  * against what the source resolves it to. A token two modes both change, or a mode that changes
- * a token by scheme in a way its block can't hold, fails here rather than drawing wrong. The
- * terminal's sets follow the page's scheme, so only permutations where they agree are drawn.
+ * a token by scheme in a way its block can't hold, fails here rather than drawing wrong. Each
+ * side draws the terminal set `terminalFor` its scheme, so only those permutations are drawn.
  */
 function checkCascade(
   r: Resolver,
@@ -202,10 +208,10 @@ function checkCascade(
 ): void {
   const problems: string[] = [];
   for (const theme of MODIFIERS.theme) {
-    const scheme: Scheme = theme.startsWith("dark") ? "dark" : "light";
+    const scheme = schemeOf(theme);
     for (const input of MODIFIERS.input) {
       for (const motion of MODIFIERS.motion) {
-        const choice = { theme, input, motion, terminal: scheme };
+        const choice = page(scheme, { theme, input, motion });
         const applies = [
           true,
           theme.endsWith("more-contrast"),
@@ -289,7 +295,7 @@ export function colours(
     theme: Object.fromEntries(
       MODIFIERS.theme.map((theme) => [
         theme,
-        pick(find({ ...rest, theme, terminal: "dark" }), false),
+        pick(find({ ...rest, theme, terminal: terminalFor(schemeOf(theme)) }), false),
       ]),
     ),
     terminal: Object.fromEntries(
@@ -299,6 +305,25 @@ export function colours(
       ]),
     ),
   };
+}
+
+/**
+ * A colour an `input` or `motion` context changes: the resolved colours hold only the fine,
+ * full-motion permutations, so code reading them would never see it.
+ */
+export function modeColourProblems(
+  permutations: readonly { choice: Choice; tokens: ReadonlyMap<string, Token> }[],
+): string[] {
+  const unseen = ["input:", "motion:"];
+  return [
+    ...new Set(
+      permutations.flatMap((p) =>
+        [...p.tokens.values()]
+          .filter((t) => t.resolved.type === "color" && unseen.some((m) => t.from.startsWith(m)))
+          .map((t) => `${t.path}: ${t.from} changes a colour, and only a theme context may`),
+      ),
+    ),
+  ];
 }
 
 /** Problems with where the terminal's colours are defined: only by the `terminal` modifier. */

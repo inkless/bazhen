@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { load, type Json, type Source } from "./token-source.ts";
-import { colours, css, cssValue, terminalProblems, webProblems } from "./tokens-web.ts";
+import {
+  colours,
+  css,
+  cssValue,
+  modeColourProblems,
+  terminalProblems,
+  webProblems,
+} from "./tokens-web.ts";
 
 const colour = (l: number, hex: string, alpha?: number) => ({
   colorSpace: "oklch",
@@ -133,7 +140,7 @@ describe("css", () => {
     expect(block("(prefers-reduced-motion: reduce)")).toContain("--duration-fast: 0ms;");
   });
 
-  it("draws the terminal's sets by the page's scheme", () => {
+  it("draws each terminal set on its scheme's side of light-dark()", () => {
     expect(sheet).toContain("--color-terminal-bg: light-dark(oklch(1 0 0), oklch(0 0 0));");
   });
 
@@ -249,5 +256,28 @@ describe("terminalProblems", () => {
       "color.terminal.cursor: the terminal's colours come only from the terminal sets, not base",
     );
     expect(found).toContain("color.border: a terminal set defines only color.terminal.*");
+  });
+});
+
+describe("modeColourProblems", () => {
+  it("finds none when only theme contexts change colours", () => {
+    expect(modeColourProblems(load(source()).permutations)).toEqual([]);
+  });
+
+  it("names a colour an input or motion context changes, which the resolved colours miss", () => {
+    const s = source({
+      "coarse.json": {
+        size: { hit: { $value: px(44) } },
+        color: { bg: { $value: "{color.grey}" } },
+      },
+      "reduced.json": {
+        duration: { fast: { $value: { value: 0, unit: "ms" } } },
+        color: { border: { $value: "{color.black}" } },
+      },
+    });
+    expect(modeColourProblems(load(s).permutations).toSorted()).toEqual([
+      "color.bg: input:coarse changes a colour, and only a theme context may",
+      "color.border: motion:reduced changes a colour, and only a theme context may",
+    ]);
   });
 });

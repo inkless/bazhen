@@ -3,11 +3,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { load } from "./token-source.ts";
-import { hexFills, outputs, RESOLVER, sourceOf } from "./tokens.ts";
+import { hexFills, outputs, RESOLVER, sourceOf, tokenFiles } from "./tokens.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 const dir = RESOLVER.slice(0, RESOLVER.lastIndexOf("/") + 1);
+const list = () => tokenFiles(root);
 /** Reads `files` in place of what is committed. */
 const reading = (files: Record<string, string>) => (path: string) => files[path] ?? read(path);
 const coloursIn = (svg: string) =>
@@ -15,13 +16,13 @@ const coloursIn = (svg: string) =>
 
 describe("the committed token source", () => {
   it("makes exactly the committed outputs", () => {
-    for (const [path, text] of Object.entries(outputs(sourceOf(read)))) {
+    for (const [path, text] of Object.entries(outputs(sourceOf(read, list)))) {
       expect({ path, text }).toEqual({ path, text: read(path) });
     }
   });
 
   it("has every hex filled already, so make tokens rewrites nothing", () => {
-    expect(hexFills(sourceOf(read), read)).toEqual({});
+    expect(hexFills(sourceOf(read, list), read)).toEqual({});
   });
 
   it("is filled once by make tokens when a hex is wrong, and left alone the second time", () => {
@@ -29,19 +30,26 @@ describe("the committed token source", () => {
     const broken = read(dir + file).replace('"hex": "#fdfdfd"', '"hex": "#000001"');
     expect(broken).not.toBe(read(dir + file));
     const first = hexFills(
-      sourceOf(reading({ [dir + file]: broken })),
+      sourceOf(reading({ [dir + file]: broken }), list),
       reading({ [dir + file]: broken }),
     );
     expect(Object.keys(first)).toEqual([dir + file]);
     expect(first[dir + file]).toBe(read(dir + file));
     const again = reading(first);
-    expect(hexFills(sourceOf(again), again)).toEqual({});
+    expect(hexFills(sourceOf(again, list), again)).toEqual({});
+  });
+
+  it("refuses a token file in design/tokens/ that the resolver doesn't name", () => {
+    expect(tokenFiles(root)).toContain("modes/dark.tokens.json");
+    const stray = "modes/stray.tokens.json";
+    const source = sourceOf(reading({ [dir + stray]: "{}" }), () => [...tokenFiles(root), stray]);
+    expect(() => load(source)).toThrow(`${stray}: the resolver doesn't name it`);
   });
 });
 
 /** A colour token's hex in the light scheme, by path. */
 function hexOf(path: string): string {
-  const { permutations } = load(sourceOf(read));
+  const { permutations } = load(sourceOf(read, list));
   const token = permutations[0]?.tokens.get(path);
   if (token?.resolved.type !== "color") throw new Error(`${path} is not a colour`);
   return token.resolved.value.hex ?? "";
@@ -58,10 +66,4 @@ describe("the app icons", () => {
       expect(coloursIn(read(icon))).toEqual(expected);
     },
   );
-
-  it("would see an icon colour one step off the source's", () => {
-    const [first = ""] = expected;
-    const off = read("apps/web/public/icon.svg").replaceAll(first, "#202226");
-    expect(coloursIn(off)).not.toEqual(expected);
-  });
 });

@@ -3,8 +3,8 @@
 // `make check` runs it, writes nothing and fails when the source is invalid, a hex disagrees with
 // its components, or a generated file isn't what the source makes.
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./is-main.ts";
 import { drift } from "./protocol-schema.ts";
@@ -18,24 +18,43 @@ import {
   serialize,
   type Source,
 } from "./token-source.ts";
-import { colours, css, terminalProblems, webProblems } from "./tokens-web.ts";
+import { colours, css, modeColourProblems, terminalProblems, webProblems } from "./tokens-web.ts";
 
 export const RESOLVER = "design/tokens/bazhen.resolver.json";
 export const CSS_OUT = "apps/web/src/ui/tokens.generated.css";
 export const JSON_OUT = "apps/web/src/ui/tokens.generated.json";
 
-/** The source's files, by their path relative to the resolver, as `read` gives them. */
-export function sourceOf(read: (path: string) => string): Source {
+const DIR = RESOLVER.slice(0, RESOLVER.lastIndexOf("/") + 1);
+
+/**
+ * The source's files, by their path relative to the resolver, as `read` gives them: those the
+ * resolver names, and every token file `list` finds beside them, so `load` refuses one the
+ * resolver doesn't name rather than never seeing it.
+ */
+export function sourceOf(read: (path: string) => string, list: () => readonly string[]): Source {
   const resolver = parseJson(read(RESOLVER));
-  const dir = RESOLVER.slice(0, RESOLVER.lastIndexOf("/") + 1);
-  const files = new Map(filesOf(readResolver(resolver)).map((f) => [f, parseJson(read(dir + f))]));
+  const named = filesOf(readResolver(resolver));
+  const found = list().filter((f) => f.endsWith(".tokens.json"));
+  const files = new Map(
+    [...new Set([...named, ...found])].map((f) => [f, parseJson(read(DIR + f))]),
+  );
   return { resolver, files };
 }
+
+/** Every file under design/tokens/, by its path relative to the resolver. */
+export const tokenFiles = (root: string): string[] =>
+  readdirSync(join(root, DIR), { recursive: true, encoding: "utf8" }).map((f) =>
+    f.split(sep).join("/"),
+  );
 
 /** Every generated file, by its repository path, as the source makes it. */
 export function outputs(source: Source): Record<string, string> {
   const { resolver, permutations } = load(source);
-  const problems = [...webProblems(resolver), ...terminalProblems(permutations)];
+  const problems = [
+    ...webProblems(resolver),
+    ...terminalProblems(permutations),
+    ...modeColourProblems(permutations),
+  ];
   if (problems.length > 0) throw new Error(problems.join("\n"));
   return {
     [CSS_OUT]: css(resolver, permutations),
@@ -45,11 +64,10 @@ export function outputs(source: Source): Record<string, string> {
 
 /** Each source file whose hex fallbacks `make tokens` would rewrite, with its new text. */
 export function hexFills(source: Source, read: (path: string) => string): Record<string, string> {
-  const dir = RESOLVER.slice(0, RESOLVER.lastIndexOf("/") + 1);
   return Object.fromEntries(
     [...source.files].flatMap(([file, doc]) => {
       const text = serialize(fillHex(doc));
-      return text === serialize(doc) || text === read(dir + file) ? [] : [[dir + file, text]];
+      return text === serialize(doc) || text === read(DIR + file) ? [] : [[DIR + file, text]];
     }),
   );
 }
@@ -58,15 +76,16 @@ if (isMain(import.meta)) {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const read = (path: string) => readFileSync(join(root, path), "utf8");
   const onDisk = (path: string) => (existsSync(join(root, path)) ? read(path) : undefined);
+  const list = () => tokenFiles(root);
   const check = process.argv.includes("--check");
   try {
-    const source = sourceOf(read);
+    const source = sourceOf(read, list);
     if (!check) {
       for (const [path, text] of Object.entries(hexFills(source, read))) {
         writeFileSync(join(root, path), text);
       }
     }
-    const expected = outputs(check ? source : sourceOf(read));
+    const expected = outputs(check ? source : sourceOf(read, list));
     const actual = Object.fromEntries(
       Object.keys(expected).flatMap((p) => {
         const text = onDisk(p);

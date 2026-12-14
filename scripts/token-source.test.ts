@@ -55,6 +55,10 @@ const problems = (s: Source): readonly string[] => {
   }
 };
 
+/** A source whose dark mode defines a colour under `key`. */
+const named = (key: string) =>
+  source({ "dark.tokens.json": { color: { [key]: { $value: "{color.white}" } } } });
+
 const at = (s: Source, scheme: string) =>
   load(s).permutations.find((p) => p.choice["scheme"] === scheme)?.tokens;
 
@@ -151,6 +155,21 @@ describe("load", () => {
       { sets: { base: { sources: [{ $ref: "base.tokens.json" }] }, more: { sources: [] } } },
     );
     expect(problems(unused).join("\n")).toMatch(/set more is never applied/);
+  });
+
+  it("refuses a name that isn't lowercase letters, digits and hyphens", () => {
+    for (const key of ["x: red; background", "x/*", "Glow", "-x"]) {
+      expect(problems(named(key)).join("\n")).toContain(
+        `color.${key}: a name here is lowercase letters, digits and hyphens`,
+      );
+    }
+  });
+
+  it("refuses a mode that changes a token's $type", () => {
+    const s = source({
+      "dark.tokens.json": { space: { "1": { $type: "number", $value: 4 } } },
+    });
+    expect(problems(s).join("\n")).toMatch(/space\.1 is a dimension under .* and a number under/);
   });
 
   it("refuses a file the resolver doesn't name", () => {

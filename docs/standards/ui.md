@@ -60,7 +60,9 @@ A theme is a mode: a file that overrides some semantic tokens, picked by a modif
 - `input`: `fine` or `coarse`, the hit sizes for a finger (`design/tokens/modes/coarse.tokens.json`).
 - `motion`: `full` or `reduced`, which sets the durations to zero.
 - `terminal`: the terminal's own colour set (`design/tokens/terminal/light.tokens.json`, `design/tokens/terminal/dark.tokens.json`).
-  It is apart from `theme` in the source; the web draws the set of the page's scheme.
+  It is apart from `theme` in the source. The stylesheet draws each terminal colour as
+  `light-dark()` of the two sets, and the terminal's element sets `color-scheme` to the theme
+  its TUI runs in, so a terminal follows its own theme, not the page's scheme.
 
 In the CSS a colour that differs by scheme is one `light-dark()` line, and the system's light or
 dark preference picks the side. A device can pin one by storing `bazhen.theme` (`light` or

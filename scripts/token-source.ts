@@ -26,6 +26,8 @@ const TYPES = new Set([
 ]);
 const PLATFORMS = new Set(["web"]);
 const ALIAS = /^\{([^{}]+)\}$/;
+/** A group's or token's name, safe in every platform's identifiers: `neutral-dark`, `12`. */
+const NAME = /^[a-z0-9][a-z0-9-]*$/;
 
 export interface Colour {
   readonly colorSpace: "oklch";
@@ -262,8 +264,11 @@ function tokensOf(file: string, doc: Json, problems: string[]): Raw[] {
     for (const [key, child] of Object.entries(node)) {
       if (key === "$root") walk(child, [...path, key], type);
       else if (!key.startsWith("$")) {
-        if (/[{}.]/.test(key))
-          problems.push(`${file}: ${[...path, key].join(".")} has {, } or . in a name`);
+        if (!NAME.test(key)) {
+          problems.push(
+            `${file}: ${[...path, key].join(".")}: a name here is lowercase letters, digits and hyphens`,
+          );
+        }
         walk(child, [...path, key], type);
       }
     }
@@ -519,6 +524,14 @@ export function load(source: Source): {
   });
   const first = permutations[0];
   for (const p of permutations.slice(1)) {
+    for (const [path, t] of p.tokens) {
+      const was = first?.tokens.get(path)?.resolved.type;
+      if (was !== undefined && was !== t.resolved.type) {
+        problems.push(
+          `${path} is a ${was} under ${JSON.stringify(first?.choice)} and a ${t.resolved.type} under ${JSON.stringify(p.choice)}: a mode keeps a token's $type`,
+        );
+      }
+    }
     const differ = [
       ...[...p.tokens.keys()].filter((k) => !first?.tokens.has(k)),
       ...[...(first?.tokens.keys() ?? [])].filter((k) => !p.tokens.has(k)),
