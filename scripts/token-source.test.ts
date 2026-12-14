@@ -165,6 +165,17 @@ describe("load", () => {
     }
   });
 
+  it("refuses a $ member it doesn't read, such as a misspelt $value", () => {
+    const typo = source({
+      "dark.tokens.json": { color: { text: { $root: { $vlaue: "{color.white}" } } } },
+    });
+    expect(problems(typo).join("\n")).toContain(
+      "dark.tokens.json: color.text.$root has $vlaue, not a member read here",
+    );
+    const extended = source({ "dark.tokens.json": { color: { $extends: "{color}" } } });
+    expect(problems(extended).join("\n")).toContain("color has $extends, not a member read here");
+  });
+
   it("refuses a mode that changes a token's $type", () => {
     const s = source({
       "dark.tokens.json": { space: { "1": { $type: "number", $value: 4 } } },

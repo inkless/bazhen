@@ -25,6 +25,10 @@ const TYPES = new Set([
   "shadow",
 ]);
 const PLATFORMS = new Set(["web"]);
+/** The `$` members read here: a token's, a group's, and those only a file's top group may have. */
+const TOKEN_MEMBERS = new Set(["$value", "$type", "$description", "$extensions", "$deprecated"]);
+const GROUP_MEMBERS = new Set(["$type", "$description", "$extensions", "$deprecated", "$root"]);
+const FILE_MEMBERS = new Set([...GROUP_MEMBERS, "$schema"]);
 const ALIAS = /^\{([^{}]+)\}$/;
 /** A group's or token's name, safe in every platform's identifiers: `neutral-dark`, `12`. */
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
@@ -232,6 +236,15 @@ function tokensOf(file: string, doc: Json, problems: string[]): Raw[] {
     if (!isObject(node)) {
       problems.push(`${file}: ${path.join(".")} is neither a group nor a token`);
       return;
+    }
+    const members =
+      "$value" in node ? TOKEN_MEMBERS : path.length === 0 ? FILE_MEMBERS : GROUP_MEMBERS;
+    for (const key of Object.keys(node)) {
+      if (key.startsWith("$") && !members.has(key)) {
+        problems.push(
+          `${file}: ${path.join(".") || "the file"} has ${key}, not a member read here`,
+        );
+      }
     }
     const declared = node["$type"];
     const type = isString(declared) ? declared : inherited;
