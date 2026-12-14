@@ -266,7 +266,10 @@ React Aria marks a component it may still change in any release `UNSTABLE_`. Its
 Stately has the same toast API without the prefix (`ToastQueue`, `useToastState`), so the matrix
 lets only `apps/web/src/ui/toasts.ts` and `apps/web/src/ui/Toast.tsx` import React Stately. A
 screen shows a toast with `toast()` from `apps/web/src/ui/toasts.ts`, onto the app's one queue,
-which `Toasts` draws.
+which `Toasts` draws. The change that first mounts `Toasts` in the app adds the e2e pair
+the gallery can't hold, since it has no terminal: with a failure toast up and the terminal
+focused, F6 sends ESC [17~ to the program and focus stays; and from outside the terminal, F6
+reaches the toasts' region.
 
 Not everything needs one. A list that navigates, like the fleet, stays a native list of
 buttons: React Aria's `GridList` is a selection widget, with `role="grid"`. Native inputs and
@@ -427,3 +430,9 @@ tab or the app's window, while Ctrl is down in a focused terminal. A Mac doesn't
 and a phone or a tablet is touch-first, so they get neither. Playwright's keys skip the browser's
 own shortcuts, so no e2e test presses the real Ctrl+W: check a change here by hand, in a tab and in
 the installed app.
+
+F6 typed into a focused terminal goes to the program, untouched: the text a user bound it to, or
+the bytes xterm.js sends. React Aria's landmark manager, there while a landmark such as the
+toasts' region is drawn, takes F6 on the document in capture, before xterm.js sees it, so
+`apps/web/src/terminal/f6.ts` takes it first, from the window's capture, while the terminal holds
+focus, and sends what xterm.js would. Anywhere else, F6 moves between landmarks.
