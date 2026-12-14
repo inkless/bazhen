@@ -645,10 +645,11 @@ impl std::fmt::Debug for StoredEvent {
 /// Why a stored event can't be sent.
 #[derive(Debug, thiserror::Error)]
 pub enum FrameError {
-    #[error("event {id} is of a type no build registered: {kind} about a {entity}")]
-    Unregistered {
+    #[error("event {id} is of type {kind}, which is about a {registered}, but names a {entity}")]
+    OtherEntity {
         id: u64,
         kind: String,
+        registered: String,
         entity: String,
     },
     #[error("event {id}'s payload isn't a JSON object: {source}")]
@@ -697,32 +698,21 @@ impl StoredEvent {
     /// streams, as `{"brief":"x"}` for `task.created`, which TypeScript failed the stream on and
     /// this sends as `{}`, or a title stored untrimmed, which it sends trimmed.
     ///
+    /// A type not among `kinds` is one a later build appends, a layer's or the core's, read back
+    /// by this one: an event type needs no migration, so this build opens the database. It is
+    /// sent with its type's name and a payload of `{}`, its stored payload unread, as no key of it
+    /// is known to be one a client may see; the stream goes on past it, and a client that doesn't
+    /// know the type reads the state again.
+    ///
     /// # Errors
     ///
-    /// [`FrameError`]: a type not among `kinds`, or a payload that isn't an object.
+    /// [`FrameError`]: a known type stored about another entity than its own, which no daemon
+    /// writes, as a shipped type's entity never changes, or a payload that isn't an object.
     pub fn frame(&self, kinds: &Kinds) -> Result<String, FrameError> {
-        let unregistered = || FrameError::Unregistered {
-            id: self.id,
-            kind: self.kind.clone(),
-            entity: self.entity_type.clone(),
+        let payload = match kinds.get(&self.kind) {
+            Some(kind) => self.streamed(kind)?,
+            None => Vec::new(),
         };
-        let kind = kinds.get(&self.kind).ok_or_else(unregistered)?;
-        if kind.entity != self.entity_type {
-            return Err(unregistered());
-        }
-        let stored: Record<&RawValue> =
-            serde_json::from_str(&self.payload).map_err(|source| FrameError::Malformed {
-                id: self.id,
-                source: source.into(),
-            })?;
-        let payload = kind
-            .streamed
-            .iter()
-            .filter_map(|key| {
-                let (_, value) = stored.entries().iter().find(|(k, _)| k == key)?;
-                Some(((*key).to_owned(), *value))
-            })
-            .collect();
         Ok(serde_json::to_string(&Frame {
             frame: "event",
             event: Envelope {
@@ -737,6 +727,31 @@ impl StoredEvent {
                 payload: Record::new(payload),
             },
         })?)
+    }
+
+    /// The keys of its payload that `kind`, its type, streams, in their order, with their values.
+    fn streamed(&self, kind: &EventKind) -> Result<Vec<(String, &RawValue)>, FrameError> {
+        if kind.entity != self.entity_type {
+            return Err(FrameError::OtherEntity {
+                id: self.id,
+                kind: self.kind.clone(),
+                registered: kind.entity.to_owned(),
+                entity: self.entity_type.clone(),
+            });
+        }
+        let stored: Record<&RawValue> =
+            serde_json::from_str(&self.payload).map_err(|source| FrameError::Malformed {
+                id: self.id,
+                source: source.into(),
+            })?;
+        Ok(kind
+            .streamed
+            .iter()
+            .filter_map(|key| {
+                let (_, value) = stored.entries().iter().find(|(k, _)| k == key)?;
+                Some(((*key).to_owned(), *value))
+            })
+            .collect())
     }
 }
 
@@ -1540,17 +1555,48 @@ mod tests {
     }
 
     #[test]
-    fn refuses_to_stream_a_type_no_build_registered_or_a_payload_that_isnt_an_object() {
+    fn refuses_to_stream_a_known_type_about_another_entity_or_a_payload_that_isnt_an_object() {
         let refusals = [
-            stored("task.exploded", "task", "{}").frame(&crate::Kinds::core()),
             stored("task.created", "agent", "{}").frame(&crate::Kinds::core()),
             stored("task.created", "task", r#""brief""#).frame(&crate::Kinds::core()),
             stored("task.created", "task", "{").frame(&crate::Kinds::core()),
         ];
-        assert!(matches!(refusals[0], Err(FrameError::Unregistered { .. })));
-        assert!(matches!(refusals[1], Err(FrameError::Unregistered { .. })));
+        assert!(
+            matches!(&refusals[0], Err(FrameError::OtherEntity { registered, entity, .. })
+                if registered == "task" && entity == "agent"),
+            "{:?}",
+            refusals[0]
+        );
+        assert!(matches!(refusals[1], Err(FrameError::Malformed { .. })));
         assert!(matches!(refusals[2], Err(FrameError::Malformed { .. })));
-        assert!(matches!(refusals[3], Err(FrameError::Malformed { .. })));
+    }
+
+    #[test]
+    fn frames_a_type_this_build_does_not_know_by_its_name_with_none_of_its_stored_payload() {
+        for payload in [r#"{"brief":"s3cret","title":"s3cret"}"#, r#""s3cret"#] {
+            let frame = stored("task.exploded", "task", payload)
+                .frame(&crate::Kinds::core())
+                .unwrap();
+            assert!(!frame.contains("s3cret"), "{frame}");
+            let frame: serde_json::Value = serde_json::from_str(&frame).unwrap();
+            assert_eq!(
+                frame,
+                serde_json::json!({
+                    "type": "event",
+                    "event": {
+                        "id": 7,
+                        "ts": "2026-11-01T00:00:00.000Z",
+                        "type": "task.exploded",
+                        "entityType": "task",
+                        "entityId": "task_1",
+                        "actor": "human",
+                        "causationId": null,
+                        "correlationId": null,
+                        "payload": {},
+                    },
+                })
+            );
+        }
     }
 
     #[test]
@@ -1812,10 +1858,12 @@ mod tests {
             frame["event"]["payload"],
             serde_json::json!({"title": "Ship"})
         );
-        assert!(matches!(
-            event.frame(&Kinds::core()),
-            Err(FrameError::Unregistered { .. })
-        ));
+        let unknown: serde_json::Value =
+            serde_json::from_str(&event.frame(&Kinds::core()).unwrap()).unwrap();
+        assert_eq!(
+            (&unknown["event"]["type"], &unknown["event"]["payload"]),
+            (&serde_json::json!("note.kept"), &serde_json::json!({}))
+        );
     }
 
     #[test]

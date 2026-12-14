@@ -768,9 +768,11 @@ async runtime (§ Crates). A crate the CLI or the hook shares stays blocking.
   `STRICT` tables, and a database file of mode 0600. One thread owns the connection that writes;
   readers open their own. Migrations are a named set the database records as applied. A layer's
   SQL runs through the store's gate, a SQLite authorizer holding each statement, its migrations'
-  too, to what the layer owns, every index included; after each of its migrations the store reads
-  the schema left, refusing a name no segment owns and a foreign key acting across owners, which
-  no authorizer sees. The gate holds only while rusqlite is built without `cache`,
+  too, to what the layer owns, every index included; around each of its migrations the store
+  reads `sqlite_master` before and after, refusing an object the migration made, dropped or whose
+  SQL it changed that the layer doesn't own, as a rename to another owner's name, which the
+  authorizer sees by its old name alone, and a foreign key acting across owners, which no
+  authorizer sees. The gate holds only while rusqlite is built without `cache`,
   `functions` and `load_extension`, which `make check` checks in Cargo's resolve.
 - **Logging:** § Logging, with a span per connection, terminal and agent, and no token, device
   secret or brief in a field.
@@ -806,6 +808,12 @@ can't leave `LAYERS`; one that shipped neither, only attention or wait kinds, ha
 The standards check holds the file append-only against main, as `APPENDED` in
 standards/tests.toml lists it: main's copy must be where it starts, byte for byte, and the list
 only gains entries, so the file can't move to be held to nothing.
+
+An event type needs no migration, so a database a later daemon wrote, with event types this
+build doesn't know, opens. The stream sends such an event with its type's name and a payload of
+`{}`, its stored payload unread, and goes on past it; the web client reads the state again, as on
+any event. A known type stored about another entity than its own, or a payload that isn't a JSON
+object, still fails the stream with 1011.
 
 ## Dependencies
 

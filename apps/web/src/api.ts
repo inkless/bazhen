@@ -13,7 +13,6 @@ import {
   KeysResponse,
   ReplyAttentionResponse,
   ResendAttentionResponse,
-  EventFrame,
   LaunchAgentResponse,
   PairResponse,
   PastSessionsResponse,
@@ -32,6 +31,7 @@ import {
 } from "@bazhen/protocol/web";
 import pageProtocol from "virtual:bazhen/protocol-id";
 import { isAnotherBuild } from "./build.ts";
+import { heard } from "./stream.ts";
 import { daemonKeysStore, type DaemonKeys } from "./terminal/daemon-keys.ts";
 import type { StartTheme } from "./terminal/settings.ts";
 
@@ -163,10 +163,7 @@ export function watchState(
       checkBuild().catch(failed);
     });
     ws.addEventListener("message", (message) => {
-      const frame = EventFrame.safeParse(JSON.parse(String(message.data)));
-      // The close that follows a reset reads the state again. Anything else is a change, an event
-      // type this client doesn't know included.
-      if (frame.success && frame.data.type === "reset") state = "reset";
+      if (heard(String(message.data)) === "reset") state = "reset";
       else read().catch(failed);
     });
     ws.addEventListener("close", () => {

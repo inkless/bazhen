@@ -32,15 +32,22 @@ const NOTES: Segment = Segment {
     attention: &[],
 };
 
-// A stored row of any registered type, the core's or a layer's, holding any payload text, as a
-// database another daemon or a fault left could: framing it never panics, and a frame sends only
-// the keys its type streams.
+/// A type no build here registers, as a later build's would be.
+const LATER: EventKind = EventKind {
+    name: "note.later",
+    entity: "note",
+    streamed: &[],
+};
+
+// A stored row of any type, the core's, a layer's or one this build doesn't know, holding any
+// payload text, as a database another daemon or a fault left could: framing it never panics, and
+// a frame sends only the keys its type streams, none for a type it doesn't know.
 fuzz_target!(|bytes: &[u8]| {
     let Some((&pick, payload)) = bytes.split_first() else {
         return;
     };
-    let mut kinds = EVENT_KINDS.iter().chain([&KEPT]);
-    let Some(kind) = kinds.nth(usize::from(pick) % (EVENT_KINDS.len() + 1)) else {
+    let mut kinds = EVENT_KINDS.iter().chain([&KEPT, &LATER]);
+    let Some(kind) = kinds.nth(usize::from(pick) % (EVENT_KINDS.len() + 2)) else {
         return;
     };
     let event = StoredEvent {
