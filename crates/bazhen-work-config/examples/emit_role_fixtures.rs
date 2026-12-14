@@ -12,8 +12,8 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use bazhen_core::role_file::{PROMPT_MAX, SYNTAX, parse_role};
 use bazhen_protocol::roles::{BUILTIN_ROLES, RoleDefinition, RoleSource};
+use bazhen_work_config::role_file::{PROMPT_MAX, SYNTAX, parse_role};
 use serde::Serialize;
 
 /// A role file of front matter and a body, as one is written.
@@ -489,8 +489,7 @@ fn cases() -> Result<Vec<Fixture>, String> {
 
 /// The built-in roles, as the daemon reads the files it ships.
 fn builtins() -> Result<Vec<RoleDefinition>, String> {
-    let roles =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bazhen-work-config/config/roles");
+    let roles = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/roles");
     BUILTIN_ROLES
         .iter()
         .map(|key| {

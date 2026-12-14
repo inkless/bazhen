@@ -10,9 +10,13 @@ license.workspace = true
 bazhen-client = { workspace = true }
 bazhen-core = { workspace = true }
 bazhen-protocol = { workspace = true }
+saphyr-parser = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+proptest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 sha2 = { workspace = true }
 tracing-subscriber = { workspace = true }
 

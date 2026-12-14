@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use bazhen_core::role_file::{FILE_MAX, RoleSource, parse_role};
-use bazhen_core::roles::{UserRole, resolve_roles};
+use crate::role_file::{FILE_MAX, RoleSource, parse_role};
+use crate::roles::{UserRole, resolve_roles};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RoleProblem;
 

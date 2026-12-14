@@ -154,7 +154,7 @@ const E2E_ROOTS: [&str; 5] = [
 /// `(a, b)`: a's own code, in `src/` or `build.rs`, runs b's binary or reads b's files, which no
 /// cargo dependency shows; so what a builds changes with b. With `TESTED_WITH` and `NOT_EDGES`,
 /// kept to what the sources show by `names_each_edge_its_sources_show`.
-pub(crate) const RUNS: [(&str, &str); 32] = [
+pub(crate) const RUNS: [(&str, &str); 33] = [
     ("bazhen", "bazhen-daemon-bin"),
     ("bazhen-daemon", "bazhen"),
     ("bazhen-daemon", "bazhen-capped"),
@@ -182,6 +182,7 @@ pub(crate) const RUNS: [(&str, &str); 32] = [
     ("bazhen-standards", "bazhen-test-signal"),
     ("bazhen-standards", "bazhen-tools"),
     ("bazhen-standards", "bazhen-work"),
+    ("bazhen-standards", "bazhen-work-config"),
     ("bazhen-standards", "bazhen-xtask"),
     ("bazhen-test-real", "bazhen-xtask"),
     ("bazhen-tools", "bazhen"),
@@ -191,9 +192,8 @@ pub(crate) const RUNS: [(&str, &str); 32] = [
 
 /// `(a, b)`: only a's tests, examples or benches run b's binary or read b's files. What a builds
 /// doesn't change with b, so no crate that runs a's binary need run its tests again.
-pub(crate) const TESTED_WITH: [(&str, &str); 9] = [
+pub(crate) const TESTED_WITH: [(&str, &str); 8] = [
     ("bazhen-capped", "bazhen"),
-    ("bazhen-core", "bazhen-work-config"),
     ("bazhen-daemon-bin", "bazhen"),
     ("bazhen-daemon-bin", "bazhen-hook"),
     ("bazhen-hook", "bazhen"),
@@ -206,9 +206,8 @@ pub(crate) const TESTED_WITH: [(&str, &str); 9] = [
 /// Pairs the source scan finds that are no edge, each with why: the name is data, and a never
 /// runs or reads b.
 #[cfg(test)]
-const NOT_EDGES: [(&str, &str, &str); 19] = [
+const NOT_EDGES: [(&str, &str, &str); 18] = [
     ("bazhen-falsify", "bazhen", FALSIFY_FIXTURES),
-    ("bazhen-falsify", "bazhen-core", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-daemon-bin", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-hook", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-peer", FALSIFY_FIXTURES),
@@ -680,7 +679,7 @@ mod tests {
             member("bazhen-leaf", &[], &[]),
             member("bazhen-leaf-user", &["bazhen-leaf"], &[]),
             tester("bazhen-leaf-tester", &[], &["bazhen-leaf-user"], &[]),
-            tester("bazhen-core-tester", &[], &["bazhen-core"], &[]),
+            tester("bazhen-hook-tester", &[], &["bazhen-hook"], &[]),
         ]);
         graph
     }
@@ -961,16 +960,16 @@ mod tests {
 
     #[test]
     fn runs_the_crates_whose_tests_use_a_changed_build_but_not_what_uses_theirs() {
-        let Rust::Only(config) = on_pr(&["crates/bazhen-work-config/src/lib.rs"]).rust else {
+        let Rust::Only(cli) = on_pr(&["crates/bazhen/src/main.rs"]).rust else {
             panic!("narrows");
         };
-        // The core's tests read the work layer's role files, but the core builds the same.
-        assert!(config.contains("bazhen-core"));
-        assert!(!config.contains("bazhen-core-tester"));
-        let Rust::Only(core) = on_pr(&["crates/bazhen-core/src/lib.rs"]).rust else {
+        // The hook's tests run the CLI, but the hook builds the same.
+        assert!(cli.contains("bazhen-hook"));
+        assert!(!cli.contains("bazhen-hook-tester"));
+        let Rust::Only(hook) = on_pr(&["crates/bazhen-hook/src/lib.rs"]).rust else {
             panic!("narrows");
         };
-        assert!(core.contains("bazhen-core-tester"));
+        assert!(hook.contains("bazhen-hook-tester"));
     }
 
     #[test]

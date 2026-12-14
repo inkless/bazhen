@@ -1,9 +1,9 @@
 //! The crate against what the TypeScript daemon's packages/core decided, frozen in
-//! packages/protocol/fixtures/core/ when the Rust daemon took over, and against role files as this
-//! crate's own example reads them (fixtures/roles/, which `make schema` writes): every machine's
-//! every state and event, every command offered, every mail label, every resolution of role files
-//! and every role file's text, each with the same answer in the same words. A fixture file no test
-//! here reads fails. The frozen fixtures are never edited: test a change of behaviour in Rust.
+//! packages/protocol/fixtures/core/ when the Rust daemon took over: every machine's every state and
+//! event, every command offered and every mail label, each with the same answer in the same words.
+//! A fixture file no test reads fails; the role fixtures, listed here too, are read by
+//! bazhen-work-config's tests, which hold the role parser. The frozen fixtures are never edited:
+//! test a change of behaviour in Rust.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -11,12 +11,9 @@ use std::path::PathBuf;
 
 use bazhen_core::agent::{self, AgentEvent};
 use bazhen_core::mail::{self, MailboxEvent, leading_mail_id, mail_label, quote_labels};
-use bazhen_core::role_file::{SYNTAX, parse_role};
-use bazhen_core::roles::{UserRole, resolve_roles};
 use bazhen_core::{attention, machine::InvalidTransition, task};
 use bazhen_protocol::agents::AgentState;
 use bazhen_protocol::mail::{AttentionCloseReason, AttentionState, MailboxState};
-use bazhen_protocol::roles::{RoleDefinition, RoleProblem, RoleSource};
 use bazhen_protocol::shells::TerminalState;
 use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState, TaskOutcome, TaskState};
 use serde::de::DeserializeOwned;
@@ -292,90 +289,6 @@ fn labels_quotes_and_reads_mail_as_packages_core_does() -> Result<()> {
             leading_mail_id(str_of(case, "text")?),
             case["id"].as_str(),
             "{case}"
-        );
-    }
-    Ok(())
-}
-
-#[test]
-fn resolves_role_files_as_packages_core_does() -> Result<()> {
-    let fixture = read("core", "roles.json")?;
-    let builtins: Vec<RoleDefinition> = decode(&fixture["builtins"])?;
-    for case in rows(&fixture, "cases")? {
-        let user: Vec<UserRole> = rows(case, "user")?
-            .iter()
-            .map(|u| {
-                Ok(UserRole {
-                    file: str_of(u, "file")?.to_owned(),
-                    role: decode(&u["role"])?,
-                })
-            })
-            .collect::<Result<_>>()?;
-        let (book, skipped) = resolve_roles(&builtins, &user);
-        let problems: Vec<RoleProblem> = skipped
-            .into_iter()
-            .map(|s| RoleProblem {
-                file: s.file,
-                problem: s.words,
-            })
-            .collect();
-        let roles: Vec<RoleDefinition> = decode(&case["roles"])?;
-        let want: Vec<RoleProblem> = decode(&case["problems"])?;
-        assert_eq!(
-            (book.roles(), problems),
-            (roles.as_slice(), want),
-            "{}",
-            case["name"]
-        );
-    }
-    Ok(())
-}
-
-#[test]
-fn reads_each_role_file_case_to_the_definition_or_the_problem_it_records() -> Result<()> {
-    let cases = read("roles", "cases.json")?;
-    let cases = cases.as_array().ok_or("cases.json isn't a list")?;
-    assert!(cases.len() > 50, "{} cases", cases.len());
-    let mut wrong = Vec::new();
-    for case in cases {
-        let name = str_of(case, "name")?;
-        let got = parse_role(
-            str_of(case, "key")?,
-            str_of(case, "text")?.as_bytes(),
-            RoleSource::User,
-        )
-        .map_err(|problem| problem.words);
-        let same = match (&got, case["problem"].as_str(), case["syntax"].as_bool()) {
-            (Ok(role), None, None) => json!(role) == case["role"],
-            (Err(problem), Some(_), Some(true)) => problem.starts_with(SYNTAX),
-            (Err(problem), Some(want), None) => problem == want,
-            _ => false,
-        };
-        if !same {
-            wrong.push(format!(
-                "{name}: {got:?}, where cases.json has {}",
-                case["problem"]
-            ));
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    Ok(())
-}
-
-#[test]
-fn reads_the_built_in_role_files_to_the_definitions_builtins_json_records() -> Result<()> {
-    let want: Vec<RoleDefinition> = decode(&read("roles", "builtins.json")?)?;
-    let roles =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bazhen-work-config/config/roles");
-    for role in &want {
-        let key = role.key.as_str();
-        let bytes = fs::read(roles.join(format!("{key}.md"))).map_err(|e| format!("{key}: {e}"))?;
-        assert_eq!(
-            parse_role(key, &bytes, RoleSource::Builtin)
-                .map_err(|problem| problem.words)
-                .as_ref(),
-            Ok(role),
-            "{key}"
         );
     }
     Ok(())

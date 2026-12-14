@@ -8,7 +8,6 @@ license.workspace = true
 
 [dependencies]
 bazhen-protocol = { workspace = true }
-saphyr-parser = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

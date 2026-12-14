@@ -85,8 +85,8 @@ jobs:
               # 5.1, 3.6, 3.4, and bazhen-work-config unmeasured
               ["bazhen-harness", "bazhen-holder-proto", "bazhen-store", "bazhen-host-guard", "bazhen-json"],
               # 2.8, 2.7, 1.9, 1.8, and bazhen-json unmeasured
-              ["bazhen-holder", "bazhen-holder-engine", "bazhen-peer", "bazhen-core", "bazhen-client"],
-              # 2.7, 2.0, 1.7, 1.6, 1.5
+              ["bazhen-holder", "bazhen-holder-engine", "bazhen-peer", "bazhen-client"],
+              # 2.7, 2.0, 1.7, 1.5
           ]
           # The most crates in one job: the target job restores each one's caches in a step of
           # its own, since a step can't loop, and it has this many.
