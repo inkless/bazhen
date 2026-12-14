@@ -1,6 +1,7 @@
 //! Codex beside Claude Code: its throwaway home on a model provider, its managed app-server, and
 //! the thread its TUI titles its terminal with.
 
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -348,25 +349,30 @@ impl Daemon {
         output.ok_or_else(|| format!("no output of {command:?}").into())
     }
 
-    /// Has `launched` run `command` in its sandbox, then `echo <tag>=$?`, allowing it from the inbox
-    /// if its mode asks first: the call's output, once the model is sent it, and whether it asked.
-    /// The prompt must fit one row of the TUI.
-    pub(crate) fn ran_sandboxed(
+    /// Has `launched` call its shell to run `command`, then `echo <tag>=$?`: `escalated`, asking
+    /// to run outside its sandbox, else in it. It allows the call from the inbox if its mode asks
+    /// first. The call's output, the first the model is sent after the prompt, whether or not
+    /// the command ran, and whether its mode asked. The prompt must fit one row of the TUI.
+    pub(crate) fn ran_as(
         &self,
         model: &FakeResponses,
         launched: &LaunchAgentResponse,
         (command, tag): (&str, &str),
+        escalated: bool,
     ) -> Res<(String, bool)> {
-        self.prompt(
-            launched,
-            &format!("[[fake:sandboxed:{command}; echo {tag}=$?]]"),
-        )?;
+        let before: BTreeSet<String> = tool_outputs(model).into_iter().collect();
+        let prompt = if escalated {
+            shell_prompt(command, tag)
+        } else {
+            format!("[[fake:sandboxed:{command}; echo {tag}=$?]]")
+        };
+        self.prompt(launched, &prompt)?;
         let mut output = None;
         let mut asked = false;
         wait_within(&format!("the output of {command:?}"), UP, || {
             output = tool_outputs(model)
                 .into_iter()
-                .find(|o| o.contains(&format!("{tag}=")));
+                .find(|o| !before.contains(o));
             if output.is_none()
                 && !asked
                 && let Some(item) = self

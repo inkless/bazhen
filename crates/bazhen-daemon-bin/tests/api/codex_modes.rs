@@ -1,5 +1,6 @@
 //! Each permission mode on the pinned Codex: the settings it sends are ones that Codex takes,
-//! and an agent's command reaches the daemon from the sandbox each gives it.
+//! and how an agent's command reaches the daemon in each: the sandbox refuses the daemon's
+//! socket, so only an escalation the human approves does.
 
 use std::process::Command;
 
@@ -56,38 +57,54 @@ fn the_pinned_codex_takes_each_value_its_list_holds_and_no_other() {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn a_codex_agent_reaches_the_daemon_from_its_sandbox_in_each_mode_it_takes() {
+fn a_codex_agent_reaches_the_daemon_only_by_an_approved_escalation_and_in_read_only_not_at_all() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeResponses::start().unwrap();
     let daemon = Daemon::codex_on(&model, "").unwrap();
     let run = || -> Res<_> {
-        let mut reached = Vec::new();
+        let mut seen = Vec::new();
         for mode in ["ask", "auto", "readOnly"] {
-            let launched = daemon.launch_codex_in(mode, mode)?;
-            let (output, asked) =
-                daemon.ran_sandboxed(&model, &launched, ("../cli/bazhen agents whoami", mode))?;
-            reached.push((
-                mode,
-                asked,
-                output.contains(launched.agent_id.as_str()),
-                output.contains(&format!("{mode}=0")),
-                output,
-            ));
+            for (how, escalated) in [("in its sandbox", false), ("escalated", true)] {
+                let tag = format!("{mode}-{}", if escalated { "out" } else { "in" });
+                let launched = daemon.launch_codex_in(&tag, mode)?;
+                let (output, asked) = daemon.ran_as(
+                    &model,
+                    &launched,
+                    ("../cli/bazhen agents whoami", &tag),
+                    escalated,
+                )?;
+                let known = output.contains(launched.agent_id.as_str())
+                    && output.contains(&format!("{tag}=0"));
+                seen.push((mode, how, asked, known, output));
+            }
         }
-        Ok(reached)
+        Ok(seen)
     };
-    let reached = daemon.explained(run()).unwrap();
+    let seen = daemon.explained(run()).unwrap();
     assert_eq!(
-        reached
-            .iter()
-            .map(|(mode, asked, known, ok, _)| (*mode, *asked, *known, *ok))
+        seen.iter()
+            .map(|(mode, how, asked, known, _)| (*mode, *how, *asked, *known))
             .collect::<Vec<_>>(),
         [
-            ("ask", false, true, true),
-            ("auto", false, true, true),
-            ("readOnly", false, true, true)
+            ("ask", "in its sandbox", false, false),
+            ("ask", "escalated", true, true),
+            ("auto", "in its sandbox", false, false),
+            ("auto", "escalated", true, true),
+            ("readOnly", "in its sandbox", false, false),
+            ("readOnly", "escalated", false, false),
         ],
-        "in each mode the agent's sandboxed command reaches the daemon's socket unasked, is \
-         known as itself and exits 0: {reached:?}"
+        "(mode, how, asked, known to the daemon): ask and auto reach the daemon only once the \
+         human approves the escalation, and readOnly, which never asks, not at all: {seen:?}"
+    );
+    let unrefused: Vec<_> = seen
+        .iter()
+        .filter(|(_, how, _, _, output)| {
+            *how == "in its sandbox" && !output.contains("Operation not permitted")
+        })
+        .collect();
+    assert_eq!(
+        unrefused,
+        Vec::<&(&str, &str, bool, bool, String)>::new(),
+        "each mode's sandbox refuses the daemon's socket"
     );
 }
