@@ -37,6 +37,11 @@ export type Area = {
    * release, so an upgrade has one file to look at (docs/standards/ui.md).
    */
   unstableIn?: string;
+  /**
+   * Its only modules that may import React Stately, whose toast queue is React Aria's unstable toast
+   * API under names without the prefix (docs/standards/ui.md).
+   */
+  stateIn?: string[];
 };
 
 const PACKAGE_DIR: Record<string, string> = {
@@ -45,7 +50,8 @@ const PACKAGE_DIR: Record<string, string> = {
 };
 
 const RUNTIME_LIBS = ["ws", "@xterm/*"];
-const WIDGET_LIBS = ["react-aria-components", "react-aria-components/*"];
+const STATE_LIBS = ["react-stately", "react-stately/*"];
+const WIDGET_LIBS = ["react-aria-components", "react-aria-components/*", ...STATE_LIBS];
 // The protocol's subpaths the web may import: the zod generated from the Rust protocol, with the
 // helpers beside it, and the id its build speaks.
 const WEB_PROTOCOL = ["web", "id"];
@@ -87,6 +93,7 @@ export const MATRIX: Area[] = [
     platformFree: true,
     thirdParty: ["ws"],
     unstableIn: "Toast.tsx",
+    stateIn: ["toasts.ts", "Toast.tsx"],
   },
   // Repository scripts: Node tools with no package bans, listed so their small tests get the
   // small-test bans.
@@ -152,6 +159,7 @@ type Exempt = {
   extendsPlaywrightTest?: boolean;
   takesBareTest?: boolean;
   takesUnstable?: boolean;
+  takesState?: boolean;
 };
 
 function restrictions(area: Area, smallTest: boolean, exempt: Exempt = {}): Restriction {
@@ -194,11 +202,19 @@ function restrictions(area: Area, smallTest: boolean, exempt: Exempt = {}): Rest
   }
   if (area.unstableIn !== undefined && exempt.takesUnstable !== true) {
     patterns.push({
-      group: WIDGET_LIBS,
+      group: WIDGET_LIBS.filter((lib) => !STATE_LIBS.includes(lib)),
       importNamePattern: "^UNSTABLE_",
       message:
         `${where} takes React Aria's UNSTABLE_ exports only in ${area.dir}/${area.unstableIn}, ` +
         "so an upgrade that changes them has one file to look at (docs/standards/ui.md).",
+    });
+  }
+  if (area.stateIn !== undefined && exempt.takesState !== true) {
+    patterns.push({
+      group: STATE_LIBS,
+      message:
+        `${where} takes React Stately only in ${area.stateIn.map((f) => `${area.dir}/${f}`).join(", ")}: ` +
+        "its toast queue is React Aria's unstable toast API without the prefix (docs/standards/ui.md).",
     });
   }
   if (area.thirdParty?.length) {
@@ -248,17 +264,23 @@ function overrides(): Override[] {
               },
             },
           ]),
-      ...(area.unstableIn === undefined
-        ? []
-        : [
-            {
-              files: [`${area.dir}/${area.unstableIn}`],
-              rules: {
-                ...base,
-                "no-restricted-imports": restrictions(area, false, { takesUnstable: true }),
-              },
-            },
-          ]),
+      // One override for each file an exemption names, with all of that file's exemptions: a later
+      // override for the same file would replace the rule, not add to it.
+      ...[
+        ...new Set([
+          ...(area.unstableIn === undefined ? [] : [area.unstableIn]),
+          ...(area.stateIn ?? []),
+        ]),
+      ].map((file) => ({
+        files: [`${area.dir}/${file}`],
+        rules: {
+          ...base,
+          "no-restricted-imports": restrictions(area, false, {
+            takesUnstable: file === area.unstableIn,
+            takesState: area.stateIn?.includes(file) === true,
+          }),
+        },
+      })),
       ...(area.playwrightTestThrough === undefined
         ? []
         : [

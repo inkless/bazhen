@@ -407,7 +407,9 @@
               {
                 "group": [
                   "react-aria-components",
-                  "react-aria-components/*"
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
                 ],
                 "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in apps/web/src/ui (docs/standards/ui.md)."
               }
@@ -447,7 +449,9 @@
               {
                 "group": [
                   "react-aria-components",
-                  "react-aria-components/*"
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
                 ],
                 "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in apps/web/src/ui (docs/standards/ui.md)."
               },
@@ -515,7 +519,9 @@
               {
                 "group": [
                   "react-aria-components",
-                  "react-aria-components/*"
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
                 ],
                 "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in apps/web/src/ui (docs/standards/ui.md)."
               }
@@ -553,6 +559,13 @@
                 ],
                 "importNamePattern": "^UNSTABLE_",
                 "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in apps/web/src/ui/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Stately only in apps/web/src/ui/toasts.ts, apps/web/src/ui/Toast.tsx: its toast queue is React Aria's unstable toast API without the prefix (docs/standards/ui.md)."
               },
               {
                 "group": [
@@ -599,6 +612,46 @@
     },
     {
       "files": [
+        "apps/web/src/ui/toasts.ts"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*"
+                ],
+                "importNamePattern": "^UNSTABLE_",
+                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in apps/web/src/ui/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "apps/web/src/ui/**/*.test.ts",
         "apps/web/src/ui/**/*.test.tsx"
       ],
@@ -626,6 +679,13 @@
                 ],
                 "importNamePattern": "^UNSTABLE_",
                 "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in apps/web/src/ui/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Stately only in apps/web/src/ui/toasts.ts, apps/web/src/ui/Toast.tsx: its toast queue is React Aria's unstable toast API without the prefix (docs/standards/ui.md)."
               },
               {
                 "group": [
@@ -695,6 +755,13 @@
                 ],
                 "importNamePattern": "^UNSTABLE_",
                 "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in apps/web/src/ui/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Stately only in apps/web/src/ui/toasts.ts, apps/web/src/ui/Toast.tsx: its toast queue is React Aria's unstable toast API without the prefix (docs/standards/ui.md)."
               },
               {
                 "group": [

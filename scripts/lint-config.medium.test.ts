@@ -23,7 +23,12 @@ const FIXTURES: Record<string, string> = {
   "apps/web/src/d.tsx": 'export { Button } from "react-aria-components";\n',
   "apps/web/src/ui/e.tsx": 'export { Button } from "react-aria-components";\n',
   "apps/web/src/ui/Menu.tsx": 'export { UNSTABLE_Toast as Toast } from "react-aria-components";\n',
-  "apps/web/src/ui/Toast.tsx": 'export { UNSTABLE_Toast } from "react-aria-components";\n',
+  "apps/web/src/ui/Toast.tsx":
+    'export { UNSTABLE_Toast } from "react-aria-components";\n' +
+    'export type { ToastQueue } from "react-stately";\n',
+  "apps/web/src/ui/toasts.ts": 'export { ToastQueue } from "react-stately";\n',
+  "apps/web/src/ui/Popover.tsx": 'export { ToastQueue } from "react-stately";\n',
+  "apps/web/src/f.ts": 'export { ToastQueue } from "react-stately";\n',
   "tests/e2e/u.spec.ts":
     'export { test } from "@playwright/test";\nexport { expect } from "@playwright/test";\n',
   "tests/e2e/v.ts": 'import * as playwright from "@playwright/test";\nexport { playwright };\n',
@@ -106,6 +111,10 @@ describe("the generated oxlint config, run by oxlint", () => {
       // React Aria's UNSTABLE_ exports only in the one module an upgrade looks at.
       "apps/web/src/ui/Menu.tsx": ["eslint(no-restricted-imports)"],
       "apps/web/src/ui/Toast.tsx": [],
+      // React Stately, whose toast queue is the same unstable API unprefixed, only in the toast's two.
+      "apps/web/src/ui/toasts.ts": [],
+      "apps/web/src/ui/Popover.tsx": ["eslint(no-restricted-imports)"],
+      "apps/web/src/f.ts": ["eslint(no-restricted-imports)"],
       // Storage only through the web app's storage module; a name of the code's own is no use of it.
       "apps/web/src/z.ts": [
         "eslint(no-restricted-globals)",
