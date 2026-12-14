@@ -79,6 +79,8 @@ pub(crate) struct World {
     pub(crate) user_env: Env,
     pub(crate) home: String,
     pub(crate) socket: String,
+    /// The `bazhen` built beside the daemon, which Codex threads run as their tool server.
+    pub(crate) agent_cli: Option<String>,
 }
 
 /// Its captured environment by name alone: a value may be a secret of the user's.
@@ -89,6 +91,7 @@ impl std::fmt::Debug for World {
             .field("user_env", &self.user_env.keys().collect::<Vec<_>>())
             .field("home", &self.home)
             .field("socket", &self.socket)
+            .field("agent_cli", &self.agent_cli)
             .finish()
     }
 }
@@ -121,6 +124,7 @@ pub(crate) fn served(world: World) -> Harnesses {
         user_env,
         home,
         socket,
+        agent_cli,
     } = world;
     let transcripts = TranscriptReader::new(Box::new(|message| {
         tracing::warn!("bazhen: {message}");
@@ -154,6 +158,7 @@ pub(crate) fn served(world: World) -> Harnesses {
                 .ok()
                 .map(|real| real.to_string_lossy().into_owned())
         }),
+        agent_cli,
     })
 }
 
@@ -168,6 +173,7 @@ mod tests {
             user_env: Env::from([("API_KEY".into(), "s3cret".into())]),
             home: "/home/u".to_owned(),
             socket: "/run/b.sock".to_owned(),
+            agent_cli: None,
         };
         for shown in [format!("{world:?}"), format!("{world:#?}")] {
             assert!(!shown.contains("s3cret"), "{shown}");
@@ -183,6 +189,7 @@ mod tests {
             user_env: Env::new(),
             home: "/home/u".to_owned(),
             socket: "/run/b.sock".to_owned(),
+            agent_cli: None,
         });
         let ids = bazhen_protocol::agents::HarnessId::ALL.map(|id| served.get(id).is_some());
         assert_eq!(ids, [true, true]);
@@ -232,6 +239,7 @@ mod tests {
             user_env: Env::default(),
             home: dir.path().display().to_string(),
             socket: "/socket".to_owned(),
+            agent_cli: None,
         });
         let harness = served
             .get(bazhen_protocol::agents::HarnessId::ClaudeCode)

@@ -1186,6 +1186,7 @@ impl Agents {
             compact_window_tokens: compact_window_tokens.map(u64::from),
             model,
             permission_mode,
+            agent: Some(agent.clone()),
         };
         let spec = match spec_of(harness, &request, past.as_ref(), channel).await {
             Ok(spec) => spec,

@@ -18,6 +18,11 @@ pub(crate) struct Lookup {
     built: PathBuf,
 }
 
+/// The `bazhen` built beside `exe`, the daemon, resolved through links, if one runs there.
+pub(crate) fn built(exe: &Path) -> Option<String> {
+    runnable(&exe.parent()?.join("bazhen"))
+}
+
 impl Lookup {
     /// The agents' `bazhen` as `env`, the environment captured for them, finds it, beside the CLI
     /// built beside `exe`, the daemon.

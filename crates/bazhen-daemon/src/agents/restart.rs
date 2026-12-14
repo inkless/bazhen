@@ -644,6 +644,7 @@ impl Agents {
             compact_window_tokens: again.launch.compact_window_tokens.map(u64::from),
             model: again.launch.model.clone(),
             permission_mode: again.launch.permission_mode,
+            agent: Some(agent.clone()),
         };
         let channel = again.channel.map(|c| c as &dyn ChannelPort);
         let starting = match again.session {

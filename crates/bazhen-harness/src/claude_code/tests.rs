@@ -50,6 +50,7 @@ fn deps(files: &[(&str, &str)], mode: Option<&str>) -> HarnessDeps {
         now_ms: Box::new(|| 0),
         daemon_socket: "/run/bazhen.sock".to_owned(),
         real_path: std::sync::Arc::new(|_| None),
+        agent_cli: None,
     }
 }
 

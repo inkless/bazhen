@@ -135,7 +135,6 @@ fn bound_of(reads: Reads<'_>, id: &str) -> rusqlite::Result<Option<Bound>> {
         return Ok(None);
     };
     Ok(Some(Bound {
-        agent,
         session,
         launch: LaunchRequest {
             cwd: launch.cwd,
@@ -147,7 +146,9 @@ fn bound_of(reads: Reads<'_>, id: &str) -> rusqlite::Result<Option<Bound>> {
             compact_window_tokens: launch.compact_window_tokens.map(u64::from),
             model: launch.model,
             permission_mode: launch.permission_mode,
+            agent: Some(agent.clone()),
         },
+        agent,
     }))
 }
 

@@ -159,6 +159,7 @@ fn fixture() -> Fixture {
         now_ms: Box::new(|| 0),
         daemon_socket: "/run/b.sock".to_owned(),
         real_path: Arc::new(|path| Some(path.to_owned())),
+        agent_cli: None,
     });
     let agents = Arc::new(agents_over(&store, &dir, served, &hooks, &fake));
     let ran = Arc::new(Ran::default());

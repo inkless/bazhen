@@ -164,6 +164,7 @@ fn fixture_launched(
         now_ms: Box::new(|| 0),
         daemon_socket: "/run/b.sock".to_owned(),
         real_path: Arc::new(|path| Some(path.to_owned())),
+        agent_cli: None,
     });
     let fake = Arc::new(Fake::default());
     let agents = Arc::new(agents_over(&store, &dir, served, &hooks, Arc::clone(&fake)));
@@ -1225,6 +1226,7 @@ fn picks_up_each_served_agent_on_its_session_with_what_its_launch_set() {
                 compact_window_tokens: Some(200_000),
                 model: None,
                 permission_mode: None,
+                agent: Some(f.agent.clone()),
             }
         )]
     );

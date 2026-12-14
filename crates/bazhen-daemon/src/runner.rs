@@ -121,6 +121,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         user_env: captured.env.clone(),
         home: startup.home.clone(),
         socket: startup.paths.socket.clone(),
+        agent_cli: crate::agent_cli::built(&exe),
     });
     Ok(Runner {
         commands: Arc::new(Commands::new(captured.env.clone())),

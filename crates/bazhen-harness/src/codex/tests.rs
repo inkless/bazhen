@@ -194,6 +194,7 @@ pub(super) fn harness() -> Codex {
     let starts = launch::Starts {
         remote: REMOTE.to_owned(),
         socket: None,
+        cli: None,
     };
     Codex::on(starts, Home::new(HOME.to_owned(), Arc::new(|_| None)))
 }
@@ -1105,6 +1106,11 @@ fn settings(config: &[(&str, threads::Setting)]) -> Value {
             threads::Setting::Text(text) => json!(text),
             threads::Setting::Number(n) => json!(n),
             threads::Setting::List(items) => json!(items),
+            threads::Setting::Approved(tools) => tools
+                .iter()
+                .map(|&tool| (tool.to_owned(), json!({ "approval_mode": "approve" })))
+                .collect::<serde_json::Map<_, _>>()
+                .into(),
         };
         ((*key).to_owned(), value)
     });
@@ -1237,6 +1243,7 @@ pub(super) fn launch_request(options: &Value) -> LaunchRequest {
         compact_window_tokens: options["compactWindowTokens"].as_u64(),
         model: None,
         permission_mode: None,
+        agent: None,
     }
 }
 
@@ -1297,6 +1304,7 @@ fn launches_and_resumes_as_the_typescript_adapter_did() {
         let starts = launch::Starts {
             remote: REMOTE.to_owned(),
             socket: case["socket"].as_str().map(str::to_owned),
+            cli: None,
         };
         let codex = Codex::on(starts, Home::new(HOME.to_owned(), Arc::new(|_| None)));
         let request = launch_request(&case["options"]);
@@ -1607,6 +1615,7 @@ fn a_thread_on_the_daemons_socket_keeps_it_through_the_users_include_only() {
     let starts = launch::Starts {
         remote: REMOTE.to_owned(),
         socket: Some("/run/b.sock".to_owned()),
+        cli: None,
     };
     let codex = Codex::on(starts, Home::new(HOME.to_owned(), Arc::new(|_| None)));
     let request = launch_request(&json!({}));
@@ -1989,6 +1998,7 @@ fn codex_is_on_the_server_in_the_users_codex_home_and_its_threads_reach_the_daem
         now_ms: Box::new(|| 0),
         daemon_socket: "/run/bazhen.sock".to_owned(),
         real_path: std::sync::Arc::new(|_| None),
+        agent_cli: None,
     };
     let starts = |codex_home| Codex::new(&deps(codex_home)).starts;
     assert_eq!(
@@ -1996,6 +2006,7 @@ fn codex_is_on_the_server_in_the_users_codex_home_and_its_threads_reach_the_daem
         launch::Starts {
             remote: REMOTE.to_owned(),
             socket: Some("/run/bazhen.sock".to_owned()),
+            cli: None,
         }
     );
     assert_eq!(
@@ -2142,4 +2153,212 @@ fn refuses_a_fork_the_app_server_answered_with_the_original_thread() {
         "{forked:?}"
     );
     assert!(!server.sent().to_string().contains("thread/inject_items"));
+}
+
+/// What `codex` gave a thread of `request` to start with, and the TUI's `-c` flags with it.
+fn started_with(codex: &Codex, request: &LaunchRequest) -> (Value, Vec<String>) {
+    let server = Server::new(fixture("starts.json")[0]["answers"].clone());
+    let spec = ready(codex.launch(request, Some(&server))).unwrap();
+    let sent = server.sent();
+    let start = sent
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["method"] == "thread/start")
+        .unwrap();
+    (start["params"]["config"].clone(), spec.argv)
+}
+
+/// A Codex on the daemon's socket, with `cli` to serve its agents' tools.
+fn serving(cli: Option<&str>) -> Codex {
+    let starts = launch::Starts {
+        remote: REMOTE.to_owned(),
+        socket: Some("/run/b.sock".to_owned()),
+        cli: cli.map(str::to_owned),
+    };
+    Codex::on(starts, Home::new(HOME.to_owned(), Arc::new(|_| None)))
+}
+
+/// The keys of `config` that set up an MCP server.
+fn server_keys(config: &Value) -> BTreeSet<String> {
+    config
+        .as_object()
+        .unwrap()
+        .keys()
+        .filter(|key| key.starts_with("mcp_servers."))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn a_threads_server_offers_and_runs_unasked_exactly_its_modes_row_of_the_tool_table() {
+    use bazhen_protocol::tools::{AGENT_TOOL_TIMEOUT_S, tools_for};
+    let codex = serving(Some("/opt/bazhen/bin/bazhen"));
+    let modes = PermissionMode::ALL
+        .into_iter()
+        .filter(|mode| mode.fits(HarnessId::Codex))
+        .map(Some);
+    for mode in modes.chain([None]) {
+        let request = LaunchRequest {
+            permission_mode: mode,
+            agent: Some(agent()),
+            ..launch_request(&json!({}))
+        };
+        let (config, tui) = started_with(&codex, &request);
+        let row: Vec<&str> = tools_for(mode).map(|tool| tool.name).collect();
+        let served_as: Vec<&str> = match mode {
+            Some(mode) => vec!["mcp", "--permission-mode", mode.as_str()],
+            None => vec!["mcp"],
+        };
+        let approved: serde_json::Map<String, Value> = row
+            .iter()
+            .map(|&tool| (tool.to_owned(), json!({ "approval_mode": "approve" })))
+            .collect();
+        let want = json!({
+            "mcp_servers.bazhen.command": "/opt/bazhen/bin/bazhen",
+            "mcp_servers.bazhen.args": served_as,
+            "mcp_servers.bazhen.env.BAZHEN_SOCKET": "/run/b.sock",
+            "mcp_servers.bazhen.env.BAZHEN_AGENT_ID": agent().as_str(),
+            "mcp_servers.bazhen.enabled_tools": row,
+            "mcp_servers.bazhen.tools": approved,
+            "mcp_servers.bazhen.tool_timeout_sec": AGENT_TOOL_TIMEOUT_S,
+        });
+        let given: serde_json::Map<String, Value> = server_keys(&config)
+            .into_iter()
+            .map(|key| (key.clone(), config[&key].clone()))
+            .collect();
+        assert_eq!(Value::Object(given), want, "{mode:?}");
+
+        // The TUI loads the thread with the same, as TOML.
+        let enabled = format!(
+            "mcp_servers.bazhen.enabled_tools=[{}]",
+            row.iter()
+                .map(|tool| format!("\"{tool}\""))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        let tools = format!(
+            "mcp_servers.bazhen.tools={{{}}}",
+            row.iter()
+                .map(|tool| format!("{tool} = {{ approval_mode = \"approve\" }}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        assert!(tui.contains(&enabled), "{mode:?}: {tui:?}");
+        assert!(tui.contains(&tools), "{mode:?}: {tui:?}");
+        let flags = tui.iter().filter(|a| a.starts_with("mcp_servers.")).count();
+        assert_eq!(flags, want.as_object().unwrap().len(), "{mode:?}: {tui:?}");
+    }
+}
+
+#[test]
+fn a_thread_resumed_keeps_its_server_as_it_was_started_with() {
+    let codex = serving(Some("/opt/bazhen/bin/bazhen"));
+    let request = LaunchRequest {
+        permission_mode: Some(PermissionMode::ReadOnly),
+        agent: Some(agent()),
+        ..launch_request(&json!({}))
+    };
+    let (started, _) = started_with(&codex, &request);
+    let session = ExternalRef {
+        environment_id: EnvironmentId::parse("env_0190a1b2c3d47abc8def0123456789ab").unwrap(),
+        kind: ExternalRefKind::CodexThread,
+        id: THREAD.to_owned(),
+    };
+    let server = Server::new(fixture("starts.json")[0]["answers"].clone());
+    ready(codex.resume(&request, &session, Some(&server)).unwrap()).unwrap();
+    let sent = server.sent();
+    let resume = sent
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["method"] == "thread/resume")
+        .unwrap();
+    let resumed = &resume["params"]["config"];
+    assert!(!server_keys(&started).is_empty());
+    assert_eq!(server_keys(resumed), server_keys(&started));
+    for key in server_keys(&started) {
+        assert_eq!(resumed[&key], started[&key], "{key}");
+    }
+}
+
+#[test]
+fn a_thread_gets_no_server_without_a_bazhen_to_run_an_agent_or_a_socket() {
+    let with_agent = LaunchRequest {
+        permission_mode: Some(PermissionMode::Auto),
+        agent: Some(agent()),
+        ..launch_request(&json!({}))
+    };
+    let no_agent = LaunchRequest {
+        agent: None,
+        ..with_agent.clone()
+    };
+    let no_socket = {
+        let starts = launch::Starts {
+            remote: REMOTE.to_owned(),
+            socket: None,
+            cli: Some("/opt/bazhen/bin/bazhen".to_owned()),
+        };
+        Codex::on(starts, Home::new(HOME.to_owned(), Arc::new(|_| None)))
+    };
+    let cases = [
+        ("no bazhen", serving(None), &with_agent),
+        (
+            "no agent",
+            serving(Some("/opt/bazhen/bin/bazhen")),
+            &no_agent,
+        ),
+        ("no socket", no_socket, &with_agent),
+    ];
+    for (name, codex, request) in cases {
+        let server = Server::new(fixture("starts.json")[0]["answers"].clone());
+        let spec = ready(codex.launch(request, Some(&server))).unwrap();
+        let sent = server.sent();
+        for message in sent.as_array().unwrap() {
+            let config = &message["params"]["config"];
+            if config.is_object() {
+                assert_eq!(server_keys(config), BTreeSet::new(), "{name}");
+            }
+        }
+        assert!(
+            !spec.argv.iter().any(|a| a.starts_with("mcp_servers.")),
+            "{name}: {:?}",
+            spec.argv
+        );
+    }
+}
+
+/// The text of the item that binds the thread a launch on `server` loaded.
+fn bound_with(server: &Server) -> String {
+    let sent = server.sent();
+    let inject = sent
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["method"] == "thread/inject_items")
+        .unwrap();
+    inject["params"]["items"][0]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn a_thread_with_the_tools_is_told_to_call_them_and_one_without_hears_nothing_of_them() {
+    let request = LaunchRequest {
+        permission_mode: Some(PermissionMode::Auto),
+        agent: Some(agent()),
+        instructions: Some("Run bazhen agents whoami.".to_owned()),
+        ..launch_request(&json!({}))
+    };
+    for (codex, told) in [
+        (serving(Some("/opt/bazhen/bin/bazhen")), true),
+        (serving(None), false),
+    ] {
+        let server = Server::new(fixture("starts.json")[0]["answers"].clone());
+        ready(codex.launch(&request, Some(&server))).unwrap();
+        let text = bound_with(&server);
+        assert!(text.ends_with("\n\nRun bazhen agents whoami."), "{text}");
+        assert_eq!(text.contains("bazhen MCP server"), told, "{text}");
+    }
 }

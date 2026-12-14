@@ -445,6 +445,9 @@ pub struct HarnessDeps {
     /// A path with every link in it resolved, as `realpath` gives it, or none for one that
     /// doesn't exist: a harness's server may name the same directory by another path.
     pub real_path: Arc<Lookup>,
+    /// The `bazhen` built with this daemon, which speaks its protocol, for a harness to run as its
+    /// agents' tool server; none when none is built beside it.
+    pub agent_cli: Option<String>,
 }
 
 impl fmt::Debug for HarnessDeps {
@@ -453,6 +456,7 @@ impl fmt::Debug for HarnessDeps {
             .field("hook_command", &self.hook_command)
             .field("home", &self.home)
             .field("daemon_socket", &self.daemon_socket)
+            .field("agent_cli", &self.agent_cli)
             .finish_non_exhaustive()
     }
 }

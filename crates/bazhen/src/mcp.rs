@@ -902,6 +902,17 @@ mod tests {
         assert_eq!(waited.value("timeout"), Some("30"));
     }
 
+    /// Codex ends a tool call it has waited `AGENT_TOOL_TIMEOUT_S` on: the longest wait, with
+    /// the call that asks for it and the margin the CLI waits past it, ends before then.
+    #[test]
+    fn codex_waits_on_a_tool_past_the_longest_wait_the_tool_makes() {
+        use crate::call::{CALL, WAIT_MARGIN};
+        use bazhen_protocol::tools::{AGENT_TOOL_TIMEOUT_S, AGENT_TOOL_WAIT_MAX_S};
+        use std::time::Duration;
+        let longest = Duration::from_secs(AGENT_TOOL_WAIT_MAX_S) + CALL + WAIT_MARGIN;
+        assert!(Duration::from_secs(AGENT_TOOL_TIMEOUT_S) > longest);
+    }
+
     #[test]
     fn a_wait_is_held_to_the_longest_a_tool_may_wait() {
         let schema = listed(tool("agents_wait"));
