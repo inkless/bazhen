@@ -1,11 +1,31 @@
 import { describe, expect, it } from "vitest";
 import {
+  coveringTest,
   declaredTokens,
   hasRuntimeCode,
   offTokenLines,
   signalChokepointFailures,
   suppressionFailures,
 } from "./check-standards.ts";
+
+describe("coveringTest", () => {
+  it("is the gallery's smoke test for a web story", () => {
+    expect(coveringTest("apps/web/src/ui/Button.stories.tsx", {})).toBe(
+      "tests/e2e/gallery.spec.ts",
+    );
+  });
+
+  it("is the listed test for a listed file", () => {
+    expect(
+      coveringTest("apps/web/src/App.tsx", { "apps/web/src/App.tsx": "tests/e2e/a.spec.ts" }),
+    ).toBe("tests/e2e/a.spec.ts");
+  });
+
+  it("is none for a web component, or for a story outside the web app", () => {
+    expect(coveringTest("apps/web/src/ui/Button.tsx", {})).toBeUndefined();
+    expect(coveringTest("packages/protocol/src/a.stories.tsx", {})).toBeUndefined();
+  });
+});
 
 describe("hasRuntimeCode", () => {
   it("is false for a type-only module", () => {

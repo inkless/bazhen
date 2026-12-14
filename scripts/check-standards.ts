@@ -77,13 +77,24 @@ export function hasRuntimeCode(source: string): boolean {
 
 const SIBLING_TESTS = [".test.ts", ".test.tsx", ".medium.test.ts", ".medium.test.tsx"];
 
+/** The web's stories are covered by the gallery's smoke test, which opens every one of them. */
+const STORIES_TEST = "tests/e2e/gallery.spec.ts";
+
+/** The test that covers a source file from elsewhere than beside it, if one does. */
+export const coveringTest = (
+  file: string,
+  elsewhere: Readonly<Record<string, string>>,
+): string | undefined =>
+  elsewhere[file] ??
+  (file.startsWith("apps/web/src/") && file.endsWith(".stories.tsx") ? STORIES_TEST : undefined);
+
 function checkSiblingTests(): void {
   const dirs = readdirSync(join(root, "packages"))
     .map((p) => `packages/${p}/src`)
     .concat(readdirSync(join(root, "apps")).map((a) => `apps/${a}/src`))
     .concat(["scripts"]);
   for (const file of dirs.flatMap(sourceFiles)) {
-    const covering = COVERED_ELSEWHERE[file];
+    const covering = coveringTest(file, COVERED_ELSEWHERE);
     if (covering !== undefined) {
       if (!existsSync(join(root, covering))) {
         failures.push(`${file}: its covering test ${covering} no longer exists.`);
@@ -149,7 +160,7 @@ const BORDER_STYLE = /\b(solid|dashed|dotted|double|groove|ridge|inset|outset)\b
 const TOKEN_FILES = new Set([
   TOKENS_CSS,
   "apps/web/src/ui/token-sheet.ts",
-  "apps/web/src/ui/swatches.tsx",
+  "apps/web/src/ui/colours.stories.tsx",
 ]);
 /**
  * The app icon, which the browser and the OS draw as an image outside any page, where no token
