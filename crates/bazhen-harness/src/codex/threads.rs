@@ -117,6 +117,7 @@ pub(super) fn title_prefix(title: &str) -> Option<&str> {
 pub(super) enum Setting {
     Text(String),
     Number(u64),
+    Flag(bool),
     List(Vec<String>),
     /// Tools a server's thread runs without asking: a table of each one's `approval_mode`.
     Approved(Vec<&'static str>),
@@ -149,7 +150,13 @@ pub(super) fn thread_config(socket: &str) -> Vec<(&'static str, Setting)> {
 /// filters its environment, so the server is given both. The thread is offered the tools `mode`
 /// allows, and runs them without asking, as a Claude Code agent runs these verbs: the daemon
 /// decides what each caller may do with them. A wait runs until the longest a tool may wait, and
-/// a margin for its reply.
+/// a margin for its reply. A server the user's own config names `bazhen` is merged under these,
+/// so each of its settings that could switch the server off, narrow its tools or move it is set
+/// here too; a `url` there can't be, and Codex refuses the thread's config over it.
+/// How long Codex waits for a thread's `bazhen mcp` to start: it reads no file and asks the daemon
+/// nothing until its first call.
+const SERVER_START_S: u64 = 30;
+
 pub(super) fn tools_config(
     socket: &str,
     cli: &str,
@@ -180,6 +187,18 @@ pub(super) fn tools_config(
         (
             "mcp_servers.bazhen.tool_timeout_sec",
             Setting::Number(AGENT_TOOL_TIMEOUT_S),
+        ),
+        ("mcp_servers.bazhen.enabled", Setting::Flag(true)),
+        ("mcp_servers.bazhen.required", Setting::Flag(false)),
+        (
+            "mcp_servers.bazhen.disabled_tools",
+            Setting::List(Vec::new()),
+        ),
+        ("mcp_servers.bazhen.env_vars", Setting::List(Vec::new())),
+        ("mcp_servers.bazhen.cwd", Setting::Text("/".to_owned())),
+        (
+            "mcp_servers.bazhen.startup_timeout_sec",
+            Setting::Number(SERVER_START_S),
         ),
     ]
 }

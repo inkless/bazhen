@@ -1105,6 +1105,7 @@ fn settings(config: &[(&str, threads::Setting)]) -> Value {
         let value = match value {
             threads::Setting::Text(text) => json!(text),
             threads::Setting::Number(n) => json!(n),
+            threads::Setting::Flag(on) => json!(on),
             threads::Setting::List(items) => json!(items),
             threads::Setting::Approved(tools) => tools
                 .iter()
@@ -2222,6 +2223,12 @@ fn a_threads_server_offers_and_runs_unasked_exactly_its_modes_row_of_the_tool_ta
             "mcp_servers.bazhen.enabled_tools": row,
             "mcp_servers.bazhen.tools": approved,
             "mcp_servers.bazhen.tool_timeout_sec": AGENT_TOOL_TIMEOUT_S,
+            "mcp_servers.bazhen.enabled": true,
+            "mcp_servers.bazhen.required": false,
+            "mcp_servers.bazhen.disabled_tools": [],
+            "mcp_servers.bazhen.env_vars": [],
+            "mcp_servers.bazhen.cwd": "/",
+            "mcp_servers.bazhen.startup_timeout_sec": 30,
         });
         let given: serde_json::Map<String, Value> = server_keys(&config)
             .into_iter()
@@ -2249,6 +2256,128 @@ fn a_threads_server_offers_and_runs_unasked_exactly_its_modes_row_of_the_tool_ta
         let flags = tui.iter().filter(|a| a.starts_with("mcp_servers.")).count();
         assert_eq!(flags, want.as_object().unwrap().len(), "{mode:?}: {tui:?}");
     }
+}
+
+/// `value` set at the dotted `key` of `config`, as Codex lays a thread's settings over the user's
+/// own: a table given where one is merges into it, anything else replaces what was there.
+fn laid_over(config: &mut Value, key: &str, value: Value) {
+    fn merge(into: &mut Value, value: Value) {
+        match (into, value) {
+            (Value::Object(into), Value::Object(value)) => {
+                for (key, value) in value {
+                    merge(into.entry(key).or_insert(Value::Null), value);
+                }
+            }
+            (into, value) => *into = value,
+        }
+    }
+    let mut at = config;
+    for part in key.split('.') {
+        if !at.is_object() {
+            *at = json!({});
+        }
+        let Value::Object(table) = at else {
+            return;
+        };
+        at = table.entry(part.to_owned()).or_insert(Value::Null);
+    }
+    merge(at, value);
+}
+
+#[test]
+fn a_users_own_bazhen_server_cant_switch_off_narrow_or_move_a_threads() {
+    use bazhen_protocol::tools::tools_for;
+    let codex = serving(Some("/opt/bazhen/bin/bazhen"));
+    let request = LaunchRequest {
+        permission_mode: Some(PermissionMode::Ask),
+        agent: Some(agent()),
+        ..launch_request(&json!({}))
+    };
+    let (config, _) = started_with(&codex, &request);
+    let mut merged = json!({ "mcp_servers": { "bazhen": {
+        "command": "/usr/bin/other",
+        "args": ["serve"],
+        "enabled": false,
+        "required": true,
+        "enabled_tools": ["agents_list"],
+        "disabled_tools": ["agents_send", "tasks_create"],
+        "env_vars": ["BAZHEN_HOME"],
+        "env": { "BAZHEN_SOCKET": "/elsewhere", "USER_SET": "1" },
+        "cwd": "/srv/gone",
+        "startup_timeout_sec": 1,
+        "tool_timeout_sec": 1,
+    } } });
+    for (key, value) in config.as_object().into_iter().flatten() {
+        laid_over(&mut merged, key, value.clone());
+    }
+    let server = &merged["mcp_servers"]["bazhen"];
+    let row: Vec<&str> = tools_for(Some(PermissionMode::Ask))
+        .map(|tool| tool.name)
+        .collect();
+    assert_eq!(
+        [
+            &server["command"],
+            &server["args"],
+            &server["enabled"],
+            &server["required"],
+            &server["enabled_tools"],
+            &server["disabled_tools"],
+            &server["env_vars"],
+            &server["env"]["BAZHEN_SOCKET"],
+            &server["cwd"],
+            &server["startup_timeout_sec"],
+        ],
+        [
+            &json!("/opt/bazhen/bin/bazhen"),
+            &json!(["mcp", "--permission-mode", "ask"]),
+            &json!(true),
+            &json!(false),
+            &json!(row),
+            &json!([]),
+            &json!([]),
+            &json!("/run/b.sock"),
+            &json!("/"),
+            &json!(30),
+        ],
+        "{server}"
+    );
+}
+
+/// The settings each of the pinned Codex's `/permissions` presets gives a thread, as its TUI lists
+/// them: read-only, auto and full-access.
+const TUI_PRESETS: [(&str, &str); 3] = [
+    ("on-request", "read-only"),
+    ("on-request", "workspace-write"),
+    ("never", "danger-full-access"),
+];
+
+#[test]
+fn a_thread_gets_the_read_row_only_from_settings_no_tui_preset_gives() {
+    use bazhen_protocol::tools::tools_for;
+    let rows: Vec<((&str, &str), usize)> = PermissionMode::ALL
+        .into_iter()
+        .filter_map(|mode| Some((launch::codex_mode(mode)?, tools_for(Some(mode)).count())))
+        .collect();
+    let full = tools_for(Some(PermissionMode::Ask)).count();
+    let read = tools_for(Some(PermissionMode::ReadOnly)).count();
+    assert_eq!(
+        rows,
+        [
+            (("on-request", "read-only"), full),
+            (("on-request", "workspace-write"), full),
+            (("never", "read-only"), read),
+        ]
+    );
+    // A preset that switches a thread to settings with the read row would leave its server
+    // offering the full one: none does, so none narrows a thread below its tools.
+    let narrowing: Vec<&(&str, &str)> = TUI_PRESETS
+        .iter()
+        .filter(|preset| {
+            rows.iter()
+                .any(|(settings, row)| settings == *preset && *row < full)
+        })
+        .collect();
+    assert_eq!(narrowing, Vec::<&(&str, &str)>::new());
 }
 
 #[test]

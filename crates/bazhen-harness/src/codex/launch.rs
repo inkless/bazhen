@@ -185,6 +185,7 @@ fn config_field(config: &[(&'static str, Setting)], params: &mut Map<String, Val
             let value = match value {
                 Setting::Text(text) => json!(text),
                 Setting::Number(n) => json!(n),
+                Setting::Flag(on) => json!(on),
                 Setting::List(items) => json!(items),
                 Setting::Approved(tools) => tools
                     .iter()
@@ -204,6 +205,7 @@ fn config_flags(config: &[(&'static str, Setting)]) -> impl Iterator<Item = Stri
         let value = match value {
             Setting::Text(text) => toml_string(text),
             Setting::Number(n) => n.to_string(),
+            Setting::Flag(on) => on.to_string(),
             Setting::List(items) => format!(
                 "[{}]",
                 items
