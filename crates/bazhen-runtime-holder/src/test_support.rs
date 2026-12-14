@@ -41,6 +41,22 @@ impl Drop for TempDir {
     }
 }
 
+/// What `tracing` wrote while `body` ran, on this thread: a few lines, which a pipe's buffer holds.
+#[cfg(target_os = "macos")]
+pub(crate) fn logged(body: impl FnOnce()) -> String {
+    use std::io::Read as _;
+    let (mut reader, writer) = std::io::pipe().unwrap();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || writer.try_clone().unwrap())
+        .with_ansi(false)
+        .finish();
+    // The subscriber, and with it the last of the pipe's writers, is dropped as this returns.
+    tracing::subscriber::with_default(subscriber, body);
+    let mut log = String::new();
+    reader.read_to_string(&mut log).unwrap();
+    log
+}
+
 /// Runs `future` on a runtime of its own, failing the test once it has waited `STUCK`.
 pub(crate) fn block_on<F: Future>(future: F) -> F::Output {
     tokio::runtime::Builder::new_current_thread()

@@ -98,12 +98,133 @@ fn private_dir(dir: &Path, uid: u32) -> Result<(), UnsafeHolderDir> {
     Ok(())
 }
 
+/// Why a terminal's lock wasn't taken: a holder holds it, or there is no lock file a holder could
+/// hold. Neither proves that no holder serves the terminal: a holder whose lock file was removed,
+/// or replaced by a file that isn't one, holds the file it opened until it next looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Untaken {
+    Held,
+    Missing,
+}
+
+/// What `remove_dead` did with a terminal's socket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DeadSocket {
+    /// It was a socket, and is gone.
+    Removed,
+    /// Nothing was at its path.
+    Absent,
+    /// Something other than a socket is at its path, and is left.
+    NotASocket,
+    /// It is left, as no holder was proven not to serve it.
+    Kept(Untaken),
+}
+
+/// Takes the lock of the terminal whose socket is `socket` (`<id>.lock` beside it), if no holder
+/// holds it. A holder holds it for its whole life and binds the socket only while it does, so
+/// while it is taken no holder serves the socket and none can bind it. The file at the name is
+/// opened only if it is a regular file, and taken only if the file opened is that one.
+fn take_lock(socket: &Path) -> std::io::Result<Result<std::fs::File, Untaken>> {
+    use rustix::fs::{FlockOperation, flock};
+    let name = socket.with_extension("lock");
+    let named = match std::fs::symlink_metadata(&name) {
+        Ok(named) if named.file_type().is_file() => named,
+        Ok(_) => return Ok(Err(Untaken::Missing)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Err(Untaken::Missing)),
+        Err(e) => return Err(e),
+    };
+    let file = match std::fs::File::open(&name) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Err(Untaken::Missing)),
+        Err(e) => return Err(e),
+    };
+    let opened = file.metadata()?;
+    if (opened.dev(), opened.ino()) != (named.dev(), named.ino()) {
+        return Ok(Err(Untaken::Missing));
+    }
+    match flock(&file, FlockOperation::NonBlockingLockExclusive) {
+        Ok(()) => Ok(Ok(file)),
+        Err(rustix::io::Errno::WOULDBLOCK) => Ok(Err(Untaken::Held)),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Removes a dead holder's socket at `socket`, only while its terminal's lock is taken, so that
+/// no holder serves it and none can bind it meanwhile. Nothing else is done while the lock is
+/// held, a moment a holder starting then waits out. The lock file itself is never removed: two
+/// later holders could each lock a different file of its name.
+pub(crate) fn remove_dead(socket: &Path) -> std::io::Result<DeadSocket> {
+    use std::os::unix::fs::FileTypeExt as _;
+    let lock = match take_lock(socket)? {
+        Ok(lock) => lock,
+        Err(untaken) => return Ok(DeadSocket::Kept(untaken)),
+    };
+    let removed = match std::fs::symlink_metadata(socket) {
+        Ok(found) if found.file_type().is_socket() => match std::fs::remove_file(socket) {
+            Ok(()) => Ok(DeadSocket::Removed),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(DeadSocket::Absent),
+            Err(e) => Err(e),
+        },
+        Ok(_) => Ok(DeadSocket::NotASocket),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(DeadSocket::Absent),
+        Err(e) => Err(e),
+    };
+    drop(lock);
+    removed
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::symlink;
 
     use super::*;
     use crate::test_support::{TempDir, me};
+
+    /// A file at `name`, locked as a holder locks its terminal's, until it drops.
+    fn held(name: &Path) -> std::fs::File {
+        let file = std::fs::File::create(name).unwrap();
+        rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive).unwrap();
+        file
+    }
+
+    /// A socket file nothing listens at, as a killed holder leaves.
+    fn dead_socket(path: &Path) {
+        drop(std::os::unix::net::UnixListener::bind(path).unwrap());
+    }
+
+    /// A dead holder's socket is removed only while its lock is free; one whose lock a holder
+    /// holds, or that has no lock file, or a symlink there, is kept. The lock file stays, and is
+    /// free again after.
+    #[test]
+    fn removes_a_dead_socket_only_while_its_lock_is_free() {
+        let dir = TempDir::new();
+        let at = |n: u32| dir.path().join(format!("t{n}.sock"));
+        for n in 1..=5 {
+            dead_socket(&at(n));
+        }
+        drop(std::fs::File::create(at(1).with_extension("lock")).unwrap());
+        let _held = held(&at(2).with_extension("lock"));
+        symlink(at(1).with_extension("lock"), at(4).with_extension("lock")).unwrap();
+        std::fs::create_dir(at(5).with_extension("lock")).unwrap();
+        let removed: Vec<DeadSocket> = (1..=5).map(|n| remove_dead(&at(n)).unwrap()).collect();
+        assert_eq!(
+            removed,
+            [
+                DeadSocket::Removed,
+                DeadSocket::Kept(Untaken::Held),
+                DeadSocket::Kept(Untaken::Missing),
+                DeadSocket::Kept(Untaken::Missing),
+                DeadSocket::Kept(Untaken::Missing),
+            ]
+        );
+        let left: Vec<bool> = (1..=5).map(|n| at(n).exists()).collect();
+        assert_eq!(left, [false, true, true, true, true]);
+        assert!(at(1).with_extension("lock").is_file());
+        assert_eq!(remove_dead(&at(1)).unwrap(), DeadSocket::Absent);
+        std::fs::write(at(1), b"").unwrap();
+        assert_eq!(remove_dead(&at(1)).unwrap(), DeadSocket::NotASocket);
+        assert!(at(1).is_file());
+    }
 
     fn mode(path: &Path) -> u32 {
         std::fs::metadata(path).unwrap().mode() & 0o777
