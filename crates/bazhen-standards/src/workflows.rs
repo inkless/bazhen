@@ -270,60 +270,190 @@ fn needs<'a>(p: &Patterns, lines: &[&'a str]) -> BTreeSet<&'a str> {
     out
 }
 
+/// The job whose result is the required `falsify` check.
+const REQUIRED_GATE: &str = "falsify";
+
 /// Why falsify's shards could pass without anyone comparing them. Each shard computes from its
-/// own listings which shard judges each new test, so a job whose legs name `shard: <k>/<n>` must
-/// pass `--ledger` for each leg to leave its account, and a job that needs it must run
-/// `falsify gather <half>` for each half sharded, which fails unless every shard ran once and
-/// all agree (crates/bazhen-falsify/src/ledger.rs).
+/// own listings which shard judges each new test, so the step of a leg that names `shard: <k>/<n>`
+/// must pass `--ledger` beside `--shard`, for each leg to leave its account. And the required
+/// check must run `falsify gather <half>` for each half sharded, in a way that can't pass without
+/// it: gather fails unless the ledgers agree (crates/bazhen-falsify/src/ledger.rs). That each
+/// shard runs once is held by `shards.fixed` and `shards.not-every-slice`, not by gather.
 fn gather_failures(p: &Patterns, file: &str, jobs: &BTreeMap<String, Vec<&str>>) -> Vec<Finding> {
     let Some(shard) = p.splits.iter().find(|s| s.key == "shard") else {
         return Vec::new();
     };
-    let code = |lines: &[&str]| -> Vec<String> {
-        lines
-            .iter()
-            .filter(|line| !line.trim_start().starts_with('#'))
-            .map(|line| (*line).to_owned())
-            .collect()
-    };
+    let code: BTreeMap<&str, Vec<String>> = jobs
+        .iter()
+        .map(|(job, lines)| {
+            let code = lines
+                .iter()
+                .filter(|line| !line.trim_start().starts_with('#'))
+                .map(|line| (*line).to_owned())
+                .collect();
+            (job.as_str(), code)
+        })
+        .collect();
+    let none = Vec::new();
+    let code_of = |job: &str| code.get(job).unwrap_or(&none);
     let mut out = Vec::new();
     for (job, lines) in jobs {
         let halves = sharded_halves(p, shard, lines);
         if halves.is_empty() {
             continue;
         }
-        if !code(lines).iter().any(|line| line.contains("--ledger")) {
+        let legs = code_of(job);
+        let ledgered = |lines: &[String]| lines.iter().any(|line| line.contains("--ledger"));
+        let shard_steps: Vec<&[String]> = legs
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| line.contains("--shard"))
+            .map(|(at, _)| step_of(legs, at))
+            .collect();
+        let unledgered = if shard_steps.is_empty() {
+            !ledgered(legs)
+        } else {
+            shard_steps.iter().any(|step| !ledgered(step))
+        };
+        if unledgered {
             out.push(Finding::new(
                 "shards.no-ledger",
                 file,
                 format!(
-                    "job {job}'s legs are falsify's shards but pass no --ledger, so no shard \
-                     leaves the account gather compares."
+                    "job {job}'s legs are falsify's shards but a step that passes --shard passes \
+                     no --ledger, so that shard leaves no account for gather to compare."
                 ),
             ));
         }
-        let gathered = |half: &str| {
-            jobs.values()
-                .filter(|other| needs(p, other).contains(job.as_str()))
-                .any(|other| {
-                    code(other).iter().any(|line| {
-                        let words: Vec<&str> = line.split_whitespace().collect();
-                        words.windows(2).any(|w| w == ["gather", half])
-                    })
+        for half in &halves {
+            let faults: Vec<Option<String>> = jobs
+                .iter()
+                .filter(|(_, other)| needs(p, other).contains(job.as_str()))
+                .flat_map(|(by, _)| {
+                    let lines = code_of(by);
+                    let gate = (jobs.get(REQUIRED_GATE), code_of(REQUIRED_GATE).as_slice());
+                    lines
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, line)| gathers(line, half))
+                        .map(move |(at, _)| gather_fault(p, gate, by, lines, at))
                 })
-        };
-        for half in halves.iter().filter(|half| !gathered(half)) {
-            out.push(Finding::new(
-                "shards.not-gathered",
-                file,
-                format!(
-                    "no job that needs {job} runs `falsify gather {half}`, so nothing checks that \
-                     every {half} shard ran once and all assigned the new tests alike."
-                ),
-            ));
+                .collect();
+            if faults.is_empty() {
+                out.push(Finding::new(
+                    "shards.not-gathered",
+                    file,
+                    format!(
+                        "no job that needs {job} runs `falsify gather {half}`, so nothing checks \
+                         that the {half} shards left one ledger each and all assigned the new \
+                         tests alike."
+                    ),
+                ));
+            } else if let Some(fault) = faults
+                .iter()
+                .all(Option::is_some)
+                .then(|| faults.iter().flatten().next())
+                .flatten()
+            {
+                out.push(Finding::new(
+                    "shards.gather-skippable",
+                    file,
+                    format!(
+                        "`falsify gather {half}` can pass the required check without running: \
+                         {fault}"
+                    ),
+                ));
+            }
         }
     }
     out
+}
+
+/// Whether `line` runs falsify's gather of `half`: falsify's binary, by its path, then
+/// `gather <half>`.
+fn gathers(line: &str, half: &str) -> bool {
+    let line = line.trim_start().trim_start_matches("- ");
+    let line = line.strip_prefix("run:").unwrap_or(line);
+    let words: Vec<&str> = line.split_whitespace().collect();
+    matches!(
+        words.as_slice(),
+        [binary, "gather", h, ..]
+            if (*binary == "falsify" || binary.ends_with("/falsify")) && *h == half
+    )
+}
+
+/// Why the gather at `lines[at]`, of job `by`, can pass the required check without failing it
+/// when the ledgers disagree, if it can. `gate` is the required job, and its code.
+fn gather_fault(
+    p: &Patterns,
+    gate: (Option<&Vec<&str>>, &[String]),
+    by: &str,
+    lines: &[String],
+    at: usize,
+) -> Option<String> {
+    let key = |line: &str| line.trim_start().trim_start_matches("- ").to_owned();
+    let (gate_lines, gate_code) = gate;
+    let required = by == REQUIRED_GATE
+        || gate_lines.is_some_and(|gate| {
+            needs(p, gate).contains(by)
+                && gate_code
+                    .iter()
+                    .any(|line| line.contains(&format!("needs.{by}.result")))
+        });
+    if !required {
+        return Some(format!(
+            "job {by} runs it, and is neither the {REQUIRED_GATE} job nor one that job needs and \
+             checks the result of."
+        ));
+    }
+    if lines
+        .iter()
+        .any(|line| key(line).starts_with("continue-on-error:"))
+    {
+        return Some(format!("job {by} sets continue-on-error."));
+    }
+    let step = step_of(lines, at);
+    let own = step.first().map_or(0, |line| indent(line)) + 2;
+    let guarded = step
+        .iter()
+        .enumerate()
+        .any(|(i, line)| (i == 0 || indent(line) == own) && key(line).starts_with("if:"));
+    if guarded {
+        return Some(format!("its step in job {by} has an if: of its own."));
+    }
+    let line = lines.get(at).map_or("", String::as_str);
+    let after = line.split_once(" gather ").map_or("", |(_, rest)| rest);
+    if ["||", ";", "&", "|"].iter().any(|op| after.contains(op)) {
+        return Some(format!(
+            "its command in job {by} goes on past it: `{}`.",
+            line.trim()
+        ));
+    }
+    None
+}
+
+fn indent(line: &str) -> usize {
+    line.len() - line.trim_start().len()
+}
+
+/// The lines of the step that holds `lines[at]`: from its `- ` to the next line no deeper.
+fn step_of(lines: &[String], at: usize) -> &[String] {
+    let here = lines.get(at).map_or(0, |line| indent(line));
+    let start = lines
+        .iter()
+        .enumerate()
+        .take(at + 1)
+        .rev()
+        .find(|(i, line)| line.trim_start().starts_with("- ") && (*i == at || indent(line) < here))
+        .map_or(at, |(i, _)| i);
+    let top = lines.get(start).map_or(0, |line| indent(line));
+    let end = lines
+        .iter()
+        .enumerate()
+        .skip(start + 1)
+        .find(|(_, line)| !line.trim().is_empty() && indent(line) <= top)
+        .map_or(lines.len(), |(i, _)| i);
+    lines.get(start..end).unwrap_or_default()
 }
 
 /// The longest `--time` of the capped steps a target's own command runs, in minutes.
@@ -518,7 +648,7 @@ mod tests {
         format!(
             "name: CI\non: push\njobs:\n  f:\n    timeout-minutes: 30\n    strategy:\n      \
              matrix:\n        include:\n{legs}          - half: base\n    steps:\n      - env:\n          \
-             S: ${{{{ matrix.shard }}}}\n        run: {step}\n  g:\n    needs: f\n    steps:\n      \
+             S: ${{{{ matrix.shard }}}}\n        run: {step}\n  falsify:\n    needs: f\n    steps:\n      \
              - run: l/falsify gather {half} l\n"
         )
     }
@@ -550,6 +680,72 @@ mod tests {
                 ["shards.not-gathered"],
                 "{to}"
             );
+        }
+        // A step that passes --shard with no --ledger, though another step passes one.
+        assert_eq!(
+            rules(&sharded(
+                &["1/2", "2/2"],
+                "x --shard \"$S\"\n      - run: y --ledger d",
+                "head"
+            )),
+            ["shards.no-ledger"]
+        );
+        // A line that names gather but doesn't run falsify's.
+        assert_eq!(
+            ungathered(text(), "- run: l/falsify gather", "- run: echo gather"),
+            ["shards.not-gathered"]
+        );
+        // A gather that can pass the required check without running or failing: an if: of its
+        // step's own, either side of its run:, continue-on-error on the step or the job, a
+        // command that goes on past it, or a job the required check doesn't hold to its result.
+        let moved = "  falsify:\n    needs: h\n    steps:\n      - run: echo\n  h:\n    needs: f\n    \
+                     steps:\n      - run: l/falsify gather head l";
+        let gate = "  falsify:\n    needs: f\n    steps:\n      - run: l/falsify gather head l";
+        for (from, to) in [
+            (
+                "- run: l/falsify gather",
+                "- if: x\n        run: l/falsify gather",
+            ),
+            ("gather head l", "gather head l\n        if: x"),
+            (
+                "gather head l",
+                "gather head l\n        continue-on-error: true",
+            ),
+            (
+                "    needs: f\n    steps:\n      - run: l/falsify",
+                "    needs: f\n    continue-on-error: true\n    steps:\n      - run: l/falsify",
+            ),
+            ("gather head l", "gather head l || true"),
+            ("gather head l", "gather head l; true"),
+            ("gather head l", "gather head l & wait"),
+            (gate, moved),
+            (gate, &gate.replace("  falsify:", "  h:")),
+        ] {
+            assert_eq!(
+                ungathered(text(), from, to),
+                ["shards.gather-skippable"],
+                "{to}"
+            );
+        }
+        // A job-level if:, an `if` in the step's script, a script that runs more before the
+        // gather, and a job the required check needs and checks the result of are all sound.
+        let checked = moved.replace("- run: echo", "- run: test ${{ needs.h.result }} = success");
+        for (from, to) in [
+            (
+                "    needs: f\n    steps:",
+                "    needs: f\n    if: x\n    steps:",
+            ),
+            (
+                "- run: l/falsify gather head l",
+                "- run: |\n          if: x\n          l/falsify gather head l",
+            ),
+            (
+                "- run: l/falsify gather head l",
+                "- run: |\n          chmod +x l/falsify\n\n          l/falsify gather head l",
+            ),
+            (gate, &checked),
+        ] {
+            assert_eq!(ungathered(text(), from, to), Vec::<&str>::new(), "{to}");
         }
         // `needs:` as a list, inline or under it.
         for needs in ["needs: [e, f]", "needs:\n      - e\n      - f"] {

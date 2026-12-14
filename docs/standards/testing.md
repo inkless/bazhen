@@ -473,8 +473,11 @@ that binary as `falsify gather head <dir>`, which fails unless:
 - every shard's assignment is shard 1's. Where one differs, gather names the shard and prints the
   lines that differ.
 
-The standards check requires falsify's shard legs to pass `--ledger`, and requires a job that
-needs them to gather each sharded half.
+The standards check requires each falsify shard leg's step that passes `--shard` to pass
+`--ledger` too. It requires the required `falsify` job, or a job that `falsify` needs and checks
+the result of, to gather each sharded half, in a way that can't pass without gather passing: the
+step runs falsify's binary as `<path>/falsify gather <half>` with no `||`, `;` or `&` after it,
+the step has no `if:` of its own, and neither the step nor the job sets `continue-on-error`.
 
 Falsify reverts and mutates code that signals processes, which is why the rail judges only in a
 sandbox. The rail also runs the Rust tests ignored as signalling, which a plain nextest run skips.
