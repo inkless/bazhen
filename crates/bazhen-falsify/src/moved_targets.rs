@@ -2,13 +2,17 @@
 //! names a test by its target, so each test of such a target lists at HEAD under a name the base
 //! doesn't have; it is still the base's test, when every file of the target moved byte for byte
 //! and the target compiles nothing from outside them. Whatever can't be shown so is no move.
+//! A test another crate's macro generates can change while the target's files don't: an accepted
+//! gap, as that crate's change is the branch's and its own tests judge it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::nextest::RustTest;
-use crate::port::package_name;
+use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
-/// A file the branch moved with its bytes and mode unchanged: the same blob at both paths.
+use crate::nextest::RustTest;
+
+/// A file the branch moved with its bytes and mode unchanged: the same blob at both paths, a
+/// regular file at both.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Renamed {
     pub from: String,
@@ -17,7 +21,7 @@ pub struct Renamed {
 
 /// The renames of `git diff --raw -z --no-abbrev` whose blob and mode didn't change. Git pairs a
 /// rename by a similarity it scores, which can be 100 for a file whose lines were reordered, so
-/// the blob ids decide.
+/// the blob ids decide. A symlink's blob is where it points, which another place changes.
 #[must_use]
 pub fn exact_renames(raw: &str) -> Vec<Renamed> {
     let mut renamed = Vec::new();
@@ -32,6 +36,7 @@ pub fn exact_renames(raw: &str) -> Vec<Renamed> {
         if let [from, to] = paths[..]
             && status.starts_with('R')
             && old_mode == new_mode
+            && ["100644", "100755"].contains(&old_mode)
             && old_blob == new_blob
         {
             renamed.push(Renamed {
@@ -112,8 +117,9 @@ impl std::fmt::Debug for Sides<'_> {
 /// Each target HEAD has that is a base target moved whole, as nextest names it, mapped to the
 /// base's name for it. Every file under the base's root moved unchanged to the same place under
 /// HEAD's root, which holds no other; a folder holds `main.rs`, so is a target; neither crate's
-/// manifest declares or turns off its test targets; and no moved file reaches outside the root,
-/// by `#[path]`, an `include` macro, or in a one-file target, a module of its own file.
+/// manifest declares or turns off its test targets; and every moved file parses and reaches
+/// nothing outside the root, by a `path` attribute, an `include` macro, or in a one-file target, a
+/// module of its own file.
 #[must_use]
 pub fn moved_targets(renamed: &[Renamed], sides: &Sides<'_>) -> BTreeMap<String, String> {
     let mut pairs: BTreeMap<(TargetRoot, TargetRoot), BTreeMap<String, String>> = BTreeMap::new();
@@ -153,33 +159,89 @@ pub fn moved_targets(renamed: &[Renamed], sides: &Sides<'_>) -> BTreeMap<String,
         .collect()
 }
 
-/// The package a root's crate names, unless its manifest can't be read or declares test targets
-/// of its own (`[[test]]`) or turns off finding them (`autotests`), either of which can make a
-/// target of files outside its root.
+/// The package a root's crate names, unless its manifest doesn't parse, declares test targets
+/// of its own (`test`, in any of TOML's spellings) or turns off finding them
+/// (`package.autotests`), either of which can make a target of files outside its root.
 fn package_of(sides: &Sides<'_>, side: Side, root: &TargetRoot) -> Option<String> {
-    let manifest = (sides.text)(side, &root.manifest())?;
-    let declares = manifest.lines().any(|line| {
-        let line = line.trim_start();
-        line.starts_with("[[test]]") || line.starts_with("autotests")
-    });
-    if declares {
+    let manifest: toml::Table = (sides.text)(side, &root.manifest())?.parse().ok()?;
+    let package = manifest.get("package")?.as_table()?;
+    if manifest.contains_key("test") || package.contains_key("autotests") {
         return None;
     }
-    package_name(&manifest).map(str::to_owned)
+    package.get("name")?.as_str().map(str::to_owned)
 }
 
-/// Whether a moved file can compile code from outside its target's root: by `#[path]` or an
-/// `include` macro, or in a one-file target, by a module declared without its body, whose file
-/// lies beside the target.
+/// Whether a moved file can compile code from outside its target's root, or can't be told: it
+/// doesn't parse, or anywhere in it, macro bodies too, an attribute names `path` (under
+/// `cfg_attr` too) or is a macro's to fill, an `include` macro is called, or in a one-file
+/// target, a module is declared without its body, so its file lies beside the target.
 fn reaches_out(text: &str, folder: bool) -> bool {
-    text.lines().any(|line| {
-        let line = line.trim();
-        line.contains("#[path")
-            || line.contains("include!")
-            || line.contains("include_str!")
-            || line.contains("include_bytes!")
-            || (!folder && line.contains("mod ") && line.ends_with(';'))
+    if syn::parse_file(text).is_err() {
+        return true;
+    }
+    text.parse::<TokenStream>()
+        .map_or(true, |tokens| reaches_out_in(tokens, folder))
+}
+
+fn reaches_out_in(tokens: TokenStream, folder: bool) -> bool {
+    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+    tokens.iter().enumerate().any(|(i, token)| {
+        let next = |n: usize| tokens.get(i + n);
+        match token {
+            TokenTree::Group(group) => {
+                let attribute = group.delimiter() == Delimiter::Bracket
+                    && is_punct(i.checked_sub(1).and_then(|p| tokens.get(p)), '#')
+                    && (names_path(group.stream()) || starts_with_punct(group.stream(), '$'));
+                attribute || reaches_out_in(group.stream(), folder)
+            }
+            TokenTree::Ident(word) => {
+                let word = word.to_string();
+                (["include", "include_str", "include_bytes"].contains(&word.as_str())
+                    && is_punct(next(1), '!'))
+                    || (!folder
+                        && word == "mod"
+                        && tokens.get(i + 1..).is_some_and(declares_without_body))
+            }
+            TokenTree::Punct(_) | TokenTree::Literal(_) => false,
+        }
     })
+}
+
+/// Whether an attribute's tokens are `path …`, or a `cfg_attr` naming `path` anywhere in it.
+fn names_path(attribute: TokenStream) -> bool {
+    let mut tokens = attribute.into_iter();
+    match tokens.next() {
+        Some(TokenTree::Ident(word)) if word == "path" => true,
+        Some(TokenTree::Ident(word)) if word == "cfg_attr" => mentions_path(tokens.collect()),
+        _ => false,
+    }
+}
+
+fn mentions_path(tokens: TokenStream) -> bool {
+    tokens.into_iter().any(|token| match token {
+        TokenTree::Ident(word) => word == "path",
+        TokenTree::Group(group) => mentions_path(group.stream()),
+        TokenTree::Punct(_) | TokenTree::Literal(_) => false,
+    })
+}
+
+/// Whether the tokens after `mod` reach `;` before a body.
+fn declares_without_body(after: &[TokenTree]) -> bool {
+    after
+        .iter()
+        .find(|t| {
+            is_punct(Some(t), ';')
+                || matches!(t, TokenTree::Group(g) if g.delimiter() == Delimiter::Brace)
+        })
+        .is_some_and(|t| is_punct(Some(t), ';'))
+}
+
+fn is_punct(token: Option<&TokenTree>, c: char) -> bool {
+    matches!(token, Some(TokenTree::Punct(p)) if p.as_char() == c)
+}
+
+fn starts_with_punct(tokens: TokenStream, c: char) -> bool {
+    is_punct(tokens.into_iter().next().as_ref(), c)
 }
 
 /// Splits the tests HEAD adds into those a moved target holds, which the base has under the
@@ -359,6 +421,12 @@ mod tests {
             "crates/b/tests/copied.rs",
             ":100644 100644 fff 111 M",
             "crates/a/src/lib.rs",
+            ":120000 120000 333 333 R100",
+            "crates/a/tests/link.rs",
+            "crates/b/tests/link.rs",
+            ":100755 100755 444 444 R100",
+            "crates/a/tests/run.rs",
+            "crates/b/tests/run.rs",
             ":100644 100644 222 222 R100",
             "crates/a/tests/last.rs",
             "crates/b/tests/last.rs",
@@ -369,6 +437,7 @@ mod tests {
             exact_renames(&raw),
             [
                 renamed("crates/a/tests/t.rs", "crates/b/tests/t.rs"),
+                renamed("crates/a/tests/run.rs", "crates/b/tests/run.rs"),
                 renamed("crates/a/tests/last.rs", "crates/b/tests/last.rs"),
             ]
         );
@@ -511,24 +580,49 @@ mod tests {
 
     #[test]
     fn takes_no_target_as_moved_when_either_manifest_cant_be_read_or_declares_test_targets() {
-        let declared = "[package]\nname = \"b\"\n\n[[test]]\nname = \"api\"\npath = \"x/api.rs\"\n";
-        let off = "[package]\nname = \"a\"\nautotests = false\n";
         let moved = |base: Vec<(&'static str, &'static str)>,
                      head: Vec<(&'static str, &'static str)>| {
             Tree::new(&base, &head).moved(&moves())
         };
+        let head_manifest = |text| moved(base(), with(head(), "crates/b/Cargo.toml", Some(text)));
+        let both = named(&[("b::api", "a::api"), ("b::refusals", "a::refusals")]);
         assert_eq!(
             [
                 moved(with(base(), "crates/a/Cargo.toml", None), head()),
                 moved(base(), with(head(), "crates/b/Cargo.toml", None)),
-                moved(base(), with(head(), "crates/b/Cargo.toml", Some(declared))),
-                moved(with(base(), "crates/a/Cargo.toml", Some(off)), head()),
+                head_manifest("[package\nname = \"b\"\n"),
+                head_manifest(
+                    "[package]\nname = \"b\"\n\n[[test]]\nname = \"api\"\npath = \"x/api.rs\"\n"
+                ),
+                head_manifest(
+                    "[package]\nname = \"b\"\n\n[[ test ]]\nname = \"api\"\npath = \"x/api.rs\"\n"
+                ),
+                head_manifest(
+                    "test = [{ name = \"api\", path = \"x/api.rs\" }]\n\n[package]\nname = \"b\"\n"
+                ),
+                head_manifest("package.name = \"b\"\npackage.autotests = false\n"),
+                head_manifest("[package]\nname = \"b\"\n\"autotests\" = false\n"),
+                moved(
+                    with(
+                        base(),
+                        "crates/a/Cargo.toml",
+                        Some("[package]\nname = \"a\"\nautotests = false\n")
+                    ),
+                    head()
+                ),
+                head_manifest("package.name = \"b\"\n\n[dependencies]\ntest = \"1\"\n"),
             ],
             [
                 BTreeMap::new(),
                 BTreeMap::new(),
                 BTreeMap::new(),
-                BTreeMap::new()
+                BTreeMap::new(),
+                BTreeMap::new(),
+                BTreeMap::new(),
+                BTreeMap::new(),
+                BTreeMap::new(),
+                BTreeMap::new(),
+                both,
             ]
         );
     }
@@ -547,6 +641,7 @@ mod tests {
         };
         let api = named(&[("b::api", "a::api")]);
         let refusals = named(&[("b::refusals", "a::refusals")]);
+        let both = named(&[("b::api", "a::api"), ("b::refusals", "a::refusals")]);
         let common = [
             ("crates/a/Cargo.toml", MANIFEST_A),
             ("crates/a/tests/common/mod.rs", LAUNCH),
@@ -561,14 +656,41 @@ mod tests {
         assert_eq!(
             [
                 reaching(launch, "#[path = \"../x.rs\"]\nmod x;\n"),
-                reaching(launch, "include!(\"../x.rs\");\n"),
+                reaching(launch, "#[cfg_attr(test, path = \"../x.rs\")]\nmod x;\n"),
+                reaching(
+                    launch,
+                    "#[cfg_attr(unix, cfg_attr(test, path = \"../x.rs\"))]\nmod x;\n"
+                ),
+                reaching(
+                    launch,
+                    "macro_rules! m { ($a:meta) => { #[$a] mod x; } }\nm!(path = \"../x.rs\");\n"
+                ),
+                reaching(launch, "std::include!(\"../x.rs\");\n"),
                 reaching(launch, "const X: &str = include_str!(\"x\");\n"),
+                reaching(launch, "const X: &[u8] = include_bytes!(\"x\");\n"),
+                reaching(
+                    launch,
+                    "macro_rules! m { () => { include!(\"../x.rs\"); } }\n"
+                ),
+                reaching(launch, "struct;\n"),
                 reaching(
                     "crates/a/tests/refusals.rs",
                     "mod common;\n#[test]\nfn t() {}\n"
                 ),
-                reaching("crates/a/tests/refusals.rs", "pub(crate) mod common;\n"),
+                reaching(
+                    "crates/a/tests/refusals.rs",
+                    "pub(crate) mod common; // helpers\n"
+                ),
+                reaching("crates/a/tests/refusals.rs", "mod common\n    ;\n"),
                 reaching(launch, "mod inner;\n"),
+                reaching(
+                    launch,
+                    "/// The path to include!(x)\n#[doc = \"#[path]\"]\nfn t(path: &str) -> &str {\n    path\n}\n"
+                ),
+                reaching(
+                    "crates/a/tests/refusals.rs",
+                    "mod inline {\n    fn f() {}\n}\n"
+                ),
                 Tree::new(&common, &common_moved).moved(&[renamed(
                     "crates/a/tests/common/mod.rs",
                     "crates/b/tests/common/mod.rs",
@@ -577,10 +699,19 @@ mod tests {
             [
                 refusals.clone(),
                 refusals.clone(),
+                refusals.clone(),
+                refusals.clone(),
+                refusals.clone(),
+                refusals.clone(),
+                refusals.clone(),
+                refusals.clone(),
                 refusals,
                 api.clone(),
+                api.clone(),
                 api,
-                named(&[("b::api", "a::api"), ("b::refusals", "a::refusals")]),
+                both.clone(),
+                both.clone(),
+                both,
                 BTreeMap::new(),
             ]
         );

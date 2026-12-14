@@ -237,13 +237,16 @@ dependencies = [
  "bazhen-host-guard",
  "bazhen-rails",
  "bazhen-test-signal",
+ "proc-macro2",
  "proptest",
  "regex-automata",
  "rustix",
  "serde",
  "serde_json",
  "signal-hook",
+ "syn 3.0.10",
  "thiserror",
+ "toml",
  "unicode-segmentation",
 ]
 
