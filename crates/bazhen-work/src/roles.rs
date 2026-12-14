@@ -48,15 +48,28 @@ fn now_of(snapshot: &Arc<Snapshot>) -> RolesNow {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
+
+    /// A folder of the test's own, removed when it is dropped, whether the test passed or not.
+    struct Folder(PathBuf);
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
 
     #[test]
     fn gives_the_core_the_roles_problems_notices_and_prompts_of_the_config_folder_as_read() {
-        let config = std::env::temp_dir().join(format!("bz-work-roles-{}", std::process::id()));
+        let folder =
+            Folder(std::env::temp_dir().join(format!("bz-work-roles-{}", std::process::id())));
+        let config = &folder.0;
         std::fs::create_dir_all(config.join("prompts")).unwrap();
         std::fs::write(config.join("prompts/role.md"), "{{fleet}} as {{title}}\n").unwrap();
         std::fs::write(config.join("prompts/role-mail.md"), "{{task}}: {{title}}\n").unwrap();
-        let read = read(&config);
+        let read = read(config);
         let now = read();
         let role = |key: &str| {
             now.book
@@ -75,7 +88,6 @@ mod tests {
             (now.mail)("t1", role("worker")),
         );
         let again = Arc::ptr_eq(&now, &read());
-        let _ = std::fs::remove_dir_all(&config);
         assert_eq!(
             (told, again),
             (
