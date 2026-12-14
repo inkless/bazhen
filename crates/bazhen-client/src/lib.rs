@@ -175,6 +175,33 @@ pub fn read_regular(path: &Path, max: u64) -> Result<Vec<u8>, Unread> {
     Regular::read(path, max).map(Regular::into_bytes)
 }
 
+/// Why a file system call failed, by its errno as Node names it (`ENOENT`), since its message
+/// names the absolute path.
+#[must_use]
+pub fn errno_name(err: &std::io::Error) -> &'static str {
+    let Some(raw) = err.raw_os_error() else {
+        return "an unexpected error";
+    };
+    [
+        (rustix::io::Errno::NOENT, "ENOENT"),
+        (rustix::io::Errno::ACCESS, "EACCES"),
+        (rustix::io::Errno::PERM, "EPERM"),
+        (rustix::io::Errno::LOOP, "ELOOP"),
+        (rustix::io::Errno::NAMETOOLONG, "ENAMETOOLONG"),
+        (rustix::io::Errno::NOTDIR, "ENOTDIR"),
+        (rustix::io::Errno::ISDIR, "EISDIR"),
+        (rustix::io::Errno::IO, "EIO"),
+        (rustix::io::Errno::MFILE, "EMFILE"),
+        (rustix::io::Errno::NFILE, "ENFILE"),
+        (rustix::io::Errno::NOMEM, "ENOMEM"),
+        (rustix::io::Errno::AGAIN, "EAGAIN"),
+        (rustix::io::Errno::NXIO, "ENXIO"),
+    ]
+    .into_iter()
+    .find_map(|(errno, name)| (errno.raw_os_error() == raw).then_some(name))
+    .unwrap_or("an unexpected error")
+}
+
 /// A regular file's bytes, with the file they were read through still open, so where that file
 /// lies can be asked of the file itself and never of its path again.
 pub struct Regular {

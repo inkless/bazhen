@@ -10,7 +10,6 @@ license.workspace = true
 bazhen-client = { workspace = true }
 bazhen-core = { workspace = true }
 bazhen-protocol = { workspace = true }
-rustix = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]

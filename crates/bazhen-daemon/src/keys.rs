@@ -9,12 +9,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::UNIX_EPOCH;
 
-use bazhen_client::{Unread, read_regular};
+use bazhen_client::{Unread, errno_name, read_regular};
 use bazhen_protocol::keys::{
     ACTION_CHORDS_MAX, ACTION_NAME_MAX, AppKey, Chords, KeysProblem, KeysResponse,
     TERMINAL_TEXT_MAX, TerminalKey, action_name, canonical_chord, chord_keys,
 };
-use rustix::io::Errno;
 use toml::de::{DeTable, DeValue};
 
 /// The file's name in the config directory, which problems name it by.
@@ -62,7 +61,7 @@ impl Keys {
                 format!("{modified}:{}", meta.len())
             }
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => "gone".to_owned(),
-            Err(err) => format!("error:{}", reason(&err)),
+            Err(err) => format!("error:{}", errno_name(&err)),
         };
         let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((seen, now)) = last.as_ref()
@@ -81,7 +80,7 @@ impl Keys {
             Err(unread) => whole(match unread {
                 Unread::NotAFile => "it isn't a regular file".to_owned(),
                 Unread::TooLarge { max } => format!("it is over {max} bytes"),
-                Unread::Io(err) => format!("can't read it: {}", reason(&err)),
+                Unread::Io(err) => format!("can't read it: {}", errno_name(&err)),
             }),
         });
         // A problem names an entry by its key, which is the human's writing: the log says only how
@@ -343,32 +342,6 @@ fn shown(table: Option<&str>, name: &str) -> String {
         serde_json::Value::from(name).to_string()
     };
     table.map_or_else(|| name.clone(), |table| format!("{table}.{name}"))
-}
-
-/// Why a file system call failed, by its code as Node names it, since its message names the
-/// absolute path.
-fn reason(err: &std::io::Error) -> &'static str {
-    let Some(raw) = err.raw_os_error() else {
-        return "an unexpected error";
-    };
-    [
-        (Errno::NOENT, "ENOENT"),
-        (Errno::ACCESS, "EACCES"),
-        (Errno::PERM, "EPERM"),
-        (Errno::LOOP, "ELOOP"),
-        (Errno::NAMETOOLONG, "ENAMETOOLONG"),
-        (Errno::NOTDIR, "ENOTDIR"),
-        (Errno::ISDIR, "EISDIR"),
-        (Errno::IO, "EIO"),
-        (Errno::MFILE, "EMFILE"),
-        (Errno::NFILE, "ENFILE"),
-        (Errno::NOMEM, "ENOMEM"),
-        (Errno::AGAIN, "EAGAIN"),
-        (Errno::NXIO, "ENXIO"),
-    ]
-    .into_iter()
-    .find_map(|(errno, name)| (errno.raw_os_error() == raw).then_some(name))
-    .unwrap_or("an unexpected error")
 }
 
 #[cfg(test)]

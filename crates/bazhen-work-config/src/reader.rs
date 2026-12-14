@@ -10,11 +10,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::UNIX_EPOCH;
 
-use bazhen_client::{Unread, read_regular};
+use bazhen_client::{Unread, errno_name, read_regular};
 use bazhen_core::role_file::{FILE_MAX, RoleSource, parse_role};
 use bazhen_core::roles::{Skipped, UserRole, resolve_roles};
 use bazhen_protocol::roles::{RoleDefinition, RoleProblem};
-use rustix::io::Errno;
 
 use crate::builtin;
 use crate::snapshot::Snapshot;
@@ -312,7 +311,7 @@ impl Config {
                 ),
                 "too large",
             ),
-            Unread::Io(err) => (format!("can't read it: {}", reason(&err)), "unreadable"),
+            Unread::Io(err) => (format!("can't read it: {}", errno_name(&err)), "unreadable"),
         })
     }
 }
@@ -337,7 +336,7 @@ fn listing(dir: &Path) -> Result<Listing, String> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Listing::default()),
-        Err(err) => return Err(format!("can't list it: {}", reason(&err))),
+        Err(err) => return Err(format!("can't list it: {}", errno_name(&err))),
     };
     let mut files: Vec<String> = entries
         .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
@@ -360,30 +359,4 @@ fn listing(dir: &Path) -> Result<Listing, String> {
         .collect::<Vec<_>>()
         .join("\n");
     Ok(Listing { files, signature })
-}
-
-/// Why a file system call failed, by its code as Node names it, since its message names the
-/// absolute path.
-fn reason(err: &std::io::Error) -> &'static str {
-    let Some(raw) = err.raw_os_error() else {
-        return "an unexpected error";
-    };
-    [
-        (Errno::NOENT, "ENOENT"),
-        (Errno::ACCESS, "EACCES"),
-        (Errno::PERM, "EPERM"),
-        (Errno::LOOP, "ELOOP"),
-        (Errno::NAMETOOLONG, "ENAMETOOLONG"),
-        (Errno::NOTDIR, "ENOTDIR"),
-        (Errno::ISDIR, "EISDIR"),
-        (Errno::IO, "EIO"),
-        (Errno::MFILE, "EMFILE"),
-        (Errno::NFILE, "ENFILE"),
-        (Errno::NOMEM, "ENOMEM"),
-        (Errno::AGAIN, "EAGAIN"),
-        (Errno::NXIO, "ENXIO"),
-    ]
-    .into_iter()
-    .find_map(|(errno, name)| (errno.raw_os_error() == raw).then_some(name))
-    .unwrap_or("an unexpected error")
 }
