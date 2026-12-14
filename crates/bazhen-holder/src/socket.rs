@@ -33,8 +33,8 @@ pub const RECHECK_EVERY: Duration = Duration::from_secs(5);
 /// does, so after a suspend a renewal can come up to this long late by the wall clock.
 const RENEW_EVERY: Duration = Duration::from_hours(1);
 
-/// How long `bind` waits for a lock another holds before refusing the terminal as taken, and how
-/// often it tries again meanwhile. The daemon takes a terminal's lock to prove no holder holds it
+/// How long `bind`, or a recheck locking a lock file again, waits for a lock another holds before
+/// refusing the terminal as taken, and how often it tries again meanwhile. The daemon takes a terminal's lock to prove no holder holds it
 /// before it removes a dead holder's socket, for an open, a stat and an unlink, no longer; a
 /// holder that starts at that instant waits that out instead of failing to start.
 const LOCK_WAIT: Duration = Duration::from_millis(250);
@@ -228,7 +228,7 @@ impl Socket {
         }
         let socket = self.path.clone();
         match in_private_dir(&self.path, |dir_name| {
-            lock(&dir_name.with_extension("lock"), &socket, Duration::ZERO)
+            lock(&dir_name.with_extension("lock"), &socket, LOCK_WAIT)
         }) {
             Ok(lock) => {
                 renew(&lock);
@@ -613,6 +613,33 @@ mod tests {
         let refused = Socket::bind(&other);
         assert!(matches!(refused, Err(BindError::Taken(_))), "{refused:?}");
         assert!(started.elapsed() >= LOCK_WAIT, "{:?}", started.elapsed());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A holder locking again a lock file a cleaner removed waits out the daemon's probe holding
+    /// the new one for a moment, rather than losing the terminal until its next recheck.
+    #[test]
+    fn locks_the_terminal_again_past_a_probe_holding_the_new_lock_for_a_moment() {
+        let dir = private_dir("relock-wait");
+        let path = dir.join("t1.sock");
+        let mut socket = Socket::bind(&path).unwrap();
+        let lock = dir.join("t1.lock");
+        std::fs::remove_file(&lock).unwrap();
+        let probe = File::create(&lock).unwrap();
+        flock(&probe, FlockOperation::NonBlockingLockExclusive).unwrap();
+        let letting_go = std::thread::spawn(move || {
+            std::thread::sleep(LOCK_WAIT / 5);
+            drop(probe);
+        });
+        socket.recheck();
+        letting_go.join().unwrap();
+        let after = File::open(&lock).unwrap();
+        assert_eq!(
+            flock(&after, FlockOperation::NonBlockingLockExclusive),
+            Err(rustix::io::Errno::WOULDBLOCK)
+        );
+        assert!(!socket.lock_lost_seen);
+        drop(socket);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
