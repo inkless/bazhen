@@ -145,6 +145,10 @@ pub(super) fn thread_config(socket: &str) -> Vec<(&'static str, Setting)> {
     ]
 }
 
+/// How long Codex waits for a thread's `bazhen mcp` to start: it reads no file and asks the daemon
+/// nothing until its first call.
+const SERVER_START_S: u64 = 30;
+
 /// The MCP server a thread of `agent` runs its verbs through: `cli`, as `bazhen mcp`, reaching the
 /// daemon at `socket`. Codex runs it outside the thread's sandbox, which refuses the socket, and
 /// filters its environment, so the server is given both. The thread is offered the tools `mode`
@@ -153,10 +157,6 @@ pub(super) fn thread_config(socket: &str) -> Vec<(&'static str, Setting)> {
 /// a margin for its reply. A server the user's own config names `bazhen` is merged under these,
 /// so each of its settings that could switch the server off, narrow its tools or move it is set
 /// here too; a `url` there can't be, and Codex refuses the thread's config over it.
-/// How long Codex waits for a thread's `bazhen mcp` to start: it reads no file and asks the daemon
-/// nothing until its first call.
-const SERVER_START_S: u64 = 30;
-
 pub(super) fn tools_config(
     socket: &str,
     cli: &str,

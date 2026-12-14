@@ -378,11 +378,11 @@ fn spec(name: &str) -> Option<Spec> {
         })
 }
 
-/// `tool` as `tools/list` gives it.
 /// The one tool of the read row that changes something: it puts a question in the human's inbox,
 /// so a thread that may only read can still reach its human.
 const READ_ROW_WRITER: &str = "inbox_escalate";
 
+/// `tool` as `tools/list` gives it.
 fn listed(tool: &AgentTool) -> Value {
     let spec = spec(tool.name).unwrap_or(Spec {
         about: "",
@@ -511,8 +511,6 @@ fn text(value: &Value) -> Result<String, String> {
         .ok_or_else(|| "is text".to_owned())
 }
 
-/// The server: the daemon it calls, the agent it serves, the tools its mode offers, and the
-/// thread it serves once one has called.
 /// What a tool call answers when no daemon answers on `socket`. The agent can't point its server at
 /// another socket, as a person at a shell can, so it hears only that the daemon is down.
 fn daemon_down(socket: &paths::Socket) -> String {
@@ -522,6 +520,8 @@ fn daemon_down(socket: &paths::Socket) -> String {
     )
 }
 
+/// The server: the daemon it calls, the agent it serves, the tools its mode offers, and the
+/// thread it serves once one has called.
 struct Server {
     socket: paths::Socket,
     agent: AgentId,
@@ -753,10 +753,11 @@ fn failure(id: &Value, code: i32, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
 }
 
-/// Writes `answer` as one line. A client that stopped reading is gone, and there is no one to tell.
 /// A tool call running, which holds one of the `CALLS_MAX` until it ends. One that ends without
-/// its answer, as by a panic, frees its place all the same and is answered with an error, so the
-/// model isn't left waiting on it.
+/// its answer frees its place all the same and is answered with an error, so the model isn't left
+/// waiting on it. That covers a panic only where panics unwind, as in a debug build or a test: the
+/// release build aborts on a panic (`panic = "abort"`), so there the whole server exits and Codex
+/// sees its calls fail, which closes as surely.
 struct Slot {
     id: Value,
     running: Arc<AtomicUsize>,
@@ -784,6 +785,7 @@ impl Drop for Slot {
     }
 }
 
+/// Writes `answer` as one line. A client that stopped reading is gone, and there is no one to tell.
 fn say(answers: &Mutex<dyn Write + Send>, answer: &Value) {
     let mut to = answers.lock().unwrap_or_else(PoisonError::into_inner);
     let _ = writeln!(to, "{answer}").and_then(|()| to.flush());

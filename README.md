@@ -388,8 +388,11 @@ a thread's tools, launch the agent again in another mode. A later Codex with a p
 `readOnly`'s settings (`never` asking, a read-only sandbox) would leave a thread switched to it
 with its launch mode's tools: the presets are listed in the Codex harness's test
 `a_thread_gets_the_read_row_only_from_settings_no_tui_preset_gives`, to check when the pin moves.
-Bazhen sets each field of `mcp_servers.bazhen` for its threads, so a
-server of that name in your own Codex config can't switch theirs off or change it; but one with a
+A server named `bazhen` in your own Codex config is merged under the one Bazhen gives its
+threads. Bazhen sets each field that could switch the server off, narrow its tools or move it
+(`command`, `args`, `cwd`, `enabled`, `required`, `enabled_tools`, `disabled_tools`, `tools`, the
+timeouts, `env_vars`, and `BAZHEN_SOCKET` and `BAZHEN_AGENT_ID` in `env`), so yours can't change
+those. Other keys of your `env` still reach the server, which reads none of them. One with a
 `url` makes Codex refuse the thread's config (`url is not supported for stdio in
 mcp_servers.bazhen`), so rename yours.
 
@@ -595,6 +598,9 @@ Without the peer reader, the daemon can't read which process calls. Then a call 
 agent that presents nothing passes as yours, and one that presents another agent's token, which
 it can read, passes as that agent. The daemon warns at start, and `bazhen doctor` shows
 `peer reader: none`. `make build` builds `bazhen-peer`, which the daemon installs at start.
+Without it, every call naming a Codex thread and presenting no agent token is refused, which is
+every call a Codex thread's `bazhen mcp` makes: a Codex agent then reaches the daemon neither by
+a command, which its sandbox keeps from the socket, nor by a tool.
 
 ## Licence
 
