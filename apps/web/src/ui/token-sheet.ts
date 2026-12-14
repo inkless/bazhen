@@ -1,14 +1,13 @@
-/** Reads palette.css and tokens.css as text, to test the themes and to show them side by side. */
+/** Colour maths over the tokens, and a reader of stylesheets for the semantic-only check. */
 
 export type Oklch = {
   readonly l: number;
   readonly c: number;
   readonly h: number;
-  /** Below 1 for a translucent primitive, whose colour depends on what is under it. */
+  /** Below 1 for a translucent colour, whose look depends on what is under it. */
   readonly alpha?: number;
 };
 export type Scheme = "light" | "dark";
-type Sides = { readonly light: string; readonly dark: string };
 
 export interface Declaration {
   readonly property: string;
@@ -55,68 +54,6 @@ export function cssDeclarations(css: string): Declaration[] {
   return found;
 }
 
-const PRIMITIVE = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/;
-const MAPPED = /^light-dark\(var\(--([\w-]+)\), var\(--([\w-]+)\)\)$/;
-const MORE_CONTRAST = "@media (prefers-contrast: more)";
-const isColour = (d: Declaration) => d.property.startsWith("--color-");
-
-export function paletteOf(css: string): Map<string, Oklch> {
-  return new Map(
-    cssDeclarations(css)
-      .filter(isColour)
-      .map((d) => {
-        const [, l, c, h, alpha] = PRIMITIVE.exec(d.value) ?? [];
-        if (h === undefined) throw new Error(`${d.property} is not an oklch() primitive`);
-        const colour = { l: Number(l), c: Number(c), h: Number(h) };
-        return [
-          d.property.slice(2),
-          alpha === undefined ? colour : { ...colour, alpha: Number(alpha) },
-        ];
-      }),
-  );
-}
-
-/**
- * Each semantic colour token's primitive, light and dark, as tokens.css maps it, and under more
- * contrast with its overrides. Fails on a colour token in any other form, so none goes untested.
- */
-export function mappingOf(tokensCss: string, moreContrast: boolean): Map<string, Sides> {
-  const base = new Map<string, Sides>();
-  const overrides = new Map<string, Sides>();
-  for (const d of cssDeclarations(tokensCss).filter(isColour)) {
-    const [, light, dark] =
-      MAPPED.exec(d.value.replace(/\s+/g, " ").replaceAll("( ", "(").replaceAll(" )", ")")) ?? [];
-    if (dark === undefined || light === undefined) {
-      throw new Error(`${d.property} is not light-dark(var(--…), var(--…)): ${d.value}`);
-    }
-    const where = d.within.join(" ");
-    if (where === ":root") base.set(d.property.slice(2), { light, dark });
-    else if (where === `${MORE_CONTRAST} :root`)
-      overrides.set(d.property.slice(2), { light, dark });
-    else throw new Error(`${d.property} is mapped in ${where}, which no theme here reads`);
-  }
-  for (const name of overrides.keys()) {
-    if (!base.has(name)) throw new Error(`${name} has a more-contrast override but no mapping`);
-  }
-  return moreContrast ? new Map([...base, ...overrides]) : base;
-}
-
-/** The semantic colour tokens, each resolved to its primitive under one theme. */
-export function themeOf(
-  tokensCss: string,
-  palette: Map<string, Oklch>,
-  scheme: Scheme,
-  moreContrast: boolean,
-): Map<string, Oklch> {
-  return new Map(
-    [...mappingOf(tokensCss, moreContrast)].map(([name, sides]) => {
-      const primitive = palette.get(sides[scheme]);
-      if (primitive === undefined) throw new Error(`${name} maps to unknown ${sides[scheme]}`);
-      return [name, primitive];
-    }),
-  );
-}
-
 /** Linear sRGB through OKLab (Björn Ottosson's matrices), not clipped to the gamut. */
 export function linearSrgb({ l, c, h }: Oklch): [number, number, number] {
   const a = c * Math.cos((h * Math.PI) / 180);
@@ -142,10 +79,10 @@ const hexChannel = (v: number) => {
     .padStart(2, "0");
 };
 
-/** An opaque primitive as `#rrggbb`, for what takes no CSS colour function, as xterm.js's theme. */
+/** An opaque colour as `#rrggbb`, for what takes no CSS colour function, as xterm.js's theme. */
 export const toHex = (colour: Oklch) => `#${linearSrgb(colour).map(hexChannel).join("")}`;
 
-/** Inside sRGB, allowing for the three decimals the palette is written to. */
+/** Inside sRGB, allowing for the three decimals the scales are written to. */
 export const inSrgb = (colour: Oklch) =>
   linearSrgb(colour).every((v) => v >= -0.0005 && v <= 1.0005);
 

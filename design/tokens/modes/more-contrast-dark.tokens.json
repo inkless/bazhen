@@ -1,0 +1,13 @@
+{
+  "color": {
+    "$type": "color",
+    "text": {
+      "muted": {
+        "$value": "{color.neutral-dark.12}"
+      }
+    },
+    "link": {
+      "$value": "{color.blue-dark.12}"
+    }
+  }
+}

@@ -1,14 +1,11 @@
 import type { ITheme } from "@xterm/xterm";
 import type { Agent, TuiTheme } from "@bazhen/protocol/web";
-import paletteCss from "../ui/palette.css?raw";
-import { paletteOf, themeOf, toHex, type Scheme } from "../ui/token-sheet.ts";
-import tokensCss from "../ui/tokens.css?raw";
+import type { Scheme } from "../ui/token-sheet.ts";
+import { terminalColours } from "../ui/token-values.ts";
 
 const ANSI_TOKEN = "color-terminal-ansi-";
 /** `bright-red` as xterm.js names it, `brightRed`. */
 const camelCase = (name: string) => name.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
-
-const primitives = paletteOf(paletteCss);
 
 /**
  * The agents whose terminal is in the other theme than `scheme`, and can be respawned in it: a TUI
@@ -28,20 +25,20 @@ export const inOtherTheme = <
   );
 
 /**
- * xterm.js's colours for one theme, from the same token mapping the contrast test reads, so what
- * it passes is what the terminal draws.
+ * xterm.js's colours for one terminal set, from the same resolved tokens the contrast test reads,
+ * so what it passes is what the terminal draws.
  */
-export function terminalTheme(scheme: Scheme, moreContrast: boolean): ITheme {
-  const theme = themeOf(tokensCss, primitives, scheme, moreContrast);
+export function terminalTheme(scheme: Scheme): ITheme {
+  const colours = terminalColours(scheme);
   const colour = (name: string) => {
-    const primitive = theme.get(`color-terminal-${name}`);
-    if (primitive === undefined) throw new Error(`tokens.css has no --color-terminal-${name}`);
-    return toHex(primitive);
+    const resolved = colours.get(`color-terminal-${name}`);
+    if (resolved === undefined) throw new Error(`the terminal set has no color-terminal-${name}`);
+    return resolved.hex;
   };
   const ansi = Object.fromEntries(
-    [...theme]
+    [...colours]
       .filter(([token]) => token.startsWith(ANSI_TOKEN))
-      .map(([token, primitive]) => [camelCase(token.slice(ANSI_TOKEN.length)), toHex(primitive)]),
+      .map(([token, resolved]) => [camelCase(token.slice(ANSI_TOKEN.length)), resolved.hex]),
   );
   return {
     ...ansi,

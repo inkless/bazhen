@@ -3,6 +3,11 @@
  * soft keyboard shortens the app (`--app-top`, `--app-height`, from script) rather than covering
  * it, and only a pane whose content is longer than it scrolls, inside itself.
  */
+:root {
+  --app-top: 0px;
+  --app-height: 100dvh;
+}
+
 html,
 body {
   height: 100%;

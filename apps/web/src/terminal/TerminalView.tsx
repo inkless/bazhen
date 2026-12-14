@@ -37,7 +37,6 @@ import { deviceStorage } from "../storage.ts";
 import { attachTakeover } from "./takeover.ts";
 import { terminalTheme } from "./theme.ts";
 import { LiveStatus } from "../ui/LiveStatus.tsx";
-import { pageTheme } from "../ui/theme.ts";
 
 interface Report {
   readonly status: Status;
@@ -112,11 +111,9 @@ function connect(
   lateFont: Promise<void> | null,
   onReport: (report: Report) => void,
 ) {
-  const page = pageTheme();
   const family = terminalFontFamily(settings.fontFamily);
-  const colours = () => terminalTheme(scheme, page.moreContrast());
   const term = new Xterm({
-    theme: colours(),
+    theme: terminalTheme(scheme),
     fontFamily: family,
     // Bold is weight, not colour: bright white in light, or bright black in dark, is another
     // colour a program didn't ask for.
@@ -410,10 +407,6 @@ function connect(
     if (!toBar && bar.target() === target) bar.setCtrl(false);
   };
   element.addEventListener("focusout", left);
-  // A contrast preference can change while it is open; it repaints in place.
-  const unfollow = page.subscribe(() => {
-    term.options.theme = colours();
-  });
   let closed = false;
   void lateFont?.then(() => {
     if (!closed) {
@@ -424,7 +417,6 @@ function connect(
   return () => {
     closed = true;
     over = true;
-    unfollow();
     clearTimeout(retry);
     clearInterval(beating);
     document.removeEventListener("visibilitychange", shown);

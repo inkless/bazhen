@@ -47,7 +47,7 @@ describe("offTokenLines in CSS", () => {
     expect(css(`  background: url("data:image/svg+xml,<svg fill='%23ff0000'/>");`)).toEqual([2]);
   });
 
-  it("flags a primitive or a token tokens.css doesn't define", () => {
+  it("flags a primitive or a token the token stylesheet doesn't define", () => {
     expect(css("  color: var(--color-neutral-12);")).toEqual([2]);
     expect(css("  color: var(--colour-text);")).toEqual([2]);
   });

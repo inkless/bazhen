@@ -1,23 +1,20 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import paletteCss from "./palette.css?raw";
-import { mappingOf, type Scheme } from "./token-sheet.ts";
-import tokensCss from "./tokens.css?raw";
-import "./palette.css";
-import "./tokens.css";
+import type { Scheme } from "./token-sheet.ts";
+import { themeColours } from "./token-values.ts";
+import "./tokens.generated.css";
 import "./ui.css";
 
 const SCHEMES: Scheme[] = ["light", "dark"];
 
 /** Dev only (`/swatches.html` on the Vite dev server): every semantic colour in both themes. */
 function Swatches() {
-  const mapping = mappingOf(tokensCss, false);
   return (
     <main style={{ padding: "var(--space-4)" }}>
       <h1>Colour tokens</h1>
       <p>
-        {mapping.size} semantic tokens over {paletteCss.match(/--color-/g)?.length ?? 0} primitives.
-        A system preference for more contrast swaps in the overrides at the end of tokens.css.
+        {themeColours("light", false).size} semantic tokens, from design/tokens/. A system
+        preference for more contrast draws its overrides.
       </p>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-4)" }}>
         {SCHEMES.map((scheme) => (
@@ -32,7 +29,7 @@ function Swatches() {
             }}
           >
             <tbody>
-              {[...mapping].map(([name, sides]) => (
+              {[...themeColours(scheme, false)].map(([name, colour]) => (
                 <tr key={name}>
                   <td>
                     <span
@@ -49,7 +46,7 @@ function Swatches() {
                     <code>--{name}</code>
                   </td>
                   <td>
-                    <code>--{sides[scheme]}</code>
+                    <code>{colour.hex}</code>
                   </td>
                 </tr>
               ))}

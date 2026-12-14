@@ -1,0 +1,11 @@
+{
+  "duration": {
+    "$type": "duration",
+    "fast": {
+      "$value": { "value": 0, "unit": "ms" }
+    },
+    "normal": {
+      "$value": { "value": 0, "unit": "ms" }
+    }
+  }
+}

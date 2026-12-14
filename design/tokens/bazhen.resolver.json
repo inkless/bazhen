@@ -1,0 +1,62 @@
+{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/resolver.json",
+  "name": "Bazhen",
+  "version": "2025.10",
+  "description": "Bazhen's design tokens. Each platform's code is generated from them (make tokens).",
+  "sets": {
+    "primitives": {
+      "description": "Raw colour scales. Only other tokens alias them; no platform output names one.",
+      "sources": [{ "$ref": "primitives.tokens.json" }]
+    },
+    "base": {
+      "description": "Semantic colour in light, standard contrast, and every one-tier category.",
+      "sources": [{ "$ref": "base.tokens.json" }]
+    }
+  },
+  "modifiers": {
+    "theme": {
+      "description": "The page's scheme and contrast, together: a modifier can't depend on another's context (Resolver Module 2025.10, 4.1.5.1), and more contrast differs by scheme.",
+      "contexts": {
+        "light": [],
+        "dark": [{ "$ref": "modes/dark.tokens.json" }],
+        "light-more-contrast": [{ "$ref": "modes/more-contrast-light.tokens.json" }],
+        "dark-more-contrast": [
+          { "$ref": "modes/dark.tokens.json" },
+          { "$ref": "modes/more-contrast-dark.tokens.json" }
+        ]
+      },
+      "default": "light"
+    },
+    "input": {
+      "description": "Hit sizes for a pointer (fine) or a finger (coarse).",
+      "contexts": {
+        "fine": [],
+        "coarse": [{ "$ref": "modes/coarse.tokens.json" }]
+      },
+      "default": "fine"
+    },
+    "motion": {
+      "contexts": {
+        "full": [],
+        "reduced": [{ "$ref": "modes/reduced-motion.tokens.json" }]
+      },
+      "default": "full"
+    },
+    "terminal": {
+      "description": "The terminal's own palette, chosen apart from the page's scheme.",
+      "contexts": {
+        "light": [{ "$ref": "terminal/light.tokens.json" }],
+        "dark": [{ "$ref": "terminal/dark.tokens.json" }]
+      },
+      "default": "dark"
+    }
+  },
+  "resolutionOrder": [
+    { "$ref": "#/sets/primitives" },
+    { "$ref": "#/sets/base" },
+    { "$ref": "#/modifiers/theme" },
+    { "$ref": "#/modifiers/input" },
+    { "$ref": "#/modifiers/motion" },
+    { "$ref": "#/modifiers/terminal" }
+  ]
+}

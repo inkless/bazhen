@@ -1,0 +1,75 @@
+{
+  "color": {
+    "$type": "color",
+    "terminal": {
+      "$type": "color",
+      "bg": {
+        "$value": "{color.neutral-dark.1}"
+      },
+      "text": {
+        "$value": "{color.neutral-dark.12}"
+      },
+      "cursor": {
+        "$value": "{color.neutral-dark.12}"
+      },
+      "selection": {
+        "$root": {
+          "$value": "{color.blue-dark.9}"
+        },
+        "text": {
+          "$value": "{color.neutral-dark.1}"
+        }
+      },
+      "ansi": {
+        "black": {
+          "$value": "{color.neutral-dark.3}"
+        },
+        "red": {
+          "$value": "{color.red-dark.9}"
+        },
+        "green": {
+          "$value": "{color.green-dark.9}"
+        },
+        "yellow": {
+          "$value": "{color.amber-dark.9}"
+        },
+        "blue": {
+          "$value": "{color.blue-dark.9}"
+        },
+        "magenta": {
+          "$value": "{color.purple-dark.9}"
+        },
+        "cyan": {
+          "$value": "{color.cyan-dark.9}"
+        },
+        "white": {
+          "$value": "{color.neutral-dark.11}"
+        },
+        "bright-black": {
+          "$value": "{color.neutral-dark.9}"
+        },
+        "bright-red": {
+          "$value": "{color.red-dark.11}"
+        },
+        "bright-green": {
+          "$value": "{color.green-dark.11}"
+        },
+        "bright-yellow": {
+          "$value": "{color.amber-dark.11}"
+        },
+        "bright-blue": {
+          "$value": "{color.blue-dark.11}"
+        },
+        "bright-magenta": {
+          "$value": "{color.purple-dark.11}"
+        },
+        "bright-cyan": {
+          "$value": "{color.cyan-dark.11}"
+        },
+        "bright-white": {
+          "$value": "{color.neutral-dark.12}"
+        }
+      }
+    }
+  }
+}

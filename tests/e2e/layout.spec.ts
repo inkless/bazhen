@@ -34,7 +34,7 @@ interface Screen {
  * The least share of what the user sees the terminals' screens, one above the other, take on the
  * agent's page, with its linked shell, by the rule in docs/standards/ui.md: the workspace's
  * terminals get what the capped part above them leaves, less their fixed chrome. Sizes are
- * app.css's and tokens.css's: a touch screen's controls are 44px, a mouse's 24px; the key bar is
+ * app.css's and the tokens': a touch screen's controls are 44px, a mouse's 24px; the key bar is
  * 53px (44 + 2 × 4 padding + 1 border); the app's padding 12px top and bottom; a status line 22.4px
  * with 16px margins, 4px where the app shows one thing at a time; and a screen may lose a row
  * (18px) to its host's height, counted in `chrome` once per terminal.
