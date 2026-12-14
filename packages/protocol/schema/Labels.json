@@ -1,0 +1,15 @@
+{
+  "$id": "Labels",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": {
+    "pattern": "^[A-Za-z0-9\\._-]{1,64}$",
+    "type": "string",
+    "x-bazhen-message": "a label's key or value is 1 to 64 letters, digits, '.', '_' or '-'"
+  },
+  "propertyNames": {
+    "pattern": "^[A-Za-z0-9\\._-]{1,64}$",
+    "type": "string",
+    "x-bazhen-message": "a label's key or value is 1 to 64 letters, digits, '.', '_' or '-'"
+  },
+  "type": "object"
+}

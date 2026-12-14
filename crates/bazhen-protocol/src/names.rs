@@ -23,6 +23,13 @@ pub const MODEL_NAME_MAX: usize = 100;
 /// Why a model's name isn't one, as the protocol words it.
 pub const MODEL_NAME_RULE: &str = "a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit";
 
+/// The most bytes a label's key or value has.
+pub const LABEL_WORD_MAX: usize = 64;
+
+/// Why a label's key or value isn't one, as the protocol words it.
+pub const LABEL_WORD_RULE: &str =
+    "a label's key or value is 1 to 64 letters, digits, '.', '_' or '-'";
+
 /// Why a name isn't one, as the protocol words it.
 pub const AGENT_NAME_RULE: &str =
     "a name is 1 to 40 letters, digits, - or _, starts with a letter or digit, and isn't an id";
@@ -97,6 +104,27 @@ impl ModelName {
             b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'/' | b'-' | b'[' | b']')
         });
         (starts && rest && text.len() <= MODEL_NAME_MAX).then(|| Self(text.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// A label's key or its value: 1 to 64 ASCII letters, digits, `.`, `_` or `-`. A layer labels the
+/// agents it launches with them, so it can find its own again; they hold no space or other text,
+/// so they are shown and recorded as identifiers.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct LabelWord(String);
+
+impl LabelWord {
+    pub fn parse(text: &str) -> Option<Self> {
+        let fits = (1..=LABEL_WORD_MAX).contains(&text.len())
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+        fits.then(|| Self(text.to_owned()))
     }
 
     pub fn as_str(&self) -> &str {
@@ -219,6 +247,21 @@ impl schemars::JsonSchema for ModelName {
 }
 
 #[cfg(feature = "schema")]
+impl schemars::JsonSchema for LabelWord {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "LabelWord".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "pattern": format!(r"^[A-Za-z0-9\._-]{{1,{LABEL_WORD_MAX}}}$"),
+            "x-bazhen-message": LABEL_WORD_RULE,
+        })
+    }
+}
+
+#[cfg(feature = "schema")]
 impl schemars::JsonSchema for AgentRef {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "AgentRef".into()
@@ -275,6 +318,16 @@ impl TryFrom<String> for ModelName {
     }
 }
 
+impl TryFrom<String> for LabelWord {
+    type Error = Refused;
+    fn try_from(value: String) -> Result<Self, Refused> {
+        Self::parse(&value).ok_or(Refused {
+            what: "a label's key or value",
+            value,
+        })
+    }
+}
+
 impl TryFrom<String> for Role {
     type Error = Refused;
     fn try_from(value: String) -> Result<Self, Refused> {
@@ -303,6 +356,12 @@ impl From<ModelName> for String {
     }
 }
 
+impl From<LabelWord> for String {
+    fn from(word: LabelWord) -> Self {
+        word.0
+    }
+}
+
 impl From<Role> for String {
     fn from(role: Role) -> Self {
         role.0
@@ -322,6 +381,12 @@ impl fmt::Display for AgentRef {
 }
 
 impl fmt::Display for ModelName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl fmt::Display for LabelWord {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
@@ -424,5 +489,53 @@ mod model_name_tests {
         ] {
             assert_eq!(ModelName::parse(text), None, "{text:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod label_word_tests {
+    use super::{LABEL_WORD_MAX, LabelWord};
+
+    #[test]
+    fn takes_identifiers_of_letters_digits_dots_underscores_and_dashes_up_to_its_most_bytes() {
+        for word in [
+            "t",
+            "task",
+            "work.task-id_2",
+            "-",
+            ".x",
+            "0",
+            &"w".repeat(LABEL_WORD_MAX),
+        ] {
+            assert_eq!(
+                LabelWord::parse(word).map(|w| w.as_str().to_owned()),
+                Some(word.to_owned())
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_text_that_is_not_one_identifier() {
+        for text in [
+            "",
+            "a b",
+            "a:b",
+            "a/b",
+            "a=b",
+            "a\n",
+            "a\u{0}",
+            "é",
+            "a\u{200b}",
+            &"w".repeat(LABEL_WORD_MAX + 1),
+        ] {
+            assert_eq!(LabelWord::parse(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn refuses_to_read_a_label_that_is_not_one() {
+        let read = |text: &str| serde_json::from_str::<LabelWord>(text).map_err(|e| e.to_string());
+        assert_eq!(read(r#""task""#), Ok(LabelWord::parse("task").unwrap()));
+        assert!(read(r#""a b""#).is_err());
     }
 }

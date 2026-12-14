@@ -241,6 +241,8 @@ const IGNORED: &[&str] = &[
     "uniqueItems",
     "minProperties",
     "maxProperties",
+    // Narrows the keys a record takes, as `pattern` narrows a string: a key is no place of its own.
+    "propertyNames",
     "x-bazhen-check",
     "x-bazhen-message",
     "x-bazhen-transform",

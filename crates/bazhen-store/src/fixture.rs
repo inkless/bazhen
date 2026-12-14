@@ -78,6 +78,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-14-agent-prompts",
         "keeps_a_given_prompt_until_its_agent_goes",
     ),
+    (
+        "2026-12-14-agent-labels",
+        "keeps_an_agents_labels_until_it_goes",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

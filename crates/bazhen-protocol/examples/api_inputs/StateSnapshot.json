@@ -7219,5 +7219,78 @@
       "attention": [],
       "messages": []
     }
+  },
+  {
+    "name": "example 2, labelled with task and work.role",
+    "wire": {
+      "epoch": "e0",
+      "eventId": 0,
+      "environments": [
+        {
+          "id": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "opencode-server"
+        }
+      ],
+      "agents": [
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "codex",
+          "project": "p",
+          "cwd": "/w",
+          "state": "exited",
+          "terminalId": null,
+          "generation": null,
+          "externalRef": null,
+          "exit": {
+            "type": "unknown"
+          },
+          "needsRestart": null,
+          "model": "gpt-5.5",
+          "permissionMode": "readOnly",
+          "labels": {
+            "task": "task_1",
+            "work.role": "dev"
+          }
+        }
+      ],
+      "attention": [],
+      "messages": []
+    }
+  },
+  {
+    "name": "example 2, labelled with no label",
+    "wire": {
+      "epoch": "e0",
+      "eventId": 0,
+      "environments": [
+        {
+          "id": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "opencode-server"
+        }
+      ],
+      "agents": [
+        {
+          "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "harness": "codex",
+          "project": "p",
+          "cwd": "/w",
+          "state": "exited",
+          "terminalId": null,
+          "generation": null,
+          "externalRef": null,
+          "exit": {
+            "type": "unknown"
+          },
+          "needsRestart": null,
+          "model": "gpt-5.5",
+          "permissionMode": "readOnly",
+          "labels": {}
+        }
+      ],
+      "attention": [],
+      "messages": []
+    }
   }
 ]

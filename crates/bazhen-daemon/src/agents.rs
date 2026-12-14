@@ -24,7 +24,7 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
-use bazhen_protocol::names::{ModelName, Role};
+use bazhen_protocol::names::{LabelWord, ModelName, Role};
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{AgentChange, AppendError, NewEvent, OnceError, Writer as StoreWriter};
@@ -150,8 +150,8 @@ pub(crate) const NO_HOOK: &str = "this daemon can't launch agents: bazhen-hook, 
 /// The request as a launch key keeps it: as it was asked, before its directory was resolved.
 /// It holds no launcher, as the TypeScript daemon's held none: a launch an agent makes is under a
 /// key that names it, so keeping it too would only make this daemon's records differ from that
-/// one's. A prompt a layer gives it is kept by its hash alone, so a repeat of the key with
-/// another prompt is another request.
+/// one's. A prompt a layer gives it is kept by its hash alone, and its labels as they are, so a
+/// repeat of the key with another prompt or other labels is another request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Asked {
     harness: HarnessId,
@@ -167,10 +167,20 @@ struct Asked {
     permission_mode: Option<PermissionMode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     given_hash: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    labels: BTreeMap<LabelWord, LabelWord>,
+}
+
+/// What a layer gives its launch beyond what a request asks: the prompt, which the core files,
+/// hashes and hands the harness unread, and the labels it records the agent with.
+#[derive(Clone)]
+pub(crate) struct Given {
+    pub(crate) prompt: String,
+    pub(crate) labels: BTreeMap<LabelWord, LabelWord>,
 }
 
 impl Asked {
-    fn of(req: &LaunchAgentRequest, given: Option<&str>) -> Self {
+    fn of(req: &LaunchAgentRequest, given: Option<&Given>) -> Self {
         Self {
             harness: req.harness,
             cwd: req.cwd.clone(),
@@ -182,7 +192,8 @@ impl Asked {
             role: req.role.as_ref().map(|role| role.as_str().to_owned()),
             model: req.model.as_ref().map(|model| model.as_str().to_owned()),
             permission_mode: req.permission_mode,
-            given_hash: given.map(|text| Composed::given(text).hash),
+            given_hash: given.map(|given| Composed::given(&given.prompt).hash),
+            labels: given.map_or_else(BTreeMap::new, |given| given.labels.clone()),
         }
     }
 }
@@ -399,8 +410,8 @@ struct Recording {
     permission_mode: Option<PermissionMode>,
     /// The agent launching it, to delegate to it; none for the human's launch.
     launched_by: Option<AgentId>,
-    /// Its prompt, when the core didn't compose it, kept for its restarts.
-    given: Option<String>,
+    /// Its prompt, when the core didn't compose it, kept for its restarts, and its labels.
+    given: Option<Given>,
 }
 
 /// What a recorded launch goes on to start with.
@@ -673,20 +684,20 @@ impl Agents {
         }
     }
 
-    /// Launches one agent for a layer, as the human's launch does, its prompt `prompt` as given,
-    /// and what `also` writes in the transaction that records it. A repeat of the key answers what
+    /// Launches one agent for a layer, as the human's launch does, on the prompt and labels
+    /// `given`, and what `also` writes in the transaction that records it. A repeat of the key answers what
     /// the first did and runs `also` no more, answering none of what it wrote.
     pub(crate) async fn launch_given<T, E>(
         &self,
         req: &LaunchAgentRequest,
-        prompt: String,
+        given: Given,
         also: impl FnOnce(&StoreWriter<'_>, &AgentId) -> Result<T, E> + Send + 'static,
     ) -> Result<(LaunchAgentResponse, Option<T>), Refusal<E>>
     where
         T: Send + 'static,
         E: Send + 'static,
     {
-        let (answer, _, wrote) = self.launch_recorded(req, None, Some(prompt), also).await?;
+        let (answer, _, wrote) = self.launch_recorded(req, None, Some(given), also).await?;
         Ok((answer, wrote))
     }
 
@@ -697,14 +708,14 @@ impl Agents {
         &self,
         req: &LaunchAgentRequest,
         by: Option<&AgentId>,
-        given: Option<String>,
+        given: Option<Given>,
         also: impl FnOnce(&StoreWriter<'_>, &AgentId) -> Result<T, E> + Send + 'static,
     ) -> Result<(LaunchAgentResponse, bool, Option<T>), Refusal<E>>
     where
         T: Send + 'static,
         E: Send + 'static,
     {
-        let asked = Asked::of(req, given.as_deref());
+        let asked = Asked::of(req, given.as_ref());
         let key = req.idempotency_key.clone();
         // A retry gets the first answer, whatever has happened to the directory since.
         let (k, a) = (key.clone(), asked.clone());
@@ -741,7 +752,7 @@ impl Agents {
         let terminal: TerminalId = minted()?;
         // Written before the launch is recorded, so a write that fails records nothing.
         let prompt = match &given {
-            Some(text) => Composed::given(text),
+            Some(given) => Composed::given(&given.prompt),
             None => compose(FLEET, &roles.book, req.role.as_ref()),
         };
         let prompt_file = self
@@ -893,8 +904,10 @@ impl Agents {
                     Ok(recorded) => recorded,
                     Err(prior) => return Ok(Err(prior)),
                 };
-                if let Some(text) = &given {
-                    w.give_prompt(agent.as_str(), text)
+                if let Some(given) = &given {
+                    w.give_prompt(agent.as_str(), &given.prompt)
+                        .map_err(AgentError::from)?;
+                    w.label(agent.as_str(), &given.labels)
                         .map_err(AgentError::from)?;
                 }
                 let wrote = also(w, &agent).map_err(Refusal::Also)?;

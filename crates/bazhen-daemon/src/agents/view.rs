@@ -251,7 +251,14 @@ mod tests {
         let nothing = |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(());
         let given = "Keep the notes short.".to_owned();
         runtime()
-            .block_on(f.agents.launch_given(&request("k-1"), given, nothing))
+            .block_on(f.agents.launch_given(
+                &request("k-1"),
+                crate::agents::Given {
+                    prompt: given,
+                    labels: std::collections::BTreeMap::new(),
+                },
+                nothing,
+            ))
             .unwrap();
         runtime().block_on(f.launch(request("k-2"))).unwrap();
         let view = SnapshotView {

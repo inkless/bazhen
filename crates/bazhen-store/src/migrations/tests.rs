@@ -257,3 +257,64 @@ fn keeps_a_given_prompt_until_its_agent_goes() {
         )
     );
 }
+
+#[test]
+fn keeps_an_agents_labels_until_it_goes() {
+    crate::fixture::upgrades_through("2026-12-14-agent-labels");
+    let dir = crate::testing::TempDir::new("agent-labels");
+    let path = dir.db("bazhen.db");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-14-agent-labels")
+        .unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT 1, id, '2026-11-01T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, created_event_id, updated_event_id)
+         VALUES ('agent_1', 'env_1', 'codex', 'p', '/', 'running', 1, 1),
+                ('agent_2', 'env_1', 'codex', 'p', '/', 'running', 1, 1);",
+    )
+    .unwrap();
+    drop(db);
+    let word = |text: &str| bazhen_protocol::names::LabelWord::parse(text).unwrap();
+    let labels = |pairs: &[(&str, &str)]| -> std::collections::BTreeMap<_, _> {
+        pairs.iter().map(|(k, v)| (word(k), word(v))).collect()
+    };
+    let mut store = crate::Store::open(&path).unwrap();
+    store
+        .write(|w| -> rusqlite::Result<()> {
+            w.label("agent_1", &labels(&[("task", "t-1")]))?;
+            w.label("agent_2", &labels(&[("task", "t-2"), ("work.role", "dev")]))
+        })
+        .unwrap();
+    let code = |r: rusqlite::Result<()>| r.map_err(|e| e.sqlite_error_code());
+    let unrecorded = code(store.write(|w| w.label("agent_3", &labels(&[("task", "t")]))));
+    let again = code(store.write(|w| w.label("agent_2", &labels(&[("task", "t-3")]))));
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch("PRAGMA foreign_keys = ON; DELETE FROM agent_sessions WHERE id = 'agent_1'")
+        .unwrap();
+    let kept: Vec<(String, String, String)> = db
+        .prepare("SELECT agent_id, key, value FROM agent_labels ORDER BY agent_id, key")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    let row = |a: &str, k: &str, v: &str| (a.to_owned(), k.to_owned(), v.to_owned());
+    let refused = Err(Some(rusqlite::ErrorCode::ConstraintViolation));
+    assert_eq!(
+        (kept, unrecorded, again),
+        (
+            vec![
+                row("agent_2", "task", "t-2"),
+                row("agent_2", "work.role", "dev")
+            ],
+            refused,
+            refused
+        )
+    );
+}

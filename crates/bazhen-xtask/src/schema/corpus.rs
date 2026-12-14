@@ -1322,7 +1322,7 @@ impl<'a> Walk<'a> {
             for keyword in schema.as_object().into_iter().flat_map(Map::keys) {
                 if !matches!(
                     keyword.as_str(),
-                    "type" | "minLength" | "pattern" | "x-bazhen-check"
+                    "type" | "minLength" | "pattern" | "x-bazhen-check" | "x-bazhen-message"
                 ) {
                     self.problem(path, &format!("the corpus plants no key for `{keyword}`"));
                 }
@@ -1339,6 +1339,9 @@ impl<'a> Walk<'a> {
                     for name in reserved {
                         self.plant(path, &format!("reservedKey/{name}"), key(name), false);
                     }
+                }
+                None if refuses_bang(pattern) => {
+                    self.plant(path, "patternRefusedKey", key("!"), false);
                 }
                 None => self.problem(path, &format!("the corpus plants no key for `{pattern}`")),
             }
@@ -2704,6 +2707,29 @@ mod tests {
         assert_eq!(
             body("pastMaximum", "/x"),
             Some((false, r#"{"n":1,"x":2.0}"#))
+        );
+    }
+
+    #[test]
+    fn plants_a_key_a_record_s_key_pattern_refuses_and_reads_its_message_as_saying_nothing() {
+        let record = json!({
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z]{1,4}$",
+                "x-bazhen-message": "a key is 1 to 4 letters",
+            },
+        });
+        let cases = planted_in(&record, None, &json!({ "k": "v" })).unwrap();
+        let keyed = cases
+            .iter()
+            .filter(|c| c.path.is_empty() && c.kind.contains("Key"))
+            .map(|c| (c.kind.as_str(), c.accept, c.body.as_str()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            keyed,
+            vec![("patternRefusedKey", false, r#"{"!":"v","k":"v"}"#)]
         );
     }
 
