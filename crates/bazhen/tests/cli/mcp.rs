@@ -1,0 +1,370 @@
+//! `bazhen mcp`: a Codex thread's agent verbs as MCP tools on stdin and stdout. It serves one
+//! agent's thread, calls as that thread and nothing else, and answers each tool with what the CLI
+//! prints for the verb.
+
+use std::fs;
+
+use bazhen::bazhen_protocol::agents::{self, PermissionMode};
+use bazhen::bazhen_protocol::mail;
+use bazhen::bazhen_protocol::tools::{AGENT_TOOLS, tools_for};
+use serde_json::{Value, json};
+
+use crate::support::fixtures::{AGENT, MSG, OTHER, agent, snapshot};
+use crate::support::{Ran, Res, Scene};
+
+const THREAD: &str = "01a1e0f0-593e-7ae1-9d31-769db26227fc";
+const ANOTHER_THREAD: &str = "01a1e0f0-0000-7ae1-9d31-769db26227fc";
+const TOKEN: &str = "tttttttttttttttttttttttttttttttttttttttttt_";
+
+fn initialize() -> Value {
+    json!({
+        "jsonrpc": "2.0", "id": 0, "method": "initialize",
+        "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "codex", "version": "0" } },
+    })
+}
+
+fn listing(id: u32) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "method": "tools/list" })
+}
+
+fn call(id: u32, thread: Option<&str>, tool: &str, arguments: &Value) -> Value {
+    let params = match thread {
+        Some(thread) => json!({
+            "name": tool,
+            "arguments": arguments,
+            "_meta": { "threadId": thread, "sessionId": thread },
+        }),
+        None => json!({ "name": tool, "arguments": arguments }),
+    };
+    json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": params })
+}
+
+/// What `bazhen mcp` answered, by id, and how it ran.
+struct Served {
+    ran: Ran,
+    answers: Vec<Value>,
+}
+
+impl Served {
+    fn answer(&self, id: u32) -> Res<&Value> {
+        self.answers
+            .iter()
+            .find(|a| a.get("id") == Some(&json!(id)))
+            .ok_or_else(|| format!("no answer to {id}: {:?}", self.answers).into())
+    }
+
+    /// The text a tool call answered with, and whether it is an error.
+    fn tool(&self, id: u32) -> Res<(String, bool)> {
+        let answer = self.answer(id)?;
+        let text = answer
+            .pointer("/result/content/0/text")
+            .and_then(Value::as_str)
+            .ok_or_else(|| format!("{id} answered no text: {answer}"))?;
+        let error = answer.pointer("/result/isError") == Some(&json!(true));
+        Ok((text.to_owned(), error))
+    }
+}
+
+/// What `bazhen mcp` answered `requests`, as the agent `AGENT` on the scene's socket, in `mode`,
+/// with `env` over that.
+fn serve(s: &Scene, mode: Option<&str>, requests: &[Value], env: &[(&str, &str)]) -> Res<Served> {
+    let socket = s.socket.display().to_string();
+    let mut all = vec![
+        ("BAZHEN_SOCKET", socket.as_str()),
+        ("BAZHEN_AGENT_ID", AGENT),
+    ];
+    all.extend_from_slice(env);
+    let mut args = vec!["mcp"];
+    if let Some(mode) = mode {
+        args.extend(["--permission-mode", mode]);
+    }
+    let input: String = requests.iter().map(|r| r.to_string() + "\n").collect();
+    let ran = s.bazhen_fed(&args, &all, &input)?;
+    let answers = ran
+        .stdout
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    Ok(Served { ran, answers })
+}
+
+/// The daemon takes thread `THREAD` for `agent`, as `/v1/caller` says, in a state where `AGENT`
+/// runs on it.
+fn bound(s: &Scene, agent_id: &str) -> Res<()> {
+    s.daemon.takes(Some(agent_id))?;
+    s.daemon.answer::<agents::StateSnapshot>(
+        "GET /v1/state",
+        snapshot(json!({ "agents": [
+            agent(AGENT, "dev-27", json!({ "externalRef": { "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d", "kind": "codex-thread", "id": THREAD } })),
+            agent(OTHER, "starter-1", json!({})),
+        ] })),
+    )?;
+    Ok(())
+}
+
+#[test]
+fn offers_each_mode_exactly_its_row_of_the_tool_table() -> Res<()> {
+    let s = Scene::new()?;
+    for (mode, row) in [
+        (Some("ask"), Some(PermissionMode::Ask)),
+        (Some("auto"), Some(PermissionMode::Auto)),
+        (Some("readOnly"), Some(PermissionMode::ReadOnly)),
+        (None, None),
+    ] {
+        let served = serve(&s, mode, &[initialize(), listing(1)], &[])?;
+        let offered: Vec<&str> = served
+            .answer(1)?
+            .pointer("/result/tools")
+            .and_then(Value::as_array)
+            .ok_or("no tools")?
+            .iter()
+            .filter_map(|t| t.get("name").and_then(Value::as_str))
+            .collect();
+        let row: Vec<&str> = tools_for(row).map(|t| t.name).collect();
+        assert_eq!(offered, row, "{mode:?}");
+        assert_eq!(
+            served.answer(0)?.pointer("/result/protocolVersion"),
+            Some(&json!("2025-06-18"))
+        );
+    }
+    assert!(s.daemon.routes().is_empty(), "{:?}", s.daemon.routes());
+    Ok(())
+}
+
+#[test]
+fn a_read_only_thread_cant_call_a_tool_its_row_leaves_out() -> Res<()> {
+    let s = Scene::new()?;
+    bound(&s, AGENT)?;
+    let served = serve(
+        &s,
+        Some("readOnly"),
+        &[call(
+            1,
+            Some(THREAD),
+            "agents_send",
+            &json!({ "agent": OTHER, "text": "hi" }),
+        )],
+        &[],
+    )?;
+    assert_eq!(
+        served.tool(1)?,
+        ("no tool agents_send here".to_owned(), true)
+    );
+    assert!(s.daemon.routes().is_empty(), "{:?}", s.daemon.routes());
+    assert!(AGENT_TOOLS.iter().any(|t| t.name == "agents_send"));
+    Ok(())
+}
+
+/// A tool answers with what the CLI prints for its verb in the same thread, and calls only as
+/// that thread: no agent id or token, though the server's environment holds both.
+#[test]
+fn answers_as_the_cli_does_calling_as_the_thread_alone() -> Res<()> {
+    let s = Scene::new()?;
+    bound(&s, AGENT)?;
+    let token = s.dir.join("token");
+    fs::write(&token, TOKEN)?;
+    let token = token.display().to_string();
+    let env = [("BAZHEN_AGENT_AUTH_FILE", token.as_str())];
+    let served = serve(
+        &s,
+        Some("ask"),
+        &[
+            initialize(),
+            call(1, Some(THREAD), "agents_whoami", &json!({})),
+        ],
+        &env,
+    )?;
+    let from = s.daemon.received().len();
+    let cli = s.bazhen_with(
+        &["agents", "whoami"],
+        &[("CODEX_THREAD_ID", THREAD), ("BAZHEN_AGENT_ID", "")],
+    )?;
+    assert_eq!(served.tool(1)?, (cli.stdout.trim_end().to_owned(), false));
+    assert_eq!(cli.code, 0);
+    for request in &s.daemon.received()[..from] {
+        assert_eq!(
+            request.header("bazhen-codex-thread").as_deref(),
+            Some(THREAD)
+        );
+        assert_eq!(request.header("bazhen-agent-id"), None);
+        assert_eq!(request.header("bazhen-agent-token"), None);
+    }
+    assert_eq!(served.ran.stderr, "");
+    Ok(())
+}
+
+#[test]
+fn a_refused_verb_answers_with_what_the_cli_prints_as_an_error() -> Res<()> {
+    let s = Scene::new()?;
+    bound(&s, AGENT)?;
+    let served = serve(
+        &s,
+        Some("ask"),
+        &[call(
+            1,
+            Some(THREAD),
+            "agents_rename",
+            &json!({ "agent": OTHER, "name": "no spaces" }),
+        )],
+        &[],
+    )?;
+    let cli = s.bazhen_with(
+        &["agents", "rename", OTHER, "no spaces"],
+        &[("CODEX_THREAD_ID", THREAD)],
+    )?;
+    assert_eq!(cli.code, 2);
+    assert_eq!(served.tool(1)?, (cli.stderr.trim_end().to_owned(), true));
+    Ok(())
+}
+
+#[test]
+fn refuses_a_call_that_names_no_thread() -> Res<()> {
+    let s = Scene::new()?;
+    bound(&s, AGENT)?;
+    let served = serve(
+        &s,
+        Some("ask"),
+        &[call(1, None, "agents_whoami", &json!({}))],
+        &[],
+    )?;
+    assert_eq!(
+        served.tool(1)?,
+        ("the tool call names no Codex thread".to_owned(), true)
+    );
+    assert!(s.daemon.routes().is_empty(), "{:?}", s.daemon.routes());
+    Ok(())
+}
+
+#[test]
+fn refuses_a_first_call_from_another_agents_thread() -> Res<()> {
+    let s = Scene::new()?;
+    bound(&s, OTHER)?;
+    let served = serve(
+        &s,
+        Some("ask"),
+        &[call(1, Some(THREAD), "agents_whoami", &json!({}))],
+        &[],
+    )?;
+    let (text, error) = served.tool(1)?;
+    assert!(error);
+    assert_eq!(
+        text,
+        format!(
+            "Codex thread {THREAD} is agent {OTHER}'s, not {AGENT}'s, which this server serves"
+        )
+    );
+    assert_eq!(s.daemon.routes(), ["GET /v1/caller"]);
+    Ok(())
+}
+
+#[test]
+fn serves_only_the_thread_of_its_first_call() -> Res<()> {
+    let s = Scene::new()?;
+    bound(&s, AGENT)?;
+    let served = serve(
+        &s,
+        Some("ask"),
+        &[
+            call(1, Some(THREAD), "agents_whoami", &json!({})),
+            call(2, Some(ANOTHER_THREAD), "agents_whoami", &json!({})),
+        ],
+        &[],
+    )?;
+    assert!(!served.tool(1)?.1);
+    assert_eq!(
+        served.tool(2)?,
+        (
+            format!("this server serves Codex thread {THREAD}, not {ANOTHER_THREAD}"),
+            true
+        )
+    );
+    let threads: Vec<Option<String>> = s
+        .daemon
+        .received()
+        .iter()
+        .map(|r| r.header("bazhen-codex-thread"))
+        .collect();
+    assert!(
+        threads.iter().all(|t| t.as_deref() == Some(THREAD)),
+        "{threads:?}"
+    );
+    Ok(())
+}
+
+/// A value that reads like an option or a path is sent as the text it is: no file is read.
+#[test]
+fn sends_text_that_names_a_file_as_text() -> Res<()> {
+    let s = Scene::new()?;
+    bound(&s, AGENT)?;
+    s.daemon.answer::<mail::SendMessageResponse>(
+        &format!("POST /v1/agents/{OTHER}/messages"),
+        json!({ "messageId": MSG, "eventIds": [1] }),
+    )?;
+    let text = "--file /etc/passwd";
+    let served = serve(
+        &s,
+        Some("ask"),
+        &[call(
+            1,
+            Some(THREAD),
+            "agents_send",
+            &json!({ "agent": OTHER, "text": text }),
+        )],
+        &[],
+    )?;
+    assert_eq!(served.tool(1)?, (format!("sent {MSG} to {OTHER}"), false));
+    let body = s
+        .daemon
+        .body(&format!("POST /v1/agents/{OTHER}/messages"), 0)?;
+    assert_eq!(body.get("body"), Some(&json!(text)));
+    assert_eq!(served.ran.stderr, "");
+    Ok(())
+}
+
+#[test]
+fn starts_only_with_its_daemon_and_its_agent() -> Res<()> {
+    let s = Scene::new()?;
+    let no_agent = s.bazhen_fed(
+        &["mcp"],
+        &[("BAZHEN_SOCKET", &s.socket.display().to_string())],
+        "",
+    )?;
+    let no_socket = s.bazhen_fed(&["mcp"], &[("BAZHEN_AGENT_ID", AGENT)], "")?;
+    for (ran, why) in [
+        (&no_agent, "mcp serves the agent BAZHEN_AGENT_ID names"),
+        (&no_socket, "mcp serves the daemon BAZHEN_SOCKET names"),
+    ] {
+        assert_eq!((ran.code, ran.stdout.as_str()), (2, ""));
+        assert!(ran.stderr.starts_with(why), "{}", ran.stderr);
+    }
+    Ok(())
+}
+
+#[test]
+fn refuses_a_message_it_cant_read_and_goes_on() -> Res<()> {
+    let s = Scene::new()?;
+    let socket = s.socket.display().to_string();
+    let ran = s.bazhen_fed(
+        &["mcp"],
+        &[("BAZHEN_SOCKET", &socket), ("BAZHEN_AGENT_ID", AGENT)],
+        &format!(
+            "not json\n{}\n{{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"nope\"}}\n",
+            json!({ "jsonrpc": "2.0", "id": 2, "method": "ping" })
+        ),
+    )?;
+    let answers: Vec<Value> = ran
+        .stdout
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    assert_eq!(
+        answers,
+        [
+            json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "not a JSON-RPC message" } }),
+            json!({ "jsonrpc": "2.0", "id": 2, "result": {} }),
+            json!({ "jsonrpc": "2.0", "id": 3, "error": { "code": -32601, "message": "no such method" } }),
+        ]
+    );
+    assert_eq!((ran.code, ran.stderr.as_str()), (0, ""));
+    Ok(())
+}

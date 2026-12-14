@@ -74,6 +74,15 @@ impl Caller {
         }
     }
 
+    /// A caller that names only the Codex thread `thread`, as a tool call of that thread does
+    /// through Bazhen's MCP server: a command in the thread presents no agent id or token either.
+    pub fn in_codex_thread(thread: String) -> Self {
+        Self {
+            codex_thread: Some(thread),
+            ..Self::default()
+        }
+    }
+
     /// The headers that say who calls, each name with its value, in the order requests carry
     /// them. A token that isn't one is left out.
     ///
@@ -663,6 +672,19 @@ mod tests {
         assert!(head(Some(&token)).contains(&format!("\r\nBazhen-Agent-Token: {token}\r\n")));
         assert_eq!(forged, head(None));
         assert!(!head(None).contains("Bazhen-Agent-Token"));
+    }
+
+    #[test]
+    fn a_codex_threads_caller_names_its_thread_and_nothing_else() {
+        let caller = Caller::in_codex_thread("01a1e0f0-593e".to_owned());
+        let head = request_head(Method::Get, "/v1/caller", 0, &caller).unwrap();
+        assert!(
+            head.contains("\r\nBazhen-Codex-Thread: 01a1e0f0-593e\r\n"),
+            "{head}"
+        );
+        for name in ["Bazhen-Agent-Id", "Bazhen-Agent-Token", "Bazhen-Device-Id"] {
+            assert!(!head.contains(name), "{head}");
+        }
     }
 
     #[test]

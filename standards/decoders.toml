@@ -150,6 +150,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-soak/src/screen.rs::attach_markers" = "screens"
 "crates/bazhen-hook/src/lib.rs::is_late" = "parse_reply"
 "crates/bazhen/src/reply.rs::decode" = "reply"
+"crates/bazhen/src/mcp.rs::message" = "mcp"
 "crates/bazhen/src/attach/attachment.rs::Attachment::keys" = "attach"
 "crates/bazhen/src/attach/attachment.rs::Attachment::frame" = "attach"
 "crates/bazhen/src/attach/attachment.rs::DetachScan::new" = "attach"
@@ -1335,6 +1336,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   writes a request and returns the reply's bytes unread, for call::read"""
 "crates/bazhen/src/call.rs::read" = """\
   hands the reply to reply::decode, fuzzed, and maps what it refused; parses no bytes itself"""
+"crates/bazhen/src/mcp.rs::next_line" = """\
+  reads one line of stdin, at most MESSAGE_MAX bytes kept, for mcp::message, fuzzed; parses none"""
+"crates/bazhen/src/mcp.rs::Server::run" = """\
+  reads stdin only through next_line, and hands each line to mcp::message, fuzzed"""
+"crates/bazhen/src/mcp.rs::serve" = "hands stdin to Server::run; reads nothing itself"
 "crates/bazhen-client/src/sha256.rs::sha256" = """\
   a hash of the run directory's path, which the caller made from its own settings; it reads its \
   input as data only"""

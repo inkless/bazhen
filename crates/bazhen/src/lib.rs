@@ -16,6 +16,7 @@ mod doctor;
 mod events;
 mod fmt;
 mod lifecycle;
+pub mod mcp;
 mod out;
 mod paths;
 mod printers;
@@ -182,6 +183,7 @@ pub(crate) fn usage() -> String {
         ROLES_USAGE,
         SHELLS_USAGE,
         EVENTS_USAGE,
+        mcp::MCP_USAGE,
     ]
     .join("\n")
 }
@@ -217,16 +219,19 @@ enum Handler {
     Pair,
     Devices,
     EnvRefresh,
+    /// The agent verbs as MCP tools, for a Codex thread.
+    Mcp,
 }
 
 /// The code the command `p` names runs on, and how many of its first words name the namespace
 /// that code doesn't read: `agents send` reaches `send` as its first word.
 fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
-        Attach, Devices, Doctor, EnvRefresh, Fleet, Follow, Lifecycle, Pair, Screen, Shells, Start,
-        Status, Stop, Wait,
+        Attach, Devices, Doctor, EnvRefresh, Fleet, Follow, Lifecycle, Mcp, Pair, Screen, Shells,
+        Start, Status, Stop, Wait,
     };
     Some(match (p.word(0)?, p.word(1)) {
+        ("mcp", _) => (Mcp, 0),
         ("start", _) => (Start, 0),
         ("stop", _) => (Stop, 0),
         ("status", _) => (Status, 0),
@@ -264,8 +269,9 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
 /// The most words `handler` takes, with what it is called and the usage a word past them gets,
 /// for the handlers that don't count their own.
 fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str)> {
-    use Handler::{Devices, Doctor, EnvRefresh, Pair, Start, Status, Stop};
+    use Handler::{Devices, Doctor, EnvRefresh, Mcp, Pair, Start, Status, Stop};
     match handler {
+        Mcp => Some((1, mcp::MCP_USAGE)),
         Start | Stop | Status | Doctor => Some((1, DAEMON_USAGE)),
         EnvRefresh => Some((2, DAEMON_USAGE)),
         Pair => Some((2, DEVICES_USAGE)),
@@ -352,34 +358,55 @@ fn run(args: Vec<OsString>, out: &mut Out) -> Exit {
             return Exit::Failed;
         }
     };
+    let daemon = Daemon::at(&socket.path);
+    let in_thread = std::env::var_os("CODEX_THREAD_ID").is_some_and(|t| !t.is_empty());
+    dispatch(
+        handler,
+        &p.skip(namespace),
+        &socket,
+        &daemon,
+        in_thread,
+        out,
+    )
+}
+
+/// Runs the verb `handler` names on the command line `v`, its namespace's words gone, against
+/// `daemon` on `socket`, and says how it went. `in_thread` is whether the caller is a Codex
+/// thread's command.
+fn dispatch(
+    handler: Handler,
+    v: &args::Parsed,
+    socket: &paths::Socket,
+    daemon: &Daemon,
+    in_thread: bool,
+    out: &mut Out,
+) -> Exit {
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
         .and_then(|d| i64::try_from(d.as_millis()).ok())
         .unwrap_or(0);
-    let daemon = Daemon::at(&socket.path);
-    let v = p.skip(namespace);
     let result = match handler {
-        Handler::Fleet(usage_text) => tasks::run(&v, &daemon, now_ms, usage_text, out),
-        Handler::Lifecycle => lifecycle::run(&v, &daemon, out),
-        Handler::Shells => shells::run(&v, &daemon, out),
-        Handler::Wait(noun) => waits::run(&v, noun, &daemon, out),
-        Handler::Follow => events::run_follow(&v, &daemon, out),
-        Handler::Attach => attach::run(&v, Path::new(&daemon.socket()), &daemon, out),
-        Handler::Screen => screen::run(&v, &daemon, out),
-        Handler::Start => Ok(daemon_verbs::start(&v, out)),
-        Handler::Stop => daemon_verbs::stop(&daemon, out),
-        Handler::Status => daemon_verbs::status(&daemon, out),
-        Handler::Doctor => daemon_verbs::doctor(&daemon, out),
-        Handler::Pair => daemon_verbs::pair(&daemon, out),
-        Handler::Devices => daemon_verbs::devices(&v, &daemon, now_ms, out),
-        Handler::EnvRefresh => daemon_verbs::env_refresh(&daemon, out),
+        Handler::Fleet(usage_text) => tasks::run(v, daemon, now_ms, usage_text, out),
+        Handler::Lifecycle => lifecycle::run(v, daemon, out),
+        Handler::Shells => shells::run(v, daemon, out),
+        Handler::Wait(noun) => waits::run(v, noun, daemon, out),
+        Handler::Follow => events::run_follow(v, daemon, out),
+        Handler::Attach => attach::run(v, Path::new(&daemon.socket()), daemon, out),
+        Handler::Screen => screen::run(v, daemon, out),
+        Handler::Start => Ok(daemon_verbs::start(v, out)),
+        Handler::Stop => daemon_verbs::stop(daemon, out),
+        Handler::Status => daemon_verbs::status(daemon, out),
+        Handler::Doctor => daemon_verbs::doctor(daemon, out),
+        Handler::Pair => daemon_verbs::pair(daemon, out),
+        Handler::Devices => daemon_verbs::devices(v, daemon, now_ms, out),
+        Handler::EnvRefresh => daemon_verbs::env_refresh(daemon, out),
+        Handler::Mcp => Ok(mcp::serve(v, socket, out)),
     };
     match result {
         Ok(exit) => exit,
         Err(Failed::NotRunning) => {
-            let in_thread = std::env::var_os("CODEX_THREAD_ID").is_some_and(|t| !t.is_empty());
-            out.err(&not_running(&socket, in_thread));
+            out.err(&not_running(socket, in_thread));
             Exit::NotRunning
         }
         Err(Failed::Refused(message) | Failed::Unsendable(message)) => {

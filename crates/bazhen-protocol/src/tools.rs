@@ -1,0 +1,104 @@
+//! The tools a Codex agent's `bazhen mcp` server offers: each one an agent verb of the CLI, and
+//! the permission modes that offer it. A Codex sandbox refuses the daemon's socket, so these are
+//! how a Codex agent reaches its daemon unasked. The server, the thread config that lets Codex
+//! call them without asking, and their tests all read this one table.
+
+use crate::agents::PermissionMode;
+use crate::mail::MESSAGE_WAIT_MAX_MS;
+
+/// One tool: its name, the CLI verb it runs, and whether a thread that may only read is offered
+/// it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AgentTool {
+    pub name: &'static str,
+    pub verb: &'static str,
+    pub read_only: bool,
+}
+
+const fn tool(name: &'static str, verb: &'static str, read_only: bool) -> AgentTool {
+    AgentTool {
+        name,
+        verb,
+        read_only,
+    }
+}
+
+/// Every tool. A read-only thread gets the verbs that only read, and `inbox_escalate`, so it can
+/// still reach its human.
+pub const AGENT_TOOLS: [AgentTool; 18] = [
+    tool("agents_list", "agents list", true),
+    tool("agents_whoami", "agents whoami", true),
+    tool("agents_rename", "agents rename", false),
+    tool("agents_send", "agents send", false),
+    tool("agents_wait", "agents wait", true),
+    tool("tasks_list", "tasks list", true),
+    tool("tasks_show", "tasks show", true),
+    tool("tasks_create", "tasks create", false),
+    tool("tasks_assign", "tasks assign", false),
+    tool("tasks_unassign", "tasks unassign", false),
+    tool("tasks_done", "tasks done", false),
+    tool("tasks_cancel", "tasks cancel", false),
+    tool("tasks_note", "tasks note", false),
+    tool("tasks_send", "tasks send", false),
+    tool("tasks_delegate", "tasks delegate", false),
+    tool("tasks_wait", "tasks wait", true),
+    tool("inbox_escalate", "inbox escalate", true),
+    tool("roles_list", "roles list", true),
+];
+
+/// The tools a thread in `mode` is offered. A mode that lets the agent act (ask, auto,
+/// acceptEdits) gets every one. One that only reads (readOnly, plan) gets those a read-only thread
+/// is, and so does a launch that names no mode, as the user's own Codex setting may only read.
+pub fn tools_for(mode: Option<PermissionMode>) -> impl Iterator<Item = &'static AgentTool> {
+    let all = matches!(
+        mode,
+        Some(PermissionMode::Ask | PermissionMode::Auto | PermissionMode::AcceptEdits)
+    );
+    AGENT_TOOLS.iter().filter(move |t| all || t.read_only)
+}
+
+/// The longest a tool waits, in whole seconds: as long as `agents send --wait` may.
+pub const AGENT_TOOL_WAIT_MAX_S: u64 = MESSAGE_WAIT_MAX_MS / 1000;
+
+/// How long Codex lets one tool call run, in whole seconds: past the longest wait, with the calls
+/// around it, so Codex never ends a call the daemon still holds.
+pub const AGENT_TOOL_TIMEOUT_S: u64 = AGENT_TOOL_WAIT_MAX_S + 60;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(mode: Option<PermissionMode>) -> Vec<&'static str> {
+        tools_for(mode).map(|t| t.name).collect()
+    }
+
+    #[test]
+    fn ask_and_auto_offer_every_tool() {
+        let all: Vec<&str> = AGENT_TOOLS.iter().map(|t| t.name).collect();
+        assert_eq!(names(Some(PermissionMode::Ask)), all);
+        assert_eq!(names(Some(PermissionMode::Auto)), all);
+    }
+
+    #[test]
+    fn read_only_offers_the_verbs_that_read_and_escalating_to_the_human() {
+        let reads = [
+            "agents_list",
+            "agents_whoami",
+            "agents_wait",
+            "tasks_list",
+            "tasks_show",
+            "tasks_wait",
+            "inbox_escalate",
+            "roles_list",
+        ];
+        assert_eq!(names(Some(PermissionMode::ReadOnly)), reads);
+        assert_eq!(names(None), reads);
+    }
+
+    #[test]
+    fn each_tool_is_named_for_its_verb() {
+        for t in AGENT_TOOLS {
+            assert_eq!(t.name, t.verb.replace(' ', "_"), "{t:?}");
+        }
+    }
+}

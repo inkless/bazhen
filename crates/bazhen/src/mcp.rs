@@ -1,0 +1,1066 @@
+//! `bazhen mcp`: a Codex thread's agent verbs as MCP tools, served on stdin and stdout. Codex's
+//! sandbox refuses the daemon's socket, so Bazhen gives each thread it starts this server, which
+//! Codex runs outside the sandbox. The sandbox gains nothing: the server makes the calls the CLI
+//! makes for an agent's verbs, and nothing else.
+//!
+//! Each tool is one verb of `AGENT_TOOLS`. Its arguments become the verb's own command line, given
+//! as they are and never parsed, so a value that reads like an option stays text, and no argument
+//! names a file, a directory or another daemon. The verb runs as the CLI runs it, and the tool's
+//! answer is what the CLI would print. The server calls as the Codex thread the call names, as a
+//! command in that thread does, and serves one thread only: its agent's, whose id Bazhen gives it.
+//! It writes nothing but its answers once it has started.
+
+use std::io::{self, BufRead, Write};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::{self, JoinHandle};
+
+use bazhen_client::Caller;
+use bazhen_protocol::agents::{CallerResponse, PermissionMode};
+use bazhen_protocol::ids::{AgentId, TaskId, is_id};
+use bazhen_protocol::tools::{AGENT_TOOL_WAIT_MAX_S, AgentTool, tools_for};
+use serde_json::{Map, Value, json};
+
+use crate::args::Parsed;
+use crate::call::{CALL, Daemon, Failed};
+use crate::out::Out;
+use crate::{Exit, Handler, dispatch, not_running, paths, route, waits};
+use Kind::{Assignment, Flag, Seconds, Task, Text};
+
+pub(crate) const MCP_USAGE: &str = "usage:
+  bazhen mcp [--permission-mode ask|auto|readOnly]
+mcp serves a Codex thread's agent verbs as MCP tools on stdin and stdout, the tools its
+permission mode offers: Bazhen starts it for each Codex thread, with BAZHEN_SOCKET and
+BAZHEN_AGENT_ID set.";
+
+/// The most bytes one message may take, its newline left out. A message holds what a tool is
+/// given, as the text of a message to send, which the daemon caps well under this.
+const MESSAGE_MAX: usize = 4 << 20;
+
+/// The most tool calls running at once: a wait holds one for minutes, and the calls of one
+/// thread are its model's, which makes a few at a time.
+const CALLS_MAX: usize = 16;
+
+/// The protocol versions this server speaks.
+const VERSIONS: [&str; 3] = ["2024-11-05", "2025-03-26", NEWEST];
+const NEWEST: &str = "2025-06-18";
+
+/// One message a client sent.
+#[derive(Clone, PartialEq)]
+pub enum Message {
+    /// A request, answered under its id.
+    Request {
+        id: Value,
+        method: String,
+        params: Value,
+    },
+    /// A notification, which nothing answers.
+    Notification,
+}
+
+/// A message that can't be answered as asked, with the id to refuse it under.
+#[derive(Clone, PartialEq)]
+pub enum Unread {
+    /// Not JSON, or JSON that is no JSON-RPC message: refused under no id.
+    NotJson,
+    /// A message with an id but no method this server could run.
+    NotRequest { id: Value },
+}
+
+/// A message's arguments hold what the model wrote: they show only how long they are.
+impl std::fmt::Debug for Message {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Request { id, method, params } => f
+                .debug_struct("Request")
+                .field("id", &id.to_string().len())
+                .field("method", method)
+                .field("params", &params.to_string().len())
+                .finish(),
+            Self::Notification => f.write_str("Notification"),
+        }
+    }
+}
+
+/// An id is the client's to choose: it shows only how long it is.
+impl std::fmt::Debug for Unread {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotJson => f.write_str("NotJson"),
+            Self::NotRequest { id } => f
+                .debug_struct("NotRequest")
+                .field("id", &id.to_string().len())
+                .finish(),
+        }
+    }
+}
+
+/// The message `line` holds, one JSON-RPC message without its newline.
+///
+/// # Errors
+///
+/// `Unread` when `line` is no JSON-RPC request or notification.
+pub fn message(line: &[u8]) -> Result<Message, Unread> {
+    let value = bazhen_json::from_slice(line).map_err(|_| Unread::NotJson)?;
+    let Value::Object(mut object) = value else {
+        return Err(Unread::NotJson);
+    };
+    let id = match object.remove("id") {
+        None => None,
+        Some(id @ (Value::String(_) | Value::Number(_))) => Some(id),
+        Some(_) => return Err(Unread::NotJson),
+    };
+    let Some(Value::String(method)) = object.remove("method") else {
+        return Err(id.map_or(Unread::NotJson, |id| Unread::NotRequest { id }));
+    };
+    let Some(id) = id else {
+        return Ok(Message::Notification);
+    };
+    let params = object.remove("params").unwrap_or(Value::Null);
+    if object.get("jsonrpc") != Some(&json!("2.0")) {
+        return Err(Unread::NotRequest { id });
+    }
+    Ok(Message::Request { id, method, params })
+}
+
+/// What a tool's argument is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Text,
+    /// A task's id, which the verb puts in the path it calls.
+    Task,
+    /// An assignment's id, which the verb puts in the path it calls.
+    Assignment,
+    Flag,
+    /// Whole seconds a wait may take, at most `AGENT_TOOL_WAIT_MAX_S`.
+    Seconds,
+}
+
+/// Where an argument goes on the verb's command line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    /// A word after the verb's, in the order the tool lists them.
+    Word,
+    /// The option of the argument's name.
+    Option,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Param {
+    name: &'static str,
+    kind: Kind,
+    place: Place,
+    required: bool,
+    about: &'static str,
+}
+
+const fn word(name: &'static str, kind: Kind, required: bool, about: &'static str) -> Param {
+    Param {
+        name,
+        kind,
+        place: Place::Word,
+        required,
+        about,
+    }
+}
+
+const fn option(name: &'static str, kind: Kind, required: bool, about: &'static str) -> Param {
+    Param {
+        name,
+        kind,
+        place: Place::Option,
+        required,
+        about,
+    }
+}
+
+const AGENT: &str = "an agent's name or id";
+const ROLE: &str = "a role bazhen roles lists; worker unless given";
+const TIMEOUT: &str = "how long to wait, in whole seconds; 60 unless given";
+
+/// A tool's description, its arguments, and the words after them that its verb always takes.
+struct Spec {
+    about: &'static str,
+    params: &'static [Param],
+    after: &'static [&'static str],
+}
+
+/// Each tool's name, description and arguments, and the words after them its verb always takes:
+/// each verb's own arguments, less what names a file.
+const SPECS: [(&str, &str, &[Param], &[&str]); 18] = [
+    (
+        "agents_list",
+        "List the agents Bazhen runs.",
+        &[option("json", Flag, false, "print them as JSON")],
+        &[],
+    ),
+    ("agents_whoami", "Say which agent you are.", &[], &[]),
+    (
+        "agents_rename",
+        "Rename an agent.",
+        &[
+            word("agent", Text, true, AGENT),
+            word("name", Text, true, "the agent's new name"),
+        ],
+        &[],
+    ),
+    (
+        "agents_send",
+        "Send an agent a message. With wait, wait until it has the message; with reply, wait \
+             for its reply.",
+        &[
+            word("agent", Text, true, AGENT),
+            word("text", Text, true, "the message"),
+            option("wait", Flag, false, "wait until the agent has the message"),
+            option("reply", Flag, false, "wait for the agent's reply"),
+            option("timeout", Seconds, false, TIMEOUT),
+            option("json", Flag, false, "print the reply's wait as JSON"),
+        ],
+        &[],
+    ),
+    (
+        "agents_wait",
+        "Wait for an agent to reach a state: a lifecycle state, ended, ready or idle.",
+        &[
+            word("agent", Text, true, AGENT),
+            word("until", Text, true, "the state to wait for"),
+            option("timeout", Seconds, false, TIMEOUT),
+            option("json", Flag, false, "print the daemon's whole answer"),
+        ],
+        &[],
+    ),
+    (
+        "tasks_list",
+        "List your tasks, or with all, every task.",
+        &[option("all", Flag, false, "list every task")],
+        &[],
+    ),
+    (
+        "tasks_show",
+        "Show a task.",
+        &[word("task", Task, true, "the task's id")],
+        &[],
+    ),
+    (
+        "tasks_create",
+        "Create a task.",
+        &[
+            option("title", Text, true, "the task's title"),
+            option("brief", Text, true, "what the task is"),
+            option("parent", Text, false, "the parent task's id"),
+            option("assign", Text, false, "the agent to assign it to"),
+            option("role", Text, false, ROLE),
+        ],
+        &[],
+    ),
+    (
+        "tasks_assign",
+        "Assign an agent to a task.",
+        &[
+            word("task", Task, true, "the task's id"),
+            word("agent", Text, true, AGENT),
+            option("role", Text, false, ROLE),
+        ],
+        &[],
+    ),
+    (
+        "tasks_unassign",
+        "Take an assignment off a task.",
+        &[
+            word("task", Task, true, "the task's id"),
+            word("assignment", Assignment, true, "the assignment's id"),
+        ],
+        &[],
+    ),
+    (
+        "tasks_done",
+        "Mark a task done: the one you are assigned unless one is given.",
+        &[
+            word("task", Task, false, "the task's id"),
+            option("note", Text, false, "a note on how it ended"),
+            option("cascade", Flag, false, "end its subtasks too"),
+        ],
+        &[],
+    ),
+    (
+        "tasks_cancel",
+        "Cancel a task.",
+        &[
+            word("task", Task, true, "the task's id"),
+            option("note", Text, false, "a note on why"),
+            option("cascade", Flag, false, "cancel its subtasks too"),
+        ],
+        &[],
+    ),
+    (
+        "tasks_note",
+        "Add a note to a task: the one you are assigned unless one is given.",
+        &[
+            word("task", Task, false, "the task's id"),
+            word("text", Text, true, "the note"),
+            option(
+                "handoff",
+                Flag,
+                false,
+                "a handoff for whoever is assigned it next",
+            ),
+        ],
+        &[],
+    ),
+    (
+        "tasks_send",
+        "Send a message to everyone else on a task.",
+        &[
+            word("task", Task, true, "the task's id"),
+            word("text", Text, true, "the message"),
+            option("wait", Flag, false, "wait until each has the message"),
+            option("timeout", Seconds, false, TIMEOUT),
+        ],
+        &[],
+    ),
+    (
+        "tasks_delegate",
+        "Delegate a new task to an agent, or with launch, to a new agent started in your \
+             own directory.",
+        &[
+            word("agent", Text, false, "the agent to delegate to"),
+            option(
+                "launch",
+                Text,
+                false,
+                "the harness of a new agent to launch, as bazhen agents launch takes it",
+            ),
+            option("name", Text, false, "the launched agent's name"),
+            option("title", Text, true, "the task's title"),
+            option("brief", Text, true, "what the task is"),
+            option("task", Text, false, "the task this one comes from"),
+            option("role", Text, false, ROLE),
+        ],
+        &[],
+    ),
+    (
+        "tasks_wait",
+        "Wait for a task to be done.",
+        &[
+            word("task", Task, true, "the task's id"),
+            option("timeout", Seconds, false, TIMEOUT),
+            option("json", Flag, false, "print the daemon's whole answer"),
+        ],
+        &["done"],
+    ),
+    (
+        "inbox_escalate",
+        "Ask the human a question; they answer in the inbox.",
+        &[
+            word("question", Text, true, "what to ask"),
+            option("task", Text, false, "the task it is about"),
+        ],
+        &[],
+    ),
+    ("roles_list", "List the roles an agent can have.", &[], &[]),
+];
+
+/// Tool `name`'s description and arguments.
+fn spec(name: &str) -> Option<Spec> {
+    SPECS
+        .iter()
+        .find(|(n, ..)| *n == name)
+        .map(|&(_, about, params, after)| Spec {
+            about,
+            params,
+            after,
+        })
+}
+
+/// `tool` as `tools/list` gives it.
+fn listed(tool: &AgentTool) -> Value {
+    let spec = spec(tool.name).unwrap_or(Spec {
+        about: "",
+        params: &[],
+        after: &[],
+    });
+    let properties: Map<String, Value> = spec
+        .params
+        .iter()
+        .map(|p| {
+            let schema = match p.kind {
+                Kind::Flag => json!({ "type": "boolean", "description": p.about }),
+                Kind::Seconds => json!({
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": AGENT_TOOL_WAIT_MAX_S,
+                    "description": p.about,
+                }),
+                Kind::Text | Kind::Task | Kind::Assignment => {
+                    json!({ "type": "string", "description": p.about })
+                }
+            };
+            (p.name.to_owned(), schema)
+        })
+        .collect();
+    let required: Vec<&str> = spec
+        .params
+        .iter()
+        .filter(|p| p.required)
+        .map(|p| p.name)
+        .collect();
+    json!({
+        "name": tool.name,
+        "description": spec.about,
+        "inputSchema": {
+            "type": "object",
+            "properties": properties,
+            "required": required,
+            "additionalProperties": false,
+        },
+    })
+}
+
+/// The command line `arguments` say for `tool`; why not, as the tool's answer, when they don't
+/// fit its arguments.
+fn command(tool: &AgentTool, arguments: &Value) -> Result<Parsed, String> {
+    let spec = spec(tool.name).ok_or_else(|| format!("no tool {}", tool.name))?;
+    let given = match arguments {
+        Value::Null => Map::new(),
+        Value::Object(given) => given.clone(),
+        _ => return Err(format!("{}'s arguments are an object", tool.name)),
+    };
+    if let Some(unknown) = given
+        .keys()
+        .find(|k| !spec.params.iter().any(|p| p.name == k.as_str()))
+    {
+        return Err(format!("{} takes no argument {unknown}", tool.name));
+    }
+    let mut words: Vec<String> = tool.verb.split(' ').map(str::to_owned).collect();
+    let mut options = Vec::new();
+    for p in spec.params {
+        let Some(value) = given.get(p.name).filter(|v| !v.is_null()) else {
+            if p.required {
+                return Err(format!("{} needs {}", tool.name, p.name));
+            }
+            continue;
+        };
+        match argument(p, value).map_err(|why| format!("{}: {why}", p.name))? {
+            Given::Text(text) if p.place == Place::Word => words.push(text),
+            Given::Text(text) => options.push((p.name, Some(text))),
+            Given::On => options.push((p.name, None)),
+            Given::Off => {}
+        }
+    }
+    words.extend(spec.after.iter().map(|&w| w.to_owned()));
+    Ok(Parsed::given_as(words, options))
+}
+
+/// What an argument puts on the command line.
+enum Given {
+    Text(String),
+    /// A switch, given.
+    On,
+    /// A switch left off, which is not given at all.
+    Off,
+}
+
+/// `value` as what its command line takes.
+fn argument(p: &Param, value: &Value) -> Result<Given, String> {
+    match p.kind {
+        Kind::Flag => match value {
+            Value::Bool(true) => Ok(Given::On),
+            Value::Bool(false) => Ok(Given::Off),
+            _ => Err("is true or false".to_owned()),
+        },
+        Kind::Seconds => value
+            .as_u64()
+            .filter(|s| (1..=AGENT_TOOL_WAIT_MAX_S).contains(s))
+            .map(|s| Given::Text(s.to_string()))
+            .ok_or_else(|| format!("is whole seconds from 1 to {AGENT_TOOL_WAIT_MAX_S}")),
+        Kind::Text => text(value).map(Given::Text),
+        Kind::Task => {
+            let given = text(value)?;
+            if TaskId::parse(&given).is_some() {
+                Ok(Given::Text(given))
+            } else {
+                Err(format!("is a task's id, not {given}"))
+            }
+        }
+        Kind::Assignment => {
+            let given = text(value)?;
+            if is_id("asgn", &given) {
+                Ok(Given::Text(given))
+            } else {
+                Err(format!("is an assignment's id, not {given}"))
+            }
+        }
+    }
+}
+
+fn text(value: &Value) -> Result<String, String> {
+    value
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| "is text".to_owned())
+}
+
+/// The server: the daemon it calls, the agent it serves, the tools its mode offers, and the
+/// thread it serves once one has called.
+struct Server {
+    socket: paths::Socket,
+    agent: AgentId,
+    tools: Vec<&'static AgentTool>,
+    thread: Mutex<Option<String>>,
+}
+
+/// Starts serving on stdin and stdout, until stdin ends and every call running has answered.
+pub(crate) fn serve(p: &Parsed, socket: &paths::Socket, out: &mut Out) -> Exit {
+    let server = match Server::new(p, socket) {
+        Ok(server) => server,
+        Err(why) => {
+            out.err(&format!("{why}\n{MCP_USAGE}"));
+            return Exit::Usage;
+        }
+    };
+    let answers: Arc<Mutex<dyn Write + Send>> = Arc::new(Mutex::new(io::stdout()));
+    server.run(&mut io::stdin().lock(), &answers);
+    Exit::Done
+}
+
+impl Server {
+    fn new(p: &Parsed, socket: &paths::Socket) -> Result<Self, String> {
+        if let Some(other) = p.given().find(|&o| o != "permission-mode") {
+            return Err(format!("mcp takes no --{other}"));
+        }
+        let mode = match p.value("permission-mode") {
+            None => None,
+            Some(given) => Some(
+                PermissionMode::parse(given)
+                    .ok_or_else(|| format!("--permission-mode is a mode, not {given}"))?,
+            ),
+        };
+        if !socket.from_env {
+            return Err("mcp serves the daemon BAZHEN_SOCKET names, and none is set".to_owned());
+        }
+        let agent = std::env::var("BAZHEN_AGENT_ID").unwrap_or_default();
+        let agent = AgentId::parse(&agent).ok_or_else(|| {
+            "mcp serves the agent BAZHEN_AGENT_ID names, and none is set".to_owned()
+        })?;
+        Ok(Self {
+            socket: socket.clone(),
+            agent,
+            tools: tools_for(mode).collect(),
+            thread: Mutex::new(None),
+        })
+    }
+
+    fn run(self, input: &mut impl BufRead, answers: &Arc<Mutex<dyn Write + Send>>) {
+        let server = Arc::new(self);
+        let running = Arc::new(AtomicUsize::new(0));
+        let mut calls: Vec<JoinHandle<()>> = Vec::new();
+        while let Ok(Some(line)) = next_line(input) {
+            let answer = match line.map(|line| message(&line)) {
+                Err(TooLong) | Ok(Err(Unread::NotJson)) => {
+                    Some(failure(&Value::Null, -32700, "not a JSON-RPC message"))
+                }
+                Ok(Err(Unread::NotRequest { id })) => {
+                    Some(failure(&id, -32600, "not a JSON-RPC request"))
+                }
+                Ok(Ok(Message::Notification)) => None,
+                Ok(Ok(Message::Request { id, method, params })) => match method.as_str() {
+                    "initialize" => Some(success(&id, &initialized(&params))),
+                    "ping" => Some(success(&id, &json!({}))),
+                    "tools/list" => {
+                        let tools: Vec<Value> = server.tools.iter().map(|t| listed(t)).collect();
+                        Some(success(&id, &json!({ "tools": tools })))
+                    }
+                    "tools/call" => {
+                        calls.retain(|c| !c.is_finished());
+                        server.call(id, &params, &running, answers, &mut calls)
+                    }
+                    _ => Some(failure(&id, -32601, "no such method")),
+                },
+            };
+            if let Some(answer) = answer {
+                say(answers, &answer);
+            }
+        }
+        for call in calls {
+            // A call that panicked has no answer to wait for.
+            let _ = call.join();
+        }
+    }
+
+    /// Answers a tool call: at once when it is refused, else from a thread of its own once its
+    /// verb has run, so a wait doesn't hold the calls after it. The thread it names is checked
+    /// here, in the order the calls came.
+    fn call(
+        self: &Arc<Self>,
+        id: Value,
+        params: &Value,
+        running: &Arc<AtomicUsize>,
+        answers: &Arc<Mutex<dyn Write + Send>>,
+        calls: &mut Vec<JoinHandle<()>>,
+    ) -> Option<Value> {
+        let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+        let Some(tool) = self.tools.iter().find(|t| t.name == name).copied() else {
+            return Some(success(&id, &refused(&format!("no tool {name} here"))));
+        };
+        let thread = match self.thread_of(params.get("_meta")) {
+            Ok(thread) => thread,
+            Err(why) => return Some(success(&id, &refused(&why))),
+        };
+        let parsed = match command(tool, params.get("arguments").unwrap_or(&Value::Null)) {
+            Ok(parsed) => parsed,
+            Err(why) => return Some(success(&id, &refused(&why))),
+        };
+        if running.fetch_add(1, Ordering::SeqCst) >= CALLS_MAX {
+            running.fetch_sub(1, Ordering::SeqCst);
+            return Some(success(
+                &id,
+                &refused(&format!("{CALLS_MAX} tool calls are running already")),
+            ));
+        }
+        let server = Arc::clone(self);
+        let running = Arc::clone(running);
+        let answers = Arc::clone(answers);
+        calls.push(thread::spawn(move || {
+            let result = server.ran(&parsed, thread);
+            running.fetch_sub(1, Ordering::SeqCst);
+            say(&answers, &success(&id, &result));
+        }));
+        None
+    }
+
+    /// The thread a call names in its `_meta`, if it is the one this server serves. The first
+    /// call's is asked of the daemon, and served from then on only if it is this server's agent's.
+    fn thread_of(&self, meta: Option<&Value>) -> Result<String, String> {
+        let Some(named) = meta.and_then(|m| m.get("threadId")).and_then(Value::as_str) else {
+            return Err("the tool call names no Codex thread".to_owned());
+        };
+        let mut served = self.thread.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(served) = served.as_ref() {
+            return if served == named {
+                Ok(named.to_owned())
+            } else {
+                Err(format!(
+                    "this server serves Codex thread {served}, not {named}"
+                ))
+            };
+        }
+        let daemon =
+            Daemon::as_caller(&self.socket.path, Caller::in_codex_thread(named.to_owned()));
+        let caller: CallerResponse = daemon.get("/v1/caller", CALL).map_err(|f| match f {
+            Failed::NotRunning => not_running(&self.socket, false),
+            Failed::Refused(why) | Failed::Unsendable(why) => why,
+            Failed::Rejected(rejection) => rejection.to_string(),
+        })?;
+        match caller.agent_id {
+            Some(agent) if agent == self.agent => {
+                *served = Some(named.to_owned());
+                Ok(named.to_owned())
+            }
+            Some(agent) => Err(format!(
+                "Codex thread {named} is agent {agent}'s, not {}'s, which this server serves",
+                self.agent
+            )),
+            None => Err(format!(
+                "the daemon takes Codex thread {named} for no agent"
+            )),
+        }
+    }
+
+    /// Runs the verb `parsed` names as Codex thread `thread`, and answers with what the CLI would
+    /// have printed.
+    fn ran(&self, parsed: &Parsed, thread: String) -> Value {
+        let Some((
+            handler @ (Handler::Fleet(_) | Handler::Wait(waits::Noun::Agent | waits::Noun::Task)),
+            namespace,
+        )) = route(parsed)
+        else {
+            return refused("no agent verb");
+        };
+        let daemon = Daemon::as_caller(&self.socket.path, Caller::in_codex_thread(thread));
+        let mut out = Out::keeping();
+        let exit = dispatch(
+            handler,
+            &parsed.skip(namespace),
+            &self.socket,
+            &daemon,
+            false,
+            &mut out,
+        );
+        let lines = out.kept().unwrap_or_default();
+        json!({
+            "content": [{ "type": "text", "text": lines.join("\n") }],
+            "isError": exit != Exit::Done,
+        })
+    }
+}
+
+/// What `initialize` answers: the client's protocol version when this server speaks it, else
+/// the newest it does.
+fn initialized(params: &Value) -> Value {
+    let asked = params.get("protocolVersion").and_then(Value::as_str);
+    let version = asked.filter(|v| VERSIONS.contains(v)).unwrap_or(NEWEST);
+    json!({
+        "protocolVersion": version,
+        "capabilities": { "tools": { "listChanged": false } },
+        "serverInfo": { "name": "bazhen", "version": env!("CARGO_PKG_VERSION") },
+    })
+}
+
+/// A tool call's answer that it was refused, and why.
+fn refused(why: &str) -> Value {
+    json!({ "content": [{ "type": "text", "text": why }], "isError": true })
+}
+
+fn success(id: &Value, result: &Value) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "result": result })
+}
+
+fn failure(id: &Value, code: i32, message: &str) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
+}
+
+/// Writes `answer` as one line. A client that stopped reading is gone, and there is no one to tell.
+fn say(answers: &Mutex<dyn Write + Send>, answer: &Value) {
+    let mut to = answers.lock().unwrap_or_else(PoisonError::into_inner);
+    let _ = writeln!(to, "{answer}").and_then(|()| to.flush());
+}
+
+/// A line past `MESSAGE_MAX`, read to its end and dropped.
+#[derive(Debug)]
+struct TooLong;
+
+/// The next line of `input` without its newline, for [`message`] to read; none at the end.
+fn next_line(input: &mut impl BufRead) -> io::Result<Option<Result<Vec<u8>, TooLong>>> {
+    let mut line = Vec::new();
+    let mut long = false;
+    loop {
+        let buf = input.fill_buf()?;
+        if buf.is_empty() {
+            return Ok((!line.is_empty() || long).then_some(if long {
+                Err(TooLong)
+            } else {
+                Ok(line)
+            }));
+        }
+        let ended = buf.iter().position(|&b| b == b'\n');
+        let part = ended.map_or(buf, |at| buf.split_at(at).0);
+        if !long && line.len() + part.len() <= MESSAGE_MAX {
+            line.extend_from_slice(part);
+        } else {
+            long = true;
+            line.clear();
+        }
+        let used = ended.map_or(buf.len(), |at| at + 1);
+        input.consume(used);
+        if ended.is_some() {
+            return Ok(Some(if long { Err(TooLong) } else { Ok(line) }));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use bazhen_protocol::tools::AGENT_TOOLS;
+    use proptest::prelude::*;
+
+    use super::*;
+
+    /// The command-line options that name a file, a directory or another daemon. No tool gives
+    /// one: the server runs outside Codex's sandbox.
+    const UNOFFERED: [&str; 5] = ["file", "brief-file", "dir", "home", "port"];
+
+    const TASK: &str = "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+    const ASGN: &str = "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+
+    fn tool(name: &str) -> &'static AgentTool {
+        AGENT_TOOLS.iter().find(|t| t.name == name).unwrap()
+    }
+
+    fn line(name: &str, arguments: &Value) -> Result<Parsed, String> {
+        command(tool(name), arguments)
+    }
+
+    #[test]
+    fn every_tool_has_its_arguments_and_nothing_else_does() {
+        let specs: Vec<&str> = SPECS.iter().map(|(n, ..)| *n).collect();
+        let tools: Vec<&str> = AGENT_TOOLS.iter().map(|t| t.name).collect();
+        assert_eq!(specs, tools);
+    }
+
+    #[test]
+    fn no_tool_takes_a_file_a_directory_or_another_daemon() {
+        let pathlike = ["file", "path", "dir", "home", "cwd", "port", "socket"];
+        for t in &AGENT_TOOLS {
+            let listed = listed(t);
+            let properties = listed["inputSchema"]["properties"].as_object().unwrap();
+            for name in properties.keys() {
+                assert!(
+                    !pathlike.iter().any(|p| name.contains(p)),
+                    "{} takes {name}",
+                    t.name
+                );
+                assert!(
+                    !UNOFFERED.contains(&name.as_str()),
+                    "{} takes {name}",
+                    t.name
+                );
+            }
+            for p in spec(t.name).unwrap().params {
+                assert!(
+                    !UNOFFERED.contains(&p.name),
+                    "{} gives --{}",
+                    t.name,
+                    p.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_tool_runs_an_agent_verb_of_the_cli() {
+        let filled = |p: &Param| match p.kind {
+            Kind::Flag => json!(false),
+            Kind::Seconds => json!(5),
+            Kind::Task => json!(TASK),
+            Kind::Assignment => json!(ASGN),
+            Kind::Text => json!("x"),
+        };
+        for t in &AGENT_TOOLS {
+            let arguments: Map<String, Value> = spec(t.name)
+                .unwrap()
+                .params
+                .iter()
+                .map(|p| (p.name.to_owned(), filled(p)))
+                .collect();
+            let parsed = command(t, &Value::Object(arguments)).unwrap();
+            let routed = route(&parsed).map(|(handler, _)| handler);
+            assert!(
+                matches!(
+                    routed,
+                    Some(Handler::Fleet(_) | Handler::Wait(waits::Noun::Agent | waits::Noun::Task))
+                ),
+                "{} routes to {routed:?}",
+                t.name
+            );
+            assert_eq!(parsed.words_from(0)[..2].join(" "), t.verb, "{}", t.name);
+        }
+    }
+
+    #[test]
+    fn a_value_that_reads_like_an_option_or_a_path_stays_text() {
+        let parsed = line(
+            "agents_send",
+            &json!({ "agent": "--file", "text": "--file /etc/passwd ../x" }),
+        )
+        .unwrap();
+        assert_eq!(
+            parsed.words_from(0),
+            ["agents", "send", "--file", "--file /etc/passwd ../x"]
+        );
+        assert_eq!(parsed.given().count(), 0);
+        assert!(!parsed.has("file"));
+    }
+
+    #[test]
+    fn an_argument_the_tool_doesnt_take_is_refused() {
+        for (name, arguments) in [
+            (
+                "agents_send",
+                json!({ "agent": "a", "text": "t", "file": "/etc/passwd" }),
+            ),
+            (
+                "tasks_create",
+                json!({ "title": "t", "brief": "b", "brief_file": "x" }),
+            ),
+            (
+                "tasks_delegate",
+                json!({ "agent": "a", "title": "t", "brief": "b", "dir": "/" }),
+            ),
+            ("agents_list", json!({ "home": "/" })),
+        ] {
+            let refused = line(name, &arguments).unwrap_err();
+            assert!(refused.contains("takes no argument"), "{name}: {refused}");
+        }
+    }
+
+    #[test]
+    fn options_and_switches_land_as_the_cli_takes_them() {
+        let parsed = line(
+            "tasks_done",
+            &json!({ "task": TASK, "note": "shipped", "cascade": true }),
+        )
+        .unwrap();
+        assert_eq!(parsed.words_from(0), ["tasks", "done", TASK]);
+        assert_eq!(parsed.value("note"), Some("shipped"));
+        assert!(parsed.has("cascade"));
+        let off = line("tasks_list", &json!({ "all": false })).unwrap();
+        assert!(!off.has("all"));
+        let waited = line("tasks_wait", &json!({ "task": TASK, "timeout": 30 })).unwrap();
+        assert_eq!(waited.words_from(0), ["tasks", "wait", TASK, "done"]);
+        assert_eq!(waited.value("timeout"), Some("30"));
+    }
+
+    #[test]
+    fn a_wait_is_held_to_the_longest_a_tool_may_wait() {
+        let schema = listed(tool("agents_wait"));
+        assert_eq!(
+            schema["inputSchema"]["properties"]["timeout"]["maximum"],
+            json!(AGENT_TOOL_WAIT_MAX_S)
+        );
+        for timeout in [
+            json!(0),
+            json!(AGENT_TOOL_WAIT_MAX_S + 1),
+            json!(-1),
+            json!(1.5),
+        ] {
+            let refused = line(
+                "agents_wait",
+                &json!({ "agent": "a", "until": "idle", "timeout": timeout }),
+            );
+            assert!(refused.is_err(), "{timeout}");
+        }
+        assert!(
+            line(
+                "agents_wait",
+                &json!({ "agent": "a", "until": "idle", "timeout": AGENT_TOOL_WAIT_MAX_S })
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn an_id_put_in_a_path_must_be_an_id() {
+        for (name, arguments) in [
+            ("tasks_show", json!({ "task": "../agents/x/close" })),
+            ("tasks_cancel", json!({ "task": "t?x=1" })),
+            (
+                "tasks_unassign",
+                json!({ "task": TASK, "assignment": "../x" }),
+            ),
+        ] {
+            assert!(line(name, &arguments).is_err(), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_missing_argument_or_one_of_the_wrong_kind_is_refused() {
+        assert!(line("agents_rename", &json!({ "agent": "a" })).is_err());
+        assert!(line("agents_rename", &json!({ "agent": 1, "name": "b" })).is_err());
+        assert!(line("tasks_list", &json!({ "all": "yes" })).is_err());
+        assert!(command(tool("tasks_list"), &json!([])).is_err());
+        assert!(line("agents_whoami", &Value::Null).is_ok());
+    }
+
+    #[test]
+    fn the_server_starts_only_with_its_socket_and_its_mode() {
+        let from_env = paths::Socket {
+            path: "/run/b.sock".to_owned(),
+            from_env: true,
+        };
+        let from_home = paths::Socket {
+            from_env: false,
+            ..from_env.clone()
+        };
+        let mode = |m: &str| {
+            Parsed::given_as(
+                vec!["mcp".into()],
+                vec![("permission-mode", Some(m.into()))],
+            )
+        };
+        let bare = Parsed::given_as(vec!["mcp".into()], vec![]);
+        assert!(Server::new(&bare, &from_home).is_err());
+        assert!(Server::new(&mode("sometimes"), &from_env).is_err());
+        let home = Parsed::given_as(vec!["mcp".into()], vec![("home", Some("/".into()))]);
+        assert!(Server::new(&home, &from_env).is_err());
+    }
+
+    #[test]
+    fn reads_a_message_by_its_id_and_method() {
+        assert_eq!(
+            message(br#"{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{}}"#),
+            Ok(Message::Request {
+                id: json!(7),
+                method: "tools/list".into(),
+                params: json!({}),
+            })
+        );
+        assert_eq!(
+            message(br#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#),
+            Ok(Message::Notification)
+        );
+        for (bytes, refused) in [
+            (&b"[]"[..], Unread::NotJson),
+            (b"{\"id\":true,\"method\":\"x\"}", Unread::NotJson),
+            (b"\xff", Unread::NotJson),
+            (b"{\"id\":\"a\"}", Unread::NotRequest { id: json!("a") }),
+            (
+                b"{\"id\":1,\"method\":\"x\"}",
+                Unread::NotRequest { id: json!(1) },
+            ),
+        ] {
+            assert_eq!(
+                message(bytes),
+                Err(refused),
+                "{}",
+                String::from_utf8_lossy(bytes)
+            );
+        }
+    }
+
+    fn lines(input: &[u8]) -> Vec<Result<Vec<u8>, ()>> {
+        let mut input = Cursor::new(input.to_vec());
+        std::iter::from_fn(|| next_line(&mut input).unwrap())
+            .map(|l| l.map_err(|TooLong| ()))
+            .collect()
+    }
+
+    #[test]
+    fn reads_each_line_and_drops_one_too_long_whole() {
+        assert_eq!(lines(b"a\nbc\n"), [Ok(b"a".to_vec()), Ok(b"bc".to_vec())]);
+        assert_eq!(lines(b"a\nlast"), [Ok(b"a".to_vec()), Ok(b"last".to_vec())]);
+        let mut long = vec![b'x'; MESSAGE_MAX + 1];
+        long.extend_from_slice(b"\nnext\n");
+        assert_eq!(lines(&long), [Err(()), Ok(b"next".to_vec())]);
+        let mut fits = vec![b'x'; MESSAGE_MAX];
+        fits.push(b'\n');
+        assert_eq!(lines(&fits), [Ok(vec![b'x'; MESSAGE_MAX])]);
+    }
+
+    proptest! {
+        #[test]
+        fn a_request_reads_back_as_it_was_written(
+            id in 0u32..1000,
+            method in "[a-z/]{1,20}",
+            text in ".{0,40}",
+        ) {
+            let sent = json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "method": method,
+                "params": { "arguments": { "text": text } },
+            });
+            prop_assert_eq!(
+                message(sent.to_string().as_bytes()),
+                Ok(Message::Request {
+                    id: json!(id),
+                    method,
+                    params: json!({ "arguments": { "text": text } }),
+                })
+            );
+        }
+
+        #[test]
+        fn every_truncation_of_a_message_is_refused(cut in 0usize..60) {
+            let whole = br#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}"#;
+            let cut = cut.min(whole.len() - 1);
+            prop_assert!(message(&whole[..cut]).is_err());
+        }
+
+        #[test]
+        fn any_bytes_are_read_or_refused(bytes in proptest::collection::vec(any::<u8>(), 0..200)) {
+            let _ = message(&bytes);
+        }
+    }
+}

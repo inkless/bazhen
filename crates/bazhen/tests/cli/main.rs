@@ -10,6 +10,7 @@ mod direct;
 mod doctor;
 mod events;
 mod lifecycle;
+mod mcp;
 mod reach;
 mod screen;
 mod send;

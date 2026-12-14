@@ -34,5 +34,6 @@ pub mod tasks;
 pub mod terminals;
 pub mod text;
 pub mod time;
+pub mod tools;
 pub mod waits;
 pub mod wire;
