@@ -799,6 +799,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-host-guard/src/lib.rs::send" = """\
   reads its own ancestry only through bazhen_pid::parent, whose parent_field proc_stat fuzzes; \
   parses nothing itself"""
+"crates/bazhen-store/src/lib.rs::Reader::gated" = "wraps its connection for queries; gates them; reads no bytes"
 "crates/bazhen-store/src/lib.rs::Reader::reads" = "wraps its connection for queries; reads no bytes"
 "crates/bazhen-daemon/src/config.rs::read_config_file" = """\
   reads config.toml only to hand its bytes to parse_config, which its config target fuzzes"""
@@ -2018,6 +2019,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-standards/src/heavy.rs::failures" = """\
   reads the repository's own Cargo.lock as UTF-8 text and hands it to the toml crate, whose \
   parser is the decoder; it walks the names it gets"""
+"crates/bazhen-standards/src/metadata.rs::Features::parse" = """\
+  hands the resolve the cargo the gates run reports, on the repository's own manifests and \
+  lock, to serde_json, which is the decoder"""
 "crates/bazhen-standards/src/metadata.rs::Metadata::parse" = """\
   hands the report of the cargo the gates run, on the repository's own manifests, to \
   serde_json, which is the decoder"""

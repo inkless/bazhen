@@ -1,0 +1,244 @@
+//! Who owns what in the store: the core everything its migrations make, and each layer what it
+//! declares. The store refuses to open with layers whose names, migrations or declarations clash,
+//! so the owner a gated statement runs as is one the store checked, and refuses each layer
+//! migration that leaves behind what no segment owns, or a foreign key acting across owners:
+//! `SQLite` asks no authorizer before a key's action, so the gate would never see that write.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use rusqlite::Connection;
+
+use crate::{Migration, Segment};
+
+/// What the store keeps that no migration makes: its ledger, the numbering runner's version, and
+/// `SQLite`'s own tables.
+fn kept_by_the_store(name: &str) -> bool {
+    name == "migrations" || name == "schema_version" || name.starts_with("sqlite_")
+}
+
+/// Every name the core's migrations make, in lower case: its tables, views, triggers and indexes,
+/// read from an empty database in memory that has run them.
+pub(crate) fn core_names(core: &[Migration]) -> rusqlite::Result<BTreeSet<String>> {
+    let mut db = Connection::open_in_memory()?;
+    for m in core {
+        let tx = db.transaction()?;
+        tx.execute_batch(m.sql)?;
+        if let Some(run) = m.run {
+            run(&tx)?;
+        }
+        tx.commit()?;
+    }
+    db.prepare("SELECT lower(name) FROM sqlite_master")?
+        .query_map((), |row| row.get(0))?
+        .collect()
+}
+
+/// What `layers` claim that they mayn't, each said in a line: a name the core or another layer
+/// has, a migration another segment names too or that runs code, and a table, view or trigger the
+/// store or the core keeps or another layer owns.
+///
+/// # Errors
+///
+/// `SQLite`'s, running the core's migrations in memory to learn what they make.
+pub(crate) fn clashes(core: &[Migration], layers: &[Segment]) -> rusqlite::Result<Vec<String>> {
+    let mut out = Vec::new();
+    let mut layer_names = BTreeSet::new();
+    for layer in layers {
+        if layer.name.is_empty() || layer.name == "core" || !layer_names.insert(layer.name) {
+            out.push(format!(
+                "a layer is named {:?}, as the core or another layer is, or not at all",
+                layer.name
+            ));
+        }
+    }
+    let mut migrations: BTreeMap<&str, &str> = BTreeMap::new();
+    let segments =
+        std::iter::once(("core", core)).chain(layers.iter().map(|l| (l.name, l.migrations)));
+    for (segment, list) in segments {
+        for m in list {
+            if let Some(first) = migrations.insert(m.name, segment) {
+                out.push(format!("migration {} is {first}'s and {segment}'s", m.name));
+            }
+            if segment != "core" && m.run.is_some() {
+                out.push(format!(
+                    "{segment}'s migration {} runs code, which only the core's may",
+                    m.name
+                ));
+            }
+        }
+    }
+    if layers.iter().all(|l| l.owns.is_empty()) {
+        return Ok(out);
+    }
+    let made = core_names(core)?;
+    let mut owners: BTreeMap<String, &str> = BTreeMap::new();
+    for layer in layers {
+        for name in layer.owns {
+            let lower = name.to_ascii_lowercase();
+            if kept_by_the_store(&lower) {
+                out.push(format!(
+                    "{} owns {name}, which only the store keeps",
+                    layer.name
+                ));
+            } else if made.contains(&lower) {
+                out.push(format!(
+                    "{} owns {name}, which a core migration makes",
+                    layer.name
+                ));
+            } else if let Some(first) = owners.insert(lower, layer.name) {
+                out.push(format!("{} owns {name}, which {first} owns", layer.name));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Who owns `name`: the layer of `layers` declaring it, or else the core.
+fn owner_of<'s>(layers: &'s [Segment], name: &str) -> &'s str {
+    layers
+        .iter()
+        .find(|l| l.owns.iter().any(|o| o.eq_ignore_ascii_case(name)))
+        .map_or("core", |l| l.name)
+}
+
+/// What the schema `db` holds, after migration `migration` of a layer ran, that no segment may
+/// leave, each said in a line: an object that isn't the store's, `made` by the core or owned by
+/// one of `layers`, and a foreign key between tables of two owners that acts on a change to the
+/// rows it points at.
+///
+/// # Errors
+///
+/// `SQLite`'s, reading the schema.
+pub(crate) fn left_behind(
+    db: &Connection,
+    migration: &str,
+    made: &BTreeSet<String>,
+    layers: &[Segment],
+) -> rusqlite::Result<Vec<String>> {
+    let mut out = Vec::new();
+    let objects: Vec<(String, String)> = db
+        .prepare("SELECT type, name FROM sqlite_master ORDER BY name")?
+        .query_map((), |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (kind, name) in &objects {
+        let lower = name.to_ascii_lowercase();
+        if !kept_by_the_store(&lower) && !made.contains(&lower) && owner_of(layers, name) == "core"
+        {
+            out.push(format!(
+                "migration {migration} leaves {kind} {name}, which no segment owns"
+            ));
+        }
+    }
+    let keys: Vec<[String; 4]> = db
+        .prepare(
+            r#"SELECT m.name, k."table", k.on_update, k.on_delete
+               FROM sqlite_master AS m, pragma_foreign_key_list(m.name) AS k
+               WHERE m.type = 'table' ORDER BY m.name, k.id"#,
+        )?
+        .query_map((), |row| {
+            Ok([row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?])
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    for [from, to, on_update, on_delete] in keys {
+        if owner_of(layers, &from) == owner_of(layers, &to) {
+            continue;
+        }
+        for (on, action) in [("update", on_update), ("delete", on_delete)] {
+            if action != "NO ACTION" && action != "RESTRICT" {
+                out.push(format!(
+                    "migration {migration} leaves {from} keyed to {to}, which another owns, \
+                     doing {action} on {on}"
+                ));
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::MIGRATIONS;
+
+    const fn migration(name: &'static str, sql: &'static str) -> Migration {
+        Migration {
+            name,
+            sql,
+            run: None,
+        }
+    }
+
+    const NOTES: Migration = migration(
+        "2026-12-13-notes",
+        "CREATE TABLE notes (id INTEGER PRIMARY KEY) STRICT;",
+    );
+
+    fn ran(db: &Connection) -> rusqlite::Result<()> {
+        db.execute_batch("")
+    }
+
+    #[test]
+    fn passes_layers_that_claim_names_of_their_own() {
+        let layers = [
+            Segment {
+                name: "notes",
+                owns: &["notes", "recent"],
+                migrations: &[NOTES],
+            },
+            Segment {
+                name: "pins",
+                owns: &["pins"],
+                migrations: &[],
+            },
+        ];
+        assert_eq!(clashes(MIGRATIONS, &layers).unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn names_each_claim_a_layer_mayn_t_make_and_both_segments_of_a_migration_named_twice() {
+        const CODE: Migration = Migration {
+            run: Some(ran),
+            ..migration("2026-12-13-code", "")
+        };
+        const CORE_NAMED: Migration = migration(MIGRATIONS[0].name, "");
+        let layers = [
+            Segment {
+                name: "notes",
+                owns: &[
+                    "notes",
+                    "Terminals",
+                    "events",
+                    "migrations",
+                    "sqlite_sequence",
+                ],
+                migrations: &[NOTES, CODE],
+            },
+            Segment {
+                name: "notes",
+                owns: &["NOTES", "schema_version"],
+                migrations: &[NOTES, CORE_NAMED],
+            },
+            Segment {
+                name: "core",
+                owns: &[],
+                migrations: &[],
+            },
+        ];
+        assert_eq!(
+            clashes(MIGRATIONS, &layers).unwrap(),
+            [
+                "a layer is named \"notes\", as the core or another layer is, or not at all",
+                "a layer is named \"core\", as the core or another layer is, or not at all",
+                "notes's migration 2026-12-13-code runs code, which only the core's may",
+                "migration 2026-12-13-notes is notes's and notes's",
+                &format!("migration {} is core's and notes's", MIGRATIONS[0].name),
+                "notes owns Terminals, which a core migration makes",
+                "notes owns events, which a core migration makes",
+                "notes owns migrations, which only the store keeps",
+                "notes owns sqlite_sequence, which only the store keeps",
+                "notes owns NOTES, which notes owns",
+                "notes owns schema_version, which only the store keeps",
+            ]
+        );
+    }
+}

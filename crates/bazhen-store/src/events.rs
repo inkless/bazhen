@@ -317,6 +317,7 @@ pub struct Writer<'a> {
     /// Whether a shell's kept line was cleared, so the journal's earlier copy of it is scrubbed
     /// once this commits.
     pub(crate) scrub: Cell<bool>,
+    pub(crate) gate: &'a crate::gate::Gate,
 }
 
 impl Writer<'_> {
@@ -442,6 +443,11 @@ impl Writer<'_> {
     /// The read models as this transaction sees them.
     pub fn reads(&self) -> Reads<'_> {
         Reads(&self.tx)
+    }
+
+    /// Writes and reads from outside the core, of what `owner` owns alone, in this transaction.
+    pub fn gated(&self, owner: crate::Owner) -> crate::Gated<'_> {
+        crate::Gated::new(&self.tx, self.gate, owner)
     }
 
     /// The connection, for reading inside the transaction.

@@ -151,6 +151,7 @@ pub fn check(
     match metadata {
         Ok(meta) => {
             out.extend(metadata::failures(meta, tree));
+            out.extend(metadata::rusqlite_feature_failures(meta));
             let crates = &lists.crates;
             out.extend(heavy::failures(
                 meta,
