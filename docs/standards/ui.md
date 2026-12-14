@@ -260,6 +260,11 @@ name, style it from semantic tokens, and add the pairs it draws to the contrast 
 translated strings ship for `en-US` only (`optimizeLocales` in `apps/web/vite.config.ts`); a
 locale the UI is translated into goes in that list too. It gets a story in the gallery.
 
+React Aria marks a component it may still change in any release `UNSTABLE_`. Its toast is one in
+1.22.1, and `apps/web/src/ui/Toast.tsx` is the one module that takes it: the lint matrix refuses an `UNSTABLE_`
+import anywhere else, so an upgrade has one file and its stories to check. A screen shows a toast
+with `toast()` from `apps/web/src/ui/toasts.ts`, onto the app's one queue, which `Toasts` draws.
+
 Not everything needs one. A list that navigates, like the fleet, stays a native list of
 buttons: React Aria's `GridList` is a selection widget, with `role="grid"`. Native inputs and
 `<details>` stay native too, since React Aria adds nothing to them.
