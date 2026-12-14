@@ -277,7 +277,9 @@ Every component `apps/web/src/ui/` exports needs a story whose default export, a
 names it as `component`, imported from that file. Components live in `.tsx` files, where every
 value export is read as one. A `.ts` file there holds helpers and constants, so the check holds
 it to what can't make an element: types from anywhere, but values only from react's hooks, other
-`.ts` modules and the generated tokens, and no re-export or `import()`. The standards check reads each export by its declaration (`export function Button`), so it refuses
+`.ts` modules and the generated tokens, and no re-export or `import()`. It doesn't read the
+`.ts` modules a file there takes values from, so one may take them only from a module that makes
+no element either, which review checks. The standards check reads each export by its declaration (`export function Button`), so it refuses
 `export { … }`, `export *` and an anonymous `export default` there. Types need no story, and
 neither does what a generator writes there (`icons.generated.tsx`, listed in
 `scripts/check-standards.ts`), whose data a component with a story draws (`ICONS`, through
