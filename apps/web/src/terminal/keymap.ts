@@ -57,7 +57,7 @@ export function matchKey(event: KeyChord, map: KeyMap): string | null {
 }
 
 /** `Shift+Ctrl+Enter` → `ctrl+shift+enter`, so chords compare however they were written. */
-function canonical(chord: string): string | null {
+export function canonical(chord: string): string | null {
   const parts = chord.toLowerCase().split("+");
   const key = parts.pop();
   if (key === undefined || key === "" || parts.some((p) => !isModifier(p))) return null;

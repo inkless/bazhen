@@ -1,4 +1,4 @@
-import type { TuiTheme } from "@bazhen/protocol/web";
+import type { AppKey, KeysProblem, KeysResponse, TuiTheme } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
 import type { launchAgent, openShell, relaunchAgent, respawnAgent } from "../api.ts";
 import { DEFAULT_KEY_MAP } from "./keymap.ts";
@@ -10,6 +10,86 @@ const storage = (entries: Record<string, string>) => ({
 
 const notAName = (entry: string) =>
   `${entry} is not a family name; put a name in quotes, as "Iosevka Term"`;
+
+const daemon = (
+  terminal: KeysResponse["terminal"],
+  problems: KeysProblem[] = [],
+  app: AppKey[] = [],
+): KeysResponse => ({ app, terminal, problems });
+
+describe("keys.toml under a device's own key map", () => {
+  it("puts the daemon's chords over the defaults, and the device's over the daemon's", () => {
+    const shared = daemon([
+      { chord: "ctrl+a", text: "from the daemon" },
+      { chord: "ctrl+b", text: "from the daemon" },
+    ]);
+    const settings = loadSettings(
+      storage({ [SETTINGS_KEYS.keyMap]: '{"ctrl+b":"from the device"}' }),
+      false,
+      shared,
+    );
+    expect([
+      settings.keyMap.get("shift+enter"),
+      settings.keyMap.get("ctrl+a"),
+      settings.keyMap.get("ctrl+b"),
+    ]).toEqual(["\x1b\r", "from the daemon", "from the device"]);
+    // Control: with no device map, the daemon's own text for ctrl+b stands.
+    expect(loadSettings(storage({}), false, shared).keyMap.get("ctrl+b")).toBe("from the daemon");
+  });
+
+  it("unbinds at the daemon's layer, and lets the device bind the chord again", () => {
+    const shared = daemon([{ chord: "shift+enter", text: null }]);
+    expect(loadSettings(storage({}), false, shared).keyMap.has("shift+enter")).toBe(false);
+    const again = loadSettings(
+      storage({ [SETTINGS_KEYS.keyMap]: '{"shift+enter":"\\n"}' }),
+      false,
+      shared,
+    );
+    expect(again.keyMap.get("shift+enter")).toBe("\n");
+  });
+
+  it("keeps the daemon's keys under a device map that isn't usable", () => {
+    const settings = loadSettings(
+      storage({ [SETTINGS_KEYS.keyMap]: "[]" }),
+      false,
+      daemon([{ chord: "ctrl+a", text: "x" }]),
+    );
+    expect(settings.keyMap.get("ctrl+a")).toBe("x");
+    expect(settings.problem).toContain("Your key map was not applied");
+  });
+
+  it("is the defaults alone while the daemon's keys are unread", () => {
+    expect(loadSettings(storage({}), false, null).keyMap).toEqual(DEFAULT_KEY_MAP);
+  });
+
+  it("says which of keys.toml wasn't applied, the daemon's word then the app's on its actions", () => {
+    const settings = loadSettings(
+      storage({}),
+      false,
+      daemon(
+        [{ chord: "ctrl+a", text: "x" }],
+        [{ key: 'terminal."cmd+a"', problem: '"cmd" isn\'t a modifier' }],
+        [
+          { action: "gotoo", chords: ["mod+k"] },
+          { action: "goto", chords: ["mod+j"] },
+        ],
+      ),
+    );
+    expect(settings.problem).toBe(
+      'Some of keys.toml was not applied: terminal."cmd+a": "cmd" isn\'t a modifier; app.gotoo: there is no such action.',
+    );
+    expect(settings.keyMap.get("ctrl+a")).toBe("x");
+  });
+
+  it("says nothing of keys.toml when all of it applied", () => {
+    const settings = loadSettings(
+      storage({}),
+      false,
+      daemon([{ chord: "ctrl+a", text: "x" }], [], [{ action: "goto", chords: ["mod+j"] }]),
+    );
+    expect(settings.problem).toBeNull();
+  });
+});
 
 describe("a device's terminal settings", () => {
   it("keeps the defaults on a device that stored nothing: Shift+Enter, and Option typing characters", () => {

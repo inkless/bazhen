@@ -20,6 +20,7 @@ mod events;
 mod external_origin;
 mod fish_completions;
 mod holder_socket;
+mod key_bindings;
 mod keys;
 mod launch;
 mod launch_options;

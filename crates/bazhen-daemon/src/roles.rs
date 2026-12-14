@@ -196,7 +196,7 @@ fn listing(dir: &Path) -> Result<Listing, String> {
 
 /// Why a file system call failed, by its code as Node names it, since its message names the
 /// absolute path.
-fn reason(err: &std::io::Error) -> &'static str {
+pub(crate) fn reason(err: &std::io::Error) -> &'static str {
     let Some(raw) = err.raw_os_error() else {
         return "an unexpected error";
     };

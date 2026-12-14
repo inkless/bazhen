@@ -1,0 +1,16 @@
+[
+  { "chord": "shift+enter", "terminal": "shift+enter", "app": "shift+enter" },
+  { "chord": "Shift+Ctrl+Enter", "terminal": "ctrl+shift+enter", "app": "ctrl+shift+enter" },
+  { "chord": "meta+alt+ctrl+shift+x", "terminal": "ctrl+alt+shift+meta+x", "app": "ctrl+alt+shift+meta+x" },
+  { "chord": "ctrl+ctrl+a", "terminal": "ctrl+a", "app": "ctrl+a" },
+  { "chord": "meta+.", "terminal": "meta+.", "app": "meta+." },
+  { "chord": "ctrl+shift+`", "terminal": "ctrl+shift+`", "app": "ctrl+shift+`" },
+  { "chord": "Escape", "terminal": "escape", "app": "escape" },
+  { "chord": "mod+k", "terminal": null, "app": "mod+k" },
+  { "chord": "shift+Mod+T", "terminal": null, "app": "mod+shift+t" },
+  { "chord": "ctrl+", "terminal": null, "app": null },
+  { "chord": "", "terminal": null, "app": null },
+  { "chord": "ctrl++", "terminal": null, "app": null },
+  { "chord": "cmd+k", "terminal": null, "app": null },
+  { "chord": "ctrl +k", "terminal": null, "app": null }
+]

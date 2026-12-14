@@ -13,6 +13,7 @@ pub mod id;
 pub mod ids;
 pub mod input;
 pub mod js_number;
+pub mod keys;
 pub mod mail;
 pub mod mail_events;
 pub mod names;

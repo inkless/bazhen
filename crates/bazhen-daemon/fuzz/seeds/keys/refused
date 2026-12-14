@@ -1,0 +1,9 @@
+[app]
+goto = "cmd+k"
+tasks = "mod+k"
+shortcuts = "mod+k"
+[terminal]
+"ctrl+a" = ""
+"Ctrl+A" = "x"
+"ctrl+a" = 1
+[other]

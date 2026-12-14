@@ -1,10 +1,14 @@
-import { parseJson, TuiTheme } from "@bazhen/protocol/web";
+import { parseJson, TuiTheme, type KeysResponse } from "@bazhen/protocol/web";
+import { appKeys } from "../app-actions.ts";
 import type { DeviceStorage } from "../storage.ts";
 import { APPLE_KEY_MAP, DEFAULT_KEY_MAP, parseKeyMap, type KeyMap } from "./keymap.ts";
 
-/** Where a device keeps its own terminal settings; nothing is synced by the daemon. */
+/**
+ * Where a device keeps its own terminal settings. Only the key map has a layer under it that every
+ * device shares, the daemon's keys.toml; the device's own map is read over that.
+ */
 export const SETTINGS_KEYS = {
-  /** `{ "shift+enter": "\u001b\r", "meta+.": null, … }`, over the defaults; `null` unbinds. */
+  /** `{ "shift+enter": "\u001b\r", "meta+.": null, … }`, over keys.toml's; `null` unbinds. */
   keyMap: "bazhen.keyMap",
   /** `"true"` for Option to send Alt+letter (Esc-prefixed keys), as kitty's `macos_option_as_alt`. */
   optionIsMeta: "bazhen.optionIsMeta",
@@ -121,17 +125,24 @@ function storedTerminalTheme(stored: string | null): {
 export const newTerminalTheme = (storage: Pick<DeviceStorage, "read">): StartTheme =>
   storedTerminalTheme(storage.read(SETTINGS_KEYS.terminalTheme)).theme;
 
-/** This device's settings; `apple` for an Apple platform, which gets its defaults too. */
+/**
+ * This device's settings; `apple` for an Apple platform, which gets its defaults too. Keys are the
+ * defaults, then the daemon's keys.toml (`daemon`, null when it hasn't been read), then this
+ * device's own, chord by chord.
+ */
 export function loadSettings(
   storage: Pick<DeviceStorage, "read">,
   apple = false,
+  daemon: KeysResponse | null = null,
 ): TerminalSettings {
   const defaults = apple ? APPLE_KEY_MAP : DEFAULT_KEY_MAP;
+  const shared = daemon === null ? defaults : overDefaults(defaults, daemon.terminal);
   const optionIsMeta = storage.read(SETTINGS_KEYS.optionIsMeta) === "true";
   const font = storedFontFamily(storage.read(SETTINGS_KEYS.fontFamily));
-  const keys = storedKeyMap(storage.read(SETTINGS_KEYS.keyMap), defaults);
+  const keys = storedKeyMap(storage.read(SETTINGS_KEYS.keyMap), shared);
   const theme = storedTerminalTheme(storage.read(SETTINGS_KEYS.terminalTheme));
-  const problems = [keys.problem, font.problem, theme.problem].filter((p) => p !== null);
+  const file = daemon === null ? null : fileProblem(daemon);
+  const problems = [file, keys.problem, font.problem, theme.problem].filter((p) => p !== null);
   return {
     keyMap: keys.map,
     optionIsMeta,
@@ -149,4 +160,21 @@ function storedKeyMap(
   return parsed.ok
     ? { map: parsed.map, problem: null }
     : { map: defaults, problem: `Your key map was not applied: ${parsed.error}.` };
+}
+
+/** `defaults` with the daemon's chords over them, which it has made canonical; null unbinds. */
+function overDefaults(defaults: KeyMap, terminal: KeysResponse["terminal"]): KeyMap {
+  const map = new Map(defaults);
+  for (const { chord, text } of terminal) {
+    if (text === null) map.delete(chord);
+    else map.set(chord, text);
+  }
+  return map;
+}
+
+/** What of keys.toml was not applied, the daemon's word and this app's on its actions, if any. */
+function fileProblem(daemon: KeysResponse): string | null {
+  const skipped = [...daemon.problems, ...appKeys(daemon.app).problems];
+  if (skipped.length === 0) return null;
+  return `Some of keys.toml was not applied: ${skipped.map((p) => `${p.key}: ${p.problem}`).join("; ")}.`;
 }

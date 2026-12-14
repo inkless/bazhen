@@ -32,6 +32,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "keys"
+path = "fuzz_targets/keys.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "rpc_frame"
 path = "fuzz_targets/rpc_frame.rs"
 test = false

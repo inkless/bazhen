@@ -9,7 +9,7 @@ import {
   type PastSession,
   type StateSnapshot,
 } from "@bazhen/protocol/web";
-import { fetchPastSessions, launchAgent, watchState } from "./api.ts";
+import { daemonKeys, fetchPastSessions, launchAgent, watchState } from "./api.ts";
 import { AgentAttention, Inbox } from "./inbox/Inbox.tsx";
 import { openNotices } from "./inbox/model.ts";
 import { pageNotifier } from "./inbox/notify.ts";
@@ -26,6 +26,7 @@ import { Messages } from "./fleet/Messages.tsx";
 import { Workspace } from "./fleet/Workspace.tsx";
 import { AgentTasks, TaskPage, TasksView } from "./tasks/Tasks.tsx";
 import { deviceStorage } from "./storage.ts";
+import { watchDaemonKeys } from "./terminal/daemon-keys.ts";
 import { newTerminalTheme } from "./terminal/settings.ts";
 import { Button } from "./ui/Button.tsx";
 import { ShellPane } from "./shells/ShellPane.tsx";
@@ -162,6 +163,8 @@ export function Dashboard() {
   const [actionError, setActionError] = useState<string | null>(null);
   const failed = (e: unknown) => setActionError(messageOf(e));
   const theme = newTerminalTheme(deviceStorage);
+
+  useEffect(() => watchDaemonKeys(daemonKeys), []);
 
   useEffect(() => {
     const notify = pageNotifier();

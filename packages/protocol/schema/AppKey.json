@@ -1,0 +1,22 @@
+{
+  "$id": "AppKey",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "action": {
+      "maxLength": 64,
+      "type": "string"
+    },
+    "chords": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 4,
+      "type": "array"
+    }
+  },
+  "required": [
+    "action",
+    "chords"
+  ],
+  "type": "object"
+}

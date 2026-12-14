@@ -1,0 +1,222 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "app": [
+        {
+          "action": "goto",
+          "chords": ["mod+k", "ctrl+shift+p"]
+        },
+        {
+          "action": "needs-you",
+          "chords": []
+        },
+        {
+          "action": "tasks",
+          "chords": ["mod+k"]
+        },
+        {
+          "action": "agent.previous",
+          "chords": []
+        },
+        {
+          "action": "agent.next",
+          "chords": ["mod+k"]
+        },
+        {
+          "action": "agent.last",
+          "chords": []
+        },
+        {
+          "action": "shell.previous",
+          "chords": ["mod+k"]
+        },
+        {
+          "action": "shell.next",
+          "chords": []
+        },
+        {
+          "action": "shell.new",
+          "chords": ["mod+k"]
+        },
+        {
+          "action": "dock.toggle",
+          "chords": []
+        },
+        {
+          "action": "fleet.toggle",
+          "chords": ["mod+k"]
+        },
+        {
+          "action": "details.toggle",
+          "chords": []
+        },
+        {
+          "action": "fleet.focus",
+          "chords": ["mod+k"]
+        },
+        {
+          "action": "shortcuts",
+          "chords": []
+        }
+      ],
+      "terminal": [
+        {
+          "chord": "shift+enter",
+          "text": "\u001b\r"
+        },
+        {
+          "chord": "meta+.",
+          "text": null
+        }
+      ],
+      "problems": [
+        {
+          "key": "app.Goto",
+          "problem": "an action's name is lowercase words joined by dots, as agent.next"
+        }
+      ]
+    }
+  },
+  {
+    "name": "nothing set",
+    "wire": {
+      "app": [],
+      "terminal": [],
+      "problems": []
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "app": [
+        {
+          "action": "goto",
+          "chords": ["mod+k", "ctrl+shift+p"],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "action": "needs-you",
+          "chords": [],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "action": "tasks",
+          "chords": ["mod+k"],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "action": "agent.previous",
+          "chords": [],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "action": "agent.next",
+          "chords": ["mod+k"],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "action": "agent.last",
+          "chords": [],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "action": "shell.previous",
+          "chords": ["mod+k"],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "action": "shell.next",
+          "chords": [],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "action": "shell.new",
+          "chords": ["mod+k"],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "action": "dock.toggle",
+          "chords": [],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "action": "fleet.toggle",
+          "chords": ["mod+k"],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "action": "details.toggle",
+          "chords": [],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "action": "fleet.focus",
+          "chords": ["mod+k"],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "action": "shortcuts",
+          "chords": [],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "terminal": [
+        {
+          "chord": "shift+enter",
+          "text": "\u001b\r",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "chord": "meta+.",
+          "text": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "problems": [
+        {
+          "key": "app.Goto",
+          "problem": "an action's name is lowercase words joined by dots, as agent.next",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

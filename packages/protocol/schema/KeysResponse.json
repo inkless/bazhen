@@ -1,0 +1,75 @@
+{
+  "$id": "KeysResponse",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "app": {
+      "items": {
+        "properties": {
+          "action": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "chords": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 4,
+            "type": "array"
+          }
+        },
+        "required": [
+          "action",
+          "chords"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "problems": {
+      "items": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "problem"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "terminal": {
+      "items": {
+        "properties": {
+          "chord": {
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 256,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "chord",
+          "text"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "app",
+    "terminal",
+    "problems"
+  ],
+  "type": "object"
+}

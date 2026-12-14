@@ -10,6 +10,7 @@ import {
   DismissAttentionResponse,
   DismissNoticeResponse,
   ErrorResponse,
+  KeysResponse,
   ReplyAttentionResponse,
   ResendAttentionResponse,
   EventFrame,
@@ -31,6 +32,7 @@ import {
 } from "@bazhen/protocol/web";
 import pageProtocol from "virtual:bazhen/protocol-id";
 import { isAnotherBuild } from "./build.ts";
+import { daemonKeysStore, type DaemonKeys } from "./terminal/daemon-keys.ts";
 import type { StartTheme } from "./terminal/settings.ts";
 
 /** The protocol this page was built for. */
@@ -78,6 +80,16 @@ export async function fetchState(): Promise<StateSnapshot> {
   if (!res.ok) throw new Error(`daemon answered ${res.status}`);
   return StateSnapshot.parse(await res.json());
 }
+
+/** The user's key bindings from the daemon's keys.toml, validated as they arrive. */
+export async function fetchKeys(): Promise<KeysResponse> {
+  const res = noticeUnpaired(await fetch("/v1/keys"));
+  if (!res.ok) throw new Error(`daemon answered ${res.status}`);
+  return KeysResponse.parse(await res.json());
+}
+
+/** The page's one copy of the daemon's key bindings. */
+export const daemonKeys: DaemonKeys = daemonKeysStore(fetchKeys);
 
 const MAX_RETRY_MS = 30_000;
 

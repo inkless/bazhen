@@ -30,6 +30,9 @@ export type AgentShell = z.infer<typeof AgentShell>;
 export const AgentState = z.enum(["starting", "running", "exited", "unknown", "lost", "closing", "closed", "failed"]);
 export type AgentState = z.infer<typeof AgentState>;
 
+export const AppKey = z.object({ action: z.string().max(64), chords: z.array(z.string()).max(4) });
+export type AppKey = z.infer<typeof AppKey>;
+
 export const ApprovalDecision = z.enum(["allow", "deny"]);
 export type ApprovalDecision = z.infer<typeof ApprovalDecision>;
 
@@ -234,6 +237,9 @@ export type HttpCallers = z.infer<typeof HttpCallers>;
 export const IdempotencyKey = z.string().min(1, { message: "idempotencyKey is 1 to 200 characters, and doesn't start with layer:" }).max(200, { message: "idempotencyKey is 1 to 200 characters, and doesn't start with layer:" }).regex(new RegExp("^(?!layer:)"), { message: "idempotencyKey is 1 to 200 characters, and doesn't start with layer:" });
 export type IdempotencyKey = z.infer<typeof IdempotencyKey>;
 
+export const KeysProblem = z.object({ key: z.string(), problem: z.string() });
+export type KeysProblem = z.infer<typeof KeysProblem>;
+
 export const Labels = z.record(z.string().regex(new RegExp("^[A-Za-z0-9\\._-]{1,64}$"), { message: "a label's key or value is 1 to 64 letters, digits, '.', '_' or '-'" }), z.string().regex(new RegExp("^[A-Za-z0-9\\._-]{1,64}$"), { message: "a label's key or value is 1 to 64 letters, digits, '.', '_' or '-'" }));
 export type Labels = z.infer<typeof Labels>;
 
@@ -405,6 +411,9 @@ export type TerminalClosedReason = z.infer<typeof TerminalClosedReason>;
 export const TerminalFailedReason = z.enum(["open_rejected", "daemon_restart"]);
 export type TerminalFailedReason = z.infer<typeof TerminalFailedReason>;
 
+export const TerminalKey = z.object({ chord: z.string(), text: z.string().max(256).nullable() });
+export type TerminalKey = z.infer<typeof TerminalKey>;
+
 export const TerminalScreen = z.object({ history: z.number().int().min(0).max(9007199254740991), text: z.string().refine(checks.wellFormed, checks.wellFormed.message).refine(checks.screenText, checks.screenText.message) });
 export type TerminalScreen = z.infer<typeof TerminalScreen>;
 
@@ -575,6 +584,9 @@ export type HookReply = z.infer<typeof HookReply>;
 
 export const HookRequest = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), event: HookEvent, payload: z.unknown(), pid: z.number().int().min(-9007199254740991).max(9007199254740991), ppid: z.number().int().min(-9007199254740991).max(9007199254740991), protocolVersion: ProtocolVersion });
 export type HookRequest = z.infer<typeof HookRequest>;
+
+export const KeysResponse = z.object({ app: z.array(AppKey), problems: z.array(KeysProblem), terminal: z.array(TerminalKey) });
+export type KeysResponse = z.infer<typeof KeysResponse>;
 
 export const Launch = z.object({ cwd: z.string().min(1).optional(), harness: HarnessId, name: AgentName.optional() });
 export type Launch = z.infer<typeof Launch>;

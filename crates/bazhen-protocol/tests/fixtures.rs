@@ -27,6 +27,7 @@ use bazhen_protocol::events::{
 };
 use bazhen_protocol::ids::{MessageId, TaskId, is_id};
 use bazhen_protocol::input::{has_keystrokes, without_replies};
+use bazhen_protocol::keys::KeysResponse;
 use bazhen_protocol::mail::{
     AgentMessagesResponse, AnswerAttentionRequest, AnswerAttentionResponse, AttentionKind,
     DismissAttentionRequest, DismissAttentionResponse, HOOK_PROTOCOL_VERSION, HOOK_REPLY_MAX_BYTES,
@@ -453,6 +454,7 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ),
     ("RespawnAgentRequest", round_trips::<RespawnAgentRequest>),
     ("RevokeDeviceResponse", round_trips::<RevokeDeviceResponse>),
+    ("KeysResponse", round_trips::<KeysResponse>),
     ("RolesResponse", round_trips::<RolesResponse>),
     ("SendMessageRequest", round_trips::<SendMessageRequest>),
     ("SendMessageResponse", round_trips::<SendMessageResponse>),

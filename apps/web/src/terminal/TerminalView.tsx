@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
@@ -22,7 +22,7 @@ import { closeNotice, offersInstall, pageNow, thisPlatform } from "../install.ts
 import { isApple, matchKey } from "./keymap.ts";
 import { statusText, type Status } from "./status.ts";
 import { Backoff } from "./reconnect.ts";
-import { PAGE_PROTOCOL, checkBuild } from "../api.ts";
+import { PAGE_PROTOCOL, checkBuild, daemonKeys } from "../api.ts";
 import {
   onAlternateScreen,
   scrollbackFor,
@@ -57,17 +57,27 @@ export function TerminalView({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [report, setReport] = useState<Report>({ status: { kind: "connecting" }, notice: null });
+  const daemon = useSyncExternalStore(daemonKeys.subscribe, daemonKeys.read);
+  const settings = useMemo(
+    () => loadSettings(deviceStorage, isApple(navigator.userAgent), daemon),
+    [daemon],
+  );
+  // keys.toml can arrive or change while the terminal is open; its keys apply with no reconnect.
+  const latest = useRef(settings);
+  useEffect(() => {
+    latest.current = settings;
+  }, [settings]);
 
   useEffect(() => {
     const element = host.current;
     if (element === null) return undefined;
-    const settings = loadSettings(deviceStorage, isApple(navigator.userAgent));
+    const current = () => latest.current;
     let live = true;
     let teardown: (() => void) | undefined;
     const font = terminalFont();
     void font.ready.then((inTime) => {
       const late = inTime ? null : font.settled;
-      if (live) teardown = connect(element, terminalId, kind, theme, settings, late, setReport);
+      if (live) teardown = connect(element, terminalId, kind, theme, current, late, setReport);
     });
     return () => {
       live = false;
@@ -76,6 +86,7 @@ export function TerminalView({
   }, [terminalId, kind, theme]);
 
   const { status, notice } = report;
+  const problem = settings.problem;
   return (
     <section aria-label="terminal" className="terminal">
       {status.kind === "ended" ? (
@@ -86,6 +97,7 @@ export function TerminalView({
           <LiveStatus text={statusText(status)} />
         </>
       )}
+      {problem !== null && <p role="status">{problem}</p>}
       {notice !== null && <p role="status">{notice}</p>}
       <div
         ref={host}
@@ -106,12 +118,14 @@ function connect(
   terminalId: string,
   kind: TerminalKind,
   theme: TuiTheme,
-  settings: TerminalSettings,
+  /** The settings now: those read as it opens apply for its life, and its keys as each is typed. */
+  settings: () => TerminalSettings,
   /** Settles when a font the terminal opened without has arrived, or null if it opened with it. */
   lateFont: Promise<void> | null,
   onReport: (report: Report) => void,
 ) {
-  const family = terminalFontFamily(settings.fontFamily);
+  const opened = settings();
+  const family = terminalFontFamily(opened.fontFamily);
   const term = new Xterm({
     theme: terminalTheme(theme),
     fontFamily: family,
@@ -120,7 +134,7 @@ function connect(
     drawBoldTextInBrightColors: false,
     allowProposedApi: true,
     cursorBlink: true,
-    macOptionIsMeta: settings.optionIsMeta,
+    macOptionIsMeta: opened.optionIsMeta,
     scrollback: scrollbackFor(),
   });
   const fit = new FitAddon();
@@ -153,7 +167,7 @@ function connect(
   swallowAnswered(term.parser);
 
   let status: Status = { kind: "connecting" };
-  let notice = settings.problem;
+  let notice: string | null = null;
   const report = (next: Partial<Report>) => {
     status = next.status ?? status;
     notice = next.notice === undefined ? notice : next.notice;
@@ -340,7 +354,7 @@ function connect(
     if (input(encoder.encode(text(ctrl)), true) && ctrl) bar.takeCtrl();
   };
   term.attachCustomKeyEventHandler((event) => {
-    const text = matchKey(event, settings.keyMap);
+    const text = matchKey(event, settings().keyMap);
     if (text === null) return true;
     // Bound, it is the key an armed Ctrl was for, though it has no Ctrl form of its own.
     keystroke(() => text);
@@ -362,7 +376,7 @@ function connect(
     press: (key) =>
       keystroke((ctrl) =>
         barBytes(key, {
-          keyMap: settings.keyMap,
+          keyMap: settings().keyMap,
           ctrl,
           appCursor: term.modes.applicationCursorKeysMode,
         }),

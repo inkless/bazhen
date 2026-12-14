@@ -20,6 +20,7 @@ use crate::daemon::{
 };
 use crate::events::typed::{TypedEventFrame, TypedRecordedEvent};
 use crate::events::{ClientEventFrame, EventFrame, EventStreamQuery};
+use crate::keys::KeysResponse;
 use crate::mail::{
     AgentMessagesResponse, AnswerAttentionRequest, AnswerAttentionResponse,
     DismissAttentionRequest, DismissAttentionResponse, HookAck, HookReply, HookRequest,
@@ -134,6 +135,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<HookAck>(),
         generator.subschema_for::<HookReply>(),
         generator.subschema_for::<HookRequest>(),
+        generator.subschema_for::<KeysResponse>(),
         generator.subschema_for::<DefaultAgentNameRequest>(),
         generator.subschema_for::<DefaultAgentNameResponse>(),
         generator.subschema_for::<LaunchAgentRequest>(),
