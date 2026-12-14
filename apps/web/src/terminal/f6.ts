@@ -59,11 +59,13 @@ export function keepF6(
 ): () => void {
   const key = (event: Event) => {
     if (!isKey(event) || event.key !== "F6" || !holdsFocus()) return;
+    const text = matchKey(event, keyMap()) ?? f6Bytes(event, platform());
+    // Where xterm.js sends nothing it leaves the event alone, and so does this.
+    if (text === "") return;
     // The window's capture comes before the document's, so React Aria never sees it.
     event.stopPropagation();
     event.preventDefault();
-    const text = matchKey(event, keyMap()) ?? f6Bytes(event, platform());
-    if (text !== "") send(text);
+    send(text);
   };
   page.window.addEventListener("keydown", key, { capture: true });
   return () => page.window.removeEventListener("keydown", key, { capture: true });

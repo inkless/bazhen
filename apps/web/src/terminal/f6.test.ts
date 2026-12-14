@@ -83,18 +83,22 @@ describe("xtermPlatform", () => {
 });
 
 /** A window whose F6 the guard keeps while `focused` says the terminal holds focus. */
-const guarded = (focused: boolean, keyMap: KeyMap = DEFAULT_KEY_MAP) => {
+const guarded = (
+  focused: boolean,
+  keyMap: KeyMap = DEFAULT_KEY_MAP,
+  { platform = LINUX, held = {} }: { platform?: KeyPlatform; held?: Parameters<typeof f6>[0] } = {},
+) => {
   const window = new EventTarget();
   const sent: string[] = [];
   keepF6(
     { window },
     () => focused,
     () => keyMap,
-    () => LINUX,
+    () => platform,
     (text) => sent.push(text),
   );
   const press = () => {
-    const event = f6();
+    const event = f6(held);
     window.dispatchEvent(event);
     return { sent, stopped: event.cancelBubble, prevented: event.defaultPrevented };
   };
@@ -108,6 +112,15 @@ describe("keepF6", () => {
 
   it("leaves F6 to the page while focus is outside the terminal", () => {
     expect(guarded(false)()).toEqual({ sent: [], stopped: false, prevented: false });
+  });
+
+  it("leaves F6 to the page where xterm.js sends nothing, as for Option+F6 on a Mac", () => {
+    const mac = { ...LINUX, mac: true };
+    expect(guarded(true, DEFAULT_KEY_MAP, { platform: mac, held: { alt: true } })()).toEqual({
+      sent: [],
+      stopped: false,
+      prevented: false,
+    });
   });
 
   it("sends the text a user bound F6 to, not xterm.js's", () => {
