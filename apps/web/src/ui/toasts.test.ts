@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { holdIfHidden, holdWhileHidden, TOAST_TIMEOUT, toast, toastQueue } from "./toasts.ts";
+import {
+  holdIfHidden,
+  holdWhileHidden,
+  regionHeld,
+  TOAST_TIMEOUT,
+  toast,
+  toastQueue,
+} from "./toasts.ts";
 
 const timeouts = (add: (queue: ReturnType<typeof toastQueue>) => void) => {
   const queue = toastQueue();
@@ -47,6 +54,33 @@ const shown = () => {
   return queue;
 };
 
+/**
+ * A region React Aria pauses the queue for while it is hovered: its `data-hovered`, React Aria's
+ * own hover, and CSS's `:hover`, which a pointer leaving while the page is hidden ends alone.
+ */
+const hoverable = (queue: ReturnType<typeof toastQueue>) => {
+  const state = { aria: false, css: false };
+  return {
+    element: {
+      hasAttribute: (name: string) => name === "data-hovered" && state.aria,
+      matches: (selectors: string) => selectors.includes(":hover") && state.css,
+    },
+    hoverStart: () => {
+      state.aria = true;
+      state.css = true;
+      queue.pauseAll();
+    },
+    hoverEnd: () => {
+      state.aria = false;
+      state.css = false;
+      queue.resumeAll();
+    },
+    pointerLeftUnseen: () => {
+      state.css = false;
+    },
+  };
+};
+
 describe("a toast while the page is hidden", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
@@ -75,6 +109,24 @@ describe("a toast while the page is hidden", () => {
     holdWhileHidden(queue, visibility, () => true);
     visibility.set(true);
     visibility.set(false);
+    vi.advanceTimersByTime(TOAST_TIMEOUT * 2);
+    expect(queue.visibleToasts.length).toBe(1);
+  });
+
+  it("leaves a region React Aria still has hovered to React Aria when the page is shown", () => {
+    // The pointer leaves while the page is hidden: CSS's :hover ends, React Aria's hover ends only
+    // later. Had the page resumed too, React Aria's resume would start a second timer, which
+    // pausing on the next hover leaves running.
+    const queue = shown();
+    const visibility = page();
+    const region = hoverable(queue);
+    holdWhileHidden(queue, visibility, () => regionHeld(region.element));
+    region.hoverStart();
+    visibility.set(true);
+    region.pointerLeftUnseen();
+    visibility.set(false);
+    region.hoverEnd();
+    region.hoverStart();
     vi.advanceTimersByTime(TOAST_TIMEOUT * 2);
     expect(queue.visibleToasts.length).toBe(1);
   });

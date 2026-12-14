@@ -11,6 +11,7 @@ import { Icon } from "./Icon.tsx";
 import {
   holdIfHidden,
   holdWhileHidden,
+  regionHeld,
   type ToastContent,
   toasts,
   type Visibility,
@@ -41,8 +42,7 @@ export function Toasts({ queue = toasts }: ToastsProps) {
   // Draws again each time the toasts change, for the hold below.
   useToastQueue(queue);
   useEffect(
-    () =>
-      holdWhileHidden(queue, page, () => region.current?.matches(":hover, :focus-within") === true),
+    () => holdWhileHidden(queue, page, () => region.current !== null && regionHeld(region.current)),
     [queue],
   );
   // After the toasts' own effects, which start a new toast's timer.

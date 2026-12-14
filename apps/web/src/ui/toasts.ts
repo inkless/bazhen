@@ -40,6 +40,21 @@ export interface Visibility {
   readonly onChange: (changed: () => void) => () => void;
 }
 
+/** The toasts' region, as `regionHeld` reads it. */
+export interface Region {
+  hasAttribute(name: string): boolean;
+  matches(selectors: string): boolean;
+}
+
+/**
+ * Whether React Aria holds the toasts' timers for the region: hovered as React Aria tracks it,
+ * whose hover can end only after the page is shown again, not as CSS's `:hover` has it; or holding
+ * focus, which React Aria tracks from the same focus events as `:focus-within`. Resuming a timer
+ * that runs starts a second one, so the page must never resume what React Aria will.
+ */
+export const regionHeld = (region: Region): boolean =>
+  region.hasAttribute("data-hovered") || region.matches(":focus-within");
+
 /**
  * Holds the queue's timers while the page is hidden, so no toast closes unseen, and lets them go
  * when it is shown, unless `held` says the region is hovered or focused, which holds them too.
