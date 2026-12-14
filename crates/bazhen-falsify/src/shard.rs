@@ -129,7 +129,11 @@ impl Assignment {
 
     #[must_use]
     pub fn text(&self) -> String {
-        self.lines.iter().map(|line| format!("{line}\n")).collect()
+        self.lines.iter().fold(String::new(), |mut text, line| {
+            text.push_str(line);
+            text.push('\n');
+            text
+        })
     }
 
     /// The sha256 of [`Assignment::text`], in hex.

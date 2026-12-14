@@ -1,6 +1,7 @@
 //! CI runs what the checks pass on: a job split into partitions runs every slice of its tests
-//! once, and a job that runs a target bounded by capped's `--time` outlasts it, so capped's stop,
-//! which says why it stopped, always comes first.
+//! once, falsify's shards each leave a ledger that a job needing them gathers, and a job that runs
+//! a target bounded by capped's `--time` outlasts it, so capped's stop, which says why it
+//! stopped, always comes first.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
@@ -72,6 +73,8 @@ impl Split {
 
 struct Patterns {
     splits: [Split; 2],
+    half: Regex,
+    needs: Regex,
     timeout: Regex,
     matrix_value: Regex,
     cap_time: Regex,
@@ -93,6 +96,8 @@ static PATTERNS: LazyLock<Result<Patterns, String>> = LazyLock::new(|| {
                 None,
             )?,
         ],
+        half: regex(r"^\s+(?:-\s+)?half:\s*([a-z]+)")?,
+        needs: regex(r"^ {4}needs:\s*(.*)$")?,
         timeout: regex(r"^ {4}timeout-minutes:\s*(\d+)\s*$")?,
         matrix_value: regex(r"^\s+(?:-\s+)?[\w-]+:\s*([a-z][a-z0-9-]*)\s*$")?,
         cap_time: regex(r"scripts/xtask\.sh capped --memory \d+G --time (\d+)m")?,
@@ -224,6 +229,103 @@ fn split_failures(split: &Split, file: &str, job: &str, lines: &[&str]) -> Vec<F
     out
 }
 
+/// The halves of a job's falsify shards: the first word of the `half:` of each leg that names a
+/// `shard: <k>/<n>`, or none when no leg does.
+fn sharded_halves(p: &Patterns, shard: &Split, lines: &[&str]) -> BTreeSet<String> {
+    let mut halves = BTreeSet::new();
+    let mut half: Option<&str> = None;
+    for line in lines {
+        if line.trim_start().starts_with("- ") {
+            half = None;
+        }
+        if let Some(word) = groups(&p.half, line).and_then(|caps| caps.get(1).copied().flatten()) {
+            half = Some(word);
+        }
+        if found(&shard.given, line) {
+            halves.insert(half.unwrap_or("head").to_owned());
+        }
+    }
+    halves
+}
+
+/// The jobs `lines` needs: a `needs:` line's names, or the list under it.
+fn needs<'a>(p: &Patterns, lines: &[&'a str]) -> BTreeSet<&'a str> {
+    let mut out = BTreeSet::new();
+    let mut listed = false;
+    for line in lines {
+        if let Some(inline) = groups(&p.needs, line).and_then(|caps| caps.get(1).copied().flatten())
+        {
+            out.extend(
+                inline
+                    .split(|c: char| c == '[' || c == ']' || c == ',' || c.is_whitespace())
+                    .filter(|word| !word.is_empty()),
+            );
+            listed = inline.trim().is_empty();
+        } else if listed && let Some(item) = line.trim_start().strip_prefix("- ") {
+            out.insert(item.trim());
+        } else {
+            listed = false;
+        }
+    }
+    out
+}
+
+/// Why falsify's shards could pass without anyone comparing them. Each shard computes from its
+/// own listings which shard judges each new test, so a job whose legs name `shard: <k>/<n>` must
+/// pass `--ledger` for each leg to leave its account, and a job that needs it must run
+/// `falsify gather <half>` for each half sharded, which fails unless every shard ran once and
+/// all agree (crates/bazhen-falsify/src/ledger.rs).
+fn gather_failures(p: &Patterns, file: &str, jobs: &BTreeMap<String, Vec<&str>>) -> Vec<Finding> {
+    let Some(shard) = p.splits.iter().find(|s| s.key == "shard") else {
+        return Vec::new();
+    };
+    let code = |lines: &[&str]| -> Vec<String> {
+        lines
+            .iter()
+            .filter(|line| !line.trim_start().starts_with('#'))
+            .map(|line| (*line).to_owned())
+            .collect()
+    };
+    let mut out = Vec::new();
+    for (job, lines) in jobs {
+        let halves = sharded_halves(p, shard, lines);
+        if halves.is_empty() {
+            continue;
+        }
+        if !code(lines).iter().any(|line| line.contains("--ledger")) {
+            out.push(Finding::new(
+                "shards.no-ledger",
+                file,
+                format!(
+                    "job {job}'s legs are falsify's shards but pass no --ledger, so no shard \
+                     leaves the account gather compares."
+                ),
+            ));
+        }
+        let gathered = |half: &str| {
+            jobs.values()
+                .filter(|other| needs(p, other).contains(job.as_str()))
+                .any(|other| {
+                    code(other).iter().any(|line| {
+                        let words: Vec<&str> = line.split_whitespace().collect();
+                        words.windows(2).any(|w| w == ["gather", half])
+                    })
+                })
+        };
+        for half in halves.iter().filter(|half| !gathered(half)) {
+            out.push(Finding::new(
+                "shards.not-gathered",
+                file,
+                format!(
+                    "no job that needs {job} runs `falsify gather {half}`, so nothing checks that \
+                     every {half} shard ran once and all assigned the new tests alike."
+                ),
+            ));
+        }
+    }
+    out
+}
+
 /// The longest `--time` of the capped steps a target's own command runs, in minutes.
 fn cap_minutes(p: &Patterns, target: &Target) -> Option<u64> {
     let command = target.command.as_deref()?;
@@ -328,12 +430,14 @@ pub fn failures(tree: &dyn Tree, targets: &BTreeMap<String, Target>) -> Vec<Find
             ));
             continue;
         };
-        for (job, lines) in jobs(&text) {
+        let jobs = jobs(&text);
+        for (job, lines) in &jobs {
             for split in &p.splits {
-                out.extend(split_failures(split, file, &job, &lines));
+                out.extend(split_failures(split, file, job, lines));
             }
-            out.extend(cap_timeout_failures(p, file, &job, &lines, targets));
+            out.extend(cap_timeout_failures(p, file, job, lines, targets));
         }
+        out.extend(gather_failures(p, file, &jobs));
     }
     out
 }
@@ -396,21 +500,79 @@ mod tests {
         );
     }
 
+    /// A job `f` whose legs are the `half` half's shards `legs`, its step `step`, and a job `g`
+    /// that needs it and gathers that half.
+    fn sharded(legs: &[&str], step: &str, half: &str) -> String {
+        let legs: String = legs
+            .iter()
+            .flat_map(|leg| {
+                [
+                    "          - half: ",
+                    half,
+                    " x\n            shard: ",
+                    leg,
+                    "\n",
+                ]
+            })
+            .collect();
+        format!(
+            "name: CI\non: push\njobs:\n  f:\n    timeout-minutes: 30\n    strategy:\n      \
+             matrix:\n        include:\n{legs}          - half: base\n    steps:\n      - env:\n          \
+             S: ${{{{ matrix.shard }}}}\n        run: {step}\n  g:\n    needs: f\n    steps:\n      \
+             - run: l/falsify gather {half} l\n"
+        )
+    }
+
+    #[test]
+    fn holds_falsify_s_shards_to_a_ledger_each_gathered_by_a_job_needing_them() {
+        let run = r#"x --shard "$S" --ledger d"#;
+        assert_eq!(
+            rules(&sharded(&["1/2", "2/2"], run, "head")),
+            Vec::<&str>::new()
+        );
+        assert_eq!(
+            rules(&sharded(&["1/2", "2/2"], r#"x --shard "$S""#, "head")),
+            ["shards.no-ledger"]
+        );
+        let ungathered = |text: String, from: &str, to: &str| {
+            assert!(text.contains(from));
+            rules(&text.replace(from, to))
+        };
+        let text = || sharded(&["1/2", "2/2"], run, "head");
+        // Gathering another half, a gather in a comment, or in a job that doesn't need the shards.
+        for (from, to) in [
+            ("gather head", "gather base"),
+            ("- run: l/falsify gather", "# - run: l/falsify gather"),
+            ("needs: f", "needs: e"),
+        ] {
+            assert_eq!(
+                ungathered(text(), from, to),
+                ["shards.not-gathered"],
+                "{to}"
+            );
+        }
+        // `needs:` as a list, inline or under it.
+        for needs in ["needs: [e, f]", "needs:\n      - e\n      - f"] {
+            assert_eq!(
+                ungathered(text(), "needs: f", needs),
+                Vec::<&str>::new(),
+                "{needs}"
+            );
+        }
+        // Each half sharded is gathered: the base's shards need `gather base`.
+        let both = sharded(&["1/2", "2/2"], run, "base");
+        assert_eq!(rules(&both), Vec::<&str>::new());
+        assert_eq!(
+            rules(&both.replace("gather base", "gather head")),
+            ["shards.not-gathered"]
+        );
+    }
+
     #[test]
     fn holds_falsify_s_shards_to_every_share_once_as_it_holds_partitions() {
         // Each leg a falsify half, its shard handed to `--shard` through a variable.
-        let shards = |legs: &[&str], step: &str| {
-            let legs: String = legs
-                .iter()
-                .flat_map(|leg| ["          - half: head\n            shard: ", leg, "\n"])
-                .collect();
-            format!(
-                "name: CI\non: push\njobs:\n  f:\n    timeout-minutes: 30\n    strategy:\n      \
-                 matrix:\n        include:\n{legs}    steps:\n      - env:\n          S: \
-                 ${{{{ matrix.shard }}}}\n        run: {step}\n"
-            )
-        };
-        let run = r#"x --base main --shard "$S""#;
+        let shards = |legs: &[&str], step: &str| sharded(legs, step, "head");
+        let run = r#"x --base main --shard "$S" --ledger d"#;
         assert_eq!(
             rules(&shards(&["1/3", "2/3", "3/3"], run)),
             Vec::<&str>::new()
@@ -420,7 +582,7 @@ mod tests {
             ["shards.not-every-slice"]
         );
         assert_eq!(
-            rules(&shards(&["1/2", "2/2"], "x --shard 1/2")),
+            rules(&shards(&["1/2", "2/2"], "x --shard 1/2 --ledger d")),
             ["shards.fixed"]
         );
         // A `--shard` with no `shard: <k>/<n>` legs is another job's, which this doesn't hold.

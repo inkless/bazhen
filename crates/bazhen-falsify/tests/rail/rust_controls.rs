@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 
+use bazhen_falsify::ledger::{self, Half, Ledger};
 use bazhen_falsify::rust_half::{Judgement, Outcome, RUST_DEADLINE};
 use bazhen_falsify::shard::Shard;
 use serde_json::json;
@@ -695,10 +696,22 @@ fn the_shards_of_a_run_judge_each_new_rust_test_once_as_the_run_without_shards_d
         let first = control(fx, &[breaks_b()], &[t1])?;
         let second = control(fx, &[breaks_b()], &[t2])?;
         let whole = fx.judge_shard(None, 3)?;
-        let shards = [
-            fx.judge_shard(Shard::parse("1/2"), 3)?,
-            fx.judge_shard(Shard::parse("2/2"), 3)?,
-        ];
+        let named = ["1/2", "2/2"].map(Shard::parse);
+        let shards = [fx.judge_shard(named[0], 3)?, fx.judge_shard(named[1], 3)?];
+        // Each shard assigned the tests from a listing of its own, and their ledgers gather clean.
+        assert_eq!(whole.assignment, None);
+        let assigned = shards.each_ref().map(|s| s.assignment.clone());
+        assert!(assigned[0].is_some(), "{}", fx.stub_log());
+        assert_eq!(assigned[0], assigned[1]);
+        let ledgers = named
+            .iter()
+            .zip(&assigned)
+            .filter_map(|(shard, assignment)| {
+                let ledger = Ledger::of((*shard)?, ("c", "c"), "b", 0, assignment.as_ref()?);
+                Some((format!("falsify-ledger-head-{}", ledger.shard), ledger))
+            })
+            .collect();
+        assert_eq!(ledger::gather(Half::Head, &ledgers, "b").code, 0);
         let mut together: Vec<_> = shards.iter().flat_map(by_test).collect();
         together.sort_by(|a, b| a.0.cmp(&b.0));
         assert_eq!(together, by_test(&whole));

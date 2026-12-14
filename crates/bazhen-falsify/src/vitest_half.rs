@@ -907,18 +907,10 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         p.kind == BreakKind::Control && p.tests.iter().any(|t| !reached.by_name_before_runs(t))
     });
     let rust = if rust_changed(found) {
-        rust_half::judge(&Branch {
-            top: repo.top.clone(),
-            rail_root: repo.rail_root.to_owned(),
-            base: repo.base.clone(),
-            head: repo.head.clone(),
-            env: repo.env.clone(),
-            shard: repo.shard,
-        })?
+        rust_judged(repo)?
     } else {
         Judgement::default()
     };
-    repo.assignment.replace(rust.assignment.clone());
     let rust_timeout_ms = run_timeout_ms(&repo.env)?;
     let rust_paths: Vec<&str> = (rust.verdicts.iter().map(|v| &v.test))
         .chain(&rust.elsewhere)
@@ -994,11 +986,8 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
 
 /// A shard past the first's judging: its share of the branch's new Rust tests alone. The first
 /// shard judges the TypeScript and says what falsify says of the branch as a whole.
-fn rust_share(repo: &Repo<'_>, found: &Targets) -> Result<u8, Unjudged> {
-    if !rust_changed(found) {
-        tell("falsify: no new Rust test is this shard's to judge");
-        return Ok(0);
-    }
+/// The Rust half's judgement of `repo`'s branch, keeping the shard's assignment for its ledger.
+fn rust_judged(repo: &Repo<'_>) -> Result<Judgement, Unjudged> {
     let rust = rust_half::judge(&Branch {
         top: repo.top.clone(),
         rail_root: repo.rail_root.to_owned(),
@@ -1008,6 +997,15 @@ fn rust_share(repo: &Repo<'_>, found: &Targets) -> Result<u8, Unjudged> {
         shard: repo.shard,
     })?;
     repo.assignment.replace(rust.assignment.clone());
+    Ok(rust)
+}
+
+fn rust_share(repo: &Repo<'_>, found: &Targets) -> Result<u8, Unjudged> {
+    if !rust_changed(found) {
+        tell("falsify: no new Rust test is this shard's to judge");
+        return Ok(0);
+    }
+    let rust = rust_judged(repo)?;
     if rust.verdicts.is_empty() {
         return Ok(0);
     }

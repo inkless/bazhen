@@ -21,7 +21,8 @@ use crate::vitest_half::{BranchJudged, Judging};
 
 /// The ledger's file, in the folder `--ledger` names.
 pub const LEDGER_FILE: &str = "ledger.json";
-/// The falsify that wrote the ledger, copied beside it: the half's gather runs it.
+/// The falsify that wrote the ledger, copied beside shard 1's: the half's gather runs it, and
+/// fails without shard 1's ledger anyway.
 pub const BINARY_FILE: &str = "falsify";
 
 /// Which falsify judged: the branch's own, or the base's judging a branch that changes falsify.
@@ -121,14 +122,17 @@ pub fn own_binary() -> io::Result<Vec<u8>> {
     }
 }
 
-/// Writes `ledger` and `binary`, the falsify that wrote it, into `dir`, made if it isn't there.
+/// Writes `ledger` into `dir`, made if it isn't there, and for shard 1 `binary`, the falsify that
+/// wrote it.
 ///
 /// # Errors
 ///
 /// Either couldn't be written.
 pub fn write(dir: &Path, ledger: &Ledger, binary: &[u8]) -> io::Result<()> {
     fs::create_dir_all(dir)?;
-    fs::write(dir.join(BINARY_FILE), binary)?;
+    if ledger.shard == 1 {
+        fs::write(dir.join(BINARY_FILE), binary)?;
+    }
     let json = serde_json::to_string_pretty(ledger).map_err(io::Error::other)?;
     fs::write(dir.join(LEDGER_FILE), json + "\n")
 }
@@ -309,6 +313,9 @@ fn counted_ledgers(n: usize) -> String {
 mod tests {
     use std::collections::BTreeSet;
 
+    /// A change to one ledger, which gather must refuse.
+    type ChangeLedger = fn(&mut Ledger);
+
     use super::*;
 
     const BINARY: &str = "b1";
@@ -340,7 +347,13 @@ mod tests {
         let assigned = assignment(&[("a", 1), ("b", 2)]);
         let g = gather(Half::Head, &ledgers(3, &assigned), BINARY);
         assert_eq!(g.code, 0, "{}", said(&g));
-        assert!(said(&g).contains(&assigned.digest()[..12]), "{}", said(&g));
+        let digest = assigned.digest();
+        let prefix = digest.get(..12).unwrap_or_default();
+        assert!(
+            !prefix.is_empty() && said(&g).contains(prefix),
+            "{}",
+            said(&g)
+        );
     }
 
     #[test]
@@ -380,12 +393,12 @@ mod tests {
     #[test]
     fn fails_a_ledger_of_another_commit_falsify_half_or_failing_run() {
         let assigned = assignment(&[("a", 1)]);
-        let cases: [(&str, fn(&mut Ledger)); 5] = [
+        let cases: [(&str, ChangeLedger); 5] = [
             ("of another commit or attempt", |l| {
-                l.judged = "c0".to_owned()
+                l.judged = "c0".to_owned();
             }),
             ("of another commit or attempt", |l| {
-                l.falsify = "c0".to_owned()
+                l.falsify = "c0".to_owned();
             }),
             ("another falsify binary", |l| l.binary = "b0".to_owned()),
             ("is the base's, not the head's", |l| l.half = Half::Base),
@@ -416,16 +429,30 @@ mod tests {
     }
 
     #[test]
-    fn writes_a_ledger_and_its_falsify_that_read_back_as_written() -> io::Result<()> {
+    fn writes_ledgers_that_read_back_as_written_and_the_falsify_beside_shard_1_s() -> io::Result<()>
+    {
         let dir = std::env::temp_dir().join(format!("falsify-ledger-{}", std::process::id()));
-        let leg = dir.join("falsify-head-1");
-        let shard = Shard { index: 1, count: 2 };
-        let ledger = Ledger::of(shard, ("c1", "c1"), "b", 0, &assignment(&[("a", 2)]));
-        write(&leg, &ledger, b"elf")?;
-        let read = (read_all(&dir), fs::read(leg.join(BINARY_FILE)));
+        let assigned = assignment(&[("a", 2)]);
+        let legs = [1, 2].map(|k| {
+            let ledger = Ledger::of(
+                Shard { index: k, count: 2 },
+                ("c1", "c1"),
+                "b",
+                0,
+                &assigned,
+            );
+            (format!("falsify-head-{k}"), ledger)
+        });
+        for (name, ledger) in &legs {
+            write(&dir.join(name), ledger, b"elf")?;
+        }
+        let binaries = legs
+            .each_ref()
+            .map(|(name, _)| fs::read(dir.join(name).join(BINARY_FILE)).ok());
+        let read = read_all(&dir);
         fs::remove_dir_all(&dir)?;
-        assert_eq!(read.0, Ok([("falsify-head-1".to_owned(), ledger)].into()));
-        assert_eq!(read.1?, b"elf");
+        assert_eq!(read, Ok(legs.into_iter().collect()));
+        assert_eq!(binaries, [Some(b"elf".to_vec()), None]);
         Ok(())
     }
 

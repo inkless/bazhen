@@ -459,6 +459,23 @@ line that names no new test. Each test's verdict depends only on runs of that te
 together reach the verdicts a run without `--shard` does, and a run fails when any shard does.
 Local runs and `make test-real` don't shard.
 
+Each shard lists the tests on a runner of its own, so a listing that differs on one runner could
+leave a test judged twice or nowhere with every leg green. With `--ledger <dir>`, a shard writes
+the assignment it computed into a ledger (`crates/bazhen-falsify/src/ledger.rs`). The ledger
+records which shard judges each new Rust test, and whether breaks or the mutants judge it. It also
+holds the commit judged, falsify's commit, the sha256 of falsify's binary and the shard's exit
+code. Shard 1 leaves its falsify binary beside its ledger. The required `falsify` check then runs
+that binary as `falsify gather head <dir>`, which fails unless:
+
+- every shard left exactly one ledger;
+- all the ledgers are of one commit and one falsify, the binary gathering them;
+- every shard passed;
+- every shard's assignment is shard 1's. Where one differs, gather names the shard and prints the
+  lines that differ.
+
+The standards check requires falsify's shard legs to pass `--ledger`, and requires a job that
+needs them to gather each sharded half.
+
 Falsify reverts and mutates code that signals processes, which is why the rail judges only in a
 sandbox. The rail also runs the Rust tests ignored as signalling, which a plain nextest run skips.
 Stryker-style mutation scores are not a gate, because their cost and equivalent mutants make the
