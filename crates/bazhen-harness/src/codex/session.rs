@@ -11,7 +11,7 @@ use super::{AUTO_CONTINUED, INTERRUPTED, Threads, lock, on};
 use crate::js::Js;
 use crate::{
     AgentId, Bound, BoxFuture, ChannelError, ChannelErrorKind, ChannelPort, Endpoint, Followed,
-    Keyed, Lookup, Observed, Reloaded, Session, SessionKey,
+    HarnessId, Keyed, Lookup, Observed, Reloaded, Session, SessionKey,
 };
 use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind};
 use bazhen_protocol::daemon::CommandSocket;
@@ -140,6 +140,13 @@ impl CodexSession {
         thread: &str,
         read: &mut HashMap<String, Admission>,
     ) -> Result<Js, ChannelError> {
+        agent
+            .launch
+            .fitting(HarnessId::Codex)
+            .map_err(|err| ChannelError {
+                kind: ChannelErrorKind::Refused,
+                message: err.to_string(),
+            })?;
         let admission = self.admission(channel, &agent.launch.cwd, read).await;
         let socket = self.socket.as_deref();
         let params = resume_params(socket, thread, &agent.launch, &admission);

@@ -597,7 +597,6 @@ fn says_a_respawn_or_relaunch_nothing_shows_took_may_still_start() -> Res<()> {
     Ok(())
 }
 
-/// Each is a usage error, exit 2, said before anything reaches the daemon.
 #[test]
 fn refuses_a_mode_the_harness_lacks_and_a_model_that_isnt_one_sending_nothing() -> Res<()> {
     let s = Scene::new()?;
@@ -637,6 +636,7 @@ fn refuses_a_mode_the_harness_lacks_and_a_model_that_isnt_one_sending_nothing() 
     Ok(())
 }
 
+/// Each is a usage error, exit 2, said before anything reaches the daemon.
 #[test]
 fn refuses_a_malformed_lifecycle_command_as_usage() -> Res<()> {
     let s = Scene::new()?;

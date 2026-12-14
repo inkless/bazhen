@@ -1233,6 +1233,19 @@ fn picks_up_each_served_agent_on_its_session_with_what_its_launch_set() {
 }
 
 #[test]
+fn picks_up_the_other_served_agents_when_one_has_a_launch_that_cant_be_read() {
+    let f = fixture();
+    let other = f.launched("k-2", "other");
+    f.set_on(&other, "permission_mode = 'plan'");
+    let picked: Vec<_> = read_bound(&f.shared.store, HarnessId::Codex)
+        .unwrap()
+        .into_iter()
+        .map(|b| b.agent)
+        .collect();
+    assert_eq!(picked, [f.agent.clone()]);
+}
+
+#[test]
 fn picks_up_an_agent_stored_with_an_empty_name_as_one_with_none() {
     let f = fixture();
     f.set("name = ''");
