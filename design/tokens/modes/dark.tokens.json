@@ -13,9 +13,18 @@
       },
       "selected": {
         "$value": "{color.neutral-dark.5}"
+      },
+      "raised": {
+        "$value": "{color.neutral-dark.3}"
+      },
+      "rail": {
+        "$value": "{color.neutral-dark.2}"
       }
     },
     "border": {
+      "$root": {
+        "$value": "{color.neutral-dark.6}"
+      },
       "strong": {
         "$value": "{color.neutral-dark.9}"
       }

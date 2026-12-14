@@ -36,9 +36,30 @@ colour's `hex` isn't its components'.
   nothing else.
 
 Spacing, radius, sizes, type and motion have one tier, also in `base.tokens.json`: the scale is
-the token (`space.1` to `space.5` on 4px steps, `font.size.sm`, `duration.fast`). A category gets
-a second tier when a theme first needs to remap it. Layout widths and breakpoints stay literal;
-they belong to one screen's layout, not to the look.
+the token (`space.1` to `space.5` on 4px steps, `duration.fast`). A category gets a second tier
+when a theme first needs to remap it. Layout widths and breakpoints stay literal; they belong to
+one screen's layout, not to the look.
+
+- **Type**: screens use a role, never a step of `font.size` or `font.weight`. A role
+  (`typography.caption`, `label`, `body`, `body-strong`, `title`, `heading`, `code`) is a DTCG
+  `typography` that aliases a family, a size and a weight, so a family changes in one place. On
+  the web it is two properties, because the `font` shorthand has no letter spacing: set both,
+  `font: var(--typography-label)` and `letter-spacing: var(--typography-label-letter-spacing)`.
+  A role's letter spacing is px, the mockup's em times the role's size, and its `$description`
+  names the em. Tabular figures are the component's own `font-variant-numeric`, not a token.
+- **Elevation**: `elevation.0` to `elevation.3` are the page, the rail and panels, popovers and
+  toasts, and dialogs and sheets. Each is a `surface` and, from 1 up, a `border`; 2 and 3 add a
+  `shadow`. Something raised takes all of its level's tokens, not a surface from one level and a
+  shadow from another.
+- **Stacking**: `z.*`, web only, in one order: `base`, `dock`, `key-bar`, `popover`, `modal`,
+  `toast`. A layer takes its place in that order; it doesn't write a number.
+- **Focus**: the ring is `focus.ring.width` and `focus.ring.offset` in `color.focus-ring`, drawn
+  as an outline on keyboard focus only.
+- **Motion**: `duration.instant` to `duration.slow`, `duration.pulse` for a repeating pulse, and
+  `easing.standard`, `easing.enter` (coming in) and `easing.exit` (going out). Under reduced
+  motion every duration is 0, so motion drawn with them stops by itself.
+- **Density**: `size.hit-min`, `size.control`, `size.row` and `size.icon.*` change with the
+  pointer (`input: coarse` is `@media (pointer: coarse)`), not with a user setting.
 
 A token's CSS name is its path with hyphens for dots, less `$root`: `color.text.muted` is
 `--color-text-muted`, and `color.surface.$root` is `--color-surface`. Dimensions are px in the

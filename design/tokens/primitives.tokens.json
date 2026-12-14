@@ -2,7 +2,18 @@
   "color": {
     "$type": "color",
     "$description": "12-step scales by role: 1-2 app background, 3-5 component background, 6-8 border, 9-10 solid fill, 11-12 text. A -dark scale holds the same roles on a dark background; black.aN is black at an opacity, for scrims and shadows.",
+    "white": {
+      "$value": { "colorSpace": "oklch", "components": [1, 0, 0], "hex": "#ffffff" }
+    },
     "black": {
+      "a4": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [0, 0, 0],
+          "alpha": 0.2,
+          "hex": "#000000"
+        }
+      },
       "a5": {
         "$value": {
           "colorSpace": "oklch",

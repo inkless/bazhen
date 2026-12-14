@@ -4,14 +4,23 @@ import { terminalColours, themeColours } from "./token-values.ts";
 
 // Every foreground the screens draw over every background it is drawn on (app.css, ui.css).
 const TEXT_ON = {
-  "color-text": ["color-bg", "color-surface", "color-surface-hover", "color-surface-selected"],
+  "color-text": [
+    "color-bg",
+    "color-surface",
+    "color-surface-hover",
+    "color-surface-selected",
+    "color-surface-raised",
+    "color-surface-rail",
+  ],
   "color-text-muted": [
     "color-bg",
     "color-surface",
     "color-surface-hover",
     "color-surface-selected",
+    "color-surface-raised",
+    "color-surface-rail",
   ],
-  "color-link": ["color-bg", "color-surface"],
+  "color-link": ["color-bg", "color-surface", "color-surface-raised", "color-surface-rail"],
   "color-on-accent": ["color-accent", "color-accent-hover"],
   "color-ok": ["color-ok-subtle"],
   "color-warn": ["color-warn-subtle"],
@@ -21,12 +30,19 @@ const TEXT_ON = {
 };
 // Non-text that must be seen (WCAG 1.4.11): focus ring, input borders, the needs-you and busy dots.
 const SEEN_ON = {
-  "color-focus-ring": ["color-bg", "color-surface", "color-surface-selected"],
+  "color-focus-ring": [
+    "color-bg",
+    "color-surface",
+    "color-surface-selected",
+    "color-surface-raised",
+    "color-surface-rail",
+  ],
   "color-border-strong": [
     "color-bg",
     "color-surface",
     "color-surface-hover",
     "color-surface-selected",
+    "color-surface-raised",
   ],
   "color-attention": ["color-bg", "color-surface-hover", "color-surface-selected"],
   // A shell's busy dot, on a tab, a selected tab or a rail row.

@@ -2,7 +2,7 @@
 // loads, and the resolved colours for code that needs a colour as a value (the contrast test,
 // xterm.js's theme, the swatch page).
 
-import type { Choice, Colour, Resolver, Shadow, Token, Value } from "./token-source.ts";
+import type { Choice, Colour, Resolver, Shadow, Token, Typography, Value } from "./token-source.ts";
 
 /**
  * The modifiers the web knows how to draw, and the contexts each must have. `theme` holds the
@@ -90,16 +90,26 @@ const shadowCss = (layers: readonly Shadow[]) =>
     )
     .join(", ");
 
-/** One resolved value as CSS. */
+const families = (names: readonly string[]) =>
+  names.map((n) => (FAMILY_KEYWORD.test(n) ? n : JSON.stringify(n))).join(", ");
+
+const rem = (px: number) => `${num(px / 16)}rem`;
+
+/** A typography as the `font` shorthand, which has no place for its letter spacing. */
+const font = (t: Typography) =>
+  `${num(t.fontWeight)} ${rem(t.fontSize.value)}/${num(t.lineHeight)} ${families(t.fontFamily)}`;
+
+/** One resolved value as CSS; a typography's letter spacing is left to `cssProperties`. */
 export function cssValue(path: string, v: Value): string {
   switch (v.type) {
     case "color":
       return oklch(v.value);
     case "dimension":
-      return REM.test(path) ? `${num(v.value.value / 16)}rem` : `${num(v.value.value)}px`;
+      return REM.test(path) ? rem(v.value.value) : `${num(v.value.value)}px`;
     case "fontFamily":
-      return v.value.map((n) => (FAMILY_KEYWORD.test(n) ? n : JSON.stringify(n))).join(", ");
+      return families(v.value);
     case "number":
+    case "fontWeight":
       return num(v.value);
     case "duration":
       return `${num(v.value.value)}${v.value.unit}`;
@@ -107,8 +117,21 @@ export function cssValue(path: string, v: Value): string {
       return `cubic-bezier(${v.value.map(num).join(", ")})`;
     case "shadow":
       return shadowCss(v.value);
+    case "typography":
+      return font(v.value);
   }
   return v satisfies never;
+}
+
+/**
+ * The custom properties one token is drawn as, each by the suffix it adds to the token's name:
+ * one, or for a typography two, `font: var(--typography-x)` and
+ * `letter-spacing: var(--typography-x-letter-spacing)`.
+ */
+export function cssProperties(path: string, v: Value): { suffix: string; value: string }[] {
+  const main = { suffix: "", value: cssValue(path, v) };
+  if (v.type !== "typography") return [main];
+  return [main, { suffix: "-letter-spacing", value: `${num(v.value.letterSpacing.value)}px` }];
 }
 
 const decls = (lines: readonly { name: string; value: string }[], indent: string) =>
@@ -116,9 +139,8 @@ const decls = (lines: readonly { name: string; value: string }[], indent: string
 
 type Lookup = (choice: Choice) => ReadonlyMap<string, Token>;
 
-/** A token's declaration in one block: `light-dark()` when the schemes differ. */
-function declaration(path: string, light: Token, dark: Token): string {
-  const [l, d] = [cssValue(path, light.resolved), cssValue(path, dark.resolved)];
+/** A property's declaration in one block: `light-dark()` when the schemes differ. */
+function declaration(path: string, light: Token, l: string, d: string): string {
   if (l === d) return l;
   if (light.resolved.type !== "color") {
     throw new Error(`${path} differs by scheme, and only a colour can (light-dark())`);
@@ -159,13 +181,18 @@ export function css(
       const [l, d] = [light.get(path), dark.get(path)];
       if (l === undefined || d === undefined)
         throw new Error(`${path} is missing from a permutation`);
-      return [{ path, name: l.name, value: declaration(path, l, d) }];
+      const onDark = cssProperties(path, d.resolved);
+      return cssProperties(path, l.resolved).map((p, i) => ({
+        key: path + p.suffix,
+        name: l.name + p.suffix,
+        value: declaration(path, l, p.value, onDark[i]?.value ?? ""),
+      }));
     });
     return { media, lines };
   });
-  const values = new Map((drawn[0]?.lines ?? []).map((l) => [l.path, l.value]));
+  const values = new Map((drawn[0]?.lines ?? []).map((l) => [l.key, l.value]));
   const blocks = drawn.map((b, i) =>
-    i === 0 ? b : { ...b, lines: b.lines.filter((l) => values.get(l.path) !== l.value) },
+    i === 0 ? b : { ...b, lines: b.lines.filter((l) => values.get(l.key) !== l.value) },
   );
   checkCascade(r, at, paths, blocks);
 
@@ -203,7 +230,7 @@ function checkCascade(
   paths: readonly string[],
   blocks: readonly {
     media: string | undefined;
-    lines: readonly { path: string; value: string }[];
+    lines: readonly { key: string; value: string }[];
   }[],
 ): void {
   const problems: string[] = [];
@@ -220,19 +247,22 @@ function checkCascade(
         ];
         const tokens = at(choice);
         for (const path of paths) {
-          let value: string | undefined;
-          blocks.forEach((b, i) => {
-            if (applies[i] !== true) return;
-            const hit = b.lines.find((l) => l.path === path)?.value;
-            if (hit !== undefined) value = hit;
-          });
-          const drawn = schemeSide(value ?? "", scheme);
           const t = tokens.get(path);
-          const want = t && cssValue(path, t.resolved);
-          if (drawn !== want) {
-            problems.push(
-              `${path} under ${key(choice)} resolves to ${want}, but the CSS draws ${drawn}`,
-            );
+          const wanted =
+            t === undefined ? [{ suffix: "", value: undefined }] : cssProperties(path, t.resolved);
+          for (const { suffix, value: want } of wanted) {
+            let value: string | undefined;
+            blocks.forEach((b, i) => {
+              if (applies[i] !== true) return;
+              const hit = b.lines.find((l) => l.key === path + suffix)?.value;
+              if (hit !== undefined) value = hit;
+            });
+            const drawn = schemeSide(value ?? "", scheme);
+            if (drawn !== want) {
+              problems.push(
+                `${path + suffix} under ${key(choice)} resolves to ${want}, but the CSS draws ${drawn}`,
+              );
+            }
           }
         }
       }

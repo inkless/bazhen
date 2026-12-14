@@ -2,14 +2,14 @@ body {
   margin: 0;
   background: var(--color-bg);
   color: var(--color-text);
-  font-family: var(--font-family-sans);
-  font-size: var(--font-size-md);
-  line-height: var(--line-height-body);
+  font: var(--typography-body);
+  font-size: 1rem;
+  letter-spacing: var(--typography-body-letter-spacing);
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-ring-offset);
 }
 
 button,
@@ -48,7 +48,8 @@ input {
 
 code,
 pre {
-  font-family: var(--font-family-mono);
+  font: var(--typography-code);
+  letter-spacing: var(--typography-code-letter-spacing);
 }
 
 /* Forced colours drop backgrounds, so anything a background alone marks needs a border too. */
@@ -79,8 +80,8 @@ pre {
 
 .button[data-focus-visible],
 .segment[data-focus-visible] {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-ring-offset);
 }
 
 .button-primary {
@@ -133,8 +134,8 @@ pre {
   border: 0;
   background: none;
   color: var(--color-text-muted);
-  font: inherit;
-  font-size: var(--font-size-sm);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
   cursor: pointer;
 }
 
@@ -158,19 +159,19 @@ pre {
 }
 
 .modal-overlay[data-entering] {
-  animation: fade-in var(--duration-normal) var(--easing-standard);
+  animation: fade-in var(--duration-normal) var(--easing-enter);
 }
 
 .modal-overlay[data-exiting] {
-  animation: fade-in var(--duration-fast) var(--easing-standard) reverse;
+  animation: fade-out var(--duration-fast) var(--easing-exit) forwards;
 }
 
 .modal {
   max-width: 28rem;
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--elevation-3-border);
   border-radius: var(--radius-m);
-  background: var(--color-bg);
-  box-shadow: var(--shadow-overlay);
+  background: var(--elevation-3-surface);
+  box-shadow: var(--elevation-3-shadow);
 }
 
 .dialog {
@@ -180,7 +181,8 @@ pre {
 
 .dialog-title {
   margin: 0 0 var(--space-2);
-  font-size: var(--font-size-md);
+  font: var(--typography-title);
+  letter-spacing: var(--typography-title-letter-spacing);
 }
 
 .dialog-actions {
@@ -206,7 +208,8 @@ pre {
   padding: 0 var(--space-2);
   border-radius: var(--radius-s) var(--radius-s) 0 0;
   color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
   cursor: pointer;
   outline: none;
 }
@@ -221,8 +224,8 @@ pre {
 }
 
 .tab[data-focus-visible] {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .tab-panel {
@@ -231,6 +234,12 @@ pre {
 
 @keyframes fade-in {
   from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
     opacity: 0;
   }
 }
