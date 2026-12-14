@@ -116,6 +116,12 @@
         "h": 253.3,
         "hex": "#686d72"
       },
+      "color-tone-neutral-solid-hover": {
+        "l": 0.491,
+        "c": 0.013,
+        "h": 256.7,
+        "hex": "#5c6168"
+      },
       "color-tone-neutral-on-solid": {
         "l": 0.991,
         "c": 0.003,
@@ -139,6 +145,12 @@
         "c": 0.167,
         "h": 265.2,
         "hex": "#2a4fb5"
+      },
+      "color-tone-accent-solid-hover": {
+        "l": 0.435,
+        "c": 0.157,
+        "h": 265.2,
+        "hex": "#2648a6"
       },
       "color-tone-accent-on-solid": {
         "l": 0.991,
@@ -164,6 +176,12 @@
         "h": 160.1,
         "hex": "#12704a"
       },
+      "color-tone-positive-solid-hover": {
+        "l": 0.453,
+        "c": 0.096,
+        "h": 160.1,
+        "hex": "#116643"
+      },
       "color-tone-positive-on-solid": {
         "l": 0.991,
         "c": 0.003,
@@ -187,6 +205,12 @@
         "c": 0.107,
         "h": 67.3,
         "hex": "#875100"
+      },
+      "color-tone-caution-solid-hover": {
+        "l": 0.455,
+        "c": 0.099,
+        "h": 66.8,
+        "hex": "#7b4a04"
       },
       "color-tone-caution-on-solid": {
         "l": 0.991,
@@ -212,6 +236,12 @@
         "h": 32.9,
         "hex": "#c4361a"
       },
+      "color-tone-attention-solid-hover": {
+        "l": 0.506,
+        "c": 0.183,
+        "h": 32.9,
+        "hex": "#b62706"
+      },
       "color-tone-attention-on-solid": {
         "l": 0.991,
         "c": 0.003,
@@ -235,6 +265,12 @@
         "c": 0.183,
         "h": 32.9,
         "hex": "#c4361a"
+      },
+      "color-tone-danger-solid-hover": {
+        "l": 0.506,
+        "c": 0.183,
+        "h": 32.9,
+        "hex": "#b62706"
       },
       "color-tone-danger-on-solid": {
         "l": 0.991,
@@ -401,6 +437,12 @@
         "h": 166.2,
         "hex": "#818784"
       },
+      "color-tone-neutral-solid-hover": {
+        "l": 0.649,
+        "c": 0.009,
+        "h": 159.2,
+        "hex": "#8a918d"
+      },
       "color-tone-neutral-on-solid": {
         "l": 0.185,
         "c": 0.005,
@@ -424,6 +466,12 @@
         "c": 0.126,
         "h": 272.1,
         "hex": "#93a9ff"
+      },
+      "color-tone-accent-solid-hover": {
+        "l": 0.786,
+        "c": 0.108,
+        "h": 272.1,
+        "hex": "#a1b5ff"
       },
       "color-tone-accent-on-solid": {
         "l": 0.185,
@@ -449,6 +497,12 @@
         "h": 159.9,
         "hex": "#4bcb90"
       },
+      "color-tone-positive-solid-hover": {
+        "l": 0.788,
+        "c": 0.133,
+        "h": 159.9,
+        "hex": "#61d49c"
+      },
       "color-tone-positive-on-solid": {
         "l": 0.185,
         "c": 0.005,
@@ -472,6 +526,12 @@
         "c": 0.137,
         "h": 78.2,
         "hex": "#f0b44c"
+      },
+      "color-tone-caution-solid-hover": {
+        "l": 0.831,
+        "c": 0.129,
+        "h": 78.2,
+        "hex": "#f5bd5e"
       },
       "color-tone-caution-on-solid": {
         "l": 0.185,
@@ -497,6 +557,12 @@
         "h": 35,
         "hex": "#ff7452"
       },
+      "color-tone-attention-solid-hover": {
+        "l": 0.758,
+        "c": 0.146,
+        "h": 35,
+        "hex": "#ff8c6f"
+      },
       "color-tone-attention-on-solid": {
         "l": 0.185,
         "c": 0.005,
@@ -520,6 +586,12 @@
         "c": 0.177,
         "h": 35,
         "hex": "#ff7452"
+      },
+      "color-tone-danger-solid-hover": {
+        "l": 0.758,
+        "c": 0.146,
+        "h": 35,
+        "hex": "#ff8c6f"
       },
       "color-tone-danger-on-solid": {
         "l": 0.185,
@@ -686,6 +758,12 @@
         "h": 253.3,
         "hex": "#686d72"
       },
+      "color-tone-neutral-solid-hover": {
+        "l": 0.491,
+        "c": 0.013,
+        "h": 256.7,
+        "hex": "#5c6168"
+      },
       "color-tone-neutral-on-solid": {
         "l": 0.991,
         "c": 0.003,
@@ -709,6 +787,12 @@
         "c": 0.167,
         "h": 265.2,
         "hex": "#2a4fb5"
+      },
+      "color-tone-accent-solid-hover": {
+        "l": 0.435,
+        "c": 0.157,
+        "h": 265.2,
+        "hex": "#2648a6"
       },
       "color-tone-accent-on-solid": {
         "l": 0.991,
@@ -734,6 +818,12 @@
         "h": 160.1,
         "hex": "#12704a"
       },
+      "color-tone-positive-solid-hover": {
+        "l": 0.453,
+        "c": 0.096,
+        "h": 160.1,
+        "hex": "#116643"
+      },
       "color-tone-positive-on-solid": {
         "l": 0.991,
         "c": 0.003,
@@ -757,6 +847,12 @@
         "c": 0.107,
         "h": 67.3,
         "hex": "#875100"
+      },
+      "color-tone-caution-solid-hover": {
+        "l": 0.455,
+        "c": 0.099,
+        "h": 66.8,
+        "hex": "#7b4a04"
       },
       "color-tone-caution-on-solid": {
         "l": 0.991,
@@ -782,6 +878,12 @@
         "h": 32.9,
         "hex": "#c4361a"
       },
+      "color-tone-attention-solid-hover": {
+        "l": 0.506,
+        "c": 0.183,
+        "h": 32.9,
+        "hex": "#b62706"
+      },
       "color-tone-attention-on-solid": {
         "l": 0.991,
         "c": 0.003,
@@ -805,6 +907,12 @@
         "c": 0.183,
         "h": 32.9,
         "hex": "#c4361a"
+      },
+      "color-tone-danger-solid-hover": {
+        "l": 0.506,
+        "c": 0.183,
+        "h": 32.9,
+        "hex": "#b62706"
       },
       "color-tone-danger-on-solid": {
         "l": 0.991,
@@ -971,6 +1079,12 @@
         "h": 166.2,
         "hex": "#818784"
       },
+      "color-tone-neutral-solid-hover": {
+        "l": 0.649,
+        "c": 0.009,
+        "h": 159.2,
+        "hex": "#8a918d"
+      },
       "color-tone-neutral-on-solid": {
         "l": 0.185,
         "c": 0.005,
@@ -994,6 +1108,12 @@
         "c": 0.126,
         "h": 272.1,
         "hex": "#93a9ff"
+      },
+      "color-tone-accent-solid-hover": {
+        "l": 0.786,
+        "c": 0.108,
+        "h": 272.1,
+        "hex": "#a1b5ff"
       },
       "color-tone-accent-on-solid": {
         "l": 0.185,
@@ -1019,6 +1139,12 @@
         "h": 159.9,
         "hex": "#4bcb90"
       },
+      "color-tone-positive-solid-hover": {
+        "l": 0.788,
+        "c": 0.133,
+        "h": 159.9,
+        "hex": "#61d49c"
+      },
       "color-tone-positive-on-solid": {
         "l": 0.185,
         "c": 0.005,
@@ -1042,6 +1168,12 @@
         "c": 0.137,
         "h": 78.2,
         "hex": "#f0b44c"
+      },
+      "color-tone-caution-solid-hover": {
+        "l": 0.831,
+        "c": 0.129,
+        "h": 78.2,
+        "hex": "#f5bd5e"
       },
       "color-tone-caution-on-solid": {
         "l": 0.185,
@@ -1067,6 +1199,12 @@
         "h": 35,
         "hex": "#ff7452"
       },
+      "color-tone-attention-solid-hover": {
+        "l": 0.758,
+        "c": 0.146,
+        "h": 35,
+        "hex": "#ff8c6f"
+      },
       "color-tone-attention-on-solid": {
         "l": 0.185,
         "c": 0.005,
@@ -1090,6 +1228,12 @@
         "c": 0.177,
         "h": 35,
         "hex": "#ff7452"
+      },
+      "color-tone-danger-solid-hover": {
+        "l": 0.758,
+        "c": 0.146,
+        "h": 35,
+        "hex": "#ff8c6f"
       },
       "color-tone-danger-on-solid": {
         "l": 0.185,
