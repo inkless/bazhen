@@ -24,7 +24,7 @@ pub(crate) const CODEX_BANNER: &str = "OpenAI Codex";
 /// What Codex's footer shows once its session is set up, on the model the tests configure. Until
 /// then the footer offers `? for shortcuts`, and a `?` typed into the empty-looking prompt opens
 /// them rather than going in, though Codex may already be holding the keys typed before it.
-const CODEX_READY: &str = "fake-model default";
+pub(crate) const CODEX_READY: &str = "fake-model default";
 
 /// The Codex pinned beside these tests (`package.json`), which `pnpm install` puts here.
 pub(crate) const CODEX: &str = concat!(
