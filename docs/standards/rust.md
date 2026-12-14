@@ -113,7 +113,8 @@ main's list holds, one new name for one old. Once the rename is on main, its ent
 It allows nothing then, and it passes while the table is the same as main's, so merging a rename
 fails neither main nor the branches after it. The check prints it among the entries to drop. A
 change that edits the table in any way (adds, changes or removes an entry) fails on each landed
-entry until it drops them, so they go the next time anyone touches the table.
+entry until it drops them, so they go the next time anyone touches the table. A change that drops
+a renamed name from `WORKFLOW_NAMED` drops its entry with it.
 Function names, locals, macro-made items and the text of strings aren't read. A core field that
 means something to only one workflow becomes a label or an event instead, which review checks.
 

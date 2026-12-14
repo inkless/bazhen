@@ -664,6 +664,17 @@ tasks = { columns = ["task_id"], why = "why" }
         assert_eq!(landed(&main, &edits), Vec::<String>::new());
         let dropped = given(named, &[("a", "notebook_dir", "bank_dir")]);
         assert_eq!(found(Ok(&main), &dropped), Vec::<String>::new());
+
+        let name_gone = found(Ok(&main), &given(&["Task", "bank_dir"], entry));
+        assert_eq!(name_gone.len(), 1, "{name_gone:#?}");
+        assert!(
+            name_gone[0].contains("renames to notebook in a, which WORKFLOW_NAMED doesn't hold"),
+            "{name_gone:#?}"
+        );
+        assert_eq!(
+            found(Ok(&main), &given(&["Task", "bank_dir"], &[])),
+            Vec::<String>::new()
+        );
     }
 
     #[test]

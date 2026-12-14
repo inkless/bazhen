@@ -635,7 +635,9 @@ fn named_grew(was: &BTreeMap<String, BTreeSet<String>>, crates: &Crates) -> Vec<
 /// The `WORKFLOW_RENAMED` entries that aren't one new name, in `WORKFLOW_NAMED`, for each old
 /// name, and, where the table differs from main's, `renamed`, those whose new name main's list,
 /// `was`, holds already. A landed entry main carries fails only then: the change that next
-/// edits the table drops it, and one that doesn't is never failed for it.
+/// edits the table drops it, and one that doesn't is never failed for it. An entry whose new
+/// name `WORKFLOW_NAMED` no longer holds fails whether it landed or not, so the change that drops
+/// the name drops the entry too, and doesn't leave it to fail main once merged.
 fn rename_failures(
     was: &BTreeMap<String, BTreeSet<String>>,
     renamed: &Renames,
@@ -650,20 +652,14 @@ fn rename_failures(
         let carried = renamed.get(crate_name);
         let mut by_old: BTreeMap<&str, &str> = BTreeMap::new();
         for (new, rename) in renames {
-            let problem = if old.contains(new) {
-                if !edited {
-                    None
-                } else if carried.is_some_and(|c| c.contains_key(new)) {
-                    Some(
-                        "which main's list holds already: the rename has landed, so drop the entry",
-                    )
-                } else {
-                    Some("which main's list holds already, so it renames nothing: drop the entry")
-                }
-            } else if !named.is_some_and(|e| e.names.contains(new)) {
+            let problem = if !named.is_some_and(|e| e.names.contains(new)) {
                 Some("which WORKFLOW_NAMED doesn't hold: drop the entry")
-            } else {
+            } else if !old.contains(new) || !edited {
                 None
+            } else if carried.is_some_and(|c| c.contains_key(new)) {
+                Some("which main's list holds already: the rename has landed, so drop the entry")
+            } else {
+                Some("which main's list holds already, so it renames nothing: drop the entry")
             };
             if let Some(problem) = problem {
                 out.push(Finding::new(
