@@ -386,17 +386,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # The gates' verdict is xtask's (`make gates-passed`), where a test can break it.
+      - uses: actions/checkout@v7
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
       # The test legs may be skipped only when `select` named no Rust test, the gates only when
       # it named no gate.
       - name: Every leg passed
         env:
           GATES: ${{ needs.rust-linux-gates.result }}
           TESTS: ${{ needs.rust-linux.result }}
+          SELECT: ${{ needs.select.result }}
           SELECTED: ${{ needs.select.result }}:${{ needs.select.outputs.rust }}
-          GATED: ${{ needs.select.result }}:${{ needs.select.outputs.gates }}
+          GATED: ${{ needs.select.outputs.gates }}
         run: |
           echo "rust (linux, gates): $GATES; (linux, tests 1/3), (linux, tests 2/3) and (linux, tests 3/3): $TESTS; select: $SELECTED, gates $GATED"
-          test "$GATES" = success || { test "$GATES" = skipped && test "$GATED" = success:false; } || exit 1
+          make -s gates-passed ARGS="--gates=$GATES --select=$SELECT --gated=$GATED" || exit 1
           test "$TESTS" = success || { test "$TESTS" = skipped && test "$SELECTED" = success:none; } || exit 1
 
   rust-macos-passed:

@@ -72,6 +72,18 @@ fn command() -> Command {
                 .arg(Arg::new("base").long("base")),
         )
         .subcommand(
+            Command::new("gates-passed")
+                .about(
+                    "Pass when the rust (linux) check's gates leg passed, or was skipped by a \
+                     select that succeeded and named no gate: --gates and --select are the jobs' \
+                     results, --gated select's gates output",
+                )
+                .disable_help_flag(true)
+                .arg(Arg::new("gates").long("gates").required(true))
+                .arg(Arg::new("select").long("select").required(true))
+                .arg(Arg::new("gated").long("gated").required(true)),
+        )
+        .subcommand(
             Command::new("schema")
                 .about(
                     "Write the protocol's JSON Schema and corpus into target/protocol-shadow, \
@@ -122,6 +134,15 @@ pub(crate) fn run<H: Host>(
                 &world.env,
                 world.host,
                 out,
+                err,
+            );
+        }
+        Some(("gates-passed", matches)) => {
+            let given = |flag: &str| matches.get_one::<String>(flag).map_or("", String::as_str);
+            return affected::run_gates_passed(
+                given("gates"),
+                given("select"),
+                given("gated"),
                 err,
             );
         }
@@ -235,6 +256,95 @@ mod tests {
         (exit, text(out), text(err))
     }
 
+    /// The env block and the script of the `rust (linux)` check's step that passes only when
+    /// every leg did.
+    fn rust_check_step() -> (Vec<String>, String) {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let ci = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
+        let lines: Vec<&str> = ci.lines().collect();
+        let indent = |line: &str| line.len() - line.trim_start().len();
+        let job = lines
+            .iter()
+            .position(|l| l.trim() == "name: rust (linux)")
+            .unwrap();
+        let step = (job..lines.len())
+            .find(|&i| lines[i].trim() == "- name: Every leg passed")
+            .unwrap();
+        let run = (step..lines.len())
+            .find(|&i| lines[i].trim() == "run: |")
+            .unwrap();
+        let env = lines[step + 1..run]
+            .iter()
+            .map(|l| l.trim().to_owned())
+            .collect();
+        let script = lines[run + 1..]
+            .iter()
+            .take_while(|l| l.trim().is_empty() || indent(l) > indent(lines[run]))
+            .map(|l| l.trim_start())
+            .collect::<Vec<_>>()
+            .join("\n");
+        (env, script)
+    }
+
+    // The rust (linux) check's gates verdict is xtask's: its step must hand it the jobs' results,
+    // and fail when it fails, though a line follows.
+    #[test]
+    fn judges_the_gates_in_the_rust_check_with_xtask_as_ci_calls_it() {
+        let (env, script) = rust_check_step();
+        for given in [
+            "GATES: ${{ needs.rust-linux-gates.result }}",
+            "SELECT: ${{ needs.select.result }}",
+            "GATED: ${{ needs.select.outputs.gates }}",
+        ] {
+            assert!(env.iter().any(|l| l == given), "{given}: {env:?}");
+        }
+        let (args, after) = script
+            .lines()
+            .find_map(|l| l.strip_prefix("make -s gates-passed ARGS=\""))
+            .and_then(|rest| rest.split_once('"'))
+            .unwrap();
+        assert_eq!(after, " || exit 1");
+        for (gates, select, gated, expected) in [
+            ("success", "success", "true", true),
+            ("skipped", "success", "false", true),
+            ("success", "skipped", "", true),
+            ("skipped", "success", "true", false),
+            ("skipped", "failure", "false", false),
+            ("skipped", "skipped", "", false),
+        ] {
+            let line = args
+                .replace("$GATES", gates)
+                .replace("$SELECT", select)
+                .replace("$GATED", gated);
+            let called: Vec<&str> = std::iter::once("gates-passed")
+                .chain(line.split(' '))
+                .collect();
+            let (exit, _, err) = call(&called);
+            assert_ne!(exit, Exit::Usage, "{called:?}: {err}");
+            assert_eq!(exit == Exit::Done, expected, "{called:?}: {err}");
+        }
+        // The step under the shell CI runs it with, its make answering as the verdict would.
+        let passes = |make: u8, tests: &str| {
+            std::process::Command::new("bash")
+                .args(["--noprofile", "--norc", "-eo", "pipefail", "-c"])
+                .arg(format!("make() {{ return {make}; }}\n{script}"))
+                .env("TESTS", tests)
+                .env("SELECTED", "success:bazhen-leaf")
+                .stdout(std::process::Stdio::null())
+                .status()
+                .unwrap()
+                .success()
+        };
+        assert_eq!(
+            [
+                passes(0, "success"),
+                passes(1, "success"),
+                passes(0, "failure")
+            ],
+            [true, false, false]
+        );
+    }
+
     /// A host with no cargo config, on which every command succeeds and prints nothing.
     #[derive(Default)]
     struct Recording {
@@ -301,9 +411,10 @@ mod tests {
         assert_eq!((exit, err.as_str()), (Exit::Done, ""));
         assert!(out.contains("Usage: cargo xtask <COMMAND>"), "{out}");
         for line in [
-            "\n  gate      Run one of the Rust gates",
-            "\n  affected  Print which of CI's test jobs a change can affect",
-            "\n  schema    Write the protocol's JSON Schema",
+            "\n  gate          Run one of the Rust gates",
+            "\n  affected      Print which of CI's test jobs a change can affect",
+            "\n  gates-passed  Pass when the rust (linux) check's gates leg passed",
+            "\n  schema        Write the protocol's JSON Schema",
         ] {
             assert!(out.contains(line), "{out}");
         }

@@ -537,6 +537,30 @@ const METADATA: [&str; 5] = [
     "--locked",
 ];
 
+/// Whether `rust (linux)` may pass on its gates leg's result, `gates`: it passed, or it was
+/// skipped when `select`, the select job's result, succeeded and its `gates` output, `output`, said no gate
+/// runs. A skipped required job counts as passed, so a skip any other way, as by an `if: false`,
+/// must fail the check.
+pub(crate) fn gates_passed(gates: &str, select: &str, output: &str) -> bool {
+    gates == "success" || (gates == "skipped" && select == "success" && output == "false")
+}
+
+/// `gates_passed`'s verdict as an exit, with what it judged on `err`.
+pub(crate) fn run_gates_passed(
+    gates: &str,
+    select: &str,
+    output: &str,
+    err: &mut impl Write,
+) -> Exit {
+    let passed = gates_passed(gates, select, output);
+    let _ = writeln!(
+        err,
+        "gates: {gates}; select: {select}, gates {output:?}: {}",
+        if passed { "passed" } else { "failed" }
+    );
+    if passed { Exit::Done } else { Exit::Failed }
+}
+
 /// Prints what a change on `event` runs, as `$GITHUB_OUTPUT` lines on `out` and why on `err`: on a
 /// pull request, the change from its merge base with `base` to HEAD.
 pub(crate) fn run(
@@ -1593,62 +1617,30 @@ mod tests {
         );
     }
 
-    /// The script of the `rust (linux)` check's step that passes only when every leg did.
-    fn rust_check_script() -> String {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let ci = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
-        let lines: Vec<&str> = ci.lines().collect();
-        let indent = |line: &str| line.len() - line.trim_start().len();
-        let job = lines
-            .iter()
-            .position(|l| l.trim() == "name: rust (linux)")
-            .unwrap();
-        let step = (job..lines.len())
-            .find(|&i| lines[i].trim() == "- name: Every leg passed")
-            .unwrap();
-        let run = (step..lines.len())
-            .find(|&i| lines[i].trim() == "run: |")
-            .unwrap();
-        lines[run + 1..]
-            .iter()
-            .take_while(|l| l.trim().is_empty() || indent(l) > indent(lines[run]))
-            .map(|l| l.trim_start())
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-
     // A skipped required job counts as passed, so the check may take the gates' skip only when
     // `select` itself said no gate runs: not when they were skipped some other way.
     #[test]
-    fn passes_the_rust_check_with_the_gates_skipped_only_when_select_named_no_gate() {
-        let script = rust_check_script();
-        let passes = |gates: &str, gated: &str| {
-            std::process::Command::new("bash")
-                .args(["--noprofile", "--norc", "-eo", "pipefail", "-c", &script])
-                .env("GATES", gates)
-                .env("GATED", gated)
-                .env("TESTS", "success")
-                .env("SELECTED", "success:bazhen-leaf")
-                .stdout(std::process::Stdio::null())
-                .status()
-                .unwrap()
-                .success()
-        };
-        for (gates, gated, expected) in [
+    fn passes_the_gates_skipped_only_when_select_named_no_gate() {
+        for (gates, select, gated, expected) in [
             // Controls: the gates ran and passed, or select said none run.
-            ("success", "success:true", true),
-            ("success", "success:false", true),
-            ("skipped", "success:false", true),
+            ("success", "success", "true", true),
+            ("success", "success", "false", true),
+            ("success", "skipped", "", true),
+            ("skipped", "success", "false", true),
             // Skipped though select named them, as by an `if: false`.
-            ("skipped", "success:true", false),
-            // Skipped with select failed, or with no word from it.
-            ("skipped", "failure:", false),
-            ("skipped", "skipped:", false),
-            ("skipped", "success:", false),
-            ("failure", "success:false", false),
-            ("cancelled", "success:false", false),
+            ("skipped", "success", "true", false),
+            // Skipped with select failed, skipped or silent.
+            ("skipped", "failure", "false", false),
+            ("skipped", "skipped", "", false),
+            ("skipped", "success", "", false),
+            ("failure", "success", "false", false),
+            ("cancelled", "success", "false", false),
         ] {
-            assert_eq!(passes(gates, gated), expected, "{gates} {gated}");
+            assert_eq!(
+                gates_passed(gates, select, gated),
+                expected,
+                "{gates} {select} {gated}"
+            );
         }
     }
 
