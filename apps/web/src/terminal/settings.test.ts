@@ -121,23 +121,37 @@ describe("a device's terminal settings", () => {
   });
 });
 
-/** Whether every call that starts a terminal takes `T` as its theme, decided by `make typecheck`. */
-type StartsIn<T> = [T, T, T, T] extends [
-  Parameters<typeof launchAgent>[2],
-  Parameters<typeof openShell>[1],
-  Parameters<typeof respawnAgent>[2],
-  Parameters<typeof relaunchAgent>[2],
-]
-  ? true
-  : false;
+/** Whether a call whose theme is `P` takes `T`, decided by `make typecheck`. */
+type Takes<T, P> = [T] extends [P] ? true : false;
+
+/** Whether each call that starts a terminal takes `T` as its theme, one answer per call. */
+interface StartsIn<T> {
+  launch: Takes<T, Parameters<typeof launchAgent>[2]>;
+  shell: Takes<T, Parameters<typeof openShell>[1]>;
+  respawn: Takes<T, Parameters<typeof respawnAgent>[2]>;
+  relaunch: Takes<T, Parameters<typeof relaunchAgent>[2]>;
+}
 
 describe("the theme a terminal starts in", () => {
   it("is the device's setting, never a bare theme such as the page's scheme", () => {
-    // Each value is a type error if the calls take another: `pageTheme().scheme()` is a TuiTheme.
-    const takes: { setting: StartsIn<StartTheme>; scheme: StartsIn<TuiTheme> } = {
-      setting: true,
-      scheme: false,
+    // Each value is a type error if its call takes another: `pageTheme().scheme()` is a TuiTheme.
+    const setting: StartsIn<StartTheme> = {
+      launch: true,
+      shell: true,
+      respawn: true,
+      relaunch: true,
     };
-    expect(takes).toEqual({ setting: true, scheme: false });
+    const scheme: StartsIn<TuiTheme> = {
+      launch: false,
+      shell: false,
+      respawn: false,
+      relaunch: false,
+    };
+    expect([setting, scheme].map((calls) => Object.values(calls))).toEqual([
+      [true, true, true, true],
+      [false, false, false, false],
+    ]);
+    // With nothing stored, the setting a call is given is dark, whatever the page's scheme.
+    expect(newTerminalTheme(storage({}))).toBe("dark");
   });
 });

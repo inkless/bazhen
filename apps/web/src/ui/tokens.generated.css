@@ -156,10 +156,10 @@
   --color-terminal-selection: oklch(0.753 0.126 272.1);
   --color-terminal-selection-text: oklch(0.173 0.007 178.7);
   --color-terminal-ansi-black: oklch(0.279 0.014 173.1);
-  --color-terminal-ansi-red: oklch(0.719 0.177 35);
-  --color-terminal-ansi-green: oklch(0.756 0.142 159.9);
-  --color-terminal-ansi-yellow: oklch(0.807 0.137 78.2);
-  --color-terminal-ansi-blue: oklch(0.753 0.126 272.1);
+  --color-terminal-ansi-red: oklch(0.732 0.165 28.7);
+  --color-terminal-ansi-green: oklch(0.785 0.135 159.5);
+  --color-terminal-ansi-yellow: oklch(0.821 0.126 74.9);
+  --color-terminal-ansi-blue: oklch(0.772 0.115 263.8);
   --color-terminal-ansi-magenta: oklch(0.753 0.126 305);
   --color-terminal-ansi-cyan: oklch(0.753 0.126 205);
   --color-terminal-ansi-white: oklch(0.896 0.011 158.8);

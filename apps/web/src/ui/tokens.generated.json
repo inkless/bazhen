@@ -900,28 +900,28 @@
         "hex": "#222b28"
       },
       "color-terminal-ansi-red": {
-        "l": 0.719,
-        "c": 0.177,
-        "h": 35,
-        "hex": "#ff7452"
+        "l": 0.732,
+        "c": 0.165,
+        "h": 28.7,
+        "hex": "#ff7a6a"
       },
       "color-terminal-ansi-green": {
-        "l": 0.756,
-        "c": 0.142,
-        "h": 159.9,
-        "hex": "#4bcb90"
+        "l": 0.785,
+        "c": 0.135,
+        "h": 159.5,
+        "hex": "#5fd39a"
       },
       "color-terminal-ansi-yellow": {
-        "l": 0.807,
-        "c": 0.137,
-        "h": 78.2,
-        "hex": "#f0b44c"
+        "l": 0.821,
+        "c": 0.126,
+        "h": 74.9,
+        "hex": "#f4b860"
       },
       "color-terminal-ansi-blue": {
-        "l": 0.753,
-        "c": 0.126,
-        "h": 272.1,
-        "hex": "#93a9ff"
+        "l": 0.772,
+        "c": 0.115,
+        "h": 263.8,
+        "hex": "#8fb4ff"
       },
       "color-terminal-ansi-magenta": {
         "l": 0.753,

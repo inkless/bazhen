@@ -25,16 +25,16 @@
           "$value": "{color.well.3}"
         },
         "red": {
-          "$value": "{color.red-dark.9}"
+          "$value": "{color.well.red}"
         },
         "green": {
-          "$value": "{color.green-dark.9}"
+          "$value": "{color.well.green}"
         },
         "yellow": {
-          "$value": "{color.amber-dark.9}"
+          "$value": "{color.well.amber}"
         },
         "blue": {
-          "$value": "{color.blue-dark.9}"
+          "$value": "{color.well.blue}"
         },
         "magenta": {
           "$value": "{color.purple-dark.9}"

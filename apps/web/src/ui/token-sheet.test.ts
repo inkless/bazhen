@@ -104,11 +104,11 @@ describe.each(THEMES)("the %s theme (more contrast: %s)", (scheme, more) => {
 describe.each(TERMINAL_SETS)("the %s terminal set", (set) => {
   const ratio = ratioIn(terminalColours(set));
 
-  test.each(pairs(TERMINAL_TEXT_ON))("%s on %s is readable text (4.5:1)", (fg, bg) => {
+  test.each(pairs(TERMINAL_TEXT_ON))("%s on %s is readable text in the set (4.5:1)", (fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
   });
 
-  test.each(pairs(TERMINAL_SEEN_ON))("%s on %s is visible (3:1)", (fg, bg) => {
+  test.each(pairs(TERMINAL_SEEN_ON))("%s on %s is visible in the set (3:1)", (fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(3);
   });
 

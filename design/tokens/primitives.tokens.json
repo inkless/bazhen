@@ -1,7 +1,7 @@
 {
   "color": {
     "$type": "color",
-    "$description": "12-step scales by role: 1-2 app background, 3-5 component background, 6-8 border, 9-10 solid fill, 11-12 text. A -dark scale holds the same roles on a dark background; well.N holds the mockup's terminal greys at the steps of their roles, and purple and cyan exist for the terminal's ANSI colours; black.aN is black at an opacity, for scrims and shadows.",
+    "$description": "12-step scales by role: 1-2 app background, 3-5 component background, 6-8 border, 9-10 solid fill, 11-12 text. A -dark scale holds the same roles on a dark background; well.N holds the mockup's terminal greys at the steps of their roles and well.<hue> the colours it sets for the terminal's error, success, warning and tool text, and purple and cyan exist for the terminal's ANSI colours; black.aN is black at an opacity, for scrims and shadows.",
     "white": {
       "$value": { "colorSpace": "oklch", "components": [1, 0, 0], "hex": "#ffffff" }
     },
@@ -122,6 +122,18 @@
       },
       "12": {
         "$value": { "colorSpace": "oklch", "components": [0.969, 0.006, 153.8], "hex": "#f2f6f3" }
+      },
+      "red": {
+        "$value": { "colorSpace": "oklch", "components": [0.732, 0.165, 28.7], "hex": "#ff7a6a" }
+      },
+      "green": {
+        "$value": { "colorSpace": "oklch", "components": [0.785, 0.135, 159.5], "hex": "#5fd39a" }
+      },
+      "amber": {
+        "$value": { "colorSpace": "oklch", "components": [0.821, 0.126, 74.9], "hex": "#f4b860" }
+      },
+      "blue": {
+        "$value": { "colorSpace": "oklch", "components": [0.772, 0.115, 263.8], "hex": "#8fb4ff" }
       }
     },
     "blue": {
