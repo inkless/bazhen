@@ -137,6 +137,7 @@ describe("the terminal sets' tokens", () => {
     expect(strays(".terminal-host")).toBe(0);
     expect(strays('[data-terminal="dark"] .xterm')).toBe(0);
     expect(strays(".agent-header")).toBe(1);
+    expect(strays(".terminal-host-bar")).toBe(1);
     expect(terminalTokenStrays(".x {\n  color: var(--color-text);\n}", "css", terminal)).toEqual(
       [],
     );

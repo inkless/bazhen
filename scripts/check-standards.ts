@@ -230,7 +230,7 @@ export function offTokenLines(
 }
 
 /** A terminal set's scope, which `TerminalView` puts on its host. */
-const TERMINAL_SCOPE = /\[data-terminal\b|\.terminal-host\b/;
+const TERMINAL_SCOPE = /\[data-terminal(?![\w-])|\.terminal-host(?![\w-])/;
 /** The terminal's own code, which draws in whichever set it is given. */
 const TERMINAL_DIR = "apps/web/src/terminal/";
 
