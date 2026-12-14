@@ -645,8 +645,7 @@ impl Server {
                 ))
             };
         }
-        let daemon =
-            Daemon::as_caller(&self.socket.path, Caller::in_codex_thread(named.to_owned()));
+        let daemon = Daemon::as_caller(&self.socket.path, self.caller(named));
         let caller: CallerResponse = daemon.get("/v1/caller", CALL).map_err(|f| match f {
             Failed::NotRunning => not_running(&self.socket, false),
             Failed::Refused(why) | Failed::Unsendable(why) => why,
@@ -667,6 +666,12 @@ impl Server {
         }
     }
 
+    /// The caller a call of Codex thread `thread` is: that thread, which the daemon takes only for
+    /// this server's agent.
+    fn caller(&self, thread: &str) -> Caller {
+        Caller::in_codex_thread(thread.to_owned(), self.agent.as_str().to_owned())
+    }
+
     /// Runs the verb `parsed` names as Codex thread `thread`, and answers with what the CLI would
     /// have printed.
     fn ran(&self, parsed: &Parsed, thread: String) -> Value {
@@ -677,7 +682,7 @@ impl Server {
         else {
             return refused("no agent verb");
         };
-        let daemon = Daemon::as_caller(&self.socket.path, Caller::in_codex_thread(thread));
+        let daemon = Daemon::as_caller(&self.socket.path, self.caller(&thread));
         let mut out = Out::keeping();
         let exit = dispatch(
             handler,

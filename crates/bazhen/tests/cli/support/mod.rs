@@ -18,7 +18,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rustix::fs::{FlockOperation, flock};
 
-pub(crate) use daemon::{Calls, FakeDaemon, Serve};
+pub(crate) use daemon::{Calls, FakeDaemon, Received, Serve};
 pub(crate) use holder::{FakeHolder, Heard};
 pub(crate) use matching::{KEY, contains, masked};
 pub(crate) use running::Running;

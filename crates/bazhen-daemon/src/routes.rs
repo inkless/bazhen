@@ -2542,12 +2542,28 @@ mod tests {
                 404
             );
         }
-        for human in [
-            vec![],
-            vec![("bazhen-agent-id", "")],
-            vec![("bazhen-codex-thread", "0199-thread")],
-        ] {
+        for human in [vec![], vec![("bazhen-agent-id", "")]] {
             assert_eq!(send(router(), request("GET", "/v1/health", &human)).0, 200);
+        }
+        // A Codex thread named by a caller no Codex command's reading backs is never the human.
+        for thread_named in [
+            vec![("bazhen-codex-thread", "0199-thread")],
+            vec![
+                ("bazhen-codex-thread", "0199-thread"),
+                ("bazhen-thread-agent", agent),
+            ],
+        ] {
+            assert_eq!(
+                send(router(), request("GET", "/v1/health", &thread_named)),
+                (
+                    403,
+                    refused(
+                        "forbidden",
+                        "a call naming a Codex thread runs under no Codex app-server and carries \
+                         no CODEX_THREAD_ID, so it is no command of that thread's"
+                    )
+                )
+            );
         }
         thread.finish();
     }

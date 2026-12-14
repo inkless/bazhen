@@ -10,7 +10,7 @@ use bazhen::bazhen_protocol::tools::{AGENT_TOOLS, tools_for};
 use serde_json::{Value, json};
 
 use crate::support::fixtures::{AGENT, MSG, OTHER, agent, snapshot};
-use crate::support::{Ran, Res, Scene};
+use crate::support::{Ran, Received, Res, Scene};
 
 const THREAD: &str = "01a1e0f0-593e-7ae1-9d31-769db26227fc";
 const ANOTHER_THREAD: &str = "01a1e0f0-0000-7ae1-9d31-769db26227fc";
@@ -156,9 +156,10 @@ fn a_read_only_thread_cant_call_a_tool_its_row_leaves_out() -> Res<()> {
 }
 
 /// A tool answers with what the CLI prints for its verb in the same thread, and calls only as
-/// that thread: no agent id or token, though the server's environment holds both.
+/// that thread, naming the agent it must be: no agent id or token, though the server's
+/// environment holds both.
 #[test]
-fn answers_as_the_cli_does_calling_as_the_thread_alone() -> Res<()> {
+fn answers_as_the_cli_does_calling_as_the_thread_held_to_its_agent() -> Res<()> {
     let s = Scene::new()?;
     bound(&s, AGENT)?;
     let token = s.dir.join("token");
@@ -181,13 +182,26 @@ fn answers_as_the_cli_does_calling_as_the_thread_alone() -> Res<()> {
     )?;
     assert_eq!(served.tool(1)?, (cli.stdout.trim_end().to_owned(), false));
     assert_eq!(cli.code, 0);
-    for request in &s.daemon.received()[..from] {
+    let headers = |request: &Received| {
+        [
+            "bazhen-codex-thread",
+            "bazhen-thread-agent",
+            "bazhen-agent-id",
+            "bazhen-agent-token",
+        ]
+        .map(|name| request.header(name))
+    };
+    let received = s.daemon.received();
+    let (server, cli) = received.split_at(from);
+    assert!(!server.is_empty() && !cli.is_empty());
+    for request in server {
         assert_eq!(
-            request.header("bazhen-codex-thread").as_deref(),
-            Some(THREAD)
+            headers(request),
+            [Some(THREAD.to_owned()), Some(AGENT.to_owned()), None, None]
         );
-        assert_eq!(request.header("bazhen-agent-id"), None);
-        assert_eq!(request.header("bazhen-agent-token"), None);
+    }
+    for request in cli {
+        assert_eq!(headers(request)[..2], [Some(THREAD.to_owned()), None]);
     }
     assert_eq!(served.ran.stderr, "");
     Ok(())
