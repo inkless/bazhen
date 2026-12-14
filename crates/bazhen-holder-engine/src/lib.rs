@@ -724,13 +724,15 @@ fn narrow_keeping_cursor(term: &mut Term<Sink>, size: Size, room: usize) {
 /// blank, `Grid::shrink_columns` keeps the blanks before the cursor. Where a wide char straddling
 /// the new edge moves to the next row, the line needs a cell more, and a cursor past the dropped
 /// blanks has no cell left to be put on. A cell holding a zero-width char isn't empty, so marking
-/// the blank before the cursor with [`HELD`] keeps every blank up to it.
+/// the blank before the cursor with [`HELD`] keeps every blank up to it. On a bump of
+/// `alacritty_terminal`, re-check `Row::shrink`.
 struct HeldBlank {
     cell: Cell,
 }
 
-/// The zero-width char that marks the held blank. alacritty holds a char as zero-width only when it
-/// has no width, and this one has a width of one, so no program can leave it on a cell.
+/// What marks the held blank, among its zero-width chars. alacritty holds a char there only when
+/// it has no width, and this one has a width of one, so no program can leave it among a cell's
+/// zero-width chars.
 const HELD: char = '\u{10fffd}';
 
 impl HeldBlank {

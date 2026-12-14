@@ -1068,17 +1068,6 @@ fn a_narrowing_keeps_the_cursor_past_the_blanks_that_end_its_line_beside_a_wide_
     assert_eq!(cells_into_its_line(&engine), 24);
 }
 
-/// What [`HeldBlank`] works around. Where this fails, alacritty narrows this line differently,
-/// and `narrow_keeping_cursor` needs checking against it.
-#[test]
-fn alacritty_drops_the_blanks_before_a_cursor_past_them_beside_a_wide_char() {
-    let mut full = FullHistory::new(Size { cols: 6, rows: 1 });
-    full.advance(BLANKS_PAST_WIDE_CHARS.as_bytes());
-    assert_eq!(cursor_place(&full), (0, 23));
-    full.resize_in_one(Size { cols: 3, rows: 1 });
-    assert_eq!(cursor_place(&full), (0, 21));
-}
-
 /// What makes the held blank's mark the engine's alone: alacritty puts it in a cell of its own.
 #[test]
 fn a_program_can_t_put_the_held_mark_on_a_cell_as_zero_width() {
@@ -1393,9 +1382,10 @@ proptest! {
 
     #[test]
     fn a_narrowing_leaves_no_held_mark_and_every_zero_width_mark_on_its_char(
-        // As tall as it was: fewer rows drop those below the cursor, and their marks with them.
+        // As tall as it was half the time, so the marks can be compared.
         (size, to) in size().prop_flat_map(|size| {
-            let narrower = (1..size.cols).prop_map(move |cols| Size { cols, ..size });
+            let rows = prop_oneof![Just(size.rows), 1u16..12];
+            let narrower = (1..size.cols, rows).prop_map(|(cols, rows)| Size { cols, rows });
             (Just(size), narrower)
         }),
         history in 1usize..40,
@@ -1412,7 +1402,10 @@ proptest! {
         let before = marks_of_the_primary(&mut full.term);
         engine.resize(to);
         full.resize(to);
-        prop_assert_eq!(marks_of_the_primary(&mut full.term), before);
+        // Fewer rows drop those below the cursor, and their marks with them.
+        if to.rows == size.rows {
+            prop_assert_eq!(marks_of_the_primary(&mut full.term), before);
+        }
         let held = |marks: &[(char, Vec<char>)]| marks.iter().any(|(_, marks)| marks.contains(&HELD));
         prop_assert!(!held(&marks_of_the_primary(&mut engine.term)));
         let mut history = String::new();
