@@ -92,10 +92,15 @@ const NOT_READERS: [(&str, &str); 3] = [
 ];
 
 /// What `make test-api` builds and runs the tests of.
-const API_ROOTS: [&str; 4] = ["bazhen-daemon", "bazhen", "bazhen-holder", "bazhen-hook"];
+const API_ROOTS: [&str; 4] = [
+    "bazhen-daemon-bin",
+    "bazhen",
+    "bazhen-holder",
+    "bazhen-hook",
+];
 /// What `make test-e2e` builds.
 const E2E_ROOTS: [&str; 5] = [
-    "bazhen-daemon",
+    "bazhen-daemon-bin",
     "bazhen-hook",
     "bazhen-peer",
     "bazhen-holder",
@@ -106,15 +111,15 @@ const E2E_ROOTS: [&str; 5] = [
 /// cargo dependency shows; so what a builds changes with b. With `TESTED_WITH` and `NOT_EDGES`,
 /// kept to what the sources show by `names_each_edge_its_sources_show`.
 pub(crate) const RUNS: [(&str, &str); 28] = [
-    ("bazhen", "bazhen-daemon"),
+    ("bazhen", "bazhen-daemon-bin"),
     ("bazhen-daemon", "bazhen"),
     ("bazhen-daemon", "bazhen-capped"),
     ("bazhen-daemon", "bazhen-hook"),
     ("bazhen-harness", "bazhen-hook"),
     ("bazhen-peer", "bazhen-capped"),
     ("bazhen-peer", "bazhen-hook"),
-    ("bazhen-runtime-holder", "bazhen-daemon"),
-    ("bazhen-soak", "bazhen-daemon"),
+    ("bazhen-runtime-holder", "bazhen-daemon-bin"),
+    ("bazhen-soak", "bazhen-daemon-bin"),
     ("bazhen-soak", "bazhen-hook"),
     ("bazhen-standards", "bazhen"),
     ("bazhen-standards", "bazhen-core"),
@@ -138,9 +143,11 @@ pub(crate) const RUNS: [(&str, &str); 28] = [
 
 /// `(a, b)`: only a's tests, examples or benches run b's binary or read b's files. What a builds
 /// doesn't change with b, so no crate that runs a's binary need run its tests again.
-pub(crate) const TESTED_WITH: [(&str, &str); 7] = [
+pub(crate) const TESTED_WITH: [(&str, &str); 9] = [
     ("bazhen-capped", "bazhen"),
     ("bazhen-core", "bazhen-daemon"),
+    ("bazhen-daemon-bin", "bazhen"),
+    ("bazhen-daemon-bin", "bazhen-hook"),
     ("bazhen-hook", "bazhen"),
     ("bazhen-soak", "bazhen"),
     ("bazhen-stand-in-daemon", "bazhen"),
@@ -151,16 +158,22 @@ pub(crate) const TESTED_WITH: [(&str, &str); 7] = [
 /// Pairs the source scan finds that are no edge, each with why: the name is data, and a never
 /// runs or reads b.
 #[cfg(test)]
-const NOT_EDGES: [(&str, &str, &str); 17] = [
+const NOT_EDGES: [(&str, &str, &str); 19] = [
     ("bazhen-falsify", "bazhen", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-core", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-daemon", FALSIFY_FIXTURES),
+    ("bazhen-falsify", "bazhen-daemon-bin", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-hook", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-peer", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-protocol", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-stand-in-daemon", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-test-real", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-xtask", FALSIFY_FIXTURES),
+    (
+        "bazhen-daemon",
+        "bazhen-daemon-bin",
+        "the binary it is built into, which its tests stand in for",
+    ),
     ("bazhen-harness", "bazhen", "the client name it gives codex"),
     (
         "bazhen-holder",
@@ -184,7 +197,7 @@ const NOT_EDGES: [(&str, &str, &str); 17] = [
     ),
     (
         "bazhen-xtask",
-        "bazhen-daemon",
+        "bazhen-daemon-bin",
         "a package in cargo metadata fixtures",
     ),
     (
@@ -544,7 +557,8 @@ mod tests {
         )
     }
 
-    /// Every crate the tables name, depending on nothing but the daemon on the protocol, and a
+    /// Every crate the tables name, depending on nothing but the daemon on the protocol and its
+    /// binary on the daemon, and a
     /// leaf with one crate that builds on it and one whose tests use it.
     fn graph_of_names() -> Graph {
         let named = API_ROOTS
@@ -555,7 +569,8 @@ mod tests {
             .map(|n| n.split("::").next().unwrap());
         let mut graph: Graph = named.map(|n| member(n, &[], &[])).collect();
         graph.extend([
-            member("bazhen-daemon", &["bazhen-protocol"], &["bazhen-daemon"]),
+            member("bazhen-daemon", &["bazhen-protocol"], &[]),
+            member("bazhen-daemon-bin", &["bazhen-daemon"], &["bazhen-daemon"]),
             member("bazhen-leaf", &[], &[]),
             member("bazhen-leaf-user", &["bazhen-leaf"], &[]),
             tester("bazhen-leaf-tester", &[], &["bazhen-leaf-user"], &[]),
@@ -710,7 +725,8 @@ mod tests {
     fn runs_api_and_e2e_when_what_they_build_depends_on_a_changed_crate() {
         for changed in [
             "crates/bazhen-protocol/src/lib.rs",
-            "crates/bazhen-daemon/src/main.rs",
+            "crates/bazhen-daemon/src/lib.rs",
+            "crates/bazhen-daemon-bin/src/main.rs",
         ] {
             let selection = on_pr(&[changed]);
             assert!(selection.api && selection.e2e, "{changed}");

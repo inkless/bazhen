@@ -17,7 +17,7 @@ on:
       - "crates/bazhen-stand-in-daemon/**"
       - "crates/bazhen-daemon/src/holder.rs"
       - "crates/bazhen-daemon/src/terminals.rs"
-      - "crates/bazhen-daemon/src/main.rs"
+      - "crates/bazhen-daemon-bin/src/main.rs"
       - "crates/bazhen-daemon/src/config.rs"
       - "crates/bazhen-capped/**"
       - "crates/bazhen-pid/**"

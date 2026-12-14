@@ -3,7 +3,7 @@ packages:
   - "packages/*"
   - "tests/*"
   # The real agent CLIs the daemon's Rust api tests run.
-  - "crates/bazhen-daemon/tests/api"
+  - "crates/bazhen-daemon-bin/tests/api"
 
 allowBuilds:
   # Links the pinned platform binary that the api tests run as the real Claude Code TUI.

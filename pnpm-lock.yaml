@@ -255,7 +255,7 @@ importers:
         specifier: 8.4.0
         version: 8.4.0(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)
 
-  crates/bazhen-daemon/tests/api:
+  crates/bazhen-daemon-bin/tests/api:
     devDependencies:
       '@anthropic-ai/claude-code':
         specifier: 2.1.332

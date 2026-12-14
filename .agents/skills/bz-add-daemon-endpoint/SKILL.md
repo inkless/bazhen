@@ -71,9 +71,9 @@ Never rename, remove or tighten anything that has shipped: every client on `/v1`
    `crates/bazhen-daemon/src/shell_routes.rs`), the domain's behaviour beside the domain, and the
    caller rule in `crates/bazhen-daemon/src/callers.rs`' tests if it is new. Run
    `make test-rust ARGS='<name>'`.
-9. **Black-box tests** in `crates/bazhen-daemon/tests/api`, through the built daemon: success, a
+9. **Black-box tests** in `crates/bazhen-daemon-bin/tests/api`, through the built daemon: success, a
    malformed body, and each expected failure, with `Daemon::call` from its `support` (exemplar:
-   `crates/bazhen-daemon/tests/api/budget.rs`, which reads a route's status, and a refusal's, over
+   `crates/bazhen-daemon-bin/tests/api/budget.rs`, which reads a route's status, and a refusal's, over
    the socket). They start real holders, so they run only through `make test-real ARGS=rust`,
    never on the host. The example's rename route has none yet: its cover is the Rust tests of
    step 8. If the web client calls the route, it imports the type from `@bazhen/protocol/web`, and
@@ -88,7 +88,7 @@ Never rename, remove or tighten anything that has shipped: every client on `/v1`
 - [ ] `AGENT_OPEN` or `HUMANS_ONLY` says who may call it.
 - [ ] Each expected failure is a typed variant with its own status and `ErrorCode`.
 - [ ] Tests cover success, a malformed request and each expected failure, in the handler's
-      and domain's Rust tests and in `crates/bazhen-daemon/tests/api`.
+      and domain's Rust tests and in `crates/bazhen-daemon-bin/tests/api`.
 
 ## Gotchas
 

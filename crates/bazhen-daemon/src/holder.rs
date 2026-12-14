@@ -1669,7 +1669,7 @@ mod tests {
             thread.finish();
         }
         /// Shells with the integration on, on real holders, reporting over a socket served as the
-        /// daemon serves its own (`crates/bazhen-daemon/tests/api/shell_integration.rs`): each runs
+        /// daemon serves its own (`crates/bazhen-daemon-bin/tests/api/shell_integration.rs`): each runs
         /// real zsh, bash and fish, and starts and closes holders, so each runs only in the
         /// sandbox.
         mod integrated {

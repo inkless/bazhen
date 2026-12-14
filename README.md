@@ -51,8 +51,9 @@ Contributing, for people and agents: [AGENTS.md](AGENTS.md) and [docs/standards/
 
 ## Layout
 
-- `crates/bazhen-daemon` — `bazhen-daemon`, the service: configuration and paths, HTTP API,
-  SQLite store (Rust)
+- `crates/bazhen-daemon` — the service: configuration and paths, HTTP API, SQLite store (Rust)
+- `crates/bazhen-daemon-bin` — `bazhen-daemon`, the daemon's binary, and the black-box tests
+  that start it (Rust)
 - `crates/bazhen` — `bazhen`, the command agents and people run, a client of the daemon's Unix
   socket (Rust); `make build` builds it at `target/release/bazhen`. `bazhen start` finds the
   checkout from the binary's resolved path, three levels up, so link to the binary rather than

@@ -602,7 +602,7 @@ rules match its command line. So:
 
 The CLI's gate is black-box (§ Tests, Black-box first): `crates/bazhen/tests/cli` runs the built
 binary as a process and holds its verbs, output and exit codes against a fake daemon on its
-socket, and `crates/bazhen-daemon/tests/api` runs it against the real one. Neither reaches inside
+socket, and `crates/bazhen-daemon-bin/tests/api` runs it against the real one. Neither reaches inside
 the CLI, so they certify its behaviour, not its code. Where jj, uv and ruff snapshot a CLI's
 output, those suites assert it line by line here.
 
@@ -983,7 +983,7 @@ What differs:
   cargo-nextest, at the versions `crates/bazhen-xtask/rust-tools.json` pins.
 
 **Black-box first.** A Rust component is certified by the suites that drive it from outside, as
-`testing.md` § Black-box behaviour tests describes: `crates/bazhen-daemon/tests/api` delivers
+`testing.md` § Black-box behaviour tests describes: `crates/bazhen-daemon-bin/tests/api` delivers
 mail to real harness CLIs through the hook, and a program that holds terminals gets a contract
 suite that drives it over its socket. Rust's own tests pin the internals; a behaviour a user or the daemon
 can observe gets its test in those suites, so they keep certifying it if the other side is
