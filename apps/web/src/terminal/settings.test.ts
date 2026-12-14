@@ -1,6 +1,8 @@
+import type { TuiTheme } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
+import type { launchAgent, openShell, relaunchAgent, respawnAgent } from "../api.ts";
 import { DEFAULT_KEY_MAP } from "./keymap.ts";
-import { loadSettings, SETTINGS_KEYS } from "./settings.ts";
+import { loadSettings, newTerminalTheme, SETTINGS_KEYS, type StartTheme } from "./settings.ts";
 
 const storage = (entries: Record<string, string>) => ({
   read: (key: string) => entries[key] ?? null,
@@ -100,5 +102,42 @@ describe("a device's terminal settings", () => {
       "Your key map was not applied: a key map is an object of chord to text. " +
         "Your terminal font was not applied: it is empty.",
     );
+  });
+
+  it("starts new terminals dark on a device that stored no terminal theme", () => {
+    expect(newTerminalTheme(storage({}))).toBe("dark");
+  });
+
+  it("starts new terminals in a stored light, which only the setting can name", () => {
+    expect(newTerminalTheme(storage({ [SETTINGS_KEYS.terminalTheme]: "light" }))).toBe("light");
+  });
+
+  it("starts dark and says why when the stored terminal theme isn't one", () => {
+    const stored = storage({ [SETTINGS_KEYS.terminalTheme]: "solarized" });
+    expect(newTerminalTheme(stored)).toBe("dark");
+    expect(loadSettings(stored).problem).toBe(
+      'Your terminal theme was not applied: "solarized" is not light or dark.',
+    );
+  });
+});
+
+/** Whether every call that starts a terminal takes `T` as its theme, decided by `make typecheck`. */
+type StartsIn<T> = [T, T, T, T] extends [
+  Parameters<typeof launchAgent>[2],
+  Parameters<typeof openShell>[1],
+  Parameters<typeof respawnAgent>[2],
+  Parameters<typeof relaunchAgent>[2],
+]
+  ? true
+  : false;
+
+describe("the theme a terminal starts in", () => {
+  it("is the device's setting, never a bare theme such as the page's scheme", () => {
+    // Each value is a type error if the calls take another: `pageTheme().scheme()` is a TuiTheme.
+    const takes: { setting: StartsIn<StartTheme>; scheme: StartsIn<TuiTheme> } = {
+      setting: true,
+      scheme: false,
+    };
+    expect(takes).toEqual({ setting: true, scheme: false });
   });
 });

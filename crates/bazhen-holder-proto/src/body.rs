@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::json;
+use crate::terminal_colours;
 use crate::version::{PROTOCOL_VERSION, Version};
 
 /// The largest integer a JSON number holds exactly for a JavaScript peer, `2^53 - 1`. Every
@@ -561,17 +562,12 @@ impl Theme {
     }
 
     /// The text and background a terminal in this theme is drawn in, which a program that asks is
-    /// told: `HOLDER_THEME_COLOURS`, as the daemon and the web client draw them.
+    /// told: `HOLDER_THEME_COLOURS`, as the daemon and the web client draw them. `make tokens`
+    /// writes them from the terminal's token sets.
     pub const fn colours(self) -> ThemeColours {
         match self {
-            Self::Light => ThemeColours {
-                text: [0x20, 0x22, 0x25],
-                background: [0xfd, 0xfd, 0xfd],
-            },
-            Self::Dark => ThemeColours {
-                text: [0xea, 0xeb, 0xee],
-                background: [0x0f, 0x0f, 0x10],
-            },
+            Self::Light => terminal_colours::LIGHT,
+            Self::Dark => terminal_colours::DARK,
         }
     }
 }

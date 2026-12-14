@@ -19,7 +19,7 @@ import {
   HOLDER_VERSION_MAX_BYTES,
   HolderSpawnSpec,
 } from "../packages/protocol/src/holder.ts";
-import { TERMINAL_COLOURS } from "../packages/protocol/src/theme.ts";
+import { TERMINAL_COLOURS } from "../packages/protocol/src/gen/constants.ts";
 
 const constants = new URL(
   `../packages/protocol/fixtures/holder/${HOLDER_PROTOCOL_VERSION}/constants.json`,

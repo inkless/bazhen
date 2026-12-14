@@ -60,7 +60,15 @@ async function launchClaude(page: Page) {
   await expect.poll(() => screen(page), { timeout: 20_000 }).toContain("Claude Code");
 }
 
-test("draws an agent's terminal in the theme it started in, and respawns it in the page's", async ({
+/** Sets the theme this device starts terminals in, as the settings would, and reloads to read it. */
+async function setTerminalTheme(page: Page, theme: "light" | "dark") {
+  await page.evaluate((value) => {
+    localStorage.setItem("bazhen.terminalTheme", value);
+  }, theme);
+  await page.reload();
+}
+
+test("draws an agent's terminal in the theme it started in, and respawns it in the one set", async ({
   page,
   browser,
 }) => {
@@ -77,12 +85,16 @@ test("draws an agent's terminal in the theme it started in, and respawns it in t
   const dark = await terminalBackground(page);
   const opened = streams.length;
 
-  // The page follows the switch; the terminal keeps the theme Claude Code was started in.
+  // The page's theme is not the terminal's: switching it redraws nothing and offers no respawn.
+  const notice = page.getByRole("status", { name: "theme" });
+  // Its name and then its harness, so `web-1` doesn't also find `web-12`'s row.
+  const row = notice.getByRole("listitem").filter({ hasText: new RegExp(`^${name} \\(`) });
   const theme = page.getByRole("radiogroup", { name: "Theme" });
   await theme.getByRole("radio", { name: "Light" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   expect(await terminalBackground(page)).toBe(dark);
   expect(streams).toHaveLength(opened);
+  await expect(row).toBeHidden();
   const phone = await openSecondView(browser, "Claude Code", {
     hasTouch: true,
     colorScheme: "light",
@@ -90,10 +102,10 @@ test("draws an agent's terminal in the theme it started in, and respawns it in t
   expect(await terminalBackground(phone)).toBe(dark);
   await phone.close();
 
-  // It never reaches a model, so it has no conversation to resume: it isn't stopped for a theme.
-  const notice = page.getByRole("status", { name: "theme" });
-  // Its name and then its harness, so `web-1` doesn't also find `web-12`'s row.
-  const row = notice.getByRole("listitem").filter({ hasText: new RegExp(`^${name} \\(`) });
+  // Set to start terminals light, the page offers it a respawn; it never reaches a model, so it
+  // has no conversation to resume and isn't stopped for a theme.
+  await setTerminalTheme(page, "light");
+  await expect.poll(() => terminalBackground(page), { timeout: 10_000 }).toBe(dark);
   await expect(row.getByRole("button", { name: "No conversation to resume yet" })).toBeDisabled({
     timeout: 10_000,
   });
@@ -114,14 +126,16 @@ test("draws an agent's terminal in the theme it started in, and respawns it in t
   await expect(row).toBeHidden();
 });
 
-test("starts Claude Code in the theme of the page it is launched from", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "dark" });
+test("starts Claude Code in the terminal theme set on the device, not the page's", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
   const first = page.waitForRequest(isLaunch);
   await launchClaude(page);
   await expect.poll(() => foregrounds(page)).toContain(CLAUDE_GREY.dark);
 
-  await page.emulateMedia({ colorScheme: "light" });
+  await setTerminalTheme(page, "light");
   const second = page.waitForRequest(isLaunch);
   await launchClaude(page);
   await expect.poll(() => foregrounds(page), { timeout: 20_000 }).toContain(CLAUDE_GREY.light);

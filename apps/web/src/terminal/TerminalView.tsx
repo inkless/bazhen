@@ -48,12 +48,12 @@ interface Report {
 export function TerminalView({
   terminalId,
   kind,
-  scheme,
+  theme,
 }: {
   terminalId: string;
   kind: TerminalKind;
-  /** The theme its program was started for, which it is drawn in whatever the page's. */
-  scheme: TuiTheme;
+  /** The terminal set its program was started for, which it is drawn in whatever the page's. */
+  theme: TuiTheme;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [report, setReport] = useState<Report>({ status: { kind: "connecting" }, notice: null });
@@ -67,13 +67,13 @@ export function TerminalView({
     const font = terminalFont();
     void font.ready.then((inTime) => {
       const late = inTime ? null : font.settled;
-      if (live) teardown = connect(element, terminalId, kind, scheme, settings, late, setReport);
+      if (live) teardown = connect(element, terminalId, kind, theme, settings, late, setReport);
     });
     return () => {
       live = false;
       teardown?.();
     };
-  }, [terminalId, kind, scheme]);
+  }, [terminalId, kind, theme]);
 
   const { status, notice } = report;
   return (
@@ -90,8 +90,8 @@ export function TerminalView({
       <div
         ref={host}
         className="terminal-host"
-        // xterm.js paints whole rows; the strip below the last one is the host's.
-        style={{ colorScheme: scheme }}
+        // xterm.js paints whole rows; the strip below the last one is the host's, in the set's bg.
+        data-terminal={theme}
       />
     </section>
   );
@@ -105,7 +105,7 @@ function connect(
   element: HTMLElement,
   terminalId: string,
   kind: TerminalKind,
-  scheme: TuiTheme,
+  theme: TuiTheme,
   settings: TerminalSettings,
   /** Settles when a font the terminal opened without has arrived, or null if it opened with it. */
   lateFont: Promise<void> | null,
@@ -113,7 +113,7 @@ function connect(
 ) {
   const family = terminalFontFamily(settings.fontFamily);
   const term = new Xterm({
-    theme: terminalTheme(scheme),
+    theme: terminalTheme(theme),
     fontFamily: family,
     // Bold is weight, not colour: bright white in light, or bright black in dark, is another
     // colour a program didn't ask for.

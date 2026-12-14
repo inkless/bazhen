@@ -1,0 +1,125 @@
+import { useEffect, useRef } from "react";
+import { Terminal as Xterm } from "@xterm/xterm";
+import "@xterm/xterm/css/xterm.css";
+import type { TuiTheme } from "@bazhen/protocol/web";
+import type { StoryMeta } from "../gallery/gallery.ts";
+import { contrast, tokenVar } from "../ui/token-sheet.ts";
+import { terminalColours, type Resolved } from "../ui/token-values.ts";
+import { terminalFontFamily } from "./font.ts";
+import { terminalTheme } from "./theme.ts";
+
+export default { title: "Terminal palette" } satisfies StoryMeta;
+
+const ANSI_TOKEN = "color-terminal-ansi-";
+const ESC = "\u001b";
+const sgr = (codes: string, text: string) => `${ESC}[${codes}m${text}${ESC}[0m`;
+
+/**
+ * The set's eight ANSI colours by name, in SGR order (30–37), as normal, bold and bright text,
+ * one row each.
+ */
+function sample(set: TuiTheme): string {
+  const names = [...terminalColours(set).keys()]
+    .filter((token) => token.startsWith(ANSI_TOKEN) && !token.startsWith(`${ANSI_TOKEN}bright-`))
+    .map((token) => token.slice(ANSI_TOKEN.length));
+  return [
+    names.map((name, i) => sgr(`3${String(i)}`, name)).join(" "),
+    names.map((name, i) => sgr(`1;3${String(i)}`, name)).join(" "),
+    names.map((name, i) => sgr(`9${String(i)}`, name)).join(" "),
+    "the default text, and the cursor after it: ",
+  ].join("\r\n");
+}
+
+/** What each colour is drawn on: selected text on the selection, everything else on the well. */
+const drawnOn = (name: string) =>
+  name === "color-terminal-selection-text" ? "color-terminal-selection" : "color-terminal-bg";
+
+function Swatches({ set }: { set: TuiTheme }) {
+  const colours = terminalColours(set);
+  return (
+    <table aria-label={`${set} terminal colours`}>
+      <tbody>
+        {[...colours].map(([name, colour]) => {
+          const on: ReadonlyMap<string, Resolved> = colours;
+          const under = on.get(drawnOn(name));
+          return (
+            <tr key={name}>
+              <td>
+                <span
+                  style={{
+                    display: "inline-block",
+                    width: "var(--space-5)",
+                    height: "var(--space-4)",
+                    border: "1px solid var(--color-terminal-text)",
+                    background: tokenVar(name),
+                  }}
+                />
+              </td>
+              <td>
+                <code>--{name}</code>
+              </td>
+              <td>
+                <code>{colour.hex}</code>
+              </td>
+              <td>
+                {under === undefined || name === "color-terminal-bg"
+                  ? ""
+                  : `${contrast(colour, under).toFixed(2)}:1 on --${drawnOn(name)}`}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+/** A live xterm.js well in the set, writing its `sample`. */
+function Well({ set }: { set: TuiTheme }) {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = host.current;
+    if (element === null) return undefined;
+    const term = new Xterm({
+      theme: terminalTheme(set),
+      fontFamily: terminalFontFamily(null),
+      drawBoldTextInBrightColors: false,
+      disableStdin: true,
+      cols: 64,
+      rows: 5,
+    });
+    term.open(element);
+    term.write(sample(set));
+    return () => {
+      term.dispose();
+    };
+  }, [set]);
+  return <div ref={host} aria-label={`${set} terminal sample`} role="img" />;
+}
+
+/**
+ * One terminal set, drawn inside its own `data-terminal` scope on its own background: the same in
+ * both page panes, since the page's scheme must not reach a terminal.
+ */
+function TerminalSet({ set }: { set: TuiTheme }) {
+  return (
+    <div
+      data-terminal={set}
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: "var(--space-3)",
+        padding: "var(--space-3)",
+        background: "var(--color-terminal-bg)",
+        color: "var(--color-terminal-text)",
+      }}
+    >
+      <Well set={set} />
+      <Swatches set={set} />
+    </div>
+  );
+}
+
+export const Dark = () => <TerminalSet set="dark" />;
+
+export const Light = () => <TerminalSet set="light" />;

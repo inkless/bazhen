@@ -1,7 +1,7 @@
 {
   "color": {
     "$type": "color",
-    "$description": "12-step scales by role: 1-2 app background, 3-5 component background, 6-8 border, 9-10 solid fill, 11-12 text. A -dark scale holds the same roles on a dark background; black.aN is black at an opacity, for scrims and shadows.",
+    "$description": "12-step scales by role: 1-2 app background, 3-5 component background, 6-8 border, 9-10 solid fill, 11-12 text. A -dark scale holds the same roles on a dark background; well.N holds the mockup's terminal greys at the steps of their roles, and purple and cyan exist for the terminal's ANSI colours; black.aN is black at an opacity, for scrims and shadows.",
     "white": {
       "$value": { "colorSpace": "oklch", "components": [1, 0, 0], "hex": "#ffffff" }
     },
@@ -105,6 +105,23 @@
       },
       "12": {
         "$value": { "colorSpace": "oklch", "components": [0.946, 0.006, 128.5], "hex": "#eceeea" }
+      }
+    },
+    "well": {
+      "1": {
+        "$value": { "colorSpace": "oklch", "components": [0.173, 0.007, 178.7], "hex": "#0d1110" }
+      },
+      "3": {
+        "$value": { "colorSpace": "oklch", "components": [0.279, 0.014, 173.1], "hex": "#222b28" }
+      },
+      "9": {
+        "$value": { "colorSpace": "oklch", "components": [0.628, 0.018, 166.4], "hex": "#7f8c86" }
+      },
+      "11": {
+        "$value": { "colorSpace": "oklch", "components": [0.896, 0.011, 158.8], "hex": "#d7dfda" }
+      },
+      "12": {
+        "$value": { "colorSpace": "oklch", "components": [0.969, 0.006, 153.8], "hex": "#f2f6f3" }
       }
     },
     "blue": {
@@ -409,6 +426,158 @@
       },
       "12": {
         "$value": { "colorSpace": "oklch", "components": [0.95, 0.025, 35], "hex": "#ffe9e3" }
+      }
+    },
+    "purple": {
+      "1": {
+        "$value": { "colorSpace": "oklch", "components": [0.993, 0.003, 305], "hex": "#fdfcfe" }
+      },
+      "2": {
+        "$value": { "colorSpace": "oklch", "components": [0.978, 0.01, 305], "hex": "#f9f6fd" }
+      },
+      "3": {
+        "$value": { "colorSpace": "oklch", "components": [0.94, 0.021, 305], "hex": "#eee8f7" }
+      },
+      "4": {
+        "$value": { "colorSpace": "oklch", "components": [0.911, 0.031, 305], "hex": "#e6ddf3" }
+      },
+      "5": {
+        "$value": { "colorSpace": "oklch", "components": [0.881, 0.042, 305], "hex": "#ded1ef" }
+      },
+      "6": {
+        "$value": { "colorSpace": "oklch", "components": [0.846, 0.054, 305], "hex": "#d4c4e9" }
+      },
+      "7": {
+        "$value": { "colorSpace": "oklch", "components": [0.793, 0.074, 305], "hex": "#c6b0e2" }
+      },
+      "8": {
+        "$value": { "colorSpace": "oklch", "components": [0.699, 0.105, 305], "hex": "#ad8dd3" }
+      },
+      "9": {
+        "$value": { "colorSpace": "oklch", "components": [0.464, 0.167, 305], "hex": "#7037a2" }
+      },
+      "10": {
+        "$value": { "colorSpace": "oklch", "components": [0.435, 0.157, 305], "hex": "#663295" }
+      },
+      "11": {
+        "$value": { "colorSpace": "oklch", "components": [0.407, 0.142, 305], "hex": "#5c2e86" }
+      },
+      "12": {
+        "$value": { "colorSpace": "oklch", "components": [0.25, 0.077, 305], "hex": "#2a153f" }
+      }
+    },
+    "purple-dark": {
+      "1": {
+        "$value": { "colorSpace": "oklch", "components": [0.17, 0.028, 305], "hex": "#120c19" }
+      },
+      "2": {
+        "$value": { "colorSpace": "oklch", "components": [0.219, 0.033, 305], "hex": "#1e1627" }
+      },
+      "3": {
+        "$value": { "colorSpace": "oklch", "components": [0.268, 0.056, 305], "hex": "#2c1e3c" }
+      },
+      "4": {
+        "$value": { "colorSpace": "oklch", "components": [0.299, 0.065, 305], "hex": "#352447" }
+      },
+      "5": {
+        "$value": { "colorSpace": "oklch", "components": [0.33, 0.073, 305], "hex": "#3e2b53" }
+      },
+      "6": {
+        "$value": { "colorSpace": "oklch", "components": [0.372, 0.08, 305], "hex": "#4a3462" }
+      },
+      "7": {
+        "$value": { "colorSpace": "oklch", "components": [0.429, 0.092, 305], "hex": "#5b4178" }
+      },
+      "8": {
+        "$value": { "colorSpace": "oklch", "components": [0.513, 0.106, 305], "hex": "#755697" }
+      },
+      "9": {
+        "$value": { "colorSpace": "oklch", "components": [0.753, 0.126, 305], "hex": "#c19aef" }
+      },
+      "10": {
+        "$value": { "colorSpace": "oklch", "components": [0.786, 0.108, 305], "hex": "#c9a8f1" }
+      },
+      "11": {
+        "$value": { "colorSpace": "oklch", "components": [0.835, 0.081, 305], "hex": "#d5bcf4" }
+      },
+      "12": {
+        "$value": { "colorSpace": "oklch", "components": [0.95, 0.022, 305], "hex": "#f2ebfb" }
+      }
+    },
+    "cyan": {
+      "1": {
+        "$value": { "colorSpace": "oklch", "components": [0.993, 0.003, 205], "hex": "#fbfdfe" }
+      },
+      "2": {
+        "$value": { "colorSpace": "oklch", "components": [0.978, 0.01, 205], "hex": "#f1fafb" }
+      },
+      "3": {
+        "$value": { "colorSpace": "oklch", "components": [0.94, 0.021, 205], "hex": "#dcf0f2" }
+      },
+      "4": {
+        "$value": { "colorSpace": "oklch", "components": [0.911, 0.031, 205], "hex": "#cbe8eb" }
+      },
+      "5": {
+        "$value": { "colorSpace": "oklch", "components": [0.881, 0.042, 205], "hex": "#b9e0e5" }
+      },
+      "6": {
+        "$value": { "colorSpace": "oklch", "components": [0.846, 0.054, 205], "hex": "#a3d7dd" }
+      },
+      "7": {
+        "$value": { "colorSpace": "oklch", "components": [0.793, 0.074, 205], "hex": "#80cad2" }
+      },
+      "8": {
+        "$value": { "colorSpace": "oklch", "components": [0.699, 0.105, 205], "hex": "#37b1bd" }
+      },
+      "9": {
+        "$value": { "colorSpace": "oklch", "components": [0.464, 0.079, 205], "hex": "#01656e" }
+      },
+      "10": {
+        "$value": { "colorSpace": "oklch", "components": [0.435, 0.074, 205], "hex": "#015d64" }
+      },
+      "11": {
+        "$value": { "colorSpace": "oklch", "components": [0.407, 0.069, 205], "hex": "#01545b" }
+      },
+      "12": {
+        "$value": { "colorSpace": "oklch", "components": [0.25, 0.043, 205], "hex": "#00272b" }
+      }
+    },
+    "cyan-dark": {
+      "1": {
+        "$value": { "colorSpace": "oklch", "components": [0.17, 0.028, 205], "hex": "#011315" }
+      },
+      "2": {
+        "$value": { "colorSpace": "oklch", "components": [0.219, 0.033, 205], "hex": "#041f22" }
+      },
+      "3": {
+        "$value": { "colorSpace": "oklch", "components": [0.268, 0.046, 205], "hex": "#002c31" }
+      },
+      "4": {
+        "$value": { "colorSpace": "oklch", "components": [0.299, 0.051, 205], "hex": "#00353a" }
+      },
+      "5": {
+        "$value": { "colorSpace": "oklch", "components": [0.33, 0.056, 205], "hex": "#013d43" }
+      },
+      "6": {
+        "$value": { "colorSpace": "oklch", "components": [0.372, 0.063, 205], "hex": "#014a50" }
+      },
+      "7": {
+        "$value": { "colorSpace": "oklch", "components": [0.429, 0.073, 205], "hex": "#015b62" }
+      },
+      "8": {
+        "$value": { "colorSpace": "oklch", "components": [0.513, 0.087, 205], "hex": "#03757f" }
+      },
+      "9": {
+        "$value": { "colorSpace": "oklch", "components": [0.753, 0.126, 205], "hex": "#16c5d5" }
+      },
+      "10": {
+        "$value": { "colorSpace": "oklch", "components": [0.786, 0.108, 205], "hex": "#54cdda" }
+      },
+      "11": {
+        "$value": { "colorSpace": "oklch", "components": [0.835, 0.081, 205], "hex": "#87d9e2" }
+      },
+      "12": {
+        "$value": { "colorSpace": "oklch", "components": [0.95, 0.022, 205], "hex": "#def3f5" }
       }
     }
   }

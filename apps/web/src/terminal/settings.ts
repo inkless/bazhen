@@ -1,4 +1,4 @@
-import { parseJson } from "@bazhen/protocol/web";
+import { parseJson, TuiTheme } from "@bazhen/protocol/web";
 import type { DeviceStorage } from "../storage.ts";
 import { APPLE_KEY_MAP, DEFAULT_KEY_MAP, parseKeyMap, type KeyMap } from "./keymap.ts";
 
@@ -10,7 +10,18 @@ export const SETTINGS_KEYS = {
   optionIsMeta: "bazhen.optionIsMeta",
   /** A CSS family list, `"Iosevka Term", monospace`, drawn ahead of the bundled font. */
   fontFamily: "bazhen.fontFamily",
+  /** `"dark"` or `"light"`: the terminal set new agents and shells start in, apart from the page's. */
+  terminalTheme: "bazhen.terminalTheme",
 } as const;
+
+/**
+ * The terminal set new terminals start in, as this device's setting names it: the only theme
+ * start, respawn and relaunch take, so the page's scheme can't reach them.
+ */
+const StartTheme = TuiTheme.brand<"StartTheme">();
+export type StartTheme = ReturnType<typeof StartTheme.parse>;
+
+const DEFAULT_START_THEME = StartTheme.parse("dark");
 
 const FONT_FAMILY_MAX = 200;
 
@@ -92,6 +103,24 @@ function storedFontFamily(stored: string | null): {
     : { family: null, problem: `Your terminal font was not applied: ${why}.` };
 }
 
+function storedTerminalTheme(stored: string | null): {
+  theme: StartTheme;
+  problem: string | null;
+} {
+  if (stored === null) return { theme: DEFAULT_START_THEME, problem: null };
+  const parsed = StartTheme.safeParse(stored);
+  return parsed.success
+    ? { theme: parsed.data, problem: null }
+    : {
+        theme: DEFAULT_START_THEME,
+        problem: `Your terminal theme was not applied: ${JSON.stringify(stored)} is not light or dark.`,
+      };
+}
+
+/** The terminal set this device starts new agents and shells in, and respawns them in. */
+export const newTerminalTheme = (storage: Pick<DeviceStorage, "read">): StartTheme =>
+  storedTerminalTheme(storage.read(SETTINGS_KEYS.terminalTheme)).theme;
+
 /** This device's settings; `apple` for an Apple platform, which gets its defaults too. */
 export function loadSettings(
   storage: Pick<DeviceStorage, "read">,
@@ -101,7 +130,8 @@ export function loadSettings(
   const optionIsMeta = storage.read(SETTINGS_KEYS.optionIsMeta) === "true";
   const font = storedFontFamily(storage.read(SETTINGS_KEYS.fontFamily));
   const keys = storedKeyMap(storage.read(SETTINGS_KEYS.keyMap), defaults);
-  const problems = [keys.problem, font.problem].filter((p) => p !== null);
+  const theme = storedTerminalTheme(storage.read(SETTINGS_KEYS.terminalTheme));
+  const problems = [keys.problem, font.problem, theme.problem].filter((p) => p !== null);
   return {
     keyMap: keys.map,
     optionIsMeta,

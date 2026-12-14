@@ -87,27 +87,6 @@
   --elevation-3-shadow: 0px 24px 60px 0px oklch(0 0 0 / 0.3);
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
-  --color-terminal-bg: light-dark(oklch(0.993 0 265), oklch(0.17 0.001 265));
-  --color-terminal-text: light-dark(oklch(0.25 0.006 265), oklch(0.94 0.004 265));
-  --color-terminal-cursor: light-dark(oklch(0.25 0.006 265), oklch(0.94 0.004 265));
-  --color-terminal-selection: light-dark(oklch(0.55 0.2 258), oklch(0.7 0.158 258));
-  --color-terminal-selection-text: light-dark(oklch(0.993 0 265), oklch(0.17 0.001 265));
-  --color-terminal-ansi-black: light-dark(oklch(0.25 0.006 265), oklch(0.235 0.002 265));
-  --color-terminal-ansi-red: light-dark(oklch(0.47 0.17 25), oklch(0.7 0.17 25));
-  --color-terminal-ansi-green: light-dark(oklch(0.47 0.128 150), oklch(0.7 0.128 150));
-  --color-terminal-ansi-yellow: light-dark(oklch(0.47 0.101 70), oklch(0.7 0.136 70));
-  --color-terminal-ansi-blue: light-dark(oklch(0.47 0.17 258), oklch(0.7 0.158 258));
-  --color-terminal-ansi-magenta: light-dark(oklch(0.47 0.17 305), oklch(0.7 0.158 305));
-  --color-terminal-ansi-cyan: light-dark(oklch(0.47 0.08 205), oklch(0.7 0.119 205));
-  --color-terminal-ansi-white: light-dark(oklch(0.55 0.012 265), oklch(0.8 0.009 265));
-  --color-terminal-ansi-bright-black: light-dark(oklch(0.47 0.01 265), oklch(0.7 0.01 265));
-  --color-terminal-ansi-bright-red: light-dark(oklch(0.51 0.2 25), oklch(0.8 0.114 25));
-  --color-terminal-ansi-bright-green: light-dark(oklch(0.51 0.14 150), oklch(0.8 0.112 150));
-  --color-terminal-ansi-bright-yellow: light-dark(oklch(0.51 0.11 70), oklch(0.8 0.12 70));
-  --color-terminal-ansi-bright-blue: light-dark(oklch(0.51 0.188 258), oklch(0.8 0.101 258));
-  --color-terminal-ansi-bright-magenta: light-dark(oklch(0.51 0.188 305), oklch(0.8 0.101 305));
-  --color-terminal-ansi-bright-cyan: light-dark(oklch(0.51 0.087 205), oklch(0.8 0.112 205));
-  --color-terminal-ansi-bright-white: light-dark(oklch(0.51 0.012 265), oklch(0.94 0.004 265));
 }
 
 :root[data-theme="light"] {
@@ -142,4 +121,54 @@
     --duration-slow: 0ms;
     --duration-pulse: 0ms;
   }
+}
+
+[data-terminal="light"] {
+  color-scheme: light;
+  --color-terminal-bg: oklch(0.991 0.003 106.4);
+  --color-terminal-text: oklch(0.204 0.007 258.4);
+  --color-terminal-cursor: oklch(0.204 0.007 258.4);
+  --color-terminal-selection: oklch(0.464 0.167 265.2);
+  --color-terminal-selection-text: oklch(0.991 0.003 106.4);
+  --color-terminal-ansi-black: oklch(0.204 0.007 258.4);
+  --color-terminal-ansi-red: oklch(0.467 0.156 32.9);
+  --color-terminal-ansi-green: oklch(0.421 0.088 160.1);
+  --color-terminal-ansi-yellow: oklch(0.423 0.091 66.8);
+  --color-terminal-ansi-blue: oklch(0.407 0.142 265.2);
+  --color-terminal-ansi-magenta: oklch(0.407 0.142 305);
+  --color-terminal-ansi-cyan: oklch(0.407 0.069 205);
+  --color-terminal-ansi-white: oklch(0.531 0.011 253.3);
+  --color-terminal-ansi-bright-black: oklch(0.491 0.013 256.7);
+  --color-terminal-ansi-bright-red: oklch(0.546 0.183 32.9);
+  --color-terminal-ansi-bright-green: oklch(0.484 0.103 160.1);
+  --color-terminal-ansi-bright-yellow: oklch(0.486 0.107 67.3);
+  --color-terminal-ansi-bright-blue: oklch(0.464 0.167 265.2);
+  --color-terminal-ansi-bright-magenta: oklch(0.464 0.167 305);
+  --color-terminal-ansi-bright-cyan: oklch(0.464 0.079 205);
+  --color-terminal-ansi-bright-white: oklch(0.531 0.011 253.3);
+}
+
+[data-terminal="dark"] {
+  color-scheme: dark;
+  --color-terminal-bg: oklch(0.173 0.007 178.7);
+  --color-terminal-text: oklch(0.896 0.011 158.8);
+  --color-terminal-cursor: oklch(0.969 0.006 153.8);
+  --color-terminal-selection: oklch(0.753 0.126 272.1);
+  --color-terminal-selection-text: oklch(0.173 0.007 178.7);
+  --color-terminal-ansi-black: oklch(0.279 0.014 173.1);
+  --color-terminal-ansi-red: oklch(0.719 0.177 35);
+  --color-terminal-ansi-green: oklch(0.756 0.142 159.9);
+  --color-terminal-ansi-yellow: oklch(0.807 0.137 78.2);
+  --color-terminal-ansi-blue: oklch(0.753 0.126 272.1);
+  --color-terminal-ansi-magenta: oklch(0.753 0.126 305);
+  --color-terminal-ansi-cyan: oklch(0.753 0.126 205);
+  --color-terminal-ansi-white: oklch(0.896 0.011 158.8);
+  --color-terminal-ansi-bright-black: oklch(0.628 0.018 166.4);
+  --color-terminal-ansi-bright-red: oklch(0.816 0.105 35);
+  --color-terminal-ansi-bright-green: oklch(0.837 0.124 159.9);
+  --color-terminal-ansi-bright-yellow: oklch(0.867 0.121 78.2);
+  --color-terminal-ansi-bright-blue: oklch(0.835 0.081 272.1);
+  --color-terminal-ansi-bright-magenta: oklch(0.835 0.081 305);
+  --color-terminal-ansi-bright-cyan: oklch(0.835 0.081 205);
+  --color-terminal-ansi-bright-white: oklch(0.969 0.006 153.8);
 }

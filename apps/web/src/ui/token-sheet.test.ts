@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { contrast, inSrgb, tokenVar, type Scheme } from "./token-sheet.ts";
+import { contrast, inSrgb, tokenVar, type Oklch, type Scheme } from "./token-sheet.ts";
 import { terminalColours, themeColours } from "./token-values.ts";
 
 // Every foreground the screens draw over every background it is drawn on (app.css, ui.css).
@@ -25,8 +25,6 @@ const TEXT_ON = {
   "color-ok": ["color-ok-subtle"],
   "color-warn": ["color-warn-subtle"],
   "color-danger": ["color-danger-subtle"],
-  "color-terminal-text": ["color-terminal-bg"],
-  "color-terminal-selection-text": ["color-terminal-selection"],
 };
 // Non-text that must be seen (WCAG 1.4.11): focus ring, input borders, the needs-you and busy dots.
 const SEEN_ON = {
@@ -47,6 +45,12 @@ const SEEN_ON = {
   "color-attention": ["color-bg", "color-surface-hover", "color-surface-selected"],
   // A shell's busy dot, on a tab, a selected tab or a rail row.
   "color-ok": ["color-bg", "color-surface", "color-surface-hover", "color-surface-selected"],
+};
+const TERMINAL_TEXT_ON = {
+  "color-terminal-text": ["color-terminal-bg"],
+  "color-terminal-selection-text": ["color-terminal-selection"],
+};
+const TERMINAL_SEEN_ON = {
   "color-terminal-cursor": ["color-terminal-bg"],
   // Selected text keeps its place on screen; the selection must stand out from what is around it.
   "color-terminal-selection": ["color-terminal-bg"],
@@ -69,6 +73,8 @@ const BACKGROUND_END = {
 const pairs = (table: Record<string, string[]>) =>
   Object.entries(table).flatMap(([fg, bgs]) => bgs.map((bg) => [fg, bg] as const));
 
+const TERMINAL_SETS = ["light", "dark"] as const;
+
 const THEMES: [Scheme, boolean][] = [
   ["light", false],
   ["dark", false],
@@ -76,14 +82,14 @@ const THEMES: [Scheme, boolean][] = [
   ["dark", true],
 ];
 
-// The terminal follows the page's scheme: each theme draws the terminal set of its scheme.
+const ratioIn = (colours: ReadonlyMap<string, Oklch>) => (fg: string, bg: string) => {
+  const [a, b] = [colours.get(fg), colours.get(bg)];
+  if (a === undefined || b === undefined) throw new Error(`no token ${a ? bg : fg}`);
+  return contrast(a, b);
+};
+
 describe.each(THEMES)("the %s theme (more contrast: %s)", (scheme, more) => {
-  const theme = new Map([...themeColours(scheme, more), ...terminalColours(scheme)]);
-  const ratio = (fg: string, bg: string) => {
-    const [a, b] = [theme.get(fg), theme.get(bg)];
-    if (a === undefined || b === undefined) throw new Error(`no token ${a ? bg : fg}`);
-    return contrast(a, b);
-  };
+  const ratio = ratioIn(themeColours(scheme, more));
 
   test.each(pairs(TEXT_ON))("%s on %s is readable text (4.5:1)", (fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
@@ -92,8 +98,21 @@ describe.each(THEMES)("the %s theme (more contrast: %s)", (scheme, more) => {
   test.each(pairs(SEEN_ON))("%s on %s is visible (3:1)", (fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(3);
   });
+});
 
-  const ends: readonly { ansi: string; opposite: string }[] = BACKGROUND_END[scheme];
+// A terminal set is drawn whatever the page's scheme and contrast, so it is checked on its own.
+describe.each(TERMINAL_SETS)("the %s terminal set", (set) => {
+  const ratio = ratioIn(terminalColours(set));
+
+  test.each(pairs(TERMINAL_TEXT_ON))("%s on %s is readable text (4.5:1)", (fg, bg) => {
+    expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test.each(pairs(TERMINAL_SEEN_ON))("%s on %s is visible (3:1)", (fg, bg) => {
+    expect(ratio(fg, bg)).toBeGreaterThanOrEqual(3);
+  });
+
+  const ends: readonly { ansi: string; opposite: string }[] = BACKGROUND_END[set];
   const exempt = new Set(ends.map((end) => end.ansi));
   test.each(ANSI.filter((name) => !exempt.has(name)))(
     "%s is readable text on the terminal (4.5:1)",
@@ -109,14 +128,11 @@ describe.each(THEMES)("the %s theme (more contrast: %s)", (scheme, more) => {
 });
 
 describe("the terminal's ANSI colours", () => {
-  test.each(["light", "dark"] as const)(
-    "are all in the %s set, so none falls back to xterm.js's own",
-    (set) => {
-      const colours = terminalColours(set);
-      expect(ANSI.filter((name) => !colours.has(name))).toEqual([]);
-      expect(ANSI).toHaveLength(16);
-    },
-  );
+  test.each(TERMINAL_SETS)("are all in the %s set, so none falls back to xterm.js's own", (set) => {
+    const colours: ReadonlyMap<string, unknown> = terminalColours(set);
+    expect(ANSI.filter((name) => !colours.has(name))).toEqual([]);
+    expect(ANSI).toHaveLength(16);
+  });
 });
 
 describe("contrast", () => {

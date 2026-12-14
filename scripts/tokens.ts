@@ -1,5 +1,6 @@
 // `make tokens`: writes each colour's hex fallback into design/tokens/ from its components, then
-// writes the web's stylesheet and resolved colours from the source. With `--check`, as
+// writes the web's stylesheet and resolved colours, and the holder's terminal colours, from the
+// source. With `--check`, as
 // `make check` runs it, writes nothing and fails when the source is invalid, a hex disagrees with
 // its components, or a generated file isn't what the source makes.
 
@@ -18,7 +19,15 @@ import {
   serialize,
   type Source,
 } from "./token-source.ts";
-import { colours, css, modeColourProblems, terminalProblems, webProblems } from "./tokens-web.ts";
+import { holderColours, RUST_OUT } from "./tokens-rust.ts";
+import {
+  colours,
+  css,
+  modeColourProblems,
+  terminalProblems,
+  terminalSchemeProblems,
+  webProblems,
+} from "./tokens-web.ts";
 
 export const RESOLVER = "design/tokens/bazhen.resolver.json";
 export const CSS_OUT = "apps/web/src/ui/tokens.generated.css";
@@ -53,12 +62,15 @@ export function outputs(source: Source): Record<string, string> {
   const problems = [
     ...webProblems(resolver),
     ...terminalProblems(permutations),
+    ...terminalSchemeProblems(permutations),
     ...modeColourProblems(permutations),
   ];
   if (problems.length > 0) throw new Error(problems.join("\n"));
+  const resolved = colours(permutations);
   return {
     [CSS_OUT]: css(resolver, permutations),
-    [JSON_OUT]: `${JSON.stringify(colours(permutations), null, 2)}\n`,
+    [JSON_OUT]: `${JSON.stringify(resolved, null, 2)}\n`,
+    [RUST_OUT]: holderColours(resolved.terminal),
   };
 }
 

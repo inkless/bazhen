@@ -512,14 +512,18 @@ pub(crate) mod tests {
         );
     }
 
+    /// The reply to an OSC `query` (10 for text, 11 for background) of `colour`.
+    fn osc_colour(query: u8, [r, g, b]: [u8; 3]) -> String {
+        format!("\x1b]{query};rgb:{r:02x}{r:02x}/{g:02x}{g:02x}/{b:02x}{b:02x}\x07")
+    }
+
     #[test]
     fn the_holders_engine_answers_a_colour_query_in_its_theme() {
         let mut walled = Walled::new(engine, SIZE, HistoryRows(100), Some(Theme::Light));
         walled.advance(b"\x1b]11;?\x07");
-        let [r, g, b] = Theme::Light.colours().background;
         assert_eq!(
             String::from_utf8_lossy(&walled.take_replies()),
-            format!("\x1b]11;rgb:{r:02x}{r:02x}/{g:02x}{g:02x}/{b:02x}{b:02x}\x07")
+            osc_colour(11, Theme::Light.colours().background)
         );
     }
 
@@ -546,7 +550,13 @@ pub(crate) mod tests {
         walled.advance(&failure());
         walled.advance(b"\x1b]11;?\x07\x1b[999;999H\x1b[6n");
         let replies = String::from_utf8(walled.take_replies()).unwrap();
-        assert_eq!(replies, "\x1b]11;rgb:fdfd/fdfd/fdfd\x07\x1b[30;100R");
+        assert_eq!(
+            replies,
+            format!(
+                "{}\x1b[30;100R",
+                osc_colour(11, Theme::Light.colours().background)
+            )
+        );
     }
 
     #[test]
@@ -583,15 +593,20 @@ pub(crate) mod tests {
     #[test]
     fn with_no_theme_a_program_is_told_dark() {
         let mut walled = walled();
+        let dark = Theme::Dark.colours();
+        assert_ne!(dark.background, Theme::Light.colours().background);
         walled.advance(b"\x1b]10;?\x07\x1b]11;?\x07");
         assert_eq!(
             String::from_utf8(walled.take_replies()).unwrap(),
-            "\x1b]10;rgb:eaea/ebeb/eeee\x07\x1b]11;rgb:0f0f/0f0f/1010\x07"
+            osc_colour(10, dark.text) + &osc_colour(11, dark.background)
         );
         walled.set_theme(Some(Theme::Light));
         walled.set_theme(None);
         walled.advance(b"\x1b]11;?\x07");
-        assert_eq!(walled.take_replies(), b"\x1b]11;rgb:0f0f/0f0f/1010\x07");
+        assert_eq!(
+            String::from_utf8(walled.take_replies()).unwrap(),
+            osc_colour(11, dark.background)
+        );
     }
 
     #[test]
