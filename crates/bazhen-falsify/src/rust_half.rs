@@ -33,7 +33,7 @@ use crate::port::{
     test_binary_of, test_name,
 };
 use crate::runner::{Ran, Runner};
-use crate::shard::Shard;
+use crate::shard::{Assignment, Shard, assign};
 use crate::test_code::{TestCode, failed_on_assertion};
 use crate::worktrees::Worktree;
 
@@ -141,6 +141,8 @@ pub struct Judgement {
     pub skipped: Vec<RustTest>,
     /// New tests another shard judges.
     pub elsewhere: Vec<RustTest>,
+    /// What every shard of a sharded run must agree on, or `None` for a run without shards.
+    pub assignment: Option<Assignment>,
 }
 
 /// Why the branch's Rust tests weren't judged.
@@ -784,6 +786,9 @@ pub fn judge_within(
     if added.is_empty() {
         return Ok(Judgement {
             base: fallback,
+            assignment: branch
+                .shard
+                .map(|_| Assignment::of(&BTreeMap::new(), &BTreeSet::new(), &keys_of(&skipped))),
             skipped,
             ..Judgement::default()
         });
@@ -819,6 +824,7 @@ pub fn judge_within(
         base: fallback,
         skipped: share.skipped,
         elsewhere: share.elsewhere,
+        assignment: share.assignment,
         ..judged
     })
 }
@@ -831,6 +837,7 @@ struct Share {
     elsewhere: Vec<RustTest>,
     /// The new tests the default filter leaves out, which the first shard alone tells of.
     skipped: Vec<RustTest>,
+    assignment: Option<Assignment>,
 }
 
 /// `shard`'s share of the new tests `added`, their `breaks` and the `skipped`: all of them
@@ -847,9 +854,17 @@ fn share_of(
             breaks,
             elsewhere: Vec::new(),
             skipped,
+            assignment: None,
         };
     };
-    let (added, breaks, elsewhere) = breaks::of_shard(shard, added, breaks);
+    let judged: Vec<BTreeSet<String>> = breaks
+        .iter()
+        .map(|b| b.tests.iter().map(RustTest::key).collect())
+        .collect();
+    let shard_of = assign(&keys_of(&added), &judged, shard.count);
+    let by_breaks = judged.into_iter().flatten().collect();
+    let assignment = Assignment::of(&shard_of, &by_breaks, &keys_of(&skipped));
+    let (added, breaks, elsewhere) = breaks::of_shard(shard, &shard_of, added, breaks);
     if added.is_empty() {
         say("falsify: no new Rust test is this shard's to judge");
     }
@@ -862,6 +877,7 @@ fn share_of(
         } else {
             Vec::new()
         },
+        assignment: Some(assignment),
     }
 }
 
@@ -949,6 +965,10 @@ fn say_moved(moved: &[RustTest], moved_from: &BTreeMap<String, String>) {
             counted(n, "Rust test")
         ));
     }
+}
+
+fn keys_of(tests: &[RustTest]) -> Vec<String> {
+    tests.iter().map(RustTest::key).collect()
 }
 
 /// The new tests of a branch that can be judged by name, and which of them a control judges.

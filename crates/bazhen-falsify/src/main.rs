@@ -1,14 +1,18 @@
-//! The falsify rail, `scripts/xtask.sh falsify [--base <ref>] [--shard <k>/<n>] | --by-base
-//! --base <ref> | --harness`: it judges a branch's new tests against its base, both its TypeScript and its Rust,
-//! or, with `--by-base`, has the base's falsify judge a branch that changes falsify
-//! (docs/standards/testing.md § Falsification). It reverts and mutates code that may signal
-//! processes, so it judges only in a sandbox.
+//! The falsify rail, `scripts/xtask.sh falsify [--base <ref>] [--shard <k>/<n> [--ledger <dir>]]
+//! | --by-base --base <ref> | --harness`: it judges a branch's new tests against its base, both
+//! its TypeScript and its Rust, or, with `--by-base`, has the base's falsify judge a branch that
+//! changes falsify (docs/standards/testing.md § Falsification). It reverts and mutates code that
+//! may signal processes, so it judges only in a sandbox. `falsify gather <head|base> <dir>`, run
+//! from the copy a shard left beside its ledger, checks a sharded run's ledgers
+//! (`bazhen_falsify::ledger`); it only reads, so it runs anywhere.
 
 use std::ffi::OsString;
 use std::io::Write as _;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bazhen_falsify::by_base::{HARNESS, judge_by_base};
+use bazhen_falsify::ledger::{self, Half, keep};
 use bazhen_falsify::rust_half::{Unjudged, stopped_by};
 use bazhen_falsify::vitest_half::{judge_args, judge_branch};
 use bazhen_rails::{Env, remove_own_link, root_of, sandboxed};
@@ -18,6 +22,8 @@ use bazhen_rails::{Env, remove_own_link, root_of, sandboxed};
 enum Entry {
     /// Lists falsify's own files, anywhere: they are read, not run.
     Harness,
+    /// Checks one half's ledgers, anywhere: they are read, not run.
+    Gather { half: Option<Half>, dir: PathBuf },
     /// Judges the branch.
     Judge,
     /// Judges the branch with the base's falsify, when it changes falsify.
@@ -29,6 +35,13 @@ enum Entry {
 fn entry(args: &[OsString], sandboxed: bool) -> Entry {
     if matches!(args, [only] if only == "--harness") {
         Entry::Harness
+    } else if let [word, half, dir] = args
+        && word == "gather"
+    {
+        Entry::Gather {
+            half: Half::parse(&half.to_string_lossy()),
+            dir: PathBuf::from(dir),
+        }
     } else if !sandboxed {
         Entry::Refuse
     } else if let [flag, base_flag, base] = args
@@ -50,6 +63,10 @@ fn say(line: &str) {
 }
 
 fn main() -> ExitCode {
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    if let Entry::Gather { half, dir } = entry(&args, false) {
+        return gather(half, &dir);
+    }
     let env: Env = std::env::vars_os().collect();
     let Some(root) = root_of(&env) else {
         say("falsify: run it as `scripts/xtask.sh falsify`, which names the repository.");
@@ -57,7 +74,6 @@ fn main() -> ExitCode {
     };
     // A link it can't remove is left for the script's sweep.
     let _ = remove_own_link(&env, &root);
-    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     match entry(&args, sandboxed()) {
         Entry::Refuse => {
             say(
@@ -66,6 +82,7 @@ fn main() -> ExitCode {
             );
             ExitCode::from(1)
         }
+        Entry::Gather { .. } => ExitCode::from(2),
         Entry::Harness => {
             let mut out = std::io::stdout().lock();
             let listed = HARNESS
@@ -76,13 +93,35 @@ fn main() -> ExitCode {
         }
         Entry::ByBase { base } => exit_of(judge_by_base(&root, &env, &base)),
         Entry::Judge => match judge_args(&args) {
-            Ok(judging) => exit_of(judge_branch(&root, &env, &judging)),
+            Ok(judging) => exit_of(
+                judge_branch(&root, &env, &judging)
+                    .and_then(|judged| keep(&root, &env, &judging, &judged)),
+            ),
             Err(usage) => {
                 say(&usage);
                 ExitCode::from(2)
             }
         },
     }
+}
+
+/// Checks `half`'s ledgers, a folder each in `dir`, as `ledger::gather` does.
+fn gather(half: Option<Half>, dir: &Path) -> ExitCode {
+    let Some(half) = half else {
+        say("usage: falsify gather <head|base> <dir>");
+        return ExitCode::from(2);
+    };
+    let gathered = match ledger::read_all(dir) {
+        Ok(ledgers) => ledger::gather(half, &ledgers),
+        Err(why) => {
+            say(&why);
+            return ExitCode::from(1);
+        }
+    };
+    for line in &gathered.said {
+        say(line);
+    }
+    ExitCode::from(gathered.code)
 }
 
 /// The exit of a judging run that came to `judged`. However it surfaced, a run a signal stopped
@@ -136,6 +175,31 @@ mod tests {
                 Entry::Refuse,
                 Entry::Judge,
                 Entry::Judge,
+            ]
+        );
+    }
+
+    #[test]
+    fn gathers_anywhere_a_half_named_head_or_base() {
+        let args = |words: &[&str]| words.iter().map(OsString::from).collect::<Vec<_>>();
+        let gather = |half, dir: &str| Entry::Gather {
+            half,
+            dir: PathBuf::from(dir),
+        };
+        assert_eq!(
+            [
+                entry(&args(&["gather", "head", "d"]), false),
+                entry(&args(&["gather", "base", "e"]), true),
+                entry(&args(&["gather", "both", "d"]), false),
+                entry(&args(&["gather", "head"]), true),
+                entry(&args(&["gather", "head"]), false),
+            ],
+            [
+                gather(Some(Half::Head), "d"),
+                gather(Some(Half::Base), "e"),
+                gather(None, "d"),
+                Entry::Judge,
+                Entry::Refuse,
             ]
         );
     }

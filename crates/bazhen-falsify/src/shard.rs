@@ -9,6 +9,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::ledger::sha256_hex;
+
 /// Shards one run is split into, at most.
 pub const MAX_SHARDS: usize = 8;
 
@@ -84,6 +86,66 @@ pub fn assign(
     }
     shard_of.retain(|key, _| tests.contains(key));
     shard_of
+}
+
+/// What every shard of a run computes from its own listings and must agree on: each new Rust
+/// test's shard and whether breaks or the mutants judge it, and each new test the default filter
+/// leaves out. One line each, sorted, so the same listings give the same text in any order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Assignment {
+    lines: BTreeSet<String>,
+}
+
+impl Assignment {
+    /// The assignment of `shard_of`, where `by_breaks` holds the tests a break judges, and of the
+    /// `skipped` tests.
+    #[must_use]
+    pub fn of(
+        shard_of: &BTreeMap<String, usize>,
+        by_breaks: &BTreeSet<String>,
+        skipped: &[String],
+    ) -> Self {
+        let tests = shard_of.iter().map(|(key, shard)| {
+            let by = if by_breaks.contains(key) {
+                "breaks"
+            } else {
+                "mutants"
+            };
+            format!("test {shard} {by} {key}")
+        });
+        let skipped = skipped.iter().map(|key| format!("skipped {key}"));
+        Self {
+            lines: tests.chain(skipped).collect(),
+        }
+    }
+
+    /// The assignment a ledger wrote as [`Assignment::text`].
+    #[must_use]
+    pub fn from_text(text: &str) -> Self {
+        Self {
+            lines: text.lines().map(str::to_owned).collect(),
+        }
+    }
+
+    #[must_use]
+    pub fn text(&self) -> String {
+        self.lines.iter().fold(String::new(), |mut text, line| {
+            text.push_str(line);
+            text.push('\n');
+            text
+        })
+    }
+
+    /// The sha256 of [`Assignment::text`], in hex.
+    #[must_use]
+    pub fn digest(&self) -> String {
+        sha256_hex(self.text().as_bytes())
+    }
+
+    /// The lines of this assignment `other` lacks.
+    pub fn lacking_in<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'a str> {
+        self.lines.difference(&other.lines).map(String::as_str)
+    }
 }
 
 #[cfg(test)]
