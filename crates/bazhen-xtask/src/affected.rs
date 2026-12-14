@@ -56,8 +56,8 @@ const WEB_READ_BY: [(&str, &str); 4] = [
     ("apps/web/vite.config.ts", "bazhen-daemon"),
     ("apps/web/index.html", "bazhen-daemon"),
     // `finds_every_module_vites_config_imports_of_the_client_under_src_dev`, below.
-    ("apps/web/vite.config.ts", "bazhen-xtask"),
-    ("apps/web/src/dev/", "bazhen-xtask"),
+    ("apps/web/vite.config.ts", "bazhen-xtask::bin/bazhen-xtask"),
+    ("apps/web/src/dev/", "bazhen-xtask::bin/bazhen-xtask"),
 ];
 
 /// Whether `path` is of what `make dev`, which `make test-api` runs, starts vite with: its
@@ -76,7 +76,7 @@ pub(crate) struct Reader {
     pub(crate) reads: fn(&str) -> bool,
 }
 
-pub(crate) const READERS: [Reader; 3] = [
+pub(crate) const READERS: [Reader; 4] = [
     // Every tracked file, for a tool named at a version other than its pin.
     Reader {
         binary: "bazhen-xtask::pins",
@@ -94,6 +94,12 @@ pub(crate) const READERS: [Reader; 3] = [
     Reader {
         binary: "bazhen-xtask::wrapper",
         reads: |path| path.starts_with("crates/") && path.ends_with("/Cargo.toml"),
+    },
+    // Every crate's Rust source, for what the tables here say the crates read and run: the
+    // guards that hold them so are this crate's unit tests, which a test binary can't reach.
+    Reader {
+        binary: "bazhen-xtask::bin/bazhen-xtask",
+        reads: |path| path.starts_with("crates/") && extension(path) == "rs",
     },
 ];
 
@@ -744,7 +750,12 @@ mod tests {
         assert_eq!(
             (config.rust, config.api),
             (
-                only(&["bazhen-daemon", "bazhen-falsify::census", "bazhen-xtask"]),
+                only(&[
+                    "bazhen-daemon",
+                    "bazhen-falsify::census",
+                    "bazhen-xtask::bin/bazhen-xtask",
+                    "bazhen-xtask::pins"
+                ]),
                 true
             )
         );
@@ -756,7 +767,14 @@ mod tests {
         let dev = on_pr(&["apps/web/src/dev/loopback.ts"]);
         assert_eq!(
             (dev.rust, dev.api),
-            (only(&["bazhen-falsify::census", "bazhen-xtask"]), true)
+            (
+                only(&[
+                    "bazhen-falsify::census",
+                    "bazhen-xtask::bin/bazhen-xtask",
+                    "bazhen-xtask::pins"
+                ]),
+                true
+            )
         );
         assert!(on_pr(&["apps/web/package.json"]).api);
         // Controls: the client's own source, and a file of the same name elsewhere in it.
@@ -796,6 +814,7 @@ mod tests {
                     "bazhen-leaf",
                     "bazhen-leaf-tester",
                     "bazhen-leaf-user",
+                    "bazhen-xtask::bin/bazhen-xtask",
                     "bazhen-xtask::pins"
                 ]),
                 false,
@@ -808,13 +827,18 @@ mod tests {
             only(&[
                 "bazhen-leaf-tester",
                 "bazhen-leaf-user",
+                "bazhen-xtask::bin/bazhen-xtask",
                 "bazhen-xtask::pins"
             ])
         );
         let tester = on_pr(&["crates/bazhen-leaf-tester/src/lib.rs"]);
         assert_eq!(
             tester.rust,
-            only(&["bazhen-leaf-tester", "bazhen-xtask::pins"])
+            only(&[
+                "bazhen-leaf-tester",
+                "bazhen-xtask::bin/bazhen-xtask",
+                "bazhen-xtask::pins"
+            ])
         );
     }
 
@@ -884,6 +908,33 @@ mod tests {
                 "bazhen-xtask::wrapper"
             ])
         );
+        // xtask's unit tests, whose guards read every crate's Rust source, run for any of it.
+        for rust in [
+            "crates/bazhen-leaf/src/y.rs",
+            "crates/bazhen-leaf/tests/a/b.rs",
+        ] {
+            let Rust::Only(selected) = on_pr(&[rust]).rust else {
+                panic!("narrows");
+            };
+            assert!(
+                selected.contains("bazhen-xtask::bin/bazhen-xtask"),
+                "{rust}"
+            );
+        }
+        // Controls: the crate's other files, and Rust outside the crates.
+        for other in [
+            "crates/bazhen-leaf/web/a.ts",
+            "crates/bazhen-leaf/src/y.rs.md",
+        ] {
+            let Rust::Only(selected) = on_pr(&[other]).rust else {
+                panic!("narrows");
+            };
+            assert!(
+                !selected.contains("bazhen-xtask::bin/bazhen-xtask"),
+                "{other}"
+            );
+        }
+        assert_eq!(on_pr(&["docs/a.rs"]).rust, only(&["bazhen-xtask::pins"]));
         let Rust::Only(falsify) = on_pr(&["crates/bazhen-falsify/web/a.ts"]).rust else {
             panic!("narrows");
         };
@@ -909,7 +960,8 @@ mod tests {
     fn writes_the_selection_as_output_lines() {
         assert_eq!(
             on_pr(&["crates/bazhen-leaf/src/lib.rs"]).lines(),
-            "rust=bazhen-leaf,bazhen-leaf-tester,bazhen-leaf-user,bazhen-xtask::pins\n\
+            "rust=bazhen-leaf,bazhen-leaf-tester,bazhen-leaf-user,bazhen-xtask::bin/bazhen-xtask,\
+             bazhen-xtask::pins\n\
              api=false\ne2e=false\n"
         );
         assert_eq!(
@@ -989,6 +1041,28 @@ mod tests {
         found
     }
 
+    /// What in `text` reads a file without importing it, which a specifier wouldn't show.
+    fn file_reads(text: &str) -> Vec<&'static str> {
+        let fs = ["fs", "node:fs", "fs/promises", "node:fs/promises"];
+        let modules = specifiers(text)
+            .into_iter()
+            .filter(|s| fs.contains(s))
+            .map(|_| "fs");
+        [
+            "readFile",
+            "readdir",
+            "opendir",
+            "createReadStream",
+            "new URL(",
+            "import.meta.glob",
+            "import.meta.url",
+        ]
+        .into_iter()
+        .filter(|read| text.contains(read))
+        .chain(modules)
+        .collect()
+    }
+
     /// Whether a relative `spec` stays where it starts, with no `..` segment.
     fn stays_below(spec: &str) -> bool {
         spec.starts_with("./") && !spec.split('/').any(|segment| segment == "..")
@@ -1013,6 +1087,7 @@ mod tests {
             .filter(|s| s.starts_with('.'))
             .collect();
         assert_ne!(relative, [] as [&str; 0]);
+        assert_eq!(file_reads(&config), [] as [&str; 0], "vite.config.ts");
         for spec in relative {
             assert!(under_dev(spec), "vite.config.ts imports {spec}");
         }
@@ -1022,7 +1097,26 @@ mod tests {
             for spec in specifiers(&text).into_iter().filter(|s| s.starts_with('.')) {
                 assert!(stays_below(spec), "{} imports {spec}", path.display());
             }
+            assert_eq!(file_reads(&text), [] as [&str; 0], "{}", path.display());
         }
+        // Controls: each way to read a file without an import specifier, and one import.
+        for read in [
+            "fs.readFileSync(\"./x\")",
+            "await readFile(p)",
+            "readdirSync(\"src\")",
+            "createReadStream(p)",
+            "new URL(\"./x\", base)",
+            "const here = import.meta.url;",
+            "import.meta.glob(\"./*.ts\")",
+            "import { stat } from \"node:fs\";",
+            "import fs from 'fs/promises';",
+        ] {
+            assert_ne!(file_reads(read), [] as [&str; 0], "{read}");
+        }
+        assert_eq!(
+            file_reads("import { a } from \"./src/dev/a.ts\";"),
+            [] as [&str; 0]
+        );
         // Controls: each way an import could leave src/dev/, and one that stays.
         assert!(under_dev("./src/dev/loopback.ts"));
         for spec in [
@@ -1048,7 +1142,7 @@ mod tests {
 
     /// Where a crate's source may name `apps/web`, `design/` or `"apps"`: `(file, what the line
     /// holds, why)`. Each reads nothing of `WEB_DIRS` that `WEB_READ_BY` doesn't name.
-    const WEB_MENTIONS: [(&str, &str, &str); 11] = [
+    const WEB_MENTIONS: [(&str, &str, &str); 16] = [
         (
             "crates/bazhen-daemon/src/web.rs",
             "apps/web/dist",
@@ -1071,8 +1165,18 @@ mod tests {
         ),
         (
             "crates/bazhen-falsify/src/vitest_half.rs",
-            "\"apps\"",
+            "[\"apps\" | \"packages\", dir, \"package.json\"]",
             "the packages of the branch falsify judges, in falsify's own job",
+        ),
+        (
+            "crates/bazhen-falsify/src/vitest_half.rs",
+            "for group in [\"apps\", \"packages\"]",
+            "the packages of the branch falsify judges, in falsify's own job",
+        ),
+        (
+            "crates/bazhen-falsify/src/changes.rs",
+            "[\"apps/\", \"packages/\"]",
+            "where falsify takes a changed path for source: it reads none",
         ),
         (
             "crates/bazhen-standards/src/capped.rs",
@@ -1086,8 +1190,23 @@ mod tests {
         ),
         (
             "crates/bazhen-standards/src/make.rs",
-            "apps/web",
-            "Makefile and package fixtures",
+            "chmod -R g-w,o-w apps/web/dist",
+            "the Makefile's build line, and fixtures of it",
+        ),
+        (
+            "crates/bazhen-standards/src/make.rs",
+            "cd apps/web && exec vite build",
+            "the Makefile's build line, and fixtures of it",
+        ),
+        (
+            "crates/bazhen-standards/src/make.rs",
+            "\"apps/web/makefile\"",
+            "a path in a scratch tree",
+        ),
+        (
+            "crates/bazhen-standards/src/make.rs",
+            "\"apps/web/package.json\",",
+            "a path in a scratch tree",
         ),
         (
             "crates/bazhen-tools/src/bin/build-notify/main.rs",
@@ -1187,7 +1306,11 @@ mod tests {
                         .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
                 })
             });
-            (named || line.contains("\"apps\"")) && !held(line)
+            // The apps folder itself, which a path to the client can be joined onto, or the design.
+            let literal = ["\"apps\"", "\"apps/\"", "\"design"]
+                .iter()
+                .any(|l| line.contains(l));
+            (named || literal) && !held(line)
         });
         let includes = included_outside(file, text).into_iter().filter(|i| {
             !INCLUDES_OUT
@@ -1213,6 +1336,16 @@ mod tests {
         }
     }
 
+    /// The tracked symlinks `git ls-files -s` lists, which a scan of what crates read would read
+    /// through to wherever they point.
+    fn symlinks(staged: &str) -> Vec<&str> {
+        staged
+            .lines()
+            .filter(|line| line.starts_with("120000 "))
+            .filter_map(|line| line.split_once('\t').map(|(_, path)| path))
+            .collect()
+    }
+
     // `WEB_DIRS` runs no crate's tests but those `WEB_READ_BY` names: a crate that came to
     // include, list or read a file of them would have its tests skipped for the change.
     #[test]
@@ -1221,6 +1354,23 @@ mod tests {
         let mut files = Vec::new();
         rust_sources(&root, &root.join("crates"), &mut files);
         assert!(files.len() > 100, "{}", files.len());
+        let staged = Command::new("git")
+            .args(["ls-files", "-s", "--", "crates"])
+            .current_dir(&root)
+            .output()
+            .unwrap();
+        assert!(staged.status.success());
+        let staged = String::from_utf8(staged.stdout).unwrap();
+        assert!(staged.lines().count() > 100);
+        assert_eq!(symlinks(&staged), [] as [&str; 0]);
+        // Control: a link, beside a file and an executable.
+        assert_eq!(
+            symlinks(
+                "100644 0a 0\tcrates/a/src/lib.rs\n120000 0b 0\tcrates/a/src/web.rs\n\
+                 100755 0c 0\tcrates/a/run.sh\n"
+            ),
+            ["crates/a/src/web.rs"]
+        );
         let unheld: Vec<String> = files
             .iter()
             .flat_map(|f| unheld_reads(f, &fs::read_to_string(root.join(f)).unwrap()))
@@ -1232,6 +1382,8 @@ mod tests {
             "const T: &str = include_str!(\"../../../design/tokens.json\");",
             "let p = root.join(\"apps/web/package.json\");",
             "let p = root.join(\"apps\").join(\"web\");",
+            "let p = root.join(\"apps/\").join(\"web\");",
+            "let p = root.join(\"design\").join(\"x\");",
             "const B: &[u8] = include_bytes!(\"../../bazhen-other/a.bin\");",
             "const C: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../README.md\"));",
         ] {
@@ -1448,11 +1600,12 @@ mod tests {
                 }
             }
         }
+        // A `bin/` reader is xtask's own unit tests, in src/, which the listing leaves out.
         let declared: BTreeSet<String> = READERS
             .iter()
-            .map(|r| {
+            .filter_map(|r| {
                 let (name, binary) = r.binary.split_once("::").unwrap();
-                format!("crates/{name}/tests/{binary}.rs")
+                (!binary.starts_with("bin/")).then(|| format!("crates/{name}/tests/{binary}.rs"))
             })
             .chain(NOT_READERS.iter().map(|(f, _)| (*f).to_owned()))
             .collect();

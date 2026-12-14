@@ -444,7 +444,8 @@ impl Selected {
 }
 
 /// Whether `item` is a crate's name, `[a-z0-9-]`, or a crate's name, `::`, and a test binary's,
-/// `[a-z0-9_]`: nothing a filterset reads as more than a name.
+/// `[a-z0-9_]`, or `bin/` and a binary target's, whose unit tests nextest names so: nothing a
+/// filterset reads as more than a name.
 fn is_selectable(item: &str) -> bool {
     let crate_name = |name: &str| {
         !name.is_empty()
@@ -455,10 +456,11 @@ fn is_selectable(item: &str) -> bool {
     match item.split_once("::") {
         Some((name, binary)) => {
             crate_name(name)
-                && !binary.is_empty()
-                && binary
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+                && (binary.strip_prefix("bin/").is_some_and(crate_name)
+                    || !binary.is_empty()
+                        && binary
+                            .bytes()
+                            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
         }
         None => crate_name(item),
     }
@@ -1521,20 +1523,37 @@ mod tests {
             |gate: &str, text: &str| selected(Gate::named(gate).unwrap(), Some(text.as_ref()));
         for gate in ["test", "test-all"] {
             assert_eq!(
-                given(gate, "bazhen-daemon,bazhen-xtask::pins,b2")
+                given(gate, "bazhen-daemon,bazhen-xtask::pins,b2,a::bin/a-b")
                     .unwrap()
                     .map(|s| s.args()),
                 Some([
                     "-E".to_owned(),
-                    "package(=bazhen-daemon) | binary_id(=bazhen-xtask::pins) | package(=b2)"
+                    "package(=bazhen-daemon) | binary_id(=bazhen-xtask::pins) | package(=b2) | \
+                     binary_id(=a::bin/a-b)"
                         .to_owned(),
                     "--no-tests=pass".to_owned(),
                 ])
             );
             assert_eq!(selected(Gate::named(gate).unwrap(), None), Ok(None));
             for bad in [
-                "", ",", "a,", "a b", "A", "a_b", "a::", "::b", "a::B", "a::b-c", "a::b::c",
-                "a)|all(", "-E",
+                "",
+                ",",
+                "a,",
+                "a b",
+                "A",
+                "a_b",
+                "a::",
+                "::b",
+                "a::B",
+                "a::b-c",
+                "a::b::c",
+                "a)|all(",
+                "-E",
+                "a::bin/",
+                "a::bin/B",
+                "a::bin/a/b",
+                "a::lib/a",
+                "a::bin/a)",
             ] {
                 let why = given(gate, bad).unwrap_err();
                 assert!(why.contains("--select takes"), "{gate} {bad:?}: {why}");
