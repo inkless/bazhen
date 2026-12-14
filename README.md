@@ -150,6 +150,29 @@ must be an absolute path), so your rc files run again at every launch, like a ne
   guard such lines on it, for example `[ -z "$TMUX" ] && [ -z "$BAZHEN_AGENT_ID" ] && exec tmux`
   (fish: `set -q BAZHEN_AGENT_ID`).
 
+### On every device
+
+Terminal key bindings in `~/.config/bazhen/keys.toml` (or `<BAZHEN_HOME>/config/keys.toml`) reach
+every device, read again when the file changes and a page is next shown or focused: no restart.
+
+```toml
+[terminal] # what a chord sends to the terminal's program, or false to unbind
+"shift+enter" = "\u001b\r"
+"meta+." = false
+```
+
+A chord is modifiers (`ctrl`, `alt`, `shift`, `meta`) then a key, one character or a key's name
+such as `enter`, `escape`, `space` or `f5`, joined by `+`.
+
+The file's `[app]` table, for the app's own shortcuts, is read and checked but not applied yet:
+the web app has no shortcuts to rebind. A terminal's text is at most 256 bytes and the file at most 64 KiB. A file Bazhen can't read,
+or an entry it can't use, never stops the daemon: it is skipped, and the page shows what was and
+why, above the terminal. A device's own `bazhen.keyMap` (below) applies over the file, chord by
+chord. To make a key map you set in one browser follow you, copy its entries into `[terminal]`,
+then `localStorage.removeItem("bazhen.keyMap")` there.
+
+Only the human reads the file through the daemon: an agent is refused `GET /v1/keys`.
+
 ### On each device
 
 The web terminal's own settings stay in the browser that sets them, in its local storage, and
@@ -160,8 +183,8 @@ nothing syncs them: set them from the page's developer console, then reload.
   Terminals are drawn in JetBrainsMono Nerd Font Mono, which the page bundles, so Nerd Font icons
   work with nothing installed, and it still draws whatever glyph and icon the family you name
   lacks, or the whole terminal if the device doesn't have that family.
-- `bazhen.keyMap`: keys over the defaults, as JSON, such as `{"shift+enter": "\u001b\r"}`; `null`
-  unbinds a key.
+- `bazhen.keyMap`: keys over the defaults and `keys.toml`, as JSON, such as
+  `{"shift+enter": "\u001b\r"}`; `null` unbinds a key.
 - `bazhen.optionIsMeta`: `true` for a Mac's Option key to send Alt+letter rather than type the
   characters it puts on keys.
 

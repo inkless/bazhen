@@ -1,0 +1,17 @@
+{
+  "$id": "KeysProblem",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "key": {
+      "type": "string"
+    },
+    "problem": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "key",
+    "problem"
+  ],
+  "type": "object"
+}

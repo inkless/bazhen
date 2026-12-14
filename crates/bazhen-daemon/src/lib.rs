@@ -26,6 +26,7 @@ mod heartbeat;
 mod holder;
 mod hook_link;
 mod hooks;
+pub mod keys;
 pub mod layer;
 mod lock;
 mod log;

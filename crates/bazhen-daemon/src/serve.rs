@@ -699,6 +699,7 @@ async fn listen(
     )
     .with_external_origins(startup.external_origins.clone())
     .with_roles(Path::new(&startup.paths.config).join("roles"))
+    .with_keys(Path::new(&startup.paths.config).join(crate::keys::KEYS_FILE))
     .with_waits(serving.socket.connections, serving.http.connections)
     .with_layer_waits(waits);
     // Made before the shells, whose commands run on it, so the drain waits for them as well.

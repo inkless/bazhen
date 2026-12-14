@@ -278,6 +278,7 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
     ("/v1/pairing/codes", "pair a device"),
     ("/v1/pairing", "pair a browser"),
     ("/v1/devices", "list paired devices"),
+    ("/v1/keys", "read the human's key bindings"),
     ("/v1/devices/:id/revoke", "revoke a device"),
     ("/v1/daemon/stop", "stop the daemon"),
     ("/v1/daemon/env", "replace the agents' environment"),
@@ -1908,6 +1909,61 @@ mod tests {
                     forbidden("/v1/notes"),
                 ]
             );
+            thread.finish();
+        }
+
+        /// A terminal's text in keys.toml is the human's writing: an agent is refused the bindings'
+        /// route, on the socket and over HTTP.
+        #[test]
+        fn an_agent_gets_none_of_the_human_s_key_bindings() {
+            let (dir, store, thread) = daemon();
+            let file = dir.path().join("keys.toml");
+            std::fs::write(&file, "[terminal]\n\"ctrl+a\" = \"s3cret\"\n").unwrap();
+            let shared = |peers: Option<Peers>| {
+                let mut shared =
+                    Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone())
+                        .with_keys(file.clone());
+                if let Some(peers) = peers {
+                    shared.peers = peers;
+                }
+                shared
+            };
+            let gate = || crate::routes::Gate {
+                allow: crate::guard::allowlists(7900, None, &[]),
+                pairing_required: false,
+            };
+            let agent_peer = || Some(reading(Ok(peer(150, &[100, 10, 1], None))));
+            let started = format!(
+                "the caller, pid 150, was started from {}'s terminal",
+                agent('1').as_str()
+            );
+            let refusal = refused(
+                "forbidden",
+                &format!("an agent can't read the human's key bindings: {started}"),
+            );
+            let answers = |peers: fn() -> Option<Peers>, path: &str| {
+                [
+                    ask(socket_router(shared(peers())), "GET", path, &[], None, true),
+                    ask(
+                        http_router(shared(peers()), gate()),
+                        "GET",
+                        path,
+                        &[HOST],
+                        None,
+                        true,
+                    ),
+                ]
+            };
+            assert_eq!(answers(agent_peer, "/v1/keys"), [refusal.clone(), refusal]);
+            // Control: the human, on the same routers, is given the text.
+            let human = || Some(reading(Ok(peer(150, &[1], None))));
+            for (status, body) in answers(human, "/v1/keys") {
+                assert_eq!(status, 200, "{body}");
+                assert_eq!(
+                    body["terminal"],
+                    json!([{ "chord": "ctrl+a", "text": "s3cret" }])
+                );
+            }
             thread.finish();
         }
 

@@ -1,0 +1,22 @@
+{
+  "$id": "TerminalKey",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "chord": {
+      "maxLength": 64,
+      "type": "string"
+    },
+    "text": {
+      "maxLength": 256,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "chord",
+    "text"
+  ],
+  "type": "object"
+}

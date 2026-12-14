@@ -1,0 +1,9 @@
+[app]
+Goto = "mod+k"
+goto = "cmd+k"
+"needs-you" = true
+tasks = ["a", "b", "c", "d", "e"]
+shortcuts = [1]
+"agent.next" = "mod+j"
+"agent.last" = "mod+j"
+shell.new = "mod+t"

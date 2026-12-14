@@ -1,6 +1,8 @@
+import { chordCases } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
 import {
   APPLE_KEY_MAP,
+  canonical,
   DEFAULT_KEY_MAP,
   isApple,
   matchKey,
@@ -97,5 +99,21 @@ describe("terminal key map", () => {
   it("keeps the default bindings under a user's own", () => {
     const map = parsedMap({ "ctrl+enter": "\n" });
     expect(matchKey(keydown("Enter", { shiftKey: true }), map)).toBe("\x1b\r");
+  });
+});
+
+/** The chord cases the daemon's grammar is held to as well, so the two can't drift. */
+describe("chords", () => {
+  it("holds the shared cases, a refusal among them, and reads each as the daemon does", () => {
+    const cases = chordCases();
+    expect(cases.length).toBeGreaterThan(0);
+    expect(cases.some((c) => c.terminal === null)).toBe(true);
+    expect(cases.map(({ chord }) => [chord, canonical(chord)])).toEqual(
+      cases.map(({ chord, terminal }) => [chord, terminal]),
+    );
+  });
+
+  it.each(chordCases())("reads $chord as the daemon does for a terminal", ({ chord, terminal }) => {
+    expect(canonical(chord)).toBe(terminal);
   });
 });

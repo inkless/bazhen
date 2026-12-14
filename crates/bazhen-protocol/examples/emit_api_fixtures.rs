@@ -35,6 +35,7 @@ use bazhen_protocol::events::{
 };
 use bazhen_protocol::ids::TaskId;
 use bazhen_protocol::input::{has_keystrokes, without_replies};
+use bazhen_protocol::keys::KeysResponse;
 use bazhen_protocol::mail::{
     AgentMessagesResponse, AnswerAttentionRequest, AnswerAttentionResponse,
     DismissAttentionRequest, DismissAttentionResponse, HOOK_PROTOCOL_VERSION, HOOK_REPLY_MAX_BYTES,
@@ -147,6 +148,7 @@ const MESSAGES: &[Message] = &[
     message("HookAck", read::<HookAck>),
     message("HookReply", read::<HookReply>),
     message("HookRequest", read::<HookRequest>),
+    message("KeysResponse", read::<KeysResponse>),
     message(
         "DefaultAgentNameRequest",
         at_edge::<DefaultAgentNameRequest>,

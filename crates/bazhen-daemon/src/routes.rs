@@ -35,6 +35,7 @@ use crate::callers::{self, Caller};
 use crate::events::{self, Streaming};
 use crate::guard::{self, Allowlists, Arrival, Refusal};
 use crate::heartbeat::{HEARTBEAT, Heartbeat};
+use crate::keys::Keys;
 use crate::layer::Routes;
 use crate::paired::{self, Gated, Pairing, Viewer};
 use crate::peer::Peers;
@@ -115,6 +116,8 @@ pub(crate) struct Shared {
     pub(crate) streams: Option<crate::stream::route::Streams>,
     /// The roles in force: the built-ins, and the user's files once a config directory is given.
     pub(crate) roles: Arc<Roles>,
+    /// The user's key bindings, once a config directory is given.
+    pub(crate) keys: Arc<Keys>,
     /// What the agents' hooks keep between requests.
     pub(crate) hooks: Arc<crate::hooks::Hooks>,
     /// What a harness that takes mail by push is handed it through; with none, its mail stays
@@ -152,6 +155,7 @@ impl Shared {
             web: None,
             streams: None,
             roles: Arc::new(Roles::new(None)),
+            keys: Arc::new(Keys::new(None)),
             hooks: Arc::new(crate::hooks::Hooks::default()),
             push: None,
             waits: crate::waits::Waits::new(
@@ -179,6 +183,12 @@ impl Shared {
     /// The same, reading the user's role files from `dir`.
     pub(crate) fn with_roles(mut self, dir: std::path::PathBuf) -> Self {
         self.roles = Arc::new(Roles::new(Some(dir)));
+        self
+    }
+
+    /// The same, reading the user's key bindings from `file`.
+    pub(crate) fn with_keys(mut self, file: std::path::PathBuf) -> Self {
+        self.keys = Arc::new(Keys::new(Some(file)));
         self
     }
 
@@ -288,6 +298,15 @@ async fn roles(State(shared): State<Shared>) -> Response {
     let roles = Arc::clone(&shared.roles);
     match tokio::task::spawn_blocking(move || roles.current()).await {
         Ok(now) => axum::Json(now.response()).into_response(),
+        Err(err) => internal(&err),
+    }
+}
+
+/// The user's key bindings, the file read again if it changed since the last answer.
+async fn keys(State(shared): State<Shared>) -> Response {
+    let keys = Arc::clone(&shared.keys);
+    match tokio::task::spawn_blocking(move || keys.current()).await {
+        Ok(now) => axum::Json(now.as_ref()).into_response(),
         Err(err) => internal(&err),
     }
 }
@@ -579,6 +598,7 @@ pub(crate) fn socket_router_with(shared: Shared, layers: Routes) -> Router {
         .route("/v1/caller", get(callers::caller))
         .route("/v1/state", get(state))
         .route("/v1/roles", get(roles))
+        .route("/v1/keys", get(keys))
         .route("/v1/events", get(stream))
         .route(
             "/v1/terminals/{id}/stream",
@@ -693,6 +713,7 @@ pub(crate) fn http_router_with(shared: Shared, gate: Gate, layers: Router) -> Ro
         .route("/caller", get(callers::caller))
         .route("/state", get(state))
         .route("/roles", get(roles))
+        .route("/keys", get(keys))
         .route("/events", get(stream))
         .route("/terminals/{id}/stream", get(crate::stream::route::stream))
         .route("/tasks", post(create_task))
@@ -818,6 +839,7 @@ mod tests {
     use super::*;
 
     use axum::body::Body;
+    use bazhen_protocol::keys::KeysResponse;
     use bazhen_protocol::roles::RolesResponse;
     use serde_json::{Value, json};
     use tower::ServiceExt;
@@ -1476,6 +1498,19 @@ mod tests {
                 })
             )
         );
+    }
+
+    #[test]
+    fn answers_no_key_bindings_for_a_daemon_given_no_config_directory() {
+        let empty = (200, json!({ "app": [], "terminal": [], "problems": [] }));
+        let socket = send(socket_router(shared()), request("GET", "/v1/keys", &[]));
+        assert!(
+            serde_json::from_value::<KeysResponse>(socket.1.clone()).is_ok(),
+            "{socket:?}"
+        );
+        assert_eq!(socket, empty);
+        let loopback = send(http(false), request("GET", "/v1/keys", &[("host", HOST)]));
+        assert_eq!(loopback, empty);
     }
 
     #[test]

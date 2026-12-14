@@ -1409,7 +1409,12 @@ mod tests {
     ];
 
     /// Includes that leave their crate: `(file, included, why)`.
-    const INCLUDES_OUT: [(&str, &str, &str); 2] = [
+    const INCLUDES_OUT: [(&str, &str, &str); 3] = [
+        (
+            "crates/bazhen-protocol/src/keys.rs",
+            "packages/protocol/fixtures/keys/chords.json",
+            "a change to packages/ runs everything",
+        ),
         (
             "crates/bazhen-standards/src/attributes.rs",
             "crates/bazhen-xtask/src/gate.rs",
