@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use bazhen_store::{EVENT_KINDS, StoredEvent};
+use bazhen_store::{EVENT_KINDS, EventKind, Kinds, Segment, StoredEvent};
 use libfuzzer_sys::fuzz_target;
 use serde::{Deserialize, de::IgnoredAny};
 
@@ -17,13 +17,29 @@ struct Event {
     payload: BTreeMap<String, IgnoredAny>,
 }
 
-// A stored row of any registered type holding any payload text, as a database another daemon or a
-// fault left could: framing it never panics, and a frame sends only the keys its type streams.
+/// A layer's type, framed beside the core's.
+const KEPT: EventKind = EventKind {
+    name: "note.kept",
+    entity: "note",
+    streamed: &["title"],
+};
+
+const NOTES: Segment = Segment {
+    name: "notes",
+    owns: &[],
+    migrations: &[],
+    events: &[KEPT],
+};
+
+// A stored row of any registered type, the core's or a layer's, holding any payload text, as a
+// database another daemon or a fault left could: framing it never panics, and a frame sends only
+// the keys its type streams.
 fuzz_target!(|bytes: &[u8]| {
     let Some((&pick, payload)) = bytes.split_first() else {
         return;
     };
-    let Some(kind) = EVENT_KINDS.get(usize::from(pick) % EVENT_KINDS.len()) else {
+    let mut kinds = EVENT_KINDS.iter().chain([&KEPT]);
+    let Some(kind) = kinds.nth(usize::from(pick) % (EVENT_KINDS.len() + 1)) else {
         return;
     };
     let event = StoredEvent {
@@ -37,7 +53,7 @@ fuzz_target!(|bytes: &[u8]| {
         correlation_id: None,
         payload: String::from_utf8_lossy(payload).into_owned(),
     };
-    if let Ok(frame) = event.frame() {
+    if let Ok(frame) = event.frame(&Kinds::new(&[NOTES])) {
         let decoded: Frame = serde_json::from_str(&frame).expect("a frame has a payload object");
         assert!(
             decoded

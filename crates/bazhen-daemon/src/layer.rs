@@ -11,6 +11,7 @@ use std::ops::Deref;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use axum::Router;
+pub use bazhen_store::{Actor, AppendError, EventKind, LayerEvent};
 use bazhen_store::{Gated, Migration, Owner, Segment};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -30,6 +31,9 @@ pub struct Layer {
     pub owns: &'static [&'static str],
     /// Its migrations, run after the core's in their order. A shipped one never changes.
     pub migrations: &'static [Migration],
+    /// The event types it appends, through [`LayerTx::append`]: named as no core type and no other
+    /// layer's is, or the daemon refuses to start. A frame of one keeps only the keys it streams.
+    pub events: &'static [EventKind],
     pub routes: fn(Core) -> Routes,
     /// Starts what it runs beside the daemon, on `TaskTracker`, which the daemon waits on as it
     /// stops, once the token is cancelled.
@@ -44,6 +48,7 @@ impl Layer {
             name,
             owns: &[],
             migrations: &[],
+            events: &[],
             routes: |_| Routes::default(),
             start: |_, _, _| {},
         }
@@ -54,6 +59,7 @@ impl Layer {
             name: self.name,
             owns: self.owns,
             migrations: self.migrations,
+            events: self.events,
         }
     }
 }
@@ -104,6 +110,8 @@ impl Core {
                 store.write(|w| {
                     job(&LayerTx {
                         gated: w.gated(owner),
+                        writer: w,
+                        owner,
                     })
                 })
             })
@@ -137,6 +145,20 @@ impl Core {
 #[derive(Debug)]
 pub struct LayerTx<'a> {
     gated: Gated<'a>,
+    writer: &'a bazhen_store::Writer<'a>,
+    owner: Owner,
+}
+
+impl LayerTx<'_> {
+    /// Appends `event`, of a type the layer appends, in this transaction, answering its id. Once
+    /// it commits, the event stream sends it, its payload cut to the keys its type streams.
+    ///
+    /// # Errors
+    ///
+    /// [`AppendError`]: refused for a type the layer doesn't append.
+    pub fn append(&self, event: &LayerEvent) -> Result<u64, AppendError> {
+        self.writer.append_layer(self.owner, event)
+    }
 }
 
 impl<'a> Deref for LayerTx<'a> {
@@ -256,6 +278,7 @@ mod tests {
     use tower::ServiceExt as _;
 
     use super::*;
+    use crate::events::{Cursor, Feed, Next};
     use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
     use crate::testing::{TempDir, runtime};
 
@@ -265,9 +288,16 @@ mod tests {
         run: None,
     }];
 
+    const KEPT: EventKind = EventKind {
+        name: "note.kept",
+        entity: "note",
+        streamed: &["title"],
+    };
+
     const LAYER: Layer = Layer {
         owns: &["notes"],
         migrations: NOTES,
+        events: &[KEPT],
         routes: notes,
         ..Layer::named("notes")
     };
@@ -395,6 +425,39 @@ mod tests {
     }
 
     #[test]
+    fn streams_the_event_a_layer_s_job_appends_with_only_the_keys_its_type_streams() {
+        let dir = TempDir::new("layer-events");
+        let writer = layered_store(&dir);
+        let core = Core::new(writer.clone(), writer.owner("notes").unwrap());
+        let payload = serde_json::json!({"title": "Ship", "body": "kept back"});
+        let event = LayerEvent {
+            kind: "note.kept",
+            entity_id: "note_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b".to_owned(),
+            actor: Actor::User,
+            payload: payload.as_object().unwrap().clone(),
+        };
+        let id = runtime()
+            .block_on(core.write(move |tx| tx.append(&event)))
+            .unwrap()
+            .unwrap();
+        let reader = writer.reader().unwrap();
+        let cursor = Cursor {
+            epoch: reader.reads().epoch().unwrap(),
+            after: id - 1,
+        };
+        let mut feed = Feed::new(cursor, 10, writer.kinds());
+        let Next::Send(frames) = feed.next(reader.reads()).unwrap() else {
+            panic!("no page");
+        };
+        let frame: serde_json::Value = serde_json::from_str(&frames[0]).unwrap();
+        assert_eq!(frame["event"]["type"], "note.kept");
+        assert_eq!(
+            frame["event"]["payload"],
+            serde_json::json!({"title": "Ship"})
+        );
+    }
+
+    #[test]
     fn switches_no_connection_on_a_layer_s_route() {
         let dir = TempDir::new("layer-upgrade");
         let (socket, http) = routers(&layered_store(&dir));
@@ -463,6 +526,7 @@ mod tests {
             name: "other",
             owns: &["others"],
             migrations: OTHERS,
+            events: &[],
         };
         let store = bazhen_store::Store::open_layered(&path, &[LAYER.segment(), other]).unwrap();
         crate::writer::start(store, &path).unwrap().0

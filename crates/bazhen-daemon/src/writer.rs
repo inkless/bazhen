@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 
-use bazhen_store::{Owner, Reader, Store};
+use bazhen_store::{Kinds, Owner, Reader, Store};
 use tokio::sync::{oneshot, watch};
 
 /// A job, which answers what to send whoever asked once the commit it made is announced.
@@ -31,6 +31,8 @@ pub(crate) struct Writer {
     path: PathBuf,
     /// What each layer the store opened with owns, by the layer's name.
     owners: Arc<[(&'static str, Owner)]>,
+    /// The event types the store's events may have, the core's and its layers'.
+    kinds: Arc<Kinds>,
     /// The jobs sent so far, for tests that pin how many a step costs.
     #[cfg(test)]
     sent: std::sync::Arc<std::sync::atomic::AtomicU64>,
@@ -63,6 +65,7 @@ pub(crate) fn start(store: Store, path: &Path) -> std::io::Result<(Writer, Threa
         .latest_event_id()
         .map_err(std::io::Error::other)?;
     let owners = store.owners().collect();
+    let kinds = store.kinds();
     let (committed_tx, committed) = watch::channel(newest);
     let (work, jobs) = mpsc::channel();
     let thread = std::thread::Builder::new()
@@ -74,6 +77,7 @@ pub(crate) fn start(store: Store, path: &Path) -> std::io::Result<(Writer, Threa
             committed,
             path: path.to_owned(),
             owners,
+            kinds,
             #[cfg(test)]
             sent: std::sync::Arc::default(),
         },
@@ -158,6 +162,11 @@ impl Writer {
         Reader::open(&self.path)
     }
 
+    /// The event types the store's events may have, the core's and its layers'.
+    pub(crate) fn kinds(&self) -> Arc<Kinds> {
+        Arc::clone(&self.kinds)
+    }
+
     /// What the layer named `layer` owns, if the store opened with it.
     pub(crate) fn owner(&self, layer: &str) -> Option<Owner> {
         self.owners
@@ -177,6 +186,7 @@ impl Writer {
             committed: watch::channel(0).1,
             path: PathBuf::from("/nonexistent/bazhen.db"),
             owners: Arc::new([]),
+            kinds: Arc::new(Kinds::core()),
             sent: std::sync::Arc::default(),
         }
     }

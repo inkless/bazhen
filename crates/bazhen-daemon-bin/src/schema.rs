@@ -28,6 +28,7 @@ impl TempDir {
                 name: layer.name,
                 owns: layer.owns,
                 migrations: layer.migrations,
+                events: layer.events,
             })
             .collect();
         drop(Store::open_layered(&path, &segments).unwrap());

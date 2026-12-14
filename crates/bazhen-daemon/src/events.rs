@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use axum::body::Bytes;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, close_code};
 use bazhen_protocol::events::{ClientEventFrame, EventFrame, EventStreamQuery, ResetReason};
-use bazhen_store::{FrameError, Page, Reads, StoredEvent};
+use bazhen_store::{FrameError, Kinds, Page, Reads};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, MissedTickBehavior};
@@ -66,14 +66,17 @@ pub(crate) struct Feed {
     cursor: Cursor,
     page: u32,
     in_flight: bool,
+    /// The event types the store's events may have, the core's and its layers'.
+    kinds: Arc<Kinds>,
 }
 
 impl Feed {
-    pub(crate) fn new(cursor: Cursor, page: u32) -> Self {
+    pub(crate) fn new(cursor: Cursor, page: u32, kinds: Arc<Kinds>) -> Self {
         Self {
             cursor,
             page,
             in_flight: false,
+            kinds,
         }
     }
 
@@ -95,7 +98,7 @@ impl Feed {
                 };
                 let frames = events
                     .iter()
-                    .map(StoredEvent::frame)
+                    .map(|event| event.frame(&self.kinds))
                     .collect::<Result<_, _>>()?;
                 self.cursor.after = last.id;
                 self.in_flight = true;
@@ -330,7 +333,7 @@ async fn follow<E>(
         Ok(reader) => reader,
         Err(err) => return failed(&err),
     };
-    let mut feed = Feed::new(cursor, PAGE);
+    let mut feed = Feed::new(cursor, PAGE, how.store.kinds());
     let mut committed = how.store.committed();
     // The first read below takes in every commit so far; only one after it calls for another.
     committed.mark_unchanged();
@@ -510,7 +513,8 @@ mod tests {
     fn opened(dir: &TempDir) -> (Store, Feed) {
         let store = Store::open(&dir.path().join("bazhen.db")).unwrap();
         let epoch = store.reads().epoch().unwrap();
-        (store, Feed::new(Cursor { epoch, after: 0 }, 2))
+        let kinds = store.kinds();
+        (store, Feed::new(Cursor { epoch, after: 0 }, 2, kinds))
     }
 
     #[test]
@@ -579,6 +583,7 @@ mod tests {
                 after: 0,
             },
             2,
+            store.kinds(),
         );
         assert_eq!(
             feed.next(store.reads()).unwrap(),

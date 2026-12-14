@@ -20,6 +20,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::{Connection, Params, Row, Statement};
 
+use bazhen_protocol::events::EventKind;
+
 use crate::events::Reads;
 
 /// What the statement being prepared may do, or none while no layer's is.
@@ -39,11 +41,12 @@ pub(crate) enum Policy {
 #[derive(Debug, Clone, Copy)]
 pub struct Owner {
     owns: &'static [&'static str],
+    pub(crate) events: &'static [EventKind],
 }
 
 impl Owner {
-    pub(crate) const fn new(owns: &'static [&'static str]) -> Self {
-        Self { owns }
+    pub(crate) const fn new(owns: &'static [&'static str], events: &'static [EventKind]) -> Self {
+        Self { owns, events }
     }
 }
 
@@ -306,6 +309,7 @@ mod tests {
         name: "a layer",
         owns: OWNS,
         migrations: &[NOTES],
+        events: &[],
     };
 
     /// A store with the layer, and a view over its notes that the core made, which it doesn't own.
