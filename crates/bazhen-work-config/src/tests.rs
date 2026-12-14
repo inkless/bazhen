@@ -225,8 +225,8 @@ fn names_a_prompt_placeholder_it_doesn_t_take_and_keeps_the_last_good_or_bazhen_
         [
             problem(
                 "prompts/role-mail.md",
-                "{{fleet}} isn't a placeholder it takes; it takes {{task}}, {{title}} and \
-                 {{prompt}}; Bazhen's own stands"
+                "line 1: a placeholder this template doesn't take; it takes {{task}}, {{title}} \
+                 and {{prompt}}; Bazhen's own stands"
             ),
             problem(
                 "prompts/greeting.md",
@@ -253,8 +253,8 @@ fn names_a_prompt_placeholder_it_doesn_t_take_and_keeps_the_last_good_or_bazhen_
         (kept.role_mail("t1", &worker), &kept.problems()[0].problem),
         (
             format!("Now t1 Worker {}", worker.prompt),
-            &"it has a {{ that doesn't start a placeholder: a name of lowercase letters or -, \
-              then }}; the copy read before stands"
+            &"line 1: a {{ that starts no placeholder: a placeholder is a name of lowercase \
+              letters or -, then }}; the copy read before stands"
                 .to_owned()
         )
     );
@@ -294,12 +294,7 @@ fn logs_a_bad_file_by_its_name_and_kind_never_by_words_from_it() {
     config.write("prompts/role.md", "{{zzleakplaceholder}}\n");
     let (now, log) = logged(|| Config::new(Some(config.path().to_owned())).current());
     let told: String = now.problems().iter().map(|p| p.problem.clone()).collect();
-    assert!(
-        ["zzleakkey", "zzleakplaceholder"]
-            .iter()
-            .all(|word| told.contains(word)),
-        "the human is told: {told}"
-    );
+    assert!(told.contains("zzleakkey"), "the human is told: {told}");
     assert!(!log.contains("zzleak"), "{log}");
     for (file, kind) in [
         ("roles/keyed.md", "role"),
@@ -313,6 +308,30 @@ fn logs_a_bad_file_by_its_name_and_kind_never_by_words_from_it() {
             "{file} {kind}: {log}"
         );
     }
+}
+
+#[test]
+fn says_nothing_a_prompt_file_holds_of_a_placeholder_it_doesn_t_take_to_agents_or_the_log() {
+    let config = TempDir::new("secret");
+    config.write("prompts/fleet.md", "Fleet.\n\n{{my secret note}}\n");
+    config.write(
+        "prompts/role.md",
+        "{{fleet}}\n{{mysecretnote}} {{title}} {{prompt}}\n",
+    );
+    let (now, log) = logged(|| Config::new(Some(config.path().to_owned())).current());
+    let served: Vec<&RoleProblem> = now.problems().iter().chain(now.notices()).collect();
+    assert_eq!(
+        served
+            .iter()
+            .map(|p| (p.file.as_str(), p.problem.split(':').next().unwrap_or("")))
+            .collect::<Vec<_>>(),
+        [
+            ("prompts/fleet.md", "line 3"),
+            ("prompts/role.md", "line 2")
+        ]
+    );
+    let words = format!("{served:?}{log}");
+    assert!(!words.contains("secret"), "{words}");
 }
 
 /// Each prompt Bazhen's own files compose, by the SHA-256 of its text, as the daemon composed it

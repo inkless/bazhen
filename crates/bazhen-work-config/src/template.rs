@@ -1,7 +1,7 @@
 //! A prompt template: text with `{{name}}` placeholders, each from a set its kind fixes. It has no
 //! conditions, loops or includes, so a template can only say something, never run anything.
 
-use bazhen_protocol::text::trim;
+use bazhen_protocol::text::{is_js_space, trim};
 
 /// The prompts Bazhen composes from a template, by the name of the template's file, each with the
 /// names it fills in.
@@ -70,26 +70,27 @@ impl std::fmt::Debug for Template {
     }
 }
 
-/// Why a template's text isn't one. It names a placeholder only by a name it read as one, of
-/// lowercase letters and `-`, never by the text around it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Why a template's text isn't one, by the line of the `{{` it stops at. It never names a
+/// placeholder it doesn't take, nor quotes the text around it: what a person typed in the file is
+/// theirs, and a problem reaches agents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refused {
-    /// A `{{` with no name and `}}` after it.
-    Unclosed,
+    /// A `{{` with no name of lowercase letters or `-` and `}}` after it.
+    Unclosed { line: usize },
     /// A placeholder its kind doesn't fill in.
-    Unknown(String),
+    Unknown { line: usize },
 }
 
 impl Refused {
     #[must_use]
-    pub fn problem(&self, kind: Kind) -> String {
+    pub fn problem(self, kind: Kind) -> String {
         match self {
-            Self::Unclosed => {
-                "it has a {{ that doesn't start a placeholder: a name of lowercase letters or -, then }}"
-                    .to_owned()
-            }
-            Self::Unknown(name) => format!(
-                "{{{{{name}}}}} isn't a placeholder it takes; it takes {}",
+            Self::Unclosed { line } => format!(
+                "line {line}: a {{{{ that starts no placeholder: a placeholder is a name of \
+                 lowercase letters or -, then }}}}"
+            ),
+            Self::Unknown { line } => format!(
+                "line {line}: a placeholder this template doesn't take; it takes {}",
                 taken(kind)
             ),
         }
@@ -119,8 +120,11 @@ impl Template {
     pub fn parse(kind: Kind, bytes: &[u8]) -> Result<Self, Refused> {
         let text = String::from_utf8_lossy(bytes);
         let mut rest = trim(&text);
+        let mut line = 1 + text.matches('\n').count()
+            - text.trim_start_matches(is_js_space).matches('\n').count();
         let mut parts = Vec::new();
         while let Some((before, after)) = rest.split_once("{{") {
+            line += before.matches('\n').count();
             if !before.is_empty() {
                 parts.push(Part::Text(before.to_owned()));
             }
@@ -130,12 +134,12 @@ impl Template {
                     (1..=NAME_MAX).contains(&name.len())
                         && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
                 })
-                .ok_or(Refused::Unclosed)?;
+                .ok_or(Refused::Unclosed { line })?;
             let known = kind
                 .names()
                 .iter()
                 .find(|n| **n == name)
-                .ok_or_else(|| Refused::Unknown(name.to_owned()))?;
+                .ok_or(Refused::Unknown { line })?;
             parts.push(Part::Name(known));
             rest = then;
         }
@@ -203,22 +207,24 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_placeholder_its_kind_doesn_t_take_naming_it_and_those_it_does() {
-        let refused = Template::parse(Kind::RoleMail, b"## {{task}} {{fleet}}").unwrap_err();
+    fn refuses_a_placeholder_its_kind_doesn_t_take_by_its_line_naming_those_it_does() {
+        let refused =
+            Template::parse(Kind::RoleMail, b"\n\n## {{task}}\n\nthen {{fleet}}").unwrap_err();
         assert_eq!(
             refused.problem(Kind::RoleMail),
-            "{{fleet}} isn't a placeholder it takes; it takes {{task}}, {{title}} and {{prompt}}"
+            "line 5: a placeholder this template doesn't take; it takes {{task}}, {{title}} and \
+             {{prompt}}"
         );
         assert_eq!(
             Template::parse(Kind::Fleet, b"{{title}}")
                 .unwrap_err()
                 .problem(Kind::Fleet),
-            "{{title}} isn't a placeholder it takes; it takes none"
+            "line 1: a placeholder this template doesn't take; it takes none"
         );
     }
 
     #[test]
-    fn refuses_a_brace_pair_that_starts_no_placeholder_without_quoting_what_follows() {
+    fn refuses_a_brace_pair_that_starts_no_placeholder_by_its_line() {
         for text in [
             "a {{ b",
             "{{Title}}",
@@ -228,14 +234,14 @@ mod tests {
         ] {
             assert_eq!(
                 Template::parse(Kind::Role, text.as_bytes()),
-                Err(Refused::Unclosed),
+                Err(Refused::Unclosed { line: 1 }),
                 "{text}"
             );
         }
-        let long = format!("{{{{{}}}}}", "a".repeat(NAME_MAX + 1));
+        let long = format!("x\n{{{{{}}}}}", "a".repeat(NAME_MAX + 1));
         assert_eq!(
             Template::parse(Kind::Role, long.as_bytes()),
-            Err(Refused::Unclosed)
+            Err(Refused::Unclosed { line: 2 })
         );
     }
 
