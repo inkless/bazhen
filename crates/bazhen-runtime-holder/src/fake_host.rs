@@ -10,7 +10,7 @@ use bazhen_host_guard::holder::{HolderProcess, StartError, StartHolderOptions};
 use bazhen_host_guard::scope::{CapsRefused, Containment, TerminalCaps};
 use bazhen_pid::listener::Listener;
 
-use crate::host::{Boxed, Host, Leader, Started, Unnamed, kernel_listener};
+use crate::host::{Boxed, Host, Leader, Named, Started, Unnamed, kernel_listener};
 
 /// The pid and start of every holder it starts, as `fake_hello` names them, and its mark.
 pub(crate) const PID: i32 = 4242;
@@ -39,6 +39,8 @@ pub(crate) struct FakeHost {
     /// What naming a socket's listener comes to, or `None` to ask this machine's kernel of the test's
     /// own sockets.
     pub(crate) listener: Option<Result<Listener, Unnamed>>,
+    /// The doubt `listener` comes with, where it is set.
+    pub(crate) doubt: Option<String>,
     /// How many times a socket's listener was asked for.
     pub(crate) listeners_asked: AtomicUsize,
 }
@@ -59,6 +61,7 @@ impl Default for FakeHost {
             asked: Arc::default(),
             asked_at_mark: Mutex::default(),
             listener: None,
+            doubt: None,
             listeners_asked: AtomicUsize::default(),
         }
     }
@@ -115,11 +118,15 @@ impl Host for FakeHost {
         &self,
         socket: &Path,
         candidates: &[rustix::process::Pid],
-    ) -> Result<Listener, Unnamed> {
+    ) -> Result<Named, Unnamed> {
         self.listeners_asked.fetch_add(1, Ordering::Relaxed);
-        self.listener
-            .clone()
-            .unwrap_or_else(|| kernel_listener(socket, candidates))
+        match &self.listener {
+            Some(listener) => listener.clone().map(|listener| Named {
+                listener,
+                doubt: self.doubt.clone(),
+            }),
+            None => kernel_listener(socket, candidates),
+        }
     }
 
     fn process(&self, _: rustix::process::Pid) -> Option<(u64, Vec<OsString>)> {

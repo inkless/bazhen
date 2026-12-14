@@ -46,15 +46,50 @@ pub enum NotShown {
     /// Its descriptors can't be listed: it is a zombie, or another user's.
     #[error("its descriptors can't be read: {0}")]
     Unreadable(#[source] io::Error),
-    #[error("it holds no Unix socket listening under the socket's name")]
-    NoListener,
+    /// `skipped` descriptors couldn't be described, for a reason other than closing as they were
+    /// read: one of them may be it.
+    #[error("it holds no Unix socket listening under the socket's name{}", unread(*skipped))]
+    NoListener { skipped: usize },
     #[error(
         "it listens under the socket's name, {} of {} queued, and holds no descriptor of the \
-         socket's lock file",
+         socket's lock file{}",
         listening.queued,
-        listening.limit
+        listening.limit,
+        unread(*skipped)
     )]
-    NoLock { listening: Listening },
+    NoLock {
+        listening: Listening,
+        skipped: usize,
+    },
+}
+
+impl NotShown {
+    /// How many of its descriptors couldn't be described, for a reason other than closing or the
+    /// process exiting as they were read, so that what they hold is unknown.
+    pub const fn skipped(&self) -> usize {
+        match self {
+            Self::NoListener { skipped } | Self::NoLock { skipped, .. } => *skipped,
+            Self::Exited | Self::Unreadable(_) => 0,
+        }
+    }
+}
+
+/// `NotShown`'s word on descriptors that couldn't be described, if any.
+fn unread(skipped: usize) -> String {
+    if skipped == 0 {
+        String::new()
+    } else {
+        format!(", with {skipped} of its descriptors unread")
+    }
+}
+
+/// Whether a descriptor that couldn't be described was only closed, or its process gone, as it
+/// was read, which says nothing was missed.
+fn gone_as_read(error: &io::Error) -> bool {
+    matches!(
+        rustix::io::Errno::from_io_error(error),
+        Some(rustix::io::Errno::BADF | rustix::io::Errno::SRCH)
+    )
 }
 
 /// `sizeof(struct vnode_fdinfowithpath)` (XNU `bsd/sys/proc_info.h`): a `proc_fileinfo`, a
@@ -142,13 +177,15 @@ pub fn vnode_file(info: &[u8]) -> Option<FileId> {
 
 /// Whether the descriptors `listed`, each with its `PROX_FDTYPE_*`, show a process listening
 /// under one of `names` and holding the lock file `lock`, each socket described by `socket` and
-/// each vnode by `vnode`. A descriptor that can't be described, closed or gone as it is read, or
-/// whose record reads as nothing, is passed over: it shows nothing, and the others are still read.
+/// each vnode by `vnode`. A descriptor that can't be described, or whose record reads as nothing,
+/// is passed over: it shows nothing, and the others are still read. One that couldn't be
+/// described for a reason other than closing as it was read (`EBADF`) or its process exiting
+/// (`ESRCH`) is counted as skipped, since it may have been the listener or the lock.
 ///
 /// # Errors
 ///
 /// `NoListener` when no socket listens under a name, `NoLock` when one does and no vnode is the
-/// lock file.
+/// lock file, each with how many descriptors were skipped.
 pub fn shown_by(
     listed: &[(i32, u32)],
     socket: impl Fn(i32) -> io::Result<Vec<u8>>,
@@ -158,21 +195,31 @@ pub fn shown_by(
 ) -> Result<Listening, NotShown> {
     let mut listening = None;
     let mut locked = false;
+    let mut skipped = 0;
+    let mut described = |read: io::Result<Vec<u8>>| match read {
+        Ok(info) => Some(info),
+        Err(error) => {
+            if !gone_as_read(&error) {
+                skipped += 1;
+            }
+            None
+        }
+    };
     for &(fd, kind) in listed {
         match kind {
             PROX_FDTYPE_SOCKET if listening.is_none() => {
-                listening = socket(fd).ok().and_then(|info| unix_listener(&info, names));
+                listening = described(socket(fd)).and_then(|info| unix_listener(&info, names));
             }
             PROX_FDTYPE_VNODE if !locked => {
-                locked = vnode(fd).ok().and_then(|info| vnode_file(&info)) == Some(lock);
+                locked = described(vnode(fd)).and_then(|info| vnode_file(&info)) == Some(lock);
             }
             _ => {}
         }
     }
     match (listening, locked) {
         (Some(listening), true) => Ok(listening),
-        (Some(listening), false) => Err(NotShown::NoLock { listening }),
-        (None, _) => Err(NotShown::NoListener),
+        (Some(listening), false) => Err(NotShown::NoLock { listening, skipped }),
+        (None, _) => Err(NotShown::NoListener { skipped }),
     }
 }
 
@@ -377,18 +424,54 @@ mod tests {
         let other_lock = FileId { ino: 1, ..LOCK };
         let no_lock = shown_by(&listed(), sockets, vnodes, &[NAME], other_lock);
         assert!(
-            matches!(no_lock, Err(NotShown::NoLock { listening }) if listening.limit == 128),
+            matches!(no_lock, Err(NotShown::NoLock { listening, skipped: 0 }) if listening.limit == 128),
             "{no_lock:?}"
         );
         let other_name = shown_by(&listed(), sockets, vnodes, &[b"term_9.sock"], LOCK);
         assert!(
-            matches!(other_name, Err(NotShown::NoListener)),
+            matches!(other_name, Err(NotShown::NoListener { skipped: 0 })),
             "{other_name:?}"
         );
         let no_sockets = shown_by(&[(3, 1)], sockets, vnodes, &[NAME], LOCK);
         assert!(
-            matches!(no_sockets, Err(NotShown::NoListener)),
+            matches!(no_sockets, Err(NotShown::NoListener { skipped: 0 })),
             "{no_sockets:?}"
+        );
+    }
+
+    /// A descriptor that couldn't be described for any reason but closing or its process going
+    /// as it was read is counted, whether a socket or a vnode, and named in why nothing is shown;
+    /// one read past the listener or the lock isn't asked for.
+    #[test]
+    fn counts_the_descriptors_it_couldnt_describe_but_for_closing_as_skipped() {
+        let denied = |fd: i32| -> io::Result<Vec<u8>> {
+            match fd {
+                5 | 7 => Err(rustix::io::Errno::PERM.into()),
+                8 => Err(rustix::io::Errno::SRCH.into()),
+                _ => sockets(fd),
+            }
+        };
+        let denied_vnode = |fd: i32| -> io::Result<Vec<u8>> {
+            match fd {
+                0 => Err(rustix::io::Errno::PERM.into()),
+                _ => vnodes(fd),
+            }
+        };
+        let listed = [(0, 1), (3, 1), (4, 2), (5, 2), (8, 2), (7, 2)];
+        let no_listener = shown_by(&listed, denied, denied_vnode, &[NAME], LOCK);
+        assert_eq!(no_listener.as_ref().map_err(NotShown::skipped), Err(3));
+        assert!(
+            no_listener
+                .unwrap_err()
+                .to_string()
+                .ends_with("with 3 of its descriptors unread"),
+        );
+        let other_lock = FileId { ino: 1, ..LOCK };
+        let past_listener = [(4, 2), (6, 2), (5, 2), (3, 1), (0, 1)];
+        let no_lock = shown_by(&past_listener, denied, denied_vnode, &[NAME], other_lock);
+        assert!(
+            matches!(no_lock, Err(NotShown::NoLock { skipped: 1, .. })),
+            "{no_lock:?}"
         );
     }
 
@@ -462,7 +545,7 @@ mod tests {
             let own = rustix::process::getpid();
             let other_name = listens(own, &[b"u.sock"], lock_of(&dir.0));
             assert!(
-                matches!(other_name, Err(NotShown::NoListener)),
+                matches!(other_name, Err(NotShown::NoListener { .. })),
                 "{other_name:?}"
             );
             let path = socket.as_os_str().as_bytes();

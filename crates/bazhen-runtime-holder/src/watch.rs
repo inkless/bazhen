@@ -5,8 +5,12 @@
 //! connections it can drops one, from a holder that has gone. One that won't answer while the
 //! host still shows it running is asked again, backing off, until it answers or stops running.
 
+#[cfg(target_os = "macos")]
+use std::collections::HashSet;
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
+#[cfg(target_os = "macos")]
+use std::path::Path;
 use std::pin::pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -16,11 +20,15 @@ use bazhen_holder_proto::body::{ExitStatus, Generation, HelloReply, Pid, StartTi
 use bazhen_host_guard::holder::{HolderProcess, StartedHolder};
 use bazhen_protocol::ids::TerminalId;
 use futures_util::future::{Either, select};
+#[cfg(target_os = "macos")]
+use rustix::process::Pid as OsPid;
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::client::{ClientOptions, HolderClient, HolderEvent, HolderEvents, connect};
+#[cfg(target_os = "macos")]
+use crate::host::{Named, Unnamed};
 use crate::locator::HolderRef;
 use crate::runtime::Unreached;
 
@@ -88,6 +96,32 @@ impl fmt::Debug for Running {
     }
 }
 
+/// The listener at a socket among the pids asked about, without connecting: the `listener` of
+/// the runtime's host, asked when a watch's holder refuses its connection. It blocks.
+#[cfg(target_os = "macos")]
+#[derive(Clone)]
+pub(crate) struct Naming(Arc<Names>);
+
+/// What `Naming` asks: `Host::listener`.
+#[cfg(target_os = "macos")]
+type Names = dyn Fn(&Path, &[OsPid]) -> Result<Named, Unnamed> + Send + Sync;
+
+#[cfg(target_os = "macos")]
+impl Naming {
+    pub(crate) fn new(
+        names: impl Fn(&Path, &[OsPid]) -> Result<Named, Unnamed> + Send + Sync + 'static,
+    ) -> Self {
+        Self(Arc::new(names))
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl fmt::Debug for Naming {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Naming").finish_non_exhaustive()
+    }
+}
+
 /// One watch, of one holder of a terminal.
 #[derive(Debug)]
 struct Watching {
@@ -111,6 +145,15 @@ struct State {
 pub(crate) struct Watches {
     hello: Duration,
     running: Running,
+    /// What a watch asks of a holder refusing its connection, which on macOS may be a hung one
+    /// whose accept queue is full; until `naming` sets it, the host can't say, and a refusing
+    /// holder is asked again for as long as it runs.
+    #[cfg(target_os = "macos")]
+    naming: Naming,
+    /// The terminals whose listener is being named for a watch, each on a thread of its own, one
+    /// at a time: a watch that asks again meanwhile waits on none.
+    #[cfg(target_os = "macos")]
+    naming_of: Arc<Mutex<HashSet<TerminalId>>>,
     events: broadcast::Sender<RuntimeEvent>,
     state: Mutex<State>,
     next: AtomicU64,
@@ -216,12 +259,22 @@ impl Watches {
         Self {
             hello,
             running,
+            #[cfg(target_os = "macos")]
+            naming: Naming::new(|_, _| Err(Unnamed::Failed("no host to ask".to_owned()))),
+            #[cfg(target_os = "macos")]
+            naming_of: Arc::default(),
             events: broadcast::Sender::new(EVENTS_KEPT),
             state: Mutex::new(State::default()),
             next: AtomicU64::new(0),
             token: CancellationToken::new(),
             tasks: TaskTracker::new(),
         }
+    }
+
+    /// These watches, asking `naming` of a holder refusing its connection.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn naming(self, naming: Naming) -> Self {
+        Self { naming, ..self }
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -450,11 +503,18 @@ impl Watches {
         else {
             return Err(Unanswered::Cancelled);
         };
-        let (client, events) = connected.map_err(|e| match Unreached::from(e) {
-            // A holder that shares no protocol with this build is never the one watched.
-            Unreached::None { .. } | Unreached::Outdated { .. } => Unanswered::Gone,
-            Unreached::Unreadable { .. } => Unanswered::Silent,
-        })?;
+        let (client, events) = match connected {
+            Ok(connected) => connected,
+            Err(e) => {
+                return Err(match Unreached::from(e) {
+                    #[cfg(target_os = "macos")]
+                    Unreached::None { stale: true, .. } => self.refused(terminal, token).await,
+                    // A holder that shares no protocol with this build is never the one watched.
+                    Unreached::None { .. } | Unreached::Outdated { .. } => Unanswered::Gone,
+                    Unreached::Unreadable { .. } => Unanswered::Silent,
+                });
+            }
+        };
         let hello = client.hello();
         let same = hello.terminal_id.as_str() == terminal.terminal_id.as_str()
             && terminal.locator.is_holder_of(hello);
@@ -462,6 +522,66 @@ impl Watches {
             Ok((client, events))
         } else {
             Err(Unanswered::Gone)
+        }
+    }
+
+    /// Whether the watch's holder has gone, its socket refusing connections: on macOS a hung
+    /// holder whose accept queue is full refuses every one, as a socket nothing listens at does.
+    /// It is gone only once the host shows it not holding the socket, with no doubt of that; a
+    /// holder shown holding it, or one the host can't tell of, is asked again for as long as it
+    /// runs. The host is asked on a thread of its own, one at a time for each terminal, and waited
+    /// on for no longer than a hello, nor past the watch's end; a read still blocked then is left
+    /// to finish on its own, and holds up nothing.
+    #[cfg(target_os = "macos")]
+    async fn refused(&self, terminal: &HolderRef, token: &CancellationToken) -> Unanswered {
+        use bazhen_pid::listener::Listener;
+        let terminal_id = terminal.terminal_id.clone();
+        let first = self
+            .naming_of
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(terminal_id.clone());
+        if !first {
+            return Unanswered::Silent;
+        }
+        let (answer_to, answered) = tokio::sync::oneshot::channel();
+        let host = self.naming.clone();
+        let naming_of = Arc::clone(&self.naming_of);
+        let socket = terminal.locator.socket.clone();
+        let candidates: Vec<OsPid> = terminal
+            .holder()
+            .map(|holder| holder.pid)
+            .into_iter()
+            .collect();
+        let asked = std::thread::Builder::new()
+            .name("bazhen-listener".to_owned())
+            .spawn(move || {
+                let answer = (host.0)(&socket, &candidates);
+                naming_of
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&terminal_id);
+                // A watch that has stopped waiting has dropped the other end.
+                let _ = answer_to.send(answer);
+            });
+        if asked.is_err() {
+            self.naming_of
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&terminal.terminal_id);
+            return Unanswered::Silent;
+        }
+        let bounded = pin!(tokio::time::timeout(self.hello, answered));
+        match select(pin!(token.cancelled()), bounded).await {
+            Either::Left(_) => Unanswered::Cancelled,
+            Either::Right((
+                Ok(Ok(Ok(Named {
+                    listener: Listener::Unheld,
+                    doubt: None,
+                }))),
+                _,
+            )) => Unanswered::Gone,
+            Either::Right(_) => Unanswered::Silent,
         }
     }
 
@@ -591,10 +711,16 @@ mod tests {
     /// `runs` says so.
     fn watches(hello: Duration, runs: &Arc<std::sync::atomic::AtomicBool>) -> Arc<Watches> {
         let runs = Arc::clone(runs);
-        Arc::new(Watches::new(
-            hello,
-            Running::new(move |_| runs.load(Ordering::Relaxed)),
-        ))
+        let watches = Watches::new(hello, Running::new(move |_| runs.load(Ordering::Relaxed)));
+        #[cfg(target_os = "macos")]
+        let watches = watches.naming(unheld());
+        Arc::new(watches)
+    }
+
+    /// A host that shows no holder at any socket.
+    #[cfg(target_os = "macos")]
+    fn unheld() -> Naming {
+        Naming::new(|_, _| Ok(bazhen_pid::listener::Listener::Unheld.into()))
     }
 
     fn running() -> Arc<std::sync::atomic::AtomicBool> {
@@ -790,10 +916,11 @@ mod tests {
                         running,
                         ..FakeHost::default()
                     });
-                    let watches = Arc::new(Watches::new(
-                        hello,
-                        Running::new(move |holder| host.may_run(holder)),
-                    ));
+                    let watches =
+                        Watches::new(hello, Running::new(move |holder| host.may_run(holder)));
+                    #[cfg(target_os = "macos")]
+                    let watches = watches.naming(unheld());
+                    let watches = Arc::new(watches);
                     let (watches, mut told, holder, _) =
                         watching_with(watches, &socket, |_| {}).await;
                     assert_eq!(next(&mut told).await, Some(titled()));
@@ -987,5 +1114,134 @@ mod tests {
             })
         });
         assert_eq!(watched, [None, Some(titled()), None]);
+    }
+
+    /// What `again` came to, as a word.
+    #[cfg(target_os = "macos")]
+    fn came(again: &Result<(HolderClient, HolderEvents), Unanswered>) -> &'static str {
+        match again {
+            Ok(_) => "answered",
+            Err(Unanswered::Gone) => "gone",
+            Err(Unanswered::Silent) => "silent",
+            Err(Unanswered::Cancelled) => "cancelled",
+        }
+    }
+
+    /// A watch's terminal whose holder, at this process's pid, has left a socket at `socket` that
+    /// refuses every connection, as a hung holder's whose accept queue is full does on macOS.
+    #[cfg(target_os = "macos")]
+    fn refusing(socket: &Path) -> HolderRef {
+        drop(std::os::unix::net::UnixListener::bind(socket).unwrap());
+        let mut hello = crate::fake_holder::fake_hello();
+        named(&mut hello);
+        hello.holder_pid = Pid::new(u64::from(
+            rustix::process::getpid().as_raw_pid().unsigned_abs(),
+        ))
+        .unwrap();
+        HolderRef {
+            terminal_id: terminal_id(),
+            locator: HolderLocator::of(socket.to_path_buf(), &hello, None),
+        }
+    }
+
+    /// A holder refusing its connection is lost only once the host shows it not holding its
+    /// socket with no doubt of that; shown holding it, doubted, or unreadable, it is asked again.
+    /// The host is asked of the watch's own holder.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn loses_a_holder_refusing_its_connection_only_once_the_host_shows_it_unheld() {
+        use bazhen_pid::listener::Listener;
+        let dir = TempDir::new();
+        let socket = dir.path().join("t.sock");
+        let terminal = refusing(&socket);
+        let own = rustix::process::getpid();
+        let cases: [(Result<Named, Unnamed>, &str); 4] = [
+            (Ok(Listener::Held(own).into()), "silent"),
+            (
+                Ok(Named {
+                    listener: Listener::Unheld,
+                    doubt: Some("no lock file".to_owned()),
+                }),
+                "silent",
+            ),
+            (Err(Unnamed::Failed("EPERM".to_owned())), "silent"),
+            (Ok(Listener::Unheld.into()), "gone"),
+        ];
+        for (named, expected) in cases {
+            let asked = Arc::new(Mutex::new(Vec::new()));
+            let seen = Arc::clone(&asked);
+            let watches = Watches::new(Duration::from_secs(5), Running::new(|_| true)).naming(
+                Naming::new(move |at, candidates| {
+                    seen.lock()
+                        .unwrap()
+                        .push((at.to_owned(), candidates.to_vec()));
+                    named.clone()
+                }),
+            );
+            let again = block_on(watches.again(&terminal, &CancellationToken::new()));
+            assert_eq!(
+                (came(&again), asked.lock().unwrap().clone()),
+                (expected, vec![(socket.clone(), vec![own])])
+            );
+        }
+    }
+
+    /// A host whose read blocks is waited on no longer than a hello, and not at all past the
+    /// watch's end; while it is still blocked no second read starts for the terminal, and once it
+    /// returns the next ask reads again.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn waits_on_a_blocked_host_no_longer_than_a_hello_nor_past_the_watch() {
+        use std::sync::mpsc;
+        let dir = TempDir::new();
+        let terminal = refusing(&dir.path().join("t.sock"));
+        let hello = Duration::from_millis(300);
+        let (release, released) = mpsc::channel::<()>();
+        let released = Arc::new(Mutex::new(released));
+        let reads = Arc::new(AtomicU64::new(0));
+        let counted = Arc::clone(&reads);
+        let watches =
+            Watches::new(hello, Running::new(|_| true)).naming(Naming::new(move |_, _| {
+                counted.fetch_add(1, Ordering::Relaxed);
+                released.lock().unwrap().recv().unwrap();
+                Ok(bazhen_pid::listener::Listener::Unheld.into())
+            }));
+        let token = CancellationToken::new();
+        let started = Instant::now();
+        let bounded = block_on(watches.again(&terminal, &token));
+        let waited = started.elapsed();
+        let again = block_on(watches.again(&terminal, &token));
+        assert_eq!(
+            (came(&bounded), came(&again), reads.load(Ordering::Relaxed)),
+            ("silent", "silent", 1)
+        );
+        assert!(waited >= hello && waited < hello * 3, "{waited:?}");
+        release.send(()).unwrap();
+        let idle = Instant::now();
+        while !watches.naming_of.lock().unwrap().is_empty() {
+            assert!(
+                idle.elapsed() < PATIENCE,
+                "the read never let go of its terminal"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let ending = CancellationToken::new();
+        let cancel = ending.clone();
+        let started = Instant::now();
+        let ended = block_on(async {
+            let cancelling = async {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                cancel.cancel();
+            };
+            futures_util::future::join(watches.again(&terminal, &ending), cancelling)
+                .await
+                .0
+        });
+        assert_eq!(
+            (came(&ended), reads.load(Ordering::Relaxed)),
+            ("cancelled", 2)
+        );
+        assert!(started.elapsed() < hello, "{:?}", started.elapsed());
+        release.send(()).unwrap();
     }
 }

@@ -46,6 +46,25 @@ pub(crate) enum Unnamed {
     Failed(String),
 }
 
+/// The listener named at a socket, and why an `Unheld` may be wrong, where the read that found it
+/// unheld couldn't see all it would need to: on macOS, no lock file beside the socket, which a
+/// holder whose lock was removed still holds the old one of, or a candidate's descriptors that
+/// couldn't be described. A doubted `Unheld` is no proof that nothing holds the socket.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Named {
+    pub(crate) listener: Listener,
+    pub(crate) doubt: Option<String>,
+}
+
+impl From<Listener> for Named {
+    fn from(listener: Listener) -> Self {
+        Self {
+            listener,
+            doubt: None,
+        }
+    }
+}
+
 pub(crate) trait Host: Send + Sync + fmt::Debug {
     fn start(&self, options: StartHolderOptions) -> Boxed<Result<Started, StartError>>;
     fn probe(&self, caps: TerminalCaps) -> Boxed<Result<Containment, CapsRefused>>;
@@ -67,8 +86,8 @@ pub(crate) trait Host: Send + Sync + fmt::Debug {
     fn mark(&self, holder: HolderProcess) -> Option<u64>;
     /// The one of `candidates` that holds the listening socket bound at `socket`'s file, named
     /// with no connection to it (by `sock_diag` and `/proc` on Linux, by libproc on macOS), or
-    /// `Unheld` when none of them does. It blocks, on a few syscalls.
-    fn listener(&self, socket: &Path, candidates: &[Pid]) -> Result<Listener, Unnamed>;
+    /// `Unheld` when none of them does, with any doubt of that. It blocks, on a few syscalls.
+    fn listener(&self, socket: &Path, candidates: &[Pid]) -> Result<Named, Unnamed>;
 }
 
 impl dyn Host + '_ {
@@ -137,19 +156,21 @@ impl Host for System {
         holder_mark(holder)
     }
 
-    fn listener(&self, socket: &Path, candidates: &[Pid]) -> Result<Listener, Unnamed> {
+    fn listener(&self, socket: &Path, candidates: &[Pid]) -> Result<Named, Unnamed> {
         kernel_listener(socket, candidates)
     }
 }
 
 /// `Host::listener` on this machine, by `sock_diag` and `/proc`.
 #[cfg(target_os = "linux")]
-pub(crate) fn kernel_listener(socket: &Path, candidates: &[Pid]) -> Result<Listener, Unnamed> {
+pub(crate) fn kernel_listener(socket: &Path, candidates: &[Pid]) -> Result<Named, Unnamed> {
     use bazhen_pid::listener::{ListenerError, listener_among};
-    listener_among(socket, candidates).map_err(|error| match error {
-        ListenerError::Unavailable(_) => Unnamed::Unavailable(error.to_string()),
-        error => Unnamed::Failed(error.to_string()),
-    })
+    listener_among(socket, candidates)
+        .map(Named::from)
+        .map_err(|error| match error {
+            ListenerError::Unavailable(_) => Unnamed::Unavailable(error.to_string()),
+            error => Unnamed::Failed(error.to_string()),
+        })
 }
 
 /// `Host::listener` on this machine: the one of `candidates` that holds a Unix socket listening
@@ -157,43 +178,63 @@ pub(crate) fn kernel_listener(socket: &Path, candidates: &[Pid]) -> Result<Liste
 /// libproc describes their descriptors (`bazhen_peer::listener`). A holder binds its socket by its
 /// bare name, from inside its directory, so libproc's name for it says nothing of the root: the
 /// lock, which a holder holds for its whole life and binds the name only under, does. With no lock
-/// there, or every candidate shown holding no such pair or gone, none holds it.
+/// there, or every candidate shown holding no such pair or gone, none holds it: doubted where
+/// there is no lock file, or where a candidate's descriptors were skipped.
 #[cfg(target_os = "macos")]
-pub(crate) fn kernel_listener(socket: &Path, candidates: &[Pid]) -> Result<Listener, Unnamed> {
+pub(crate) fn kernel_listener(socket: &Path, candidates: &[Pid]) -> Result<Named, Unnamed> {
     use std::io;
     use std::os::unix::ffi::OsStrExt as _;
 
     use bazhen_peer::listener::{NotShown, file_at, listens};
 
+    let doubted = |doubt: &str| Named {
+        listener: Listener::Unheld,
+        doubt: Some(doubt.to_owned()),
+    };
     let lock = match file_at(&socket.with_extension("lock")) {
         Ok(Some(lock)) => lock,
-        Ok(None) => return Ok(Listener::Unheld),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Listener::Unheld),
+        Ok(None) => return Ok(doubted("its lock file isn't a regular file")),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(doubted(NO_LOCK)),
         Err(e) => return Err(Unnamed::Failed(format!("its lock file can't be read: {e}"))),
     };
     let path = socket.as_os_str().as_bytes();
     let name = socket.file_name().map_or(path, std::ffi::OsStr::as_bytes);
     let mut unread = Vec::new();
+    let mut skipped = Vec::new();
     for &pid in candidates {
         if pid.as_raw_pid() <= 1 {
             unread.push(format!("pid {} is never read", pid.as_raw_pid()));
             continue;
         }
         match listens(pid, &[name, path], lock) {
-            Ok(_) => return Ok(Listener::Held(pid)),
+            Ok(_) => return Ok(Listener::Held(pid).into()),
             Err(e @ NotShown::Unreadable(_)) => {
                 unread.push(format!("pid {}: {e}", pid.as_raw_pid()));
             }
+            Err(e @ (NotShown::NoListener { .. } | NotShown::NoLock { .. })) if e.skipped() > 0 => {
+                skipped.push(format!(
+                    "pid {}: {} of its descriptors couldn't be read",
+                    pid.as_raw_pid(),
+                    e.skipped()
+                ));
+            }
             // One that has exited holds nothing, as one shown holding no listener or lock.
-            Err(NotShown::Exited | NotShown::NoListener | NotShown::NoLock { .. }) => {}
+            Err(NotShown::Exited | NotShown::NoListener { .. } | NotShown::NoLock { .. }) => {}
         }
     }
-    if unread.is_empty() {
-        Ok(Listener::Unheld)
-    } else {
+    if !unread.is_empty() {
         Err(Unnamed::Failed(unread.join("; ")))
+    } else if skipped.is_empty() {
+        Ok(Listener::Unheld.into())
+    } else {
+        Ok(doubted(&skipped.join("; ")))
     }
 }
+
+/// The doubt of an `Unheld` read with no lock file beside the socket.
+#[cfg(target_os = "macos")]
+pub(crate) const NO_LOCK: &str = "no lock file is beside its socket, and a holder whose lock \
+     file was removed holds the old one until it next looks";
 
 #[cfg(test)]
 mod tests {
@@ -209,6 +250,34 @@ mod tests {
                 process::comm(me).unwrap(),
                 start_time::of(me).unwrap().get()
             )
+        );
+    }
+
+    /// This process listening at a socket, read through libproc: with no lock file beside it, no
+    /// candidate is shown holding it, and that is doubted; with a lock file it holds no descriptor
+    /// of, that is sure; holding one, it is named.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn doubts_an_unheld_read_only_without_a_lock_file() {
+        let dir = crate::test_support::TempDir::new();
+        let socket = dir.path().join("t.sock");
+        let _listening = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let me = rustix::process::getpid();
+        let unlocked = kernel_listener(&socket, &[me]);
+        std::fs::File::create(socket.with_extension("lock")).unwrap();
+        let unheld = kernel_listener(&socket, &[me]);
+        let _lock = std::fs::File::open(socket.with_extension("lock")).unwrap();
+        let held = kernel_listener(&socket, &[me]);
+        assert_eq!(
+            [unlocked, unheld, held],
+            [
+                Ok(Named {
+                    listener: Listener::Unheld,
+                    doubt: Some(NO_LOCK.to_owned()),
+                }),
+                Ok(Listener::Unheld.into()),
+                Ok(Listener::Held(me).into()),
+            ]
         );
     }
 }
