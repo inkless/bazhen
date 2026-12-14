@@ -1,7 +1,8 @@
 //! Which of CI's test jobs a pull request's change can affect: `cargo xtask affected`. Any event
 //! but a pull request, and any change it can't place, runs everything; so does a change to what
 //! every job builds or runs with (the lockfiles, the toolchain, CI, the Makefile, scripts, the
-//! standards, xtask, the fuzz crates). A change only to crates runs the Rust tests of each crate
+//! standards, xtask, the fuzz crates) or to a member's manifest, as cargo unifies the features
+//! of a dependency members share. A change only to crates runs the Rust tests of each crate
 //! that can see it: every crate whose build changes with it, through a cargo dependency or a
 //! binary its code runs (`RUNS`), and every crate whose tests use one of those, through a
 //! dev-dependency or a binary they run (`TESTED_WITH`); with the tests that read every file of
@@ -42,8 +43,9 @@ const FULL_DIRS: [&str; 6] = [
     "crates/bazhen-xtask/",
 ];
 
-/// Prose: no build, server or browser reads it, but the readers in `READERS` may.
-const DOCS_DIRS: [&str; 2] = ["docs/", "site/"];
+/// Prose: no build, server or browser reads it, but the readers in `READERS` may. The agents'
+/// skills are read by agents and by the standards gate, which `check` runs on every change.
+const DOCS_DIRS: [&str; 3] = ["docs/", "site/", ".agents/skills/"];
 
 /// The web client, the design, and the scripts `make tokens` writes the client's tokens from the
 /// design with, by the prefixes of their paths: no crate builds on, embeds or lists them, so of
@@ -87,7 +89,7 @@ pub(crate) struct Reader {
     pub(crate) reads: fn(&str) -> bool,
 }
 
-pub(crate) const READERS: [Reader; 4] = [
+pub(crate) const READERS: [Reader; 3] = [
     // Every tracked file but the web's, which installs no tool, for a tool named at a version
     // other than its pin. Its scan skips `WEB_PATHS`, held to them by
     // `skips_in_the_scan_for_pins_what_the_web_holds`.
@@ -100,14 +102,6 @@ pub(crate) const READERS: [Reader; 4] = [
         binary: "bazhen-falsify::census",
         reads: is_typescript,
     },
-    // Every crate's files, copied into a workspace whose xtask it builds and formats. What it builds
-    // is xtask and the libraries xtask links, which cargo selects it for, and rustfmt's verdict on
-    // the copy is `check`'s on the same files; only a member's manifest, which cargo reads to build
-    // in the copy, can fail it alone.
-    Reader {
-        binary: "bazhen-xtask::wrapper",
-        reads: |path| path.starts_with("crates/") && path.ends_with("/Cargo.toml"),
-    },
     // Every crate's Rust source, for what the tables here say the crates read and run: the
     // guards that hold them so are this crate's unit tests, which a test binary can't reach.
     Reader {
@@ -119,7 +113,7 @@ pub(crate) const READERS: [Reader; 4] = [
 /// Sources that list the repository's files but that no test runs over this repository, each
 /// with why. Kept, with `READERS`, to every source that runs `git ls-files`.
 #[cfg(test)]
-const NOT_READERS: [(&str, &str); 3] = [
+const NOT_READERS: [(&str, &str); 4] = [
     (
         "crates/bazhen-standards/src/tree.rs",
         "lists the tree the standards run over; its test lists a scratch repository",
@@ -127,6 +121,12 @@ const NOT_READERS: [(&str, &str); 3] = [
     (
         "crates/bazhen-test-real/src/context.rs",
         "copies a worktree's untracked files into a container, only when make test-real runs",
+    ),
+    (
+        "crates/bazhen-xtask/tests/wrapper.rs",
+        "copies every crate into a workspace whose xtask it builds and formats: what it builds is \
+         what cargo selects xtask's tests for, rustfmt's verdict on the copy is `check`'s, and a \
+         member's manifest, which cargo reads to build in the copy, runs everything",
     ),
     (
         "crates/bazhen-falsify/src/rust_half.rs",
@@ -413,6 +413,15 @@ fn place<'g>(path: &str, graph: &'g Graph) -> Place<'g> {
     if FULL_FILES.contains(&path) || FULL_DIRS.iter().any(|d| path.starts_with(d)) {
         return Place::Everything("what every job builds or runs with");
     }
+    // A dependency or feature one member's manifest names changes how every member that shares
+    // the dependency builds, as `cargo test --workspace` unifies its features: no closure over
+    // the members shows which.
+    if graph
+        .values()
+        .any(|m| path == format!("{}Cargo.toml", m.dir))
+    {
+        return Place::Everything("a member's manifest");
+    }
     if let Some((name, _)) = graph.iter().find(|(_, m)| path.starts_with(&m.dir)) {
         return Place::Crate(name);
     }
@@ -696,7 +705,11 @@ mod tests {
         // Each row's control differs from it in one part and narrows.
         for (full, control) in [
             ("Cargo.lock", "crates/bazhen-leaf/Cargo.lock"),
-            ("Cargo.toml", "crates/bazhen-leaf/Cargo.toml"),
+            ("Cargo.toml", "docs/Cargo.toml"),
+            (
+                "crates/bazhen-leaf/Cargo.toml",
+                "crates/bazhen-leaf/tests/fixture/Cargo.toml",
+            ),
             ("rust-toolchain.toml", "docs/rust-toolchain.md"),
             ("Makefile", "docs/Makefile.md"),
             ("pnpm-lock.yaml", "docs/pnpm-lock.md"),
@@ -731,6 +744,7 @@ mod tests {
             ("site/a.MTS", "site/a.html"),
             ("sub/README.md", "README.md"),
             ("LICENSE", "LICENSE-MIT"),
+            (".agents/other/SKILL.md", ".agents/skills/a/SKILL.md"),
         ] {
             let selection = on_pr(&["docs/b.md", full]);
             assert_eq!(selection.rust, Rust::All, "{full}");
@@ -746,6 +760,10 @@ mod tests {
             &["docs/standards/code.md"][..],
             &["site/index.html", "README.md", "AGENTS.md"],
             &["LICENSE-MIT", "docs/a.PNG"],
+            &[
+                ".agents/skills/bz-a/SKILL.md",
+                ".agents/skills/bz-a/notes/b.md",
+            ],
         ] {
             let selection = on_pr(docs);
             assert_eq!(
@@ -954,15 +972,6 @@ mod tests {
                 "bazhen-leaf-tester",
                 "bazhen-leaf-user",
                 "bazhen-xtask::pins"
-            ])
-        );
-        let manifest = on_pr(&["crates/bazhen-leaf-tester/Cargo.toml"]).rust;
-        assert_eq!(
-            manifest,
-            only(&[
-                "bazhen-leaf-tester",
-                "bazhen-xtask::pins",
-                "bazhen-xtask::wrapper"
             ])
         );
         // xtask's unit tests, whose guards read every crate's Rust source, run for any of it.
@@ -1681,6 +1690,8 @@ mod tests {
         assert!(rust.contains("bazhen-daemon") && cli.api, "{rust:?}");
         let docs = select("pull_request", &["docs/a.md".to_owned()], &graph);
         assert_eq!(docs.rust, only(&["bazhen-xtask::pins"]));
+        let manifest = ["crates/bazhen-daemon/Cargo.toml".to_owned()];
+        assert_eq!(select("pull_request", &manifest, &graph).rust, Rust::All);
     }
 
     /// Where a member's sources name another's: its own code, or only its tests.
