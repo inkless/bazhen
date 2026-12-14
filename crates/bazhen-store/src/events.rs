@@ -318,6 +318,8 @@ pub struct Writer<'a> {
     /// once this commits.
     pub(crate) scrub: Cell<bool>,
     pub(crate) gate: &'a crate::gate::Gate,
+    /// The event types and kinds of item the store opened with.
+    pub(crate) kinds: &'a Kinds,
 }
 
 impl Writer<'_> {
@@ -564,6 +566,7 @@ impl std::fmt::Debug for LayerEvent {
 #[derive(Debug, Clone, Default)]
 pub struct Kinds {
     layers: Vec<&'static [EventKind]>,
+    attention: Vec<&'static [crate::AttentionKindSpec]>,
 }
 
 impl Kinds {
@@ -575,6 +578,7 @@ impl Kinds {
     pub fn new(layers: &[crate::Segment]) -> Self {
         Self {
             layers: layers.iter().map(|layer| layer.events).collect(),
+            attention: layers.iter().map(|layer| layer.attention).collect(),
         }
     }
 
@@ -593,6 +597,15 @@ impl Kinds {
                 .flat_map(|events| events.iter())
                 .find(|kind| kind.name == name)
         })
+    }
+
+    /// The layer's kind of item named `name`, if a layer the store opened with declares one.
+    #[must_use]
+    pub fn attention(&self, name: &str) -> Option<&'static crate::AttentionKindSpec> {
+        self.attention
+            .iter()
+            .flat_map(|kinds| kinds.iter())
+            .find(|kind| kind.name == name)
     }
 }
 
@@ -1765,6 +1778,7 @@ mod tests {
         owns: &[],
         migrations: &[],
         events: &[KEPT],
+        attention: &[],
     };
 
     fn kept(kind: &'static str) -> LayerEvent {

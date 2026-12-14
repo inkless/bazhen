@@ -7,8 +7,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bazhen_protocol::events::{EVENT_KINDS, event_kind};
+use bazhen_protocol::mail::AttentionKind;
 use rusqlite::Connection;
 
+use crate::attention::LAYER_ACTIONS;
 use crate::{Migration, Segment};
 
 /// What the store keeps that no migration makes: its ledger, the numbering runner's version, and
@@ -95,6 +97,7 @@ pub(crate) fn clashes(core: &[Migration], layers: &[Segment]) -> rusqlite::Resul
             }
         }
     }
+    attention_clashes(layers, &mut out);
     if layers.iter().all(|l| l.owns.is_empty()) {
         return Ok(out);
     }
@@ -119,6 +122,40 @@ pub(crate) fn clashes(core: &[Migration], layers: &[Segment]) -> rusqlite::Resul
         }
     }
     Ok(out)
+}
+
+/// What `layers`' kinds of item claim that they mayn't, each said in a line into `out`: no name,
+/// one a core kind or another layer's has, and an action but reply and dismiss.
+fn attention_clashes(layers: &[Segment], out: &mut Vec<String>) {
+    let mut kinds: BTreeMap<&str, &str> = BTreeMap::new();
+    for layer in layers {
+        for kind in layer.attention {
+            if kind.name.is_empty()
+                || AttentionKind::KNOWN
+                    .iter()
+                    .any(|core| core.as_str() == kind.name)
+            {
+                out.push(format!(
+                    "{} raises {:?}, a core kind of item, or one with no name",
+                    layer.name, kind.name
+                ));
+            } else if let Some(first) = kinds.insert(kind.name, layer.name) {
+                out.push(format!(
+                    "{} raises {}, which {first} raises",
+                    layer.name, kind.name
+                ));
+            }
+            for action in kind.actions {
+                if !LAYER_ACTIONS.contains(action) {
+                    out.push(format!(
+                        "{}'s {} offers {action:?}, which a layer's item can't: only reply and \
+                         dismiss",
+                        layer.name, kind.name
+                    ));
+                }
+            }
+        }
+    }
 }
 
 /// Who owns `name`: the layer of `layers` declaring it, or else the core.
@@ -215,12 +252,14 @@ mod tests {
                 owns: &["notes", "recent"],
                 migrations: &[NOTES],
                 events: &[],
+                attention: &[],
             },
             Segment {
                 name: "pins",
                 owns: &["pins"],
                 migrations: &[],
                 events: &[],
+                attention: &[],
             },
         ];
         assert_eq!(clashes(MIGRATIONS, &layers).unwrap(), Vec::<String>::new());
@@ -245,18 +284,21 @@ mod tests {
                 ],
                 migrations: &[NOTES, CODE],
                 events: &[],
+                attention: &[],
             },
             Segment {
                 name: "notes",
                 owns: &["NOTES", "schema_version"],
                 migrations: &[NOTES, CORE_NAMED],
                 events: &[],
+                attention: &[],
             },
             Segment {
                 name: "core",
                 owns: &[],
                 migrations: &[],
                 events: &[],
+                attention: &[],
             },
         ];
         assert_eq!(
@@ -284,12 +326,63 @@ mod tests {
             owns: &[],
             migrations: &[],
             events: &[],
+            attention: &[],
         };
         assert_eq!(
             clashes(MIGRATIONS, &[named("work:x"), named("work"), named("a:")]).unwrap(),
             [
                 "a layer is named \"work:x\", with a ':', which splits a layer's name from its keys",
                 "a layer is named \"a:\", with a ':', which splits a layer's name from its keys",
+            ]
+        );
+    }
+
+    #[test]
+    fn refuses_a_layer_raising_a_core_kind_another_layer_s_or_one_offering_more_than_reply_or_dismiss()
+     {
+        use bazhen_protocol::mail::AttentionAction;
+
+        use crate::AttentionKindSpec;
+
+        const fn kind(
+            name: &'static str,
+            actions: &'static [AttentionAction],
+        ) -> AttentionKindSpec {
+            AttentionKindSpec {
+                name,
+                summary: "s",
+                actions,
+                held: false,
+            }
+        }
+        const NOTES: &[AttentionKindSpec] = &[
+            kind(
+                "note.stale",
+                &[AttentionAction::Reply, AttentionAction::Dismiss],
+            ),
+            kind("escalation", &[AttentionAction::Dismiss]),
+            kind("", &[]),
+            kind(
+                "note.lost",
+                &[AttentionAction::Allow, AttentionAction::Resend],
+            ),
+        ];
+        const OTHER: &[AttentionKindSpec] = &[kind("note.stale", &[])];
+        let layer = |name: &'static str, attention: &'static [AttentionKindSpec]| Segment {
+            name,
+            owns: &[],
+            migrations: &[],
+            events: &[],
+            attention,
+        };
+        assert_eq!(
+            clashes(MIGRATIONS, &[layer("notes", NOTES), layer("other", OTHER)]).unwrap(),
+            [
+                "notes raises \"escalation\", a core kind of item, or one with no name",
+                "notes raises \"\", a core kind of item, or one with no name",
+                "notes's note.lost offers Allow, which a layer's item can't: only reply and dismiss",
+                "notes's note.lost offers Resend, which a layer's item can't: only reply and dismiss",
+                "other raises note.stale, which notes raises",
             ]
         );
     }
@@ -317,12 +410,14 @@ mod tests {
                 owns: &[],
                 migrations: &[],
                 events: &[KEPT, CREATED, RENAMED],
+                attention: &[],
             },
             Segment {
                 name: "pins",
                 owns: &[],
                 migrations: &[],
                 events: &[KEPT],
+                attention: &[],
             },
         ];
         assert_eq!(

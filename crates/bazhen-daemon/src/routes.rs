@@ -323,7 +323,10 @@ impl Snapshotter {
                     .map(|shells| shells.opening_give_up()),
             },
             agents: shared.agents.clone(),
-            inbox: crate::attention::Inbox(Arc::clone(&shared.hooks.approvals)),
+            inbox: crate::attention::Inbox(
+                Arc::clone(&shared.hooks.approvals),
+                shared.store.kinds(),
+            ),
         }
     }
 

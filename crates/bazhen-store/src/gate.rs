@@ -42,11 +42,20 @@ pub(crate) enum Policy {
 pub struct Owner {
     owns: &'static [&'static str],
     pub(crate) events: &'static [EventKind],
+    pub(crate) attention: &'static [crate::AttentionKindSpec],
 }
 
 impl Owner {
-    pub(crate) const fn new(owns: &'static [&'static str], events: &'static [EventKind]) -> Self {
-        Self { owns, events }
+    pub(crate) const fn new(
+        owns: &'static [&'static str],
+        events: &'static [EventKind],
+        attention: &'static [crate::AttentionKindSpec],
+    ) -> Self {
+        Self {
+            owns,
+            events,
+            attention,
+        }
     }
 }
 
@@ -354,6 +363,7 @@ mod tests {
         owns: OWNS,
         migrations: &[NOTES],
         events: &[],
+        attention: &[],
     };
 
     /// A store with the layer, and a view over its notes that the core made, which it doesn't own.

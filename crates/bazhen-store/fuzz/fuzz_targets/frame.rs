@@ -29,6 +29,7 @@ const NOTES: Segment = Segment {
     owns: &[],
     migrations: &[],
     events: &[KEPT],
+    attention: &[],
 };
 
 // A stored row of any registered type, the core's or a layer's, holding any payload text, as a

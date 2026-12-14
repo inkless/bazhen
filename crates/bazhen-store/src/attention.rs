@@ -3,7 +3,7 @@
 
 use bazhen_protocol::agents::AgentState;
 use bazhen_protocol::ids::{AgentId, AttentionId, MessageId};
-use bazhen_protocol::mail::{ApprovalDetail, AttentionKind};
+use bazhen_protocol::mail::{ApprovalDetail, AttentionAction, AttentionKind};
 use bazhen_protocol::mail_events::{
     ApprovalDecision, AttentionAnswered, AttentionClosed, AttentionClosedReason, AttentionOpened,
     MailUndeliverable, UndeliverableReason,
@@ -21,6 +21,26 @@ const HARNESS_HELD: [AttentionKind; 2] = [AttentionKind::Approval, AttentionKind
 /// Kinds that tell the human something whether or not the agent that raised them is still there.
 /// They stay open until the human dismisses them.
 const HUMAN_HELD: [AttentionKind; 2] = [AttentionKind::Escalation, AttentionKind::TaskDone];
+
+/// A kind of item a layer raises for the human, declared with the layer and named as no core kind
+/// and no other layer's is. Every caller sees an item of it, an agent too, so all it shows beside
+/// its agent is what the layer was built with: its name, its summary and its actions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AttentionKindSpec {
+    /// The kind's name on the wire.
+    pub name: &'static str,
+    /// What an item of it says, the same for every item, so none holds text a person wrote.
+    pub summary: &'static str,
+    /// What the human can do about one: only reply and dismiss, the verbs the core serves for any
+    /// item. The others stand behind a harness's request or a stored message a layer's item lacks.
+    pub actions: &'static [AttentionAction],
+    /// Whether an item stays open once its agent closes, until the human dismisses it.
+    pub held: bool,
+}
+
+/// The actions a layer's kind may offer.
+pub(crate) const LAYER_ACTIONS: [AttentionAction; 2] =
+    [AttentionAction::Reply, AttentionAction::Dismiss];
 
 /// What a mail given up on opens, for the human to reply, send it again or dismiss.
 const UNDELIVERABLE: &str = "A message could not be delivered";
@@ -157,6 +177,68 @@ impl Writer<'_> {
             change: AttentionChange::Opened(Box::new(opened)),
         })?;
         Ok((attention, id))
+    }
+
+    /// Opens an item of the kind `kind` that `owner` raises, about `agent`, from `actor`, saying
+    /// the kind's summary; answers its id. A layer raises only its own kinds.
+    ///
+    /// # Errors
+    ///
+    /// [`AppendError::Refused`] for a kind `owner` doesn't raise; the append's.
+    pub fn raise_layer_attention(
+        &self,
+        owner: crate::Owner,
+        actor: crate::Actor,
+        kind: &str,
+        agent: &AgentId,
+    ) -> Result<AttentionId, AppendError> {
+        let spec = owner
+            .attention
+            .iter()
+            .find(|spec| spec.name == kind)
+            .ok_or_else(|| AppendError::Refused {
+                event: "attention.opened",
+                reason: "the layer doesn't raise that kind".to_owned(),
+            })?;
+        let attention = AttentionId::mint(
+            crate::now_ms(),
+            crate::urandom().map_err(AppendError::NoId)?,
+        );
+        let opened = raised(
+            agent,
+            AttentionKind::Unknown(spec.name.to_owned()),
+            spec.summary,
+            None,
+        );
+        self.append(&NewEvent::Attention {
+            attention: attention.clone(),
+            actor: actor.as_str().to_owned(),
+            change: AttentionChange::Opened(Box::new(opened)),
+        })?;
+        Ok(attention)
+    }
+
+    /// Closes the open item `id`, of a kind `owner` raises, from `actor`, as no longer needing the
+    /// human; answers its event's id. A layer closes only its own kinds' items.
+    ///
+    /// # Errors
+    ///
+    /// [`AppendError::Refused`] for an item the store doesn't have or of a kind `owner` doesn't
+    /// raise; the append's, refusing an item not open.
+    pub fn close_layer_attention(
+        &self,
+        owner: crate::Owner,
+        actor: crate::Actor,
+        id: &AttentionId,
+    ) -> Result<u64, AppendError> {
+        let item = self.reads().attention_item(id.as_str())?;
+        if !item.is_some_and(|item| owner.attention.iter().any(|k| k.name == item.kind.as_str())) {
+            return Err(AppendError::Refused {
+                event: "attention.closed",
+                reason: "the item isn't one of the layer's kinds".to_owned(),
+            });
+        }
+        self.close_attention(id, AttentionClosedReason::Stale, actor.as_str())
     }
 
     /// Closes the item `id` for `reason`, by `actor`: `user` for the human, else `system`.
@@ -430,7 +512,14 @@ pub(crate) fn react(w: &Writer<'_>, event: &NewEvent) -> Result<(), AppendError>
         } => {
             let open = w.reads().open_attention(agent.as_str())?;
             for item in open {
-                if !HARNESS_HELD.contains(&item.kind) && !HUMAN_HELD.contains(&item.kind) {
+                let layer_held = w
+                    .kinds
+                    .attention(item.kind.as_str())
+                    .is_some_and(|k| k.held);
+                if !HARNESS_HELD.contains(&item.kind)
+                    && !HUMAN_HELD.contains(&item.kind)
+                    && !layer_held
+                {
                     w.close_attention(&item.id, AttentionClosedReason::AgentClosed, "system")?;
                 }
             }
@@ -481,7 +570,12 @@ mod tests {
 
     /// A store with one agent, in `state`.
     fn store(dir: &TempDir, state: &str) -> Store {
-        let store = Store::open(&dir.db("attention.db")).unwrap();
+        layered(dir, state, &[])
+    }
+
+    /// A store opened with `layers`, with one agent, in `state`.
+    fn layered(dir: &TempDir, state: &str, layers: &[crate::Segment]) -> Store {
+        let store = Store::open_layered(&dir.db("attention.db"), layers).unwrap();
         store
             .db
             .execute_batch(&format!(
@@ -830,6 +924,112 @@ mod tests {
                 row("escalation", "open", None),
                 row("question", "open", None),
                 row("task_done", "open", None),
+            ]
+        );
+    }
+
+    const fn layer_kind(name: &'static str, held: bool) -> super::AttentionKindSpec {
+        super::AttentionKindSpec {
+            name,
+            summary: "A note went stale",
+            actions: &[AttentionAction::Reply, AttentionAction::Dismiss],
+            held,
+        }
+    }
+
+    const fn segment(
+        name: &'static str,
+        attention: &'static [super::AttentionKindSpec],
+    ) -> crate::Segment {
+        crate::Segment {
+            name,
+            owns: &[],
+            migrations: &[],
+            events: &[],
+            attention,
+        }
+    }
+
+    const NOTES: crate::Segment = segment(
+        "notes",
+        &[
+            layer_kind("note.stale", false),
+            layer_kind("note.kept", true),
+        ],
+    );
+    const OTHER: crate::Segment = segment("other", &[layer_kind("other.stale", false)]);
+
+    #[test]
+    fn a_layer_raises_and_closes_only_its_own_kinds_of_item_saying_the_kind_s_summary() {
+        let dir = TempDir::new("layer-kinds");
+        let mut store = layered(&dir, "running", &[NOTES, OTHER]);
+        let (notes, other) = (store.owner("notes").unwrap(), store.owner("other").unwrap());
+        let raise = |store: &mut Store, owner, kind| {
+            store.write(|w| w.raise_layer_attention(owner, crate::Actor::System, kind, &agent()))
+        };
+        let stale = raise(&mut store, notes, "note.stale").unwrap();
+        let theirs = raise(&mut store, other, "other.stale").unwrap();
+        let core = open(&mut store, AttentionKind::Escalation);
+        for kind in ["other.stale", "escalation", "note.lost"] {
+            let refused = raise(&mut store, notes, kind);
+            assert!(
+                matches!(refused, Err(crate::AppendError::Refused { .. })),
+                "{kind}: {refused:?}"
+            );
+        }
+        for id in [&theirs, &core] {
+            let refused = store.write(|w| w.close_layer_attention(notes, crate::Actor::System, id));
+            assert!(
+                matches!(refused, Err(crate::AppendError::Refused { .. })),
+                "{refused:?}"
+            );
+        }
+        store
+            .write(|w| w.close_layer_attention(notes, crate::Actor::System, &stale))
+            .unwrap();
+        assert_eq!(
+            items(&store),
+            vec![
+                row("note.stale", "closed", Some("stale")),
+                row("other.stale", "open", None),
+                row("escalation", "open", None),
+            ]
+        );
+        let summary: String = store
+            .db
+            .query_row(
+                "SELECT summary FROM attention_items WHERE id = ?1",
+                [stale.as_str()],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(summary, "A note went stale");
+    }
+
+    #[test]
+    fn an_agent_closing_leaves_open_a_layer_s_kind_held_past_it_and_closes_the_rest() {
+        let dir = TempDir::new("layer-held");
+        let mut store = layered(&dir, "closing", &[NOTES]);
+        let notes = store.owner("notes").unwrap();
+        for kind in ["note.stale", "note.kept"] {
+            store
+                .write(|w| w.raise_layer_attention(notes, crate::Actor::System, kind, &agent()))
+                .unwrap();
+        }
+        store
+            .write(|w| {
+                w.append(&NewEvent::Agent {
+                    agent: agent(),
+                    actor: "system".to_owned(),
+                    change: AgentChange::Closed,
+                })
+            })
+            .unwrap();
+        assert_eq!(
+            items(&store),
+            vec![
+                row("note.stale", "closed", Some("agent_closed")),
+                row("note.kept", "open", None),
             ]
         );
     }

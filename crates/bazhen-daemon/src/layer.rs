@@ -21,10 +21,11 @@ use axum::response::Response;
 use bazhen_protocol::agents::LaunchAgentRequest;
 pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode};
 use bazhen_protocol::edge::is_key_length;
-pub use bazhen_protocol::ids::AgentId;
+pub use bazhen_protocol::ids::{AgentId, AttentionId};
+pub use bazhen_protocol::mail::AttentionAction;
 pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName};
 pub use bazhen_protocol::shells::TuiTheme;
-pub use bazhen_store::{Actor, AppendError, EventKind, LayerEvent};
+pub use bazhen_store::{Actor, AppendError, AttentionKindSpec, EventKind, LayerEvent};
 use bazhen_store::{Gated, Migration, Owner, Segment};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -48,6 +49,10 @@ pub struct Layer {
     /// The event types it appends, through [`LayerTx::append`]: named as no core type and no other
     /// layer's is, or the daemon refuses to start. A frame of one keeps only the keys it streams.
     pub events: &'static [EventKind],
+    /// The kinds of item for the human it raises, through [`LayerTx::raise`]: named as no core
+    /// kind and no other layer's is, offering only reply and dismiss, or the daemon refuses to
+    /// start.
+    pub attention: &'static [AttentionKindSpec],
     /// Its routes, given the handle each request's caller acts through.
     pub routes: fn(RouteCore) -> Routes,
     /// Starts what it runs beside the daemon, on `TaskTracker`, which the daemon waits on as it
@@ -64,6 +69,7 @@ impl Layer {
             owns: &[],
             migrations: &[],
             events: &[],
+            attention: &[],
             routes: |_| Routes::default(),
             start: |_, _, _| {},
         }
@@ -75,6 +81,7 @@ impl Layer {
             owns: self.owns,
             migrations: self.migrations,
             events: self.events,
+            attention: self.attention,
         }
     }
 }
@@ -490,6 +497,28 @@ impl LayerTx<'_> {
     pub fn append(&self, event: &LayerEvent) -> Result<u64, AppendError> {
         self.writer.append_layer(self.owner, self.actor, event)
     }
+
+    /// Opens an item for the human of `kind`, one of the layer's kinds, about `agent`, in this
+    /// transaction; answers its id. It says the kind's summary and offers the kind's actions.
+    ///
+    /// # Errors
+    ///
+    /// [`AppendError`]: refused for a kind the layer doesn't raise.
+    pub fn raise(&self, kind: &str, agent: &AgentId) -> Result<AttentionId, AppendError> {
+        self.writer
+            .raise_layer_attention(self.owner, self.actor, kind, agent)
+    }
+
+    /// Withdraws the open item `id`, of one of the layer's kinds, in this transaction: it no
+    /// longer needs the human, and closes as stale.
+    ///
+    /// # Errors
+    ///
+    /// [`AppendError`]: refused for an item of a core kind or another layer's, or one not open.
+    pub fn withdraw(&self, id: &AttentionId) -> Result<u64, AppendError> {
+        self.writer
+            .close_layer_attention(self.owner, self.actor, id)
+    }
 }
 
 impl<'a> Deref for LayerTx<'a> {
@@ -645,6 +674,12 @@ mod tests {
         owns: &["notes"],
         migrations: NOTES,
         events: &[KEPT],
+        attention: &[AttentionKindSpec {
+            name: "note.stale",
+            summary: "A note went stale",
+            actions: &[AttentionAction::Reply, AttentionAction::Dismiss],
+            held: false,
+        }],
         routes: notes,
         ..Layer::named("notes")
     };
@@ -996,6 +1031,7 @@ mod tests {
             owns: &["others"],
             migrations: OTHERS,
             events: &[],
+            attention: &[],
         };
         let store = bazhen_store::Store::open_layered(&path, &[LAYER.segment(), other]).unwrap();
         crate::writer::start(store, &path).unwrap().0
@@ -1147,6 +1183,57 @@ mod tests {
         tx.execute("INSERT INTO notes (body) VALUES ('kept')", ())
             .map_err(AppendError::from)?;
         tx.append(&kept())
+    }
+
+    #[test]
+    fn raises_and_withdraws_its_own_kind_of_item_in_its_launch_s_write_and_no_core_kind() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let (launched, raised) = runtime()
+            .block_on(core.launch(launch("k-1"), |tx, agent| {
+                let refused = tx.raise("escalation", agent).is_err();
+                tx.raise("note.stale", agent).map(|id| (id, refused))
+            }))
+            .unwrap();
+        let (id, refused_core_kind) = raised.unwrap();
+        let agent = launched.agent_id;
+        let escalation = bazhen_protocol::mail_events::AttentionOpened {
+            agent_id: agent.clone(),
+            summary: "s".to_owned(),
+            kind: Some(bazhen_protocol::mail::AttentionKind::Escalation),
+            task_id: None,
+            message_id: None,
+            tool_use_id: None,
+            main_agent: true,
+            detail: None,
+        };
+        let core_item = runtime()
+            .block_on(
+                f.store
+                    .run(move |store| store.write(|w| w.open_attention(escalation))),
+            )
+            .unwrap()
+            .unwrap()
+            .0;
+        let closes = runtime()
+            .block_on(core.write(move |tx| {
+                let refused = tx.withdraw(&core_item).is_err();
+                tx.withdraw(&id).map(|_| refused)
+            }))
+            .unwrap()
+            .unwrap();
+        let reader = f.store.reader().unwrap();
+        let open: Vec<String> = reader
+            .reads()
+            .open_attention(agent.as_str())
+            .unwrap()
+            .into_iter()
+            .map(|item| item.kind.as_str().to_owned())
+            .collect();
+        assert_eq!(
+            (refused_core_kind, closes, open),
+            (true, true, vec!["escalation".to_owned()])
+        );
     }
 
     fn notes_of(f: &Fixture) -> i64 {

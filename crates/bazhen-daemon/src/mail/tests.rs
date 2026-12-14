@@ -86,10 +86,24 @@ pub(crate) fn fixture_with(
     limits: crate::config::LaunchLimits,
     terminals: u64,
 ) -> Fixture {
+    built(stub, limits, terminals, &[])
+}
+
+/// The fixture, its store opened with `layers`.
+pub(crate) fn fixture_on(stub: StubHarness, layers: &[bazhen_store::Segment]) -> Fixture {
+    built(stub, crate::config::LaunchLimits::default(), 100, layers)
+}
+
+fn built(
+    stub: StubHarness,
+    limits: crate::config::LaunchLimits,
+    terminals: u64,
+    layers: &[bazhen_store::Segment],
+) -> Fixture {
     let dir = TempDir::new("mail");
     let path = dir.path().join("bazhen.db");
-    let (store, thread) =
-        crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+    let opened = bazhen_store::Store::open_layered(&path, layers).unwrap();
+    let (store, thread) = crate::writer::start(opened, &path).unwrap();
     let home = dir.path().join("home");
     std::fs::create_dir_all(home.join("repo")).unwrap();
     let run = dir.path().join("run");
