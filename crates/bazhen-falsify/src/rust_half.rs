@@ -146,7 +146,7 @@ pub struct Judgement {
     pub elsewhere: Vec<RustTest>,
     /// What every shard of a sharded run must agree on, or `None` for a run without shards.
     pub assignment: Option<Assignment>,
-    /// Tests the mutants judge that this shard's mutants didn't kill, which the shards' mutants
+    /// Tests that passed unmutated and are the mutants' to judge, which the shards' mutants
     /// judge together, when gathered.
     pub deferred: Vec<RustTest>,
     /// What a shard's mutants came to for each test they judge, or `None` for a run without
@@ -1718,8 +1718,9 @@ impl Spread<'_> {
 
     /// Puts `shard`'s `verdicts` into `judgement`, and returns what its mutants came to for each
     /// test they judge. A test its breaks judge keeps its verdict. One the mutants judge is shard
-    /// 1's: it keeps the verdict unless none of the shard's mutants killed it, when the shards'
-    /// mutants together decide it, in gather. Another shard keeps none of their verdicts.
+    /// 1's, which keeps the verdicts the mutants don't decide, as a port's or a failure
+    /// unmutated; the shards' mutants together decide the rest, killed or not, in gather, which
+    /// credits a kill to the cut's first mutant to make it. Another shard keeps none of them.
     fn sort(
         &self,
         shard: Shard,
@@ -1734,12 +1735,12 @@ impl Spread<'_> {
                 continue;
             }
             let here = self.here(&verdict);
-            let survived = here == Here::Survived;
+            let by_mutants = matches!(here, Here::Survived | Here::Killed { .. });
             records.insert(key, here);
             if !shard.is_first() {
                 continue;
             }
-            if survived {
+            if by_mutants {
                 judgement.deferred.push(verdict.test);
             } else {
                 judgement.verdicts.push(verdict);

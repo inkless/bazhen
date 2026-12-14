@@ -336,7 +336,7 @@ fn with_mutants(agree: String, ledgers: &BTreeMap<String, Ledger>) -> Gathered {
         .values()
         .filter_map(|l| Some((l.shard, l.mutants.as_ref()?)))
         .collect();
-    if shares.is_empty() {
+    if shares.values().all(|s| s.records.is_empty()) {
         return Gathered { code: 0, said };
     }
     let (lines, invalid) = merged(&shares);

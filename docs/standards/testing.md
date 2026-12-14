@@ -453,11 +453,23 @@ worktree's dependencies, it prints the end of what pnpm said.
 
 `--shard <k>/<n>` judges one share of the branch's new Rust tests, which is how CI splits
 falsify (head) into three legs (`crates/bazhen-falsify/src/shard.rs`). Tests that share a
-control's break go to one shard together. The tests the mutants judge go to shard 1. Shard 1 also
-judges the TypeScript and reports the findings about the branch as a whole, such as a `Control:`
-line that names no new test. Each test's verdict depends only on runs of that test, so the shards
-together reach the verdicts a run without `--shard` does, and a run fails when any shard does.
-Local runs and `make test-real` don't shard.
+control's break go to one shard together. Shard 1 also judges the TypeScript and reports the
+findings about the branch as a whole, such as a `Control:` line that names no new test. Local
+runs and `make test-real` don't shard.
+
+The mutants are spread over the shards instead (`crates/bazhen-falsify/src/rust_half/cut.rs`).
+Every run, sharded or not, first finds the cut: the first 100 mutants of the listing, in turn,
+that apply. It finds them by applying each one and restoring the file, before anything builds. A
+run without shards tries the whole cut in turn. Shard k tries mutant i of the cut when i mod n is
+k - 1, so each shard has every file's first mutants. Each shard tries its mutants against every
+test the mutants judge. A test killed on any shard is KILLED by the cut's first mutant to kill
+it, the one a run without shards would credit. Shard 1 owns those tests and reports what the
+mutants don't decide, such as a test that fails unmutated. A test that survives a shard's mutants
+fails no shard: gather decides it (`crates/bazhen-falsify/src/spread.rs`). Breaks and mutants
+judge each test by runs of that test alone, so the shards together reach the verdicts a run
+without `--shard` does. A shard can only be stricter. It may reach a mutant before its deadline
+that the run without shards would have reached after it, and a test that doesn't run unmutated
+on any shard is INVALID.
 
 Each shard lists the tests on a runner of its own, so a listing that differs on one runner could
 leave a test judged twice or nowhere with every leg green. With `--ledger <dir>`, a shard writes
@@ -474,8 +486,14 @@ which fails unless:
   leaves one ledger, so the matrix running each shard once is the standards check's;
 - all the ledgers are of one commit, one falsify and one toolchain;
 - every shard passed;
-- every shard's assignment is shard 1's. Where one differs, gather names the shard and prints the
-  lines that differ.
+- every shard's assignment is shard 1's, the cut's mutants included. Where one differs, gather
+  names the shard and prints the lines that differ;
+- every test the mutants judge is KILLED by some shard's mutant.
+
+For each test the mutants judge, the ledger records what the shard's mutants came to: killed here
+(with the mutant's index in the cut), survived, settled by a port, or not run because it failed
+unmutated here. Gather merges these records and prints each test's verdict. A test no shard's
+mutant killed is INVALID, with the reason a run without shards would give.
 
 The standards check requires each falsify shard leg's step that passes `--shard` to pass
 `--ledger` too. It requires the required `falsify` job, or a job that `falsify` needs and checks

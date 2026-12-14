@@ -1008,8 +1008,8 @@ fn rust_judged(repo: &Repo<'_>) -> Result<Judgement, Unjudged> {
     repo.mutants.replace(rust.mutants.clone());
     for t in &rust.deferred {
         say(&format!(
-            "falsify: no mutant of this shard's share killed {}; the shards' mutants judge it \
-             together, as falsify gather merges them",
+            "falsify: {} is the mutants' to judge: the shards' mutants judge it together, as \
+             falsify gather merges them",
             t.key()
         ));
     }
