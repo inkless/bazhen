@@ -28,6 +28,26 @@ export const isApple = (userAgent: string) => /Macintosh|iPhone|iPad|iPod/.test(
 
 const MODIFIERS = ["ctrl", "alt", "shift", "meta"] as const;
 
+/** The keys a chord names by more than one character, as `KeyboardEvent.key` has them, lowercase. */
+const NAMED_KEYS: ReadonlySet<string> = new Set([
+  "enter",
+  "tab",
+  "escape",
+  "backspace",
+  "delete",
+  "insert",
+  "home",
+  "end",
+  "pageup",
+  "pagedown",
+  "arrowup",
+  "arrowdown",
+  "arrowleft",
+  "arrowright",
+  "contextmenu",
+  ...Array.from({ length: 24 }, (_, i) => `f${i + 1}`),
+]);
+
 export type ParsedKeyMap = { ok: true; map: KeyMap } | { ok: false; error: string };
 
 /**
@@ -60,8 +80,14 @@ export function matchKey(event: KeyChord, map: KeyMap): string | null {
 export function canonical(chord: string): string | null {
   const parts = chord.toLowerCase().split("+");
   const key = parts.pop();
-  if (key === undefined || key === "" || parts.some((p) => !isModifier(p))) return null;
+  if (key === undefined || !isKey(key) || parts.some((p) => !isModifier(p))) return null;
   return [...MODIFIERS.filter((m) => parts.includes(m)), key].join("+");
+}
+
+/** One character, or the name of a key that has none. */
+function isKey(key: string): boolean {
+  const first = key.codePointAt(0);
+  return (first !== undefined && String.fromCodePoint(first) === key) || NAMED_KEYS.has(key);
 }
 
 function isModifier(part: string): part is (typeof MODIFIERS)[number] {

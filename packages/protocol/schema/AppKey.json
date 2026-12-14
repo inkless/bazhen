@@ -8,6 +8,7 @@
     },
     "chords": {
       "items": {
+        "maxLength": 64,
         "type": "string"
       },
       "maxItems": 4,

@@ -185,6 +185,7 @@ version = "0.0.0"
 dependencies = [
  "bazhen-daemon",
  "bazhen-json",
+ "bazhen-protocol",
  "libfuzzer-sys",
  "serde_json",
  "unicode-segmentation",

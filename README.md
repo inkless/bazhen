@@ -152,20 +152,18 @@ must be an absolute path), so your rc files run again at every launch, like a ne
 
 ### On every device
 
-Key bindings in `~/.config/bazhen/keys.toml` (or `<BAZHEN_HOME>/config/keys.toml`) reach every
-device, read again when the file changes and a page is next shown: no restart.
+Terminal key bindings in `~/.config/bazhen/keys.toml` (or `<BAZHEN_HOME>/config/keys.toml`) reach
+every device, read again when the file changes and a page is next shown or focused: no restart.
 
 ```toml
-[app] # an app action: a chord, a list of up to 4, or false to unbind
-goto = "mod+k" # mod is ⌘ on Apple's platforms, Ctrl+Shift elsewhere
-
 [terminal] # what a chord sends to the terminal's program, or false to unbind
 "shift+enter" = "\u001b\r"
 "meta+." = false
 ```
 
-A chord is modifiers (`ctrl`, `alt`, `shift`, `meta`, and `mod` for app keys) then a key, joined by
-`+`. A terminal's text is at most 256 bytes and the file at most 64 KiB. A file Bazhen can't read,
+A chord is modifiers (`ctrl`, `alt`, `shift`, `meta`) then a key, one character or a key's name such
+as `enter`, `escape` or `f5`, joined by `+`. The file's `[app]` table, for the app's own shortcuts,
+is read and checked but not applied yet: the web app has no shortcuts to rebind. A terminal's text is at most 256 bytes and the file at most 64 KiB. A file Bazhen can't read,
 or an entry it can't use, never stops the daemon: it is skipped, and the page shows what was and
 why, above the terminal. A device's own `bazhen.keyMap` (below) applies over the file, chord by
 chord. To make a key map you set in one browser follow you, copy its entries into `[terminal]`,

@@ -1,3 +1,4 @@
+import { chordCases } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
 import {
   APPLE_KEY_MAP,
@@ -102,41 +103,8 @@ describe("terminal key map", () => {
 });
 
 /** The chord cases the daemon's grammar is held to as well, so the two can't drift. */
-const SHARED_CHORDS: unknown = JSON.parse(
-  Object.values(
-    import.meta.glob<string>("../../../../packages/protocol/fixtures/keys/chords.json", {
-      query: "?raw",
-      import: "default",
-      eager: true,
-    }),
-  )[0] ?? "null",
-);
-
-interface ChordCase {
-  chord: string;
-  terminal: string | null;
-}
-
-const isChordCase = (c: unknown): c is ChordCase =>
-  typeof c === "object" &&
-  c !== null &&
-  "chord" in c &&
-  typeof c.chord === "string" &&
-  "terminal" in c &&
-  (c.terminal === null || typeof c.terminal === "string");
-
-const SHARED_CASES: unknown[] = Array.isArray(SHARED_CHORDS) ? SHARED_CHORDS : [];
-
 describe("chords", () => {
-  const cases = SHARED_CASES.filter(isChordCase);
-
-  it("has the shared cases, refusals among them", () => {
-    expect(cases.length).toBeGreaterThan(0);
-    expect(cases).toHaveLength(SHARED_CASES.length);
-    expect(cases.some((c) => c.terminal === null)).toBe(true);
-  });
-
-  it.each(cases)("reads $chord as the daemon does for a terminal", ({ chord, terminal }) => {
+  it.each(chordCases())("reads $chord as the daemon does for a terminal", ({ chord, terminal }) => {
     expect(canonical(chord)).toBe(terminal);
   });
 });

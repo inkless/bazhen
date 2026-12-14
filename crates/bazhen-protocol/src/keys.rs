@@ -23,7 +23,10 @@ pub const ACTION_NAME_MAX: usize = 64;
 pub struct AppKey {
     #[cfg_attr(feature = "schema", schemars(length(max = ACTION_NAME_MAX)))]
     pub action: String,
-    #[cfg_attr(feature = "schema", schemars(length(max = ACTION_CHORDS_MAX)))]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(length(max = ACTION_CHORDS_MAX), inner(length(max = CHORD_MAX)))
+    )]
     pub chords: Vec<String>,
 }
 
@@ -32,6 +35,7 @@ pub struct AppKey {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "TerminalKey")]
 pub struct TerminalKey {
+    #[cfg_attr(feature = "schema", schemars(length(max = CHORD_MAX)))]
     pub chord: String,
     #[cfg_attr(
         feature = "schema",
@@ -107,6 +111,49 @@ pub fn action_name(name: &str) -> Result<(), String> {
 
 const MODIFIERS: [&str; 5] = ["mod", "ctrl", "alt", "shift", "meta"];
 
+/// The keys a chord names by more than one character, as a browser's `KeyboardEvent.key`, lowercase.
+const NAMED_KEYS: [&str; 39] = [
+    "enter",
+    "tab",
+    "escape",
+    "backspace",
+    "delete",
+    "insert",
+    "home",
+    "end",
+    "pageup",
+    "pagedown",
+    "arrowup",
+    "arrowdown",
+    "arrowleft",
+    "arrowright",
+    "contextmenu",
+    "f1",
+    "f2",
+    "f3",
+    "f4",
+    "f5",
+    "f6",
+    "f7",
+    "f8",
+    "f9",
+    "f10",
+    "f11",
+    "f12",
+    "f13",
+    "f14",
+    "f15",
+    "f16",
+    "f17",
+    "f18",
+    "f19",
+    "f20",
+    "f21",
+    "f22",
+    "f23",
+    "f24",
+];
+
 /// `Shift+Ctrl+Enter` as `ctrl+shift+enter`, so chords compare however they were written, or why
 /// it isn't a chord. Matches the web's terminal key map, which `chords.json` holds both to.
 ///
@@ -122,6 +169,11 @@ pub fn canonical_chord(chord: &str, chords: Chords) -> Result<String, String> {
     let key = parts.pop().unwrap_or_default();
     if key.is_empty() {
         return Err("a chord ends in a key".to_owned());
+    }
+    if key.chars().count() != 1 && !NAMED_KEYS.contains(&key) {
+        return Err(format!(
+            "{key:?} isn't a key: a chord ends in one character or a key's name, as enter, joined by +"
+        ));
     }
     let taken = |part: &str| MODIFIERS.contains(&part) && (chords == Chords::App || part != "mod");
     if let Some(part) = parts.iter().find(|p| !taken(p)) {
@@ -204,8 +256,16 @@ mod tests {
 
     #[test]
     fn a_chord_past_its_cap_is_refused_and_one_at_it_is_taken() {
-        let at = format!("ctrl+{}", "a".repeat(CHORD_MAX - 5));
-        assert_eq!(canonical_chord(&at, Chords::Terminal), Ok(at.clone()));
-        assert!(canonical_chord(&format!("{at}a"), Chords::Terminal).is_err());
+        let at = format!("{}home", "ctrl+".repeat(12));
+        assert_eq!(at.len(), CHORD_MAX);
+        assert_eq!(
+            canonical_chord(&at, Chords::Terminal),
+            Ok("ctrl+home".to_owned())
+        );
+        let over = format!("{}alt+a", "ctrl+".repeat(12));
+        assert_eq!(
+            canonical_chord(&over, Chords::Terminal),
+            Err(format!("a chord is at most {CHORD_MAX} bytes"))
+        );
     }
 }

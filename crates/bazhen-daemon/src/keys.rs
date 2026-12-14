@@ -11,8 +11,8 @@ use std::time::UNIX_EPOCH;
 
 use bazhen_client::{Unread, read_regular};
 use bazhen_protocol::keys::{
-    ACTION_CHORDS_MAX, AppKey, Chords, KeysProblem, KeysResponse, TERMINAL_TEXT_MAX, TerminalKey,
-    action_name, canonical_chord,
+    ACTION_CHORDS_MAX, ACTION_NAME_MAX, AppKey, Chords, KeysProblem, KeysResponse,
+    TERMINAL_TEXT_MAX, TerminalKey, action_name, canonical_chord,
 };
 use toml::de::{DeTable, DeValue};
 
@@ -85,8 +85,14 @@ impl Keys {
                 Unread::Io(err) => format!("can't read it: {}", reason(&err)),
             }),
         });
-        for KeysProblem { key, problem } in &now.problems {
-            tracing::warn!("bazhen: {}: {key} not applied: {problem}", file.display());
+        // A problem names an entry by its key, which is the human's writing: the log says only how
+        // many, and the page shows which.
+        if !now.problems.is_empty() {
+            tracing::warn!(
+                "bazhen: {}: {} problems, which the page shows",
+                file.display(),
+                now.problems.len()
+            );
         }
         *last = Some((signature, Arc::clone(&now)));
         now
@@ -149,15 +155,16 @@ pub fn parse_keys(bytes: &[u8]) -> KeysResponse {
 }
 
 fn app_keys(entries: &DeTable<'_>, problems: &mut Vec<KeysProblem>) -> Vec<AppKey> {
-    let mut bound: BTreeMap<&str, (String, Vec<String>)> = BTreeMap::new();
-    for (name, value) in entries {
-        let name = name.get_ref().as_ref();
-        let key = shown(Some("app"), name);
-        if let Err(problem) = action_name(name) {
+    let mut flat = Vec::new();
+    app_entries("", entries, &mut flat);
+    let mut bound: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
+    for (name, value) in flat {
+        let key = shown(Some("app"), &name);
+        if let Err(problem) = action_name(&name) {
             problems.push(KeysProblem { key, problem });
             continue;
         }
-        match app_chords(value.get_ref()) {
+        match app_chords(value) {
             Ok(chords) => {
                 bound.insert(name, (key, chords));
             }
@@ -167,16 +174,19 @@ fn app_keys(entries: &DeTable<'_>, problems: &mut Vec<KeysProblem>) -> Vec<AppKe
     let mut by_chord: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (action, (_, chords)) in &bound {
         for chord in chords {
-            by_chord.entry(chord).or_default().push(*action);
+            by_chord.entry(chord).or_default().push(action);
         }
     }
-    let shared: BTreeMap<&str, (String, &str)> = by_chord
+    let shared: BTreeMap<String, (String, String)> = by_chord
         .iter()
         .filter(|(_, actions)| actions.len() > 1)
         .flat_map(|(chord, actions)| {
             actions.iter().map(move |action| {
-                let other = actions.iter().find(|a| *a != action).copied();
-                (*action, ((*chord).to_owned(), other.unwrap_or(*action)))
+                let other = actions.iter().find(|a| *a != action).unwrap_or(action);
+                (
+                    (*action).to_owned(),
+                    ((*chord).to_owned(), (*other).to_owned()),
+                )
             })
         })
         .collect();
@@ -190,12 +200,28 @@ fn app_keys(entries: &DeTable<'_>, problems: &mut Vec<KeysProblem>) -> Vec<AppKe
                 });
                 None
             }
-            None => Some(AppKey {
-                action: action.to_owned(),
-                chords,
-            }),
+            None => Some(AppKey { action, chords }),
         })
         .collect()
+}
+
+/// `[app]`'s entries by their whole names, in the file's order. A table there is never an action's
+/// chords, so it is the start of its actions' names: `shell.new = "mod+t"` writes `shell` as one.
+/// One whose name is already over an action's cap isn't opened, so the names stay short.
+fn app_entries<'t>(
+    prefix: &str,
+    table: &'t DeTable<'_>,
+    flat: &mut Vec<(String, &'t DeValue<'t>)>,
+) {
+    for (name, value) in table {
+        let name = format!("{prefix}{}", name.get_ref());
+        match value.get_ref() {
+            DeValue::Table(inner) if name.len() <= ACTION_NAME_MAX => {
+                app_entries(&format!("{name}."), inner, flat);
+            }
+            value => flat.push((name, value)),
+        }
+    }
 }
 
 /// An action's chords, canonical and each once, or why they can't be used.
@@ -286,7 +312,7 @@ fn shown(table: Option<&str>, name: &str) -> String {
     {
         name.to_owned()
     } else {
-        format!("{name:?}")
+        serde_json::Value::from(name).to_string()
     };
     table.map_or_else(|| name.clone(), |table| format!("{table}.{name}"))
 }
@@ -296,6 +322,7 @@ mod tests {
     use std::sync::atomic::Ordering;
 
     use super::*;
+    use crate::shells::tests::Said;
     use crate::testing::TempDir;
 
     fn problems(response: &KeysResponse) -> Vec<(&str, &str)> {
@@ -575,6 +602,62 @@ mod tests {
         std::fs::write(&file, "[terminal]\n\"ctrl+a\" = \"two!\"\n").unwrap();
         assert_eq!(terminal(&keys.current()), [("ctrl+a", Some("two!"))]);
         assert_eq!(keys.reads.load(Ordering::Relaxed), reads + 1);
+    }
+
+    #[test]
+    fn logs_how_many_entries_were_skipped_but_never_their_keys() {
+        let dir = TempDir::new("keys");
+        let file = dir.path().join(KEYS_FILE);
+        std::fs::write(
+            &file,
+            "[terminal]\n\"echo a+b\\r\" = \"x\"\n[app]\n\"run.k3y!\" = \"mod+k\"\n",
+        )
+        .unwrap();
+        let said = Said::default();
+        let read = {
+            let _logging = said.logging();
+            Keys::new(Some(file)).current()
+        };
+        let logged = said.text();
+        assert!(
+            logged.contains("2 problems, which the page shows"),
+            "{logged}"
+        );
+        for key in ["echo a", "run.k3y"] {
+            assert!(!logged.contains(key), "{key}: {logged}");
+        }
+        // Control: the problems do name both keys, which a log of them would have shown.
+        let named = format!("{:?}", read.problems);
+        assert!(
+            named.contains("echo a+b") && named.contains("run.k3y!"),
+            "{named}"
+        );
+    }
+
+    #[test]
+    fn reads_a_table_under_app_as_the_start_of_its_actions_names() {
+        let read = parse_keys(
+            b"[app]\nshell.new = \"mod+t\"\nshell.next = [\"mod+]\"]\n[app.agent]\nlast = false\n",
+        );
+        assert_eq!(
+            app(&read),
+            [
+                ("agent.last", vec![]),
+                ("shell.new", vec!["mod+t"]),
+                ("shell.next", vec!["mod+]"]),
+            ]
+        );
+        assert_eq!(problems(&read), []);
+        let deep = format!("[app]\n{}.b = \"mod+b\"\n", ["a"; 40].join("."));
+        let read = parse_keys(deep.as_bytes());
+        assert_eq!(app(&read), []);
+        assert_eq!(
+            problems(&read),
+            [(
+                "app.<a key of 65 bytes>",
+                "an action's name is at most 64 bytes"
+            )]
+        );
     }
 
     #[test]

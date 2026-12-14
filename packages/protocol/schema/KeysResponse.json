@@ -11,6 +11,7 @@
           },
           "chords": {
             "items": {
+              "maxLength": 64,
               "type": "string"
             },
             "maxItems": 4,
@@ -47,6 +48,7 @@
       "items": {
         "properties": {
           "chord": {
+            "maxLength": 64,
             "type": "string"
           },
           "text": {

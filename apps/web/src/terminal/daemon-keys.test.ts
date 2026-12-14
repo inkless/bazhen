@@ -1,6 +1,6 @@
 import type { KeysResponse } from "@bazhen/protocol/web";
 import { describe, expect, it, vi } from "vitest";
-import { daemonKeysStore, watchDaemonKeys, type Page } from "./daemon-keys.ts";
+import { daemonKeysStore, watchDaemonKeys, type Events, type Page } from "./daemon-keys.ts";
 
 const keys = (text: string): KeysResponse => ({
   app: [],
@@ -30,9 +30,27 @@ describe("the daemon's keys", () => {
     expect([store.read(), told]).toEqual([keys("two"), 2]);
   });
 
-  it("are read at once and again each time the page is shown, not when it is hidden", () => {
+  it("drop an answer that arrives after a later read's", async () => {
+    let answer: ((keys: KeysResponse) => void)[] = [];
+    const store = daemonKeysStore(
+      () =>
+        new Promise<KeysResponse>((resolve) => {
+          answer = [...answer, resolve];
+        }),
+    );
+    const older = store.refresh();
+    const newer = store.refresh();
+    answer[1]?.(keys("newer"));
+    await newer;
+    answer[0]?.(keys("older"));
+    await older;
+    expect(store.read()).toEqual(keys("newer"));
+  });
+
+  it("are read at once and again each time the page is shown or focused, not when it is hidden", () => {
     let reads = 0;
     let shown: (() => void) | undefined;
+    let focused: (() => void) | undefined;
     const page: { visibilityState: DocumentVisibilityState } & Page = {
       visibilityState: "visible",
       addEventListener: (_, listener) => {
@@ -42,6 +60,14 @@ describe("the daemon's keys", () => {
         shown = undefined;
       },
     };
+    const focus: Events<"focus"> = {
+      addEventListener: (_, listener) => {
+        focused = listener;
+      },
+      removeEventListener: () => {
+        focused = undefined;
+      },
+    };
     const stop = watchDaemonKeys(
       {
         refresh: async () => {
@@ -49,6 +75,7 @@ describe("the daemon's keys", () => {
         },
       },
       page,
+      focus,
     );
     expect(reads).toBe(1);
     page.visibilityState = "hidden";
@@ -57,7 +84,9 @@ describe("the daemon's keys", () => {
     page.visibilityState = "visible";
     shown?.();
     expect(reads).toBe(2);
+    focused?.();
+    expect(reads).toBe(3);
     stop();
-    expect(shown).toBeUndefined();
+    expect([shown, focused]).toEqual([undefined, undefined]);
   });
 });

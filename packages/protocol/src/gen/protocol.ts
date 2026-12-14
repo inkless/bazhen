@@ -30,7 +30,7 @@ export type AgentShell = z.infer<typeof AgentShell>;
 export const AgentState = z.enum(["starting", "running", "exited", "unknown", "lost", "closing", "closed", "failed"]);
 export type AgentState = z.infer<typeof AgentState>;
 
-export const AppKey = z.object({ action: z.string().max(64), chords: z.array(z.string()).max(4) });
+export const AppKey = z.object({ action: z.string().max(64), chords: z.array(z.string().max(64)).max(4) });
 export type AppKey = z.infer<typeof AppKey>;
 
 export const ApprovalDecision = z.enum(["allow", "deny"]);
@@ -411,7 +411,7 @@ export type TerminalClosedReason = z.infer<typeof TerminalClosedReason>;
 export const TerminalFailedReason = z.enum(["open_rejected", "daemon_restart"]);
 export type TerminalFailedReason = z.infer<typeof TerminalFailedReason>;
 
-export const TerminalKey = z.object({ chord: z.string(), text: z.string().max(256).nullable() });
+export const TerminalKey = z.object({ chord: z.string().max(64), text: z.string().max(256).nullable() });
 export type TerminalKey = z.infer<typeof TerminalKey>;
 
 export const TerminalScreen = z.object({ history: z.number().int().min(0).max(9007199254740991), text: z.string().refine(checks.wellFormed, checks.wellFormed.message).refine(checks.screenText, checks.screenText.message) });

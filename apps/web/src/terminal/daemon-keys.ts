@@ -11,17 +11,23 @@ export interface DaemonKeys {
   readonly refresh: () => Promise<void>;
 }
 
+/** What tells of one event, as a document or a window does. */
+export interface Events<Type extends string> {
+  addEventListener(type: Type, listener: () => void): void;
+  removeEventListener(type: Type, listener: () => void): void;
+}
+
 /** The page, as far as whether it is shown. */
-export interface Page {
+export interface Page extends Events<"visibilitychange"> {
   readonly visibilityState: DocumentVisibilityState;
-  addEventListener(type: "visibilitychange", listener: () => void): void;
-  removeEventListener(type: "visibilitychange", listener: () => void): void;
 }
 
 export function daemonKeysStore(fetch: () => Promise<KeysResponse>): DaemonKeys {
   let current: KeysResponse | null = null;
   let seen = JSON.stringify(current);
   const listeners = new Set<() => void>();
+  // Reads can overlap; only the latest started may land, so an older answer never overwrites it.
+  let started = 0;
   return {
     read: () => current,
     subscribe: (listener) => {
@@ -29,12 +35,16 @@ export function daemonKeysStore(fetch: () => Promise<KeysResponse>): DaemonKeys 
       return () => void listeners.delete(listener);
     },
     refresh: async () => {
+      started += 1;
+      const mine = started;
       let next: KeysResponse;
       try {
         next = await fetch();
       } catch {
+        // A daemon that can't be read now keeps the keys last read; the next refresh tries again.
         return;
       }
+      if (mine !== started) return;
       const text = JSON.stringify(next);
       if (text === seen) return;
       seen = text;
@@ -45,17 +55,23 @@ export function daemonKeysStore(fetch: () => Promise<KeysResponse>): DaemonKeys 
 }
 
 /**
- * Reads `keys` now and each time the page is shown again, which is when an edit to the file is
- * looked for. Answers a function that stops it.
+ * Reads `keys` now, each time the page is shown again and each time its window takes focus, which
+ * is when an edit to the file is looked for. Answers a function that stops it.
  */
 export function watchDaemonKeys(
   keys: Pick<DaemonKeys, "refresh">,
   page: Page = document,
+  focus: Events<"focus"> = window,
 ): () => void {
   void keys.refresh();
   const shown = () => {
     if (page.visibilityState === "visible") void keys.refresh();
   };
+  const focused = () => void keys.refresh();
   page.addEventListener("visibilitychange", shown);
-  return () => page.removeEventListener("visibilitychange", shown);
+  focus.addEventListener("focus", focused);
+  return () => {
+    page.removeEventListener("visibilitychange", shown);
+    focus.removeEventListener("focus", focused);
+  };
 }
