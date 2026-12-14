@@ -4,13 +4,15 @@
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_harness::BoxFuture;
 use bazhen_protocol::agents::{
-    AgentCommandResponse, CloseAgentRequest, DefaultAgentNameRequest, LaunchAgentRequest,
-    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
+    AgentCommandResponse, CloseAgentRequest, DefaultAgentNameRequest, HarnessId,
+    LaunchAgentRequest, PastSessionsResponse, RelaunchAgentRequest, RenameAgentRequest,
+    RespawnAgentRequest, SignalAgentRequest,
 };
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{EdgeCheck, Refused, edge};
@@ -34,7 +36,9 @@ pub(crate) fn refusal(err: &AgentError) -> Response {
         AgentError::LaunchFailed { .. } | AgentError::HarnessRefused(_) => {
             (StatusCode::BAD_GATEWAY, ErrorCode::LaunchFailed)
         }
-        AgentError::Unknown(_) => (StatusCode::NOT_FOUND, ErrorCode::NotFound),
+        AgentError::Unknown(_) | AgentError::NoSession(_) => {
+            (StatusCode::NOT_FOUND, ErrorCode::NotFound)
+        }
         AgentError::Conflict(_) => (StatusCode::CONFLICT, ErrorCode::Conflict),
         AgentError::Stale { .. } => (StatusCode::CONFLICT, ErrorCode::StaleGeneration),
         AgentError::NotResumable(_) | AgentError::SessionTaken(_) => {
@@ -82,6 +86,46 @@ pub(crate) async fn default_name(State(shared): State<Shared>, body: Bytes) -> R
     match answered.await {
         Ok(response) => axum::Json(response).into_response(),
         Err(err) => refusal(&err),
+    }
+}
+
+/// `GET /v1/harnesses/:harness/sessions?cwd=<dir>`: the folder's past sessions on the harness,
+/// each with the agent that holds it, if one does.
+pub(crate) async fn past_sessions(
+    State(shared): State<Shared>,
+    PathId(harness): PathId,
+    query: Result<Query<Vec<(String, String)>>, QueryRejection>,
+) -> Response {
+    let Some(harness) = HarnessId::parse(&harness) else {
+        return fail(
+            StatusCode::NOT_FOUND,
+            ErrorCode::NotFound,
+            &format!(
+                "no such harness: {} are the harnesses",
+                HarnessId::ALL.map(HarnessId::as_str).join(" and ")
+            ),
+        );
+    };
+    let Some(cwd) = query.ok().and_then(|Query(query)| folder(query)) else {
+        return fail(
+            StatusCode::BAD_REQUEST,
+            ErrorCode::InvalidRequest,
+            "cwd names the folder, once",
+        );
+    };
+    let answered = async { agents_of(&shared)?.past_sessions(harness, &cwd).await };
+    match answered.await {
+        Ok(sessions) => axum::Json(PastSessionsResponse { sessions }).into_response(),
+        Err(err) => refusal(&err),
+    }
+}
+
+/// The folder a query names, as its one non-empty `cwd`.
+fn folder(query: Vec<(String, String)>) -> Option<String> {
+    let mut named = query.into_iter().filter(|(name, _)| name == "cwd");
+    match (named.next(), named.next()) {
+        (Some((_, cwd)), None) if !cwd.is_empty() => Some(cwd),
+        _ => None,
     }
 }
 
@@ -293,6 +337,82 @@ fn renaming(renamed: Result<AgentCommandResponse, Renaming>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_folder_a_sessions_query_names_once_and_refuses_any_other() {
+        let q = |pairs: &[(&str, &str)]| {
+            folder(
+                pairs
+                    .iter()
+                    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                    .collect(),
+            )
+        };
+        assert_eq!(
+            [
+                q(&[("cwd", "~/w")]),
+                q(&[("x", "1"), ("cwd", "/w")]),
+                q(&[]),
+                q(&[("cwd", "")]),
+                q(&[("cwd", "/a"), ("cwd", "/b")]),
+                q(&[("dir", "/w")]),
+            ],
+            [
+                Some("~/w".to_owned()),
+                Some("/w".to_owned()),
+                None,
+                None,
+                None,
+                None
+            ]
+        );
+    }
+
+    #[test]
+    fn answers_a_sessions_list_for_no_harness_and_a_launch_on_no_listed_session_as_not_found() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+        let body = |response: Response| {
+            let status = response.status().as_u16();
+            let bytes = crate::testing::runtime()
+                .block_on(axum::body::to_bytes(response.into_body(), 4096))
+                .unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            (status, json["error"].clone())
+        };
+        let stub = StubHarness::new(pull()).with_past(vec![bazhen_harness::PastSession {
+            id: "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4b".to_owned(),
+            title: None,
+            updated_at: "2026-12-01T09:30:00.000Z".to_owned(),
+        }]);
+        let f = crate::agents::tests::stubbed(&stub);
+        let shared = crate::routes::Shared::new(
+            &"f".repeat(64),
+            crate::routes::Stop::default(),
+            f.store.clone(),
+        )
+        .with_agents(Arc::clone(&f.agents));
+        let ask = |harness: &str, cwd: &str| {
+            crate::testing::runtime().block_on(past_sessions(
+                State(shared.clone()),
+                PathId(harness.to_owned()),
+                Ok(Query(vec![("cwd".to_owned(), cwd.to_owned())])),
+            ))
+        };
+        let listed = ask("claude-code", "~/repo");
+        assert_eq!(listed.status().as_u16(), 200);
+        assert_eq!(
+            [
+                body(ask("gemini", "~/repo")),
+                body(ask("claude-code", "relative/dir")),
+                body(refusal(&AgentError::NoSession("x".to_owned())))
+            ],
+            [
+                (404, serde_json::json!("not_found")),
+                (400, serde_json::json!("invalid_request")),
+                (404, serde_json::json!("not_found"))
+            ]
+        );
+    }
 
     #[test]
     fn answers_each_failure_with_its_status_and_code() {

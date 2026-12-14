@@ -31,4 +31,11 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "past_sessions"
+path = "fuzz_targets/past_sessions.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]

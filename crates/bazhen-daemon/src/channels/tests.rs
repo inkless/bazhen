@@ -148,6 +148,7 @@ fn fixture_launched(
             compact_window_tokens: Some(200_000),
             model: model.and_then(bazhen_protocol::names::ModelName::parse),
             permission_mode: mode,
+            session: None,
         }))
         .unwrap()
         .agent_id;
@@ -247,6 +248,7 @@ impl Fixture {
                 compact_window_tokens: None,
                 model: None,
                 permission_mode: None,
+                session: None,
             }))
             .unwrap()
             .agent_id;
@@ -387,6 +389,7 @@ impl Fixture {
             compact_window_tokens: None,
             model: None,
             permission_mode: None,
+            session: None,
         };
         self.tracker
             .spawn(async move { agents.launch(&request).await })
@@ -1242,7 +1245,7 @@ fn picks_up_the_other_served_agents_when_one_has_a_launch_that_cant_be_read() {
         .into_iter()
         .map(|b| b.agent)
         .collect();
-    assert_eq!(picked, [f.agent.clone()]);
+    assert_eq!(picked, std::slice::from_ref(&f.agent));
 }
 
 #[test]

@@ -19,7 +19,7 @@ pub(crate) const STUB_ARGV: [&str; 2] = ["stub-tui", "--fresh"];
 /// What its TUI starts on a copy of a past session with, before the session it copies.
 pub(crate) const STUB_FORK_ARGV: [&str; 2] = ["stub-tui", "--fork"];
 /// The session a copy of a past one is.
-pub(crate) const STUB_FORKED: &str = "stub-forked-1";
+pub(crate) const STUB_FORKED: &str = "0f0f0f0f-0000-4000-8000-000000000001";
 /// What its TUI starts again with, before the session it resumes.
 pub(crate) const STUB_RESUME_ARGV: [&str; 2] = ["stub-tui", "--resume"];
 /// The session its launch makes.

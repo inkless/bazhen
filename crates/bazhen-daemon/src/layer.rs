@@ -273,6 +273,7 @@ impl Handle {
             compact_window_tokens: launch.compact_window_tokens,
             model: launch.model,
             permission_mode: launch.permission_mode,
+            session: None,
         };
         let owner = self.owner;
         let given = Given {

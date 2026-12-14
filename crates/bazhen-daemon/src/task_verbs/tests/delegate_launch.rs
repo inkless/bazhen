@@ -203,6 +203,7 @@ fn launch_of(f: &Fixture, key: &str, by: &AgentId) -> LaunchAgentRequest {
         compact_window_tokens: None,
         model: None,
         permission_mode: None,
+        session: None,
     }
 }
 

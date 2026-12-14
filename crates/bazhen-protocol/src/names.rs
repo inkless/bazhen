@@ -30,6 +30,10 @@ pub const LABEL_WORD_MAX: usize = 64;
 pub const LABEL_WORD_RULE: &str =
     "a label's key or value is 1 to 64 letters, digits, '.', '_' or '-'";
 
+/// Why a past session's id isn't one, as the protocol words it.
+pub const PAST_SESSION_ID_RULE: &str =
+    "a past session is named by its id, a UUID in lowercase hex with its dashes";
+
 /// Why a name isn't one, as the protocol words it.
 pub const AGENT_NAME_RULE: &str =
     "a name is 1 to 40 letters, digits, - or _, starts with a letter or digit, and isn't an id";
@@ -125,6 +129,30 @@ impl LabelWord {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
         fits.then(|| Self(text.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// A harness's own id for one of its past sessions, a Claude Code session's or a Codex thread's:
+/// a UUID in lowercase hex with its dashes, so it is never read as an option or a path.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct PastSessionId(String);
+
+impl PastSessionId {
+    pub fn parse(text: &str) -> Option<Self> {
+        let groups: Vec<&str> = text.split('-').collect();
+        let shaped = groups.len() == 5
+            && groups.iter().zip([8, 4, 4, 4, 12]).all(|(group, len)| {
+                group.len() == len
+                    && group
+                        .bytes()
+                        .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            });
+        shaped.then(|| Self(text.to_owned()))
     }
 
     pub fn as_str(&self) -> &str {
@@ -262,6 +290,21 @@ impl schemars::JsonSchema for LabelWord {
 }
 
 #[cfg(feature = "schema")]
+impl schemars::JsonSchema for PastSessionId {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "PastSessionId".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "x-bazhen-message": PAST_SESSION_ID_RULE,
+        })
+    }
+}
+
+#[cfg(feature = "schema")]
 impl schemars::JsonSchema for AgentRef {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "AgentRef".into()
@@ -328,6 +371,16 @@ impl TryFrom<String> for LabelWord {
     }
 }
 
+impl TryFrom<String> for PastSessionId {
+    type Error = Refused;
+    fn try_from(value: String) -> Result<Self, Refused> {
+        Self::parse(&value).ok_or(Refused {
+            what: "a past session's id",
+            value,
+        })
+    }
+}
+
 impl TryFrom<String> for Role {
     type Error = Refused;
     fn try_from(value: String) -> Result<Self, Refused> {
@@ -359,6 +412,12 @@ impl From<ModelName> for String {
 impl From<LabelWord> for String {
     fn from(word: LabelWord) -> Self {
         word.0
+    }
+}
+
+impl From<PastSessionId> for String {
+    fn from(id: PastSessionId) -> Self {
+        id.0
     }
 }
 
@@ -537,5 +596,41 @@ mod label_word_tests {
         let read = |text: &str| serde_json::from_str::<LabelWord>(text).map_err(|e| e.to_string());
         assert_eq!(read(r#""task""#), Ok(LabelWord::parse("task").unwrap()));
         assert!(read(r#""a b""#).is_err());
+    }
+}
+
+#[cfg(test)]
+mod past_session_id_tests {
+    use super::PastSessionId;
+
+    #[test]
+    fn takes_a_claude_code_session_and_a_codex_thread_as_they_name_them() {
+        for id in [
+            "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4b",
+            "019a8f3c-5b7e-7d21-9f4a-0c1e2d3b4a52",
+        ] {
+            assert_eq!(
+                PastSessionId::parse(id).map(|i| i.as_str().to_owned()),
+                Some(id.to_owned())
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_anything_but_a_uuid_in_lowercase_hex_with_its_dashes() {
+        for text in [
+            "",
+            "4B8A3C21-6F0E-4D2A-9C7B-1E5F0A2D3C4B",
+            "4b8a3c216f0e4d2a9c7b1e5f0a2d3c4b",
+            "-4b8a3c2-6f0e-4d2a-9c7b-1e5f0a2d3c4b",
+            "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4",
+            "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4bb",
+            "4b8a3c21-6f0e-4d2a-9c7b1-e5f0a2d3c4b",
+            "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4g",
+            "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4b\n",
+            "../4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c",
+        ] {
+            assert_eq!(PastSessionId::parse(text), None, "{text:?}");
+        }
     }
 }

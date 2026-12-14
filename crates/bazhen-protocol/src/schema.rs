@@ -11,8 +11,8 @@ use schemars::{JsonSchema, Schema, SchemaGenerator};
 use crate::agents::{
     AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
     DefaultAgentNameResponse, FleetAgent, LaunchAgentRequest, LaunchAgentResponse,
-    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
-    StateSnapshot,
+    PastSessionsResponse, RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest,
+    SignalAgentRequest, StateSnapshot,
 };
 use crate::daemon::{
     DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse, HealthResponse,
@@ -138,6 +138,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<DefaultAgentNameResponse>(),
         generator.subschema_for::<LaunchAgentRequest>(),
         generator.subschema_for::<LaunchAgentResponse>(),
+        generator.subschema_for::<PastSessionsResponse>(),
         generator.subschema_for::<OpenShellRequest>(),
         generator.subschema_for::<PairRequest>(),
         generator.subschema_for::<PairResponse>(),

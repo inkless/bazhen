@@ -378,6 +378,50 @@
       "ok": false
     }
   ],
+  "pastSessionId": [
+    {
+      "input": "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4b",
+      "ok": true,
+      "value": "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4b"
+    },
+    {
+      "input": "019a8f3c-5b7e-7d21-9f4a-0c1e2d3b4a52",
+      "ok": true,
+      "value": "019a8f3c-5b7e-7d21-9f4a-0c1e2d3b4a52"
+    },
+    {
+      "input": "",
+      "ok": false
+    },
+    {
+      "input": "4B8A3C21-6F0E-4D2A-9C7B-1E5F0A2D3C4B",
+      "ok": false
+    },
+    {
+      "input": "4b8a3c216f0e4d2a9c7b1e5f0a2d3c4b",
+      "ok": false
+    },
+    {
+      "input": "-4b8a3c2-6f0e-4d2a-9c7b-1e5f0a2d3c4b",
+      "ok": false
+    },
+    {
+      "input": "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4bb",
+      "ok": false
+    },
+    {
+      "input": "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4g",
+      "ok": false
+    },
+    {
+      "input": "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4b\n",
+      "ok": false
+    },
+    {
+      "input": "../4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c",
+      "ok": false
+    }
+  ],
   "offerToken": [
     {
       "input": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d-k3x9",

@@ -6,7 +6,9 @@
 use std::collections::BTreeMap;
 
 use bazhen_protocol::agent_events::AgentRenamed;
-use bazhen_protocol::agents::{AgentCommandResponse, ExternalRef, HarnessId, PermissionMode};
+use bazhen_protocol::agents::{
+    AgentCommandResponse, ExternalRef, ExternalRefKind, HarnessId, PermissionMode,
+};
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::{LabelWord, ModelName, Role, name_base};
 use bazhen_protocol::shells::TuiTheme;
@@ -164,14 +166,23 @@ impl Reads<'_> {
     ///
     /// `SQLite`'s.
     pub fn session_holders(self, session: &ExternalRef) -> rusqlite::Result<Vec<String>> {
-        let kind = serde_json::to_value(session.kind)
+        self.holders_of(session.kind, &session.id)
+    }
+
+    /// The same, of the session of kind `kind` with id `id`, in whatever environment.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn holders_of(self, kind: ExternalRefKind, id: &str) -> rusqlite::Result<Vec<String>> {
+        let kind = serde_json::to_value(kind)
             .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
         let mut rows = self.0.prepare(
             "SELECT id FROM agent_sessions WHERE state NOT IN ('closed', 'failed')
                AND json_extract(external_ref, '$.kind') = ?
                AND json_extract(external_ref, '$.id') = ? ORDER BY id",
         )?;
-        rows.query_map((kind.as_str(), session.id.as_str()), |row| row.get(0))?
+        rows.query_map((kind.as_str(), id), |row| row.get(0))?
             .collect()
     }
 

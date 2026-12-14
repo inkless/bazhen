@@ -16,15 +16,15 @@ use std::future::Future;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
-use bazhen_harness::{ChannelPort, Harness, Harnesses, LaunchRequest, LaunchSpec};
+use bazhen_harness::{ChannelPort, Harness, Harnesses, LaunchError, LaunchRequest, LaunchSpec};
 use bazhen_protocol::agent_events::{AgentFailed, AgentFailedReason, AgentLaunched, AgentRunning};
 use bazhen_protocol::agents::{
     DefaultAgentNameRequest, DefaultAgentNameResponse, ExternalRef, ExternalRefKind, HarnessId,
-    LaunchAgentRequest, LaunchAgentResponse, PermissionMode,
+    LaunchAgentRequest, LaunchAgentResponse, PastSession, PermissionMode,
 };
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
-use bazhen_protocol::names::{LabelWord, ModelName, Role};
+use bazhen_protocol::names::{LabelWord, ModelName, PastSessionId, Role};
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{AgentChange, AppendError, NewEvent, OnceError, Writer as StoreWriter};
@@ -71,6 +71,9 @@ pub(crate) enum AgentError {
     HarnessRefused(String),
     #[error("no agent {0}")]
     Unknown(String),
+    /// The past session a launch names isn't one its harness lists for the folder.
+    #[error("{0}")]
+    NoSession(String),
     /// Its state doesn't allow the command, or its terminal isn't the one recorded.
     #[error("{0}")]
     Conflict(String),
@@ -169,6 +172,8 @@ struct Asked {
     given_hash: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     labels: BTreeMap<LabelWord, LabelWord>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    session: Option<String>,
 }
 
 /// What a layer gives its launch beyond what a request asks: the prompt, which the core files,
@@ -194,6 +199,7 @@ impl Asked {
             permission_mode: req.permission_mode,
             given_hash: given.map(|given| Composed::given(&given.prompt).hash),
             labels: given.map_or_else(BTreeMap::new, |given| given.labels.clone()),
+            session: req.session.as_ref().map(|s| s.as_str().to_owned()),
         }
     }
 }
@@ -207,6 +213,62 @@ struct LaunchRecord {
 }
 
 /// The project a launch records: the one asked for, or else the resolved folder's last part.
+/// How `harness` starts the TUI `request` asks for: on a copy of `past`, or on a new session.
+async fn spec_of(
+    harness: &dyn Harness,
+    request: &LaunchRequest,
+    past: Option<&PastSessionId>,
+    channel: Option<&Channel>,
+) -> Result<LaunchSpec, LaunchError> {
+    let port = channel.map(|c| c as &dyn ChannelPort);
+    match past {
+        Some(past) => harness.fork(request, past.as_str(), port).await,
+        None => harness.launch(request, port).await,
+    }
+}
+
+/// The folder `cwd`'s past sessions on `harness`, as it lists them.
+async fn listed(
+    harness: &dyn Harness,
+    channel: Option<&Channel>,
+    cwd: &str,
+) -> Result<Vec<bazhen_harness::PastSession>, AgentError> {
+    let port = channel.map(|c| c as &dyn ChannelPort);
+    harness
+        .past_sessions(cwd, port)
+        .await
+        .map_err(|err| match err {
+            LaunchError::Refused(why) => AgentError::HarnessRefused(format!(
+                "the folder's past sessions can't be listed: {}",
+                failure_detail(&why)
+            )),
+            LaunchError::Unavailable(why) => AgentError::Unavailable(format!(
+                "the folder's past sessions can't be listed: {}",
+                failure_detail(&why)
+            )),
+        })
+}
+
+/// That `session` is one of the folder `cwd`'s past sessions on `harness`, which `id` names.
+async fn listed_past(
+    harness: &dyn Harness,
+    channel: Option<&Channel>,
+    id: HarnessId,
+    cwd: &str,
+    session: &PastSessionId,
+) -> Result<(), AgentError> {
+    let past = listed(harness, channel, cwd).await?;
+    if past.iter().any(|p| p.id == session.as_str()) {
+        return Ok(());
+    }
+    Err(AgentError::NoSession(format!(
+        "{} lists no session {} in {cwd}: bazhen agents sessions {} lists those it has",
+        id.as_str(),
+        session.as_str(),
+        id.as_str()
+    )))
+}
+
 fn project_of(asked: Option<String>, cwd: &str) -> String {
     asked.unwrap_or_else(|| basename(cwd).to_owned())
 }
@@ -430,6 +492,8 @@ struct Launching<'a> {
     compact_window_tokens: Option<u32>,
     model: Option<ModelName>,
     permission_mode: Option<PermissionMode>,
+    /// The past session it starts on a copy of, or none for a new one.
+    session: Option<PastSessionId>,
 }
 
 /// What a start gave: where its terminal runs, its harness session, and the theme it drew for.
@@ -747,6 +811,9 @@ impl Agents {
             Some(by) => self.beneath_launcher(cwd, by).await?,
             None => cwd,
         };
+        if let Some(session) = &req.session {
+            listed_past(harness, channel, req.harness, &cwd, session).await?;
+        }
         let project = project_of(req.project.clone(), &cwd);
         let agent: AgentId = minted()?;
         let terminal: TerminalId = minted()?;
@@ -808,12 +875,54 @@ impl Agents {
             compact_window_tokens: req.compact_window_tokens,
             model: req.model.clone(),
             permission_mode: req.permission_mode,
+            session: req.session.clone(),
         };
         Ok((
             self.settle_start(&key, asked, launched, launching).await?,
             true,
             Some(wrote),
         ))
+    }
+
+    /// Up to 50 of the folder `cwd`'s past sessions on `harness`, newest first, each with the agent
+    /// not ended that holds it, if one does.
+    pub(crate) async fn past_sessions(
+        &self,
+        id: HarnessId,
+        cwd: &str,
+    ) -> Result<Vec<PastSession>, AgentError> {
+        let harness = self.deps.harnesses.get(id).ok_or_else(|| {
+            AgentError::Unsupported(format!("this environment cannot run {}", id.as_str()))
+        })?;
+        let channel = self.channel(id)?;
+        let cwd = resolve_directory(cwd, &self.deps.home)?;
+        let past = listed(harness, channel, &cwd).await?;
+        let (store, kind) = (self.deps.store.clone(), id.session_kind());
+        let ids: Vec<String> = past.iter().map(|p| p.id.clone()).collect();
+        let holders = self
+            .deps
+            .tracker
+            .spawn_blocking(move || -> Result<Vec<Option<String>>, AgentError> {
+                let reader = store.reader()?;
+                let reads = reader.reads();
+                ids.iter()
+                    .map(|id| Ok(reads.holders_of(kind, id)?.into_iter().next()))
+                    .collect()
+            })
+            .await
+            .map_err(|err| AgentError::Internal(format!("a past sessions read ended: {err}")))??;
+        Ok(past
+            .into_iter()
+            .zip(holders)
+            .filter_map(|(p, held)| {
+                Some(PastSession {
+                    id: PastSessionId::parse(&p.id)?,
+                    title: p.title,
+                    updated_at: p.updated_at,
+                    held_by: held.as_deref().and_then(AgentId::parse),
+                })
+            })
+            .collect())
     }
 
     /// `cwd` as it resolves, every link and `..` followed, where that lies under the directory `by`
@@ -1033,6 +1142,7 @@ impl Agents {
             compact_window_tokens,
             model,
             permission_mode,
+            session: past,
         } = launching;
         let token = self
             .deps
@@ -1052,10 +1162,7 @@ impl Agents {
             model,
             permission_mode,
         };
-        let spec = match harness
-            .launch(&request, channel.map(|c| c as &dyn ChannelPort))
-            .await
-        {
+        let spec = match spec_of(harness, &request, past.as_ref(), channel).await {
             Ok(spec) => spec,
             Err(err) => {
                 token.abandoned().await;
@@ -1258,7 +1365,7 @@ pub(crate) mod tests {
     use crate::budget::tests::{Machine, roomy};
     use crate::terminals::fake::Fake;
     use crate::testing::stub_harness::{
-        STUB_ARGV, STUB_SESSION, StubHarness, production_for_test, pull,
+        STUB_ARGV, STUB_FORKED, STUB_SESSION, StubHarness, production_for_test, pull,
     };
     use crate::testing::{TempDir, failing_appends, runtime};
 
@@ -1378,6 +1485,7 @@ pub(crate) mod tests {
             compact_window_tokens: None,
             model: None,
             permission_mode: None,
+            session: None,
         }
     }
 
@@ -2051,6 +2159,98 @@ pub(crate) mod tests {
             (launched.get("model"), launched.get("permissionMode")),
             (None, None)
         );
+    }
+
+    const PAST: &str = "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4b";
+
+    fn past(id: &str) -> bazhen_harness::PastSession {
+        bazhen_harness::PastSession {
+            id: id.to_owned(),
+            title: Some("Fix the login".to_owned()),
+            updated_at: "2026-12-01T09:30:00.000Z".to_owned(),
+        }
+    }
+
+    fn on_past(key: &str, id: &str) -> LaunchAgentRequest {
+        LaunchAgentRequest {
+            session: PastSessionId::parse(id),
+            ..request(key)
+        }
+    }
+
+    #[test]
+    fn starts_an_agent_on_a_copy_of_a_past_session_its_folder_lists_bound_to_the_copy() {
+        let stub = StubHarness::new(pull()).with_past(vec![past(PAST)]);
+        let f = stubbed(&stub);
+        runtime().block_on(f.launch(on_past("k-1", PAST))).unwrap();
+        let forked: Vec<String> = stub
+            .forks
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, s)| s.clone())
+            .collect();
+        assert_eq!(forked, [PAST]);
+        assert!(stub.launches.lock().unwrap().is_empty());
+        assert_eq!(
+            *stub.pasts_asked.lock().unwrap(),
+            [format!("{}/repo", f.home)]
+        );
+        assert_eq!(f.last("agent.running")["externalRef"]["id"], STUB_FORKED);
+    }
+
+    #[test]
+    fn refuses_a_launch_on_a_session_its_folder_doesnt_list_starting_and_recording_nothing() {
+        let other = "019a8f3c-5b7e-7d21-9f4a-0c1e2d3b4a52";
+        let stub = StubHarness::new(pull()).with_past(vec![past(other)]);
+        let f = stubbed(&stub);
+        let refused = runtime().block_on(f.launch(on_past("k-1", PAST)));
+        assert!(
+            matches!(&refused, Err(AgentError::NoSession(why)) if why.contains(PAST)),
+            "{refused:?}"
+        );
+        assert!(stub.forks.lock().unwrap().is_empty());
+        assert!(stub.launches.lock().unwrap().is_empty());
+        assert_eq!(f.last_of("agent.launched"), None);
+    }
+
+    #[test]
+    fn refuses_a_repeat_of_a_launchs_key_naming_another_past_session_or_none() {
+        let other = "019a8f3c-5b7e-7d21-9f4a-0c1e2d3b4a52";
+        let stub = StubHarness::new(pull()).with_past(vec![past(PAST), past(other)]);
+        let f = stubbed(&stub);
+        runtime().block_on(async {
+            f.launch(on_past("k-1", PAST)).await.unwrap();
+            let conflict = Err(AgentError::Idempotency("k-1".to_owned()));
+            assert_eq!(f.launch(on_past("k-1", other)).await, conflict);
+            assert_eq!(f.launch(request("k-1")).await, conflict);
+        });
+    }
+
+    #[test]
+    fn lists_a_folders_past_sessions_with_the_agent_that_holds_each() {
+        let stub = StubHarness::new(pull()).with_past(vec![past(PAST), past(STUB_FORKED)]);
+        let f = stubbed(&stub);
+        runtime().block_on(async {
+            let launched = f.launch(on_past("k-1", PAST)).await.unwrap();
+            let listed = f
+                .agents
+                .past_sessions(HarnessId::ClaudeCode, "~/repo")
+                .await
+                .unwrap();
+            let held: Vec<_> = listed
+                .iter()
+                .map(|p| (p.id.as_str().to_owned(), p.held_by.clone()))
+                .collect();
+            assert_eq!(
+                held,
+                [
+                    (PAST.to_owned(), None),
+                    (STUB_FORKED.to_owned(), Some(launched.agent_id))
+                ]
+            );
+            assert_eq!(listed[0].title.as_deref(), Some("Fix the login"));
+        });
     }
 
     #[test]

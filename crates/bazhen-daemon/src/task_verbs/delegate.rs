@@ -188,6 +188,7 @@ async fn launch_and_delegate(
         compact_window_tokens: None,
         model: None,
         permission_mode: mode,
+        session: None,
     };
     let launched = Launched {
         shared,

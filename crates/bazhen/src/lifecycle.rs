@@ -326,6 +326,7 @@ fn launch(p: &Parsed, daemon: &Daemon) -> Step<Said> {
         compact_window_tokens,
         model,
         permission_mode,
+        session: None,
     };
     let (r, cut): (LaunchAgentResponse, bool) = match daemon.post("/v1/agents", &request, START) {
         Ok(r) => (r, false),

@@ -72,6 +72,7 @@ fn third(f: &Fixture) -> AgentId {
         compact_window_tokens: None,
         model: None,
         permission_mode: None,
+        session: None,
     };
     let agents = Arc::clone(f.shared.agents.as_ref().unwrap());
     let launched = f
