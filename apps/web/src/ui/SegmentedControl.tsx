@@ -1,12 +1,5 @@
 import type { Key, ReactNode } from "react";
-import {
-  Tab,
-  TabList,
-  TabPanel,
-  Tabs,
-  ToggleButton,
-  ToggleButtonGroup,
-} from "react-aria-components";
+import { Radio, RadioGroup, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 
 export interface Segment<Id extends string> {
   readonly id: Id;
@@ -85,32 +78,22 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
       </Tabs>
     );
   }
-  // React Aria's group moves focus on the arrows but leaves the selection; a radio group's
-  // selection follows its focus, so a segment is chosen as it takes focus.
   return (
-    <ToggleButtonGroup
+    <RadioGroup
       aria-label={label}
       className="segmented"
-      selectionMode="single"
-      disallowEmptySelection
-      selectedKeys={[selected]}
-      onSelectionChange={(keys) => {
-        const id = items.find((item) => keys.has(item.id))?.id;
+      orientation="horizontal"
+      value={selected}
+      onChange={(value) => {
+        const id = idOf(value);
         if (id !== undefined) onSelect(id);
       }}
     >
       {items.map((item) => (
-        <ToggleButton
-          key={item.id}
-          id={item.id}
-          onFocus={() => {
-            if (item.id !== selected) onSelect(item.id);
-          }}
-          {...segmentProps(item)}
-        >
+        <Radio key={item.id} value={item.id} {...segmentProps(item)}>
           <SegmentLabel label={item.label} count={item.count} />
-        </ToggleButton>
+        </Radio>
       ))}
-    </ToggleButtonGroup>
+    </RadioGroup>
   );
 }

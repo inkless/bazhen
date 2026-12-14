@@ -31,8 +31,14 @@ export type IconButtonProps = Omit<Shared, "aria-label"> & {
   "aria-label": string;
 };
 
-/** A button that is an icon alone, square at a control's height. */
+/**
+ * A button that is an icon alone, square at a control's height. A blank label is refused, as it
+ * would leave the button with no name at all.
+ */
 export function IconButton({ variant = "quiet", icon, ...props }: IconButtonProps) {
+  if (props["aria-label"].trim() === "") {
+    throw new Error(`IconButton "${icon}" needs a label that names it, not a blank one`);
+  }
   return (
     <AriaButton {...props} className={`button button-${variant} icon-button`}>
       <Icon name={icon} size="md" />

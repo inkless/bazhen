@@ -161,6 +161,7 @@ pre {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  min-height: var(--size-control);
   padding: 0 var(--space-3);
   border: 0;
   background: none;
@@ -177,11 +178,6 @@ pre {
 .segment[data-selected] {
   background: var(--color-surface-selected);
   color: var(--color-text);
-}
-
-/* Outranks the hit-area minimum every button takes, so a segment is a control's height. */
-.segmented > .segment {
-  min-height: var(--size-control);
 }
 
 /* Fainter than an unchosen segment's muted text; a disabled control is exempt from contrast. */
