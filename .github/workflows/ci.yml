@@ -289,17 +289,19 @@ jobs:
           test -f "$RUNNER_TEMP/notify/Bazhen.app/Contents/Resources/AppIcon.icns"
       # Cargo builds one job per core, and GitHub hands out two kinds of macOS runner: a 3-core,
       # 7 GiB M1, where capped's 6G clamps to half the machine, 3.5 GiB, and a faster one with more
-      # cores and at least 8 GiB, where the cap is half the machine, up to 6 GiB, for a build that
-      # peaks at 3.7-4.1 GiB. At the small runner's 3 jobs the measured peak is
-      # bazhen-daemon's unit-test rustc 2154 MiB + the 2 jobs beside it 953 + cargo, nextest, xtask
-      # and make 118 = 3225 MiB (3.15 GiB), and at most 3.2 GiB over 146 legs (capped rounds to
-      # 0.1, so under 3.25): at least 7% under 3.5 GiB.
-      # A 3-job peak above 3.35 GiB means this goes to 2.
+      # cores and at least 8 GiB, where the cap is half the machine, up to 6 GiB. Three jobs on the
+      # small runner peaked at 3.2-3.5 GiB over 14 legs (capped rounds to 0.1, so a 3.5 is
+      # anywhere under 3.55), one of them killed at the cap; the faster runner's one leg peaked at
+      # 4.0 GiB of 6.0. The peak is bazhen-daemon's unit-test rustc, over 2 GiB and growing with
+      # the crate, plus the jobs beside it and cargo, nextest, xtask and make. Two jobs leave one
+      # job beside it, not two, about 0.5 GiB less: a peak of about 3.1 GiB, 11% under 3.5 GiB,
+      # derived from the 3-job peaks and not yet measured. A 2-job peak above 3.25 GiB is a leak
+      # or a crate grown, to look into, not a third job to drop.
       - if: matrix.partition
         id: tests
         env:
           PARTITION: ${{ matrix.partition }}
-          CARGO_BUILD_JOBS: 3
+          CARGO_BUILD_JOBS: 2
         run: make test-rust-all ARGS="--partition $PARTITION"
       # Each test's time in this slice. A leg whose tests passed must have written it; one whose
       # build failed has none to keep.
