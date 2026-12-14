@@ -551,7 +551,7 @@ mod tests {
     fn the_stub_answers_as_the_daemon_does_a_hook_it_lets_through_quietly() {
         assert_eq!(
             format!("{:?}", bazhen_hook::parse_reply(QUIET)),
-            "Some(Reply { exit_code: 0, offered: [], stdout: [], stderr: [] })"
+            "Some(Reply { exit_code: 0, offered: [], stdout: 0, stderr: 0 })"
         );
     }
 

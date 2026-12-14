@@ -11,8 +11,8 @@ use rusqlite::types::Type;
 use crate::events::{AppendError, NewEvent, int, unsigned_or_null};
 use crate::{MailChange, Reads, Writer};
 
-/// One message in an agent's mailbox, as its row records it. Its `Debug` shows neither the body
-/// nor the words.
+/// One message in an agent's mailbox, as its row records it. Its `Debug` shows the body and the
+/// words by their length alone.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Message {
     pub agent: String,
@@ -27,16 +27,16 @@ impl std::fmt::Debug for Message {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Message")
             .field("agent", &self.agent)
-            .field("body", &"…")
+            .field("body", &self.body.len())
             .field("state", &self.state)
             .field("sender", &self.sender)
-            .field("words", &self.words.as_ref().map(|_| "…"))
+            .field("words", &self.words.as_ref().map(String::len))
             .finish()
     }
 }
 
 /// Mail to queue: its body as the agent is to read it, who it is from, and, when the body frames
-/// what they wrote, their words. Its `Debug` shows neither text.
+/// what they wrote, their words. Its `Debug` shows each text by its length alone.
 #[derive(Clone, PartialEq, Eq)]
 pub struct NewMail<'a> {
     pub body: &'a str,
@@ -59,9 +59,9 @@ impl<'a> NewMail<'a> {
 impl std::fmt::Debug for NewMail<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("NewMail")
-            .field("body", &"…")
+            .field("body", &self.body.len())
             .field("sender", &self.sender)
-            .field("words", &self.words.map(|_| "…"))
+            .field("words", &self.words.map(str::len))
             .finish()
     }
 }
@@ -129,7 +129,7 @@ fn state_at(at: usize, state: String) -> rusqlite::Result<MailboxState> {
 }
 
 /// What an observed send records, as shown: its summary and text already cut and cleaned.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct ObservedSend<'a> {
     pub summary: &'a str,
     pub text: &'a str,
@@ -139,8 +139,20 @@ pub struct ObservedSend<'a> {
     pub tool_use_id: &'a str,
 }
 
+/// What an agent sent, and its summary, are mail: each shows only how long it is.
+impl std::fmt::Debug for ObservedSend<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ObservedSend")
+            .field("summary", &self.summary.len())
+            .field("text", &self.text.len())
+            .field("accepted", &self.accepted)
+            .field("tool_use_id", &self.tool_use_id)
+            .finish()
+    }
+}
+
 /// One of an agent's messages as the mailbox hands it over and settles it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Mail {
     pub id: String,
     pub body: String,
@@ -150,6 +162,19 @@ pub struct Mail {
     pub first_offered: Option<String>,
     /// How often the agent's side has failed it.
     pub failures: u32,
+}
+
+/// A message's body is mail: it shows only how long it is.
+impl std::fmt::Debug for Mail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Mail")
+            .field("id", &self.id)
+            .field("body", &self.body.len())
+            .field("prompt_id", &self.prompt_id)
+            .field("first_offered", &self.first_offered)
+            .field("failures", &self.failures)
+            .finish()
+    }
 }
 
 /// What an agent's message to another names it by: the reader is told which peer wrote it.
@@ -569,6 +594,7 @@ impl Writer<'_> {
 
 #[cfg(test)]
 mod tests {
+    use crate::redaction::hides_the_secret;
     use bazhen_protocol::ids::{AgentId, MessageId};
     use bazhen_protocol::mail::{MailboxState, MessageSender};
     use bazhen_protocol::mail_events::{
@@ -1353,5 +1379,42 @@ mod tests {
             (vec![oldest, sent.clone(), got.clone()], vec![sent, got]),
             "mail to it and mail it sent, not {elsewhere}, and only the newest past the limit"
         );
+    }
+
+    #[test]
+    fn mail_shows_how_long_its_body_is_but_never_the_body() {
+        let message = Message {
+            agent: "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d".to_owned(),
+            body: "From peer: export TOKEN=s3cret".to_owned(),
+            state: MailboxState::Queued,
+            sender: MessageSender::Human,
+            words: Some("export TOKEN=s3cret".to_owned()),
+        };
+        hides_the_secret(&message, &["body: 30", "Queued", "Some(19)"]);
+        let new = crate::NewMail {
+            body: "export TOKEN=s3cret",
+            sender: MessageSender::Human,
+            words: Some("export TOKEN=s3cret"),
+        };
+        hides_the_secret(&new, &["body: 19", "Some(19)", "Human"]);
+        let mail = Mail {
+            id: "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d".to_owned(),
+            body: "export TOKEN=s3cret".to_owned(),
+            prompt_id: None,
+            first_offered: None,
+            failures: 2,
+        };
+        hides_the_secret(&mail, &["body: 19", "failures: 2"]);
+    }
+
+    #[test]
+    fn an_observed_send_shows_how_long_it_is_but_never_the_text() {
+        let sent = ObservedSend {
+            summary: "export TOKEN=s3cret",
+            text: "export TOKEN=s3cret",
+            accepted: true,
+            tool_use_id: "toolu_01",
+        };
+        hides_the_secret(&sent, &["summary: 19", "text: 19", "\"toolu_01\""]);
     }
 }

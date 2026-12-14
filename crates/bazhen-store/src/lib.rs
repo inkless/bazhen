@@ -25,6 +25,8 @@ mod migrations;
 mod private;
 mod projections;
 mod readiness;
+#[cfg(test)]
+mod redaction;
 mod snapshot;
 mod task_events;
 mod task_reads;

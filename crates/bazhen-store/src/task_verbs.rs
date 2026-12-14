@@ -18,13 +18,26 @@ use crate::{
 
 /// A note the caller asks to add to a task, its text already held to the protocol's rules and
 /// trimmed: the human's, or an agent's.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct NewNote {
     pub caller: Option<AgentId>,
     pub task: TaskId,
     pub key: String,
     pub text: String,
     pub handoff: bool,
+}
+
+/// A note is text an agent wrote: it shows only how long it is.
+impl std::fmt::Debug for NewNote {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NewNote")
+            .field("caller", &self.caller)
+            .field("task", &self.task)
+            .field("key", &self.key)
+            .field("text", &self.text.len())
+            .field("handoff", &self.handoff)
+            .finish()
+    }
 }
 
 /// The note as the TypeScript daemon kept it under its key.

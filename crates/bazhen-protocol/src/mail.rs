@@ -79,7 +79,7 @@ impl ProtocolVersion {
 
 /// What the hook client sends for every hook a harness runs, over the daemon's Unix socket
 /// (foundation-design §5.6).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "HookRequest", rename_all = "camelCase")]
 pub struct HookRequest {
@@ -100,6 +100,21 @@ pub struct HookRequest {
         schemars(with = "serde_json::Value", description = "")
     )]
     pub payload: Box<serde_json::value::RawValue>,
+}
+
+/// A hook's payload is the harness's JSON, which may quote a prompt or a tool's input: it shows
+/// only how long it is.
+impl std::fmt::Debug for HookRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HookRequest")
+            .field("protocol_version", &self.protocol_version)
+            .field("agent_id", &self.agent_id)
+            .field("event", &self.event)
+            .field("pid", &self.pid)
+            .field("ppid", &self.ppid)
+            .field("payload", &self.payload.get().len())
+            .finish()
+    }
 }
 
 /// The hook a request is for, as the hook client names it: the harness's event, or `wait`.
@@ -161,7 +176,7 @@ impl OfferToken {
 /// carries `exit_code`, `Bazhen-Offered` the comma-separated `offered` tokens,
 /// `Bazhen-Stdout-Bytes` the UTF-8 length of `stdout`, and the body is `stdout` then `stderr`. A
 /// client fails open on anything else, or on a body over [`HOOK_REPLY_MAX_BYTES`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "HookReply", rename_all = "camelCase")]
 pub struct HookReply {
@@ -172,6 +187,18 @@ pub struct HookReply {
     /// written: the message's id and this offer's own, so an ack names the offer it confirms and a
     /// late one for an earlier offer of the same message confirms nothing.
     pub offered: Vec<OfferToken>,
+}
+
+/// A hook's output is the mail it hands an agent: it shows only how long each stream is.
+impl std::fmt::Debug for HookReply {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HookReply")
+            .field("exit_code", &self.exit_code)
+            .field("stdout", &self.stdout.len())
+            .field("stderr", &self.stderr.len())
+            .field("offered", &self.offered)
+            .finish()
+    }
 }
 
 /// The hook client's word that it wrote a reply's offered messages.
@@ -346,7 +373,7 @@ pub struct AgentMessagesResponse {
 }
 
 /// A message one agent sent another through its harness's own channel.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "ObservedMessage")]
 pub struct ObservedMessage {
@@ -357,6 +384,20 @@ pub struct ObservedMessage {
     pub accepted: bool,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
     pub at: String,
+}
+
+/// A summary quotes the message an agent sent: it shows only how long it is.
+impl std::fmt::Debug for ObservedMessage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ObservedMessage")
+            .field("id", &self.id)
+            .field("from", &self.from)
+            .field("to", &self.to)
+            .field("summary", &self.summary.len())
+            .field("accepted", &self.accepted)
+            .field("at", &self.at)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -540,7 +581,7 @@ impl fmt::Debug for ApprovalDetail {
 }
 
 /// Something an agent or a task raised for the human.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "Attention", rename_all = "camelCase")]
 pub struct Attention {
@@ -574,8 +615,27 @@ pub struct Attention {
     pub detail: Option<ApprovalDetail>,
 }
 
+/// A summary may quote a tool's input or the mail that raised it: it shows only how long it is.
+impl std::fmt::Debug for Attention {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Attention")
+            .field("id", &self.id)
+            .field("agent_id", &self.agent_id)
+            .field("state", &self.state)
+            .field("close_reason", &self.close_reason)
+            .field("summary", &self.summary.len())
+            .field("kind", &self.kind)
+            .field("task_id", &self.task_id)
+            .field("message_id", &self.message_id)
+            .field("opened_at", &self.opened_at)
+            .field("actions", &self.actions)
+            .field("detail", &self.detail)
+            .finish()
+    }
+}
+
 /// `POST /v1/agents/:id/messages`, and a task's broadcast.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "SendMessageRequest", rename_all = "camelCase")]
 pub struct SendMessageRequest {
@@ -583,6 +643,16 @@ pub struct SendMessageRequest {
     pub idempotency_key: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::MessageBody"))]
     pub body: String,
+}
+
+/// A message's body is mail an agent or the human wrote: it shows only how long it is.
+impl std::fmt::Debug for SendMessageRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SendMessageRequest")
+            .field("idempotency_key", &self.idempotency_key)
+            .field("body", &self.body.len())
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -615,7 +685,7 @@ pub struct AnswerAttentionResponse {
 
 /// `POST /v1/attention/:id/reply`, to an item that offers `reply`: the answer to its question, or
 /// else mail to the agent.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "ReplyAttentionRequest", rename_all = "camelCase")]
 pub struct ReplyAttentionRequest {
@@ -623,6 +693,16 @@ pub struct ReplyAttentionRequest {
     pub idempotency_key: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::MessageBody"))]
     pub body: String,
+}
+
+/// A reply's body is mail the human wrote: it shows only how long it is.
+impl std::fmt::Debug for ReplyAttentionRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ReplyAttentionRequest")
+            .field("idempotency_key", &self.idempotency_key)
+            .field("body", &self.body.len())
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -727,6 +807,7 @@ crate::object::objects!(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::redaction::hides_the_secret;
 
     #[test]
     fn an_attention_kind_newer_than_this_build_reads_and_writes_as_the_daemon_named_it() {
@@ -770,5 +851,82 @@ mod tests {
             let written = serde_json::to_value(&kind).unwrap();
             assert_eq!(written.as_str(), Some(kind.as_str()), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn a_message_shows_how_long_its_body_is_but_never_the_body() {
+        let value: SendMessageRequest =
+            serde_json::from_str(r#"{"idempotencyKey": "k1", "body": "export TOKEN=s3cret"}"#)
+                .unwrap();
+        hides_the_secret(&value, &["body: 19", "idempotency_key"]);
+    }
+
+    #[test]
+    fn a_reply_shows_how_long_its_body_is_but_never_the_body() {
+        let value: ReplyAttentionRequest =
+            serde_json::from_str(r#"{"idempotencyKey": "k1", "body": "export TOKEN=s3cret"}"#)
+                .unwrap();
+        hides_the_secret(&value, &["body: 19", "idempotency_key"]);
+    }
+
+    #[test]
+    fn a_hook_shows_how_long_its_payload_is_but_never_the_payload() {
+        let value: HookRequest = serde_json::from_str(
+            r#"{
+                "protocolVersion": "1.0",
+                "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+                "event": "UserPromptSubmit",
+                "pid": 42,
+                "ppid": 41,
+                "payload": {"prompt": "export TOKEN=s3cret"}
+            }"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["payload: 33", "UserPromptSubmit"]);
+    }
+
+    #[test]
+    fn a_hook_reply_shows_how_long_its_output_is_but_never_the_output() {
+        let value: HookReply = serde_json::from_str(
+            r#"{"exitCode": 2, "stdout": "", "stderr": "export TOKEN=s3cret", "offered": []}"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["stderr: 19", "stdout: 0", "exit_code: 2"]);
+    }
+
+    #[test]
+    fn an_observed_message_shows_how_long_its_summary_is_but_never_the_summary() {
+        let value: ObservedMessage = serde_json::from_str(
+            r#"{
+                "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+                "from": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+                "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+                "summary": "export TOKEN=s3cret",
+                "accepted": true,
+                "at": "2026-11-16T12:00:00.000Z"
+            }"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["summary: 19", "accepted: true"]);
+    }
+
+    #[test]
+    fn an_attention_shows_how_long_its_summary_is_but_never_the_summary() {
+        let value: Attention = serde_json::from_str(
+            r#"{
+                "id": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+                "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+                "state": "open",
+                "closeReason": null,
+                "summary": "export TOKEN=s3cret",
+                "kind": "approval",
+                "taskId": null,
+                "messageId": null,
+                "openedAt": "2026-11-16T12:00:00.000Z",
+                "actions": ["allow"]
+            }"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["summary: 19", "Approval"]);
     }
 }

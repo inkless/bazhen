@@ -45,12 +45,24 @@ const ACK_DEADLINE: Duration = Duration::from_secs(5);
 /// Claude Code harness bounds the daemon's wait on an agent's start by it, as its own copy.
 const FOLD_DEADLINE: Duration = Duration::from_secs(2);
 
-#[derive(Debug, PartialEq)]
+#[derive(PartialEq)]
 pub struct Reply {
     exit_code: i32,
     offered: Vec<String>,
     stdout: Vec<u8>,
     stderr: Vec<u8>,
+}
+
+/// A reply's output is the mail it hands the harness: each stream shows only how long it is.
+impl std::fmt::Debug for Reply {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Reply")
+            .field("exit_code", &self.exit_code)
+            .field("offered", &self.offered)
+            .field("stdout", &self.stdout.len())
+            .field("stderr", &self.stderr.len())
+            .finish()
+    }
 }
 
 /// Subcommands an earlier Bazhen's tmux server may still run. Each is refused, so none is posted
@@ -512,5 +524,23 @@ mod tests {
         drop(release);
         other.join().unwrap();
         assert_eq!((during.checked_sub(before), forked), (Some(1), None));
+    }
+
+    #[test]
+    fn a_reply_shows_how_long_its_output_is_but_never_a_byte() {
+        let reply = Reply {
+            exit_code: 2,
+            offered: vec!["msg_1".to_owned()],
+            stdout: Vec::new(),
+            stderr: b"export TOKEN=s3cret".to_vec(),
+        };
+        let flat = format!("{reply:?}");
+        for shown in [&flat, &format!("{reply:#?}")] {
+            let squashed: String = shown.split_whitespace().collect();
+            assert!(!squashed.contains("115,51,99,114,101,116"), "{shown}");
+        }
+        for part in ["stderr: 19", "stdout: 0", "exit_code: 2"] {
+            assert!(flat.contains(part), "{part} in {flat}");
+        }
     }
 }

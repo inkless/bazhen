@@ -32,10 +32,20 @@ pub(crate) const FLEET: &str = concat!(
 );
 
 /// The system prompt one start of an agent gives it, and its hash, which the start records.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Composed {
     pub(crate) text: String,
     pub(crate) hash: String,
+}
+
+/// A composed prompt is what the agent is told: it shows only how long it is.
+impl std::fmt::Debug for Composed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Composed")
+            .field("text", &self.text.len())
+            .field("hash", &self.hash)
+            .finish()
+    }
 }
 
 /// The prompt an agent launched in `role` starts with now. A role whose file has since gone
@@ -150,6 +160,7 @@ pub(crate) fn daemon_prompts(run: &Path, uid: u32) -> Prompts {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::redaction::hides_the_secret;
     use crate::testing::TempDir;
     use crate::tokens::tests::{CLOSED, LIVE, UNKNOWN, store};
 
@@ -264,5 +275,14 @@ mod tests {
             daemon_prompts(&linked, uid).forget_ended(store.reads()),
             Err(ForgetError::Unsafe(_))
         ));
+    }
+
+    #[test]
+    fn a_composed_prompt_shows_how_long_it_is_but_never_the_text() {
+        let composed = Composed {
+            text: "export TOKEN=s3cret".to_owned(),
+            hash: "c0ffee".to_owned(),
+        };
+        hides_the_secret(&composed, &["text: 19", "\"c0ffee\""]);
     }
 }

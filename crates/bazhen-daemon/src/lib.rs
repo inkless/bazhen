@@ -37,6 +37,8 @@ mod presence;
 mod private_dir;
 mod probe;
 mod readiness;
+#[cfg(test)]
+mod redaction;
 mod restarts;
 mod retention;
 mod roles;

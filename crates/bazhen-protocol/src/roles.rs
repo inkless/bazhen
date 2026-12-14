@@ -16,7 +16,7 @@ pub enum RoleSource {
     User,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "RoleDefinition", rename_all = "camelCase")]
 pub struct RoleDefinition {
@@ -33,6 +33,22 @@ pub struct RoleDefinition {
     pub max_active_tasks: Option<u64>,
     pub prompt: String,
     pub source: RoleSource,
+}
+
+/// A role's prompt is text an agent is told: it shows only how long it is.
+impl std::fmt::Debug for RoleDefinition {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RoleDefinition")
+            .field("key", &self.key)
+            .field("title", &self.title)
+            .field("description", &self.description)
+            .field("grants", &self.grants)
+            .field("single_per_task", &self.single_per_task)
+            .field("max_active_tasks", &self.max_active_tasks)
+            .field("prompt", &self.prompt.len())
+            .field("source", &self.source)
+            .finish()
+    }
 }
 
 /// A role file that was skipped, and why.
@@ -54,3 +70,27 @@ pub struct RolesResponse {
 }
 
 crate::object::objects!(RoleDefinition, RoleProblem, RolesResponse,);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::redaction::hides_the_secret;
+
+    #[test]
+    fn a_role_shows_how_long_its_prompt_is_but_never_the_prompt() {
+        let value: RoleDefinition = serde_json::from_str(
+            r#"{
+                "key": "lead",
+                "title": "Lead",
+                "description": "Runs the task.",
+                "grants": [],
+                "singlePerTask": true,
+                "maxActiveTasks": null,
+                "prompt": "export TOKEN=s3cret",
+                "source": "user"
+            }"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["prompt: 19", "\"Lead\""]);
+    }
+}

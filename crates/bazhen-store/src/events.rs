@@ -469,7 +469,7 @@ impl Writer<'_> {
 }
 
 /// An event as stored: its payload is the text it was written as, whichever build wrote it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct StoredEvent {
     pub id: u64,
     pub ts: String,
@@ -480,6 +480,24 @@ pub struct StoredEvent {
     pub causation_id: Option<i64>,
     pub correlation_id: Option<String>,
     pub payload: String,
+}
+
+/// A payload may hold a brief, a note or mail: it shows only how long its text is, and the event's
+/// kind names it.
+impl std::fmt::Debug for StoredEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StoredEvent")
+            .field("id", &self.id)
+            .field("ts", &self.ts)
+            .field("kind", &self.kind)
+            .field("entity_type", &self.entity_type)
+            .field("entity_id", &self.entity_id)
+            .field("actor", &self.actor)
+            .field("causation_id", &self.causation_id)
+            .field("correlation_id", &self.correlation_id)
+            .field("payload", &self.payload.len())
+            .finish()
+    }
 }
 
 /// Why a stored event can't be sent.
@@ -869,6 +887,7 @@ pub(crate) fn int(n: u64) -> rusqlite::Result<i64> {
 
 #[cfg(test)]
 mod tests {
+    use crate::redaction::hides_the_secret;
     use bazhen_protocol::ids::TaskId;
     use bazhen_protocol::nullable::Nullable;
 
@@ -1538,5 +1557,21 @@ mod tests {
                 None => assert!(matches!(replayed, Err(OnceError::Conflict(_))), "{row}"),
             }
         }
+    }
+
+    #[test]
+    fn a_stored_event_shows_how_long_its_payload_is_but_never_the_payload() {
+        let event = StoredEvent {
+            id: 100,
+            ts: "2026-11-16T12:00:00.000Z".to_owned(),
+            kind: "task.created".to_owned(),
+            entity_type: "task".to_owned(),
+            entity_id: "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d".to_owned(),
+            actor: "user".to_owned(),
+            causation_id: None,
+            correlation_id: None,
+            payload: r#"{"brief":"export TOKEN=s3cret"}"#.to_owned(),
+        };
+        hides_the_secret(&event, &["payload: 31", "task.created"]);
     }
 }

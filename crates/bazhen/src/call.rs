@@ -49,11 +49,21 @@ pub(crate) enum Failed {
 }
 
 /// A call the daemon refused: the path, and the status and body it answered with.
-#[derive(Debug)]
 pub(crate) struct Rejection {
     pub(crate) path: String,
     pub(crate) status: u16,
     pub(crate) body: String,
+}
+
+/// A refusal's body may quote what was sent: it shows only how long it is.
+impl std::fmt::Debug for Rejection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Rejection")
+            .field("path", &self.path)
+            .field("status", &self.status)
+            .field("body", &self.body.len())
+            .finish()
+    }
 }
 
 impl Rejection {
@@ -293,6 +303,7 @@ pub(crate) fn upgrade(
 #[cfg(test)]
 mod tests {
     use super::Rejection;
+    use crate::redaction::hides_the_secret;
 
     fn rejected(body: &str) -> Rejection {
         Rejection {
@@ -308,5 +319,11 @@ mod tests {
         assert!(!rejected(r#"{"error":"conflict"}"#).busy());
         let wrapped = r#"{"$serde_json::private::RawValue":"{\"error\":\"busy\"}"}"#;
         assert!(!rejected(wrapped).busy(), "{wrapped}");
+    }
+
+    #[test]
+    fn a_refusal_shows_how_long_its_body_is_but_never_the_body() {
+        let refusal = rejected(r#"{"error":"export TOKEN=s3cret"}"#);
+        hides_the_secret(&refusal, &["body: 31", "status: 409"]);
     }
 }

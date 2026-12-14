@@ -54,7 +54,7 @@ pub enum Ending {
 }
 
 /// One thing to do.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Effect {
     /// A text frame for the daemon.
     Send(StreamClientFrame),
@@ -63,6 +63,18 @@ pub enum Effect {
     /// Something the person should read once their terminal is theirs again.
     Note(String),
     End(Ending),
+}
+
+/// Keys are what the person typed: they show only how many bytes there are.
+impl std::fmt::Debug for Effect {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Send(value) => f.debug_tuple("Send").field(value).finish(),
+            Self::Input(value) => f.debug_tuple("Input").field(&value.len()).finish(),
+            Self::Note(value) => f.debug_tuple("Note").field(value).finish(),
+            Self::End(value) => f.debug_tuple("End").field(value).finish(),
+        }
+    }
 }
 
 /// Where an attachment stands with the terminal's lease.
@@ -133,7 +145,6 @@ impl DetachScan {
 }
 
 /// One attachment's state between steps.
-#[derive(Debug)]
 pub struct Attachment {
     keys: DetachScan,
     attached: bool,
@@ -149,6 +160,22 @@ pub struct Attachment {
     /// The person's terminal's size, sent once attached: the daemon ignores one sent before.
     size: Option<Size>,
     sized: bool,
+}
+
+/// Keys held for the terminal are what the person typed: they show only how many bytes there are.
+impl std::fmt::Debug for Attachment {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Attachment")
+            .field("keys", &self.keys)
+            .field("attached", &self.attached)
+            .field("epoch", &self.epoch)
+            .field("lease", &self.lease)
+            .field("held", &self.held.len())
+            .field("dropped", &self.dropped)
+            .field("size", &self.size)
+            .field("sized", &self.sized)
+            .finish()
+    }
 }
 
 impl Attachment {
@@ -312,6 +339,7 @@ impl Attachment {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::redaction::hides_the_secret;
     use proptest::prelude::*;
 
     const ATTACHED: &str =
@@ -680,5 +708,14 @@ mod tests {
             prop_assert_eq!(typed(&out), before.to_vec());
             prop_assert_eq!(detached(&out), before.len() < keys.len());
         }
+    }
+
+    #[test]
+    fn keys_show_how_many_bytes_there_are_but_never_a_byte() {
+        let input = Effect::Input(b"export TOKEN=s3cret\r".to_vec());
+        hides_the_secret(&input, &["Input(20)"]);
+        let mut held = attachment();
+        held.held = b"export TOKEN=s3cret\r".to_vec();
+        hides_the_secret(&held, &["held: 20", "attached: false"]);
     }
 }

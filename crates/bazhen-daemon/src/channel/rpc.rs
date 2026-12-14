@@ -61,7 +61,7 @@ impl From<RequestId> for Value {
 }
 
 /// What the server sends of its own accord.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Inbound {
     /// A request the server waits on, which [`Rpc::respond`] answers on the same connection.
     Request {
@@ -75,6 +75,32 @@ pub enum Inbound {
     },
 }
 
+/// A server's params may carry a prompt, a tool's input or mail: they are never shown, and the
+/// method names them.
+impl std::fmt::Debug for Inbound {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Request { id, method, params } => f
+                .debug_struct("Request")
+                .field("id", id)
+                .field("method", method)
+                .field(
+                    "params",
+                    &params.as_ref().map(|_| format_args!("<withheld>")),
+                )
+                .finish(),
+            Self::Notification { method, params } => f
+                .debug_struct("Notification")
+                .field("method", method)
+                .field(
+                    "params",
+                    &params.as_ref().map(|_| format_args!("<withheld>")),
+                )
+                .finish(),
+        }
+    }
+}
+
 /// A JSON-RPC error, as the server sent it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerError {
@@ -85,7 +111,7 @@ pub struct ServerError {
 }
 
 /// One text frame from the server, as [`decode`] reads it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Frame {
     /// The reply to the daemon's request `id`: its result, or the server's error.
     Reply {
@@ -93,6 +119,24 @@ pub enum Frame {
         outcome: Result<Value, ServerError>,
     },
     Inbound(Inbound),
+}
+
+/// A reply's result may carry what the server read or wrote: it is never shown, and an error still
+/// is.
+impl std::fmt::Debug for Frame {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Reply { id, outcome } => f
+                .debug_struct("Reply")
+                .field("id", id)
+                .field(
+                    "outcome",
+                    &outcome.as_ref().map(|_| format_args!("<withheld>")),
+                )
+                .finish(),
+            Self::Inbound(value) => f.debug_tuple("Inbound").field(value).finish(),
+        }
+    }
 }
 
 /// Reads one text frame. A frame with a `method` is the server's own: a request when it has an id,
@@ -574,6 +618,7 @@ impl ChannelPort for Rpc {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::redaction::hides_the_secret;
     use crate::testing::{Server, TempDir, accepted, bounded, heard, paused, runtime, say, within};
     use futures_util::FutureExt as _;
     use serde_json::json;
@@ -1124,5 +1169,30 @@ mod tests {
                 params: Some(params),
             }))
         );
+    }
+
+    #[test]
+    fn a_server_message_never_shows_its_params() {
+        let request = Inbound::Request {
+            id: RequestId::Number(7.into()),
+            method: "item/tool/requestUserInput".to_owned(),
+            params: Some(json!({ "question": "export TOKEN=s3cret" })),
+        };
+        hides_the_secret(&request, &["params: Some(<withheld>)", "requestUserInput"]);
+        let notification = Inbound::Notification {
+            method: "item/started".to_owned(),
+            params: Some(json!({ "text": "export TOKEN=s3cret" })),
+        };
+        hides_the_secret(&notification, &["params: Some(<withheld>)", "item/started"]);
+        hides_the_secret(&Frame::Inbound(notification), &["Inbound(Notification"]);
+    }
+
+    #[test]
+    fn a_reply_never_shows_its_result() {
+        let reply = Frame::Reply {
+            id: 3,
+            outcome: Ok(json!({ "text": "export TOKEN=s3cret" })),
+        };
+        hides_the_secret(&reply, &["outcome: Ok(<withheld>)", "id: 3"]);
     }
 }

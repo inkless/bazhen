@@ -8,13 +8,23 @@ use crate::names::Role;
 use crate::tasks::{AssignmentEndReason, TaskOutcome};
 
 /// The payload of `task.finished`, which ends every active assignment on the task.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "TaskFinished")]
 pub struct TaskFinished {
     pub outcome: TaskOutcome,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub note: Option<String>,
+}
+
+/// A note is text an agent wrote: it shows only how long it is.
+impl std::fmt::Debug for TaskFinished {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TaskFinished")
+            .field("outcome", &self.outcome)
+            .field("note", &self.note.as_ref().map(String::len))
+            .finish()
+    }
 }
 
 /// The payload of `task.owner_changed`: the task moved up to its parent's owner, since what made
@@ -36,7 +46,7 @@ pub struct TaskOwnerChanged {
 }
 
 /// The payload of `task.noted`: a note on the task from its actor, the human or an agent.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "TaskNoted")]
 pub struct TaskNoted {
@@ -45,6 +55,17 @@ pub struct TaskNoted {
     /// The role its agent held on the task then; null for the human, and for an owner on none.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<Role>"))]
     pub role: Option<Role>,
+}
+
+/// A note is text an agent wrote: it shows only how long it is.
+impl std::fmt::Debug for TaskNoted {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TaskNoted")
+            .field("text", &self.text.len())
+            .field("handoff", &self.handoff)
+            .field("role", &self.role)
+            .finish()
+    }
 }
 
 /// The payload of `assignment.granted`.
@@ -97,3 +118,25 @@ crate::object::objects!(
     AssignmentGranted,
     AssignmentEnded,
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::redaction::hides_the_secret;
+
+    #[test]
+    fn a_finished_task_shows_how_long_its_note_is_but_never_the_note() {
+        let value: TaskFinished =
+            serde_json::from_str(r#"{"outcome": "done", "note": "export TOKEN=s3cret"}"#).unwrap();
+        hides_the_secret(&value, &["note: Some(19)", "Done"]);
+    }
+
+    #[test]
+    fn a_task_note_shows_how_long_it_is_but_never_the_text() {
+        let value: TaskNoted = serde_json::from_str(
+            r#"{"text": "export TOKEN=s3cret", "handoff": true, "role": "reviewer"}"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["text: 19", "handoff: true"]);
+    }
+}

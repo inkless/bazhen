@@ -984,3 +984,12 @@ fn pushes_none_of_an_agents_later_mail_once_its_harness_cant_take_mail_now() {
         )
     );
 }
+
+#[test]
+fn what_an_agent_says_shows_how_long_it_is_but_never_the_body() {
+    let said = Said {
+        body: "export TOKEN=s3cret",
+        to: Some("lead"),
+    };
+    crate::redaction::hides_the_secret(&said, &["body: 19", "\"lead\""]);
+}

@@ -194,10 +194,20 @@ struct KeptPeerSend<'a> {
 
 /// What an agent says to another: its words, and for a broadcast whom else it says them to, as
 /// Bazhen names them.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub(crate) struct Said<'a> {
     pub(crate) body: &'a str,
     pub(crate) to: Option<&'a str>,
+}
+
+/// What an agent says is mail: it shows only how long it is.
+impl std::fmt::Debug for Said<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Said")
+            .field("body", &self.body.len())
+            .field("to", &self.to)
+            .finish()
+    }
 }
 
 /// A message a write queued, and how it is to be delivered once the write commits.

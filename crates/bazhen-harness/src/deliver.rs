@@ -5,12 +5,23 @@ use crate::launch::SessionRef;
 use bazhen_protocol::mail_events::ApprovalDecision;
 
 /// A message the daemon hands a harness that takes mail by push.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Outgoing<'a> {
     pub message_id: &'a str,
     pub body: &'a str,
     /// The agent's session, which the message goes into.
     pub session: Option<&'a SessionRef>,
+}
+
+/// A message's body is mail: it shows only how long it is.
+impl std::fmt::Debug for Outgoing<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Outgoing")
+            .field("message_id", &self.message_id)
+            .field("body", &self.body.len())
+            .field("session", &self.session)
+            .finish()
+    }
 }
 
 /// What one push did.
@@ -52,7 +63,7 @@ pub enum Pending<'a> {
 }
 
 /// How the daemon resolved what it held.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Resolution<'a> {
     /// The agent's queued mail, oldest first, which the answer hands over as much of as fits.
     Mail(&'a [Mail<'a>]),
@@ -64,16 +75,39 @@ pub enum Resolution<'a> {
     Nothing,
 }
 
+/// A text answer is what the human wrote: it shows only how long it is.
+impl std::fmt::Debug for Resolution<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Mail(value) => f.debug_tuple("Mail").field(value).finish(),
+            Self::Decision(value) => f.debug_tuple("Decision").field(value).finish(),
+            Self::Text(value) => f.debug_tuple("Text").field(&value.len()).finish(),
+            Self::Nothing => f.write_str("Nothing"),
+        }
+    }
+}
+
 /// One message handed over, and when it was first offered if it was before.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Mail<'a> {
     pub id: &'a str,
     pub body: &'a str,
     pub first_offered: Option<&'a str>,
 }
 
+/// A message's body is mail: it shows only how long it is.
+impl std::fmt::Debug for Mail<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Mail")
+            .field("id", &self.id)
+            .field("body", &self.body.len())
+            .field("first_offered", &self.first_offered)
+            .finish()
+    }
+}
+
 /// The answer to what the daemon held.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Answer {
     /// What a hook prints and exits with.
     Hook(HookOutput),
@@ -83,14 +117,37 @@ pub enum Answer {
     Unavailable,
 }
 
+/// An RPC answer may carry mail or the human's reply: it shows only how long it is.
+impl std::fmt::Debug for Answer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Hook(value) => f.debug_tuple("Hook").field(value).finish(),
+            Self::Rpc(value) => f.debug_tuple("Rpc").field(&value.len()).finish(),
+            Self::Unavailable => f.write_str("Unavailable"),
+        }
+    }
+}
+
 /// What a hook client prints and exits with, verbatim; it knows no harness format.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct HookOutput {
     pub exit_code: u8,
     pub stdout: String,
     pub stderr: String,
     /// The messages it hands the harness, by id, which the daemon records as offered.
     pub carried: Vec<String>,
+}
+
+/// A hook's output is the mail it hands the harness: each stream shows only how long it is.
+impl std::fmt::Debug for HookOutput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HookOutput")
+            .field("exit_code", &self.exit_code)
+            .field("stdout", &self.stdout.len())
+            .field("stderr", &self.stderr.len())
+            .field("carried", &self.carried)
+            .finish()
+    }
 }
 
 impl HookOutput {
@@ -102,5 +159,46 @@ impl HookOutput {
             stderr: String::new(),
             carried: Vec::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::redaction::hides_the_secret;
+
+    #[test]
+    fn mail_shows_how_long_its_body_is_but_never_the_body() {
+        let outgoing = Outgoing {
+            message_id: "msg_1",
+            body: "export TOKEN=s3cret",
+            session: None,
+        };
+        hides_the_secret(&outgoing, &["body: 19", "\"msg_1\""]);
+        let mail = [Mail {
+            id: "msg_1",
+            body: "export TOKEN=s3cret",
+            first_offered: None,
+        }];
+        hides_the_secret(&mail[0], &["body: 19", "\"msg_1\""]);
+        hides_the_secret(&Resolution::Mail(&mail), &["body: 19", "Mail("]);
+    }
+
+    #[test]
+    fn a_text_answer_shows_how_long_it_is_but_never_the_text() {
+        hides_the_secret(&Resolution::Text("export TOKEN=s3cret"), &["Text(19)"]);
+        let answer = Answer::Rpc(r#"{"answer":"export TOKEN=s3cret"}"#.to_owned());
+        hides_the_secret(&answer, &["Rpc(32)"]);
+    }
+
+    #[test]
+    fn a_hook_output_shows_how_long_its_streams_are_but_never_their_text() {
+        let output = HookOutput {
+            exit_code: 2,
+            stdout: String::new(),
+            stderr: "export TOKEN=s3cret".to_owned(),
+            carried: vec!["msg_1".to_owned()],
+        };
+        hides_the_secret(&output, &["stdout: 0", "stderr: 19", "exit_code: 2"]);
     }
 }

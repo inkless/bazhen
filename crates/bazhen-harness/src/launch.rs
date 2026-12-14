@@ -7,7 +7,7 @@ use std::fmt;
 
 /// One start of an agent's TUI: where, and what this start asks for beyond the agent's launch.
 /// Nothing here is stored.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct LaunchRequest {
     /// The directory the TUI starts in.
     pub cwd: String,
@@ -26,6 +26,21 @@ pub struct LaunchRequest {
     pub compact_window_tokens: Option<u64>,
 }
 
+/// Instructions are a prompt the agent is told: they show only how long they are.
+impl std::fmt::Debug for LaunchRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LaunchRequest")
+            .field("cwd", &self.cwd)
+            .field("theme", &self.theme)
+            .field("instructions", &self.instructions.as_ref().map(String::len))
+            .field("instructions_file", &self.instructions_file)
+            .field("instructions_changed", &self.instructions_changed)
+            .field("name", &self.name)
+            .field("compact_window_tokens", &self.compact_window_tokens)
+            .finish()
+    }
+}
+
 /// A harness's own session, apart from the environment it runs in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionRef {
@@ -34,7 +49,7 @@ pub struct SessionRef {
 }
 
 /// How to start a harness's TUI; the daemon turns it into a terminal.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct LaunchSpec {
     pub argv: Vec<String>,
     /// The harness's own variables; never a user value.
@@ -44,6 +59,18 @@ pub struct LaunchSpec {
     pub theme: Option<TuiTheme>,
     /// The session the launch creates, when it is known before the TUI starts.
     pub session: Option<SessionRef>,
+}
+
+/// An argv carries the agent's instructions and settings: it shows only how many words it has.
+impl std::fmt::Debug for LaunchSpec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LaunchSpec")
+            .field("argv", &self.argv.len())
+            .field("env", &self.env)
+            .field("theme", &self.theme)
+            .field("session", &self.session)
+            .finish()
+    }
 }
 
 /// What the daemon knows of a session, for whether it can be resumed.
@@ -85,6 +112,7 @@ impl std::error::Error for LaunchError {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::redaction::hides_the_secret;
 
     #[test]
     fn takes_a_channels_refusal_for_a_refused_launch_and_any_other_error_for_an_unavailable_one() {
@@ -110,5 +138,30 @@ mod tests {
             ],
             ["no such thread", "no such thread"]
         );
+    }
+
+    #[test]
+    fn a_launch_shows_how_long_its_instructions_are_but_never_the_text() {
+        let request = LaunchRequest {
+            cwd: "/work".to_owned(),
+            instructions: Some("export TOKEN=s3cret".to_owned()),
+            ..LaunchRequest::default()
+        };
+        hides_the_secret(&request, &["instructions: Some(19)", "\"/work\""]);
+    }
+
+    #[test]
+    fn a_launch_spec_shows_how_many_words_its_argv_has_but_never_one() {
+        let spec = LaunchSpec {
+            argv: vec![
+                "claude".to_owned(),
+                "--append-system-prompt".to_owned(),
+                "export TOKEN=s3cret".to_owned(),
+            ],
+            env: vec![("CLAUDE_CONFIG_DIR".to_owned(), "/config".to_owned())],
+            theme: None,
+            session: None,
+        };
+        hides_the_secret(&spec, &["argv: 3", "CLAUDE_CONFIG_DIR"]);
     }
 }

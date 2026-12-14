@@ -144,10 +144,20 @@ async fn ended(device: Option<&Cut>) {
 }
 
 /// A frame for the writer, and whether it ends a page.
-#[derive(Debug)]
 struct Out {
     message: Message,
     ends_page: bool,
+}
+
+/// A frame carries an event's payload, which may hold a brief, a note or mail: it is never shown.
+/// The check on derived Debug reads field names and types, and sees neither here.
+impl std::fmt::Debug for Out {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Out")
+            .field("message", &format_args!("<withheld>"))
+            .field("ends_page", &self.ends_page)
+            .finish()
+    }
 }
 
 /// How a stream ended: with a close of the daemon's own queued, with a client's close to answer,
@@ -401,6 +411,7 @@ async fn follow<E>(
 
 #[cfg(test)]
 mod tests {
+    use crate::redaction::hides_the_secret;
     use bazhen_protocol::events::TaskCreated;
     use bazhen_protocol::ids::TaskId;
     use bazhen_protocol::nullable::Nullable;
@@ -1270,5 +1281,14 @@ mod tests {
         .unwrap();
         assert!(matches!(feed.next(store.reads()), Err(Broke::Frame(_))));
         assert!(matches!(feed.next(store.reads()), Err(Broke::Frame(_))));
+    }
+
+    #[test]
+    fn a_frame_for_the_writer_never_shows_its_message() {
+        let out = super::Out {
+            message: axum::extract::ws::Message::Text(r#"{"brief":"export TOKEN=s3cret"}"#.into()),
+            ends_page: true,
+        };
+        hides_the_secret(&out, &["message: <withheld>", "ends_page: true"]);
     }
 }

@@ -87,7 +87,7 @@ pub struct ClosedFrom {
 
 /// A notice. `kind`, `close_reason` and `actions` are strings, not enums: a value a later daemon
 /// adds must not fail an older client's whole snapshot.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "Notice", rename_all = "camelCase")]
 pub struct Notice {
@@ -112,6 +112,24 @@ pub struct Notice {
         schemars(with = "crate::schema::Required<ClosedFrom>")
     )]
     pub closed_from: Option<ClosedFrom>,
+}
+
+/// A summary may quote what raised the notice: it shows only how long it is.
+impl std::fmt::Debug for Notice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Notice")
+            .field("id", &self.id)
+            .field("kind", &self.kind)
+            .field("state", &self.state)
+            .field("close_reason", &self.close_reason)
+            .field("summary", &self.summary.len())
+            .field("opened_at", &self.opened_at)
+            .field("device", &self.device)
+            .field("actions", &self.actions)
+            .field("closed_by", &self.closed_by)
+            .field("closed_from", &self.closed_from)
+            .finish()
+    }
 }
 
 /// `POST /v1/notices/:id/dismiss`.
@@ -210,3 +228,29 @@ crate::object::objects!(
     DevicesResponse,
     RevokeDeviceResponse,
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::redaction::hides_the_secret;
+
+    #[test]
+    fn a_notice_shows_how_long_its_summary_is_but_never_the_summary() {
+        let value: Notice = serde_json::from_str(
+            r#"{
+                "id": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+                "kind": "device_paired",
+                "state": "open",
+                "closeReason": null,
+                "summary": "export TOKEN=s3cret",
+                "openedAt": "2026-11-16T12:00:00.000Z",
+                "device": null,
+                "actions": ["dismiss"],
+                "closedBy": null,
+                "closedFrom": null
+            }"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["summary: 19", "device_paired"]);
+    }
+}

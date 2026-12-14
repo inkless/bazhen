@@ -17,7 +17,7 @@ use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::mail::ApprovalDetail;
 
 /// One of the hooks a launch installed, read.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub(super) enum Hook {
     /// The waiter; `session_started` when it runs for a `SessionStart`, which may move the
     /// binding, and `compacted` when that `SessionStart` only compacted the session the agent is
@@ -69,6 +69,74 @@ pub(super) enum Hook {
         id: String,
     },
     Ignored,
+}
+
+/// A prompt is what the human typed, and a summary quotes a tool call or a question: each shows
+/// only how long it is.
+impl std::fmt::Debug for Hook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Wait {
+                session_started,
+                compacted,
+                turn_end,
+            } => f
+                .debug_struct("Wait")
+                .field("session_started", session_started)
+                .field("compacted", compacted)
+                .field("turn_end", turn_end)
+                .finish(),
+            Self::ToolStarted { tool, use_id } => f
+                .debug_struct("ToolStarted")
+                .field("tool", tool)
+                .field("use_id", use_id)
+                .finish(),
+            Self::Permission {
+                summary,
+                tool,
+                detail,
+            } => f
+                .debug_struct("Permission")
+                .field("summary", &summary.len())
+                .field("tool", tool)
+                .field("detail", detail)
+                .finish(),
+            Self::Question { summary, tool } => f
+                .debug_struct("Question")
+                .field("summary", &summary.len())
+                .field("tool", tool)
+                .finish(),
+            Self::PromptStarted { prompt, prompt_id } => f
+                .debug_struct("PromptStarted")
+                .field("prompt", &prompt.len())
+                .field("prompt_id", prompt_id)
+                .finish(),
+            Self::TurnEnded { prompt_id } => f
+                .debug_struct("TurnEnded")
+                .field("prompt_id", prompt_id)
+                .finish(),
+            Self::TurnFailed { prompt_id, error } => f
+                .debug_struct("TurnFailed")
+                .field("prompt_id", prompt_id)
+                .field("error", error)
+                .finish(),
+            Self::ToolSettled { use_id, fold } => f
+                .debug_struct("ToolSettled")
+                .field("use_id", use_id)
+                .field("fold", fold)
+                .finish(),
+            Self::Statusline { usage } => {
+                f.debug_struct("Statusline").field("usage", usage).finish()
+            }
+            Self::SubagentStarted { id } => {
+                f.debug_struct("SubagentStarted").field("id", id).finish()
+            }
+            Self::SubagentStopped { id } => {
+                f.debug_struct("SubagentStopped").field("id", id).finish()
+            }
+            Self::Ignored => f.write_str("Ignored"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -562,4 +630,35 @@ fn limits_of(rate_limits: Option<&Js>) -> Vec<UsageLimit> {
     }
     limits.truncate(USAGE_LIMITS_MAX);
     limits
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::redaction::hides_the_secret;
+
+    #[test]
+    fn a_hook_shows_how_long_a_prompt_or_summary_is_but_never_the_text() {
+        let prompt = Hook::PromptStarted {
+            prompt: "export TOKEN=s3cret".to_owned(),
+            prompt_id: Some("p1".to_owned()),
+        };
+        hides_the_secret(&prompt, &["prompt: 19", "\"p1\""]);
+        let tool = ToolKey {
+            key: "Bash".to_owned(),
+            caller: None,
+            prompt_id: None,
+        };
+        let permission = Hook::Permission {
+            summary: "export TOKEN=s3cret".to_owned(),
+            tool: tool.clone(),
+            detail: None,
+        };
+        hides_the_secret(&permission, &["summary: 19", "Permission"]);
+        let question = Hook::Question {
+            summary: "export TOKEN=s3cret".to_owned(),
+            tool,
+        };
+        hides_the_secret(&question, &["summary: 19", "Question"]);
+    }
 }
