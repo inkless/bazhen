@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./page.ts";
 
 const SCHEMES = ["light", "dark"] as const;
@@ -11,9 +11,14 @@ async function storyIds(page: Page): Promise<string[]> {
   return hrefs.map((href) => new URLSearchParams(href ?? "").get("story") ?? "");
 }
 
-// The pages run in the browser, which has the DOM this package's types leave out, so what a
-// frame reads is passed as a string.
 const read = (page: Page, expression: string) => page.evaluate<unknown>(expression);
+
+/** A CSS property's computed value on an element, custom properties included. */
+const computed = (element: Locator, property: string) =>
+  element.evaluate(
+    (el, name) => el.ownerDocument.defaultView?.getComputedStyle(el).getPropertyValue(name),
+    property,
+  );
 
 test("the gallery lists a story of every ui component and of the colour tokens", async ({
   page,
@@ -63,7 +68,7 @@ test("the index draws the chosen story in a light pane and a dark one, each to i
   page,
 }) => {
   await page.goto("/gallery.html?story=colour-tokens--semantic");
-  const swatches = [];
+  const swatches: (string | undefined)[] = [];
   for (const scheme of SCHEMES) {
     const pane = page.getByRole("region", { name: `Colour tokens, Semantic, ${scheme}` });
     await expect(pane.getByRole("table", { name: `${scheme} colours` })).toBeVisible();
@@ -73,25 +78,25 @@ test("the index draws the chosen story in a light pane and a dark one, each to i
     );
     // The swatch resolves --color-bg itself, so it shows the scheme reaching inside the pane.
     const swatch = pane.getByRole("row").filter({ hasText: "--color-bg" }).locator("span");
-    swatches.push(await swatch.evaluate("(el) => getComputedStyle(el).backgroundColor"));
+    swatches.push(await computed(swatch, "background-color"));
   }
-  expect(swatches[0]).toEqual(expect.any(String));
+  expect(swatches[0]).toMatch(/^(rgb|oklch|color)\(/);
   expect(swatches[0]).not.toBe(swatches[1]);
 });
 
 test("coarse input draws the coarse pointer's tokens under a mouse", async ({ page }) => {
-  const hitMin = "(el) => getComputedStyle(el).getPropertyValue('--size-hit-min')";
   await page.goto("/gallery.html?frame=button--variants&scheme=light");
-  const fine = await page.locator("html").evaluate(hitMin);
+  const fine = await computed(page.locator("html"), "--size-hit-min");
+  expect(fine).toMatch(/^\d+px$/);
   await page.goto("/gallery.html?frame=button--variants&scheme=light&input=coarse");
-  expect(await page.locator("html").evaluate(hitMin)).not.toBe(fine);
+  expect(await computed(page.locator("html"), "--size-hit-min")).not.toBe(fine);
 
   await page.goto("/gallery.html?story=button--variants");
   await page.getByRole("button", { name: "Coarse input" }).click();
   await expect(page).toHaveURL(/input=coarse/);
   for (const scheme of SCHEMES) {
     const pane = page.getByRole("region", { name: `Button, Variants, ${scheme}` });
-    expect(await pane.evaluate(hitMin)).not.toBe(fine);
+    expect(await computed(pane, "--size-hit-min")).not.toBe(fine);
   }
 });
 
