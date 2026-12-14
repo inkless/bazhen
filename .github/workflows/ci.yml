@@ -384,7 +384,7 @@ jobs:
     needs: [select, rust-linux-gates, rust-linux]
     if: ${{ !cancelled() && github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       # The gates' verdict is xtask's (`make gates-passed`), where a test can break it.
       - uses: actions/checkout@v7
