@@ -98,13 +98,19 @@ pub trait Host {
     fn pid(&self) -> u32;
     /// This machine, as the host label records it.
     fn id(&self) -> &str;
-    /// The pid namespace this process sees pids in, as `<machine id>:<namespace inode>`, or why
-    /// it can't be named. Two runs with one host id in different namespaces, a devcontainer
-    /// driving this host's Podman among them, see different processes under the same pid.
+    /// The pid space this process sees pids in, or why it can't be named. Two runs with one host
+    /// id in different pid spaces, a devcontainer driving this host's Podman among them, see
+    /// different processes under the same pid.
+    ///
+    /// On Linux it is `<machine>:<pid namespace inode>`, the machine named by a hash of its machine
+    /// id, or of its boot id where it has none. On macOS it is `<machine>:machine`, the machine
+    /// named by a hash of its hardware UUID: macOS has no pid namespaces, so the one pid space is
+    /// the machine's, and the fixed token, no inode, stands in for the namespace. Elsewhere it
+    /// can't be named.
     ///
     /// # Errors
     ///
-    /// When the machine id or the namespace can't be read, with why.
+    /// When the machine or its pid space can't be named, with why.
     fn pid_space(&self) -> Result<&str, &str>;
     fn uid(&self) -> u32;
     /// Whether this host exists to be thrown away, a CI runner: no other run shares its memory,

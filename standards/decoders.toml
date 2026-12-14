@@ -1935,7 +1935,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-test-real/src/host.rs::Machine::read" = """\
   reads a file whole and parses nothing; working::working_containers hands a working container's \
   buildah.json from it to working::tag_of"""
-"crates/bazhen-test-real/src/host.rs::pid_space" = """\
+"crates/bazhen-test-real/src/host.rs::namespace_pid_space" = """\
   reads /etc/machine-id only through str::trim and a check of each byte, which take any text, and \
   the pid namespace's inode from fs::metadata; parses nothing"""
 "crates/bazhen-test-real/src/working.rs::tag_of" = """\
