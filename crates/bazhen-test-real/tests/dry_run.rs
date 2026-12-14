@@ -127,19 +127,9 @@ fn host() -> String {
         .into_owned()
 }
 
-/// The pid namespace the run sees pids in, as its tags name it: its machine's app-specific hash
-/// and the namespace's inode, or `-` where either can't be read.
+/// The pid namespace the run sees pids in, as its tags name it, or `-` where it can't be named.
 fn pid_space() -> String {
-    use std::os::unix::fs::MetadataExt as _;
-    let machine = std::fs::read_to_string("/etc/machine-id").unwrap_or_default();
-    let machine = machine.trim();
-    let namespace = std::fs::metadata("/proc/self/ns/pid").map(|meta| meta.ino());
-    match namespace {
-        Ok(inode) if !machine.is_empty() && machine.bytes().all(|b| b.is_ascii_hexdigit()) => {
-            format!("{}:{inode}", bazhen_test_real::host::machine_hash(machine))
-        }
-        _ => "-".to_owned(),
-    }
+    bazhen_test_real::host::pid_space().unwrap_or_else(|_| "-".to_owned())
 }
 
 /// A pinned version of `tool` in the repository's rust-tools.json.
