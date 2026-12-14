@@ -201,6 +201,8 @@ fn launch_of(f: &Fixture, key: &str, by: &AgentId) -> LaunchAgentRequest {
         name: None,
         role: Some(Role::worker()),
         compact_window_tokens: None,
+        model: None,
+        permission_mode: None,
     }
 }
 
@@ -553,6 +555,72 @@ fn launches_the_agent_under_the_name_the_delegation_asks_for() {
     assert_eq!(
         (by, name),
         (Some(f.to.as_str().to_owned()), Some("notes".to_owned()))
+    );
+}
+
+/// The permission mode an agent was launched in.
+fn mode_of(f: &Fixture, agent: &AgentId) -> Option<String> {
+    let id = agent.as_str().to_owned();
+    sql(f, move |db| {
+        db.query_row(
+            "SELECT permission_mode FROM agent_sessions WHERE id = ?",
+            [id],
+            |row| row.get(0),
+        )
+    })
+}
+
+/// The fixture's delegator, as though it had been launched in `mode`.
+fn delegating_in(f: &Fixture, mode: &str) {
+    let (id, mode) = (f.to.as_str().to_owned(), mode.to_owned());
+    sql(f, move |db| {
+        db.execute(
+            "UPDATE agent_sessions SET permission_mode = ? WHERE id = ?",
+            [mode, id],
+        )
+    });
+}
+
+#[test]
+fn launches_its_agent_in_the_delegators_own_permission_mode_and_in_none_for_one_with_none() {
+    let f = fixture(pull());
+    coordinated(&f, "p", &f.to);
+    let unmoded = assignee(
+        &f,
+        &delegate_as(&f, Some(&f.to), &launching("d1", "worker", None)),
+    );
+    delegating_in(&f, "plan");
+    let planned = assignee(
+        &f,
+        &delegate_as(&f, Some(&f.to), &launching("d2", "worker", None)),
+    );
+    assert_eq!(
+        (mode_of(&f, &unmoded), mode_of(&f, &planned)),
+        (None, Some("plan".to_owned()))
+    );
+}
+
+#[test]
+fn refuses_a_delegation_to_a_harness_without_the_delegators_permission_mode_launching_nothing() {
+    let f = fixture(pull());
+    coordinated(&f, "p", &f.to);
+    delegating_in(&f, "plan");
+    let count = agents(&f);
+    let mut body = launching("d", "worker", None);
+    body["launch"]["harness"] = json!("codex");
+    assert_eq!(
+        (refused(&delegate_as(&f, Some(&f.to), &body)), agents(&f)),
+        (
+            (
+                400,
+                format!(
+                    "{} runs in permission mode plan, which codex doesn't take, so it can't \
+                     delegate to a launch on it",
+                    f.to
+                )
+            ),
+            count
+        )
     );
 }
 

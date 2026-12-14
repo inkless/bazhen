@@ -627,6 +627,8 @@ impl Agents {
             instructions_file: Some(again.prompt_file),
             name: again.launch.name.clone().filter(|name| !name.is_empty()),
             compact_window_tokens: again.launch.compact_window_tokens.map(u64::from),
+            model: again.launch.model.clone(),
+            permission_mode: again.launch.permission_mode,
         };
         let channel = again.channel.map(|c| c as &dyn ChannelPort);
         let starting = match again.session {
@@ -704,7 +706,8 @@ pub(crate) mod tests {
 
     use bazhen_harness::LaunchError;
     use bazhen_protocol::agent_events::AgentExited;
-    use bazhen_protocol::agents::{AgentState, ExitStatus, LaunchAgentRequest};
+    use bazhen_protocol::agents::{AgentState, ExitStatus, LaunchAgentRequest, PermissionMode};
+    use bazhen_protocol::names::ModelName;
     use bazhen_store::NewEvent;
 
     use super::*;
@@ -1159,6 +1162,39 @@ pub(crate) mod tests {
                 Some((true, resumed, generation + 1, Some(id.to_owned()))),
                 (AgentState::Starting, Some(generation + 1)),
             )
+        );
+    }
+
+    #[test]
+    fn relaunches_an_agent_with_the_model_and_mode_it_was_launched_with() {
+        let stub = StubHarness::new(pull()).resuming();
+        let f = stubbed(&stub);
+        let launch = LaunchAgentRequest {
+            model: ModelName::parse("opus"),
+            permission_mode: Some(PermissionMode::AcceptEdits),
+            ..request("k-1")
+        };
+        let agent = runtime().block_on(f.launch(launch)).unwrap().agent_id;
+        f.fake().gone(&f.terminal_of(agent.as_str()));
+        let (f, agent, generation) = ended(f, agent, AgentChange::Lost);
+        let calls = Calls::default();
+        runtime()
+            .block_on(f.agents.relaunch(
+                agent.as_str(),
+                &relaunching("r-1", generation, None),
+                recording(&f, &calls),
+            ))
+            .unwrap();
+        let asked: Vec<_> = stub
+            .resumes_asked
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(request, _)| (request.model.clone(), request.permission_mode))
+            .collect();
+        assert_eq!(
+            asked,
+            [(ModelName::parse("opus"), Some(PermissionMode::AcceptEdits))]
         );
     }
 

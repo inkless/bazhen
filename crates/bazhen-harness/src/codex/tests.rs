@@ -2,9 +2,10 @@
 
 use super::*;
 use crate::{ChannelError, ChannelErrorKind, Output, RunError, SessionRef, Waiting};
-use bazhen_protocol::agents::{ExternalRefKind, UsageLimit};
+use bazhen_protocol::agents::{ExternalRefKind, PermissionMode, UsageLimit};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
 use bazhen_protocol::mail_events::ApprovalDecision;
+use bazhen_protocol::names::ModelName;
 use proptest::prelude::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, VecDeque};
@@ -1234,6 +1235,8 @@ pub(super) fn launch_request(options: &Value) -> LaunchRequest {
         instructions_changed: options["instructionsChanged"] == json!(true),
         name: None,
         compact_window_tokens: options["compactWindowTokens"].as_u64(),
+        model: None,
+        permission_mode: None,
     }
 }
 
@@ -1652,6 +1655,75 @@ fn a_thread_on_the_daemons_socket_keeps_it_through_the_users_include_only() {
 }
 
 #[test]
+fn a_thread_and_its_tui_get_the_model_and_permissions_the_launch_named() {
+    let modes = [
+        (PermissionMode::Ask, ("untrusted", "workspace-write")),
+        (PermissionMode::Auto, ("on-request", "workspace-write")),
+        (PermissionMode::ReadOnly, ("on-request", "read-only")),
+    ];
+    for (mode, (approval, sandbox)) in modes {
+        let codex = harness();
+        let request = LaunchRequest {
+            model: ModelName::parse("gpt-5.5"),
+            permission_mode: Some(mode),
+            ..launch_request(&json!({}))
+        };
+        let server = Server::new(fixture("starts.json")[0]["answers"].clone());
+        let spec = ready(codex.launch(&request, Some(&server))).unwrap();
+        let sent = server.sent();
+        let start = sent
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["method"] == "thread/start")
+            .unwrap();
+        let config = &start["params"]["config"];
+        assert_eq!(config["model"], "gpt-5.5", "{mode:?}");
+        assert!(
+            spec.argv.iter().any(|a| a == r#"model="gpt-5.5""#),
+            "{:?}",
+            spec.argv
+        );
+        assert_eq!(config["approval_policy"], approval, "{mode:?}");
+        assert_eq!(config["sandbox_mode"], sandbox, "{mode:?}");
+        let flags = [
+            format!("approval_policy={}", json!(approval)),
+            format!("sandbox_mode={}", json!(sandbox)),
+        ];
+        let named = spec
+            .argv
+            .iter()
+            .filter(|a| a.starts_with("approval_policy=") || a.starts_with("sandbox_mode="))
+            .cloned()
+            .collect::<Vec<_>>();
+        assert_eq!(named, flags, "{mode:?}");
+    }
+}
+
+#[test]
+fn a_launch_that_names_no_model_or_mode_leaves_codexs_own() {
+    let codex = harness();
+    let request = launch_request(&json!({}));
+    let server = Server::new(fixture("starts.json")[0]["answers"].clone());
+    let spec = ready(codex.launch(&request, Some(&server))).unwrap();
+    let named = ["model=", "approval_policy=", "sandbox_mode="];
+    assert!(
+        !spec
+            .argv
+            .iter()
+            .any(|a| named.iter().any(|n| a.starts_with(n))),
+        "{:?}",
+        spec.argv
+    );
+    for sent in server.sent().as_array().unwrap() {
+        let config = &sent["params"]["config"];
+        for key in ["model", "approval_policy", "sandbox_mode"] {
+            assert_eq!(config[key], Value::Null, "{sent}");
+        }
+    }
+}
+
+#[test]
 fn a_launch_or_resume_with_no_server_connected_asks_nothing_and_is_unavailable() {
     let codex = harness();
     let request = launch_request(&json!({}));
@@ -1881,4 +1953,31 @@ fn codex_is_on_the_server_in_the_users_codex_home_and_its_threads_reach_the_daem
         starts(Some("")).remote,
         "unix:///app-server-control/app-server-control.sock"
     );
+}
+
+#[test]
+fn refuses_to_launch_or_resume_in_a_mode_codex_has_none_of_asking_its_server_nothing() {
+    let session = ExternalRef {
+        environment_id: EnvironmentId::parse("env_01900000000070008000000000000001").unwrap(),
+        kind: ExternalRefKind::CodexThread,
+        id: "old".to_owned(),
+    };
+    for mode in [PermissionMode::AcceptEdits, PermissionMode::Plan] {
+        let codex = harness();
+        let server = Server::new(fixture("starts.json")[0]["answers"].clone());
+        let request = LaunchRequest {
+            permission_mode: Some(mode),
+            ..launch_request(&json!({}))
+        };
+        let refused = Err(LaunchError::Refused(format!(
+            "codex has no permission mode {}",
+            mode.as_str()
+        )));
+        assert_eq!(ready(codex.launch(&request, Some(&server))), refused);
+        assert_eq!(
+            ready(codex.resume(&request, &session, Some(&server)).unwrap()),
+            refused
+        );
+        assert_eq!(server.sent(), json!([]));
+    }
 }

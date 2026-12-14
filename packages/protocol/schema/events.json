@@ -304,6 +304,11 @@
           "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
           "type": "string"
         },
+        "model": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._:/\\[\\]-]{0,99}$",
+          "type": "string",
+          "x-bazhen-message": "a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit"
+        },
         "name": {
           "type": "string"
         },
@@ -312,6 +317,16 @@
           "maximum": 9007199254740991,
           "minimum": 1,
           "type": "integer"
+        },
+        "permissionMode": {
+          "enum": [
+            "ask",
+            "acceptEdits",
+            "plan",
+            "auto",
+            "readOnly"
+          ],
+          "type": "string"
         },
         "project": {
           "type": "string"
@@ -324,6 +339,75 @@
           "type": "string"
         },
         "runtime": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "terminalId": {
+          "pattern": "^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "environmentId",
+        "harness",
+        "project",
+        "cwd",
+        "terminalId"
+      ],
+      "type": "object"
+    },
+    "streamed": {
+      "description": "The payload of `agent.launched`.",
+      "properties": {
+        "compactWindowTokens": {
+          "description": "The compaction window every start of it is given; absent, the harness's own.",
+          "format": "uint32",
+          "maximum": 10000000,
+          "minimum": 100000,
+          "type": "integer"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "environmentId": {
+          "pattern": "^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+          "type": "string"
+        },
+        "harness": {
+          "$ref": "#/$defs/HarnessId"
+        },
+        "launchedBy": {
+          "description": "The agent that launched it to delegate to it; absent when the human did.",
+          "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+          "type": "string"
+        },
+        "name": {
+          "description": "Absent from an older daemon.",
+          "type": "string"
+        },
+        "nameOrdinal": {
+          "description": "The `<n>` its default name took, which no later default takes again.",
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "project": {
+          "type": "string"
+        },
+        "promptHash": {
+          "description": "The SHA-256 of the system prompt its launch gives it.",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/Role",
+          "description": "The role whose prompt it was launched with; absent for none."
+        },
+        "runtime": {
+          "description": "The runtime its terminal is created on; absent from an older daemon.",
           "minLength": 1,
           "type": "string"
         },

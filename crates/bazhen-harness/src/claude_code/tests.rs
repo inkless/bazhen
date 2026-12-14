@@ -7,10 +7,11 @@ use crate::{
     SentMessage, ToolKey,
 };
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
-use bazhen_protocol::agents::{Usage, UsageLimit};
+use bazhen_protocol::agents::{PermissionMode, Usage, UsageLimit};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
 use bazhen_protocol::mail::{ApprovalDetail, HOOK_REPLY_MAX_BYTES};
 use bazhen_protocol::mail_events::ApprovalDecision;
+use bazhen_protocol::names::ModelName;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 
@@ -96,6 +97,57 @@ fn launches_on_a_session_it_chose_with_its_hooks_name_window_theme_mode_and_inst
         Some(TuiTheme::Dark)
     );
     assert_eq!(argv_of(spec), golden(LAUNCH));
+}
+
+#[test]
+fn a_launch_names_its_model_and_its_own_mode_over_the_daemons() {
+    let harness = ClaudeCode::new(deps(&[USER_LINE], Some("plan")));
+    let request = LaunchRequest {
+        cwd: "/work".to_owned(),
+        theme: Some(TuiTheme::Dark),
+        instructions: Some("be kind".to_owned()),
+        name: Some("ann".to_owned()),
+        compact_window_tokens: Some(150_000),
+        model: ModelName::parse("claude-opus-5-5[1m]"),
+        permission_mode: Some(PermissionMode::AcceptEdits),
+        ..LaunchRequest::default()
+    };
+    let mut expected = golden(LAUNCH);
+    let at = expected
+        .iter()
+        .position(|a| a == "--permission-mode")
+        .unwrap();
+    expected[at + 1] = "acceptEdits".to_owned();
+    expected.splice(
+        at..at,
+        ["--model".to_owned(), "claude-opus-5-5[1m]".to_owned()],
+    );
+    assert_eq!(argv_of(ready(harness.launch(&request, None))), expected);
+}
+
+#[test]
+fn each_mode_claude_code_takes_is_its_own_permission_mode() {
+    let modes = [
+        (PermissionMode::Ask, "default"),
+        (PermissionMode::AcceptEdits, "acceptEdits"),
+        (PermissionMode::Plan, "plan"),
+    ];
+    for (mode, flag) in modes {
+        let harness = ClaudeCode::new(deps(&[], None));
+        let request = LaunchRequest {
+            cwd: "/work".to_owned(),
+            permission_mode: Some(mode),
+            ..LaunchRequest::default()
+        };
+        let argv = argv_of(ready(harness.launch(&request, None)));
+        let given = argv
+            .iter()
+            .position(|a| a == "--permission-mode")
+            .and_then(|at| argv.get(at + 1))
+            .map(String::as_str);
+        assert_eq!(given, Some(flag), "{mode:?}");
+        assert!(!argv.iter().any(|a| a == "--model"), "{argv:?}");
+    }
 }
 
 #[test]
@@ -1000,4 +1052,29 @@ fn bounds_a_hook_s_wait_on_a_start_a_second_short_of_when_its_client_gives_up() 
     // Claude Code kills a prompt's hook at 10 s; bazhen-hook gives up on a fold at 2 s; a
     // permission request's 60 s hold the inbox's 50 s inside them; a waiter outlives any start.
     assert_eq!(waits, [secs(9), secs(9), secs(1), secs(9), None]);
+}
+
+#[test]
+fn refuses_to_launch_or_resume_in_a_mode_claude_code_has_none_of() {
+    let harness = ClaudeCode::new(deps(&[OTHER_LINE], Some("acceptEdits")));
+    let session = ExternalRef {
+        environment_id: EnvironmentId::parse("env_01900000000070008000000000000001").unwrap(),
+        kind: ExternalRefKind::ClaudeSession,
+        id: "old".to_owned(),
+    };
+    for mode in [PermissionMode::Auto, PermissionMode::ReadOnly] {
+        let request = LaunchRequest {
+            permission_mode: Some(mode),
+            ..LaunchRequest::default()
+        };
+        let refused = Err(LaunchError::Refused(format!(
+            "claude-code has no permission mode {}",
+            mode.as_str()
+        )));
+        assert_eq!(ready(harness.launch(&request, None)), refused);
+        assert_eq!(
+            ready(harness.resume(&request, &session, None).unwrap()),
+            refused
+        );
+    }
 }

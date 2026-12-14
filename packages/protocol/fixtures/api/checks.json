@@ -302,6 +302,82 @@
       "ok": false
     }
   ],
+  "modelName": [
+    {
+      "input": "opus",
+      "ok": true,
+      "value": "opus"
+    },
+    {
+      "input": "claude-opus-5-5[1m]",
+      "ok": true,
+      "value": "claude-opus-5-5[1m]"
+    },
+    {
+      "input": "gpt-5.5",
+      "ok": true,
+      "value": "gpt-5.5"
+    },
+    {
+      "input": "us.anthropic.claude-sonnet-5-5:0",
+      "ok": true,
+      "value": "us.anthropic.claude-sonnet-5-5:0"
+    },
+    {
+      "input": "openrouter/some_model",
+      "ok": true,
+      "value": "openrouter/some_model"
+    },
+    {
+      "input": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+      "ok": true,
+      "value": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+    },
+    {
+      "input": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+      "ok": false
+    },
+    {
+      "input": "",
+      "ok": false
+    },
+    {
+      "input": "-m",
+      "ok": false
+    },
+    {
+      "input": "--model",
+      "ok": false
+    },
+    {
+      "input": "opus\u0000",
+      "ok": false
+    },
+    {
+      "input": ".opus",
+      "ok": false
+    },
+    {
+      "input": "op us",
+      "ok": false
+    },
+    {
+      "input": "opus\n",
+      "ok": false
+    },
+    {
+      "input": "opus;rm",
+      "ok": false
+    },
+    {
+      "input": "öpus",
+      "ok": false
+    },
+    {
+      "input": "opus​",
+      "ok": false
+    }
+  ],
   "offerToken": [
     {
       "input": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d-k3x9",

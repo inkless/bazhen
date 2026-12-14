@@ -98,6 +98,11 @@
               "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
               "type": "string"
             },
+            "model": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._:/\\[\\]-]{0,99}$",
+              "type": "string",
+              "x-bazhen-message": "a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit"
+            },
             "name": {
               "type": "string"
             },
@@ -106,6 +111,16 @@
               "maximum": 9007199254740991,
               "minimum": 1,
               "type": "integer"
+            },
+            "permissionMode": {
+              "enum": [
+                "ask",
+                "acceptEdits",
+                "plan",
+                "auto",
+                "readOnly"
+              ],
+              "type": "string"
             },
             "project": {
               "type": "string"

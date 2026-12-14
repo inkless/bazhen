@@ -4,9 +4,9 @@
 //! each start's token. And a rename, once per key.
 
 use bazhen_protocol::agent_events::AgentRenamed;
-use bazhen_protocol::agents::{AgentCommandResponse, ExternalRef, HarnessId};
+use bazhen_protocol::agents::{AgentCommandResponse, ExternalRef, HarnessId, PermissionMode};
 use bazhen_protocol::ids::AgentId;
-use bazhen_protocol::names::{Role, name_base};
+use bazhen_protocol::names::{ModelName, Role, name_base};
 use bazhen_protocol::shells::TuiTheme;
 use rusqlite::OptionalExtension as _;
 use serde::Serialize;
@@ -34,6 +34,10 @@ pub struct AgentLaunch {
     pub prompt_hash: Option<String>,
     /// The compaction window every start gives it; none for the harness's own.
     pub compact_window_tokens: Option<u32>,
+    /// The model every start gives it; none for the harness's own.
+    pub model: Option<ModelName>,
+    /// What every start lets it do unasked; none for the harness's own setting.
+    pub permission_mode: Option<PermissionMode>,
     /// The harness session it is bound to, once one is.
     pub external_ref: Option<ExternalRef>,
     /// Where that session keeps its conversation, as one of its hooks reported it.
@@ -197,7 +201,8 @@ impl Reads<'_> {
         self.0
             .query_row(
                 "SELECT a.harness, a.project, a.cwd, a.name, a.role, a.prompt_hash,
-                   a.compact_window, a.external_ref, a.transcript, t.theme
+                   a.compact_window, a.external_ref, a.transcript, t.theme, a.model,
+                   a.permission_mode
                  FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
                  WHERE a.id = ?",
                 [agent_id],
@@ -212,9 +217,10 @@ impl Reads<'_> {
                     };
                     let compact: Option<i64> = row.get(6)?;
                     let external_ref: Option<String> = row.get(7)?;
+                    let harness: HarnessId =
+                        word(row.get(0)?).map_err(|_| unreadable(0, Type::Text, "its harness"))?;
                     Ok(AgentLaunch {
-                        harness: word(row.get(0)?)
-                            .map_err(|_| unreadable(0, Type::Text, "its harness"))?,
+                        harness,
                         project: row.get(1)?,
                         cwd: row.get(2)?,
                         name: row.get(3)?,
@@ -238,6 +244,23 @@ impl Reads<'_> {
                             })
                             .transpose()?,
                         transcript: row.get(8)?,
+                        model: row
+                            .get::<_, Option<String>>(10)?
+                            .map(|m| {
+                                ModelName::parse(&m)
+                                    .ok_or_else(|| unreadable(10, Type::Text, "its model"))
+                            })
+                            .transpose()?,
+                        permission_mode: row
+                            .get::<_, Option<String>>(11)?
+                            .map(|m| {
+                                PermissionMode::parse(&m)
+                                    .filter(|mode| mode.fits(harness))
+                                    .ok_or_else(|| {
+                                        unreadable(11, Type::Text, "its permission mode")
+                                    })
+                            })
+                            .transpose()?,
                         theme: row
                             .get::<_, Option<String>>(9)?
                             .map(|text| {
@@ -577,8 +600,9 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use crate::testing::TempDir;
-    use bazhen_protocol::agents::{AgentState, HarnessId};
+    use bazhen_protocol::agents::{AgentState, HarnessId, PermissionMode};
     use bazhen_protocol::ids::{AgentId, TerminalId};
+    use bazhen_protocol::names::ModelName;
     use bazhen_protocol::shells::TerminalState;
 
     use crate::{AgentTerminal, LiveTerminal, Store};
@@ -731,7 +755,8 @@ mod tests {
             .db
             .execute_batch(
                 "UPDATE agent_sessions SET name = 'lead', role = 'reviewer', prompt_hash = 'h1',
-                   compact_window = 120000, transcript = '/c/s-1.jsonl' WHERE id = 'agent_01';
+                   compact_window = 120000, transcript = '/c/s-1.jsonl', model = 'opus',
+                   permission_mode = 'plan' WHERE id = 'agent_01';
                  UPDATE agent_sessions SET harness = 'emacs' WHERE id = 'agent_02';",
             )
             .unwrap();
@@ -763,6 +788,8 @@ mod tests {
                     external_ref: Some(serde_json::from_str::<ExternalRef>(session).unwrap()),
                     transcript: Some("/c/s-1.jsonl".to_owned()),
                     theme: Some(TuiTheme::Light),
+                    model: ModelName::parse("opus"),
+                    permission_mode: Some(PermissionMode::Plan),
                 })),
                 true,
                 Some(None),
@@ -777,9 +804,51 @@ mod tests {
                     external_ref: None,
                     transcript: None,
                     theme: None,
+                    model: None,
+                    permission_mode: None,
                 })),
             )
         );
+    }
+
+    #[test]
+    fn refuses_to_read_a_launch_whose_model_or_mode_no_launch_could_record() {
+        for broken in ["model = '-x'", "permission_mode = 'bypassPermissions'"] {
+            let dir = TempDir::new("agent-launch-broken");
+            let store = store(&dir);
+            seed(&store, &AGENT);
+            store
+                .db
+                .execute(
+                    &format!(
+                        "UPDATE agent_sessions SET {broken} WHERE id = '{}'",
+                        AGENT.id
+                    ),
+                    (),
+                )
+                .unwrap();
+            assert!(store.reads().agent_launch(AGENT.id).is_err(), "{broken}");
+        }
+    }
+
+    #[test]
+    fn refuses_to_read_a_launch_in_a_mode_its_harness_doesnt_take() {
+        let dir = TempDir::new("agent-launch-misfit");
+        let store = store(&dir);
+        seed(&store, &AGENT);
+        let set = |mode: &str| {
+            store
+                .db
+                .execute(
+                    "UPDATE agent_sessions SET permission_mode = ? WHERE id = ?",
+                    [mode, AGENT.id],
+                )
+                .unwrap();
+        };
+        set("plan");
+        assert!(store.reads().agent_launch(AGENT.id).is_ok());
+        set("readOnly");
+        assert!(store.reads().agent_launch(AGENT.id).is_err());
     }
 
     #[test]

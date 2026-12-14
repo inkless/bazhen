@@ -59,6 +59,25 @@
     "-x",
     ""
   ],
+  "modelName": [
+    "opus",
+    "claude-opus-5-5[1m]",
+    "gpt-5.5",
+    "us.anthropic.claude-sonnet-5-5:0",
+    "openrouter/some_model",
+    "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+    "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+    "",
+    "-m",
+    "--model",
+    "opus\u0000",
+    ".opus",
+    "op us",
+    "opus\n",
+    "opus;rm",
+    "\u00f6pus",
+    "opus\u200b"
+  ],
   "offerToken": [
     "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d-k3x9",
     "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",

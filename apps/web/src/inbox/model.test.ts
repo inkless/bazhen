@@ -69,6 +69,8 @@ const agentNamed = (agent: Agent["id"], name: string, state: AgentState): Agent 
   promptChanged: false,
   startRequestedAt: null,
   lastStartedAt: null,
+  model: null,
+  permissionMode: null,
 });
 
 const snapshot = (attention: Attention[], agents: Agent[] = []): StateSnapshot => ({

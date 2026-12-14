@@ -19,11 +19,11 @@ use bazhen_harness::{ChannelPort, Harness, Harnesses, LaunchRequest, LaunchSpec}
 use bazhen_protocol::agent_events::{AgentFailed, AgentFailedReason, AgentLaunched, AgentRunning};
 use bazhen_protocol::agents::{
     DefaultAgentNameRequest, DefaultAgentNameResponse, ExternalRef, ExternalRefKind, HarnessId,
-    LaunchAgentRequest, LaunchAgentResponse,
+    LaunchAgentRequest, LaunchAgentResponse, PermissionMode,
 };
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
-use bazhen_protocol::names::Role;
+use bazhen_protocol::names::{ModelName, Role};
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{AgentChange, AppendError, NewEvent, OnceError, Writer as StoreWriter};
@@ -159,6 +159,27 @@ struct Asked {
     name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     role: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    permission_mode: Option<PermissionMode>,
+}
+
+impl Asked {
+    fn of(req: &LaunchAgentRequest) -> Self {
+        Self {
+            harness: req.harness,
+            cwd: req.cwd.clone(),
+            project: req
+                .project
+                .clone()
+                .unwrap_or_else(|| basename(&req.cwd).to_owned()),
+            name: req.name.as_ref().map(|name| name.as_str().to_owned()),
+            role: req.role.as_ref().map(|role| role.as_str().to_owned()),
+            model: req.model.as_ref().map(|model| model.as_str().to_owned()),
+            permission_mode: req.permission_mode,
+        }
+    }
 }
 
 /// What a launch key remembers: the request, and how that launch ended.
@@ -369,6 +390,8 @@ struct Recording {
     role: Option<Role>,
     prompt_hash: String,
     compact_window_tokens: Option<u32>,
+    model: Option<ModelName>,
+    permission_mode: Option<PermissionMode>,
     /// The agent launching it, to delegate to it; none for the human's launch.
     launched_by: Option<AgentId>,
 }
@@ -387,6 +410,8 @@ struct Launching<'a> {
     prompt_file: String,
     theme: Option<TuiTheme>,
     compact_window_tokens: Option<u32>,
+    model: Option<ModelName>,
+    permission_mode: Option<PermissionMode>,
 }
 
 /// What a start gave: where its terminal runs, its harness session, and the theme it drew for.
@@ -634,16 +659,7 @@ impl Agents {
         req: &LaunchAgentRequest,
         by: Option<&AgentId>,
     ) -> Result<(LaunchAgentResponse, bool), AgentError> {
-        let asked = Asked {
-            harness: req.harness,
-            cwd: req.cwd.clone(),
-            project: req
-                .project
-                .clone()
-                .unwrap_or_else(|| basename(&req.cwd).to_owned()),
-            name: req.name.as_ref().map(|name| name.as_str().to_owned()),
-            role: req.role.as_ref().map(|role| role.as_str().to_owned()),
-        };
+        let asked = Asked::of(req);
         let key = req.idempotency_key.clone();
         // A retry gets the first answer, whatever has happened to the directory since.
         let (k, a) = (key.clone(), asked.clone());
@@ -699,6 +715,8 @@ impl Agents {
             role: req.role.clone(),
             prompt_hash: prompt.hash.clone(),
             compact_window_tokens: req.compact_window_tokens,
+            model: req.model.clone(),
+            permission_mode: req.permission_mode,
             launched_by: by.cloned(),
         };
         let recorded = self.record_launch(&key, asked.clone(), recording).await;
@@ -725,6 +743,8 @@ impl Agents {
             prompt_file,
             theme: req.theme,
             compact_window_tokens: req.compact_window_tokens,
+            model: req.model.clone(),
+            permission_mode: req.permission_mode,
         };
         Ok((
             self.settle_start(&key, asked, launched, launching).await?,
@@ -845,6 +865,8 @@ impl Agents {
                     role: launch.role,
                     prompt_hash: Some(launch.prompt_hash),
                     compact_window_tokens: launch.compact_window_tokens,
+                    model: launch.model,
+                    permission_mode: launch.permission_mode,
                 }),
             })?;
             let response = LaunchAgentResponse {
@@ -881,6 +903,8 @@ impl Agents {
             prompt_file,
             theme,
             compact_window_tokens,
+            model,
+            permission_mode,
         } = launching;
         let token = self
             .deps
@@ -897,6 +921,8 @@ impl Agents {
             instructions_changed: false,
             name: (!name.is_empty()).then_some(name),
             compact_window_tokens: compact_window_tokens.map(u64::from),
+            model,
+            permission_mode,
         };
         let spec = match harness
             .launch(&request, channel.map(|c| c as &dyn ChannelPort))
@@ -1219,6 +1245,8 @@ pub(crate) mod tests {
             name: None,
             role: None,
             compact_window_tokens: None,
+            model: None,
+            permission_mode: None,
         }
     }
 
@@ -1635,7 +1663,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn refuses_a_repeat_of_a_launchs_key_naming_another_name_or_role() {
+    fn refuses_a_repeat_of_a_launchs_key_naming_another_name_role_model_or_mode() {
         let f = setup();
         runtime().block_on(async {
             f.launch(named("k-1", "lead")).await.unwrap();
@@ -1646,8 +1674,28 @@ pub(crate) mod tests {
                     ..named("k-1", "lead")
                 })
                 .await;
+            let moded = f
+                .launch(LaunchAgentRequest {
+                    permission_mode: Some(PermissionMode::Plan),
+                    ..named("k-1", "lead")
+                })
+                .await;
+            let modelled = f
+                .launch(LaunchAgentRequest {
+                    model: ModelName::parse("opus"),
+                    ..named("k-1", "lead")
+                })
+                .await;
             let conflict = Err(AgentError::Idempotency("k-1".to_owned()));
-            assert_eq!([renamed, roled], [conflict.clone(), conflict]);
+            assert_eq!(
+                [renamed, roled, moded, modelled],
+                [
+                    conflict.clone(),
+                    conflict.clone(),
+                    conflict.clone(),
+                    conflict
+                ]
+            );
         });
     }
 
@@ -1838,6 +1886,40 @@ pub(crate) mod tests {
             Some(200_000)
         );
         assert_eq!(f.last("agent.launched")["compactWindowTokens"], 200_000);
+    }
+
+    #[test]
+    fn starts_the_agent_with_the_model_and_mode_the_request_names_and_records_them() {
+        let stub = StubHarness::new(pull());
+        let f = stubbed(&stub);
+        runtime()
+            .block_on(f.launch(LaunchAgentRequest {
+                model: ModelName::parse("opus"),
+                permission_mode: Some(PermissionMode::Plan),
+                ..request("k-1")
+            }))
+            .unwrap();
+        let asked = stub
+            .launches
+            .lock()
+            .unwrap()
+            .first()
+            .map(|asked| (asked.model.clone(), asked.permission_mode));
+        assert_eq!(
+            asked,
+            Some((ModelName::parse("opus"), Some(PermissionMode::Plan)))
+        );
+        let launched = f.last("agent.launched");
+        assert_eq!(
+            (&launched["model"], &launched["permissionMode"]),
+            (&serde_json::json!("opus"), &serde_json::json!("plan"))
+        );
+        runtime().block_on(f.launch(request("k-2"))).unwrap();
+        let launched = f.last("agent.launched");
+        assert_eq!(
+            (launched.get("model"), launched.get("permissionMode")),
+            (None, None)
+        );
     }
 
     #[test]

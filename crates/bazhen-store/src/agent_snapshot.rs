@@ -91,6 +91,8 @@ struct AgentRow {
     state: String,
     launched_by: Option<String>,
     role: Option<String>,
+    model: Option<String>,
+    permission_mode: Option<String>,
     prompt_hash: Option<String>,
     terminal_id: Option<String>,
     generation: Option<u64>,
@@ -123,7 +125,8 @@ pub(crate) fn agents(
               SELECT max(id) FROM events WHERE entity_type = 'agent' AND entity_id = a.id
                 AND type IN ('agent.launched', 'agent.respawn_requested',
                              'agent.relaunch_requested'))),
-           (SELECT ts FROM events WHERE id = a.last_started_event_id)
+           (SELECT ts FROM events WHERE id = a.last_started_event_id), a.model,
+           a.permission_mode
          FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
          LEFT JOIN activity_latest s ON s.agent_session_id = a.id
          LEFT JOIN task_notes n ON n.event_id = (
@@ -173,6 +176,8 @@ pub(crate) fn agents(
                 note,
                 start_requested_at: row.get(24)?,
                 last_started_at: row.get(25)?,
+                model: row.get(26)?,
+                permission_mode: row.get(27)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -275,6 +280,8 @@ fn agent(
         headline,
         needs_restart: restart,
         role,
+        model: row.model.map(word).transpose()?,
+        permission_mode: row.permission_mode.map(word).transpose()?,
         prompt_changed,
         start_requested_at,
         last_started_at: row.last_started_at,

@@ -4,10 +4,10 @@
 
 use bazhen_protocol::agents::{
     Agent, AgentCommandResponse, CloseAgentRequest, HarnessId, LaunchAgentRequest,
-    LaunchAgentResponse, RelaunchAgentRequest, RespawnAgentRequest, Signal, SignalAgentRequest,
-    StateSnapshot,
+    LaunchAgentResponse, PermissionMode, RelaunchAgentRequest, RespawnAgentRequest, Signal,
+    SignalAgentRequest, StateSnapshot,
 };
-use bazhen_protocol::names::Role;
+use bazhen_protocol::names::{MODEL_NAME_RULE, ModelName, Role};
 use serde::Serialize;
 
 use crate::args::Parsed;
@@ -20,7 +20,14 @@ use crate::{AGENTS_USAGE, Exit};
 /// The options each verb takes beside `--json`; `--home` and `--port` are every verb's.
 fn options(verb: &str) -> &'static [&'static str] {
     match verb {
-        "launch" => &["dir", "name", "role", "compact-window"],
+        "launch" => &[
+            "dir",
+            "name",
+            "role",
+            "compact-window",
+            "model",
+            "permission-mode",
+        ],
         "close" => &["confirm-busy", "force"],
         "relaunch" => &["fresh"],
         _ => &[],
@@ -295,6 +302,19 @@ fn launch(p: &Parsed, daemon: &Daemon) -> Step<Said> {
         })
         .transpose()?;
     let compact_window_tokens = p.value("compact-window").map(compact_window).transpose()?;
+    let model = p
+        .value("model")
+        .map(|m| {
+            ModelName::parse(m).map_or_else(
+                || usage(format!("--model: {MODEL_NAME_RULE}, not {}", printable(m))),
+                Ok,
+            )
+        })
+        .transpose()?;
+    let permission_mode = p
+        .value("permission-mode")
+        .map(|m| permission_mode(harness, m))
+        .transpose()?;
     let request = LaunchAgentRequest {
         idempotency_key: key()?,
         harness,
@@ -304,6 +324,8 @@ fn launch(p: &Parsed, daemon: &Daemon) -> Step<Said> {
         name: name.clone(),
         role,
         compact_window_tokens,
+        model,
+        permission_mode,
     };
     let (r, cut): (LaunchAgentResponse, bool) = match daemon.post("/v1/agents", &request, START) {
         Ok(r) => (r, false),
@@ -324,6 +346,24 @@ fn launch(p: &Parsed, daemon: &Daemon) -> Step<Said> {
     }
     Ok(Said::Done(
         json.unwrap_or_else(|| format!("launched {label}")),
+    ))
+}
+
+/// `--permission-mode`, one of the modes `harness` takes.
+fn permission_mode(harness: HarnessId, given: &str) -> Step<PermissionMode> {
+    if let Some(mode) = PermissionMode::parse(given).filter(|m| m.fits(harness)) {
+        return Ok(mode);
+    }
+    let fit: Vec<&str> = PermissionMode::ALL
+        .into_iter()
+        .filter(|m| m.fits(harness))
+        .map(PermissionMode::as_str)
+        .collect();
+    usage(format!(
+        "--permission-mode for {} is {}, not {}",
+        harness.as_str(),
+        fit.join(", "),
+        printable(given)
     ))
 }
 

@@ -61,8 +61,10 @@ const COLUMNS_SINCE: &[(&str, &str)] = &[
     ("attention_items", "detail"),
     ("mailbox", "words"),
     ("mailbox", "composed"),
+    ("agent_sessions", "model"),
+    ("agent_sessions", "permission_mode"),
 ];
-const AGENT_FIELDS_SINCE: &[&str] = &["lastStartedAt"];
+const AGENT_FIELDS_SINCE: &[&str] = &["lastStartedAt", "model", "permissionMode"];
 const ATTENTION_FIELDS_SINCE: &[&str] = &["detail"];
 
 fn fixture() -> Fixture {

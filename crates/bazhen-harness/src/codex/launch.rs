@@ -10,7 +10,7 @@ use crate::js::Js;
 use crate::{
     ChannelPort, LaunchError, LaunchRequest, LaunchSpec, Outgoing, Pushed, RunPort, SessionRef,
 };
-use bazhen_protocol::agents::ExternalRefKind;
+use bazhen_protocol::agents::{ExternalRefKind, PermissionMode};
 use bazhen_protocol::shells::TuiTheme;
 use serde_json::{Map, Value, json};
 use std::time::Duration;
@@ -103,7 +103,36 @@ fn config(
         config.extend(admission.config());
     }
     config.extend(compact_config(request.compact_window_tokens));
+    config.extend(launch_config(request));
     config
+}
+
+/// The model and permissions the launch named, as Codex's own settings; nothing for those it left
+/// to the user's.
+fn launch_config(request: &LaunchRequest) -> Vec<(&'static str, Setting)> {
+    let model = request
+        .model
+        .as_ref()
+        .map(|model| ("model", Setting::Text(model.as_str().to_owned())));
+    let mode = request.permission_mode.and_then(codex_mode).into_iter();
+    let mode = mode.flat_map(|(approval, sandbox)| {
+        [
+            ("approval_policy", Setting::Text(approval.to_owned())),
+            ("sandbox_mode", Setting::Text(sandbox.to_owned())),
+        ]
+    });
+    model.into_iter().chain(mode).collect()
+}
+
+/// Codex's approval policy and sandbox for `mode`; none for a mode that doesn't fit Codex, which
+/// [`LaunchRequest::fitting`] refuses first.
+fn codex_mode(mode: PermissionMode) -> Option<(&'static str, &'static str)> {
+    match mode {
+        PermissionMode::Ask => Some(("untrusted", "workspace-write")),
+        PermissionMode::Auto => Some(("on-request", "workspace-write")),
+        PermissionMode::ReadOnly => Some(("on-request", "read-only")),
+        PermissionMode::AcceptEdits | PermissionMode::Plan => None,
+    }
 }
 
 /// `config` as a thread request's field.

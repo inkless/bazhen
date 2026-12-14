@@ -524,6 +524,34 @@ fn object_checks() -> Vec<(&'static str, Vec<ObjectCase>)> {
             ]
         }),
         (
+            "permissionModeFitsHarness",
+            vec![
+                (
+                    "misfit",
+                    vec![
+                        ("harness", Some(json!("codex"))),
+                        ("permissionMode", Some(json!("plan"))),
+                    ],
+                    false,
+                ),
+                (
+                    "harnessOnly",
+                    vec![("harness", Some(json!("codex"))), ("permissionMode", None)],
+                    true,
+                ),
+                (
+                    "modeOnly",
+                    vec![("harness", None), ("permissionMode", Some(json!("plan")))],
+                    false,
+                ),
+                (
+                    "neither",
+                    vec![("harness", None), ("permissionMode", None)],
+                    false,
+                ),
+            ],
+        ),
+        (
             "linkedShellTakesNoCwd",
             vec![
                 (
@@ -560,6 +588,43 @@ fn object_cases(check: &str) -> Option<Vec<ObjectCase>> {
         .into_iter()
         .find(|(name, _)| *name == check)
         .map(|(_, cases)| cases)
+}
+
+/// Whether each object-level check over an object `path` lies inside still takes `body`: a case
+/// planted in one field, such as each value of an enum, can break a check that ties it to another.
+fn within_ties(tied: &[(Path, String)], path: &Path, body: &str) -> bool {
+    let inside = |at: &Path| path.len() > at.len() && path.starts_with(at);
+    let Ok(body) = serde_json::from_str::<Value>(body) else {
+        return true;
+    };
+    tied.iter().filter(|(at, _)| inside(at)).all(|(at, check)| {
+        at.iter()
+            .filter(|step| !is_branch_step(step))
+            .try_fold(&body, |value, step| match value {
+                Value::Object(object) => object.get(step.as_str()),
+                Value::Array(items) => items.get(step.parse::<usize>().ok()?),
+                _ => None,
+            })
+            .and_then(Value::as_object)
+            .and_then(|object| tie_takes(check, object))
+            .unwrap_or(true)
+    })
+}
+
+/// Whether the object-level check `check` takes `object`, for a check that ties fields whose own
+/// cases each could break it; `None` for any other.
+fn tie_takes(check: &str, object: &Map<String, Value>) -> Option<bool> {
+    match check {
+        "permissionModeFitsHarness" => {
+            let harness = object.get("harness").and_then(Value::as_str);
+            Some(match object.get("permissionMode").and_then(Value::as_str) {
+                Some("acceptEdits" | "plan") => harness == Some("claude-code"),
+                Some("auto" | "readOnly") => harness == Some("codex"),
+                _ => true,
+            })
+        }
+        _ => None,
+    }
 }
 
 /// The JSON text of the largest safe integer plus two, which a double reads as plus one.
@@ -599,6 +664,8 @@ struct Walk<'a> {
     /// The fixture's key orders, and where in it the example's `parsed` form sits.
     orders: &'a Orders,
     parsed: String,
+    /// Each object an object-level check holds, by its place, with the check.
+    tied: Vec<(Path, String)>,
 }
 
 /// The keys of each object in a JSON text, in the order the text writes them, by the object's
@@ -1206,6 +1273,7 @@ impl<'a> Walk<'a> {
         for check in checks {
             match object_cases(check) {
                 Some(cases) => {
+                    self.tied.push((path.clone(), check.clone()));
                     for (name, fields, accept) in cases {
                         let kind = format!("{check}/{name}");
                         self.plant(path, &kind, Edit::Fields(fields), accept);
@@ -1774,6 +1842,7 @@ pub(crate) fn plant(
                 reached: Reached::new(),
                 orders: &orders,
                 parsed: format!("/{at}/parsed"),
+                tied: Vec::new(),
             };
             walk.plant(&Vec::new(), "example", Edit::Keep, true);
             if plants {
@@ -1794,12 +1863,13 @@ pub(crate) fn plant(
                     continue;
                 };
                 if seen.insert(body.clone()) {
+                    let accept = plant.accept && within_ties(&walk.tied, &plant.path, &body);
                     cases.push(Case {
                         schema: name.clone(),
                         path: pointer(&plant.path),
                         kind: plant.kind.clone(),
                         body,
-                        accept: plant.accept,
+                        accept,
                     });
                 }
             }
@@ -2362,6 +2432,48 @@ mod tests {
     }
 
     #[test]
+    fn refuses_each_value_of_a_field_that_breaks_a_check_tying_it_to_another() {
+        let enumerated = |values: &[&str]| json!({ "type": "string", "enum": values });
+        let message = |check: Option<&str>| {
+            let mut schema = json!({
+                "type": "object",
+                "properties": {
+                    "harness": enumerated(&["claude-code", "codex"]),
+                    "permissionMode": enumerated(&["ask", "plan", "auto"]),
+                },
+                "required": ["harness"],
+            });
+            if let Some(check) = check {
+                schema["x-bazhen-check"] = json!(check);
+            }
+            schema
+        };
+        let example = json!({ "harness": "codex", "permissionMode": "auto" });
+        let each = |cases: &[Case]| {
+            cases
+                .iter()
+                .filter(|c| c.kind.starts_with("eachValue/"))
+                .map(|c| (c.path.clone(), c.kind.clone(), c.accept))
+                .collect::<Vec<_>>()
+        };
+        let case = |path: &str, value: &str, accept| {
+            (path.to_owned(), format!("eachValue/\"{value}\""), accept)
+        };
+        let unchecked = planted_in(&message(None), None, &example).unwrap();
+        assert!(each(&unchecked).iter().all(|(_, _, accept)| *accept));
+        let checked =
+            planted_in(&message(Some("permissionModeFitsHarness")), None, &example).unwrap();
+        assert_eq!(
+            each(&checked),
+            [
+                case("/harness", "claude-code", false),
+                case("/permissionMode", "ask", true),
+                case("/permissionMode", "plan", false),
+            ]
+        );
+    }
+
+    #[test]
     fn plants_no_left_out_for_a_field_a_whole_object_check_reads() {
         let message = |check: Option<&str>| {
             let mut schema = json!({
@@ -2651,6 +2763,7 @@ mod tests {
             reached: Reached::new(),
             orders: &Orders::new(),
             parsed: String::new(),
+            tied: Vec::new(),
         };
         let at = vec!["a".to_owned()];
         walk.plant(&at, "k", Edit::Put(json!(1)), true);

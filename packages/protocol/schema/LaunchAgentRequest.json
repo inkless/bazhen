@@ -24,10 +24,25 @@
       "minLength": 1,
       "type": "string"
     },
+    "model": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._:/\\[\\]-]{0,99}$",
+      "type": "string",
+      "x-bazhen-message": "a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit"
+    },
     "name": {
       "pattern": "^(?!(?:host|env|agent|task|asgn|attn|ntc|msg|term|dev|att|lease|obs)_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$)[A-Za-z0-9][A-Za-z0-9_-]{0,39}$",
       "type": "string",
       "x-bazhen-message": "a name is 1 to 40 letters, digits, - or _, starts with a letter or digit, and isn't an id"
+    },
+    "permissionMode": {
+      "enum": [
+        "ask",
+        "acceptEdits",
+        "plan",
+        "auto",
+        "readOnly"
+      ],
+      "type": "string"
     },
     "project": {
       "minLength": 1,
@@ -50,5 +65,6 @@
     "harness",
     "cwd"
   ],
-  "type": "object"
+  "type": "object",
+  "x-bazhen-check": "permissionModeFitsHarness"
 }

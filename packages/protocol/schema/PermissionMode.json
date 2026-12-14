@@ -1,0 +1,12 @@
+{
+  "$id": "PermissionMode",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "enum": [
+    "ask",
+    "acceptEdits",
+    "plan",
+    "auto",
+    "readOnly"
+  ],
+  "type": "string"
+}

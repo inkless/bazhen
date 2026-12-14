@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   AGENT_NAME_MAX,
   AgentName,
+  ModelName,
+  PermissionMode,
   type HarnessId,
   type StateSnapshot,
 } from "@bazhen/protocol/web";
@@ -21,6 +23,40 @@ import { ShellPane } from "./shells/ShellPane.tsx";
 import { ShellsRail } from "./shells/ShellsRail.tsx";
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** The models a launch may name, and what each permission mode lets an agent do unasked, by
+ * the harness that has them. */
+const CHOICES: Record<
+  HarnessId,
+  { title: string; models: string[]; modes: [PermissionMode, string][] }
+> = {
+  "claude-code": {
+    title: "Claude Code",
+    models: ["opus", "sonnet"],
+    modes: [
+      ["ask", "Ask before acting"],
+      ["acceptEdits", "Accept edits"],
+      ["plan", "Plan only"],
+    ],
+  },
+  codex: {
+    title: "Codex",
+    models: ["gpt-5.5"],
+    modes: [
+      ["ask", "Ask before acting"],
+      ["auto", "Edit in the folder"],
+      ["readOnly", "Read only"],
+    ],
+  },
+};
+
+const HARNESSES: HarnessId[] = ["claude-code", "codex"];
+
+/** Each harness's model and mode, none chosen: its own defaults. */
+const UNCHOSEN: Record<HarnessId, { model: string; mode: string }> = {
+  "claude-code": { model: "", mode: "" },
+  codex: { model: "", mode: "" },
+};
 
 const AGENT_HASH = /^#\/agent\/(.+)$/;
 const SHELL_HASH = /^#\/shell\/(.+)$/;
@@ -70,6 +106,7 @@ export function Dashboard() {
   const [cwd, setCwd] = useState("");
   const [name, setName] = useState("");
   const [nameInvalid, setNameInvalid] = useState(false);
+  const [chosen, setChosen] = useState(UNCHOSEN);
   // Kept apart: every state read clears a stream error, and a refusal must outlast them.
   const [streamError, setStreamError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -98,9 +135,16 @@ export function Dashboard() {
       setActionError(parsed.error.issues[0]?.message ?? "not a name");
       return;
     }
-    void launchAgent(harness, cwd, scheme, parsed?.data).then((r) => {
+    const { model, mode } = chosen[harness];
+    const options = {
+      name: parsed?.data,
+      model: model === "" ? undefined : ModelName.parse(model),
+      permissionMode: mode === "" ? undefined : PermissionMode.parse(mode),
+    };
+    void launchAgent(harness, cwd, scheme, options).then((r) => {
       // The name is this agent's now; a second launch with it would be refused.
       setName("");
+      setChosen(UNCHOSEN);
       select(r.agentId);
     }, failed);
   };
@@ -153,6 +197,47 @@ export function Dashboard() {
           Launch Claude Code
         </Button>
         <Button onPress={() => launch("codex")}>Launch Codex</Button>
+        <details className="launch-more">
+          <summary>More…</summary>
+          {HARNESSES.map((harness) => {
+            const { title, models, modes } = CHOICES[harness];
+            const choose = (field: "model" | "mode", value: string) =>
+              setChosen((c) => ({ ...c, [harness]: { ...c[harness], [field]: value } }));
+            return (
+              <fieldset key={harness}>
+                <legend>{title}</legend>
+                <label>
+                  Model{" "}
+                  <select
+                    value={chosen[harness].model}
+                    onChange={(e) => choose("model", e.target.value)}
+                  >
+                    <option value="">Its default</option>
+                    {models.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Permissions{" "}
+                  <select
+                    value={chosen[harness].mode}
+                    onChange={(e) => choose("mode", e.target.value)}
+                  >
+                    <option value="">Its default</option>
+                    {modes.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </fieldset>
+            );
+          })}
+        </details>
       </form>
       <div className="notices">
         {actionError !== null && (

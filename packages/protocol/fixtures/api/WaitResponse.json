@@ -149,6 +149,8 @@
           "served": true
         },
         "role": "reviewer",
+        "model": null,
+        "permissionMode": null,
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -207,6 +209,8 @@
         "headline": null,
         "needsRestart": null,
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -285,6 +289,8 @@
           "served": false
         },
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -342,6 +348,8 @@
         "headline": null,
         "needsRestart": null,
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -714,6 +722,8 @@
         "headline": null,
         "needsRestart": null,
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -827,6 +837,8 @@
         "headline": null,
         "needsRestart": null,
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -884,6 +896,8 @@
         "headline": null,
         "needsRestart": null,
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -941,6 +955,8 @@
         "headline": null,
         "needsRestart": null,
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -998,6 +1014,8 @@
         "headline": null,
         "needsRestart": null,
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -1055,6 +1073,8 @@
         "headline": null,
         "needsRestart": null,
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -1112,6 +1132,8 @@
         "headline": null,
         "needsRestart": null,
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -1169,6 +1191,8 @@
         "headline": null,
         "needsRestart": null,
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -1226,6 +1250,8 @@
         "headline": null,
         "needsRestart": null,
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -1283,6 +1309,8 @@
         "headline": null,
         "needsRestart": null,
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -1340,6 +1368,8 @@
         "headline": null,
         "needsRestart": null,
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -1496,6 +1526,8 @@
           "served": true
         },
         "role": "reviewer",
+        "model": null,
+        "permissionMode": null,
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -1652,6 +1684,8 @@
           "served": true
         },
         "role": "reviewer",
+        "model": null,
+        "permissionMode": null,
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -1808,6 +1842,8 @@
           "served": true
         },
         "role": "reviewer",
+        "model": null,
+        "permissionMode": null,
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -1964,6 +2000,8 @@
           "served": true
         },
         "role": "reviewer",
+        "model": null,
+        "permissionMode": null,
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -2120,6 +2158,8 @@
           "served": true
         },
         "role": "reviewer",
+        "model": null,
+        "permissionMode": null,
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -2276,6 +2316,8 @@
           "served": true
         },
         "role": "reviewer",
+        "model": null,
+        "permissionMode": null,
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -2354,6 +2396,8 @@
           "served": false
         },
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -2432,6 +2476,8 @@
           "served": false
         },
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -2510,6 +2556,8 @@
           "served": false
         },
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -2588,6 +2636,8 @@
           "served": false
         },
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -2666,6 +2716,8 @@
           "served": false
         },
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -2744,6 +2796,8 @@
           "served": false
         },
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -2822,6 +2876,8 @@
           "served": false
         },
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -2900,6 +2956,8 @@
           "served": false
         },
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -2978,6 +3036,8 @@
           "served": false
         },
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -3056,6 +3116,8 @@
           "served": false
         },
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -3212,6 +3274,8 @@
           "served": true
         },
         "role": "reviewer",
+        "model": null,
+        "permissionMode": null,
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -3368,6 +3432,8 @@
           "served": true
         },
         "role": "reviewer",
+        "model": null,
+        "permissionMode": null,
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -3524,6 +3590,8 @@
           "served": true
         },
         "role": "reviewer",
+        "model": null,
+        "permissionMode": null,
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -3680,6 +3748,8 @@
           "served": true
         },
         "role": "reviewer",
+        "model": null,
+        "permissionMode": null,
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -4681,6 +4751,8 @@
           "served": true
         },
         "role": "reviewer",
+        "model": null,
+        "permissionMode": null,
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -4754,6 +4826,8 @@
         "headline": null,
         "needsRestart": null,
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -4858,6 +4932,8 @@
           "served": false
         },
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -4930,6 +5006,8 @@
         "headline": null,
         "needsRestart": null,
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -5340,6 +5418,8 @@
         "headline": null,
         "needsRestart": null,
         "role": null,
+        "model": null,
+        "permissionMode": null,
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -5514,6 +5594,8 @@
           "served": true
         },
         "role": "reviewer",
+        "model": null,
+        "permissionMode": null,
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": "2026-11-16T12:00:00.000Z"
@@ -5671,6 +5753,8 @@
           "served": true
         },
         "role": "reviewer",
+        "model": null,
+        "permissionMode": null,
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -6018,6 +6102,372 @@
         "started": null,
         "givesUpAt": "2026-11-16T12:02:00.000Z",
         "givenUp": false
+      }
+    }
+  },
+  {
+    "name": "example 4, launched with permissionMode = \"ask\"",
+    "wire": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "project": "p",
+        "cwd": "/w",
+        "state": "exited",
+        "terminalId": null,
+        "generation": null,
+        "externalRef": null,
+        "exit": {
+          "type": "unknown"
+        },
+        "needsRestart": null,
+        "model": "opus",
+        "permissionMode": "ask"
+      }
+    },
+    "parsed": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "project": "p",
+        "cwd": "/w",
+        "state": "exited",
+        "terminalId": null,
+        "generation": null,
+        "externalRef": null,
+        "exit": {
+          "type": "unknown"
+        },
+        "theme": "dark",
+        "themes": [
+          "dark"
+        ],
+        "attachCommand": null,
+        "commands": [],
+        "resumable": false,
+        "canOpenShell": false,
+        "launchedBy": null,
+        "listening": false,
+        "headline": null,
+        "needsRestart": null,
+        "role": null,
+        "model": "opus",
+        "permissionMode": "ask",
+        "promptChanged": false,
+        "startRequestedAt": null,
+        "lastStartedAt": null
+      }
+    }
+  },
+  {
+    "name": "example 4, launched with permissionMode = \"acceptEdits\"",
+    "wire": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "project": "p",
+        "cwd": "/w",
+        "state": "exited",
+        "terminalId": null,
+        "generation": null,
+        "externalRef": null,
+        "exit": {
+          "type": "unknown"
+        },
+        "needsRestart": null,
+        "model": "opus",
+        "permissionMode": "acceptEdits"
+      }
+    },
+    "parsed": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "project": "p",
+        "cwd": "/w",
+        "state": "exited",
+        "terminalId": null,
+        "generation": null,
+        "externalRef": null,
+        "exit": {
+          "type": "unknown"
+        },
+        "theme": "dark",
+        "themes": [
+          "dark"
+        ],
+        "attachCommand": null,
+        "commands": [],
+        "resumable": false,
+        "canOpenShell": false,
+        "launchedBy": null,
+        "listening": false,
+        "headline": null,
+        "needsRestart": null,
+        "role": null,
+        "model": "opus",
+        "permissionMode": "acceptEdits",
+        "promptChanged": false,
+        "startRequestedAt": null,
+        "lastStartedAt": null
+      }
+    }
+  },
+  {
+    "name": "example 4, launched with permissionMode = \"plan\"",
+    "wire": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "project": "p",
+        "cwd": "/w",
+        "state": "exited",
+        "terminalId": null,
+        "generation": null,
+        "externalRef": null,
+        "exit": {
+          "type": "unknown"
+        },
+        "needsRestart": null,
+        "model": "opus",
+        "permissionMode": "plan"
+      }
+    },
+    "parsed": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "project": "p",
+        "cwd": "/w",
+        "state": "exited",
+        "terminalId": null,
+        "generation": null,
+        "externalRef": null,
+        "exit": {
+          "type": "unknown"
+        },
+        "theme": "dark",
+        "themes": [
+          "dark"
+        ],
+        "attachCommand": null,
+        "commands": [],
+        "resumable": false,
+        "canOpenShell": false,
+        "launchedBy": null,
+        "listening": false,
+        "headline": null,
+        "needsRestart": null,
+        "role": null,
+        "model": "opus",
+        "permissionMode": "plan",
+        "promptChanged": false,
+        "startRequestedAt": null,
+        "lastStartedAt": null
+      }
+    }
+  },
+  {
+    "name": "example 4, launched with permissionMode = \"auto\"",
+    "wire": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "codex",
+        "project": "p",
+        "cwd": "/w",
+        "state": "exited",
+        "terminalId": null,
+        "generation": null,
+        "externalRef": null,
+        "exit": {
+          "type": "unknown"
+        },
+        "needsRestart": null,
+        "model": "gpt-5.5",
+        "permissionMode": "auto"
+      }
+    },
+    "parsed": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "codex",
+        "project": "p",
+        "cwd": "/w",
+        "state": "exited",
+        "terminalId": null,
+        "generation": null,
+        "externalRef": null,
+        "exit": {
+          "type": "unknown"
+        },
+        "theme": "dark",
+        "themes": [
+          "dark"
+        ],
+        "attachCommand": null,
+        "commands": [],
+        "resumable": false,
+        "canOpenShell": false,
+        "launchedBy": null,
+        "listening": false,
+        "headline": null,
+        "needsRestart": null,
+        "role": null,
+        "model": "gpt-5.5",
+        "permissionMode": "auto",
+        "promptChanged": false,
+        "startRequestedAt": null,
+        "lastStartedAt": null
+      }
+    }
+  },
+  {
+    "name": "example 4, launched with permissionMode = \"readOnly\"",
+    "wire": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "codex",
+        "project": "p",
+        "cwd": "/w",
+        "state": "exited",
+        "terminalId": null,
+        "generation": null,
+        "externalRef": null,
+        "exit": {
+          "type": "unknown"
+        },
+        "needsRestart": null,
+        "model": "gpt-5.5",
+        "permissionMode": "readOnly"
+      }
+    },
+    "parsed": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "codex",
+        "project": "p",
+        "cwd": "/w",
+        "state": "exited",
+        "terminalId": null,
+        "generation": null,
+        "externalRef": null,
+        "exit": {
+          "type": "unknown"
+        },
+        "theme": "dark",
+        "themes": [
+          "dark"
+        ],
+        "attachCommand": null,
+        "commands": [],
+        "resumable": false,
+        "canOpenShell": false,
+        "launchedBy": null,
+        "listening": false,
+        "headline": null,
+        "needsRestart": null,
+        "role": null,
+        "model": "gpt-5.5",
+        "permissionMode": "readOnly",
+        "promptChanged": false,
+        "startRequestedAt": null,
+        "lastStartedAt": null
+      }
+    }
+  },
+  {
+    "name": "example 4, launched with permissionMode = null",
+    "wire": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "codex",
+        "project": "p",
+        "cwd": "/w",
+        "state": "exited",
+        "terminalId": null,
+        "generation": null,
+        "externalRef": null,
+        "exit": {
+          "type": "unknown"
+        },
+        "needsRestart": null,
+        "model": null,
+        "permissionMode": null
+      }
+    },
+    "parsed": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "codex",
+        "project": "p",
+        "cwd": "/w",
+        "state": "exited",
+        "terminalId": null,
+        "generation": null,
+        "externalRef": null,
+        "exit": {
+          "type": "unknown"
+        },
+        "theme": "dark",
+        "themes": [
+          "dark"
+        ],
+        "attachCommand": null,
+        "commands": [],
+        "resumable": false,
+        "canOpenShell": false,
+        "launchedBy": null,
+        "listening": false,
+        "headline": null,
+        "needsRestart": null,
+        "role": null,
+        "model": null,
+        "permissionMode": null,
+        "promptChanged": false,
+        "startRequestedAt": null,
+        "lastStartedAt": null
       }
     }
   }

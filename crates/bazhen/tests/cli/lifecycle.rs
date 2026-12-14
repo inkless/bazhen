@@ -92,6 +92,16 @@ fn launch_starts_the_harness_where_it_runs_or_in_dir_named_with_the_role_and_win
     s.bazhen(&["agents", "launch", "codex", "--compact-window", "300000"])?;
     s.bazhen(&["agents", "launch", "codex", "--dir", "sub/../app"])?;
     s.bazhen(&["agents", "launch", "codex", "--dir", "~/app"])?;
+    s.bazhen(&[
+        "agents",
+        "launch",
+        "claude-code",
+        "--model",
+        "claude-opus-5-5[1m]",
+        "--permission-mode",
+        "acceptEdits",
+    ])?;
+    s.bazhen(&["agents", "launch", "codex", "--permission-mode", "readOnly"])?;
     let unnamed = s.bazhen(&["agents", "launch", "codex"])?;
     let json: Value =
         serde_json::from_str(&s.bazhen(&["agents", "launch", "codex", "--json"])?.stdout)?;
@@ -104,12 +114,14 @@ fn launch_starts_the_harness_where_it_runs_or_in_dir_named_with_the_role_and_win
     let dir = s.dir.display().to_string();
     let bodies: Vec<Value> = posted(&s).into_iter().map(|(_, body)| body).collect();
     assert_eq!(
-        bodies[..4],
+        bodies[..6],
         [
             json!({ "idempotencyKey": KEY, "harness": "claude-code", "cwd": dir, "name": "reviewer", "role": "worker" }),
             json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": dir, "compactWindowTokens": 300_000 }),
             json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": format!("{dir}/app") }),
             json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": "~/app" }),
+            json!({ "idempotencyKey": KEY, "harness": "claude-code", "cwd": dir, "model": "claude-opus-5-5[1m]", "permissionMode": "acceptEdits" }),
+            json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": dir, "permissionMode": "readOnly" }),
         ]
     );
     Ok(())
@@ -586,6 +598,45 @@ fn says_a_respawn_or_relaunch_nothing_shows_took_may_still_start() -> Res<()> {
 }
 
 /// Each is a usage error, exit 2, said before anything reaches the daemon.
+#[test]
+fn refuses_a_mode_the_harness_lacks_and_a_model_that_isnt_one_sending_nothing() -> Res<()> {
+    let s = Scene::new()?;
+    let refused: &[(&[&str], &str)] = &[
+        (
+            &["agents", "launch", "codex", "--permission-mode", "plan"],
+            "--permission-mode for codex is ask, auto, readOnly, not plan",
+        ),
+        (
+            &[
+                "agents",
+                "launch",
+                "claude-code",
+                "--permission-mode",
+                "bypassPermissions",
+            ],
+            "--permission-mode for claude-code is ask, acceptEdits, plan, not bypassPermissions",
+        ),
+        (
+            &["agents", "launch", "codex", "--model", ".x"],
+            "--model: a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit, not .x",
+        ),
+        (
+            &["agents", "launch", "codex", "--model", "gpt 5"],
+            "--model: a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit, not gpt 5",
+        ),
+    ];
+    for (argv, says) in refused {
+        let ran = s.bazhen(argv)?;
+        assert_eq!(
+            (ran.code, ran.stdout.as_str(), ran.stderr.lines().next()),
+            (2, "", Some(*says)),
+            "{argv:?}"
+        );
+    }
+    assert_eq!(s.daemon.routes(), Vec::<String>::new());
+    Ok(())
+}
+
 #[test]
 fn refuses_a_malformed_lifecycle_command_as_usage() -> Res<()> {
     let s = Scene::new()?;

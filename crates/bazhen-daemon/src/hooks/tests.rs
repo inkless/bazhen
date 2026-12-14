@@ -105,6 +105,8 @@ fn launch() -> LaunchAgentRequest {
         name: None,
         role: None,
         compact_window_tokens: None,
+        model: None,
+        permission_mode: None,
     }
 }
 
@@ -1432,6 +1434,8 @@ fn with_bob(f: &Fixture) -> AgentId {
             name: Some(bazhen_protocol::names::AgentName::parse("Bob").unwrap()),
             role: None,
             compact_window_tokens: None,
+            model: None,
+            permission_mode: None,
         }))
         .unwrap()
         .agent_id;

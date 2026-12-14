@@ -122,6 +122,23 @@ export const agentOrLaunch = check(
     (request.agentId === undefined) !== (request.launch === undefined),
 );
 
+/** Which harness takes each permission mode a launch may ask for; `ask` any. */
+const PERMISSION_MODE_HARNESS: ReadonlyMap<string, string> = new Map([
+  ["acceptEdits", "claude-code"],
+  ["plan", "claude-code"],
+  ["auto", "codex"],
+  ["readOnly", "codex"],
+]);
+
+/** A launch asks only for a permission mode its harness has. */
+export const permissionModeFitsHarness = check(
+  "permissionMode is one its harness takes: ask, or acceptEdits and plan for claude-code, auto and readOnly for codex",
+  (request: { harness?: unknown; permissionMode?: unknown }) =>
+    typeof request.permissionMode !== "string" ||
+    request.permissionMode === "ask" ||
+    PERMISSION_MODE_HARNESS.get(request.permissionMode) === request.harness,
+);
+
 /** A shell linked to an agent opens in the agent's directory, so it takes no `cwd`. */
 export const linkedShellTakesNoCwd = check(
   "a linked shell opens in its agent's directory, so it takes no cwd",
