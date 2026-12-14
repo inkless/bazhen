@@ -149,11 +149,20 @@ fn take_lock(socket: &Path) -> std::io::Result<Result<std::fs::File, Untaken>> {
     }
 }
 
-/// Whether the lock of the terminal whose socket is `socket` is free: taken, and let go of at
-/// once. A holder that starts while it is taken waits it out (`bazhen_holder::socket`'s
-/// `LOCK_WAIT`).
-pub(crate) fn lock_free(socket: &Path) -> std::io::Result<Result<(), Untaken>> {
-    Ok(take_lock(socket)?.map(drop))
+/// `then`, run while the lock of the terminal whose socket is `socket` is taken, if no holder
+/// holds it; let go of as `then` returns. A holder that starts while it is taken waits it out
+/// (`bazhen_holder::socket`'s `LOCK_WAIT`), so `then` does no more than a stat or an unlink.
+pub(crate) fn while_lock_free<T>(
+    socket: &Path,
+    then: impl FnOnce() -> T,
+) -> std::io::Result<Result<T, Untaken>> {
+    let lock = match take_lock(socket)? {
+        Ok(lock) => lock,
+        Err(untaken) => return Ok(Err(untaken)),
+    };
+    let done = then();
+    drop(lock);
+    Ok(Ok(done))
 }
 
 /// Removes a dead holder's socket at `socket`, only while its terminal's lock is taken, so that
@@ -161,12 +170,16 @@ pub(crate) fn lock_free(socket: &Path) -> std::io::Result<Result<(), Untaken>> {
 /// held, a moment a holder starting then waits out. The lock file itself is never removed: two
 /// later holders could each lock a different file of its name.
 pub(crate) fn remove_dead(socket: &Path) -> std::io::Result<DeadSocket> {
+    match while_lock_free(socket, || unlink_socket(socket))? {
+        Ok(removed) => removed,
+        Err(untaken) => Ok(DeadSocket::Kept(untaken)),
+    }
+}
+
+/// Unlinks `socket` if it is a socket.
+fn unlink_socket(socket: &Path) -> std::io::Result<DeadSocket> {
     use std::os::unix::fs::FileTypeExt as _;
-    let lock = match take_lock(socket)? {
-        Ok(lock) => lock,
-        Err(untaken) => return Ok(DeadSocket::Kept(untaken)),
-    };
-    let removed = match std::fs::symlink_metadata(socket) {
+    match std::fs::symlink_metadata(socket) {
         Ok(found) if found.file_type().is_socket() => match std::fs::remove_file(socket) {
             Ok(()) => Ok(DeadSocket::Removed),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(DeadSocket::Absent),
@@ -175,9 +188,7 @@ pub(crate) fn remove_dead(socket: &Path) -> std::io::Result<DeadSocket> {
         Ok(_) => Ok(DeadSocket::NotASocket),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(DeadSocket::Absent),
         Err(e) => Err(e),
-    };
-    drop(lock);
-    removed
+    }
 }
 
 #[cfg(test)]
@@ -207,9 +218,10 @@ mod tests {
         let at = |n: u32| dir.path().join(format!("t{n}.sock"));
         drop(std::fs::File::create(at(1).with_extension("lock")).unwrap());
         let _held = held(&at(2).with_extension("lock"));
-        let found: Vec<_> = (1..=3).map(|n| lock_free(&at(n)).unwrap()).collect();
+        let free = |n: u32| while_lock_free(&at(n), || ()).unwrap();
+        let found: Vec<_> = (1..=3).map(free).collect();
         assert_eq!(found, [Ok(()), Err(Untaken::Held), Err(Untaken::Missing)]);
-        assert_eq!(lock_free(&at(1)).unwrap(), Ok(()));
+        assert_eq!(free(1), Ok(()));
         drop(held(&at(1).with_extension("lock")));
     }
 

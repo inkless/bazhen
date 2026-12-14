@@ -42,7 +42,9 @@ use crate::stream::{
     Attached, ControlGuard, Controls, DRAIN, Notice, Opening, StreamError, WRITER_RETRY,
 };
 use crate::tags::{TerminalTags, decode_tags, encode_tags, unlinked};
-use crate::watch::{Naming, Running, RuntimeEvent, Watches};
+#[cfg(target_os = "macos")]
+use crate::watch::Naming;
+use crate::watch::{Running, RuntimeEvent, Watches};
 
 /// How long a holder has to answer `hello`, past which it counts as one that can't be read.
 pub const HELLO: Duration = Duration::from_secs(2);
@@ -518,6 +520,7 @@ enum Doubted {
     /// It was passed over as gone, on a doubted `Unheld`.
     Gone,
     /// It wasn't taken for unstarted, its lock file missing.
+    #[cfg(target_os = "macos")]
     Unproven,
 }
 
@@ -816,12 +819,18 @@ impl HolderRuntime {
     pub(crate) fn with_host(mut options: RuntimeOptions, host: Arc<dyn Host>) -> Self {
         let env = std::mem::take(&mut options.env);
         let runs = Arc::clone(&host);
-        let names = Arc::clone(&host);
-        let watches = Arc::new(Watches::new(
+        let watches = Watches::new(
             options.hello,
             Running::new(move |holder| runs.may_run(holder)),
-            Naming::new(move |socket, candidates| names.listener(socket, candidates)),
-        ));
+        );
+        #[cfg(target_os = "macos")]
+        let watches = {
+            let names = Arc::clone(&host);
+            watches.naming(Naming::new(move |socket, candidates| {
+                names.listener(socket, candidates)
+            }))
+        };
+        let watches = Arc::new(watches);
         Self {
             options,
             env: Mutex::new(env),
@@ -1514,6 +1523,7 @@ impl HolderRuntime {
                 "no holder is shown holding a socket that refuses connections, so it is passed \
                  over as gone, though that read can't be sure; its socket is left"
             ),
+            #[cfg(target_os = "macos")]
             Doubted::Unproven => tracing::warn!(
                 socket = %socket.display(),
                 %doubt,
@@ -1650,7 +1660,7 @@ impl HolderRuntime {
     /// no lock file is logged once.
     #[cfg(target_os = "macos")]
     fn lock_is_free(&self, socket: &Path) -> bool {
-        match crate::sockets::lock_free(socket) {
+        match crate::sockets::while_lock_free(socket, || ()) {
             Ok(Ok(())) => true,
             Ok(Err(crate::sockets::Untaken::Held)) => false,
             Ok(Err(crate::sockets::Untaken::Missing)) => {

@@ -5,8 +5,11 @@
 //! connections it can drops one, from a holder that has gone. One that won't answer while the
 //! host still shows it running is asked again, backing off, until it answers or stops running.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+#[cfg(target_os = "macos")]
+use std::collections::HashSet;
+use std::collections::{HashMap, VecDeque};
 use std::fmt;
+#[cfg(target_os = "macos")]
 use std::path::Path;
 use std::pin::pin;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -17,12 +20,14 @@ use bazhen_holder_proto::body::{ExitStatus, Generation, HelloReply, Pid, StartTi
 use bazhen_host_guard::holder::{HolderProcess, StartedHolder};
 use bazhen_protocol::ids::TerminalId;
 use futures_util::future::{Either, select};
+#[cfg(target_os = "macos")]
 use rustix::process::Pid as OsPid;
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::client::{ClientOptions, HolderClient, HolderEvent, HolderEvents, connect};
+#[cfg(target_os = "macos")]
 use crate::host::{Named, Unnamed};
 use crate::locator::HolderRef;
 use crate::runtime::Unreached;
@@ -93,12 +98,15 @@ impl fmt::Debug for Running {
 
 /// The listener at a socket among the pids asked about, without connecting: the `listener` of
 /// the runtime's host, asked when a watch's holder refuses its connection. It blocks.
+#[cfg(target_os = "macos")]
 #[derive(Clone)]
 pub(crate) struct Naming(Arc<Names>);
 
 /// What `Naming` asks: `Host::listener`.
+#[cfg(target_os = "macos")]
 type Names = dyn Fn(&Path, &[OsPid]) -> Result<Named, Unnamed> + Send + Sync;
 
+#[cfg(target_os = "macos")]
 impl Naming {
     pub(crate) fn new(
         names: impl Fn(&Path, &[OsPid]) -> Result<Named, Unnamed> + Send + Sync + 'static,
@@ -107,6 +115,7 @@ impl Naming {
     }
 }
 
+#[cfg(target_os = "macos")]
 impl fmt::Debug for Naming {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Naming").finish_non_exhaustive()
@@ -136,9 +145,14 @@ struct State {
 pub(crate) struct Watches {
     hello: Duration,
     running: Running,
+    /// What a watch asks of a holder refusing its connection, which on macOS may be a hung one
+    /// whose accept queue is full; until `naming` sets it, the host can't say, and a refusing
+    /// holder is asked again for as long as it runs.
+    #[cfg(target_os = "macos")]
     naming: Naming,
     /// The terminals whose listener is being named for a watch, each on a thread of its own, one
     /// at a time: a watch that asks again meanwhile waits on none.
+    #[cfg(target_os = "macos")]
     naming_of: Arc<Mutex<HashSet<TerminalId>>>,
     events: broadcast::Sender<RuntimeEvent>,
     state: Mutex<State>,
@@ -241,11 +255,13 @@ impl Drop for Closing<'_> {
 }
 
 impl Watches {
-    pub(crate) fn new(hello: Duration, running: Running, naming: Naming) -> Self {
+    pub(crate) fn new(hello: Duration, running: Running) -> Self {
         Self {
             hello,
             running,
-            naming,
+            #[cfg(target_os = "macos")]
+            naming: Naming::new(|_, _| Err(Unnamed::Failed("no host to ask".to_owned()))),
+            #[cfg(target_os = "macos")]
             naming_of: Arc::default(),
             events: broadcast::Sender::new(EVENTS_KEPT),
             state: Mutex::new(State::default()),
@@ -253,6 +269,12 @@ impl Watches {
             token: CancellationToken::new(),
             tasks: TaskTracker::new(),
         }
+    }
+
+    /// These watches, asking `naming` of a holder refusing its connection.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn naming(self, naming: Naming) -> Self {
+        Self { naming, ..self }
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -689,14 +711,14 @@ mod tests {
     /// `runs` says so.
     fn watches(hello: Duration, runs: &Arc<std::sync::atomic::AtomicBool>) -> Arc<Watches> {
         let runs = Arc::clone(runs);
-        Arc::new(Watches::new(
-            hello,
-            Running::new(move |_| runs.load(Ordering::Relaxed)),
-            unheld(),
-        ))
+        let watches = Watches::new(hello, Running::new(move |_| runs.load(Ordering::Relaxed)));
+        #[cfg(target_os = "macos")]
+        let watches = watches.naming(unheld());
+        Arc::new(watches)
     }
 
     /// A host that shows no holder at any socket.
+    #[cfg(target_os = "macos")]
     fn unheld() -> Naming {
         Naming::new(|_, _| Ok(bazhen_pid::listener::Listener::Unheld.into()))
     }
@@ -894,11 +916,11 @@ mod tests {
                         running,
                         ..FakeHost::default()
                     });
-                    let watches = Arc::new(Watches::new(
-                        hello,
-                        Running::new(move |holder| host.may_run(holder)),
-                        unheld(),
-                    ));
+                    let watches =
+                        Watches::new(hello, Running::new(move |holder| host.may_run(holder)));
+                    #[cfg(target_os = "macos")]
+                    let watches = watches.naming(unheld());
+                    let watches = Arc::new(watches);
                     let (watches, mut told, holder, _) =
                         watching_with(watches, &socket, |_| {}).await;
                     assert_eq!(next(&mut told).await, Some(titled()));
@@ -1148,9 +1170,7 @@ mod tests {
         for (named, expected) in cases {
             let asked = Arc::new(Mutex::new(Vec::new()));
             let seen = Arc::clone(&asked);
-            let watches = Watches::new(
-                Duration::from_secs(5),
-                Running::new(|_| true),
+            let watches = Watches::new(Duration::from_secs(5), Running::new(|_| true)).naming(
                 Naming::new(move |at, candidates| {
                     seen.lock()
                         .unwrap()
@@ -1180,15 +1200,12 @@ mod tests {
         let released = Arc::new(Mutex::new(released));
         let reads = Arc::new(AtomicU64::new(0));
         let counted = Arc::clone(&reads);
-        let watches = Watches::new(
-            hello,
-            Running::new(|_| true),
-            Naming::new(move |_, _| {
+        let watches =
+            Watches::new(hello, Running::new(|_| true)).naming(Naming::new(move |_, _| {
                 counted.fetch_add(1, Ordering::Relaxed);
                 released.lock().unwrap().recv().unwrap();
                 Ok(bazhen_pid::listener::Listener::Unheld.into())
-            }),
-        );
+            }));
         let token = CancellationToken::new();
         let started = Instant::now();
         let bounded = block_on(watches.again(&terminal, &token));
