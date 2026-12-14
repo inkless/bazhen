@@ -24,13 +24,18 @@ type Modifier = keyof typeof MODIFIERS;
 /** Apple's order, which Windows and Linux menus also follow for these four. */
 const ORDER: readonly Modifier[] = ["ctrl", "alt", "shift", "meta"];
 
-/** Keys with no character of their own, by `KeyboardEvent.key` in lower case, as key maps write them. */
+/**
+ * Keys with no character of their own, by `KeyboardEvent.key` in lower case, as key maps write them:
+ * the key map's named keys but the function keys, and `space`.
+ */
 const NAMED_KEYS: Readonly<Record<string, Name>> = {
   enter: { apple: face("↵", "Return"), other: face("Enter") },
   escape: { apple: face("⎋", "Escape"), other: face("Esc", "Escape") },
   tab: { apple: face("⇥", "Tab"), other: face("Tab") },
   backspace: { apple: face("⌫", "Delete"), other: face("Backspace") },
   delete: { apple: face("⌦", "Forward delete"), other: face("Del", "Delete") },
+  insert: both("Ins", "Insert"),
+  contextmenu: both("Menu", "Menu key"),
   space: both("Space"),
   arrowup: both("↑", "Up arrow"),
   arrowdown: both("↓", "Down arrow"),
@@ -47,7 +52,7 @@ const isModifier = (part: string): part is Modifier => Object.hasOwn(MODIFIERS, 
 function keyName(key: string): Name {
   const named = Object.hasOwn(NAMED_KEYS, key) ? NAMED_KEYS[key] : undefined;
   if (named !== undefined) return named;
-  if (/^(f([1-9]|1[0-2])|.)$/u.test(key)) return both(key.toUpperCase());
+  if (/^(f([1-9]|1\d|2[0-4])|.)$/u.test(key)) return both(key.toUpperCase());
   throw new Error(`no key "${key}"`);
 }
 

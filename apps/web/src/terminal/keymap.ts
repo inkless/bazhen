@@ -29,7 +29,7 @@ export const isApple = (userAgent: string) => /Macintosh|iPhone|iPad|iPod/.test(
 const MODIFIERS = ["ctrl", "alt", "shift", "meta"] as const;
 
 /** The keys a chord names by more than one character, as `KeyboardEvent.key` has them, lowercase. */
-const NAMED_KEYS: ReadonlySet<string> = new Set([
+export const NAMED_KEYS: ReadonlySet<string> = new Set([
   "enter",
   "tab",
   "escape",

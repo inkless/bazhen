@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { NAMED_KEYS } from "../terminal/keymap.ts";
 import { chordLabel } from "./chord.ts";
 
 describe("chordLabel", () => {
@@ -35,11 +36,17 @@ describe("chordLabel", () => {
     expect(chordLabel("meta+.", true)).toEqual({ shown: "⌘.", spoken: "Command ." });
   });
 
+  it("draws every key a key map accepts", () => {
+    for (const key of [...NAMED_KEYS, "space"]) {
+      expect(() => chordLabel(key, false)).not.toThrow();
+    }
+  });
+
   it("refuses a modifier or a key it doesn't know rather than drawing it as written", () => {
     expect(() => chordLabel("cmd+k", true)).toThrow('no modifier "cmd" in "cmd+k"');
     expect(() => chordLabel("mod+enterr", false)).toThrow('no key "enterr"');
     expect(() => chordLabel("mod+", false)).toThrow('no key ""');
-    expect(() => chordLabel("f13", false)).toThrow('no key "f13"');
+    expect(() => chordLabel("f25", false)).toThrow('no key "f25"');
     expect(() => chordLabel("constructor", false)).toThrow('no key "constructor"');
   });
 });
