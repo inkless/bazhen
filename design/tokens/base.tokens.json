@@ -217,6 +217,10 @@
     "control": {
       "$value": { "value": 32, "unit": "px" }
     },
+    "lamp": {
+      "$description": "A status lamp's shape, the mockup's.",
+      "$value": { "value": 10, "unit": "px" }
+    },
     "row": {
       "$value": { "value": 36, "unit": "px" }
     }

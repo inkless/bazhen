@@ -436,3 +436,137 @@ pre {
     background: CanvasText;
   }
 }
+
+/* A tone's four colours, for whatever draws in it: Lamp, StatusChip. */
+[data-tone="neutral"] {
+  --tone-fg: var(--color-tone-neutral-fg);
+  --tone-subtle: var(--color-tone-neutral-subtle);
+  --tone-solid: var(--color-tone-neutral-solid);
+  --tone-on-solid: var(--color-tone-neutral-on-solid);
+}
+
+[data-tone="accent"] {
+  --tone-fg: var(--color-tone-accent-fg);
+  --tone-subtle: var(--color-tone-accent-subtle);
+  --tone-solid: var(--color-tone-accent-solid);
+  --tone-on-solid: var(--color-tone-accent-on-solid);
+}
+
+[data-tone="positive"] {
+  --tone-fg: var(--color-tone-positive-fg);
+  --tone-subtle: var(--color-tone-positive-subtle);
+  --tone-solid: var(--color-tone-positive-solid);
+  --tone-on-solid: var(--color-tone-positive-on-solid);
+}
+
+[data-tone="caution"] {
+  --tone-fg: var(--color-tone-caution-fg);
+  --tone-subtle: var(--color-tone-caution-subtle);
+  --tone-solid: var(--color-tone-caution-solid);
+  --tone-on-solid: var(--color-tone-caution-on-solid);
+}
+
+[data-tone="attention"] {
+  --tone-fg: var(--color-tone-attention-fg);
+  --tone-subtle: var(--color-tone-attention-subtle);
+  --tone-solid: var(--color-tone-attention-solid);
+  --tone-on-solid: var(--color-tone-attention-on-solid);
+}
+
+[data-tone="danger"] {
+  --tone-fg: var(--color-tone-danger-fg);
+  --tone-subtle: var(--color-tone-danger-subtle);
+  --tone-solid: var(--color-tone-danger-solid);
+  --tone-on-solid: var(--color-tone-danger-on-solid);
+}
+
+/* Every shape is a border, never a fill: forced colours drop backgrounds but keep borders, so
+   the shapes stay apart there with no rule of their own. A filled shape is a border half as
+   wide as the lamp. */
+.lamp {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--size-lamp);
+  height: var(--size-lamp);
+  border: calc(var(--size-lamp) / 2) solid var(--tone-solid);
+  border-radius: 50%;
+}
+
+.lamp[data-state="needs-you"] {
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+
+.lamp[data-state="working"] {
+  animation: lamp-pulse var(--duration-pulse) ease-in-out infinite;
+}
+
+.lamp[data-state="finished"] {
+  border-width: 3px;
+}
+
+.lamp:is(
+    [data-state="idle"],
+    [data-state="starting"],
+    [data-state="not-answering"],
+    [data-state="failed-to-start"]
+  ) {
+  border-width: 2px;
+}
+
+.lamp[data-state="starting"] {
+  border-style: dashed;
+}
+
+/* One gap, not dashes: a dashed and a dotted ring read alike at a lamp's size. */
+.lamp[data-state="not-answering"] {
+  border-top-color: transparent;
+}
+
+.lamp:is([data-state="failing"], [data-state="failed-to-start"]) {
+  border-radius: 1px;
+}
+
+.lamp-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--tone-fg);
+}
+
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--tone-subtle);
+  color: var(--tone-fg);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+  white-space: nowrap;
+}
+
+/* Neutral's tint is a surface step, gone on a selected row, so its outline keeps the pill. */
+.status-chip[data-tone="neutral"][data-variant="subtle"] {
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+}
+
+.status-chip[data-variant="solid"] {
+  background: var(--tone-solid);
+  color: var(--tone-on-solid);
+}
+
+@keyframes lamp-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Forced colours drop the chip's tint: a border keeps it a pill. */
+@media (forced-colors: active) {
+  .status-chip {
+    border: 1px solid CanvasText;
+  }
+}
