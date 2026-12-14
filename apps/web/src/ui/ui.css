@@ -622,8 +622,9 @@ pre {
 
 /* Forced colours drop the chip's tint, so a border keeps it a pill. They would also paint the
    not-answering ring's transparent quarter, closing it into idle's ring, so a lamp keeps its own
-   colours: CanvasText, with that quarter left transparent over whatever it sits on. currentColor
-   would be the page's own text colour here, not the forced one, since the lamp opts out. */
+   colours: CanvasText, with that quarter left transparent over whatever it sits on. Where
+   preserve-parent-color is supported it takes its parent's forced text colour instead (ButtonText
+   in a button); under none, currentColor would be the page's own text colour, not the forced one. */
 @media (forced-colors: active) {
   .status-chip {
     border: 1px solid CanvasText;
@@ -632,6 +633,13 @@ pre {
   .lamp {
     forced-color-adjust: none;
     border-color: CanvasText;
+  }
+
+  @supports (forced-color-adjust: preserve-parent-color) {
+    .lamp {
+      forced-color-adjust: preserve-parent-color;
+      border-color: currentColor;
+    }
   }
 }
 

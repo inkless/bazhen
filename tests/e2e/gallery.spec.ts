@@ -161,6 +161,49 @@ test(
   },
 );
 
+test(
+  "a lamp in forced colours takes its parent's forced text colour, as in a button or a link",
+  { tag: "@renderer" },
+  async ({ page }) => {
+    refuseOutsideRenderer();
+    await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+    await drawn(page, "lamp--states", "light");
+    const { inParents, canvasText } = await page
+      .locator(".lamp")
+      .first()
+      .evaluate((lamp) => {
+        const doc = lamp.ownerDocument;
+        const view = doc.defaultView;
+        if (view === null) throw new Error("the lamp is in no window");
+        const colourOf = (el: typeof lamp, name: string) =>
+          view.getComputedStyle(el).getPropertyValue(name);
+        const probe = doc.createElement("span");
+        probe.style.color = "CanvasText";
+        lamp.after(probe);
+        const canvas = colourOf(probe, "color");
+        probe.remove();
+        const parents = ["<button>", '<a href="#">'].map((open) => {
+          const holder = doc.createElement("div");
+          holder.innerHTML = `${open}${lamp.outerHTML}`;
+          lamp.after(holder);
+          const parent = holder.firstElementChild;
+          const inside = parent?.firstElementChild;
+          if (!parent || !inside) throw new Error(`no lamp drawn inside ${open}`);
+          const drawnAs = {
+            parent: colourOf(parent, "color"),
+            lamp: colourOf(inside, "border-top-color"),
+          };
+          holder.remove();
+          return drawnAs;
+        });
+        return { inParents: parents, canvasText: canvas };
+      });
+    for (const { parent, lamp } of inParents) expect(lamp).toBe(parent);
+    // A link's forced colour is LinkText, not CanvasText, so this case tells the two rules apart.
+    expect(inParents[1]?.parent).not.toBe(canvasText);
+  },
+);
+
 test("the gallery lists exactly the stories the story files export", async ({ page }) => {
   expect(STORIES).not.toEqual([]);
   expect((await storyIds(page)).toSorted()).toEqual(STORIES);
