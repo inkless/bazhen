@@ -1,3 +1,4 @@
+import { chordCases } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
 import { NAMED_KEYS } from "../terminal/keymap.ts";
 import { chordLabel } from "./chord.ts";
@@ -40,6 +41,15 @@ describe("chordLabel", () => {
     for (const key of [...NAMED_KEYS, "space"]) {
       expect(() => chordLabel(key, false)).not.toThrow();
     }
+  });
+
+  it("draws every chord the daemon serves as a key to see and words to hear", () => {
+    const drawn = chordCases()
+      .map(({ app }) => app)
+      .filter((app) => app !== null)
+      .flatMap((app) => [true, false].map((apple) => ({ app, apple, ...chordLabel(app, apple) })));
+    expect(drawn.filter(({ shown }) => /\s$/.test(shown))).toEqual([]);
+    expect(drawn.filter(({ spoken }) => /(^|\s)(\s|$)/.test(spoken))).toEqual([]);
   });
 
   it("refuses a modifier or a key it doesn't know rather than drawing it as written", () => {

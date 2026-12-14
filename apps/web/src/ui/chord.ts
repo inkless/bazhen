@@ -64,7 +64,9 @@ function keyName(key: string): Name {
  */
 export function chordLabel(chord: string, apple: boolean): ChordLabel {
   const parts = chord.toLowerCase().split("+");
-  const key = parts.pop() ?? "";
+  const written = parts.pop() ?? "";
+  // The daemon serves Space as the browser names it, " ".
+  const key = written === " " ? "space" : written;
   const held = new Set<Modifier>();
   for (const part of parts) {
     if (part === "mod") {
