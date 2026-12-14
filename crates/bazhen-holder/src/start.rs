@@ -163,7 +163,6 @@ fn start_marked(
     pty::unblock_wakeup_signals().map_err(StartError::Setup)?;
     let socket = Socket::bind(Path::new(spec.socket.as_str()))?;
     crate::log::init(Path::new(spec.socket.as_str()));
-    log_panics();
     if cfg!(panic = "abort") {
         tracing::warn!(
             "built to abort on a panic, so one in the terminal engine ends the holder: build it \
@@ -257,19 +256,6 @@ fn serve(
     let holder = Holder::new(pty, reaper, child, spec.generation, screen).in_cgroup(cgroup);
     let server = Server::new(socket, terminal, rebind, Instant::now());
     Ok((holder, server))
-}
-
-/// Writes every panic to the log, where its location and message survive stderr pointing at
-/// `/dev/null`, and then to stderr as before. One in the engine is caught and the engine
-/// replaced; one anywhere else ends the holder.
-fn log_panics() {
-    let before = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |panic| {
-        let location = panic.location().map(ToString::to_string);
-        let message = panic.payload_as_str().unwrap_or("(not text)");
-        tracing::error!(location, message, "panicked");
-        before(panic);
-    }));
 }
 
 /// Reads and checks the spec, refusing more than `MAX_REQUEST_BYTES` of it.
@@ -492,12 +478,13 @@ mod tests {
     }
 
     #[test]
-    fn a_panic_is_written_to_the_log_with_its_message() {
-        log_panics();
-        let log = crate::test_log::logged(|| {
-            let _ = std::panic::catch_unwind(|| panic!("xyzzy"));
-        });
-        assert!(log.contains("panicked"), "{log}");
-        assert!(log.contains("xyzzy"), "{log}");
+    fn a_spec_that_doesnt_read_is_refused_by_its_field_and_never_its_value() {
+        let refused = read(&spec(|s| s["argv"] = "s3cret".into())).unwrap_err();
+        let told = [format!("bazhen-holder: {refused}"), format!("{refused:?}")];
+        assert!(told.iter().all(|told| !told.contains("s3cret")), "{told:?}");
+        assert_eq!(
+            told[0],
+            "bazhen-holder: invalid spawn spec: argv: a value it can't read"
+        );
     }
 }

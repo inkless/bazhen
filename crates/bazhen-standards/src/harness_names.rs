@@ -321,6 +321,7 @@ mod tests {
             cfg_allowed: Reasons::new(),
             cfg_values: BTreeMap::new(),
             macro_modules: Reasons::new(),
+            panic_hook_exempt: Reasons::new(),
             rust_flag_exempt: Reasons::new(),
             heavy_allowed: Reasons::new(),
             harness_crates: [("bazhen-protocol".to_owned(), "the wire".to_owned())].into(),

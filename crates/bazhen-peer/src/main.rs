@@ -23,6 +23,8 @@ use bazhen_peer::{Connector, Refused};
 use rustix::process::Pid;
 
 fn main() -> ExitCode {
+    // The daemon reads its stderr, so a panic tells where and not what.
+    bazhen_panic::log_panics(bazhen_panic::Also::Stderr);
     let args: Vec<String> = env::args().skip(1).collect();
     let stdin = io::stdin();
     let pinning = args.first().is_some_and(|first| first == "connector");

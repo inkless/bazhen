@@ -45,7 +45,7 @@ pub enum SpawnSpecError {
 /// `NoSharedVersion` when the daemon's versions share no major with this build, `Invalid` when
 /// the spec isn't one.
 pub fn decode_spawn_spec(bytes: &[u8]) -> Result<SpawnSpec, SpawnSpecError> {
-    let invalid = |e: serde_json::Error| SpawnSpecError::Invalid(Malformed::new(e.to_string()));
+    let invalid = |e: json::Refusal| SpawnSpecError::Invalid(Malformed::new(e.to_string()));
     let value = json::read(bytes).map_err(invalid)?;
     let frozen: FrozenProtocol = json::from_ref(&value).map_err(invalid)?;
     if !version::speaks(&frozen.protocol.texts()) {

@@ -17,6 +17,7 @@ bazhen-cgroup = { workspace = true }
 bazhen-holder-engine = { workspace = true }
 bazhen-holder-proto = { workspace = true }
 bazhen-malloc = { workspace = true }
+bazhen-panic = { workspace = true }
 bazhen-pid = { workspace = true }
 libc = { workspace = true }
 rustix = { workspace = true }

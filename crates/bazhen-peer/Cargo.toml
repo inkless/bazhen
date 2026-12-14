@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 bazhen-holder = { workspace = true }
+bazhen-panic = { workspace = true }
 bazhen-pid = { workspace = true }
 rustix = { workspace = true }
 thiserror = { workspace = true }

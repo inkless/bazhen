@@ -969,7 +969,7 @@ mod tests {
                 .to_owned()
         };
         let without = refused(serde_json::json!({ "version": "9.0" }));
-        assert!(without.contains("missing field `protocol`"), "{without}");
+        assert_eq!(without, "hello: missing field `protocol`");
         let foreign = refused(serde_json::json!({ "version": "9.0", "protocol": ["9.0"] }));
         assert!(foreign.starts_with("hello agrees on 9.0"), "{foreign}");
     }
@@ -1093,20 +1093,25 @@ mod tests {
     }
 
     #[test]
-    fn escapes_and_cuts_short_the_peer_bytes_a_reason_quotes() {
-        // serde names an unknown variant as the peer wrote it, control bytes and all.
-        let status = format!("\u{1b}[2J{}", "x".repeat(10_000));
+    fn a_refusal_names_the_field_but_never_the_value_it_refused() {
         let json = serde_json::to_vec(&serde_json::json!({
             "generation": 0,
-            "status": { "type": status },
+            "status": { "type": "s3cret" },
         }))
         .unwrap();
         let length = u32::try_from(json.len() + 1).unwrap().to_be_bytes();
         let mut decoder = reply_decoder();
         decoder.push(&[&length[..], &[reply_code::EXITED], &json].concat());
-        let reason = decoder.next_frame().unwrap_err().reason().to_owned();
-        assert!(!reason.contains('\u{1b}'), "{reason}");
-        assert!(reason.chars().count() <= 200, "{}", reason.len());
+        let refused = decoder.next_frame().unwrap_err();
+        for told in [refused.reason().to_owned(), format!("{refused:?}")] {
+            assert!(!told.contains("s3cret"), "{told}");
+        }
+        assert_eq!(refused.reason(), "exited: status: a value it can't read");
+        let pasted = refused_request(
+            request_code::PASTE,
+            br#"{"generation":"s3cret","text":"x","brackets":true}"#,
+        );
+        assert_eq!(pasted, "paste: generation: a value it can't read");
     }
 
     /// Why a request frame with `code` and `body`, under request id 1, is refused.
@@ -1135,14 +1140,18 @@ mod tests {
             });
             refused_request(RESPAWN, body.to_string().as_bytes())
         };
-        assert_eq!(respawn(""), "respawn: cwd: must not be empty");
+        assert_eq!(respawn(""), "respawn: cwd: a value it can't read");
         assert_eq!(
             refused_request(HELLO, br#"{"protocol":["1.0"],"writer":null}"#),
-            "hello: writer: invalid type: null, expected a boolean"
+            "hello: writer: a value it can't read"
         );
         assert_eq!(
             refused_request(RESIZE, br#"{"cols":1001,"rows":24}"#),
-            "resize: cols: 1001 is outside 0..=1000"
+            "resize: cols: a value it can't read"
+        );
+        assert_eq!(
+            refused_request(HELLO, br#"{"writer":true}"#),
+            "hello: missing field `protocol`"
         );
     }
 

@@ -41,9 +41,15 @@ const NOTE: &str = "SELECT n.event_id AS eventId, n.task_id AS taskId,
 #[derive(Debug, thiserror::Error)]
 pub enum TaskReadError {
     #[error("a stored row doesn't read as the protocol's: {0}")]
-    Json(#[from] serde_json::Error),
+    Json(#[from] bazhen_json::Unquoted),
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
+}
+
+impl From<serde_json::Error> for TaskReadError {
+    fn from(err: serde_json::Error) -> Self {
+        Self::Json(err.into())
+    }
 }
 
 /// A subtask whose owner no longer holds it, with the owner it moves up to: its parent's, and

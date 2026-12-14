@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 bazhen-daemon = { workspace = true }
+bazhen-panic = { workspace = true }
 
 [dev-dependencies]
 bazhen-client = { workspace = true }

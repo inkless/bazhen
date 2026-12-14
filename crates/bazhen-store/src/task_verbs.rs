@@ -68,9 +68,15 @@ pub enum TaskVerbError {
     #[error(transparent)]
     Read(#[from] TaskReadError),
     #[error(transparent)]
-    Json(#[from] serde_json::Error),
+    Json(#[from] bazhen_json::Unquoted),
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
+}
+
+impl From<serde_json::Error> for TaskVerbError {
+    fn from(err: serde_json::Error) -> Self {
+        Self::Json(err.into())
+    }
 }
 
 /// Who an event is from: the agent that called, or the human.

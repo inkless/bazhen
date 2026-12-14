@@ -119,6 +119,40 @@ feature = ["holders", "sandbox-tripwire", "schema"]
   objects!, which writes each protocol type's Deserialize and Serialize impls as calls of the serde \
   derive's own functions: the decoder rule pins its body token for token"""
 
+# The binaries whose main may keep Rust's default panic hook, which prints a panic's whole message
+# to stderr, each with why. Every other binary's main sets bazhen-panic's hook first: a message
+# can hold whatever the process held, and a log or an agent reads its stderr.
+[PANIC_HOOK_EXEMPT]
+"crates/bazhen-capped/src/main.rs" = """\
+  tooling: the gates' resource cap, whose panic a developer reads in the gate's own output"""
+"crates/bazhen-falsify/src/main.rs" = """\
+  tooling: the falsify rail, which reads only the repository, and whose panic a developer reads"""
+"crates/bazhen-falsify/src/bin/holder-mutants.rs" = """\
+  tooling: the holder's mutation runs, which read only the repository, and whose panic a \
+  developer reads"""
+"crates/bazhen-holder-engine/src/bin/replay.rs" = """\
+  tooling: the engine's benchmark, fed a recording the bench chose, never a person's terminal"""
+"crates/bazhen-soak/src/main.rs" = """\
+  tooling: judges a soak run's directory, whose panic a developer reads"""
+"crates/bazhen-standards/src/main.rs" = """\
+  tooling: this check, which reads only the repository"""
+"crates/bazhen-stand-in-daemon/src/main.rs" = """\
+  tooling: the chaos tests' stand-in for the daemon, run on the tests' own terminals"""
+"crates/bazhen-testkit/src/main.rs" = """\
+  tooling: the browser suite's process work, on the suite's own terminals"""
+"crates/bazhen-tools/src/bin/bench-engine/main.rs" = """\
+  tooling: the engine's benchmark, on generated streams"""
+"crates/bazhen-tools/src/bin/bench-hook/main.rs" = """\
+  tooling: the hook client's benchmark, against a stub daemon"""
+"crates/bazhen-tools/src/bin/build-notify/main.rs" = """\
+  tooling: builds the macOS notifier app, reading only the repository"""
+"crates/bazhen-test-real/src/main.rs" = """\
+  tooling: runs the sandbox suites, whose panic a developer reads"""
+"crates/bazhen-test-signal/src/bin/sleeper.rs" = """\
+  tooling: a test's stand-in process that only sleeps, reading nothing"""
+"crates/bazhen-xtask/src/main.rs" = """\
+  tooling: the repository's own commands, which read only the repository"""
+
 # Files that may name a flag or variable that can switch lints off, each with why. Anywhere else,
 # naming one is setting it where a gate would run.
 [RUST_FLAG_EXEMPT]
@@ -332,6 +366,7 @@ bazhen-json = "the JSON reader the daemon's and holders' wires share"
 bazhen-pid = "process ids and sessions, which the holder and the signal chokepoint read"
 bazhen-cgroup = "the cgroups a holder joins, which the holder and the signal chokepoint build"
 bazhen-malloc = "the allocator settings the daemon and each holder start with"
+bazhen-panic = "the panic hook each product binary sets first: the daemon, the holder, the CLI, the hook and bazhen-peer"
 bazhen-fs-trust = "the checks on files the daemon and its holder runtime trust"
 bazhen-test-signal = "test tooling the core's tests build: the guard on tests that signal"
 bazhen-testkit = "test tooling the daemon's black-box tests build: the daemon under test"

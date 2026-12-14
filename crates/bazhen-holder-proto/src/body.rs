@@ -1316,8 +1316,9 @@ mod tests {
         }
     }
 
-    fn read<T: DeserializeOwned>(value: Value) -> Result<T, serde_json::Error> {
-        json::from_value(value)
+    /// `value` read as `T`, a refusal told with the words of the rule that refused it.
+    fn read<T: DeserializeOwned>(value: Value) -> Result<T, String> {
+        json::from_value(value).map_err(|refusal| refusal.quoted())
     }
 
     #[test]
@@ -1362,7 +1363,6 @@ mod tests {
         let paste = |text: &str, brackets| {
             read::<PasteRequest>(json!({ "generation": 0, "text": text, "brackets": brackets }))
                 .map(|paste| paste.text().to_owned())
-                .map_err(|e| e.to_string())
         };
         assert_eq!(
             [
