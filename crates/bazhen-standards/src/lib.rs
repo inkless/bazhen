@@ -163,7 +163,7 @@ pub fn check(
     ));
     out.extend(migrations::failures(tree, &sources, base));
     out.extend(frozen::failures(&sources, base, tree));
-    out.extend(appended::failures(appended::APPENDED, base, tree));
+    out.extend(appended::failures(&lists.tests.appended, base, tree));
     match metadata {
         Ok(meta) => {
             out.extend(metadata::failures(meta, tree));

@@ -46,3 +46,8 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/gallery/Frame.tsx" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/gallery/kit.tsx" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/ui/ThemeSwitch.tsx" = "tests/e2e/health.spec.ts"
+
+# Files only ever appended to: each must start, byte for byte, with its copy at the merge base with
+# main, and an entry listed there stays listed. Each entry says why its file is append-only.
+[APPENDED]
+"crates/bazhen-daemon-bin/shipped.jsonl" = "It records each migration and event type a layer shipped, which databases and logs hold by name, so a line once on main stays as it is: add a new migration or event type, and append its line."
