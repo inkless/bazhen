@@ -333,7 +333,13 @@ pub(crate) fn roles_with(user: &[bazhen_core::roles::UserRole]) -> crate::roles:
         .collect();
     let now = Arc::new(crate::roles::RolesNow {
         book,
-        problems,
+        problems: problems
+            .into_iter()
+            .map(|s| bazhen_protocol::roles::RoleProblem {
+                file: s.file,
+                problem: s.served,
+            })
+            .collect(),
         notices: Vec::new(),
         alone: "fleet".to_owned(),
         launch,

@@ -51,8 +51,8 @@ impl std::fmt::Debug for RoleDefinition {
     }
 }
 
-/// A role or prompt file that was skipped, or taken with a notice, and why. It names a file, a line
-/// and a fixed kind of problem, or quotes a role file's parser, never a prompt file's text.
+/// A role or prompt file that was skipped, or taken with a notice, and why. Agents may read it, so
+/// it names a file, a line and a fixed kind of problem, and never quotes what a person wrote.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "RoleProblem")]

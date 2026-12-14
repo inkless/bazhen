@@ -12,7 +12,7 @@ use std::time::UNIX_EPOCH;
 
 use bazhen_client::{Unread, read_regular};
 use bazhen_core::role_file::{FILE_MAX, RoleSource, parse_role};
-use bazhen_core::roles::{UserRole, resolve_roles};
+use bazhen_core::roles::{Skipped, UserRole, resolve_roles};
 use bazhen_protocol::roles::{RoleDefinition, RoleProblem};
 use rustix::io::Errno;
 
@@ -207,7 +207,7 @@ impl Config {
                 })
                 .collect();
             let (book, refused) = resolve_roles(&self.builtins, &user);
-            let back: Vec<&RoleProblem> = refused
+            let back: Vec<&Skipped> = refused
                 .iter()
                 .filter(|p| !fallen.contains(&p.file) && state.roles.contains_key(&p.file))
                 .collect();
@@ -222,7 +222,7 @@ impl Config {
                 }
                 found.extend(refused.into_iter().map(|p| Found {
                     file: p.file,
-                    problem: p.problem,
+                    problem: p.served,
                     kind: "grants",
                 }));
                 return book;
@@ -230,7 +230,7 @@ impl Config {
             for p in back {
                 found.push(Found {
                     file: p.file.clone(),
-                    problem: format!("{}{KEPT}", p.problem),
+                    problem: format!("{}{KEPT}", p.served),
                     kind: "grants",
                 });
                 fallen.insert(p.file.clone());
@@ -242,7 +242,7 @@ impl Config {
     fn read_role(&self, file: &str) -> Result<RoleDefinition, (String, &'static str)> {
         let key = file.strip_suffix(".md").unwrap_or(file);
         let bytes = self.read_file(ROLES, file)?;
-        parse_role(key, &bytes, RoleSource::User).map_err(|problem| (problem, "role"))
+        parse_role(key, &bytes, RoleSource::User).map_err(|problem| (problem.served, "role"))
     }
 
     /// The prompt of `kind` in force: the user's file if it parses, else the copy taken before in

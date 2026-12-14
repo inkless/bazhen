@@ -134,7 +134,8 @@ fn keeps_a_role_file_s_last_good_copy_once_it_stops_parsing_or_resolving() {
             Some("Test it."),
             &[problem(
                 "roles/tester.md",
-                "front matter Unrecognized key: \"shout\"; the copy read before stands"
+                "line 3: its front matter has a key a role file doesn't take; it takes title, \
+                 description, grants, singlePerTask and maxActiveTasks; the copy read before stands"
             )][..]
         )
     );
@@ -155,7 +156,7 @@ fn keeps_a_role_file_s_last_good_copy_once_it_stops_parsing_or_resolving() {
             Some("Test it."),
             &[problem(
                 "roles/tester.md",
-                "a tester can't grant its own role; the copy read before stands"
+                "it grants its own role, which a role can't; the copy read before stands"
             )][..]
         )
     );
@@ -182,7 +183,7 @@ fn skips_a_role_file_that_never_parsed_leaving_bazhen_s_own_role_of_its_key() {
             true,
             &[problem(
                 "roles/lead.md",
-                "grants nobody, which no role defines"
+                "grants.0 names a role nothing defines"
             )][..]
         )
     );
@@ -292,9 +293,7 @@ fn logs_a_bad_file_by_its_name_and_kind_never_by_words_from_it() {
     );
     config.write("roles/quoted.md", "---\ntitle: [\"zzleakquoted\"\n---\nx\n");
     config.write("prompts/role.md", "{{zzleakplaceholder}}\n");
-    let (now, log) = logged(|| Config::new(Some(config.path().to_owned())).current());
-    let told: String = now.problems().iter().map(|p| p.problem.clone()).collect();
-    assert!(told.contains("zzleakkey"), "the human is told: {told}");
+    let (_, log) = logged(|| Config::new(Some(config.path().to_owned())).current());
     assert!(!log.contains("zzleak"), "{log}");
     for (file, kind) in [
         ("roles/keyed.md", "role"),
@@ -311,23 +310,47 @@ fn logs_a_bad_file_by_its_name_and_kind_never_by_words_from_it() {
 }
 
 #[test]
-fn says_nothing_a_prompt_file_holds_of_a_placeholder_it_doesn_t_take_to_agents_or_the_log() {
+fn says_nothing_a_person_typed_in_a_role_or_prompt_file_to_agents_or_the_log() {
     let config = TempDir::new("secret");
     config.write("prompts/fleet.md", "Fleet.\n\n{{my secret note}}\n");
     config.write(
         "prompts/role.md",
         "{{fleet}}\n{{mysecretnote}} {{title}} {{prompt}}\n",
     );
+    config.write(
+        "roles/keyed.md",
+        "---\ntitle: Keyed\nmy_secret_note: 1\n---\nKey it.\n",
+    );
+    config.write(
+        "roles/named.md",
+        "---\ntitle: Named\ngrants: [\"My Secret Note\"]\n---\nName it.\n",
+    );
+    config.write(
+        "roles/quoted.md",
+        "---\ntitle: [\"my secret note\"\n---\nQuote it.\n",
+    );
+    config.write(
+        "roles/granting.md",
+        "---\ntitle: Granting\ngrants: [worker, mysecretnote]\n---\nGrant it.\n",
+    );
     let (now, log) = logged(|| Config::new(Some(config.path().to_owned())).current());
     let served: Vec<&RoleProblem> = now.problems().iter().chain(now.notices()).collect();
     assert_eq!(
         served
             .iter()
-            .map(|p| (p.file.as_str(), p.problem.split(':').next().unwrap_or("")))
+            .map(|p| format!("{}: {}", p.file, p.problem))
             .collect::<Vec<_>>(),
         [
-            ("prompts/fleet.md", "line 3"),
-            ("prompts/role.md", "line 2")
+            "roles/keyed.md: line 3: its front matter has a key a role file doesn't take; it \
+             takes title, description, grants, singlePerTask and maxActiveTasks",
+            "roles/named.md: line 3: front matter grants.0: a role is 1 to 32 lowercase letters, \
+             digits or -, starting with a letter",
+            "roles/quoted.md: line 3: its front matter isn't YAML",
+            "roles/granting.md: grants.1 names a role nothing defines",
+            "prompts/fleet.md: line 3: a {{ that starts no placeholder: a placeholder is a name \
+             of lowercase letters or -, then }}; Bazhen's own stands",
+            "prompts/role.md: line 2: a placeholder this template doesn't take; it takes \
+             {{fleet}}, {{title}} and {{prompt}}; Bazhen's own stands",
         ]
     );
     let words = format!("{served:?}{log}");

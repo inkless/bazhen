@@ -24,49 +24,74 @@ const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 /// What starts a problem a YAML syntax error raises; the parser's words follow it.
 pub const SYNTAX: &str = "its front matter isn't YAML: ";
 
+/// Why a file isn't a role, twice: in the TypeScript daemon's words, which can quote the file (an
+/// unknown key's name), and as served to whoever asks, agents too, which names a line and a fixed
+/// kind of problem and never quotes the file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    pub words: String,
+    pub served: String,
+}
+
+impl Problem {
+    /// A problem whose words quote nothing from the file, served as they are.
+    fn fixed(words: impl Into<String>) -> Self {
+        let words = words.into();
+        Self {
+            served: words.clone(),
+            words,
+        }
+    }
+}
+
 /// The role a file named `<key>.md` holding `bytes` defines, or the problem with it. Bytes that
 /// aren't UTF-8 read as U+FFFD, as Node decodes them.
 ///
 /// # Errors
 ///
-/// The problem, as the TypeScript daemon worded it, with the key, the front matter or the prompt.
-pub fn parse_role(key: &str, bytes: &[u8], source: RoleSource) -> Result<RoleDefinition, String> {
+/// The problem with the key, the front matter or the prompt.
+pub fn parse_role(key: &str, bytes: &[u8], source: RoleSource) -> Result<RoleDefinition, Problem> {
     let Some(role) = Role::parse(key) else {
-        return Err(
-            "a role file is named <role>.md, the role lowercase letters, digits or -".to_owned(),
-        );
+        return Err(Problem::fixed(
+            "a role file is named <role>.md, the role lowercase letters, digits or -",
+        ));
     };
     let text = String::from_utf8_lossy(bytes);
     let Some((front, body)) = split(&text) else {
-        return Err("it must start with front matter between --- lines".to_owned());
+        return Err(Problem::fixed(
+            "it must start with front matter between --- lines",
+        ));
     };
-    let value = yaml::parse(front).map_err(|refused| match refused {
-        Refused::Syntax(words) => format!("{SYNTAX}{words}"),
-        Refused::Unsupported(what) => {
-            format!("its front matter has {what}, which a role file can't")
-        }
+    // The front matter starts on the file's second line, after `---`.
+    let read = yaml::read(front).map_err(|(refused, line)| match refused {
+        Refused::Syntax(words) => Problem {
+            words: format!("{SYNTAX}{words}"),
+            served: format!("line {}: its front matter isn't YAML", line + 1),
+        },
+        Refused::Unsupported(what) => Problem {
+            words: format!("its front matter has {what}, which a role file can't"),
+            served: format!(
+                "line {}: its front matter has {what}, which a role file can't",
+                line + 1
+            ),
+        },
     })?;
+    let (value, key_lines) = (read.value, read.key_lines);
     // Front matter that holds nothing, or null, is read as `?? {}` reads it: as no settings.
     let value = match value {
         None | Some(Value::Null) => Value::Object(Vec::new()),
         Some(value) => value,
     };
-    let settings = front_matter(value).map_err(|issue| {
-        if issue.path.is_empty() {
-            format!("front matter {}", issue.message)
-        } else {
-            format!("front matter {}: {}", issue.path, issue.message)
-        }
-    })?;
+    let settings = front_matter(value).map_err(|issue| issue.problem(&key_lines))?;
     let prompt = trim(body);
     if prompt.is_empty() {
-        return Err("it has no prompt after its front matter".to_owned());
+        return Err(Problem::fixed("it has no prompt after its front matter"));
     }
     let length = prompt.encode_utf16().count();
     if length > PROMPT_MAX {
-        return Err(format!(
+        return Err(Problem::fixed(format!(
             "its prompt is {length} characters, over the {PROMPT_MAX} a role's may be"
-        ));
+        )));
     }
     Ok(RoleDefinition {
         key: role,
@@ -102,10 +127,12 @@ fn split(text: &str) -> Option<(&str, &str)> {
     })
 }
 
-/// The first problem zod finds, and where.
+/// The first problem zod finds, and where. A key the schema doesn't know is named in its message,
+/// which so quotes the file; `unknown` is the first such key.
 struct Issue {
     path: String,
     message: String,
+    unknown: Option<String>,
 }
 
 impl Issue {
@@ -113,7 +140,34 @@ impl Issue {
         Self {
             path: path.into(),
             message: message.into(),
+            unknown: None,
         }
+    }
+
+    /// The problem it is, served on the line of the key it is about, if the file has that key:
+    /// `key_lines` counts the front matter's lines from 1.
+    fn problem(self, key_lines: &[(String, usize)]) -> Problem {
+        let words = if self.path.is_empty() {
+            format!("front matter {}", self.message)
+        } else {
+            format!("front matter {}: {}", self.path, self.message)
+        };
+        let key = self
+            .unknown
+            .as_deref()
+            .or_else(|| self.path.split('.').next().filter(|key| !key.is_empty()));
+        let line = key
+            .and_then(|key| key_lines.iter().find(|(k, _)| k == key))
+            .map_or_else(String::new, |(_, line)| format!("line {}: ", line + 1));
+        let served = if self.unknown.is_some() {
+            let taken = KEYS.split_last().map_or_else(String::new, |(last, most)| {
+                format!("{} and {last}", most.join(", "))
+            });
+            format!("{line}its front matter has a key a role file doesn't take; it takes {taken}")
+        } else {
+            format!("{line}{words}")
+        };
+        Problem { words, served }
     }
 
     fn expected(path: impl Into<String>, expected: &str, got: Option<&Value>) -> Self {
@@ -186,20 +240,22 @@ fn front_matter(value: Value) -> Result<Settings, Issue> {
         Some(Value::Number(n)) => Some(positive_int(*n)?),
         got => return Err(Issue::expected("maxActiveTasks", "number", got)),
     };
-    let unknown: Vec<String> = entries
+    let unknown: Vec<&str> = entries
         .iter()
-        .filter(|(k, _)| !KEYS.contains(&k.as_str()))
-        .map(|(k, _)| format!("\"{k}\""))
+        .map(|(k, _)| k.as_str())
+        .filter(|k| !KEYS.contains(k))
         .collect();
-    match unknown.as_slice() {
-        [] => {}
-        [one] => return Err(Issue::at("", format!("Unrecognized key: {one}"))),
-        many => {
-            return Err(Issue::at(
-                "",
-                format!("Unrecognized keys: {}", many.join(", ")),
-            ));
-        }
+    let quoted: Vec<String> = unknown.iter().map(|k| format!("\"{k}\"")).collect();
+    let message = match quoted.as_slice() {
+        [] => None,
+        [one] => Some(format!("Unrecognized key: {one}")),
+        many => Some(format!("Unrecognized keys: {}", many.join(", "))),
+    };
+    if let (Some(message), Some(first)) = (message, unknown.first()) {
+        return Err(Issue {
+            unknown: Some((*first).to_owned()),
+            ..Issue::at("", message)
+        });
     }
     Ok(Settings {
         title,
