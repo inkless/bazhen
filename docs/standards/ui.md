@@ -239,11 +239,17 @@ tap on a phone.
   same from anywhere, drawn after the label, on any variant but `link`.
 - `IconButton` for an action that is an icon alone, square at a control's height. Its
   `aria-label` is required, as nothing on screen names it.
-- `ConfirmDialog` for a button that asks first: a modal that traps focus, returns it to the
-  trigger, and closes on Escape or a tap outside. Its confirm acts once per opening; the screen's
-  own command should still refuse a second send while the first is in flight. `destructive`
-  draws the confirm as `danger`, for an action that ends or discards something: closing, removing
-  or cancelling, not one that starts it again.
+- `Dialog` for a task that needs the page's focus: a modal named by its heading, that traps
+  focus, returns it to the trigger, and closes on Escape or a tap outside. Its body scrolls
+  inside it, so its buttons stay on screen. Opened from a `trigger`, or held with `isOpen`.
+- `ConfirmDialog` for a button that asks first: a `Dialog` with the `alertdialog` role, which a
+  tap outside leaves open, as it waits for an answer. Its confirm acts once per opening; the
+  screen's own command should still refuse a second send while the first is in flight.
+  `destructive` draws the confirm as `danger`, for an action that ends or discards something:
+  closing, removing or cancelling, not one that starts it again.
+- `Sheet` for a panel that slides in from an edge (`start`, `end` or `bottom`) over the page, such
+  as Details on a phone: a modal dialog named by its heading, with a close button. Under reduced
+  motion it is at its edge as it opens, with no slide.
 - `Tabs` for a list shown one panel at a time, such as an agent's shells in a tabbed dock: arrow
   keys move between tabs, and only the selected tab's panel is drawn, so a hidden terminal never
   streams.

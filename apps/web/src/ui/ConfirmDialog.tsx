@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from "react";
-import { Dialog, DialogTrigger, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { Button } from "./Button.tsx";
+import { Dialog } from "./Dialog.tsx";
 
 /**
- * A button that asks before it acts. The modal traps focus, gives it back to the trigger, and
- * closes on Escape or a tap outside. Its confirm acts once per opening: it stays on screen while
- * the modal animates out, and a second tap there must not send the command again.
+ * A button that asks before it acts, as an alert dialog. The modal traps focus, gives it back to
+ * the trigger, and closes on Escape or Cancel; a tap outside leaves it open, as it waits for an
+ * answer. Its confirm acts once per opening: it stays on screen while the modal animates out, and
+ * a second tap there must not send the command again.
  */
 export function ConfirmDialog({
   trigger,
@@ -31,42 +32,33 @@ export function ConfirmDialog({
 }) {
   const [confirmed, setConfirmed] = useState(false);
   return (
-    <DialogTrigger
+    <Dialog
+      role="alertdialog"
+      title={title}
+      trigger={<Button isDisabled={isDisabled}>{trigger}</Button>}
       onOpenChange={(open) => {
         if (!open) return;
         setConfirmed(false);
         onOpen?.();
       }}
+      actions={
+        <>
+          <Button slot="close">Cancel</Button>
+          <Button
+            slot="close"
+            variant={destructive ? "danger" : "primary"}
+            isDisabled={confirmed}
+            onPress={() => {
+              setConfirmed(true);
+              onConfirm();
+            }}
+          >
+            {confirm}
+          </Button>
+        </>
+      }
     >
-      <Button isDisabled={isDisabled}>{trigger}</Button>
-      <ModalOverlay isDismissable className="modal-overlay">
-        <Modal className="modal">
-          <Dialog className="dialog">
-            {({ close }) => (
-              <>
-                <Heading slot="title" className="dialog-title">
-                  {title}
-                </Heading>
-                {typeof message === "string" ? <p>{message}</p> : message}
-                <div className="dialog-actions">
-                  <Button onPress={close}>Cancel</Button>
-                  <Button
-                    variant={destructive ? "danger" : "primary"}
-                    isDisabled={confirmed}
-                    onPress={() => {
-                      setConfirmed(true);
-                      close();
-                      onConfirm();
-                    }}
-                  >
-                    {confirm}
-                  </Button>
-                </div>
-              </>
-            )}
-          </Dialog>
-        </Modal>
-      </ModalOverlay>
-    </DialogTrigger>
+      {typeof message === "string" ? <p>{message}</p> : message}
+    </Dialog>
   );
 }

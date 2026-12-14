@@ -237,6 +237,7 @@ pre {
   inset: 0;
   z-index: var(--z-modal);
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   padding: var(--space-4);
   background: var(--color-backdrop);
@@ -251,7 +252,9 @@ pre {
 }
 
 .modal {
-  max-width: 28rem;
+  display: flex;
+  width: min(100%, 28rem);
+  max-height: 100%;
   border: 1px solid var(--elevation-3-border);
   border-radius: var(--radius-m);
   background: var(--elevation-3-surface);
@@ -259,8 +262,18 @@ pre {
 }
 
 .dialog {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   padding: var(--space-4);
   outline: none;
+}
+
+.dialog-body {
+  min-height: 0;
+  overflow: auto;
 }
 
 .dialog-title {
@@ -275,6 +288,63 @@ pre {
   justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-4);
+}
+
+.sheet-overlay {
+  z-index: var(--z-modal);
+}
+
+.sheet-backdrop {
+  background: var(--color-backdrop);
+}
+
+.sheet {
+  display: flex;
+  border: 1px solid var(--elevation-3-border);
+  background: var(--elevation-3-surface);
+  box-shadow: var(--elevation-3-shadow);
+}
+
+/* Layout widths, not tokens: a side sheet is about as wide as Details beside the terminal. */
+.sheet[data-position="left"],
+.sheet[data-position="right"] {
+  width: min(480px, 100%);
+  height: 100%;
+}
+
+.sheet[data-position="bottom"] {
+  width: 100%;
+  max-height: calc(100% - var(--space-5));
+  border-radius: var(--radius-m) var(--radius-m) 0 0;
+}
+
+.sheet-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+}
+
+.sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.sheet-header .dialog-title {
+  margin: 0;
+}
+
+.sheet-body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-4);
+  overflow: auto;
 }
 
 .tab-list {
@@ -333,7 +403,8 @@ pre {
     outline: 2px solid Highlight;
   }
 
-  .modal {
+  .modal,
+  .sheet {
     border-color: CanvasText;
   }
 

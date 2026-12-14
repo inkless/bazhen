@@ -54,7 +54,7 @@ test("offers a task only to agents not ended, each by its name", async ({ page }
 
   await page.goBack();
   await workspace.getByRole("button", { name: "Close agent…" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Close agent" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Close agent" }).click();
   await expect(
     workspace.locator(".workspace-head").getByText("closed", { exact: true }),
   ).toBeVisible({ timeout: 10_000 });
@@ -89,7 +89,7 @@ test("cancels a task with every open subtask below it, listed first and only on 
   const task = page.getByRole("article", { name: "task" });
   await expect(task.getByRole("button", { name: "Mark done" })).toBeDisabled();
   await task.getByRole("button", { name: "Cancel task…" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("its 2 open subtasks (Write the notes, Check the links)");
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(await stateOf(page, grandchild)).toBe("open");
