@@ -200,10 +200,12 @@ test("the baselines are exactly the screenshots the stories make", () => {
   }).toEqual({ missing: [], orphaned: [] });
 });
 
-test("every story draws in light and in dark, with no error", async ({ page }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  for (const id of await storyIds(page)) {
+// One test a story, as the screenshots and axe have: one test over every story outgrows its
+// time as stories are added. The list test above holds these to the sidebar's stories.
+for (const id of STORIES) {
+  test(`${id} draws in light and in dark, with no error`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
     for (const scheme of SCHEMES) {
       await page.goto(`/gallery.html?frame=${id}&scheme=${scheme}`);
       await expect(page.locator("html"), `${id} in ${scheme}`).toHaveAttribute(
@@ -216,9 +218,9 @@ test("every story draws in light and in dark, with no error", async ({ page }) =
         scheme,
       );
     }
-  }
-  expect(errors).toEqual([]);
-});
+    expect(errors).toEqual([]);
+  });
+}
 
 test("a story that isn't there is refused in words", async ({ page }) => {
   await page.goto("/gallery.html?frame=no-such--story&scheme=light");
