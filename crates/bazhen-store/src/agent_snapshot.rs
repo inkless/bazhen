@@ -118,7 +118,11 @@ pub(crate) fn agents(
 ) -> Result<Vec<Agent>, SnapshotError> {
     let mut statement = db.prepare(
         "SELECT a.id, coalesce(a.name, ''), a.environment_id, a.harness, a.project, a.cwd, a.state,
-           a.launched_by, a.role, a.prompt_hash, a.terminal_id, t.generation, a.external_ref,
+           a.launched_by, a.role,
+           -- A prompt the core didn't compose has nothing to differ from.
+           CASE WHEN EXISTS (SELECT 1 FROM agent_prompts WHERE agent_id = a.id) THEN NULL
+             ELSE a.prompt_hash END,
+           a.terminal_id, t.generation, a.external_ref,
            t.exit, coalesce(t.theme, 'dark'), s.activity, a.usage, t.state, t.runtime,
            a.transcript, t.restart_protocol, n.text, n.task_id, ne.ts,
            (SELECT ts FROM events WHERE id = (

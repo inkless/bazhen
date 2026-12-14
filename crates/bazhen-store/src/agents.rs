@@ -284,6 +284,18 @@ impl Reads<'_> {
         self.first("SELECT cwd FROM agent_sessions WHERE id = ?", agent_id)
     }
 
+    /// The prompt `agent_id` was given at its launch, when the core didn't compose it.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn given_prompt(self, agent_id: &str) -> rusqlite::Result<Option<String>> {
+        self.first(
+            "SELECT text FROM agent_prompts WHERE agent_id = ?",
+            agent_id,
+        )
+    }
+
     /// How many agents `agent` launched are still open, those starting, exited or unknown
     /// included: what caps how many more it may launch.
     ///
@@ -475,6 +487,19 @@ impl Writer<'_> {
         self.connection().execute(
             "UPDATE agent_sessions SET untokened = 0 WHERE id = ?",
             [agent_id],
+        )?;
+        Ok(())
+    }
+
+    /// Keeps `text` as the prompt `agent_id` was given at its launch, for its restarts.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, a foreign key's for an agent not recorded among them.
+    pub fn give_prompt(&self, agent_id: &str, text: &str) -> rusqlite::Result<()> {
+        self.connection().execute(
+            "INSERT INTO agent_prompts (agent_id, text) VALUES (?, ?)",
+            (agent_id, text),
         )?;
         Ok(())
     }

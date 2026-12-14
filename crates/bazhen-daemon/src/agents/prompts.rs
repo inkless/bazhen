@@ -50,6 +50,16 @@ impl std::fmt::Debug for Composed {
 
 /// The prompt an agent launched in `role` starts with now. A role whose file has since gone
 /// gives the fleet's instructions alone.
+impl Composed {
+    /// `text` as a layer gave it, which the core files and hashes and never reads.
+    pub(crate) fn given(text: &str) -> Self {
+        Self {
+            text: text.to_owned(),
+            hash: hash_of(text),
+        }
+    }
+}
+
 pub(crate) fn compose(fleet: &str, book: &RoleBook, role: Option<&Role>) -> Composed {
     let text = match role.and_then(|role| book.get(role)) {
         None => fleet.to_owned(),

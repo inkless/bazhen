@@ -208,3 +208,52 @@ fn reads_agents_from_before_launch_options_as_launched_with_no_model_or_mode() {
     let launch = store.reads().agent_launch("agent_1").unwrap().unwrap();
     assert_eq!((launch.model, launch.permission_mode), (None, None));
 }
+
+#[test]
+fn keeps_a_given_prompt_until_its_agent_goes() {
+    crate::fixture::upgrades_through("2026-12-14-agent-prompts");
+    let dir = crate::testing::TempDir::new("agent-prompts");
+    let path = dir.db("bazhen.db");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-14-agent-prompts")
+        .unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT 1, id, '2026-11-01T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, created_event_id, updated_event_id)
+         VALUES ('agent_1', 'env_1', 'codex', 'p', '/', 'running', 1, 1),
+                ('agent_2', 'env_1', 'codex', 'p', '/', 'running', 1, 1);",
+    )
+    .unwrap();
+    drop(db);
+    let mut store = crate::Store::open(&path).unwrap();
+    store
+        .write(|w| -> rusqlite::Result<()> {
+            w.give_prompt("agent_1", "first")?;
+            w.give_prompt("agent_2", "second")
+        })
+        .unwrap();
+    let unrecorded = store.write(|w| w.give_prompt("agent_3", "none"));
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch("PRAGMA foreign_keys = ON; DELETE FROM agent_sessions WHERE id = 'agent_1'")
+        .unwrap();
+    drop(db);
+    let reads = store.reads();
+    assert_eq!(
+        (
+            reads.given_prompt("agent_1").unwrap(),
+            reads.given_prompt("agent_2").unwrap(),
+            unrecorded.map_err(|e| e.sqlite_error_code()),
+        ),
+        (
+            None,
+            Some("second".to_owned()),
+            Err(Some(rusqlite::ErrorCode::ConstraintViolation))
+        )
+    );
+}

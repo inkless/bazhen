@@ -26,7 +26,7 @@ use crate::config::Settings;
 use crate::doctor::Settled;
 use crate::former_folder;
 use crate::guard;
-use crate::layer::{self, Layer, Routes};
+use crate::layer::{self, Launcher, Layer, Routes};
 use crate::lock::{Claim, Lock, claim};
 use crate::private_dir::ensure_private_dir;
 use crate::probe::{probe, silence};
@@ -658,20 +658,23 @@ async fn bind_http(startup: &Startup) -> Result<TcpListener, Refused> {
         })
 }
 
-/// The layers' routes, joined and checked to join the core's, before anything starts or binds.
-fn layered(startup: &Startup, store: &Writer) -> Result<Routes, Refused> {
-    layer::routes(store, startup.layers)
-        .map_err(|clash| Refused::Said(format!("bazhen won't start: {clash}")))
+/// The layers' routes, joined and checked to join the core's, before anything starts or binds,
+/// and the agents their handles launch through, which the daemon sets once it runs them.
+fn layered(startup: &Startup, store: &Writer) -> Result<(Routes, Launcher), Refused> {
+    let agents = Launcher::default();
+    let routes = layer::routes(store, startup.layers, &agents)
+        .map_err(|clash| Refused::Said(format!("bazhen won't start: {clash}")))?;
+    Ok((routes, agents))
 }
 
 /// Serves the socket and loopback HTTP, on `http`, with the layers' `layered` routes, until a stop,
 /// then drains them, and says why it stopped. With `runner`, it runs shells on its terminals, and
-/// ends the runtime's watches at the drain.
+/// ends the runtime's watches at the drain, and the layers launch agents on them.
 async fn listen(
     startup: &Startup,
     serving: Serving,
     store: Writer,
-    layered: Routes,
+    (layered, launcher): (Routes, Launcher),
     runner: Option<Runner>,
     http: TcpListener,
 ) -> Result<Reason, Refused> {
@@ -698,7 +701,8 @@ async fn listen(
         (watching, commands) = (Some(watched), Some(runs));
     }
     let_go(&shared, &tracker, startup, commands.as_ref()).await;
-    layer::start(&store, startup.layers, stop.token(), &tracker)
+    let (ran, token) = (shared.agents.as_ref(), stop.token());
+    layer::start(&store, startup.layers, &launcher, ran, token, &tracker)
         .map_err(|unopened| Refused::Said(format!("bazhen won't start: {unopened}")))?;
     let gate = Gate {
         allow: guard::allowlists(
@@ -1161,9 +1165,13 @@ mod tests {
         )
         .unwrap();
         let notes = runtime().block_on(
-            RouteCore::new(store.clone(), store.owner("notes").unwrap()).read(|db| {
-                db.query_row("SELECT count(*) FROM notes", (), |row| row.get::<_, i64>(0))
-            }),
+            RouteCore::new(
+                store.clone(),
+                store.owner("notes").unwrap(),
+                "notes",
+                crate::layer::Launcher::default(),
+            )
+            .read(|db| db.query_row("SELECT count(*) FROM notes", (), |row| row.get::<_, i64>(0))),
         );
         assert_eq!(
             (refused, notes),

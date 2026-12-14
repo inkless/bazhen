@@ -239,7 +239,7 @@ impl Agents {
         // Known before anything happens, so it is refused with nothing recorded.
         let session = self.resumable(id, &launch, "")?;
         let channel = self.channel(launch.harness)?;
-        let (prompt, prompt_file) = self.prompt_for(&agent, &launch)?;
+        let (prompt, prompt_file) = self.prompt_for(&agent, &launch).await?;
         let (requesting, held_alone, resuming) =
             (agent.clone(), self.held_alone(&launch), session.clone());
         let requested = self
@@ -323,7 +323,7 @@ impl Agents {
         } else {
             Some(self.resumable(id, &launch, FRESH_INSTEAD)?)
         };
-        let (prompt, prompt_file) = self.prompt_for(&agent, &launch)?;
+        let (prompt, prompt_file) = self.prompt_for(&agent, &launch).await?;
         let terminal: TerminalId = minted()?;
         let generation = generation + 1;
         let budget = Arc::clone(&self.deps.budget);
@@ -442,13 +442,23 @@ impl Agents {
     }
 
     /// The prompt the agent's role gives now, written to the file its start reads.
-    fn prompt_for(
+    async fn prompt_for(
         &self,
         agent: &AgentId,
         launch: &AgentLaunch,
     ) -> Result<(Composed, String), AgentError> {
-        let roles = self.deps.roles.current();
-        let prompt = compose(FLEET, &roles.book, launch.role.as_ref());
+        let (store, reading) = (self.deps.store.clone(), agent.clone());
+        let given = self
+            .deps
+            .tracker
+            .spawn_blocking(move || store.reader()?.reads().given_prompt(reading.as_str()))
+            .await
+            .map_err(|err| AgentError::Internal(format!("a given prompt's read ended: {err}")))??;
+        // A prompt the core didn't compose is filed again as it was given.
+        let prompt = match given {
+            Some(text) => Composed::given(&text),
+            None => compose(FLEET, &self.deps.roles.current().book, launch.role.as_ref()),
+        };
         let prompt_file = self
             .deps
             .prompts
@@ -702,6 +712,7 @@ fn no_terminal(id: &str) -> AgentError {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::convert::Infallible;
     use std::sync::{Arc, Mutex};
 
     use bazhen_harness::LaunchError;
@@ -1689,6 +1700,50 @@ pub(crate) mod tests {
                         .await
                 })
             },
+        );
+    }
+
+    #[test]
+    fn relaunches_an_agent_on_the_prompt_it_was_given_as_it_was_given() {
+        let stub = StubHarness::new(pull());
+        let f = stubbed(&stub);
+        let nothing = |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(());
+        let given = "Keep the notes short.".to_owned();
+        let agent = runtime()
+            .block_on(f.agents.launch_given(&request("k-1"), given, nothing))
+            .unwrap()
+            .0
+            .agent_id;
+        f.fake().gone(&f.terminal_of(agent.as_str()));
+        let (f, agent, generation) = ended(f, agent, AgentChange::Lost);
+        runtime()
+            .block_on(f.agents.relaunch(
+                agent.as_str(),
+                &relaunching("r-1", generation, Some(true)),
+                recording(&f, &Calls::default()),
+            ))
+            .unwrap();
+        let started: Vec<_> = stub
+            .launches
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|l| {
+                let file = l.instructions_file.as_ref().unwrap();
+                (
+                    l.instructions.clone(),
+                    std::fs::read_to_string(file).unwrap(),
+                    l.instructions_changed,
+                )
+            })
+            .collect();
+        let given = Some("Keep the notes short.".to_owned());
+        assert_eq!(
+            started,
+            [
+                (given.clone(), "Keep the notes short.".to_owned(), false),
+                (given, "Keep the notes short.".to_owned(), false),
+            ]
         );
     }
 }
