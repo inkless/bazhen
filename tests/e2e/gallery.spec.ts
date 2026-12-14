@@ -92,6 +92,8 @@ for (const id of STORIES) {
       });
 
       test(`${id} passes axe in ${at}`, async ({ page }) => {
+        // No fade is sampled half-way: axe reads colours as they end.
+        await page.emulateMedia({ reducedMotion: "reduce" });
         await page.setViewportSize(size);
         await drawn(page, id, scheme);
         const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
@@ -239,6 +241,25 @@ test("a menu reports the item picked by its id, and closes", async ({ page }) =>
   await expect(page.getByText("picked: copy-attach")).toBeVisible();
 });
 
+test("a menu opens from the keyboard, moves with the arrows, and Escape gives focus back", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=menu--actions&scheme=light");
+  const trigger = page.getByRole("button", { name: "Agent" });
+  const menu = page.getByRole("menu", { name: "Agent" });
+  // The story opens it; close it so the trigger opens it from the keyboard.
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await expect(menu.getByRole("menuitem", { name: "Rename" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "Copy attach command" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
 test("a menu item's key is read as words, as the item's shortcut", async ({ page }) => {
   await page.goto("/gallery.html?frame=menu--actions&scheme=light");
   await expect(page.getByRole("menuitem", { name: "Rename" })).toHaveAccessibleDescription(
@@ -259,10 +280,10 @@ test("a choice menu checks the chosen item and reports another", async ({ page }
 
 test("a tooltip describes its control and leaves the control its own name", async ({ page }) => {
   await page.goto("/gallery.html?frame=tooltip--open&scheme=light");
-  await expect(page.getByRole("tooltip")).toHaveText("Close the agent and its shells");
+  await expect(page.getByRole("tooltip")).toHaveText("Close agent");
   await expect(
-    page.getByRole("button", { name: "Close", exact: true }),
-  ).toHaveAccessibleDescription("Close the agent and its shells");
+    page.getByRole("button", { name: "Close agent", exact: true }),
+  ).toHaveAccessibleDescription("Close agent");
 });
 
 test("a popover is a dialog named by its heading", async ({ page }) => {
