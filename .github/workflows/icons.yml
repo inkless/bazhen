@@ -10,6 +10,8 @@ on:
     paths:
       - "design/icons/**"
       - "scripts/icons.ts"
+      - "scripts/is-main.ts"
+      - "Makefile"
       - ".github/workflows/icons.yml"
   workflow_dispatch:
 
@@ -30,10 +32,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          persist-credentials: false
+      # The script uses Node's own modules alone, so nothing is installed.
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
       - run: make icons-verify

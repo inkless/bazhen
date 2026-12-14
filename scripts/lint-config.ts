@@ -222,8 +222,11 @@ function overrides(): Override[] {
       files: ["**/*.test.ts", "**/*.test.tsx", "**/testing/**"],
       rules: { "bazhen/stdio-guard": "off" },
     },
-    // Icons are drawn in one component: no other JSX in the web app has an svg of its own.
-    { files: ["apps/web/src/**/*.tsx"], rules: { "bazhen/icon-only": "error" } },
+    // Icons are drawn in one component: no other code in the web app makes an svg of its own.
+    {
+      files: ["apps/web/src/**/*.ts", "apps/web/src/**/*.tsx"],
+      rules: { "bazhen/icon-only": "error" },
+    },
     { files: ["apps/web/src/ui/Icon.tsx"], rules: { "bazhen/icon-only": "off" } },
     // Bare, and as a property of anything: window, globalThis, self, or destructured.
     {

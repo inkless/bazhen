@@ -7,7 +7,8 @@
 // loaded only by a static import, so the import matrix and the signal scan read each start.
 // `stdio-guard`: product source starts no async child process.
 // `icon-only`: the web draws an `svg` in one place, `Icon`, which draws Lucide's icons from
-// design/icons/; a screen with an `svg` of its own would be an icon outside the set.
+// design/icons/; a screen with an `svg` of its own would be an icon outside the set. It refuses an
+// svg element made by JSX or `createElement`, and any raw HTML.
 
 import { CHILD_PROCESS_MODULES, CHILD_PROCESS_STARTS } from "./child-process.ts";
 
@@ -429,18 +430,45 @@ const stdioGuard = {
   },
 };
 
-/** `icon-only`: a JSX `svg` is an error; the one file that draws icons has the rule off. */
+const DRAW_ICON =
+  "Draw an icon with <Icon name=... /> from apps/web/src/ui/Icon.tsx; add the icon to design/icons/ (make icons) if the set lacks it.";
+const NO_HTML =
+  "The web app sets no HTML: dangerouslySetInnerHTML is how an svg of its own would get in. Draw an icon with <Icon /> (apps/web/src/ui/Icon.tsx).";
+
+const isHtmlKey = (key: unknown) => nameOf(key) === "dangerouslySetInnerHTML";
+
+/**
+ * `icon-only`: the web draws an `svg` in one place, `Icon`. A JSX `svg`, a `createElement` of the
+ * string "svg" (by `createElement` or any `x.createElement`), and any `dangerouslySetInnerHTML`,
+ * as a JSX attribute or an object key, are errors; the one file that draws icons has the rule off.
+ * An svg named through a variable, or loaded as an image, is for review.
+ */
 const iconOnly = {
   create(context: Context) {
     return {
       JSXOpeningElement(node: Node) {
         const name = node["name"];
         if (isNode(name) && name.type === "JSXIdentifier" && name["name"] === "svg") {
-          context.report({
-            node,
-            message:
-              "Draw an icon with <Icon name=... /> from apps/web/src/ui/Icon.tsx; add the icon to design/icons/ (make icons) if the set lacks it.",
-          });
+          context.report({ node, message: DRAW_ICON });
+        }
+      },
+      JSXAttribute(node: Node) {
+        const name = node["name"];
+        if (
+          isNode(name) &&
+          name.type === "JSXIdentifier" &&
+          name["name"] === "dangerouslySetInnerHTML"
+        ) {
+          context.report({ node, message: NO_HTML });
+        }
+      },
+      Property(node: Node) {
+        if (isHtmlKey(node["key"])) context.report({ node, message: NO_HTML });
+      },
+      CallExpression(node: Node) {
+        const [first] = nodes(node["arguments"]);
+        if (calleeName(node["callee"]) === "createElement" && nameOf(first) === "svg") {
+          context.report({ node, message: DRAW_ICON });
         }
       },
     };

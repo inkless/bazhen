@@ -359,4 +359,38 @@ describe("icon-only", () => {
       ),
     ).toEqual([1, 2, 3]);
   });
+
+  it("flags createElement of the string svg, bare or as a member, and no other element", () => {
+    expect(
+      drawn(
+        [
+          "declare const React: { createElement(tag: unknown, props?: unknown): unknown };",
+          "declare const createElement: (tag: unknown, props?: unknown) => unknown;",
+          "declare const Icon: () => null;",
+          "declare const tag: string;",
+          'void createElement("svg");',
+          'void React.createElement("svg", null);',
+          'void createElement("div");',
+          'void createElement(Icon, { name: "check" });',
+          "void createElement(tag);",
+          'void React.createElement("svg");',
+        ].join("\n"),
+      ),
+    ).toEqual([5, 6, 10]);
+  });
+
+  it("flags dangerouslySetInnerHTML as a JSX attribute or an object key, and no other prop", () => {
+    expect(
+      drawn(
+        [
+          'const a = <div dangerouslySetInnerHTML={{ __html: "<svg/>" }} />;',
+          'const b = { dangerouslySetInnerHTML: { __html: "x" } };',
+          'const c = { "dangerouslySetInnerHTML": 1 };',
+          'const d = <div title="x" className="y" />;',
+          "const e = { innerText: 1 };",
+          "void [a, b, c, d, e];",
+        ].join("\n"),
+      ),
+    ).toEqual([1, 2, 3]);
+  });
 });

@@ -62,6 +62,29 @@ describe("parseIcon", () => {
     expect(() => parseIcon("x", svg('<path d="M0 0" />', root))).toThrow("svg");
   });
 
+  it("refuses a tag named for what every object has", () => {
+    expect(() => parseIcon("x", svg("<constructor />"))).toThrow("isn't a shape Icon draws");
+    expect(() => parseIcon("x", svg('<toString d="M0 0" />'))).toThrow("isn't a shape Icon draws");
+  });
+
+  it("refuses a comment that splits a tag, and any comment but Lucide's licence line", () => {
+    const refusal = "a comment other than Lucide's licence line";
+    expect(() => parseIcon("x", svg('<pa<!-- -->th d="M0 0" />'))).toThrow(refusal);
+    expect(() => parseIcon("x", svg('<!-- hi --><path d="M0 0" />'))).toThrow(refusal);
+  });
+
+  it("refuses an svg attribute named for what every object has", () => {
+    expect(() => parseIcon("x", svg('<path d="M0 0" />', [...ROOT, 'constructor="x"']))).toThrow(
+      "svg has constructor",
+    );
+  });
+
+  it("refuses a name that would be written into the generated code", () => {
+    expect(() => parseIcon('x": (alert(1), <></>), "y', svg('<path d="M0 0" />'))).toThrow(
+      "a-z, 0-9 and hyphens",
+    );
+  });
+
   it("refuses an svg attribute outside the root set and class", () => {
     expect(() => parseIcon("x", svg('<path d="M0 0" />', [...ROOT, 'onclick="x"']))).toThrow(
       "svg has onclick",
@@ -70,6 +93,12 @@ describe("parseIcon", () => {
 });
 
 describe("renderModule", () => {
+  it("escapes a name written as a key, and points at the licence", () => {
+    const module = renderModule({ 'a"b': [{ tag: "path", attrs: [["d", "M1 1"]] }] });
+    expect(module).toContain('"a\\"b": (');
+    expect(module).toContain("design/icons/LICENSE");
+  });
+
   it("writes each icon under its name, sorted, and the type of the names", () => {
     const module = renderModule({
       b: [{ tag: "path", attrs: [["d", "M1 1"]] }],
@@ -123,12 +152,25 @@ describe("readPin", () => {
     });
   });
 
-  it.each([
-    ["a version that isn't x.y.z", pin({ version: "latest", integrity })],
-    ["an integrity that isn't sha512", pin({ version: "1.0.0", integrity: "sha1-abc" })],
-    ["no integrity", pin({ version: "1.0.0" })],
-    ["JSON that isn't", "{"],
-  ])("refuses %s", (_what, text) => {
-    expect(typeof readPin(text)).toBe("string");
+  it("refuses a package that isn't lucide-static", () => {
+    expect(readPin(JSON.stringify({ package: "lucide", version: "1.0.0", integrity }))).toBe(
+      "lucide.json's package isn't lucide-static",
+    );
+  });
+
+  it("refuses a version that isn't x.y.z", () => {
+    expect(typeof readPin(pin({ version: "latest", integrity }))).toBe("string");
+  });
+
+  it("refuses an integrity that isn't sha512", () => {
+    expect(typeof readPin(pin({ version: "1.0.0", integrity: "sha1-abc" }))).toBe("string");
+  });
+
+  it("refuses a pin with no integrity", () => {
+    expect(typeof readPin(pin({ version: "1.0.0" }))).toBe("string");
+  });
+
+  it("refuses JSON that isn't", () => {
+    expect(typeof readPin("{")).toBe("string");
   });
 });

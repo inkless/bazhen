@@ -14,6 +14,7 @@ describe("Icon", () => {
     expect(markup).toContain('<path d="M20 6 9 17l-5-5"></path>');
     expect(markup).toContain('stroke="currentColor"');
     expect(markup).toContain('viewBox="0 0 24 24"');
+    expect(markup).toContain('width="24" height="24"');
   });
 
   it("hides an icon with no label from assistive technology", () => {
@@ -22,6 +23,12 @@ describe("Icon", () => {
     expect(markup).toContain('focusable="false"');
     expect(markup).not.toContain("role=");
     expect(markup).not.toContain("aria-label");
+  });
+
+  it("treats an empty label as none", () => {
+    const markup = draw({ name: "x", label: "" });
+    expect(markup).toContain('aria-hidden="true"');
+    expect(markup).not.toContain("role=");
   });
 
   it("names an icon with a label, and shows it", () => {
