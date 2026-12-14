@@ -84,15 +84,16 @@ pre {
   transition: background-color var(--duration-fast) var(--easing-standard);
 }
 
+/* Centred as a button's text is, where a layout stretches the button. */
 .button:has(> .icon) {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-1);
 }
 
+/* Its icon is centred by the rule above, as a button with an icon. */
 .icon-button {
-  display: inline-grid;
-  place-items: center;
   width: var(--size-control);
   height: var(--size-control);
   padding: 0;

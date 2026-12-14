@@ -87,3 +87,17 @@ export const Disabled = () => {
     </>
   );
 };
+
+/** The chosen segment turned disabled: drawn as no choice, and Tab still reaches the group. */
+export const ChosenDisabled = () => {
+  const [filter, setFilter] = useState<Filter>("waiting");
+  return (
+    <SegmentedControl
+      mode="radio"
+      label="Show"
+      items={without(FILTERS, "waiting")}
+      selected={filter}
+      onSelect={setFilter}
+    />
+  );
+};

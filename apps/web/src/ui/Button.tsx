@@ -31,16 +31,24 @@ export type IconButtonProps = Omit<Shared, "aria-label"> & {
   "aria-label": string;
 };
 
+/** The icons whose blank label has been reported, so each is reported once. */
+const reported = new Set<IconName>();
+
 /**
- * A button that is an icon alone, square at a control's height. A blank label is refused, as it
- * would leave the button with no name at all.
+ * A button that is an icon alone, square at a control's height. A blank label would leave it with
+ * no name, so it falls back to the icon's name and reports the mistake.
  */
 export function IconButton({ variant = "quiet", icon, ...props }: IconButtonProps) {
-  if (props["aria-label"].trim() === "") {
-    throw new Error(`IconButton "${icon}" needs a label that names it, not a blank one`);
+  let name = props["aria-label"];
+  if (name.trim() === "") {
+    name = icon;
+    if (!reported.has(icon)) {
+      reported.add(icon);
+      console.error(`IconButton "${icon}" was given a blank label; it is named "${icon}" instead`);
+    }
   }
   return (
-    <AriaButton {...props} className={`button button-${variant} icon-button`}>
+    <AriaButton {...props} aria-label={name} className={`button button-${variant} icon-button`}>
       <Icon name={icon} size="md" />
     </AriaButton>
   );

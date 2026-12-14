@@ -306,6 +306,35 @@ test("a segmented control's radios are entered at the checked one, and Tab chang
   await expect(page.getByRole("radio", { name: "All, 12", exact: true })).not.toBeChecked();
 });
 
+test("a segmented control's radio picked by an arrow stays picked as Tab leaves and comes back", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=segmented-control--radio&scheme=light");
+  const you = page.getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name: "You" });
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("ArrowRight");
+  await expect(you).toBeChecked();
+  await page.keyboard.press("Tab");
+  expect(await inRadioGroup(page)).toBe(false);
+  // Checked while focus is away too: coming back could pick it again and hide a change.
+  await expect(you).toBeChecked();
+  await page.keyboard.press("Shift+Tab");
+  await expect(you).toBeFocused();
+  await expect(you).toBeChecked();
+});
+
+test("a segmented control whose chosen radio is disabled is still reached by Tab", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=segmented-control--chosen-disabled&scheme=light");
+  const show = page.getByRole("radiogroup", { name: "Show" });
+  await expect(show.getByRole("radio", { name: "Waiting" })).toBeDisabled();
+  await page.keyboard.press("Tab");
+  await expect(show.getByRole("radio", { name: "All" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(show.getByRole("radio", { name: "You" })).toBeChecked();
+});
+
 test("a segmented control's arrows move and select, in all four directions, wrapping", async ({
   page,
 }) => {

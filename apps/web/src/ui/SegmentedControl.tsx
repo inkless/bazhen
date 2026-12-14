@@ -78,12 +78,15 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
       </Tabs>
     );
   }
+  // A radio that can't take focus leaves none in the tab order, and the group out of reach, so a
+  // choice that is disabled or gone is drawn as no choice, entered at the first enabled radio.
+  const reachable = items.some((item) => item.id === selected && item.isDisabled !== true);
   return (
     <RadioGroup
       aria-label={label}
       className="segmented"
       orientation="horizontal"
-      value={selected}
+      value={reachable ? selected : null}
       onChange={(value) => {
         const id = idOf(value);
         if (id !== undefined) onSelect(id);
