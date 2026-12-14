@@ -1966,6 +1966,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   drops a file its caller stored, a test's or the census's own; parses nothing"""
 "crates/bazhen-standards/src/lib.rs::check" = """\
   hands the repository's own files to each family of rules; parses nothing itself"""
+"crates/bazhen-standards/src/appended.rs::failure" = """\
+  reads a file of the repository's own, now and as main has it, only to compare the bytes as a \
+  prefix; parses nothing"""
 "crates/bazhen-standards/src/lists.rs::one" = """\
   reads a list under standards/, the repository's own, only through toml's serde derive, refusing \
   any shape but the list's whole"""

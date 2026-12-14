@@ -29,6 +29,7 @@ mod projections;
 mod readiness;
 #[cfg(test)]
 mod redaction;
+mod shipped;
 mod snapshot;
 mod task_events;
 mod task_reads;
@@ -72,6 +73,7 @@ pub use mailbox::{
 };
 pub use migrations::{MIGRATIONS, Migration, NUMBERED_MIGRATIONS};
 pub use readiness::{STARTS, Waiting};
+pub use shipped::unlike_shipped;
 pub use snapshot::{OpeningGiveUp, SnapshotError, SnapshotView};
 pub use task_events::{AssignmentChange, TaskChange};
 pub use task_reads::{Stranded, TaskReadError};

@@ -1,6 +1,7 @@
 //! The repository's standards, checked over its files (docs/standards/code.md): each family of
 //! rules reads the tree and the allow-lists under `standards/`, and says what breaks a rule.
 
+pub mod appended;
 pub mod attributes;
 pub mod capped;
 pub mod children;
@@ -162,6 +163,7 @@ pub fn check(
     ));
     out.extend(migrations::failures(tree, &sources, base));
     out.extend(frozen::failures(&sources, base, tree));
+    out.extend(appended::failures(appended::APPENDED, base, tree));
     match metadata {
         Ok(meta) => {
             out.extend(metadata::failures(meta, tree));

@@ -9,4 +9,6 @@ pub static LAYERS: [Layer; 1] = [bazhen_work::layer()];
 #[cfg(test)]
 mod schema;
 #[cfg(test)]
+mod shipped;
+#[cfg(test)]
 mod workflow_schema;
