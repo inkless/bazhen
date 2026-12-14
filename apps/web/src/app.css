@@ -384,8 +384,8 @@ body {
   padding: 0 var(--space-2);
   border-radius: var(--radius-pill);
   box-shadow: inset 0 0 0 1px var(--color-border-strong);
-  font: var(--typography-label);
-  letter-spacing: var(--typography-label-letter-spacing);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
 }
 
 .state-running {
@@ -414,8 +414,8 @@ body {
   padding: 0 var(--space-2);
   border-radius: var(--radius-pill);
   box-shadow: inset 0 0 0 1px var(--color-border-strong);
-  font: var(--typography-label);
-  letter-spacing: var(--typography-label-letter-spacing);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
 }
 
 .badge-warn {
@@ -765,8 +765,9 @@ body {
 
 .shell-head .cwd {
   color: var(--color-text-muted);
-  font: var(--typography-code);
-  letter-spacing: var(--typography-code-letter-spacing);
+  font: var(--typography-caption);
+  font-family: var(--font-family-mono);
+  letter-spacing: var(--typography-caption-letter-spacing);
 }
 
 /* A hollow ring at the prompt, filled while a program runs: told apart by shape, not colour. */
@@ -786,8 +787,8 @@ body {
 
 .shell-chip {
   color: var(--color-text-muted);
-  font: var(--typography-label);
-  letter-spacing: var(--typography-label-letter-spacing);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
 }
 
 .shells-rail {
