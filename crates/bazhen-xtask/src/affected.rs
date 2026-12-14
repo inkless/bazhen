@@ -45,12 +45,23 @@ const FULL_DIRS: [&str; 6] = [
 /// Prose: no build, server or browser reads it, but the readers in `READERS` may.
 const DOCS_DIRS: [&str; 2] = ["docs/", "site/"];
 
-/// The web client and the design: no crate builds on, embeds or lists them, so of Rust only the
-/// tests that read every file, and those `WEB_READ_BY` names, run for them. e2e drives the client.
-/// Kept so by `names_every_crate_source_that_reads_the_web_client_or_the_design`.
-const WEB_DIRS: [&str; 2] = ["apps/web/", "design/"];
+/// The web client, the design, and the scripts `make tokens` writes the client's tokens from the
+/// design with, by the prefixes of their paths: no crate builds on, embeds or lists them, so of
+/// Rust only the readers that read them, and those `WEB_READ_BY` names, run for them. e2e drives
+/// the client. Kept so by `names_every_crate_source_that_reads_the_web_client_or_the_design`.
+const WEB_PATHS: [&str; 5] = [
+    "apps/web/",
+    "design/",
+    "scripts/token-source.",
+    "scripts/tokens.",
+    "scripts/tokens-web.",
+];
 
-/// `(path, crate)`: a file, or a folder ending in `/`, of `WEB_DIRS` the crate's tests read.
+fn in_web(path: &str) -> bool {
+    WEB_PATHS.iter().any(|p| path.starts_with(p))
+}
+
+/// `(path, crate)`: a file, or a folder ending in `/`, of `WEB_PATHS` the crate's tests read.
 const WEB_READ_BY: [(&str, &str); 4] = [
     // `looks_for_the_bundle_where_the_web_clients_build_leaves_it`, in src/web.rs.
     ("apps/web/vite.config.ts", "bazhen-daemon"),
@@ -77,10 +88,12 @@ pub(crate) struct Reader {
 }
 
 pub(crate) const READERS: [Reader; 4] = [
-    // Every tracked file, for a tool named at a version other than its pin.
+    // Every tracked file but the web's, which installs no tool, for a tool named at a version
+    // other than its pin. Its scan skips `WEB_PATHS`, held to them by
+    // `skips_in_the_scan_for_pins_what_the_web_holds`.
     Reader {
         binary: "bazhen-xtask::pins",
-        reads: |_| true,
+        reads: |path| !in_web(path),
     },
     // Every TypeScript file, for paths into target/.
     Reader {
@@ -387,6 +400,9 @@ fn place<'g>(path: &str, graph: &'g Graph) -> Place<'g> {
     if path.starts_with("crates/") && path.contains("/fuzz/") {
         return Place::Everything("a fuzz crate");
     }
+    if in_web(path) {
+        return Place::Web;
+    }
     if FULL_FILES.contains(&path) || FULL_DIRS.iter().any(|d| path.starts_with(d)) {
         return Place::Everything("what every job builds or runs with");
     }
@@ -398,9 +414,6 @@ fn place<'g>(path: &str, graph: &'g Graph) -> Place<'g> {
     let prose = top_level_prose || DOCS_DIRS.iter().any(|d| path.starts_with(d));
     if prose && !is_typescript(path) {
         return Place::Docs;
-    }
-    if WEB_DIRS.iter().any(|d| path.starts_with(d)) {
-        return Place::Web;
     }
     Place::Everything("nothing that narrows it")
 }
@@ -668,6 +681,8 @@ mod tests {
             ),
             (".config/nextest.toml", "docs/nextest.md"),
             ("scripts/xtask.sh", "crates/bazhen-leaf/scripts/xtask.sh"),
+            ("scripts/token-sources.ts", "scripts/token-source.ts"),
+            ("scripts/tokens-ios.ts", "scripts/tokens-web.test.ts"),
             ("standards/decoders.toml", "docs/standards/code.md"),
             (
                 "crates/bazhen-xtask/src/gate.rs",
@@ -720,19 +735,38 @@ mod tests {
         for (web, rust, control) in [
             (
                 &["apps/web/src/a.tsx"][..],
-                &["bazhen-falsify::census", "bazhen-xtask::pins"][..],
+                &["bazhen-falsify::census"][..],
                 &["docs/a.md"][..],
             ),
             (
                 &["apps/web/src/b/c.css", "apps/web/src/a.svg"],
-                &["bazhen-xtask::pins"],
+                &[],
                 &["docs/b/c.css", "docs/a.svg"],
             ),
-            (&["design/a.svg"], &["bazhen-xtask::pins"], &["site/a.svg"]),
+            (&["design/a.svg"], &[], &["site/a.svg"]),
             (
                 &["design/tokens.json", "docs/a.md"],
                 &["bazhen-xtask::pins"],
                 &["docs/tokens.json", "docs/a.md"],
+            ),
+            (
+                &[
+                    "apps/web/src/ui/tokens.generated.css",
+                    "apps/web/src/ui/tokens.generated.json",
+                    "design/tokens/base.tokens.json",
+                ],
+                &[],
+                &["docs/a.css", "docs/a.json"],
+            ),
+            (
+                &[
+                    "scripts/tokens.ts",
+                    "scripts/tokens-web.ts",
+                    "scripts/token-source.test.ts",
+                    "scripts/tokens.medium.test.ts",
+                ],
+                &["bazhen-falsify::census"],
+                &["docs/a.md"],
             ),
         ] {
             let selection = on_pr(web);
@@ -755,25 +789,17 @@ mod tests {
                     "bazhen-daemon",
                     "bazhen-falsify::census",
                     "bazhen-xtask::bin/bazhen-xtask",
-                    "bazhen-xtask::pins"
                 ]),
                 true
             )
         );
         let page = on_pr(&["apps/web/index.html"]);
-        assert_eq!(
-            (page.rust, page.api),
-            (only(&["bazhen-daemon", "bazhen-xtask::pins"]), true)
-        );
+        assert_eq!((page.rust, page.api), (only(&["bazhen-daemon"]), true));
         let dev = on_pr(&["apps/web/src/dev/loopback.ts"]);
         assert_eq!(
             (dev.rust, dev.api),
             (
-                only(&[
-                    "bazhen-falsify::census",
-                    "bazhen-xtask::bin/bazhen-xtask",
-                    "bazhen-xtask::pins"
-                ]),
+                only(&["bazhen-falsify::census", "bazhen-xtask::bin/bazhen-xtask"]),
                 true
             )
         );
@@ -783,10 +809,7 @@ mod tests {
             let selection = on_pr(&[path]);
             assert_eq!(
                 (selection.rust, selection.api),
-                (
-                    only(&["bazhen-falsify::census", "bazhen-xtask::pins"]),
-                    false
-                ),
+                (only(&["bazhen-falsify::census"]), false),
                 "{path}"
             );
         }
@@ -1156,8 +1179,33 @@ mod tests {
     }
 
     /// Where a crate's source may name `apps/web`, `design/` or `"apps"`: `(file, what the line
-    /// holds, why)`. Each reads nothing of `WEB_DIRS` that `WEB_READ_BY` doesn't name.
-    const WEB_MENTIONS: [(&str, &str, &str); 17] = [
+    /// holds, why)`. Each reads nothing of `WEB_PATHS` that `WEB_READ_BY` doesn't name.
+    const WEB_MENTIONS: [(&str, &str, &str); 22] = [
+        (
+            "crates/bazhen-xtask/tests/pins.rs",
+            "\"apps/web/\",",
+            "what its scan skips, and reads none of",
+        ),
+        (
+            "crates/bazhen-xtask/tests/pins.rs",
+            "\"design/\",",
+            "what its scan skips, and reads none of",
+        ),
+        (
+            "crates/bazhen-xtask/tests/pins.rs",
+            "\"scripts/token-source.\",",
+            "what its scan skips, and reads none of",
+        ),
+        (
+            "crates/bazhen-xtask/tests/pins.rs",
+            "\"scripts/tokens.\",",
+            "what its scan skips, and reads none of",
+        ),
+        (
+            "crates/bazhen-xtask/tests/pins.rs",
+            "\"scripts/tokens-web.\",",
+            "what its scan skips, and reads none of",
+        ),
         (
             "crates/bazhen-daemon/src/web.rs",
             "apps/web/dist",
@@ -1307,7 +1355,7 @@ mod tests {
         out
     }
 
-    /// The mentions of `WEB_DIRS`, or of `"apps"`, in `text` that `WEB_MENTIONS` doesn't hold
+    /// The mentions of `WEB_PATHS`, or of `"apps"`, in `text` that `WEB_MENTIONS` doesn't hold
     /// for `file`, and its includes outside its crate that `INCLUDES_OUT` doesn't.
     fn unheld_reads(file: &str, text: &str) -> Vec<String> {
         let held = |line: &str| {
@@ -1327,13 +1375,16 @@ mod tests {
                 })
             });
             // A path ending at the apps folder, which one to the client can be joined onto, or at
-            // the design, as `../../apps`; or one into the design.
+            // the design, as `../../apps`; one into the design; or a token script's name, which
+            // joins onto `scripts`.
             let literal = line.split('"').skip(1).step_by(2).any(|l| {
+                let last = l.trim_end_matches('/').rsplit('/').next().unwrap_or(l);
                 l.starts_with("design")
-                    || matches!(
-                        l.trim_end_matches('/').rsplit('/').next(),
-                        Some("apps" | "design")
-                    )
+                    || matches!(last, "apps" | "design")
+                    || WEB_PATHS
+                        .iter()
+                        .filter_map(|p| p.strip_prefix("scripts/"))
+                        .any(|name| last.starts_with(name))
             });
             (named || literal) && !held(line)
         });
@@ -1371,7 +1422,33 @@ mod tests {
             .collect()
     }
 
-    // `WEB_DIRS` runs no crate's tests but those `WEB_READ_BY` names: a crate that came to
+    /// The paths of the `SKIPPED` array in `text`, the source of the scan for pins.
+    fn skipped_by_pins(text: &str) -> Vec<&str> {
+        let Some((_, rest)) = text.split_once("const SKIPPED: [&str; ") else {
+            return Vec::new();
+        };
+        let list = rest.split_once("];").map_or(rest, |(list, _)| list);
+        list.split('"').skip(1).step_by(2).collect()
+    }
+
+    // A change under `WEB_PATHS` doesn't run pins, so its scan must skip them, and nothing else.
+    #[test]
+    fn skips_in_the_scan_for_pins_what_the_web_holds() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let pins = fs::read_to_string(root.join("tests/pins.rs")).unwrap();
+        assert_eq!(skipped_by_pins(&pins), WEB_PATHS);
+        // Controls: a list that skips one more, and a file with none.
+        assert_eq!(
+            skipped_by_pins("const SKIPPED: [&str; 2] = [\"apps/web/\", \"docs/\"];\nx(\"y\");"),
+            ["apps/web/", "docs/"]
+        );
+        assert_eq!(
+            skipped_by_pins("const TOOLS: [&str; 1] = [\"a\"];"),
+            [] as [&str; 0]
+        );
+    }
+
+    // `WEB_PATHS` runs no crate's tests but those `WEB_READ_BY` names: a crate that came to
     // include, list or read a file of them would have its tests skipped for the change.
     #[test]
     fn names_every_crate_source_that_reads_the_web_client_or_the_design() {
@@ -1412,6 +1489,9 @@ mod tests {
             "let p = Path::new(env!(\"CARGO_MANIFEST_DIR\")).join(\"../../apps\").join(\"web\");",
             "let p = Path::new(env!(\"CARGO_MANIFEST_DIR\")).join(\"../../design\").join(\"x\");",
             "let p = root.join(\"./apps/\");",
+            "let p = root.join(\"scripts/tokens.ts\");",
+            "let p = root.join(\"scripts\").join(\"token-source.ts\");",
+            "let p = scripts.join(\"tokens-web.test.ts\");",
             "const B: &[u8] = include_bytes!(\"../../bazhen-other/a.bin\");",
             "const C: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../README.md\"));",
         ] {
@@ -1422,6 +1502,8 @@ mod tests {
             "let fixture = \"include_str!(\\\"../../../x.sql\\\")\";",
             "let redesign/ = 1;",
             "let x = \"bazhen-design/a\";",
+            "let t = root.join(format!(\"token-{id}\"));",
+            "include_str!(\"migrations/2026-11-16-agent-tokens.sql\"),",
         ] {
             assert_eq!(unheld_reads(file, quoted), [] as [String; 0], "{quoted}");
         }
