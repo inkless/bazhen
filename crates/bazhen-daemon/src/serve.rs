@@ -24,6 +24,7 @@ use crate::agents::{Agents, AgentsDeps};
 use crate::commands::Commands;
 use crate::config::Settings;
 use crate::doctor::Settled;
+use crate::former_folder;
 use crate::guard;
 use crate::lock::{Claim, Lock, claim};
 use crate::private_dir::ensure_private_dir;
@@ -159,10 +160,11 @@ impl Refused {
 }
 
 /// Everything before the daemon serves: its directories, a private `run`, the start-up lock with
-/// no daemon on the socket, and the store, migrated, on its writer thread.
+/// no daemon on the socket, the notebook's folder, moved from its former place under that lock,
+/// and the store, migrated, on its writer thread.
 fn prepare(startup: &Startup, wait: Duration) -> Result<(Lock, (Writer, writer::Thread)), Refused> {
     let p = &startup.paths;
-    for dir in [&p.config, &p.data, &p.bank, &p.state, &p.cache] {
+    for dir in [&p.config, &p.data, &p.state, &p.cache] {
         std::fs::create_dir_all(dir)
             .map_err(|err| Refused::Said(format!("bazhen can't create {dir}: {err}")))?;
     }
@@ -185,6 +187,9 @@ fn prepare(startup: &Startup, wait: Duration) -> Result<(Lock, (Writer, writer::
             Refused::Said(format!("bazhen can't lock {}: {err}", lock_file.display()))
         }
     })?;
+    former_folder::settle(Path::new(&p.data), Path::new(&p.notebook)).map_err(Refused::Said)?;
+    std::fs::create_dir_all(&p.notebook)
+        .map_err(|err| Refused::Said(format!("bazhen can't create {}: {err}", p.notebook)))?;
     let path = PathBuf::from(&p.data).join("bazhen.db");
     let mut store = Store::open(&path).map_err(|err| match err {
         OpenError::Io(io) if io.kind() == std::io::ErrorKind::PermissionDenied => {
@@ -938,7 +943,7 @@ mod tests {
         let paths = Paths {
             config: at("config"),
             data: at("data"),
-            bank: at("bank"),
+            notebook: at("notebook"),
             state: at("state"),
             cache: at("cache"),
             run: at("run"),

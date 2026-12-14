@@ -410,9 +410,9 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
 # the core still holds, which moves to the work layer. Each entry only loses names, and the table
 # ends empty (docs/standards/rust.md § Crates).
 [WORKFLOW_NAMED]
-"bazhen-client".names = ["bank", "bazhen_bank", "config_bank"]
+"bazhen-client".names = ["bazhen_notebook", "config_notebook", "notebook"]
 "bazhen-client".why = """\
-  the notebook's folder, under its former name: the work layer's to place and serve"""
+  the notebook's folder: the work layer's to place and serve"""
 "bazhen-core".names = [
   "ActiveAssignment",
   "Assignment",
@@ -438,7 +438,6 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
 "bazhen-daemon".names = [
   "assignment",
   "assignment_id",
-  "bank",
   "delegate",
   "Delegated",
   "Delegating",
@@ -456,6 +455,7 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
   "KeptUnassign",
   "NoRole",
   "NoTask",
+  "notebook",
   "OPEN_ESCALATIONS",
   "project",
   "role",
@@ -632,3 +632,11 @@ tasks = { columns = ["delegated_from", "parent_task_id"], why = """\
 # which it no longer does, `new = { was = "old", why = "…" }`, one new name for each old one. An
 # entry whose new name main's list holds has landed, and is dropped.
 [WORKFLOW_RENAMED]
+
+[WORKFLOW_RENAMED."bazhen-client"]
+bazhen_notebook = { was = "bazhen_bank", why = "the bank was the notebook's former name" }
+config_notebook = { was = "config_bank", why = "the bank was the notebook's former name" }
+notebook = { was = "bank", why = "the bank was the notebook's former name" }
+
+[WORKFLOW_RENAMED."bazhen-daemon"]
+notebook = { was = "bank", why = "the bank was the notebook's former name" }
