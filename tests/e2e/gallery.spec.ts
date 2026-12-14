@@ -1,12 +1,35 @@
+import { existsSync, readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { AxeBuilder } from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./page-base.ts";
+import { refuseOutsideRenderer } from "./renderer.ts";
+import { storyIdsInSource } from "./stories.ts";
 
 const SCHEMES = ["light", "dark"] as const;
+const SIZES = [
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+] as const;
+/** The one instant every screenshot is taken at, so a story that shows a time doesn't churn. */
+const SHOT_AT = new Date("2026-01-01T12:00:00Z");
+const SNAPSHOTS = fileURLToPath(new URL("gallery.spec.ts-snapshots", import.meta.url));
+/** WCAG 2.2 AA and axe's best practices; `target-size` (2.5.8) comes with `wcag22aa`. */
+const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
+
+/** Every story, read from the story files as this file loads, so each gets tests of its own. */
+const STORIES = storyIdsInSource();
+
+const shotName = (id: string, scheme: string, width: number) =>
+  `${id}--${scheme}-${String(width)}.png`;
 
 /** The id of every story the gallery's sidebar links to. */
 async function storyIds(page: Page): Promise<string[]> {
   await page.goto("/gallery.html");
   const links = page.getByRole("navigation", { name: "Stories" }).getByRole("link");
+  // The sidebar draws once the stories are gathered: an empty list is a failure, not no stories.
+  await expect(links.first()).toBeVisible();
   const hrefs = await Promise.all((await links.all()).map((link) => link.getAttribute("href")));
   return hrefs.map((href) => new URLSearchParams(href ?? "").get("story") ?? "");
 }
@@ -20,26 +43,116 @@ const computed = (element: Locator, property: string) =>
     property,
   );
 
-test("the gallery lists a story of every ui component and of the colour tokens", async ({
-  page,
-}) => {
-  const ids = await storyIds(page);
-  for (const title of [
-    "button",
-    "toggle-button",
-    "toolbar",
-    "tabs",
-    "confirm-dialog",
-    "live-status",
-    "theme-switch",
-    "icon",
-    "colour-tokens",
-  ]) {
-    expect(
-      ids.some((id) => id.startsWith(`${title}--`)),
-      title,
-    ).toBe(true);
+/**
+ * Opens a story's frame and waits until it has drawn: the story ready, nothing busy (a terminal
+ * well opens once its faces have settled), and every face the page asked for loaded, none failed
+ * or still loading. A face that doesn't load fails by name; it is never waited out.
+ */
+async function drawn(page: Page, id: string, scheme: string): Promise<void> {
+  const what = `${id} in ${scheme}`;
+  await page.goto(`/gallery.html?frame=${id}&scheme=${scheme}`);
+  await expect(page.locator("html"), what).toHaveAttribute("data-story", "ready");
+  await expect(page.locator('[aria-busy="true"]'), what).toHaveCount(0);
+  // A string, as the e2e package has no DOM types.
+  const faces = await page.evaluate<{ family: string; face: string; status: string }[]>(
+    "document.fonts.ready.then(() => [...document.fonts].map((face) => ({ " +
+      "family: face.family.replaceAll('\"', ''), " +
+      "face: `${face.family} ${face.weight} ${face.style}`, status: face.status })))",
+  );
+  expect(
+    faces.filter(({ status }) => status === "error" || status === "loading"),
+    `${what}: faces not loaded`,
+  ).toEqual([]);
+  expect(
+    faces.filter(({ status }) => status === "loaded").map(({ family }) => family),
+    `${what}: the families loaded`,
+  ).toContain("Geist");
+}
+
+/**
+ * Whether a violation fails: every one of a WCAG rule, whatever its impact, and a serious or
+ * critical one of a rule tagged best-practice alone, since a story is a fragment of a page and the
+ * page-level ones (a landmark, a region) don't fit it.
+ */
+const fails = (rule: { tags: string[]; impact?: string | null }) =>
+  rule.tags.some((tag) => tag.startsWith("wcag")) ||
+  rule.impact === "serious" ||
+  rule.impact === "critical";
+
+for (const id of STORIES) {
+  for (const scheme of SCHEMES) {
+    for (const size of SIZES) {
+      const at = `${scheme} at ${String(size.width)}px`;
+      test(`${id} looks as its baseline in ${at}`, { tag: "@renderer" }, async ({ page }) => {
+        refuseOutsideRenderer();
+        await page.clock.setFixedTime(SHOT_AT);
+        await page.setViewportSize(size);
+        await drawn(page, id, scheme);
+        await expect(page).toHaveScreenshot(shotName(id, scheme, size.width), { fullPage: true });
+      });
+
+      test(`${id} passes axe in ${at}`, async ({ page }) => {
+        await page.setViewportSize(size);
+        await drawn(page, id, scheme);
+        const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        const violations = results.violations.filter(fails).flatMap((rule) =>
+          rule.nodes.map((node) => {
+            const why = (node.failureSummary ?? "").replaceAll("\n", " ");
+            return `${rule.id} (${rule.impact ?? "no impact"}) at ${node.target.join(" ")}: ${why}`;
+          }),
+        );
+        // What axe couldn't decide, such as contrast over an image, doesn't fail: it is in the
+        // report for the review to read.
+        await test.info().attach("axe incomplete", {
+          body: JSON.stringify(results.incomplete, null, 2),
+          contentType: "application/json",
+        });
+        expect(violations).toEqual([]);
+        const ran = [...results.passes, ...results.inapplicable, ...results.incomplete];
+        expect(
+          [...ran, ...results.violations].some((rule) => rule.id === "target-size"),
+          "target-size ran",
+        ).toBe(true);
+      });
+    }
   }
+}
+
+test("the gallery lists exactly the stories the story files export", async ({ page }) => {
+  expect(STORIES).not.toEqual([]);
+  expect((await storyIds(page)).toSorted()).toEqual(STORIES);
+});
+
+test("a screenshot test refuses to run where the renderer's marker is missing", () => {
+  const missing = join(SNAPSHOTS, "no-such-marker");
+  expect(() => {
+    refuseOutsideRenderer(missing);
+  }).toThrow(`${missing} is missing`);
+  expect(() => {
+    refuseOutsideRenderer(fileURLToPath(import.meta.url));
+  }).not.toThrow();
+});
+
+test("the baselines are exactly the screenshots the stories make", () => {
+  // With no story named, redrawing would delete every baseline.
+  expect(STORIES).not.toEqual([]);
+  const named = new Set(
+    STORIES.flatMap((id) =>
+      SCHEMES.flatMap((scheme) => SIZES.map((size) => shotName(id, scheme, size.width))),
+    ),
+  );
+  const held = existsSync(SNAPSHOTS) ? readdirSync(SNAPSHOTS) : [];
+  const orphaned = held.filter((name) => !named.has(name)).toSorted();
+  // Redrawing them drops the baselines of a story that's gone, so the copy brought back holds
+  // only the stories' own.
+  const redrawing = test.info().config.updateSnapshots === "all";
+  for (const name of redrawing ? orphaned : []) {
+    rmSync(join(SNAPSHOTS, name));
+  }
+  expect({
+    missing: redrawing ? [] : [...named].filter((name) => !held.includes(name)).toSorted(),
+    orphaned: redrawing ? [] : orphaned,
+  }).toEqual({ missing: [], orphaned: [] });
 });
 
 test("every story draws in light and in dark, with no error", async ({ page }) => {

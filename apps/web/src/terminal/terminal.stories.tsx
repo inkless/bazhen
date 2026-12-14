@@ -1,11 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Terminal as Xterm } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import type { TuiTheme } from "@bazhen/protocol/web";
 import type { StoryMeta } from "../gallery/gallery.ts";
 import { contrast, tokenVar } from "../ui/token-sheet.ts";
 import { terminalColours, type Resolved } from "../ui/token-values.ts";
-import { terminalFontFamily } from "./font.ts";
+import { terminalFont, terminalFontFamily } from "./font.ts";
 import { terminalTheme } from "./theme.ts";
 
 export default { title: "Terminal palette" } satisfies StoryMeta;
@@ -16,15 +16,18 @@ const sgr = (codes: string, text: string) => `${ESC}[${codes}m${text}${ESC}[0m`;
 
 /**
  * The set's eight ANSI colours by name, in SGR order (30–37), as normal, bold and bright text,
- * one row each.
+ * one row each. In dark, black is shown as programs use it, a cell painted with it (40) and
+ * ansi-white written on it, since there it is the background's own end of the scale.
  */
 function sample(set: TuiTheme): string {
   const names = [...terminalColours(set).keys()]
     .filter((token) => token.startsWith(ANSI_TOKEN) && !token.startsWith(`${ANSI_TOKEN}bright-`))
     .map((token) => token.slice(ANSI_TOKEN.length));
+  // SGR's colour 0 is the set's first, ansi-black.
+  const painted = (i: number) => set === "dark" && i === 0;
   return [
-    names.map((name, i) => sgr(`3${String(i)}`, name)).join(" "),
-    names.map((name, i) => sgr(`1;3${String(i)}`, name)).join(" "),
+    names.map((name, i) => sgr(painted(i) ? "37;40" : `3${String(i)}`, name)).join(" "),
+    names.map((name, i) => sgr(painted(i) ? "1;37;40" : `1;3${String(i)}`, name)).join(" "),
     names.map((name, i) => sgr(`9${String(i)}`, name)).join(" "),
     "the default text, and the cursor after it: ",
   ].join("\r\n");
@@ -74,12 +77,26 @@ function Swatches({ set }: { set: TuiTheme }) {
   );
 }
 
-/** A live xterm.js well in the set, writing its `sample`. */
+/**
+ * A live xterm.js well in the set, writing its `sample`. It opens once its faces have settled, as
+ * the app's terminal would given time, since xterm measures its cell from the font as it opens;
+ * until then it is busy.
+ */
 function Well({ set }: { set: TuiTheme }) {
   const host = useRef<HTMLDivElement>(null);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void terminalFont().settled.then(() => {
+      if (live) setSettled(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   useEffect(() => {
     const element = host.current;
-    if (element === null) return undefined;
+    if (element === null || !settled) return undefined;
     const term = new Xterm({
       theme: terminalTheme(set),
       fontFamily: terminalFontFamily(null),
@@ -93,8 +110,17 @@ function Well({ set }: { set: TuiTheme }) {
     return () => {
       term.dispose();
     };
-  }, [set]);
-  return <div ref={host} aria-label={`${set} terminal sample`} role="img" />;
+  }, [set, settled]);
+  return (
+    <div
+      ref={host}
+      aria-busy={!settled}
+      aria-label={`${set} terminal sample`}
+      role="group"
+      // Its 64 columns scroll within the well on a narrow screen, on the well's own background.
+      style={{ overflowX: "auto", maxWidth: "100%" }}
+    />
+  );
 }
 
 /**

@@ -50,6 +50,8 @@ const daemons = e2eDaemons();
 export default defineConfig<object, DaemonOptions>({
   testDir: ".",
   testMatch: "*.spec.ts",
+  // A screenshot is compared only in the renderer that drew its baseline: gallery.config.ts.
+  grepInvert: /@renderer/,
   workers: 1,
   // Ends a hung run with a report before the CI step's 17-minute cap: the clock starts after the
   // ~1 minute of setup and ~4.5 of builds, so 10 leaves teardown 1.5 minutes. A normal run takes 5.
