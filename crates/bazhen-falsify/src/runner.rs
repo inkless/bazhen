@@ -389,6 +389,22 @@ impl Runner {
         }
         Ok(applied)
     }
+
+    /// Whether `mutant` applies, as [`Runner::with_mutant`] finds it, with nothing run under it.
+    /// The file keeps its bytes and its modified time: nothing is built while it is checked, so a
+    /// build after it has nothing to rebuild for it.
+    pub(crate) fn applies(&self, mutant: &Mutant) -> Result<bool, Unjudged> {
+        let path = self.dir.join(&mutant.file);
+        let modified = fs::metadata(&path).and_then(|m| m.modified()).ok();
+        let applied = self.with_mutant(mutant, || Ok(()))?;
+        if let Some(modified) = modified {
+            fs::File::options()
+                .write(true)
+                .open(&path)?
+                .set_modified(modified)?;
+        }
+        Ok(applied)
+    }
 }
 
 /// Where a listing's stderr is kept, as it is told on.
@@ -426,5 +442,76 @@ fn tell_as_written(path: &Path, done: &AtomicBool) {
             return;
         }
         thread::sleep(Duration::from_millis(200));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, UNIX_EPOCH};
+
+    use super::*;
+
+    const LIB: &str = "fn a() -> u8 {\n    1\n}\n";
+
+    fn mutant(file: &str, to: &str) -> Mutant {
+        Mutant {
+            name: format!("{file}: 1 -> {to}"),
+            file: file.to_owned(),
+            patch: format!(
+                "--- a/{file}\n+++ b/{file}\n@@ -1,3 +1,3 @@\n fn a() -> u8 {{\n-    1\n+    {to}\n }}\n"
+            ),
+        }
+    }
+
+    #[test]
+    fn finds_a_mutant_applies_exactly_when_the_serial_run_would_run_under_it()
+    -> Result<(), Unjudged> {
+        let dir = std::env::temp_dir().join(format!("falsify-applies-{}", std::process::id()));
+        fs::create_dir_all(&dir)?;
+        let env: Env = ["PATH", "HOME"]
+            .iter()
+            .filter_map(|k| Some((OsString::from(k), std::env::var_os(k)?)))
+            .collect();
+        let runner = Runner {
+            dir: dir.clone(),
+            scratch: dir.clone(),
+            rail_root: dir.clone(),
+            env,
+            cargo_env: Env::new(),
+            timeout_ms: 0,
+            timeout_set: false,
+        };
+        let then = UNIX_EPOCH + Duration::from_secs(1_000_000);
+        let mut seen = Vec::new();
+        // One that applies, one over the same span, one whose source moved, one whose file is gone.
+        for (source, m) in [
+            (LIB, mutant("lib.rs", "2")),
+            (LIB, mutant("lib.rs", "0")),
+            (
+                "// moved\nfn a() -> u8 {\n    7\n}\n",
+                mutant("lib.rs", "2"),
+            ),
+            (LIB, mutant("gone.rs", "2")),
+        ] {
+            let path = dir.join("lib.rs");
+            fs::write(&path, source)?;
+            fs::File::options()
+                .write(true)
+                .open(&path)?
+                .set_modified(then)?;
+            let checked = runner.applies(&m)?;
+            let left = (fs::read_to_string(&path)?, fs::metadata(&path)?.modified()?);
+            let mut ran = false;
+            let applied = runner.with_mutant(&m, || {
+                ran = true;
+                Ok(())
+            })?;
+            assert_eq!((checked, ran), (applied, applied), "{}", m.name);
+            assert_eq!(left, (source.to_owned(), then), "{}", m.name);
+            seen.push(checked);
+        }
+        fs::remove_dir_all(&dir)?;
+        assert_eq!(seen, [true, true, false, false]);
+        Ok(())
     }
 }

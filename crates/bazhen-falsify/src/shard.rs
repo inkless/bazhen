@@ -119,6 +119,21 @@ impl Assignment {
         }
     }
 
+    /// One line each of `lines`, as the cut's mutants give theirs.
+    #[must_use]
+    pub fn of_lines(lines: impl IntoIterator<Item = String>) -> Self {
+        Self {
+            lines: lines.into_iter().collect(),
+        }
+    }
+
+    /// This assignment with `other`'s lines too, if there is one.
+    #[must_use]
+    pub fn joined(mut self, other: Option<Self>) -> Self {
+        self.lines.extend(other.into_iter().flat_map(|o| o.lines));
+        self
+    }
+
     /// The assignment a ledger wrote as [`Assignment::text`].
     #[must_use]
     pub fn from_text(text: &str) -> Self {
@@ -140,6 +155,15 @@ impl Assignment {
     #[must_use]
     pub fn digest(&self) -> String {
         sha256_hex(self.text().as_bytes())
+    }
+
+    /// The new tests the mutants judge.
+    pub fn by_mutants(&self) -> impl Iterator<Item = &str> {
+        self.lines.iter().filter_map(|line| {
+            let mut words = line.splitn(4, ' ');
+            let judged = words.next() == Some("test") && words.nth(1) == Some("mutants");
+            judged.then(|| words.next()).flatten()
+        })
     }
 
     /// The lines of this assignment `other` lacks.

@@ -2,11 +2,15 @@
 //! judging of new Rust tests by mutating the change.
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::fs;
 use std::time::Duration;
 
-use bazhen_falsify::rust_half::Judgement;
+use bazhen_falsify::ledger::{Half, Ledger, gather};
+use bazhen_falsify::rust_half::{Judgement, Outcome};
+use bazhen_falsify::shard::Shard;
 use bazhen_test_signal::{Signal, signal, signal_group};
+use serde_json::json;
 
 use crate::fixture::{
     ASSERTION, CONTROL, Fx, IN_PRODUCT, IN_UNCHANGED_PRODUCT, LIB, Result, lib_after, mutant_of_b,
@@ -1544,6 +1548,85 @@ fn doesnt_say_it_stopped_early_when_it_ran_every_mutant() -> Result<()> {
                 1,
                 vec![" (Rust: no mutant of the change failed it on an assertion; needs a control)"]
             ),
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn the_shards_mutants_together_credit_each_kill_as_the_run_without_shards_does() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        // Names with no place: this run's output is the case's, and a place there would be one
+        // outside test code.
+        let mutants: Vec<_> = (0..5)
+            .map(|i| {
+                let mut m = mutant_of_b_as("", "    2", &format!("    0 /* M{i}X */"));
+                m["name"] = json!(format!("mutant {i} of b"));
+                m
+            })
+            .collect();
+        // t1 falls to mutants 1 and 3, t2 to 2, t3 to 4, and t4 to none.
+        let kills = [
+            kill("M1X", "tests::t1", ASSERTION),
+            kill("M3X", "tests::t1", ASSERTION),
+            kill("M2X", "tests::t2", ASSERTION),
+            kill("M4X", "tests::t3", ASSERTION),
+        ];
+        let kills: Vec<&str> = kills.iter().map(String::as_str).collect();
+        let tests = ["tests::t1", "tests::t2", "tests::t3", "tests::t4"];
+        fx.mutated_branch(&tests, &mutants, &kills, &[])?;
+        let whole = fx.judge_shard(None, 100)?;
+        let mut verdicts: Vec<_> = whole.verdicts.iter().collect();
+        verdicts.sort_by_key(|v| v.test.key());
+        let alone: Vec<String> = verdicts
+            .iter()
+            .map(|v| {
+                let word = if v.outcome == Outcome::Killed {
+                    "KILLED"
+                } else {
+                    "INVALID"
+                };
+                format!("  {word:<8} {}{}", v.test.key(), v.note)
+            })
+            .collect();
+        let named = ["1/3", "2/3", "3/3"].map(Shard::parse);
+        let mut ledgers = BTreeMap::new();
+        for shard in named.into_iter().flatten() {
+            let judged = fx.judge_shard(Some(shard), 100)?;
+            assert!(judged.verdicts.is_empty(), "{:?}", judged.verdicts);
+            let ledger = Ledger {
+                mutants: judged.mutants,
+                ..Ledger::of(
+                    shard,
+                    ("c", "c"),
+                    "b",
+                    0,
+                    &judged.assignment.unwrap_or_default(),
+                )
+            };
+            ledgers.insert(format!("falsify-ledger-head-{}", shard.index), ledger);
+        }
+        let gathered = gather(Half::Head, &ledgers);
+        let by_shards = gathered.said.get(2..).unwrap_or_default();
+        assert_eq!(
+            (gathered.code, by_shards),
+            (1, &alone[..]),
+            "{}",
+            fx.stub_log()
+        );
+        assert_eq!(
+            alone
+                .iter()
+                .map(|line| line.split_once(" (").map_or("", |(_, n)| n))
+                .collect::<Vec<_>>(),
+            [
+                "by mutant 1 of b)",
+                "by mutant 2 of b)",
+                "by mutant 4 of b)",
+                "Rust: no mutant of the change failed it on an assertion; needs a control)",
+            ]
         );
         Ok(())
     })

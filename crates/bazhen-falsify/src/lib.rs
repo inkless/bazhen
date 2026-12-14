@@ -24,6 +24,7 @@ pub mod rust_half;
 pub mod rust_source;
 pub mod served;
 pub mod shard;
+pub mod spread;
 pub mod test_code;
 pub mod text;
 pub mod verdicts;
