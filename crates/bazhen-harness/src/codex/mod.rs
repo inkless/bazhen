@@ -459,6 +459,7 @@ impl Harness for Codex {
         channel: Option<&'a dyn ChannelPort>,
     ) -> BoxFuture<'a, Result<LaunchSpec, LaunchError>> {
         Box::pin(async move {
+            request.fitting(HarnessId::Codex)?;
             self.starts
                 .fork(request, session, connected(channel)?)
                 .await

@@ -1056,7 +1056,7 @@ fn bounds_a_hook_s_wait_on_a_start_a_second_short_of_when_its_client_gives_up() 
 }
 
 #[test]
-fn refuses_to_launch_or_resume_in_a_mode_claude_code_has_none_of() {
+fn refuses_to_launch_resume_or_fork_in_a_mode_claude_code_has_none_of() {
     let harness = ClaudeCode::new(deps(&[OTHER_LINE], Some("acceptEdits")));
     let session = ExternalRef {
         environment_id: EnvironmentId::parse("env_01900000000070008000000000000001").unwrap(),
@@ -1077,6 +1077,7 @@ fn refuses_to_launch_or_resume_in_a_mode_claude_code_has_none_of() {
             ready(harness.resume(&request, &session, None).unwrap()),
             refused
         );
+        assert_eq!(ready(harness.fork(&request, "old", None)), refused);
     }
 }
 

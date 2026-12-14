@@ -477,13 +477,16 @@ impl Harness for ClaudeCode {
         session: &'a str,
         _channel: Option<&'a dyn ChannelPort>,
     ) -> BoxFuture<'a, Result<LaunchSpec, LaunchError>> {
-        let id = (self.deps.new_session_id)();
-        let mut spec = self.spec(["--session-id", &id], request);
-        spec.argv.splice(
-            3..3,
-            ["--resume", session, "--fork-session"].map(str::to_owned),
-        );
-        Box::pin(std::future::ready(Ok(spec)))
+        let spec = request.fitting(HarnessId::ClaudeCode).map(|()| {
+            let id = (self.deps.new_session_id)();
+            let mut spec = self.spec(["--session-id", &id], request);
+            spec.argv.splice(
+                3..3,
+                ["--resume", session, "--fork-session"].map(str::to_owned),
+            );
+            spec
+        });
+        Box::pin(std::future::ready(spec))
     }
 
     /// Each resume of a session goes on in a TUI of its own.
