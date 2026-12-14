@@ -636,6 +636,91 @@ fn refuses_a_mode_the_harness_lacks_and_a_model_that_isnt_one_sending_nothing() 
     Ok(())
 }
 
+#[test]
+fn starts_an_agent_on_the_past_session_its_launch_names() -> Res<()> {
+    let s = Scene::new()?;
+    launched(&s)?;
+    s.bazhen(&[
+        "agents",
+        "launch",
+        "codex",
+        "--session",
+        "019a8f3c-5b7e-7d21-9f4a-0c1e2d3b4a52",
+    ])?;
+    let dir = s.dir.display().to_string();
+    let bodies: Vec<Value> = posted(&s).into_iter().map(|(_, body)| body).collect();
+    assert_eq!(
+        bodies,
+        [
+            json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": dir, "session": "019a8f3c-5b7e-7d21-9f4a-0c1e2d3b4a52" }),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn lists_the_past_sessions_of_the_folder_it_names_newest_first_with_who_holds_each() -> Res<()> {
+    let s = Scene::new()?;
+    let here = s.dir.display().to_string().replace('/', "%2F");
+    let app = format!("{here}%2Fapp");
+    let listed = json!({ "sessions": [
+        { "id": "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4b", "title": "Fix the login", "updatedAt": "2026-12-01T09:30:00.000Z", "heldBy": AGENT },
+        { "id": "019a8f3c-5b7e-7d21-9f4a-0c1e2d3b4a52", "title": null, "updatedAt": "2026-11-30T17:05:12.250Z", "heldBy": null },
+    ] });
+    s.daemon.answer::<agents::PastSessionsResponse>(
+        &format!("GET /v1/harnesses/claude-code/sessions?cwd={here}"),
+        listed.clone(),
+    )?;
+    s.daemon.answer::<agents::PastSessionsResponse>(
+        &format!("GET /v1/harnesses/codex/sessions?cwd={app}"),
+        json!({ "sessions": [] }),
+    )?;
+    let plain = s.bazhen(&["agents", "sessions", "claude-code"])?;
+    let json: Value = serde_json::from_str(
+        &s.bazhen(&["agents", "sessions", "claude-code", "--json"])?
+            .stdout,
+    )?;
+    let none = s.bazhen(&["agents", "sessions", "codex", "--dir", "app"])?;
+    assert_eq!(
+        plain,
+        ok(format!(
+            "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4b  2026-12-01T09:30:00.000Z  {AGENT}  Fix the login\n\
+             019a8f3c-5b7e-7d21-9f4a-0c1e2d3b4a52  2026-11-30T17:05:12.250Z  -\n"
+        ))
+    );
+    assert_eq!(json, listed);
+    assert_eq!(
+        none,
+        ok(format!(
+            "no past sessions on codex in {}/app\n",
+            s.dir.display()
+        ))
+    );
+    assert_eq!(posted(&s), []);
+    Ok(())
+}
+
+#[test]
+fn refuses_a_session_that_isnt_a_past_sessions_id_sending_nothing() -> Res<()> {
+    let s = Scene::new()?;
+    for given in ["019A8F3C-5B7E-7D21-9F4A-0C1E2D3B4A52", "../x"] {
+        let ran = s.bazhen(&["agents", "launch", "codex", "--session", given])?;
+        assert_eq!((ran.code, ran.stdout.as_str()), (2, ""), "{given}");
+        assert!(
+            ran.stderr.starts_with("--session: ") && ran.stderr.contains(&format!("not {given}")),
+            "{given}: {}",
+            ran.stderr
+        );
+    }
+    let extra = s.bazhen(&["agents", "sessions", "codex", "--name", "x"])?;
+    assert_eq!(
+        (extra.code, extra.stderr.lines().next()),
+        (2, Some("agents sessions takes no --name"))
+    );
+    assert_eq!(s.daemon.routes(), Vec::<String>::new());
+    Ok(())
+}
+
 /// Each is a usage error, exit 2, said before anything reaches the daemon.
 #[test]
 fn refuses_a_malformed_lifecycle_command_as_usage() -> Res<()> {

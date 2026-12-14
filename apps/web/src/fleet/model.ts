@@ -4,8 +4,24 @@ import {
   type Environment,
   type ExitStatus,
   type NeedsRestart,
+  type PastSession,
   type StateSnapshot,
 } from "@bazhen/protocol/web";
+
+/** A past conversation as a launch offers it: its title, else the start of its id, the day it
+ * was last written, and the agent that holds it, if one does; one that is held can't be chosen. */
+export function pastChoices(
+  sessions: PastSession[],
+  agents: Agent[],
+): { value: string; label: string; held: boolean }[] {
+  return sessions.map((s) => {
+    const shown = `${s.title ?? s.id.slice(0, 8)} · ${s.updatedAt.slice(0, 10)}`;
+    if (s.heldBy === null) return { value: s.id, label: shown, held: false };
+    const name = agents.find((a) => a.id === s.heldBy)?.name ?? "";
+    const holder = name === "" ? s.heldBy : name;
+    return { value: s.id, label: `${shown} · open in ${holder}`, held: true };
+  });
+}
 
 /**
  * What to tell the user of a terminal on a holder this Bazhen can't fully serve, or null for one

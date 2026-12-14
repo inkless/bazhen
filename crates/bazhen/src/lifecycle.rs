@@ -4,10 +4,12 @@
 
 use bazhen_protocol::agents::{
     Agent, AgentCommandResponse, CloseAgentRequest, HarnessId, LaunchAgentRequest,
-    LaunchAgentResponse, PermissionMode, RelaunchAgentRequest, RespawnAgentRequest, Signal,
-    SignalAgentRequest, StateSnapshot,
+    LaunchAgentResponse, PastSessionsResponse, PermissionMode, RelaunchAgentRequest,
+    RespawnAgentRequest, Signal, SignalAgentRequest, StateSnapshot,
 };
-use bazhen_protocol::names::{MODEL_NAME_RULE, ModelName, Role};
+use bazhen_protocol::names::{
+    MODEL_NAME_RULE, ModelName, PAST_SESSION_ID_RULE, PastSessionId, Role,
+};
 use serde::Serialize;
 
 use crate::args::Parsed;
@@ -27,7 +29,9 @@ fn options(verb: &str) -> &'static [&'static str] {
             "compact-window",
             "model",
             "permission-mode",
+            "session",
         ],
+        "sessions" => &["dir"],
         "close" => &["confirm-busy", "force"],
         "relaunch" => &["fresh"],
         _ => &[],
@@ -212,6 +216,9 @@ fn verb(p: &Parsed, daemon: &Daemon) -> Step<Said> {
     if name == "launch" {
         return launch(p, daemon);
     }
+    if name == "sessions" {
+        return sessions(p, daemon);
+    }
     let json = p.has("json");
     let given = agent_ref(p.word(1), "the agent")?;
     let command = Command::parse(p, name)?;
@@ -285,12 +292,58 @@ fn unanswered(
     })
 }
 
-fn launch(p: &Parsed, daemon: &Daemon) -> Step<Said> {
+/// The harness the command's first word after its verb names.
+fn harness_of(p: &Parsed) -> Step<HarnessId> {
     let given = need(p.word(1), "the harness")?;
-    let Some(harness) = HarnessId::parse(given) else {
-        let all: Vec<&str> = HarnessId::ALL.iter().map(|h| h.as_str()).collect();
-        return usage(format!("the harness is {}, not {given}", all.join(" or ")));
-    };
+    HarnessId::parse(given).map_or_else(
+        || {
+            let all: Vec<&str> = HarnessId::ALL.iter().map(|h| h.as_str()).collect();
+            usage(format!("the harness is {}, not {given}", all.join(" or ")))
+        },
+        Ok,
+    )
+}
+
+/// `agents sessions`: the past sessions on the harness of the folder `--dir` names, else where
+/// it runs, newest first.
+fn sessions(p: &Parsed, daemon: &Daemon) -> Step<Said> {
+    let harness = harness_of(p)?;
+    let cwd = start_dir(p.value("dir").unwrap_or("."));
+    let path = format!(
+        "/v1/harnesses/{}/sessions?cwd={}",
+        harness.as_str(),
+        encode_uri_component(&cwd)
+    );
+    let listed: PastSessionsResponse = daemon.get(&path, CALL)?;
+    if p.has("json") {
+        return Ok(Said::Done(pretty(&listed)?));
+    }
+    if listed.sessions.is_empty() {
+        return Ok(Said::Done(format!(
+            "no past sessions on {} in {}",
+            harness.as_str(),
+            printable(&cwd)
+        )));
+    }
+    let lines: Vec<String> = listed
+        .sessions
+        .iter()
+        .map(|s| {
+            let held = s
+                .held_by
+                .as_ref()
+                .map_or_else(|| "-".to_owned(), ToString::to_string);
+            let title = s.title.as_deref().map_or_else(String::new, printable);
+            format!("{}  {}  {held}  {title}", s.id.as_str(), s.updated_at)
+                .trim_end()
+                .to_owned()
+        })
+        .collect();
+    Ok(Said::Done(lines.join("\n")))
+}
+
+fn launch(p: &Parsed, daemon: &Daemon) -> Step<Said> {
+    let harness = harness_of(p)?;
     let name = p.value("name").map(new_name).transpose()?;
     let role = p
         .value("role")
@@ -315,6 +368,20 @@ fn launch(p: &Parsed, daemon: &Daemon) -> Step<Said> {
         .value("permission-mode")
         .map(|m| permission_mode(harness, m))
         .transpose()?;
+    let session = p
+        .value("session")
+        .map(|s| {
+            PastSessionId::parse(s).map_or_else(
+                || {
+                    usage(format!(
+                        "--session: {PAST_SESSION_ID_RULE}, not {}",
+                        printable(s)
+                    ))
+                },
+                Ok,
+            )
+        })
+        .transpose()?;
     let request = LaunchAgentRequest {
         idempotency_key: key()?,
         harness,
@@ -326,7 +393,7 @@ fn launch(p: &Parsed, daemon: &Daemon) -> Step<Said> {
         compact_window_tokens,
         model,
         permission_mode,
-        session: None,
+        session,
     };
     let (r, cut): (LaunchAgentResponse, bool) = match daemon.post("/v1/agents", &request, START) {
         Ok(r) => (r, false),

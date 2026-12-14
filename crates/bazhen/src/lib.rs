@@ -85,7 +85,8 @@ pub(crate) const AGENTS_USAGE: &str = "usage:
   bazhen agents whoami
   bazhen agents rename <agent> <name>
   bazhen agents send <agent> (<text> | --file <path>) [--wait | --reply] [--timeout <seconds>] [--json]
-  bazhen agents launch claude-code|codex [--dir <dir>] [--name <name>] [--role <role>] [--compact-window <tokens>] [--model <model>] [--permission-mode <mode>] [--json]
+  bazhen agents launch claude-code|codex [--dir <dir>] [--name <name>] [--role <role>] [--compact-window <tokens>] [--model <model>] [--permission-mode <mode>] [--session <id>] [--json]
+  bazhen agents sessions claude-code|codex [--dir <dir>] [--json]
   bazhen agents close <agent> [--confirm-busy] [--force] [--json]
   bazhen agents respawn <agent> [--json]
   bazhen agents relaunch <agent> [--fresh] [--json]
@@ -99,7 +100,9 @@ and the reply's id; the reply arrives as mail.
 launch starts in --dir, else where it runs, and --compact-window sets the tokens of context the
 harness compacts at, on every start of the agent. --model names the harness's model, and
 --permission-mode what the agent may do unasked: ask, acceptEdits or plan for claude-code, ask,
-auto or readOnly for codex; each holds on every start of the agent. close --confirm-busy ends what runs in the agent's
+auto or readOnly for codex; each holds on every start of the agent. --session starts it on a copy
+of one of the folder's past sessions, which agents sessions lists, newest first, with the agent
+that holds each; the original is left as it was. close --confirm-busy ends what runs in the agent's
 shells; --force records closed an agent whose terminal's server can't be shown gone, though it
 may still run. relaunch --fresh starts a new harness session when the old one can't resume.
 launch, respawn and relaunch wait up to 60 s for the harness to start, and exit 5 if the agent is
@@ -230,7 +233,9 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("doctor", _) => (Doctor, 0),
         ("agents", None | Some("list")) => (Fleet(AGENTS_USAGE), 0),
         ("agents", Some("whoami" | "rename" | "send")) => (Fleet(AGENTS_USAGE), 1),
-        ("agents", Some("launch" | "close" | "respawn" | "relaunch" | "signal")) => (Lifecycle, 1),
+        ("agents", Some("launch" | "sessions" | "close" | "respawn" | "relaunch" | "signal")) => {
+            (Lifecycle, 1)
+        }
         ("agents", Some("wait")) => (Wait(waits::Noun::Agent), 1),
         (
             "tasks",
