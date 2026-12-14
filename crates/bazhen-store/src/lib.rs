@@ -17,6 +17,7 @@ mod events;
 mod events_fixture;
 #[cfg(test)]
 mod fixture;
+mod gate;
 mod hooks;
 mod mail;
 mod mail_events;
@@ -62,6 +63,7 @@ pub use events::{
     Actor, AppendError, FrameError, NewEvent, OnceError, Page, Reads, StoredEvent, TerminalChange,
     Writer,
 };
+pub use gate::Gated;
 pub use hooks::{AgentBinding, MAX_TRANSCRIPT_PATH};
 pub use mail::IN_FLIGHT;
 pub use mail_events::{AttentionChange, MailChange};
@@ -116,6 +118,7 @@ pub enum OpenError {
 #[derive(Debug)]
 pub struct Store {
     db: Connection,
+    gate: gate::Gate,
     host: Option<HostId>,
     missed: Vec<String>,
     /// Every event a projection still points at; retention keeps them, as it keeps projections.
@@ -132,14 +135,42 @@ impl Store {
         Self::open_with(path, MIGRATIONS)
     }
 
+    /// The database at `path`, migrated through the core's migrations, then each layer's in turn.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::open`]; a newer build's database is one that has run a migration no segment
+    /// names.
+    pub fn open_layered(path: &Path, layers: &[Segment<'_>]) -> Result<Self, OpenError> {
+        let core = Segment {
+            name: "core",
+            migrations: MIGRATIONS,
+        };
+        let segments: Vec<Segment<'_>> = std::iter::once(core)
+            .chain(layers.iter().copied())
+            .collect();
+        Self::open_segments(path, &segments)
+    }
+
     /// The database at `path`, migrated through `migrations` only.
     ///
     /// # Errors
     ///
     /// As [`Store::open`].
     pub fn open_with(path: &Path, migrations: &[Migration]) -> Result<Self, OpenError> {
+        Self::open_segments(
+            path,
+            &[Segment {
+                name: "core",
+                migrations,
+            }],
+        )
+    }
+
+    fn open_segments(path: &Path, segments: &[Segment<'_>]) -> Result<Self, OpenError> {
         private::keep_private(path, rustix::process::getuid().as_raw())?;
-        let db = Connection::open(path)?;
+        let mut db = Connection::open(path)?;
+        let gate = gate::install(&mut db)?;
         for (pragma, value) in PRAGMAS {
             db.pragma_update_and_check(None, pragma, value, |_| Ok(()))
                 .optional()?;
@@ -149,11 +180,12 @@ impl Store {
         )?;
         let mut store = Self {
             db,
+            gate,
             host: None,
             missed: Vec::new(),
             referenced: String::new(),
         };
-        store.migrate(migrations)?;
+        store.migrate(segments)?;
         store.host = store.ensure_host()?;
         store.referenced = events::referenced_events(&store.db)?;
         Ok(store)
@@ -180,6 +212,7 @@ impl Store {
                     .transaction_with_behavior(TransactionBehavior::Immediate)?,
                 host: self.host.as_ref().map(HostId::as_str),
                 scrub: Cell::new(false),
+                gate: &self.gate,
             };
             let out = write(&writer)?;
             let scrub = writer.scrub.get();
@@ -295,7 +328,7 @@ impl Store {
         applied(&self.db)
     }
 
-    fn migrate(&mut self, migrations: &[Migration]) -> Result<(), OpenError> {
+    fn migrate(&mut self, segments: &[Segment<'_>]) -> Result<(), OpenError> {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -304,14 +337,26 @@ impl Store {
         let done = applied(&self.db)?;
         let unknown: Vec<String> = done
             .iter()
-            .filter(|name| !migrations.iter().any(|m| m.name == name.as_str()))
+            .filter(|name| {
+                !segments
+                    .iter()
+                    .flat_map(|s| s.migrations)
+                    .any(|m| m.name == name.as_str())
+            })
             .cloned()
             .collect();
         if !unknown.is_empty() {
             return Err(OpenError::SchemaTooNew(unknown));
         }
-        self.missed = hole_fills(migrations, &done);
-        for m in migrations.iter().filter(|m| !done.contains(m.name)) {
+        self.missed = segments
+            .iter()
+            .flat_map(|s| hole_fills(s.migrations, &done))
+            .collect();
+        let pending = segments
+            .iter()
+            .flat_map(|s| s.migrations)
+            .filter(|m| !done.contains(m.name));
+        for m in pending {
             let tx = self
                 .db
                 .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -361,6 +406,7 @@ impl Store {
 #[derive(Debug)]
 pub struct Reader {
     db: Connection,
+    gate: gate::Gate,
 }
 
 impl Reader {
@@ -370,16 +416,22 @@ impl Reader {
     ///
     /// `SQLite`'s.
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
-        let db = Connection::open_with_flags(
+        let mut db = Connection::open_with_flags(
             path,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
         db.busy_timeout(std::time::Duration::from_secs(5))?;
-        Ok(Self { db })
+        let gate = gate::install(&mut db)?;
+        Ok(Self { db, gate })
     }
 
     pub fn reads(&self) -> Reads<'_> {
         Reads(&self.db)
+    }
+
+    /// Reads from outside the core, of what `owns` names alone.
+    pub fn gated(&self, owns: &'static [&'static str]) -> Gated<'_> {
+        Gated::new(&self.db, &self.gate, owns)
     }
 }
 
@@ -422,6 +474,15 @@ fn name_numbered_migrations(db: &Connection) -> Result<(), OpenError> {
     Ok(())
 }
 
+/// A list of migrations that runs in its order: the core's, or a layer's. Segments run one after
+/// another, and the database records them all in one ledger; a hole is found within a segment,
+/// so a migration a segment adds isn't one the database missed for another's having run.
+#[derive(Debug, Clone, Copy)]
+pub struct Segment<'a> {
+    pub name: &'a str,
+    pub migrations: &'a [Migration],
+}
+
 /// The migrations a database hasn't run that come before one it has: run now, they follow
 /// migrations a fresh database runs after them, which is safe only because parallel migrations
 /// commute.
@@ -461,6 +522,105 @@ fn now_ms() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const fn migration(name: &'static str, sql: &'static str) -> Migration {
+        Migration {
+            name,
+            sql,
+            run: None,
+        }
+    }
+
+    const CORE_A: Migration = migration(
+        "2026-01-01-core-a",
+        "CREATE TABLE core_a (id INTEGER) STRICT;",
+    );
+    const CORE_B: Migration = migration(
+        "2026-01-02-core-b",
+        "CREATE TABLE core_b (id INTEGER) STRICT;",
+    );
+    const LAYER_W: Migration = migration(
+        "2026-01-01-layer-w",
+        "CREATE TABLE layer_w (id INTEGER) STRICT;",
+    );
+    const LAYER_X: Migration =
+        migration("2026-01-03-layer-x", "INSERT INTO core_a (id) VALUES (1);");
+
+    fn segments<'a>(core: &'a [Migration], layer: &'a [Migration]) -> [Segment<'a>; 2] {
+        [
+            Segment {
+                name: "core",
+                migrations: core,
+            },
+            Segment {
+                name: "a layer",
+                migrations: layer,
+            },
+        ]
+    }
+
+    #[test]
+    fn runs_a_layer_s_migrations_after_the_core_s_and_finds_holes_within_each_segment_alone() {
+        let dir = testing::TempDir::new("segments");
+        let path = dir.db("a.db");
+        let first = Store::open_segments(&path, &segments(&[CORE_A], &[LAYER_X])).unwrap();
+        let filled: i64 = first
+            .db
+            .query_row("SELECT count(*) FROM core_a", (), |r| r.get(0))
+            .unwrap();
+        drop(first);
+        let core_added =
+            Store::open_segments(&path, &segments(&[CORE_A, CORE_B], &[LAYER_X])).unwrap();
+        let core_missed = core_added.missed().to_vec();
+        drop(core_added);
+        let layer_hole =
+            Store::open_segments(&path, &segments(&[CORE_A, CORE_B], &[LAYER_W, LAYER_X])).unwrap();
+        assert_eq!(
+            (filled, core_missed, layer_hole.missed().to_vec()),
+            (1, Vec::<String>::new(), vec![LAYER_W.name.to_owned()])
+        );
+    }
+
+    #[test]
+    fn refuses_a_database_that_ran_a_migration_of_a_layer_this_build_lacks() {
+        let dir = testing::TempDir::new("segments-unknown");
+        let path = dir.db("a.db");
+        drop(Store::open_segments(&path, &segments(&[CORE_A], &[LAYER_X])).unwrap());
+        let without = Store::open_segments(&path, &segments(&[CORE_A], &[]));
+        assert!(
+            matches!(&without, Err(OpenError::SchemaTooNew(names)) if *names == [LAYER_X.name]),
+            "{without:?}"
+        );
+    }
+
+    #[test]
+    fn runs_a_core_migration_added_after_a_layer_s_ran_without_calling_it_missed() {
+        let dir = testing::TempDir::new("segments-upgrade");
+        let path = dir.db("a.db");
+        let (last, earlier) = MIGRATIONS.split_last().unwrap();
+        let layer = [migration(
+            "2026-12-13-a-layers-notes",
+            "CREATE TABLE notes (id INTEGER) STRICT;",
+        )];
+        drop(Store::open_segments(&path, &segments(earlier, &layer)).unwrap());
+        let upgraded = Store::open_layered(
+            &path,
+            &[Segment {
+                name: "a layer",
+                migrations: &layer,
+            }],
+        )
+        .unwrap();
+        let applied = upgraded.applied_migrations().unwrap();
+        assert_eq!(
+            (
+                upgraded.missed().to_vec(),
+                applied.contains(last.name),
+                applied.contains(layer[0].name)
+            ),
+            (Vec::<String>::new(), true, true)
+        );
+    }
 
     #[test]
     fn flushes_a_durable_write_as_it_commits_and_only_that_write() {
