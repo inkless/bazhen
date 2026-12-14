@@ -122,6 +122,14 @@ impl Scene {
         Running::start(args, &all, &self.dir, &self.calls)
     }
 
+    /// As `start_with`, with a stdin the test feeds and closes.
+    pub(crate) fn start_fed(&self, args: &[&str], env: &[(&str, &str)]) -> Res<Running> {
+        let mut all = self.base_env();
+        all.push(("BAZHEN_HOME".into(), self.home.display().to_string()));
+        all.extend(env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
+        Running::start_fed(args, &all, &self.dir, &self.calls)
+    }
+
     /// A daemon listening on the scene's socket again, after the first stopped, answering as
     /// `set` says from its first call.
     pub(crate) fn daemon_back(&mut self, set: impl FnOnce(&FakeDaemon) -> Res<()>) -> Res<()> {

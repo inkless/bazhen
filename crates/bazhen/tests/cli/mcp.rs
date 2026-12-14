@@ -3,6 +3,8 @@
 //! prints for the verb.
 
 use std::fs;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use bazhen::bazhen_protocol::agents::{self, PermissionMode};
 use bazhen::bazhen_protocol::mail;
@@ -10,7 +12,7 @@ use bazhen::bazhen_protocol::tools::{AGENT_TOOLS, tools_for};
 use serde_json::{Value, json};
 
 use crate::support::fixtures::{AGENT, MSG, OTHER, agent, snapshot};
-use crate::support::{Ran, Received, Res, Scene};
+use crate::support::{Ran, Received, Res, Running, Scene};
 
 const THREAD: &str = "01a1e0f0-593e-7ae1-9d31-769db26227fc";
 const ANOTHER_THREAD: &str = "01a1e0f0-0000-7ae1-9d31-769db26227fc";
@@ -65,9 +67,9 @@ impl Served {
     }
 }
 
-/// What `bazhen mcp` answered `requests`, as the agent `AGENT` on the scene's socket, in `mode`,
-/// with `env` over that.
-fn serve(s: &Scene, mode: Option<&str>, requests: &[Value], env: &[(&str, &str)]) -> Res<Served> {
+/// `bazhen mcp` left running as the agent `AGENT` on the scene's socket, in `mode`, with `env`
+/// over that, its stdin open.
+fn start(s: &Scene, mode: Option<&str>, env: &[(&str, &str)]) -> Res<Running> {
     let socket = s.socket.display().to_string();
     let mut all = vec![
         ("BAZHEN_SOCKET", socket.as_str()),
@@ -78,14 +80,55 @@ fn serve(s: &Scene, mode: Option<&str>, requests: &[Value], env: &[(&str, &str)]
     if let Some(mode) = mode {
         args.extend(["--permission-mode", mode]);
     }
-    let input: String = requests.iter().map(|r| r.to_string() + "\n").collect();
-    let ran = s.bazhen_fed(&args, &all, &input)?;
+    s.start_fed(&args, &all)
+}
+
+fn lines(requests: &[Value]) -> String {
+    requests.iter().map(|r| r.to_string() + "\n").collect()
+}
+
+/// What `bazhen mcp` answered `requests`, as `start` leaves it running: its stdin closes once it
+/// has answered each, as Codex's stays open while it waits on a call.
+fn serve(s: &Scene, mode: Option<&str>, requests: &[Value], env: &[(&str, &str)]) -> Res<Served> {
+    let mut server = start(s, mode, env)?;
+    server.feed(&lines(requests))?;
+    server.printed_lines(requests.iter().filter(|r| r.get("id").is_some()).count())?;
+    let ran = server.ended()?;
     let answers = ran
         .stdout
         .lines()
         .map(serde_json::from_str)
         .collect::<Result<_, _>>()?;
     Ok(Served { ran, answers })
+}
+
+/// A server whose client has gone ends at once, though a call it took still waits on the daemon:
+/// Codex closes the server's stdin as it is done with the thread, and nothing waits on the answer.
+#[test]
+fn ends_as_its_input_closes_though_a_call_still_waits() -> Res<()> {
+    let s = Scene::new()?;
+    bound(&s, AGENT)?;
+    s.daemon.hang("GET /v1/state");
+    let mut server = start(&s, Some("ask"), &[])?;
+    server.feed(&lines(&[
+        initialize(),
+        call(1, Some(THREAD), "agents_whoami", &json!({})),
+    ]))?;
+    s.daemon.until("the call to reach the daemon", |d| {
+        !d.calls("GET /v1/state").is_empty()
+    })?;
+    server.close_input();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while server.still_running()? && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        !server.still_running()?,
+        "the server outlived its input, waiting on its call"
+    );
+    let ran = server.ended()?;
+    assert_eq!((ran.code, ran.stdout.lines().count()), (0, 1), "{ran:?}");
+    Ok(())
 }
 
 /// The daemon takes thread `THREAD` for `agent`, as `/v1/caller` says, in a state where `AGENT`

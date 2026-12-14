@@ -1,8 +1,9 @@
 //! A CLI left running: what it has printed so far, and how it ends.
 
+use std::io::Write;
 use std::os::fd::AsFd;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -23,6 +24,10 @@ struct Printed {
 }
 
 impl Printed {
+    fn lines(&self) -> usize {
+        self.stdout.iter().filter(|&&b| b == b'\n').count()
+    }
+
     fn holds(&self, text: &str) -> bool {
         [&self.stdout, &self.stderr]
             .iter()
@@ -39,6 +44,8 @@ fn lock(printed: &Mutex<Printed>) -> MutexGuard<'_, Printed> {
 #[derive(Debug)]
 pub(crate) struct Running {
     child: Child,
+    /// The CLI's stdin, where it was started fed, until closed.
+    input: Option<ChildStdin>,
     args: String,
     printed: Shared,
     /// Set to stop reading stdout, as `head` does once it has its lines.
@@ -57,16 +64,37 @@ impl Running {
         cwd: &Path,
         calls: &Calls,
     ) -> Res<Self> {
+        Self::spawn(args, env, cwd, calls, false)
+    }
+
+    /// As `start`, with a stdin the test writes to with `feed` and closes with `close_input`.
+    pub(super) fn start_fed(
+        args: &[&str],
+        env: &[(String, String)],
+        cwd: &Path,
+        calls: &Calls,
+    ) -> Res<Self> {
+        Self::spawn(args, env, cwd, calls, true)
+    }
+
+    fn spawn(
+        args: &[&str],
+        env: &[(String, String)],
+        cwd: &Path,
+        calls: &Calls,
+        fed: bool,
+    ) -> Res<Self> {
         let from = calls.len();
         let mut child = Command::new(CLI)
             .args(args)
             .env_clear()
             .envs(env.iter().map(|(k, v)| (k, v)))
             .current_dir(cwd)
-            .stdin(Stdio::null())
+            .stdin(if fed { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()?;
+        let input = child.stdin.take();
         let printed: Shared = Arc::default();
         lock(&printed.0).open = 2;
         let stop = Arc::new(AtomicBool::new(false));
@@ -92,6 +120,7 @@ impl Running {
         ];
         Ok(Self {
             child,
+            input,
             args: args.join(" "),
             printed,
             stop,
@@ -101,16 +130,37 @@ impl Running {
         })
     }
 
+    /// Writes `text` to the CLI's stdin.
+    pub(crate) fn feed(&mut self, text: &str) -> Res<()> {
+        let input = self.input.as_mut().ok_or("the CLI's stdin isn't open")?;
+        input.write_all(text.as_bytes())?;
+        Ok(input.flush()?)
+    }
+
+    /// Closes the CLI's stdin, as a client that has gone does.
+    pub(crate) fn close_input(&mut self) {
+        self.input = None;
+    }
+
     /// Waits until stdout or stderr holds `text`; fails if the CLI ends first, or by the deadline.
     pub(crate) fn printed(&self, text: &str) -> Res<()> {
+        self.until(&format!("{text:?}"), |seen| seen.holds(text))
+    }
+
+    /// Waits until stdout holds `n` whole lines; fails if the CLI ends first, or by the deadline.
+    pub(crate) fn printed_lines(&self, n: usize) -> Res<()> {
+        self.until(&format!("{n} lines"), |seen| seen.lines() >= n)
+    }
+
+    fn until(&self, what: &str, done: impl Fn(&Printed) -> bool) -> Res<()> {
         let (printed, changed) = &*self.printed;
         let deadline = Instant::now() + RUN;
         let mut seen = lock(printed);
-        while !seen.holds(text) {
+        while !done(&seen) {
             let left = deadline.saturating_duration_since(Instant::now());
             if seen.open == 0 || left.is_zero() {
                 return Err(format!(
-                    "bazhen {} didn't print {text:?}; it printed:\n{}{}\n{}",
+                    "bazhen {} didn't print {what}; it printed:\n{}{}\n{}",
                     self.args,
                     String::from_utf8_lossy(&seen.stdout),
                     String::from_utf8_lossy(&seen.stderr),
@@ -146,8 +196,9 @@ impl Running {
         Ok(self.child.try_wait()?.is_none())
     }
 
-    /// Waits for the CLI to end, by the deadline.
+    /// Waits for the CLI to end, by the deadline. Its stdin is closed first, if still open.
     pub(crate) fn ended(&mut self) -> Res<Ran> {
+        self.close_input();
         let deadline = Instant::now() + RUN;
         let status = loop {
             if let Some(status) = self.child.try_wait()? {

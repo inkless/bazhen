@@ -13,7 +13,7 @@
 use std::io::{self, BufRead, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::thread::{self, JoinHandle};
+use std::thread;
 
 use bazhen_client::Caller;
 use bazhen_protocol::agents::{CallerResponse, PermissionMode};
@@ -509,7 +509,8 @@ struct Server {
     thread: Mutex<Option<String>>,
 }
 
-/// Starts serving on stdin and stdout, until stdin ends and every call running has answered.
+/// Starts serving on stdin and stdout, until stdin ends. A call still running then is left
+/// unanswered: Codex closes the server's stdin as it is done with the thread, and none waits on it.
 pub(crate) fn serve(p: &Parsed, socket: &paths::Socket, out: &mut Out) -> Exit {
     let agent = std::env::var("BAZHEN_AGENT_ID").ok();
     let server = match Server::new(p, socket, agent.as_deref()) {
@@ -554,7 +555,6 @@ impl Server {
     fn run(self, input: &mut impl BufRead, answers: &Arc<Mutex<dyn Write + Send>>) {
         let server = Arc::new(self);
         let running = Arc::new(AtomicUsize::new(0));
-        let mut calls: Vec<JoinHandle<()>> = Vec::new();
         while let Ok(Some(line)) = next_line(input) {
             let answer = match line.map(|line| message(&line)) {
                 Err(TooLong) | Ok(Err(Unread::NotJson)) => {
@@ -571,20 +571,13 @@ impl Server {
                         let tools: Vec<Value> = server.tools.iter().map(|t| listed(t)).collect();
                         Some(success(&id, &json!({ "tools": tools })))
                     }
-                    "tools/call" => {
-                        calls.retain(|c| !c.is_finished());
-                        server.call(id, &params, &running, answers, &mut calls)
-                    }
+                    "tools/call" => server.call(id, &params, &running, answers),
                     _ => Some(failure(&id, -32601, "no such method")),
                 },
             };
             if let Some(answer) = answer {
                 say(answers, &answer);
             }
-        }
-        for call in calls {
-            // A call that panicked has no answer to wait for.
-            let _ = call.join();
         }
     }
 
@@ -597,7 +590,6 @@ impl Server {
         params: &Value,
         running: &Arc<AtomicUsize>,
         answers: &Arc<Mutex<dyn Write + Send>>,
-        calls: &mut Vec<JoinHandle<()>>,
     ) -> Option<Value> {
         let name = params.get("name").and_then(Value::as_str).unwrap_or("");
         let Some(tool) = self.tools.iter().find(|t| t.name == name).copied() else {
@@ -621,11 +613,11 @@ impl Server {
         let server = Arc::clone(self);
         let running = Arc::clone(running);
         let answers = Arc::clone(answers);
-        calls.push(thread::spawn(move || {
+        thread::spawn(move || {
             let result = server.ran(&parsed, thread);
             running.fetch_sub(1, Ordering::SeqCst);
             say(&answers, &success(&id, &result));
-        }));
+        });
         None
     }
 
