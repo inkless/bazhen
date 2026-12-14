@@ -14,9 +14,8 @@ use bazhen_protocol::keys::{
     ACTION_CHORDS_MAX, ACTION_NAME_MAX, AppKey, Chords, KeysProblem, KeysResponse,
     TERMINAL_TEXT_MAX, TerminalKey, action_name, canonical_chord, chord_keys,
 };
+use rustix::io::Errno;
 use toml::de::{DeTable, DeValue};
-
-use crate::roles::reason;
 
 /// The file's name in the config directory, which problems name it by.
 pub(crate) const KEYS_FILE: &str = "keys.toml";
@@ -344,6 +343,32 @@ fn shown(table: Option<&str>, name: &str) -> String {
         serde_json::Value::from(name).to_string()
     };
     table.map_or_else(|| name.clone(), |table| format!("{table}.{name}"))
+}
+
+/// Why a file system call failed, by its code as Node names it, since its message names the
+/// absolute path.
+fn reason(err: &std::io::Error) -> &'static str {
+    let Some(raw) = err.raw_os_error() else {
+        return "an unexpected error";
+    };
+    [
+        (Errno::NOENT, "ENOENT"),
+        (Errno::ACCESS, "EACCES"),
+        (Errno::PERM, "EPERM"),
+        (Errno::LOOP, "ELOOP"),
+        (Errno::NAMETOOLONG, "ENAMETOOLONG"),
+        (Errno::NOTDIR, "ENOTDIR"),
+        (Errno::ISDIR, "EISDIR"),
+        (Errno::IO, "EIO"),
+        (Errno::MFILE, "EMFILE"),
+        (Errno::NFILE, "ENFILE"),
+        (Errno::NOMEM, "ENOMEM"),
+        (Errno::AGAIN, "EAGAIN"),
+        (Errno::NXIO, "ENXIO"),
+    ]
+    .into_iter()
+    .find_map(|(errno, name)| (errno.raw_os_error() == raw).then_some(name))
+    .unwrap_or("an unexpected error")
 }
 
 #[cfg(test)]

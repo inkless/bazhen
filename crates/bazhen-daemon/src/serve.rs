@@ -674,7 +674,7 @@ fn layered(startup: &Startup, store: &Writer) -> Result<Layered, Refused> {
     let config = Path::new(&startup.paths.config);
     let roles = match layer::roles(startup.layers, config).map_err(refused)? {
         Some(read) => Roles::read_by(read),
-        None => Roles::new(Some(config.join("roles"))),
+        None => Roles::none(),
     };
     Ok((routes, agents, waits, roles))
 }

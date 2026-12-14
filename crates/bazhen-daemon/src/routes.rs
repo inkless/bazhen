@@ -154,7 +154,7 @@ impl Shared {
             host: Arc::from(hostname()),
             web: None,
             streams: None,
-            roles: Arc::new(Roles::new(None)),
+            roles: Arc::new(Roles::none()),
             keys: Arc::new(Keys::new(None)),
             hooks: Arc::new(crate::hooks::Hooks::default()),
             push: None,
@@ -848,6 +848,7 @@ mod tests {
 
     fn shared() -> Shared {
         Shared::new("f".repeat(64).as_str(), Stop::default(), Writer::closed())
+            .with_roles(crate::testing::roles())
     }
 
     /// The state a router answers, from a store of its own after `seed` writes to it.
@@ -1449,7 +1450,8 @@ mod tests {
             pairing_required,
         };
         crate::testing::on_an_empty_store(|writer| {
-            let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer);
+            let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer)
+                .with_roles(crate::testing::roles());
             crate::testing::connected(http_router(shared, gate))
         })
     }

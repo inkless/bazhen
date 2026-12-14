@@ -268,10 +268,6 @@ codex.why = "the doctor reply's field for one harness's block"
 "crates/bazhen-daemon/src/task_mail.rs".why = """\
   the task brief, verbatim as the TypeScript daemon gave it: its delegate line names the harnesses \
   --launch takes"""
-"crates/bazhen-daemon/src/agents/prompts.rs".names = ["\"claude-code", "\"codex"]
-"crates/bazhen-daemon/src/agents/prompts.rs".why = """\
-  the fleet prompt, verbatim as the TypeScript daemon gave it: its delegate line names the \
-  harnesses --launch takes"""
 "crates/bazhen-daemon/src/callers.rs".names = [
   "\"Codex",
   "codex_agent",
@@ -458,7 +454,6 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
   "Delegation",
   "escalate",
   "Escalating",
-  "FLEET",
   "from_task",
   "from_task_id",
   "HANDOFF",

@@ -30,7 +30,6 @@ use crate::budget::tests::{Machine, roomy};
 use crate::channel::rpc::RequestId;
 use crate::hooks::Hooks;
 use crate::hooks::approvals::Responder;
-use crate::roles::Roles;
 use crate::routes::{PathId, Stop};
 use crate::terminals::fake::Fake;
 use crate::testing::stub_harness::{STUB_SESSION, StubHarness, pull};
@@ -90,7 +89,7 @@ fn agents_over(
         home: dir.path().join("home").to_string_lossy().into_owned(),
         socket: "/run/b.sock".to_owned(),
         tracker: TaskTracker::new(),
-        roles: Arc::new(Roles::new(None)),
+        roles: Arc::new(crate::testing::roles()),
         harnesses: Arc::new(harnesses),
         hook_built: true,
         turns: Arc::default(),

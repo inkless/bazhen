@@ -188,7 +188,7 @@ mod tests {
     fn hashes_the_prompt_a_launch_in_the_role_would_start_with_now() {
         let f = stubbed(&StubHarness::new(pull()));
         let view = f.agents.view();
-        let roles = crate::roles::Roles::new(None).current();
+        let roles = crate::testing::roles().current();
         let role = roles.book.roles().first().map(|r| r.key.clone()).unwrap();
         assert_eq!(
             [view.prompt_hash(None), view.prompt_hash(Some(&role))],

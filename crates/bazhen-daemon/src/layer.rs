@@ -67,7 +67,7 @@ pub struct Layer {
     /// Given the config folder, what reads the roles in force and the prompts agents are told,
     /// which the core's launches and task commands take as they are given. A bridge that goes once
     /// the work layer runs those itself. At most one layer gives it, or the daemon refuses to
-    /// start; with none, the core reads its own.
+    /// start; with none, no role is defined and an agent is launched told nothing of Bazhen's.
     pub roles: Option<fn(&Path) -> ReadNow>,
 }
 

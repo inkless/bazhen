@@ -1463,7 +1463,7 @@ pub(crate) mod tests {
             home: home.clone(),
             socket: "/run/b.sock".to_owned(),
             tracker: TaskTracker::new(),
-            roles: Arc::new(Roles::new(None)),
+            roles: Arc::new(crate::testing::roles()),
             harnesses: Arc::new(setup.harnesses),
             hook_built: setup.hook_built,
             tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
@@ -2496,7 +2496,7 @@ pub(crate) mod tests {
                 ..request("k-1")
             }))
             .unwrap();
-        let roles = Roles::new(None).current();
+        let roles = crate::testing::roles().current();
         let expected = roles.launch[&Role::worker()].clone();
         let launched = stub.launches.lock().unwrap()[0].clone();
         let file = launched.instructions_file.clone().unwrap();

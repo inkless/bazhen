@@ -11,7 +11,6 @@ use super::*;
 use crate::agents::{AgentsDeps, prompts};
 use crate::budget::Budget;
 use crate::budget::tests::{Machine, roomy};
-use crate::roles::Roles;
 use crate::routes::Stop;
 use crate::terminals::fake::Fake;
 use crate::testing::stub_harness::{STUB_SESSION, StubHarness};
@@ -116,6 +115,7 @@ fn built(
     let tracker = TaskTracker::new();
     let (handing, handed) = tokio::sync::mpsc::unbounded_channel();
     let fake = Fake::default();
+    let roles = Arc::new(crate::testing::roles());
     let agents = Arc::new(Agents::new(AgentsDeps {
         store: store.clone(),
         terminals: Arc::new(fake.clone()),
@@ -123,7 +123,7 @@ fn built(
         home: home.to_string_lossy().into_owned(),
         socket: "/run/b.sock".to_owned(),
         tracker: tracker.clone(),
-        roles: Arc::new(Roles::new(None)),
+        roles: Arc::clone(&roles),
         harnesses: Arc::new(stub.served_as(HarnessId::ClaudeCode)),
         hook_built: true,
         turns: Arc::default(),
@@ -155,6 +155,7 @@ fn built(
     let mut shared = Shared::new(&"f".repeat(64), Stop::default(), store)
         .with_hooks(Arc::clone(agents.hooks()))
         .with_agents(agents);
+    shared.roles = roles;
     shared.push = Some(PushTo(Arc::new(Port)));
     let f = Fixture {
         shared,
