@@ -355,6 +355,14 @@ build-notify: ## Bazhen.app, the macOS notifier: ARGS='[<dir>]'
 font-terminal: ## Regenerate the web terminal's bundled font
 	exec node scripts/terminal-font.ts $(value ARGS)
 
+.PHONY: fonts
+fonts: ## Write design/fonts from the releases their font.json pins (needs the network)
+	exec node scripts/fonts.ts $(value ARGS)
+
+.PHONY: fonts-verify
+fonts-verify: ## Check design/fonts against the pinned releases (needs the network)
+	exec node scripts/fonts.ts --verify $(value ARGS)
+
 # The daemon's release build, in the foreground, finding its holder, hook and web build from where
 # it is. A change is picked up by running it again.
 .PHONY: daemon-dev

@@ -1,0 +1,51 @@
+name: Fonts
+
+# design/fonts/ against the releases its font.json files pin (`make fonts-verify`): each asset's
+# sha256, and each vendored file byte for byte. It needs the network, so `make check` leaves it
+# out, and holds the files to their recorded hashes instead; this runs when they or the script
+# change.
+on:
+  pull_request:
+    paths:
+      - "design/fonts/**"
+      # scripts/fonts.ts and every module it imports.
+      - "scripts/fonts.ts"
+      - "scripts/is-main.ts"
+      - "scripts/number-fixtures.ts"
+      - "scripts/protocol-schema.ts"
+      - "scripts/token-source.ts"
+      - "scripts/tokens-rust.ts"
+      - "scripts/tokens-web.ts"
+      - "scripts/tokens.ts"
+      - "scripts/woff2.ts"
+      - "apps/web/src/ui/token-sheet.ts"
+      - "apps/web/src/ui/tokens.generated.json"
+      - "Makefile"
+      - ".nvmrc"
+      - ".github/workflows/fonts.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  HUSKY: 0
+
+jobs:
+  fonts:
+    name: fonts (upstream)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The script uses Node's own modules alone, so nothing is installed.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: make fonts-verify

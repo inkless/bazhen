@@ -1,20 +1,26 @@
 // `make tokens`: writes each colour's hex fallback into design/tokens/ from its components, then
 // writes the web's stylesheet and resolved colours, and the holder's terminal colours, from the
-// source. With `--check`, as
+// source, with the bundled fonts of design/fonts/ and their licences. With `--check`, as
 // `make check` runs it, writes nothing and fails when the source is invalid, a hex disagrees with
-// its components, or a generated file isn't what the source makes.
+// its components, a font file isn't the one its pin records, or a generated file isn't what the
+// source makes.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, sep } from "node:path";
+import { join, posix, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./is-main.ts";
 import { drift } from "./protocol-schema.ts";
 import {
+  assetUrl,
   fillHex,
   filesOf,
+  type FontPin,
+  fontProblems,
   load,
   parseJson,
+  PIN_FILE,
   problemsOf,
+  readFontPin,
   readResolver,
   serialize,
   type Source,
@@ -26,14 +32,98 @@ import {
   modeColourProblems,
   terminalProblems,
   terminalSchemeProblems,
+  type WebFont,
   webProblems,
 } from "./tokens-web.ts";
+import { readWoff2, sha256 } from "./woff2.ts";
 
 export const RESOLVER = "design/tokens/bazhen.resolver.json";
 export const CSS_OUT = "apps/web/src/ui/tokens.generated.css";
 export const JSON_OUT = "apps/web/src/ui/tokens.generated.json";
 
+export const FONTS_DIR = "design/fonts";
+/** Where the page ships a bundled family's licence. */
+export const licenceOut = (family: string) => `apps/web/public/fonts/${family}-OFL.txt`;
+
 const DIR = RESOLVER.slice(0, RESOLVER.lastIndexOf("/") + 1);
+
+/** A folder of design/fonts/: its repository path and every file in it, by name. */
+export interface FontFolder {
+  readonly dir: string;
+  readonly files: ReadonlyMap<string, Uint8Array>;
+}
+
+/** Every folder of design/fonts/, as `root` holds it. */
+export const fontFolders = (root: string): FontFolder[] =>
+  readdirSync(join(root, FONTS_DIR), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => {
+      const dir = `${FONTS_DIR}/${d.name}`;
+      const names = readdirSync(join(root, dir)).toSorted();
+      return { dir, files: new Map(names.map((n) => [n, readFileSync(join(root, dir, n))])) };
+    });
+
+/** A folder's pin, or throws when it has none or it doesn't parse. */
+export function pinOf(folder: FontFolder): FontPin {
+  const where = `${folder.dir}/${PIN_FILE}`;
+  const bytes = folder.files.get(PIN_FILE);
+  if (bytes === undefined) throw new Error(`${where}: missing`);
+  return readFontPin(parseJson(new TextDecoder().decode(bytes)), where);
+}
+
+/** The licence notice the page ships for a bundled family. */
+const licence = (pin: FontPin, ofl: Uint8Array) =>
+  [
+    `${pin.family}, from ${pin.repository} ${pin.release}`,
+    assetUrl(pin),
+    `sha256 ${pin.sha256}`,
+    "",
+    `The app's text face is this release's ${pin.family} webfonts, unchanged, under the SIL Open`,
+    "Font License 1.1:",
+    "",
+    new TextDecoder().decode(ofl).trim(),
+    "",
+  ].join("\n");
+
+/** Each folder as the stylesheet loads it, and its licence notice, or every problem with them. */
+function bundled(fonts: readonly FontFolder[]): {
+  web: WebFont[];
+  notices: Record<string, string>;
+  problems: string[];
+} {
+  const web: WebFont[] = [];
+  const notices: Record<string, string> = {};
+  const problems: string[] = [];
+  const stylesheetDir = posix.dirname(CSS_OUT);
+  for (const folder of fonts) {
+    let pin: FontPin;
+    try {
+      pin = pinOf(folder);
+    } catch (e) {
+      problems.push(...problemsOf(e));
+      continue;
+    }
+    const wrong = fontProblems(folder.dir, pin, folder.files, sha256);
+    const regular = pin.faces.find((f) => f.weight === 400);
+    if (regular === undefined) wrong.push(`${folder.dir}: no 400 face to fit the fallback to`);
+    const regularBytes = regular && folder.files.get(regular.file);
+    const ofl = folder.files.get(pin.licence.file);
+    if (wrong.length > 0 || regularBytes === undefined || ofl === undefined) {
+      problems.push(...wrong);
+      continue;
+    }
+    web.push({
+      family: pin.family,
+      faces: pin.faces.map((f) => ({
+        url: posix.relative(stylesheetDir, `${folder.dir}/${f.file}`),
+        weight: f.weight,
+      })),
+      regular: readWoff2(regularBytes),
+    });
+    notices[licenceOut(pin.family)] = licence(pin, ofl);
+  }
+  return { web, notices, problems };
+}
 
 /**
  * The source's files, by their path relative to the resolver, as `read` gives them: those the
@@ -56,21 +146,24 @@ export const tokenFiles = (root: string): string[] =>
     f.split(sep).join("/"),
   );
 
-/** Every generated file, by its repository path, as the source makes it. */
-export function outputs(source: Source): Record<string, string> {
+/** Every generated file, by its repository path, as the source and the bundled fonts make it. */
+export function outputs(source: Source, fonts: readonly FontFolder[]): Record<string, string> {
   const { resolver, permutations } = load(source);
+  const { web, notices, problems: fontIssues } = bundled(fonts);
   const problems = [
     ...webProblems(resolver),
     ...terminalProblems(permutations),
     ...terminalSchemeProblems(permutations),
     ...modeColourProblems(permutations),
+    ...fontIssues,
   ];
   if (problems.length > 0) throw new Error(problems.join("\n"));
   const resolved = colours(permutations);
   return {
-    [CSS_OUT]: css(resolver, permutations),
+    [CSS_OUT]: css(resolver, permutations, web),
     [JSON_OUT]: `${JSON.stringify(resolved, null, 2)}\n`,
     [RUST_OUT]: holderColours(resolved.terminal),
+    ...notices,
   };
 }
 
@@ -97,7 +190,7 @@ if (isMain(import.meta)) {
         writeFileSync(join(root, path), text);
       }
     }
-    const expected = outputs(check ? source : sourceOf(read, list));
+    const expected = outputs(check ? source : sourceOf(read, list), fontFolders(root));
     const actual = Object.fromEntries(
       Object.keys(expected).flatMap((p) => {
         const text = onDisk(p);
@@ -111,7 +204,7 @@ if (isMain(import.meta)) {
     }
     for (const path of stale) writeFileSync(join(root, path), expected[path] ?? "");
   } catch (e) {
-    console.error(`design/tokens/:\n${problemsOf(e).join("\n")}`);
+    console.error(`design/tokens/, design/fonts/:\n${problemsOf(e).join("\n")}`);
     process.exit(1);
   }
 }
