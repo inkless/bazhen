@@ -682,3 +682,120 @@ export function serialize(doc: Json): string {
   };
   return `${out(doc, "", "", false)}\n`;
 }
+
+const SHA256 = /^[0-9a-f]{64}$/;
+const FONT_FILE = /^[\w.-]+\.woff2$/;
+/** A path inside a release's archive: no parent step, no absolute path. */
+const ARCHIVE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[\w./-]+$/;
+
+export interface PinnedFile {
+  /** Its name in the font's folder. */
+  readonly file: string;
+  /** Its path in the release's archive. */
+  readonly from: string;
+  readonly sha256: string;
+}
+
+export interface PinnedFace extends PinnedFile {
+  readonly weight: number;
+}
+
+/**
+ * A bundled font's pin, design/fonts/<font>/font.json: the release its files are taken from,
+ * unchanged, and the hash of each.
+ */
+export interface FontPin {
+  readonly family: string;
+  /** The generic family a platform falls back to: the only one the web has a metric face for. */
+  readonly generic: "sans-serif";
+  /** `owner/name` on GitHub. */
+  readonly repository: string;
+  readonly release: string;
+  /** The release's asset the files come from, and its sha256. */
+  readonly asset: string;
+  readonly sha256: string;
+  readonly licence: PinnedFile;
+  readonly faces: readonly PinnedFace[];
+}
+
+export const PIN_FILE = "font.json";
+/** What a font's folder may hold besides the files its pin records. */
+const UNPINNED = new Set([PIN_FILE, "README.md"]);
+
+/** The asset's download URL. */
+export const assetUrl = (pin: FontPin) =>
+  `https://github.com/${pin.repository}/releases/download/${pin.release}/${pin.asset}`;
+
+/** A font's pin, checked, or throws with every problem. */
+export function readFontPin(doc: Json, where: string): FontPin {
+  const problems: string[] = [];
+  const text = (o: JsonObject, key: string, re: RegExp, at: string): string => {
+    const v = o[key];
+    if (isString(v) && re.test(v)) return v;
+    problems.push(`${at}.${key}: expected ${String(re)}`);
+    return "";
+  };
+  const pinned = (v: Json | undefined, at: string, file: RegExp): PinnedFile => {
+    if (!isObject(v)) {
+      problems.push(`${at}: expected an object`);
+      return { file: "", from: "", sha256: "" };
+    }
+    return {
+      file: text(v, "file", file, at),
+      from: text(v, "from", ARCHIVE_PATH, at),
+      sha256: text(v, "sha256", SHA256, at),
+    };
+  };
+  if (!isObject(doc)) throw new Problems([`${where}: expected an object`]);
+  if (doc["generic"] !== "sans-serif") problems.push(`${where}.generic: only "sans-serif"`);
+  const rawFaces = doc["faces"];
+  const faces = (Array.isArray(rawFaces) ? rawFaces : []).map((f: Json, i: number) => {
+    const at = `${where}.faces[${i}]`;
+    const weight = isObject(f) ? f["weight"] : undefined;
+    if (!isNumber(weight) || !Number.isInteger(weight) || weight < 1 || weight > 1000) {
+      problems.push(`${at}.weight: a whole number from 1 to 1000`);
+    }
+    return { ...pinned(f, at, FONT_FILE), weight: isNumber(weight) ? weight : 0 };
+  });
+  if (faces.length === 0) problems.push(`${where}.faces: at least one face`);
+  const weights = faces.map((f) => f.weight);
+  if (new Set(weights).size !== weights.length) problems.push(`${where}.faces: a weight twice`);
+  const pin: FontPin = {
+    family: text(doc, "family", /^[A-Za-z][\w ]*$/, where),
+    generic: "sans-serif",
+    repository: text(doc, "repository", /^[\w.-]+\/[\w.-]+$/, where),
+    release: text(doc, "release", /^v\d+\.\d+\.\d+$/, where),
+    asset: text(doc, "asset", /^[\w.-]+\.zip$/, where),
+    sha256: text(doc, "sha256", SHA256, where),
+    licence: pinned(doc["licence"], `${where}.licence`, /^OFL\.txt$/),
+    faces,
+  };
+  if (problems.length > 0) throw new Problems(problems);
+  return pin;
+}
+
+/**
+ * Where a font's folder isn't what its pin records: a file whose bytes don't hash to its sha256,
+ * one it records that is missing, or one it doesn't record.
+ */
+export function fontProblems(
+  dir: string,
+  pin: FontPin,
+  files: ReadonlyMap<string, Uint8Array>,
+  sha256: (bytes: Uint8Array) => string,
+): string[] {
+  const recorded = [pin.licence, ...pin.faces];
+  const problems = recorded.flatMap(({ file, sha256: want }) => {
+    const bytes = files.get(file);
+    if (bytes === undefined) return [`${dir}/${file}: missing, and ${PIN_FILE} records it`];
+    const got = sha256(bytes);
+    return got === want ? [] : [`${dir}/${file}: sha256 ${got}, not the pinned ${want}`];
+  });
+  const names = new Set(recorded.map((f) => f.file));
+  for (const file of files.keys()) {
+    if (!names.has(file) && !UNPINNED.has(file)) {
+      problems.push(`${dir}/${file}: ${PIN_FILE} doesn't record it`);
+    }
+  }
+  return problems;
+}

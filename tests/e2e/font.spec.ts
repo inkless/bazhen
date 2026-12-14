@@ -18,6 +18,8 @@ const FACES = [
   "JetBrainsMono NFM Symbols 400 700 italic",
 ];
 const withStatus = (status: string) => FACES.map((face) => `${face}: ${status}`);
+/** The terminal's font files, and not the app's text face's. */
+const TERMINAL_FONT_FILES = "**/JetBrainsMonoNFM-*.woff2";
 
 /** How wide `text` draws in the terminal's family, as the page's own canvas measures it. */
 const widthIn = (page: Page, family: string, text: string) =>
@@ -45,14 +47,14 @@ test("draws a terminal in the bundled font, loaded before it opens, an icon as w
 test("opens a terminal on the fallback fonts when the bundled font can't load", async ({
   page,
 }) => {
-  await page.route("**/*.woff2", (route) => route.abort());
+  await page.route(TERMINAL_FONT_FILES, (route) => route.abort());
   await launch(page);
   expect(await screen(page)).toContain("Claude Code");
   expect(await bundledFaces(page)).toEqual(withStatus("error"));
 });
 
 test("opens a terminal once it has waited 5 s for a font that never arrives", async ({ page }) => {
-  await page.route("**/*.woff2", () => undefined);
+  await page.route(TERMINAL_FONT_FILES, () => undefined);
   const start = Date.now();
   await launch(page);
   expect(Date.now() - start).toBeGreaterThanOrEqual(5_000);
@@ -63,7 +65,7 @@ test("measures a terminal again when its font arrives after it has opened", asyn
   await launch(page);
   const measured = await terminalGrid(page);
   // Past the 5 s the terminal waits, with time to see it open on the fallback first.
-  await page.route("**/*.woff2", async (route) => {
+  await page.route(TERMINAL_FONT_FILES, async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 8_000));
     await route.continue();
   });
@@ -72,4 +74,42 @@ test("measures a terminal again when its font arrives after it has opened", asyn
   expect(await terminalGrid(page)).not.toBe(measured);
   await expect.poll(() => bundledFaces(page), { timeout: 15_000 }).toEqual(withStatus("loaded"));
   await expect.poll(() => terminalGrid(page)).toBe(measured);
+});
+
+/** The app's text faces, `<weight>: <status>`, as the page's `document.fonts` holds them. */
+const textFaces = (page: Page) =>
+  page.evaluate<string[]>(`[...document.fonts]
+    .filter((face) => face.family.replaceAll('"', "") === "Geist")
+    .map((face) => face.weight + ": " + face.status)
+    .toSorted()`);
+
+// Running text, mostly lower case: what the fallback face is fitted to the width of.
+const SAMPLE = "Waiting on review of the shell's working directory, three agents idle";
+
+test("draws the app's text in the bundled Geist, each weight of the type scale a face", async ({
+  page,
+}) => {
+  await page.goto("/");
+  expect(await page.evaluate("getComputedStyle(document.body).fontFamily")).toMatch(
+    /^Geist, "Geist Fallback", system-ui, sans-serif$/,
+  );
+  await expect.poll(() => textFaces(page)).toContain("400: loaded");
+  expect((await textFaces(page)).map((face) => face.split(":")[0])).toEqual([
+    "400",
+    "500",
+    "600",
+    "700",
+  ]);
+});
+
+test("falls back, until Geist arrives, to a face drawn as wide as Geist", async ({ page }) => {
+  await page.goto("/");
+  await expect.poll(() => textFaces(page)).toContain("400: loaded");
+  await page.evaluate(`document.fonts.load('15px "Geist Fallback"')`);
+  const geist = await widthIn(page, "Geist", SAMPLE);
+  const fallback = await widthIn(page, '"Geist Fallback"', SAMPLE);
+  const system = await widthIn(page, "sans-serif", SAMPLE);
+  // The fallback is Arial scaled to Geist's width; unscaled, Arial is about 5% narrower.
+  expect(Math.abs(fallback / geist - 1)).toBeLessThan(0.02);
+  expect(Math.abs(system / geist - 1)).toBeGreaterThan(0.02);
 });

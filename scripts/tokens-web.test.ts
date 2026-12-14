@@ -4,11 +4,17 @@ import {
   colours,
   css,
   cssValue,
+  fallbackMetrics,
+  fontFaces,
   modeColourProblems,
+  SAMPLE,
   terminalProblems,
   terminalSchemeProblems,
+  type WebFont,
   webProblems,
+  webStack,
 } from "./tokens-web.ts";
+import type { Woff2 } from "./woff2.ts";
 
 const colour = (l: number, hex: string, alpha?: number) => ({
   colorSpace: "oklch",
@@ -351,5 +357,168 @@ describe("terminalSchemeProblems", () => {
     expect(terminalSchemeProblems(load(s).permutations)).toEqual([
       "color.terminal.bg in the light set: differs by the page's modes (oklch(1 0 0), oklch(0.5693 0 0)), and the terminal can't",
     ]);
+  });
+});
+
+/** Liberation Sans's advances, as Arial has them, for the characters of `SAMPLE`. */
+const ARIAL_ADVANCES: Record<string, number> = {
+  " ": 569,
+  T: 1251,
+  a: 1139,
+  b: 1139,
+  c: 1024,
+  d: 1139,
+  e: 1139,
+  f: 569,
+  g: 1139,
+  h: 1139,
+  i: 455,
+  j: 455,
+  k: 1024,
+  l: 455,
+  m: 1706,
+  n: 1139,
+  o: 1139,
+  p: 1139,
+  q: 1139,
+  r: 682,
+  s: 1024,
+  t: 569,
+  u: 1139,
+  v: 1024,
+  w: 1479,
+  x: 1024,
+  y: 1024,
+  z: 1024,
+};
+
+/**
+ * A font of a 1000-unit em whose every sample character is `wider` times Arial's, at the given
+ * vertical metrics.
+ */
+function font(wider: number, vertical = { ascender: 1000, descender: -250, lineGap: 0 }): Woff2 {
+  const chars = Object.keys(ARIAL_ADVANCES);
+  return {
+    unitsPerEm: 1000,
+    ...vertical,
+    advances: chars.map((c) => ((ARIAL_ADVANCES[c] ?? 0) * 1000 * wider) / 2048),
+    glyphOf: (cp) => {
+      const i = chars.indexOf(String.fromCodePoint(cp));
+      return i < 0 ? undefined : i;
+    },
+  };
+}
+
+/** `face` without a glyph for `char`. */
+const without = (face: Woff2, char: string): Woff2 => ({
+  ...face,
+  glyphOf: (cp) => (cp === char.codePointAt(0) ? undefined : face.glyphOf(cp)),
+});
+
+describe("fallbackMetrics", () => {
+  it("scales Arial by how much wider the font draws the sample", () => {
+    expect(fallbackMetrics(font(1)).sizeAdjust).toBeCloseTo(1, 10);
+    expect(fallbackMetrics(font(1.1)).sizeAdjust).toBeCloseTo(1.1, 10);
+    expect(fallbackMetrics(font(0.9)).sizeAdjust).toBeCloseTo(0.9, 10);
+  });
+
+  it("gives the font's line box as fractions of the scaled em, the descent positive", () => {
+    const m = fallbackMetrics(font(1.25, { ascender: 900, descender: -300, lineGap: 100 }));
+    expect([m.ascent, m.descent, m.lineGap].map((x) => Number(x.toFixed(6)))).toEqual([
+      0.72, 0.24, 0.08,
+    ]);
+  });
+
+  it("refuses a font without a glyph the sample needs", () => {
+    expect(SAMPLE).toContain("q");
+    expect(() => fallbackMetrics(without(font(1), "q"))).toThrow('no advance for "q"');
+  });
+});
+
+const FACE: WebFont = {
+  family: "Face",
+  faces: [
+    { url: "../fonts/Face-Regular.woff2", weight: 400 },
+    { url: "../fonts/Face-Bold.woff2", weight: 700 },
+  ],
+  regular: font(1.05, { ascender: 1005, descender: -295, lineGap: 0 }),
+};
+
+describe("fontFaces", () => {
+  const faces = fontFaces([FACE]);
+
+  it("loads each face by its weight, swapping in when it arrives", () => {
+    expect(faces).toContain(
+      [
+        "@font-face {",
+        '  font-family: "Face";',
+        '  src: url("../fonts/Face-Bold.woff2") format("woff2");',
+        "  font-weight: 700;",
+        "  font-style: normal;",
+        "  font-display: swap;",
+        "}",
+      ].join("\n"),
+    );
+    expect(faces.match(/font-family: "Face";/g)).toHaveLength(2);
+  });
+
+  it("draws the fallback from Arial or its metric twins, fitted to the 400 face", () => {
+    expect(faces).toContain(
+      [
+        "@font-face {",
+        '  font-family: "Face Fallback";',
+        '  src: local("Arial"), local("Liberation Sans"), local("Arimo");',
+        "  size-adjust: 105%;",
+        "  ascent-override: 95.71%;",
+        "  descent-override: 28.1%;",
+        "  line-gap-override: 0%;",
+        "}",
+      ].join("\n"),
+    );
+  });
+});
+
+describe("webStack", () => {
+  it("follows a bundled family with its fallback face and the system's sans", () => {
+    expect(webStack(["Face"], new Set(["Face"]))).toEqual([
+      "Face",
+      "Face Fallback",
+      "system-ui",
+      "sans-serif",
+    ]);
+  });
+
+  it("leaves a family it doesn't bundle, and doesn't repeat a name", () => {
+    expect(webStack(["Other", "sans-serif"], new Set(["Face"]))).toEqual(["Other", "sans-serif"]);
+    expect(webStack(["Face", "sans-serif"], new Set(["Face"]))).toEqual([
+      "Face",
+      "Face Fallback",
+      "system-ui",
+      "sans-serif",
+    ]);
+  });
+});
+
+describe("css with a bundled font", () => {
+  const withFace = source({
+    "base.json": {
+      ...BASE,
+      font: { ...BASE.font, family: { $type: "fontFamily", mono: { $value: "Face" } } },
+    },
+  });
+  const { resolver, permutations } = load(withFace);
+  const sheet = css(resolver, permutations, [FACE]);
+
+  it("writes the faces before the tokens, and none without a bundled font", () => {
+    expect(sheet.indexOf("@font-face")).toBeGreaterThan(0);
+    expect(sheet.indexOf("@font-face")).toBeLessThan(sheet.indexOf(":root {"));
+    expect(css(resolver, permutations)).not.toContain("@font-face");
+  });
+
+  it("draws the bundled family's stack in the family token and in a typography that aliases it", () => {
+    const stack = 'Face, "Face Fallback", system-ui, sans-serif';
+    expect(sheet).toContain(`  --font-family-mono: ${stack};\n`);
+    expect(sheet).toContain(`  --typography-label: 700 0.85rem/1.3 ${stack};\n`);
+    expect(css(resolver, permutations)).toContain("  --font-family-mono: Face;\n");
   });
 });

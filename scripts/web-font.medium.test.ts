@@ -7,15 +7,14 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   FONT_DIR,
-  metrics,
   offCell,
   readme,
   recorded,
-  sha256,
   SYMBOLS_FILE,
   TEXT_FACES,
   textFile,
 } from "./terminal-font.ts";
+import { readWoff2, sha256 } from "./woff2.ts";
 
 describe("the committed terminal font", () => {
   const text = readFileSync(join(FONT_DIR, "README.md"), "utf8");
@@ -44,9 +43,9 @@ describe("the committed terminal font", () => {
 
   it("draws every glyph of every face, icons included, one cell wide: 600 of a 1000-unit em", () => {
     const faces = files.map(({ name }) => readFileSync(join(FONT_DIR, name)));
-    expect(faces.map((face) => [metrics(face).unitsPerEm, offCell(face)])).toEqual(
+    expect(faces.map((face) => [readWoff2(face).unitsPerEm, offCell(face)])).toEqual(
       faces.map(() => [1000, []]),
     );
-    expect(metrics(readFileSync(join(FONT_DIR, SYMBOLS_FILE))).advances).toHaveLength(10_611);
+    expect(readWoff2(readFileSync(join(FONT_DIR, SYMBOLS_FILE))).advances).toHaveLength(10_611);
   });
 });

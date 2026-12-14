@@ -5,7 +5,16 @@ import { describe, expect, it } from "vitest";
 import { drift } from "./protocol-schema.ts";
 import { load } from "./token-source.ts";
 import { RUST_OUT } from "./tokens-rust.ts";
-import { hexFills, outputs, RESOLVER, sourceOf, tokenFiles } from "./tokens.ts";
+import {
+  fontFolders,
+  type FontFolder,
+  hexFills,
+  outputs,
+  pinOf,
+  RESOLVER,
+  sourceOf,
+  tokenFiles,
+} from "./tokens.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -18,13 +27,13 @@ const coloursIn = (svg: string) =>
 
 describe("the committed token source", () => {
   it("makes exactly the committed outputs", () => {
-    for (const [path, text] of Object.entries(outputs(sourceOf(read, list)))) {
+    for (const [path, text] of Object.entries(outputs(sourceOf(read, list), fontFolders(root)))) {
       expect({ path, text }).toEqual({ path, text: read(path) });
     }
   });
 
   it("finds the holder's colours stale when one channel of the committed Rust differs", () => {
-    const made = outputs(sourceOf(read, list));
+    const made = outputs(sourceOf(read, list), fontFolders(root));
     // What `tokens.ts --check` compares: the committed file at each path `make tokens` writes.
     const committed = (files: Record<string, string>) =>
       Object.fromEntries(Object.keys(made).map((path) => [path, reading(files)(path)]));
@@ -58,6 +67,61 @@ describe("the committed token source", () => {
     const stray = "modes/stray.tokens.json";
     const source = sourceOf(reading({ [dir + stray]: "{}" }), () => [...tokenFiles(root), stray]);
     expect(() => load(source)).toThrow(`${stray}: the resolver doesn't name it`);
+  });
+});
+
+const GEIST = "design/fonts/geist";
+const folders = fontFolders(root);
+const geist = folders.find((f) => f.dir === GEIST);
+function geistFolder(): FontFolder {
+  if (geist === undefined) throw new Error(`no ${GEIST}`);
+  return geist;
+}
+/** A committed file of Geist's, by name. */
+function geistFile(name: string): Uint8Array {
+  const bytes = geist?.files.get(name);
+  if (bytes === undefined) throw new Error(`no ${GEIST}/${name}`);
+  return bytes;
+}
+/** The committed font folders with `change` over Geist's files: one set to undefined is removed. */
+function withGeist(change: Record<string, Uint8Array | undefined>): FontFolder[] {
+  return folders.map((f) => {
+    if (f !== geist) return f;
+    const files = new Map(f.files);
+    for (const [name, bytes] of Object.entries(change)) {
+      if (bytes === undefined) files.delete(name);
+      else files.set(name, bytes);
+    }
+    return { ...f, files };
+  });
+}
+/** `bytes` with the low bit of the byte at 100 flipped. */
+const flipped = (bytes: Uint8Array) => Uint8Array.from(bytes, (b, i) => (i === 100 ? b ^ 1 : b));
+
+describe("the committed fonts", () => {
+  const source = sourceOf(read, list);
+
+  it("fail the tokens check when a face's byte changes, and pass as committed", () => {
+    expect(() => outputs(source, folders)).not.toThrow();
+    expect(() =>
+      outputs(
+        source,
+        withGeist({ "Geist-Regular.woff2": flipped(geistFile("Geist-Regular.woff2")) }),
+      ),
+    ).toThrow(`${GEIST}/Geist-Regular.woff2: sha256 `);
+  });
+
+  it("fail it without the licence, or with a font file the pin doesn't record", () => {
+    expect(() => outputs(source, withGeist({ "OFL.txt": undefined }))).toThrow(
+      `${GEIST}/OFL.txt: missing`,
+    );
+    expect(() =>
+      outputs(source, withGeist({ "Geist-Thin.woff2": geistFile("Geist-Regular.woff2") })),
+    ).toThrow(`${GEIST}/Geist-Thin.woff2: font.json doesn't record it`);
+  });
+
+  it("pin the four weights of the type scale", () => {
+    expect(pinOf(geistFolder()).faces.map((f) => f.weight)).toEqual([400, 500, 600, 700]);
   });
 });
 

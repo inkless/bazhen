@@ -157,7 +157,7 @@
     "family": {
       "$type": "fontFamily",
       "sans": {
-        "$value": ["system-ui", "sans-serif"]
+        "$value": "Geist"
       },
       "mono": {
         "$value": ["ui-monospace", "SF Mono", "Menlo", "Consolas", "monospace"]

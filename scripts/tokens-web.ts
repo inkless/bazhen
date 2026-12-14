@@ -3,6 +3,7 @@
 // xterm.js's theme, the gallery).
 
 import type { Choice, Colour, Resolver, Shadow, Token, Typography, Value } from "./token-source.ts";
+import type { Woff2 } from "./woff2.ts";
 
 /**
  * The modifiers the web knows how to draw, and the contexts each must have. `theme` holds the
@@ -156,6 +157,172 @@ const key = (c: Choice) =>
     .map((k) => `${k}=${c[k]}`)
     .join(",");
 
+/** A bundled family, as the stylesheet loads it. */
+export interface WebFont {
+  readonly family: string;
+  /** Each face's file, by its URL from the stylesheet. */
+  readonly faces: readonly { readonly url: string; readonly weight: number }[];
+  /** The 400 face, which the metric-matched fallback is fitted to. */
+  readonly regular: Woff2;
+}
+
+/** What the web falls back to after a bundled family and its metric-matched face. */
+const SANS_TAIL = ["system-ui", "sans-serif"];
+export const fallbackFamily = (family: string) => `${family} Fallback`;
+
+/**
+ * The metric-matched fallback's local faces: Arial, and Liberation Sans and Arimo, which are
+ * drawn to Arial's metrics, for Linux, which has no Arial.
+ */
+const FALLBACK_LOCAL = ["Arial", "Liberation Sans", "Arimo"];
+
+/** Running English, mostly lower case, which the fallback's width is fitted on. */
+export const SAMPLE =
+  "The quick brown fox jumps over the lazy dog while five boxing wizards jump quickly and agents wait in shells";
+
+/**
+ * Arial's em and advances for each character of `SAMPLE`, as Liberation Sans 2.1.5 Regular has
+ * them: it is drawn to Arial's metrics, and its file is free to measure. Arial isn't committed,
+ * so these are.
+ */
+const ARIAL = {
+  unitsPerEm: 2048,
+  advances: new Map(
+    Object.entries({
+      " ": 569,
+      T: 1251,
+      a: 1139,
+      b: 1139,
+      c: 1024,
+      d: 1139,
+      e: 1139,
+      f: 569,
+      g: 1139,
+      h: 1139,
+      i: 455,
+      j: 455,
+      k: 1024,
+      l: 455,
+      m: 1706,
+      n: 1139,
+      o: 1139,
+      p: 1139,
+      q: 1139,
+      r: 682,
+      s: 1024,
+      t: 569,
+      u: 1139,
+      v: 1024,
+      w: 1479,
+      x: 1024,
+      y: 1024,
+      z: 1024,
+    }),
+  ),
+};
+
+/** The mean advance of `SAMPLE`, in ems. */
+function sampleWidth(advanceOf: (char: string) => number | undefined, unitsPerEm: number): number {
+  const chars = SAMPLE.split("");
+  const total = chars.reduce((sum, char) => {
+    const advance = advanceOf(char);
+    if (advance === undefined) throw new Error(`no advance for ${JSON.stringify(char)}`);
+    return sum + advance;
+  }, 0);
+  return total / chars.length / unitsPerEm;
+}
+
+export interface FallbackMetrics {
+  readonly sizeAdjust: number;
+  readonly ascent: number;
+  readonly descent: number;
+  readonly lineGap: number;
+}
+
+/**
+ * The overrides that draw Arial at `face`'s width and line box: scaled so `SAMPLE` is as wide,
+ * and with `face`'s vertical metrics, as fractions of the scaled em.
+ */
+export function fallbackMetrics(face: Woff2): FallbackMetrics {
+  const own = sampleWidth((char) => {
+    const glyph = face.glyphOf(char.codePointAt(0) ?? 0);
+    return glyph === undefined ? undefined : face.advances[glyph];
+  }, face.unitsPerEm);
+  const sizeAdjust = own / sampleWidth((char) => ARIAL.advances.get(char), ARIAL.unitsPerEm);
+  const em = face.unitsPerEm * sizeAdjust;
+  return {
+    sizeAdjust,
+    ascent: face.ascender / em,
+    descent: -face.descender / em,
+    lineGap: face.lineGap / em,
+  };
+}
+
+const percent = (x: number) => `${num(Math.round(x * 10_000) / 100)}%`;
+
+const fontFace = (lines: readonly string[]) => [
+  "@font-face {",
+  ...lines.map((l) => `  ${l};`),
+  "}",
+];
+
+/** Each bundled face, then each family's metric-matched fallback face. */
+export function fontFaces(fonts: readonly WebFont[]): string {
+  return fonts
+    .flatMap((bundle) => {
+      const m = fallbackMetrics(bundle.regular);
+      return [
+        ...bundle.faces.map((face) =>
+          fontFace([
+            `font-family: ${JSON.stringify(bundle.family)}`,
+            `src: url(${JSON.stringify(face.url)}) format("woff2")`,
+            `font-weight: ${num(face.weight)}`,
+            "font-style: normal",
+            "font-display: swap",
+          ]),
+        ),
+        fontFace([
+          `font-family: ${JSON.stringify(fallbackFamily(bundle.family))}`,
+          `src: ${FALLBACK_LOCAL.map((name) => `local(${JSON.stringify(name)})`).join(", ")}`,
+          `size-adjust: ${percent(m.sizeAdjust)}`,
+          `ascent-override: ${percent(m.ascent)}`,
+          `descent-override: ${percent(m.descent)}`,
+          `line-gap-override: ${percent(m.lineGap)}`,
+        ]),
+      ];
+    })
+    .map((lines) => lines.join("\n"))
+    .join("\n\n");
+}
+
+/** A family list as the web draws it: a bundled family followed by its fallback face and tail. */
+export function webStack(names: readonly string[], bundled: ReadonlySet<string>): string[] {
+  return [
+    ...new Set(names.flatMap((n) => (bundled.has(n) ? [n, fallbackFamily(n), ...SANS_TAIL] : [n]))),
+  ];
+}
+
+/** Each permutation with its families, typographies' included, as the web draws them. */
+function withWebStacks<P extends { tokens: ReadonlyMap<string, Token> }>(
+  permutations: readonly P[],
+  fonts: readonly WebFont[],
+): P[] {
+  const bundled = new Set(fonts.map((f) => f.family));
+  const stack = (v: Value): Value => {
+    if (v.type === "fontFamily") return { ...v, value: webStack(v.value, bundled) };
+    if (v.type === "typography") {
+      return { ...v, value: { ...v.value, fontFamily: webStack(v.value.fontFamily, bundled) } };
+    }
+    return v;
+  };
+  return permutations.map((p) => ({
+    ...p,
+    tokens: new Map(
+      [...p.tokens].map(([path, t]) => [path, { ...t, resolved: stack(t.resolved) }]),
+    ),
+  }));
+}
+
 /**
  * The stylesheet: the app's tokens as custom properties on `:root`, a colour that differs by
  * scheme as `light-dark()`, and each mode's changes in a media block; then each terminal set's
@@ -165,8 +332,11 @@ const key = (c: Choice) =>
 export function css(
   r: Resolver,
   permutations: readonly { choice: Choice; tokens: ReadonlyMap<string, Token> }[],
+  fonts: readonly WebFont[] = [],
 ): string {
-  const byChoice = new Map(permutations.map((p) => [key(p.choice), p.tokens]));
+  const byChoice = new Map(
+    withWebStacks(permutations, fonts).map((p) => [key(p.choice), p.tokens]),
+  );
   const at: Lookup = (choice) => {
     const tokens = byChoice.get(key(choice));
     if (tokens === undefined) throw new Error(`no permutation ${key(choice)}`);
@@ -199,6 +369,7 @@ export function css(
 
   const out = [
     "/* Generated by `make tokens` from design/tokens/: edit those files, not this one. */",
+    ...(fonts.length === 0 ? [] : [fontFaces(fonts), ""]),
     ":root {",
     "  color-scheme: light dark;",
     decls(blocks[0]?.lines ?? [], "  "),

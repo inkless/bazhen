@@ -7,6 +7,7 @@ consistent with the rest and cheap to re-theme.
 | -------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | Screens use only semantic tokens: no literal colours, no primitives                          | `make check` (`scripts/check-standards.ts`)             |
 | The tokens are valid DTCG and the generated CSS is what `design/tokens/` makes               | `make check` (`scripts/tokens.ts --check`)              |
+| The bundled fonts in `design/fonts/` are the files their pinned release holds, byte for byte | `make check` (hashes), `make fonts-verify` (upstream)   |
 | Every text/background pair the UI draws meets WCAG 2.2 AA, in every theme                    | `make test` (`apps/web/src/ui/token-sheet.test.ts`)     |
 | A new pair of foreground and background is added to that test                                | review                                                  |
 | Screens take interactive widgets from `apps/web/src/ui/`, never from `react-aria-components` | `make lint` (`onlyThrough` in `scripts/lint-config.ts`) |
@@ -112,6 +113,24 @@ where no token resolves: `apps/web/public/icon.svg`, and its copy on the macOS i
 Bazhen.app, `apps/notify-mac/icon.svg`, with the `AppIcon.icns` built from it. They are the `hex`
 of `color.neutral.12`, `color.neutral.1` and `color.blue-dark.9`, which `scripts/tokens.medium.test.ts`
 holds them to; a change to those steps changes all three, the `.icns` rebuilt as its SVG says.
+
+## The text face
+
+The app's text is Geist, bundled, so every machine draws the same face at the same widths. Its
+files are vendored in `design/fonts/geist/` from a pinned release of vercel/geist-font, unchanged:
+the four weights the type scale uses, as woff2, and the release's `OFL.txt`. `design/fonts/geist/font.json` pins the
+release's asset by sha256 and records each file's sha256; `make check` fails when a file isn't
+what the pin records or the folder holds one it doesn't, and `make fonts-verify`, which CI runs
+when the folder changes, compares the files with the release itself. To move to a new release,
+change the pin's tag and asset hash, run `make fonts`, then `make fonts-verify` and `make tokens`.
+
+The source names the family once, `font.family.sans: "Geist"`. `make tokens` writes the web's
+`@font-face` for each file and its stack, `Geist, "Geist Fallback", system-ui, sans-serif`, and
+ships the licence with the page as `apps/web/public/fonts/Geist-OFL.txt`. The faces swap in as they arrive
+(`font-display: swap`). Until then text draws in "Geist Fallback": the device's Arial, or
+Liberation Sans or Arimo, which share its metrics, scaled to Geist's width on running text and
+given Geist's ascent and descent. The generator derives those overrides from the 400 face, so
+text barely moves when Geist arrives. Geist has no CJK; that falls through to the system's font.
 
 ## The terminal
 

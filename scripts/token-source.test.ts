@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import {
   choices,
   fillHex,
+  fontProblems,
   load,
   parseJson,
   problemsOf,
+  readFontPin,
   serialize,
   type Json,
   type Source,
@@ -340,5 +343,110 @@ describe("serialize", () => {
         .every((line) => line.length <= 100),
     ).toBe(true);
     expect(serialize({ a: long })).toContain('"alpha": 0.55,\n');
+  });
+});
+
+const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+const bytes = (text: string) => new TextEncoder().encode(text);
+const FACE = bytes("a face");
+const OFL = bytes("a licence");
+
+/** A pin of one 400 face and the licence, with `change` over its fields. */
+const pin = (change: Record<string, Json> = {}): Json => ({
+  family: "Face",
+  generic: "sans-serif",
+  repository: "owner/face",
+  release: "v1.2.3",
+  asset: "face-v1.2.3.zip",
+  sha256: "a".repeat(64),
+  licence: { file: "OFL.txt", from: "face/OFL.txt", sha256: hash(OFL) },
+  faces: [
+    {
+      file: "Face-Regular.woff2",
+      from: "face/Face-Regular.woff2",
+      weight: 400,
+      sha256: hash(FACE),
+    },
+  ],
+  ...change,
+});
+
+describe("readFontPin", () => {
+  it("reads a pin's release and files", () => {
+    const read = readFontPin(pin(), "font.json");
+    expect([read.release, read.faces.map((f) => [f.file, f.weight])]).toEqual([
+      "v1.2.3",
+      [["Face-Regular.woff2", 400]],
+    ]);
+  });
+
+  it.each<[string, Record<string, Json>, string]>([
+    ["a tag that isn't a version", { release: "main" }, "font.json.release"],
+    ["an asset hash that isn't sha256", { sha256: "abc" }, "font.json.sha256"],
+    ["a generic with no metric face", { generic: "monospace" }, "font.json.generic"],
+    [
+      "a path out of the archive",
+      { licence: { file: "OFL.txt", from: "../OFL.txt", sha256: "b".repeat(64) } },
+      "font.json.licence.from",
+    ],
+    [
+      "a face that isn't woff2",
+      { faces: [{ file: "Face.ttf", from: "face/Face.ttf", weight: 400, sha256: "b".repeat(64) }] },
+      "font.json.faces[0].file",
+    ],
+    ["no face", { faces: [] }, "font.json.faces: at least one face"],
+  ])("refuses %s", (_, change, problem) => {
+    expect(() => readFontPin(pin(change), "font.json")).toThrow(problem);
+    expect(() => readFontPin(pin(), "font.json")).not.toThrow();
+  });
+
+  it("refuses two faces of one weight", () => {
+    const face = { file: "A.woff2", from: "a/A.woff2", weight: 400, sha256: "b".repeat(64) };
+    expect(() =>
+      readFontPin(pin({ faces: [face, { ...face, file: "B.woff2" }] }), "font.json"),
+    ).toThrow("a weight twice");
+  });
+});
+
+const folder = (files: Record<string, Uint8Array>) => new Map(Object.entries(files));
+/** `bytes` with the low bit of its first byte flipped. */
+const flipped = (from: Uint8Array) => Uint8Array.from(from, (b, i) => (i === 0 ? b ^ 1 : b));
+
+describe("fontProblems", () => {
+  const read = readFontPin(pin(), "font.json");
+  const committed = { "OFL.txt": OFL, "Face-Regular.woff2": FACE, "font.json": bytes("{}") };
+
+  it("passes a folder that is exactly what its pin records, beside the pin and a README", () => {
+    expect(
+      fontProblems("fonts/face", read, folder({ ...committed, "README.md": bytes("#") }), hash),
+    ).toEqual([]);
+  });
+
+  it("fails a face whose bytes don't hash to the pinned sha256", () => {
+    const changed = flipped(FACE);
+    expect(
+      fontProblems(
+        "fonts/face",
+        read,
+        folder({ ...committed, "Face-Regular.woff2": changed }),
+        hash,
+      ),
+    ).toEqual([
+      `fonts/face/Face-Regular.woff2: sha256 ${hash(changed)}, not the pinned ${hash(FACE)}`,
+    ]);
+  });
+
+  it("fails a recorded file that is missing, the licence among them", () => {
+    const { "OFL.txt": _, ...rest } = committed;
+    expect(fontProblems("fonts/face", read, folder(rest), hash)).toEqual([
+      "fonts/face/OFL.txt: missing, and font.json records it",
+    ]);
+  });
+
+  it("fails a file the pin doesn't record", () => {
+    const extra = { ...committed, "Face-Bold.woff2": FACE };
+    expect(fontProblems("fonts/face", read, folder(extra), hash)).toEqual([
+      "fonts/face/Face-Bold.woff2: font.json doesn't record it",
+    ]);
   });
 });
