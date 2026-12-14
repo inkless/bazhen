@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { isAnotherBuild } from "./build.ts";
+import { RuntimeReportState } from "@bazhen/protocol/web";
+import { RUNTIME_TONE, isAnotherBuild } from "./build.ts";
+import { TONES } from "./ui/tone.ts";
 
 const OURS = "a".repeat(64);
 
@@ -14,4 +16,13 @@ describe("isAnotherBuild", () => {
       isAnotherBuild({ status: "ok", protocolVersion: "1.53" }, OURS),
     ]).toEqual([true, true]);
   });
+});
+
+describe("RUNTIME_TONE", () => {
+  it.each(RuntimeReportState.options)(
+    "gives the protocol's %s runtime state one of the tones",
+    (state) => {
+      expect(TONES).toContain(RUNTIME_TONE[state]);
+    },
+  );
 });

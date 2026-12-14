@@ -5,7 +5,8 @@ import { TerminalView } from "../terminal/TerminalView.tsx";
 import { Button } from "../ui/Button.tsx";
 import { ConfirmDialog } from "../ui/ConfirmDialog.tsx";
 import { AttachCommand } from "../fleet/AttachCommand.tsx";
-import { restartNote } from "../fleet/model.ts";
+import { STATE_TONE, restartNote } from "../fleet/model.ts";
+import { StatusChip } from "../ui/StatusChip.tsx";
 import { useAction } from "./action.ts";
 import { failedToStart, shellLabel } from "./model.ts";
 
@@ -69,7 +70,7 @@ export function ShellPane({
       <header className="shell-head">
         <h3>{shellLabel(shell)}</h3>
         <span className="cwd">{shell.cwd}</span>
-        <span className={`state state-${shell.state}`}>{shell.state}</span>
+        <StatusChip tone={STATE_TONE[shell.state]} label={shell.state} />
         <span className="spacer" />
         {has("rename") && naming === null && (
           <Button variant="quiet" onPress={() => setNaming(shell.name ?? "")}>

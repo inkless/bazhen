@@ -93,10 +93,11 @@ test("shows the fleet under its host, and closes an agent from its workspace", a
   await expect(agents.getByRole("heading", { level: 2 })).toHaveText(new RegExp(`^${hostname()}`));
   await expect(agents.locator('[aria-current="true"]')).toBeVisible();
   // Launched without a name, it is given its project's next number; then its project and harness.
-  await expect(workspace(page).locator(".workspace-head > :is(h2, .meta, .state)")).toHaveText(
-    [/^[\w-]+-\d+$/, basename(workDir()), "claude-code", "running"],
-    { timeout: 20_000 },
-  );
+  await expect(
+    workspace(page).locator(".workspace-head > :is(h2, .meta, .status-chip)"),
+  ).toHaveText([/^[\w-]+-\d+$/, basename(workDir()), "claude-code", "running"], {
+    timeout: 20_000,
+  });
 
   await workspace(page).getByText("Attach from a terminal").click();
   await expect(workspace(page).locator(".attach code")).toHaveText(

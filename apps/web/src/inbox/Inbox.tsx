@@ -7,6 +7,7 @@ import {
 } from "@bazhen/protocol/web";
 import { answer, dismiss, dismissNotice, reply, resend } from "../api.ts";
 import { Button } from "../ui/Button.tsx";
+import { StatusChip } from "../ui/StatusChip.tsx";
 import {
   CLOSED,
   KINDS,
@@ -14,7 +15,7 @@ import {
   closedNotices,
   closedRows,
   noticeClosed,
-  noticeLabel,
+  noticeKind,
   openNotices,
   openRows,
   pairedFrom,
@@ -114,7 +115,7 @@ function ItemRow({
       aria-label={`${kind.label}: ${item.summary}`}
     >
       <p className="inbox-line">
-        <span className={`badge badge-${kind.tone}`}>{kind.label}</span>
+        <StatusChip tone={kind.tone} label={kind.label} />
         {showAgent && (
           <Button variant="link" onPress={() => onOpen(item.agentId)}>
             {row.agent}
@@ -235,12 +236,12 @@ function ItemList({
 function NoticeRow({ notice, failed }: { notice: Notice; failed: (e: unknown) => void }) {
   const now = useNow();
   const { busy, act } = useOneAtATime(() => {}, failed);
-  const label = noticeLabel(notice.kind);
+  const { label, tone } = noticeKind(notice.kind);
   const { device } = notice;
   return (
     <li className="inbox-item" aria-label={`${label}: ${device?.name ?? notice.summary}`}>
       <p className="inbox-line">
-        <span className="badge badge-danger">{label}</span>
+        <StatusChip tone={tone} label={label} />
         <span className="summary">{device === null ? notice.summary : device.name}</span>
         {device !== null && <span className="note">{pairedFrom(device)}</span>}
         <span className="waited">{waited(notice.openedAt, now)}</span>
@@ -347,8 +348,7 @@ export function Inbox({ state, ...acting }: Acting & { state: StateSnapshot }) {
         <ul className="inbox-list closed" aria-label="closed items">
           {closedRows(state).map(({ item, agent }) => (
             <li key={item.id}>
-              <span className="badge badge-plain">{KINDS[item.kind].label}</span> {agent}{" "}
-              {item.summary}
+              <StatusChip tone="neutral" label={KINDS[item.kind].label} /> {agent} {item.summary}
               {item.closeReason !== null && (
                 <span className="waited"> — {CLOSED[item.closeReason]}</span>
               )}
@@ -356,7 +356,7 @@ export function Inbox({ state, ...acting }: Acting & { state: StateSnapshot }) {
           ))}
           {closedNotices(state).map((notice) => (
             <li key={notice.id}>
-              <span className="badge badge-plain">{noticeLabel(notice.kind)}</span>{" "}
+              <StatusChip tone="neutral" label={noticeKind(notice.kind).label} />{" "}
               {notice.device?.name ?? notice.summary}
               {notice.closeReason !== null && (
                 <span className="waited"> — {noticeClosed(notice)}</span>

@@ -1,6 +1,17 @@
 import { describe, expect, test } from "vitest";
 import { contrast, inSrgb, tokenVar, type Oklch, type Scheme } from "./token-sheet.ts";
+import { TONES } from "./tone.ts";
 import { terminalColours, themeColours } from "./token-values.ts";
+
+/** Every surface a row, and so a lamp or a chip, can sit on. */
+const SURFACES = [
+  "color-bg",
+  "color-surface",
+  "color-surface-hover",
+  "color-surface-selected",
+  "color-surface-raised",
+  "color-surface-rail",
+];
 
 // Every foreground the screens draw over every background it is drawn on (app.css, ui.css).
 const TEXT_ON = {
@@ -22,11 +33,19 @@ const TEXT_ON = {
   ],
   "color-link": ["color-bg", "color-surface", "color-surface-raised", "color-surface-rail"],
   "color-on-accent": ["color-accent", "color-accent-hover"],
-  "color-ok": ["color-ok-subtle"],
-  "color-warn": ["color-warn-subtle"],
-  "color-danger": ["color-danger-subtle"],
 };
-// Non-text that must be seen (WCAG 1.4.11): focus ring, input borders, the needs-you and busy dots.
+// A tone's text: a lamp's label and a chip's on any row, a chip's on its own fill, and on a solid fill.
+const TONE_TEXT_ON = Object.fromEntries(
+  TONES.flatMap((tone) => [
+    [`color-tone-${tone}-fg`, [`color-tone-${tone}-subtle`, ...SURFACES]],
+    [`color-tone-${tone}-on-solid`, [`color-tone-${tone}-solid`]],
+  ]),
+);
+// A lamp's shape is the only mark of its colour, so its solid must be seen on any row.
+const TONE_SEEN_ON = Object.fromEntries(
+  TONES.map((tone) => [`color-tone-${tone}-solid`, SURFACES]),
+);
+// Non-text that must be seen (WCAG 1.4.11): the focus ring and input borders.
 const SEEN_ON = {
   "color-focus-ring": [
     "color-bg",
@@ -42,9 +61,6 @@ const SEEN_ON = {
     "color-surface-selected",
     "color-surface-raised",
   ],
-  "color-attention": ["color-bg", "color-surface-hover", "color-surface-selected"],
-  // A shell's busy dot, on a tab, a selected tab or a rail row.
-  "color-ok": ["color-bg", "color-surface", "color-surface-hover", "color-surface-selected"],
 };
 const TERMINAL_TEXT_ON = {
   "color-terminal-text": ["color-terminal-bg"],
@@ -91,11 +107,14 @@ const ratioIn = (colours: ReadonlyMap<string, Oklch>) => (fg: string, bg: string
 describe.each(THEMES)("the %s theme (more contrast: %s)", (scheme, more) => {
   const ratio = ratioIn(themeColours(scheme, more));
 
-  test.each(pairs(TEXT_ON))("%s on %s is readable text (4.5:1)", (fg, bg) => {
-    expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
-  });
+  test.each([...pairs(TEXT_ON), ...pairs(TONE_TEXT_ON)])(
+    "%s on %s is readable text (4.5:1)",
+    (fg, bg) => {
+      expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
 
-  test.each(pairs(SEEN_ON))("%s on %s is visible (3:1)", (fg, bg) => {
+  test.each([...pairs(SEEN_ON), ...pairs(TONE_SEEN_ON)])("%s on %s is visible (3:1)", (fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(3);
   });
 });

@@ -12,6 +12,7 @@ import { Refused, assignTask, createTask, fetchTask, finishTask, unassignTask } 
 import { agentLabel, agentLabelOf, shortId } from "../fleet/model.ts";
 import { Button } from "../ui/Button.tsx";
 import { ConfirmDialog } from "../ui/ConfirmDialog.tsx";
+import { StatusChip } from "../ui/StatusChip.tsx";
 import {
   agentTasks,
   assignableAgents,
@@ -190,7 +191,7 @@ function TaskList({
             <Button variant="link" onPress={() => opening.onOpenTask(task.id)}>
               {task.title}
             </Button>{" "}
-            {task.state !== "open" && <span className="badge badge-plain">{task.state}</span>}{" "}
+            {task.state !== "open" && <StatusChip tone="neutral" label={task.state} />}{" "}
             <Holders holders={holders} onOpenAgent={opening.onOpenAgent} />
           </div>
           {children.length > 0 && (
@@ -272,7 +273,7 @@ export function TaskPage({
     <article className="task" aria-label="task">
       <header className="inbox-head">
         <h2>{detail.title}</h2>
-        <span className="badge badge-plain">{detail.state}</span>
+        <StatusChip tone="neutral" label={detail.state} />
         <span className="id">{shortId(detail.id)}</span>
       </header>
       <p className="note">
@@ -348,7 +349,7 @@ export function TaskPage({
                 <Button variant="link" onPress={() => opening.onOpenTask(t.id)}>
                   {t.title}
                 </Button>{" "}
-                <span className="badge badge-plain">{t.state}</span>
+                <StatusChip tone="neutral" label={t.state} />
               </li>
             ))}
           </ul>

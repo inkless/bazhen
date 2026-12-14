@@ -352,7 +352,7 @@ body {
   white-space: nowrap;
 }
 
-.fleet .agent :is(.harness, .state) {
+.fleet .agent .harness {
   flex: none;
   white-space: nowrap;
 }
@@ -370,64 +370,6 @@ body {
 /* The rail is narrow, and the name is what tells its agents apart. */
 .fleet.compact .harness {
   display: none;
-}
-
-.needs-you {
-  width: var(--space-2);
-  height: var(--space-2);
-  border-radius: var(--radius-pill);
-  background: var(--color-attention);
-}
-
-/* Outlined, not filled, so a neutral chip still shows on the selected row's fill. */
-.state {
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-pill);
-  box-shadow: inset 0 0 0 1px var(--color-border-strong);
-  font: var(--typography-caption);
-  letter-spacing: var(--typography-caption-letter-spacing);
-}
-
-.state-running {
-  box-shadow: none;
-  background: var(--color-ok-subtle);
-  color: var(--color-ok);
-}
-
-.state-exited,
-.state-unknown,
-.state-closing {
-  box-shadow: none;
-  background: var(--color-warn-subtle);
-  color: var(--color-warn);
-}
-
-.state-lost,
-.state-failed {
-  box-shadow: none;
-  background: var(--color-danger-subtle);
-  color: var(--color-danger);
-}
-
-/* Same shape as a state chip; the tone says how much the item holds an agent up. */
-.badge {
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-pill);
-  box-shadow: inset 0 0 0 1px var(--color-border-strong);
-  font: var(--typography-caption);
-  letter-spacing: var(--typography-caption-letter-spacing);
-}
-
-.badge-warn {
-  box-shadow: none;
-  background: var(--color-warn-subtle);
-  color: var(--color-warn);
-}
-
-.badge-danger {
-  box-shadow: none;
-  background: var(--color-danger-subtle);
-  color: var(--color-danger);
 }
 
 .inbox-head {
@@ -639,14 +581,9 @@ body {
   background: var(--color-surface);
 }
 
-/* Forced colours drop backgrounds: chips and the dot get a border, and the selected row a bar,
-   which an outline would make look like focus. */
+/* Forced colours drop backgrounds: the selected row gets a bar, which an outline would make
+   look like focus. */
 @media (forced-colors: active) {
-  .state,
-  .needs-you {
-    border: 1px solid CanvasText;
-  }
-
   .fleet .agent[aria-current="true"] {
     border-inline-start: 4px solid Highlight;
   }
@@ -761,21 +698,6 @@ body {
   letter-spacing: var(--typography-caption-letter-spacing);
 }
 
-/* A hollow ring at the prompt, filled while a program runs: told apart by shape, not colour. */
-.busy-dot {
-  display: inline-block;
-  flex: none;
-  width: var(--space-2);
-  height: var(--space-2);
-  border-radius: var(--radius-pill);
-  box-shadow: inset 0 0 0 1px var(--color-border-strong);
-}
-
-.busy-dot.busy {
-  background: var(--color-ok);
-  box-shadow: none;
-}
-
 .shell-chip {
   color: var(--color-text-muted);
   font: var(--typography-caption);
@@ -813,12 +735,6 @@ body {
   display: flex;
   gap: var(--space-1);
   align-items: center;
-}
-
-@media (forced-colors: active) {
-  .busy-dot.busy {
-    background: CanvasText;
-  }
 }
 
 .pairing {

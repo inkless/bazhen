@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Agent, AgentState, StateSnapshot } from "@bazhen/protocol/web";
+import { AgentState, TerminalState, type Agent, type StateSnapshot } from "@bazhen/protocol/web";
+import { TONES } from "../ui/tone.ts";
 import {
+  STATE_TONE,
   agentActions,
   agentLabel,
   agentLabelOf,
@@ -375,4 +377,13 @@ describe("dashboardView", () => {
       "fleet",
     ]);
   });
+});
+
+describe("STATE_TONE", () => {
+  it.each([...new Set([...AgentState.options, ...TerminalState.options])])(
+    "gives the protocol's %s state one of the tones",
+    (state) => {
+      expect(TONES).toContain(STATE_TONE[state]);
+    },
+  );
 });

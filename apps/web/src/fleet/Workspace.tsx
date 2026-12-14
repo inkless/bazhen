@@ -17,8 +17,9 @@ import { AttachCommand } from "./AttachCommand.tsx";
 import { Dock } from "../shells/Dock.tsx";
 import { useDockLayout, useTabbedDock } from "../shells/layout.ts";
 import { linkedShells, shellLabel } from "../shells/model.ts";
+import { StatusChip } from "../ui/StatusChip.tsx";
 import { AgentRename } from "./AgentRename.tsx";
-import { agentActions, agentLabel, exitText, isEnded, restartNote } from "./model.ts";
+import { STATE_TONE, agentActions, agentLabel, exitText, isEnded, restartNote } from "./model.ts";
 
 /** Why an agent that can't be opened shows no terminal. */
 const NO_TERMINAL: Partial<Record<AgentState, string>> = {
@@ -125,7 +126,7 @@ export function Workspace({
           <h2>{label}</h2>
           <span className="meta">{agent.project}</span>
           <span className="meta">{agent.harness}</span>
-          <span className={`state state-${agent.state}`}>{agent.state}</span>
+          <StatusChip tone={STATE_TONE[agent.state]} label={agent.state} />
           {agent.exit !== null && <span>{exitText(agent.exit)}</span>}
           <span className="spacer" />
           {renamable && !renaming && (

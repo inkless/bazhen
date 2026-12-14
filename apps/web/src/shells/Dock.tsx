@@ -8,7 +8,9 @@ import { Tabs } from "../ui/Tabs.tsx";
 import { useAction } from "./action.ts";
 import { dockLayout, useDockLayout } from "./layout.ts";
 import { isBusy, linkedShells, shellLabel } from "./model.ts";
-import { agentLabel } from "../fleet/model.ts";
+import { STATE_TONE, agentLabel } from "../fleet/model.ts";
+import { Lamp } from "../ui/Lamp.tsx";
+import { StatusChip } from "../ui/StatusChip.tsx";
 import { ShellPane } from "./ShellPane.tsx";
 
 /** The tab that holds the agent's own TUI where the screen is too narrow for both. */
@@ -122,11 +124,12 @@ export function Dock({
 function ShellTab({ shell }: { shell: Shell }) {
   return (
     <>
-      <span className={isBusy(shell) ? "busy-dot busy" : "busy-dot"} aria-hidden="true" />
+      <Lamp state={isBusy(shell) ? "working" : "idle"} />
       {isBusy(shell) && <span className="visually-hidden">running </span>}
       {shellLabel(shell)}
-      {shell.state === "lost" && <span className="state state-lost">lost</span>}
-      {shell.state === "failed" && <span className="state state-failed">failed</span>}
+      {(shell.state === "lost" || shell.state === "failed") && (
+        <StatusChip tone={STATE_TONE[shell.state]} label={shell.state} />
+      )}
     </>
   );
 }

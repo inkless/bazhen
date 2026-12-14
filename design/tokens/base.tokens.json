@@ -57,31 +57,90 @@
     "focus-ring": {
       "$value": "{color.blue.9}"
     },
-    "ok": {
-      "$root": {
-        "$value": "{color.green.11}"
+    "tone": {
+      "neutral": {
+        "fg": {
+          "$value": "{color.neutral.11}"
+        },
+        "subtle": {
+          "$value": "{color.neutral.3}"
+        },
+        "solid": {
+          "$value": "{color.neutral.10}"
+        },
+        "on-solid": {
+          "$value": "{color.neutral.1}"
+        }
       },
-      "subtle": {
-        "$value": "{color.green.3}"
-      }
-    },
-    "warn": {
-      "$root": {
-        "$value": "{color.amber.11}"
+      "accent": {
+        "fg": {
+          "$value": "{color.blue.11}"
+        },
+        "subtle": {
+          "$value": "{color.blue.3}"
+        },
+        "solid": {
+          "$value": "{color.blue.9}"
+        },
+        "on-solid": {
+          "$value": "{color.neutral.1}"
+        }
       },
-      "subtle": {
-        "$value": "{color.amber.3}"
-      }
-    },
-    "attention": {
-      "$value": "{color.red.9}"
-    },
-    "danger": {
-      "$root": {
-        "$value": "{color.red.11}"
+      "positive": {
+        "fg": {
+          "$value": "{color.green.11}"
+        },
+        "subtle": {
+          "$value": "{color.green.3}"
+        },
+        "solid": {
+          "$value": "{color.green.9}"
+        },
+        "on-solid": {
+          "$value": "{color.neutral.1}"
+        }
       },
-      "subtle": {
-        "$value": "{color.red.3}"
+      "caution": {
+        "fg": {
+          "$value": "{color.amber.11}"
+        },
+        "subtle": {
+          "$value": "{color.amber.3}"
+        },
+        "solid": {
+          "$value": "{color.amber.9}"
+        },
+        "on-solid": {
+          "$value": "{color.neutral.1}"
+        }
+      },
+      "attention": {
+        "fg": {
+          "$value": "{color.red.11}"
+        },
+        "subtle": {
+          "$value": "{color.red.3}"
+        },
+        "solid": {
+          "$value": "{color.red.9}"
+        },
+        "on-solid": {
+          "$value": "{color.neutral.1}"
+        }
+      },
+      "danger": {
+        "fg": {
+          "$value": "{color.red.11}"
+        },
+        "subtle": {
+          "$value": "{color.red.3}"
+        },
+        "solid": {
+          "$value": "{color.red.9}"
+        },
+        "on-solid": {
+          "$value": "{color.neutral.1}"
+        }
       }
     }
   },
@@ -130,6 +189,10 @@
     },
     "control": {
       "$value": { "value": 32, "unit": "px" }
+    },
+    "lamp": {
+      "$description": "A status lamp's shape, the mockup's.",
+      "$value": { "value": 10, "unit": "px" }
     },
     "row": {
       "$value": { "value": 36, "unit": "px" }

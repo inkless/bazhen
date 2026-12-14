@@ -1,12 +1,32 @@
 import {
   nameBase,
   type Agent,
+  type AgentState,
   type Environment,
   type ExitStatus,
   type NeedsRestart,
   type PastSession,
   type StateSnapshot,
+  type TerminalState,
 } from "@bazhen/protocol/web";
+import type { Tone } from "../ui/tone.ts";
+
+/**
+ * The tone of an agent's or a shell's state: positive while it runs, danger once it is lost or
+ * failed, and neutral while it starts, after it ends, or when the daemon can't tell. Caution is
+ * left to gates and holds, so an ended agent isn't drawn as a warning.
+ */
+export const STATE_TONE: Readonly<Record<AgentState | TerminalState, Tone>> = {
+  creating: "neutral",
+  starting: "neutral",
+  running: "positive",
+  exited: "neutral",
+  unknown: "neutral",
+  closing: "neutral",
+  closed: "neutral",
+  lost: "danger",
+  failed: "danger",
+};
 
 /** A past conversation as a launch offers it: its title, else the start of its id, the day it
  * was last written, and the agent that holds it, if one does; one that is held can't be chosen. */
