@@ -542,6 +542,25 @@ impl JsonSchema for MessageBody {
     }
 }
 
+/// An agent's labels: each value by its key, both a [`crate::names::LabelWord`].
+#[derive(Debug)]
+pub struct Labels;
+
+impl JsonSchema for Labels {
+    fn schema_name() -> Cow<'static, str> {
+        "Labels".into()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        let word = <crate::names::LabelWord as JsonSchema>::json_schema(generator);
+        schemars::json_schema!({
+            "type": "object",
+            "propertyNames": word,
+            "additionalProperties": word,
+        })
+    }
+}
+
 /// The key a request is made once by: 1 to 200 long, not starting with `layer:`, which only a
 /// layer's keys do.
 #[derive(Debug)]

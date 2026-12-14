@@ -3,10 +3,12 @@
 //! run under. And what a launch reads and writes beside its events: the names agents hold, and
 //! each start's token. And a rename, once per key.
 
+use std::collections::BTreeMap;
+
 use bazhen_protocol::agent_events::AgentRenamed;
 use bazhen_protocol::agents::{AgentCommandResponse, ExternalRef, HarnessId, PermissionMode};
 use bazhen_protocol::ids::AgentId;
-use bazhen_protocol::names::{ModelName, Role, name_base};
+use bazhen_protocol::names::{LabelWord, ModelName, Role, name_base};
 use bazhen_protocol::shells::TuiTheme;
 use rusqlite::OptionalExtension as _;
 use serde::Serialize;
@@ -501,6 +503,26 @@ impl Writer<'_> {
             "INSERT INTO agent_prompts (agent_id, text) VALUES (?, ?)",
             (agent_id, text),
         )?;
+        Ok(())
+    }
+
+    /// Labels `agent_id` with each of `labels`, its value by its key.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, a foreign key's for an agent not recorded among them, and a key's for one it is
+    /// already labelled with.
+    pub fn label(
+        &self,
+        agent_id: &str,
+        labels: &BTreeMap<LabelWord, LabelWord>,
+    ) -> rusqlite::Result<()> {
+        let mut insert = self
+            .connection()
+            .prepare("INSERT INTO agent_labels (agent_id, key, value) VALUES (?, ?, ?)")?;
+        for (key, value) in labels {
+            insert.execute((agent_id, key.as_str(), value.as_str()))?;
+        }
         Ok(())
     }
 }

@@ -10,6 +10,7 @@
 //! connection.
 
 use std::any::Any;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::Deref;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -21,7 +22,7 @@ use bazhen_protocol::agents::LaunchAgentRequest;
 pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode};
 use bazhen_protocol::edge::is_key_length;
 pub use bazhen_protocol::ids::AgentId;
-pub use bazhen_protocol::names::{AgentName, ModelName};
+pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName};
 pub use bazhen_protocol::shells::TuiTheme;
 pub use bazhen_store::{Actor, AppendError, EventKind, LayerEvent};
 use bazhen_store::{Gated, Migration, Owner, Segment};
@@ -29,7 +30,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-use crate::agents::{AgentError, Agents, Refusal};
+use crate::agents::{AgentError, Agents, Given, Refusal};
 pub use crate::callers::Caller;
 pub use crate::routes::fail;
 pub use crate::routes::path_id::PathId;
@@ -118,6 +119,11 @@ pub struct Launch {
     pub model: Option<ModelName>,
     pub permission_mode: Option<PermissionMode>,
     pub prompt: String,
+    /// What the agent is labelled with, each label's value by its key, which the snapshot serves
+    /// on it so the layer can find its own agents again. Every agent reads every agent's labels,
+    /// so a label holds an id or a configuration's name, a task's id or a role's name, and never
+    /// a person's words, not even as a slug.
+    pub labels: BTreeMap<LabelWord, LabelWord>,
 }
 
 impl fmt::Debug for Launch {
@@ -133,6 +139,7 @@ impl fmt::Debug for Launch {
             .field("model", &self.model)
             .field("permission_mode", &self.permission_mode)
             .field("prompt_len", &self.prompt.len())
+            .field("label_keys", &self.labels.keys().collect::<Vec<_>>())
             .finish()
     }
 }
@@ -260,7 +267,11 @@ impl Handle {
             model: launch.model,
             permission_mode: launch.permission_mode,
         };
-        let (owner, prompt) = (self.owner, launch.prompt);
+        let owner = self.owner;
+        let given = Given {
+            prompt: launch.prompt,
+            labels: launch.labels,
+        };
         let also = move |w: &bazhen_store::Writer<'_>, agent: &AgentId| {
             also(
                 &LayerTx {
@@ -274,7 +285,7 @@ impl Handle {
         };
         let launched = agents
             .completing(
-                move |agents| async move { Ok(agents.launch_given(&req, prompt, also).await) },
+                move |agents| async move { Ok(agents.launch_given(&req, given, also).await) },
             )
             .await;
         match launched {
@@ -1127,6 +1138,7 @@ mod tests {
             model: None,
             permission_mode: None,
             prompt: "Keep the notes short.".to_owned(),
+            labels: BTreeMap::new(),
         }
     }
 
@@ -1224,6 +1236,84 @@ mod tests {
                 Err(other) => panic!("{other:?}"),
             }
         });
+        assert_eq!(
+            (
+                changed,
+                same,
+                stub.launches.lock().unwrap().len(),
+                notes_of(&f)
+            ),
+            (Err(StatusCode::CONFLICT), first, 1, 1)
+        );
+    }
+
+    fn labelled(pairs: &[(&str, &str)]) -> BTreeMap<LabelWord, LabelWord> {
+        pairs
+            .iter()
+            .map(|(key, value)| {
+                (
+                    LabelWord::parse(key).unwrap(),
+                    LabelWord::parse(value).unwrap(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn labels_the_agent_it_launches_as_given_and_a_human_s_launch_with_none() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let labels = labelled(&[("task", "t-1"), ("work.role", "dev")]);
+        let ours = Launch {
+            labels: labels.clone(),
+            ..launch("k-1")
+        };
+        let ours = runtime().block_on(core.launch(ours, keeping)).unwrap().0;
+        let human = runtime()
+            .block_on(f.launch(crate::agents::tests::request("k-2")))
+            .unwrap();
+        let view = bazhen_store::SnapshotView {
+            host: "h".to_owned(),
+            restart_holders: std::collections::HashMap::new(),
+            shells_report: false,
+            opening_give_up: None,
+        };
+        let agents = f
+            .store
+            .reader()
+            .unwrap()
+            .reads()
+            .snapshot_with_agents(&view, &f.agents.view(), None)
+            .unwrap()
+            .agents;
+        let labels_of = |id: &AgentId| {
+            agents
+                .iter()
+                .find(|agent| &agent.id == id)
+                .map(|agent| agent.labels.clone())
+        };
+        assert_eq!(
+            (labels_of(&ours.agent_id), labels_of(&human.agent_id)),
+            (Some(labels), Some(BTreeMap::new()))
+        );
+    }
+
+    #[test]
+    fn refuses_a_repeat_of_a_launch_s_key_with_other_labels_as_another_request() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let labelled_as = |value: &str| Launch {
+            labels: labelled(&[("task", value)]),
+            ..launch("k-1")
+        };
+        let [first, changed, same] = [labelled_as("t-1"), labelled_as("t-2"), labelled_as("t-1")]
+            .map(
+                |asked| match runtime().block_on(core.launch(asked, keeping)) {
+                    Ok((answer, _)) => Ok(answer.agent_id),
+                    Err(LaunchError::Refused(refused)) => Err(refused.response().status()),
+                    Err(other) => panic!("{other:?}"),
+                },
+            );
         assert_eq!(
             (
                 changed,

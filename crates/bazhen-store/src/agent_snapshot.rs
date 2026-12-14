@@ -2,7 +2,7 @@
 //! each agent with what its terminal, harness and latest note say of it, and each item with what
 //! the human can do about it now.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use bazhen_core::agent::offered_commands;
 use bazhen_protocol::agents::{
@@ -10,7 +10,7 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{Attention, AttentionAction, AttentionKind, AttentionState};
-use bazhen_protocol::names::Role;
+use bazhen_protocol::names::{LabelWord, Role};
 use bazhen_protocol::shells::{TerminalState, TuiTheme};
 use serde::de::DeserializeOwned;
 use unicode_segmentation::UnicodeSegmentation as _;
@@ -185,15 +185,38 @@ pub(crate) fn agents(
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut labels = labels(db)?;
     // Composed once a snapshot for each role, however many agents were launched in it.
     let mut hashes: HashMap<Option<Role>, String> = HashMap::new();
     rows.into_iter()
-        .map(|row| agent(row, view, agents, &mut hashes))
+        .map(|row| {
+            let labelled = labels.remove(&row.id).unwrap_or_default();
+            agent(row, labelled, view, agents, &mut hashes)
+        })
         .collect()
+}
+
+/// Each labelled agent's labels, by its id.
+fn labels(
+    db: &rusqlite::Connection,
+) -> Result<HashMap<String, BTreeMap<LabelWord, LabelWord>>, SnapshotError> {
+    let mut statement = db.prepare("SELECT agent_id, key, value FROM agent_labels")?;
+    let rows = statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .collect::<rusqlite::Result<Vec<(String, String, String)>>>()?;
+    let mut labels: HashMap<String, BTreeMap<LabelWord, LabelWord>> = HashMap::new();
+    for (agent, key, value) in rows {
+        labels
+            .entry(agent)
+            .or_default()
+            .insert(word(key)?, word(value)?);
+    }
+    Ok(labels)
 }
 
 fn agent(
     row: AgentRow,
+    labels: BTreeMap<LabelWord, LabelWord>,
     view: &SnapshotView,
     agents: &dyn AgentView,
     hashes: &mut HashMap<Option<Role>, String>,
@@ -286,6 +309,7 @@ fn agent(
         role,
         model: row.model.map(word).transpose()?,
         permission_mode: row.permission_mode.map(word).transpose()?,
+        labels,
         prompt_changed,
         start_requested_at,
         last_started_at: row.last_started_at,

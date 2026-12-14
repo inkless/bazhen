@@ -35,6 +35,7 @@ const reviewer: Agent = {
   needsRestart: null,
   role: null,
   promptChanged: false,
+  labels: {},
   startRequestedAt: null,
   lastStartedAt: null,
   model: null,

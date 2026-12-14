@@ -1322,7 +1322,7 @@ impl<'a> Walk<'a> {
             for keyword in schema.as_object().into_iter().flat_map(Map::keys) {
                 if !matches!(
                     keyword.as_str(),
-                    "type" | "minLength" | "pattern" | "x-bazhen-check"
+                    "type" | "minLength" | "pattern" | "x-bazhen-check" | "x-bazhen-message"
                 ) {
                     self.problem(path, &format!("the corpus plants no key for `{keyword}`"));
                 }
@@ -1339,6 +1339,9 @@ impl<'a> Walk<'a> {
                     for name in reserved {
                         self.plant(path, &format!("reservedKey/{name}"), key(name), false);
                     }
+                }
+                None if refuses_bang(pattern) => {
+                    self.plant(path, "patternRefusedKey", key("!"), false);
                 }
                 None => self.problem(path, &format!("the corpus plants no key for `{pattern}`")),
             }
@@ -1417,14 +1420,38 @@ impl<'a> Walk<'a> {
         }
     }
 
-    /// The cases that break `pattern`, planted in `held`, the example's string.
-    fn pattern_cases(&mut self, path: &Path, pattern: Option<&str>, held: Option<&str>) {
+    /// The cases that break `pattern`, planted in `held`, the example's string, each within
+    /// `lengths`, the string's least and most characters, so a length refuses none of them.
+    fn pattern_cases(
+        &mut self,
+        path: &Path,
+        pattern: Option<&str>,
+        held: Option<&str>,
+        (min, max): (u64, Option<u64>),
+    ) {
         match (pattern, held) {
             (None, _) => {}
             (Some(pattern), Some(held)) if refused_start(pattern).is_some() => {
                 let start = refused_start(pattern).unwrap_or_default();
-                let leading = json!(format!("{start}{held}"));
-                self.plant(path, "patternRefusedStart", Edit::Put(leading), false);
+                let count = |text: &str| u64::try_from(text.chars().count()).unwrap_or(u64::MAX);
+                let room = max.map_or(usize::MAX, |max| {
+                    usize::try_from(max.saturating_sub(count(&start))).unwrap_or(usize::MAX)
+                });
+                let leading = format!("{start}{}", held.chars().take(room).collect::<String>());
+                let length = count(&leading);
+                if length < min || max.is_some_and(|max| length > max) {
+                    self.problem(
+                        path,
+                        &format!("the corpus plants no string starting `{start}` its lengths take"),
+                    );
+                } else {
+                    self.plant(
+                        path,
+                        "patternRefusedStart",
+                        Edit::Put(json!(leading)),
+                        false,
+                    );
+                }
             }
             (Some(pattern), Some(held)) if refuses_bang(pattern) => {
                 let leading = json!(format!("!{held}"));
@@ -1458,11 +1485,11 @@ impl<'a> Walk<'a> {
         let pattern_cases = pattern;
         let pattern = pattern.filter(|pattern| refused_start(pattern).is_none());
         let patterned = pattern.is_some();
-        self.pattern_cases(path, pattern_cases, value.as_str());
         let min = Self::keyword(node, "minLength")
             .and_then(Value::as_u64)
             .unwrap_or(0);
         let max = Self::keyword(node, "maxLength").and_then(Value::as_u64);
+        self.pattern_cases(path, pattern_cases, value.as_str(), (min, max));
         let trims = Self::keyword(node, "x-bazhen-transform") == Some(&json!("trim"));
         let units = |n: u64| "a".repeat(usize::try_from(n).unwrap_or(0));
         if let Some(pattern) = pattern {
@@ -2166,17 +2193,17 @@ mod tests {
 
     #[test]
     fn plants_a_string_a_pattern_refuses_the_start_of_starting_so_and_every_case_of_a_string() {
-        let field = |pattern: &str| {
+        let field = |pattern: &str, max: u64| {
             json!({
                 "type": "object",
                 "properties": {
-                    "key": { "type": "string", "pattern": pattern, "minLength": 1, "maxLength": 3 },
+                    "key": { "type": "string", "pattern": pattern, "minLength": 1, "maxLength": max },
                 },
                 "required": ["key"],
             })
         };
-        let example = json!({ "key": "k" });
-        let cases = planted_in(&field("^(?!layer:)"), None, &example).unwrap();
+        let example = json!({ "key": "kkkk" });
+        let cases = planted_in(&field("^(?!layer:)", 8), None, &example).unwrap();
         let bodies = |kind: &str| {
             cases
                 .iter()
@@ -2193,16 +2220,21 @@ mod tests {
                 bodies("loneSurrogate"),
             ],
             [
-                vec![(r#"{"key":"layer:k"}"#.to_owned(), false)],
-                vec![(r#"{"key":"aaa"}"#.to_owned(), true)],
-                vec![(r#"{"key":"aaaa"}"#.to_owned(), false)],
+                vec![(r#"{"key":"layer:kk"}"#.to_owned(), false)],
+                vec![(r#"{"key":"aaaaaaaa"}"#.to_owned(), true)],
+                vec![(r#"{"key":"aaaaaaaaa"}"#.to_owned(), false)],
                 vec![(r#"{"key":""}"#.to_owned(), false)],
                 vec![(r#"{"key":"\ud800"}"#.to_owned(), true)],
             ]
         );
-        for unread in ["^(?!a b)", "^(?!)", "^(?!x)y"] {
+        for (unread, max) in [
+            ("^(?!a b)", 8),
+            ("^(?!)", 8),
+            ("^(?!x)y", 8),
+            ("^(?!layer:)", 5),
+        ] {
             assert!(
-                planted_in(&field(unread), None, &example).is_err(),
+                planted_in(&field(unread, max), None, &example).is_err(),
                 "{unread}"
             );
         }
@@ -2675,6 +2707,29 @@ mod tests {
         assert_eq!(
             body("pastMaximum", "/x"),
             Some((false, r#"{"n":1,"x":2.0}"#))
+        );
+    }
+
+    #[test]
+    fn plants_a_key_a_record_s_key_pattern_refuses_and_reads_its_message_as_saying_nothing() {
+        let record = json!({
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z]{1,4}$",
+                "x-bazhen-message": "a key is 1 to 4 letters",
+            },
+        });
+        let cases = planted_in(&record, None, &json!({ "k": "v" })).unwrap();
+        let keyed = cases
+            .iter()
+            .filter(|c| c.path.is_empty() && c.kind.contains("Key"))
+            .map(|c| (c.kind.as_str(), c.accept, c.body.as_str()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            keyed,
+            vec![("patternRefusedKey", false, r#"{"!":"v","k":"v"}"#)]
         );
     }
 

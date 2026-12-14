@@ -221,6 +221,20 @@
       "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
       "type": "string"
     },
+    "labels": {
+      "additionalProperties": {
+        "pattern": "^[A-Za-z0-9\\._-]{1,64}$",
+        "type": "string",
+        "x-bazhen-message": "a label's key or value is 1 to 64 letters, digits, '.', '_' or '-'"
+      },
+      "default": {},
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9\\._-]{1,64}$",
+        "type": "string",
+        "x-bazhen-message": "a label's key or value is 1 to 64 letters, digits, '.', '_' or '-'"
+      },
+      "type": "object"
+    },
     "lastStartedAt": {
       "anyOf": [
         {

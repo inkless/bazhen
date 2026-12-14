@@ -1,11 +1,13 @@
 //! Agents, the snapshot of everything the daemon holds, and the fleet as `bazhen agents --json`
 //! prints it.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{AgentId, AssignmentId, AttentionId, EnvironmentId, TaskId, TerminalId};
 use crate::mail::{Attention, AttentionKind, Message, ObservedMessage};
-use crate::names::{AgentName, ModelName, Role};
+use crate::names::{AgentName, LabelWord, ModelName, Role};
 use crate::notices::Notice;
 use crate::shells::{BusyShell, NeedsRestart, Shell, TuiTheme};
 use crate::tasks::{Assignment, Task};
@@ -426,6 +428,11 @@ pub struct Agent {
     /// daemon's default or the harness's own.
     #[serde(default)]
     pub permission_mode: Option<PermissionMode>,
+    /// What the layer that launched it labelled it with, each label's value by its key; none for
+    /// an agent the human launched.
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Labels"))]
+    pub labels: BTreeMap<LabelWord, LabelWord>,
     /// Whether the prompt it would start with now differs from the one its last start gave it.
     #[serde(default)]
     pub prompt_changed: bool,

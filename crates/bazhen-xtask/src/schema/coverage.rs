@@ -256,6 +256,25 @@ const IGNORED: &[&str] = &[
     "writeOnly",
 ];
 
+/// The keywords of a record's `propertyNames` that narrow only which keys it takes, as `pattern`
+/// narrows a string, so add no place: a key is none of its own. One naming keys, as an `enum` or
+/// a `const` would, says which fields an example must hold, which this walk doesn't read.
+const KEY_NARROWING: &[&str] = &[
+    "type",
+    "pattern",
+    "minLength",
+    "maxLength",
+    "x-bazhen-message",
+];
+
+/// Whether `names`, a record's `propertyNames`, is a string's schema narrowing its keys alone.
+fn narrows_keys(names: &Value) -> bool {
+    names.get("type") == Some(&Value::from("string"))
+        && names
+            .as_object()
+            .is_some_and(|names| names.keys().all(|k| KEY_NARROWING.contains(&k.as_str())))
+}
+
 /// Each keyword of `schema`, at `path`, that this walk can't read, into `out`, so a schema it
 /// would pass over fails instead: one neither `READ` nor `IGNORED` lists, `items` that isn't one
 /// schema, a schema that is neither an object nor `true`, and `additionalProperties: false`, a
@@ -271,8 +290,15 @@ fn unread_keywords(schema: &Value, path: &str, out: &mut Vec<String>) {
             return;
         }
     };
-    for keyword in keywords.keys() {
-        if !READ.contains(&keyword.as_str()) && !IGNORED.contains(&keyword.as_str()) {
+    for (keyword, value) in keywords {
+        if keyword == "propertyNames" {
+            if !narrows_keys(value) {
+                out.push(format!(
+                    "{at}: coverage can't read `propertyNames` but as a string's type, pattern and \
+                     lengths"
+                ));
+            }
+        } else if !READ.contains(&keyword.as_str()) && !IGNORED.contains(&keyword.as_str()) {
             out.push(format!("{at}: coverage can't read `{keyword}`"));
         }
     }
@@ -610,6 +636,47 @@ mod tests {
                 "strict: coverage can't read `additionalProperties: false`, which no example may \
                  send a field no version defines to",
                 "tuple: coverage can't read `items` that isn't one schema",
+            ]
+        );
+    }
+
+    #[test]
+    fn reads_a_record_s_key_names_only_as_a_string_s_type_pattern_and_lengths() {
+        let record = |names: Value| {
+            json!({
+                "type": "object",
+                "properties": {
+                    "r": { "type": "object", "propertyNames": names, "additionalProperties": true },
+                },
+            })
+        };
+        let unread = |names: Value| {
+            let mut problems = Vec::new();
+            unread_keywords(&record(names), "", &mut problems);
+            problems
+        };
+        let said = "r: coverage can't read `propertyNames` but as a string's type, pattern and \
+                    lengths";
+        assert_eq!(
+            [
+                unread(json!({
+                    "type": "string",
+                    "pattern": "^[a-z]+$",
+                    "minLength": 1,
+                    "maxLength": 4,
+                    "x-bazhen-message": "a key is 1 to 4 letters",
+                })),
+                unread(json!({ "type": "string", "enum": ["a", "b"] })),
+                unread(json!({ "type": "string", "const": "a" })),
+                unread(json!({ "pattern": "^a" })),
+                unread(json!({ "$ref": "Key" })),
+            ],
+            [
+                vec![],
+                vec![said.to_owned()],
+                vec![said.to_owned()],
+                vec![said.to_owned()],
+                vec![said.to_owned()],
             ]
         );
     }

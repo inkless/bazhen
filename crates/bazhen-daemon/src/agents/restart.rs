@@ -1710,7 +1710,14 @@ pub(crate) mod tests {
         let nothing = |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(());
         let given = "Keep the notes short.".to_owned();
         let agent = runtime()
-            .block_on(f.agents.launch_given(&request("k-1"), given, nothing))
+            .block_on(f.agents.launch_given(
+                &request("k-1"),
+                crate::agents::Given {
+                    prompt: given.clone(),
+                    labels: std::collections::BTreeMap::new(),
+                },
+                nothing,
+            ))
             .unwrap()
             .0
             .agent_id;

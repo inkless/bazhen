@@ -151,6 +151,7 @@
         "role": "reviewer",
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -211,6 +212,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -291,6 +293,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -350,6 +353,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -724,6 +728,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -839,6 +844,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -898,6 +904,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -957,6 +964,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -1016,6 +1024,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -1075,6 +1084,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -1134,6 +1144,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -1193,6 +1204,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -1252,6 +1264,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -1311,6 +1324,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -1370,6 +1384,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -1528,6 +1543,7 @@
         "role": "reviewer",
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -1686,6 +1702,7 @@
         "role": "reviewer",
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -1844,6 +1861,7 @@
         "role": "reviewer",
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -2002,6 +2020,7 @@
         "role": "reviewer",
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -2160,6 +2179,7 @@
         "role": "reviewer",
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -2318,6 +2338,7 @@
         "role": "reviewer",
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -2398,6 +2419,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -2478,6 +2500,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -2558,6 +2581,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -2638,6 +2662,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -2718,6 +2743,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -2798,6 +2824,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -2878,6 +2905,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -2958,6 +2986,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -3038,6 +3067,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -3118,6 +3148,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -3276,6 +3307,7 @@
         "role": "reviewer",
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -3434,6 +3466,7 @@
         "role": "reviewer",
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -3592,6 +3625,7 @@
         "role": "reviewer",
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -3750,6 +3784,7 @@
         "role": "reviewer",
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -4753,6 +4788,7 @@
         "role": "reviewer",
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -4828,6 +4864,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -4934,6 +4971,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -5008,6 +5046,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -5420,6 +5459,7 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -5596,6 +5636,7 @@
         "role": "reviewer",
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": "2026-11-16T12:00:00.000Z"
@@ -5755,6 +5796,7 @@
         "role": "reviewer",
         "model": null,
         "permissionMode": null,
+        "labels": {},
         "promptChanged": true,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
@@ -6160,6 +6202,7 @@
         "role": null,
         "model": "opus",
         "permissionMode": "ask",
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -6221,6 +6264,7 @@
         "role": null,
         "model": "opus",
         "permissionMode": "acceptEdits",
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -6282,6 +6326,7 @@
         "role": null,
         "model": "opus",
         "permissionMode": "plan",
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -6343,6 +6388,7 @@
         "role": null,
         "model": "gpt-5.5",
         "permissionMode": "auto",
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -6404,6 +6450,7 @@
         "role": null,
         "model": "gpt-5.5",
         "permissionMode": "readOnly",
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
@@ -6465,6 +6512,139 @@
         "role": null,
         "model": null,
         "permissionMode": null,
+        "labels": {},
+        "promptChanged": false,
+        "startRequestedAt": null,
+        "lastStartedAt": null
+      }
+    }
+  },
+  {
+    "name": "example 4, labelled with task and work.role",
+    "wire": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "codex",
+        "project": "p",
+        "cwd": "/w",
+        "state": "exited",
+        "terminalId": null,
+        "generation": null,
+        "externalRef": null,
+        "exit": {
+          "type": "unknown"
+        },
+        "needsRestart": null,
+        "model": "gpt-5.5",
+        "permissionMode": "readOnly",
+        "labels": {
+          "task": "task_1",
+          "work.role": "dev"
+        }
+      }
+    },
+    "parsed": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "codex",
+        "project": "p",
+        "cwd": "/w",
+        "state": "exited",
+        "terminalId": null,
+        "generation": null,
+        "externalRef": null,
+        "exit": {
+          "type": "unknown"
+        },
+        "theme": "dark",
+        "themes": [
+          "dark"
+        ],
+        "attachCommand": null,
+        "commands": [],
+        "resumable": false,
+        "canOpenShell": false,
+        "launchedBy": null,
+        "listening": false,
+        "headline": null,
+        "needsRestart": null,
+        "role": null,
+        "model": "gpt-5.5",
+        "permissionMode": "readOnly",
+        "labels": {
+          "task": "task_1",
+          "work.role": "dev"
+        },
+        "promptChanged": false,
+        "startRequestedAt": null,
+        "lastStartedAt": null
+      }
+    }
+  },
+  {
+    "name": "example 4, labelled with no label",
+    "wire": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "codex",
+        "project": "p",
+        "cwd": "/w",
+        "state": "exited",
+        "terminalId": null,
+        "generation": null,
+        "externalRef": null,
+        "exit": {
+          "type": "unknown"
+        },
+        "needsRestart": null,
+        "model": "gpt-5.5",
+        "permissionMode": "readOnly",
+        "labels": {}
+      }
+    },
+    "parsed": {
+      "verdict": "met",
+      "said": "worker-1 is idle",
+      "agent": {
+        "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "codex",
+        "project": "p",
+        "cwd": "/w",
+        "state": "exited",
+        "terminalId": null,
+        "generation": null,
+        "externalRef": null,
+        "exit": {
+          "type": "unknown"
+        },
+        "theme": "dark",
+        "themes": [
+          "dark"
+        ],
+        "attachCommand": null,
+        "commands": [],
+        "resumable": false,
+        "canOpenShell": false,
+        "launchedBy": null,
+        "listening": false,
+        "headline": null,
+        "needsRestart": null,
+        "role": null,
+        "model": "gpt-5.5",
+        "permissionMode": "readOnly",
+        "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
         "lastStartedAt": null
