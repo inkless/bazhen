@@ -226,3 +226,46 @@ test("the theme switch's story leaves the frame's scheme and the device's theme 
   expect(await read(page, "document.documentElement.dataset.theme")).toBe("light");
   expect(await read(page, "localStorage.getItem('bazhen.theme')")).toBeNull();
 });
+
+test("a menu reports the item picked by its id, and closes", async ({ page }) => {
+  await page.goto("/gallery.html?frame=menu--actions&scheme=light");
+  const menu = page.getByRole("menu", { name: "Agent" });
+  await expect(menu.getByRole("menuitem", { name: "Relaunch" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await menu.getByRole("menuitem", { name: "Copy attach command" }).click();
+  await expect(menu).toBeHidden();
+  await expect(page.getByText("picked: copy-attach")).toBeVisible();
+});
+
+test("a menu item's key is read as words, as the item's shortcut", async ({ page }) => {
+  await page.goto("/gallery.html?frame=menu--actions&scheme=light");
+  await expect(page.getByRole("menuitem", { name: "Rename" })).toHaveAccessibleDescription(
+    "Control Shift R",
+  );
+});
+
+test("a choice menu checks the chosen item and reports another", async ({ page }) => {
+  await page.goto("/gallery.html?frame=menu--choice&scheme=light");
+  const menu = page.getByRole("menu", { name: "Sort: Recent" });
+  await expect(menu.getByRole("menuitemradio", { name: "Recent" })).toBeChecked();
+  await menu.getByRole("menuitemradio", { name: "Name" }).click();
+  await page.getByRole("button", { name: "Sort: Name" }).click();
+  await expect(
+    page.getByRole("menu", { name: "Sort: Name" }).getByRole("menuitemradio", { name: "Name" }),
+  ).toBeChecked();
+});
+
+test("a tooltip describes its control and leaves the control its own name", async ({ page }) => {
+  await page.goto("/gallery.html?frame=tooltip--open&scheme=light");
+  await expect(page.getByRole("tooltip")).toHaveText("Close the agent and its shells");
+  await expect(
+    page.getByRole("button", { name: "Close", exact: true }),
+  ).toHaveAccessibleDescription("Close the agent and its shells");
+});
+
+test("a popover is a dialog named by its heading", async ({ page }) => {
+  await page.goto("/gallery.html?frame=popover--open&scheme=light");
+  await expect(page.getByRole("dialog", { name: "Attach from a terminal" })).toBeVisible();
+});
