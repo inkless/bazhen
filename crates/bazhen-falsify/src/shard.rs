@@ -166,6 +166,23 @@ impl Assignment {
         })
     }
 
+    /// The cut's mutants, by index: the shard that tries each, and its name.
+    #[must_use]
+    pub fn mutants(&self) -> BTreeMap<usize, (usize, &str)> {
+        self.lines
+            .iter()
+            .filter_map(|line| {
+                let mut words = line.splitn(4, ' ');
+                if words.next() != Some("mutant") {
+                    return None;
+                }
+                let index = words.next()?.parse().ok()?;
+                let shard = words.next()?.parse().ok()?;
+                Some((index, (shard, words.next()?)))
+            })
+            .collect()
+    }
+
     /// The lines of this assignment `other` lacks.
     pub fn lacking_in<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'a str> {
         self.lines.difference(&other.lines).map(String::as_str)
