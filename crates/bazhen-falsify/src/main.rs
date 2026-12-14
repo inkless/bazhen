@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bazhen_falsify::by_base::{HARNESS, judge_by_base};
-use bazhen_falsify::ledger::{self, Half, keep, own_binary, sha256_hex};
+use bazhen_falsify::ledger::{self, Half, keep};
 use bazhen_falsify::rust_half::{Unjudged, stopped_by};
 use bazhen_falsify::vitest_half::{judge_args, judge_branch};
 use bazhen_rails::{Env, remove_own_link, root_of, sandboxed};
@@ -111,15 +111,8 @@ fn gather(half: Option<Half>, dir: &Path) -> ExitCode {
         say("usage: falsify gather <head|base> <dir>");
         return ExitCode::from(2);
     };
-    let binary = match own_binary() {
-        Ok(binary) => sha256_hex(&binary),
-        Err(e) => {
-            say(&format!("falsify: gather can't read its own binary: {e}"));
-            return ExitCode::from(1);
-        }
-    };
     let gathered = match ledger::read_all(dir) {
-        Ok(ledgers) => ledger::gather(half, &ledgers, &binary),
+        Ok(ledgers) => ledger::gather(half, &ledgers),
         Err(why) => {
             say(&why);
             return ExitCode::from(1);

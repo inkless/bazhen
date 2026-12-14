@@ -711,7 +711,7 @@ fn the_shards_of_a_run_judge_each_new_rust_test_once_as_the_run_without_shards_d
                 Some((format!("falsify-ledger-head-{}", ledger.shard), ledger))
             })
             .collect();
-        assert_eq!(ledger::gather(Half::Head, &ledgers, "b").code, 0);
+        assert_eq!(ledger::gather(Half::Head, &ledgers).code, 0);
         let mut together: Vec<_> = shards.iter().flat_map(by_test).collect();
         together.sort_by(|a, b| a.0.cmp(&b.0));
         assert_eq!(together, by_test(&whole));

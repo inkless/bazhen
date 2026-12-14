@@ -10,6 +10,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::process::{Command, Stdio};
 
 use bazhen_rails::Env;
 use serde::{Deserialize, Serialize};
@@ -61,8 +62,9 @@ pub struct Ledger {
     pub judged: String,
     /// The commit falsify was built from.
     pub falsify: String,
-    /// The sha256 of the falsify binary that wrote this, in hex.
-    pub binary: String,
+    /// The sha256 of `rustc -vV` in the tree falsify was built from, in hex: shards of one
+    /// commit and toolchain judge alike, though a runner's linker may make another binary.
+    pub toolchain: String,
     /// The code the shard exited with.
     pub code: u8,
     /// [`Assignment::text`].
@@ -71,12 +73,12 @@ pub struct Ledger {
 
 impl Ledger {
     /// The ledger of `shard`'s run, which judged `judged` and exited `code`, written by falsify
-    /// built from `falsify`, whose binary hashes to `binary`.
+    /// built from `falsify` with the toolchain that hashes to `toolchain`.
     #[must_use]
     pub fn of(
         shard: Shard,
         (judged, falsify): (&str, &str),
-        binary: &str,
+        toolchain: &str,
         code: u8,
         assignment: &Assignment,
     ) -> Self {
@@ -90,7 +92,7 @@ impl Ledger {
             of: shard.count,
             judged: judged.to_owned(),
             falsify: falsify.to_owned(),
-            binary: binary.to_owned(),
+            toolchain: toolchain.to_owned(),
             code,
             assignment: assignment.text(),
         }
@@ -142,7 +144,7 @@ pub fn write(dir: &Path, ledger: &Ledger, binary: &[u8]) -> io::Result<()> {
 ///
 /// # Errors
 ///
-/// falsify's commit or binary can't be read, or the ledger can't be written.
+/// falsify's commit, binary or toolchain can't be read, or the ledger can't be written.
 pub fn keep(
     rail_root: &Path,
     env: &Env,
@@ -154,10 +156,11 @@ pub fn keep(
     };
     let falsify = git(&["rev-parse", "HEAD"], rail_root, env)?;
     let binary = own_binary()?;
+    let toolchain = rustc_version(rail_root, env)?;
     let ledger = Ledger::of(
         shard,
         (&judged.head, falsify.trim_end()),
-        &sha256_hex(&binary),
+        &sha256_hex(toolchain.as_bytes()),
         judged.code,
         &judged.assignment,
     );
@@ -165,12 +168,34 @@ pub fn keep(
     Ok(judged.code)
 }
 
+/// `rustc -vV` in `dir`, as its toolchain file picks it.
+fn rustc_version(dir: &Path, env: &Env) -> Result<String, Unjudged> {
+    let out = Command::new("rustc")
+        .arg("-vV")
+        .current_dir(dir)
+        .env_clear()
+        .envs(env.iter())
+        .stdin(Stdio::null())
+        .output()?;
+    if !out.status.success() {
+        return Err(Unjudged::Refused(format!(
+            "falsify: rustc -vV failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
 /// Reads the ledger in each folder in `dir`, by the folder's name.
 ///
 /// # Errors
 ///
-/// `dir` can't be listed, or a folder holds no ledger falsify can read, which it names.
+/// `dir` can't be listed, or a folder holds no ledger falsify can read, which it names. None, when
+/// `dir` isn't there: no shard's artifact was found to download.
 pub fn read_all(dir: &Path) -> Result<BTreeMap<String, Ledger>, String> {
+    if !dir.exists() {
+        return Ok(BTreeMap::new());
+    }
     let entries = fs::read_dir(dir)
         .map_err(|e| format!("falsify: gather can't list {}: {e}", dir.display()))?;
     let mut ledgers = BTreeMap::new();
@@ -197,11 +222,15 @@ pub struct Gathered {
     pub said: Vec<String>,
 }
 
-/// Judges `half`'s ledgers, by the folder each came from, with `binary` the sha256 of the falsify
-/// gathering them: every shard of the run exactly once, all of the half, of one commit and one
-/// falsify, this one, each passing, and all with shard 1's assignment.
+/// Judges `half`'s ledgers, by the folder each came from: one ledger of each shard of the run,
+/// all of the half, of one commit, one falsify and one toolchain, each passing, and all with
+/// shard 1's assignment. A shard the matrix ran twice leaves one ledger, the artifact's later
+/// upload: that the matrix runs each shard once is the standards check's, not gather's.
 #[must_use]
-pub fn gather(half: Half, ledgers: &BTreeMap<String, Ledger>, binary: &str) -> Gathered {
+pub fn gather(half: Half, ledgers: &BTreeMap<String, Ledger>) -> Gathered {
+    if ledgers.is_empty() {
+        return failed(vec![no_ledgers(half)]);
+    }
     let mut wrong = Vec::new();
     let Some(first) = ledgers.values().find(|l| l.shard == 1) else {
         return failed(vec![format!(
@@ -239,9 +268,9 @@ pub fn gather(half: Half, ledgers: &BTreeMap<String, Ledger>, binary: &str) -> G
                 short(&first.falsify)
             ));
         }
-        if l.binary != binary {
+        if l.toolchain != first.toolchain {
             wrong.push(format!(
-                "falsify: {who} was written by another falsify binary than this one"
+                "falsify: {who} was built with another Rust toolchain than shard 1's"
             ));
         }
         if l.code != 0 {
@@ -294,6 +323,15 @@ pub fn gather(half: Half, ledgers: &BTreeMap<String, Ledger>, binary: &str) -> G
     }
 }
 
+/// What gather says when it finds no ledger of `half` at all.
+fn no_ledgers(half: Half) -> String {
+    format!(
+        "falsify: no ledger of the {}'s shards: the shards' artifacts may have expired, as they \
+         are kept 7 days. Re-run all of falsify's legs, not only this check.",
+        half.word()
+    )
+}
+
 fn failed(said: Vec<String>) -> Gathered {
     Gathered { code: 1, said }
 }
@@ -318,7 +356,7 @@ mod tests {
 
     use super::*;
 
-    const BINARY: &str = "b1";
+    const TOOLCHAIN: &str = "t1";
 
     fn assignment(tests: &[(&str, usize)]) -> Assignment {
         let shard_of = tests.iter().map(|(k, s)| ((*k).to_owned(), *s)).collect();
@@ -332,7 +370,7 @@ mod tests {
                     index: k,
                     count: of,
                 };
-                let l = Ledger::of(shard, ("c1", "c1"), BINARY, 0, assigned);
+                let l = Ledger::of(shard, ("c1", "c1"), TOOLCHAIN, 0, assigned);
                 (format!("falsify-head-{k}"), l)
             })
             .collect()
@@ -345,7 +383,7 @@ mod tests {
     #[test]
     fn passes_shards_that_each_ran_once_and_agree() {
         let assigned = assignment(&[("a", 1), ("b", 2)]);
-        let g = gather(Half::Head, &ledgers(3, &assigned), BINARY);
+        let g = gather(Half::Head, &ledgers(3, &assigned));
         assert_eq!(g.code, 0, "{}", said(&g));
         let digest = assigned.digest();
         let prefix = digest.get(..12).unwrap_or_default();
@@ -363,7 +401,7 @@ mod tests {
         let added = assignment(&[("a", 1), ("b", 2), ("c", 3)]).text();
         all.get_mut("falsify-head-2").unwrap().assignment = dropped;
         all.get_mut("falsify-head-3").unwrap().assignment = added;
-        let g = gather(Half::Head, &all, BINARY);
+        let g = gather(Half::Head, &all);
         assert_eq!(g.code, 1);
         assert_eq!(
             g.said,
@@ -381,17 +419,17 @@ mod tests {
         let assigned = assignment(&[("a", 1)]);
         let mut missing = ledgers(3, &assigned);
         missing.remove("falsify-head-3");
-        assert!(said(&gather(Half::Head, &missing, BINARY)).contains("0 ledgers of shard 3/3"));
+        assert!(said(&gather(Half::Head, &missing)).contains("0 ledgers of shard 3/3"));
         let mut twice = ledgers(3, &assigned);
         let copy = twice["falsify-head-2"].clone();
         twice.insert("again".to_owned(), copy);
-        assert!(said(&gather(Half::Head, &twice, BINARY)).contains("2 ledgers of shard 2/3"));
+        assert!(said(&gather(Half::Head, &twice)).contains("2 ledgers of shard 2/3"));
         let mut other = ledgers(3, &assigned);
         other.get_mut("falsify-head-3").unwrap().of = 4;
-        assert!(said(&gather(Half::Head, &other, BINARY)).contains("names 4 shards, shard 1 3"));
+        assert!(said(&gather(Half::Head, &other)).contains("names 4 shards, shard 1 3"));
         let mut no_first = ledgers(2, &assigned);
         no_first.remove("falsify-head-1");
-        assert_eq!(gather(Half::Head, &no_first, BINARY).code, 1);
+        assert_eq!(gather(Half::Head, &no_first).code, 1);
     }
 
     #[test]
@@ -404,18 +442,38 @@ mod tests {
             ("of another commit or attempt", |l| {
                 l.falsify = "c0".to_owned();
             }),
-            ("another falsify binary", |l| l.binary = "b0".to_owned()),
+            ("another Rust toolchain than shard 1's", |l| {
+                l.toolchain = "t0".to_owned();
+            }),
             ("is the base's, not the head's", |l| l.half = Half::Base),
             ("exited 1", |l| l.code = 1),
         ];
         for (why, change) in cases {
             let mut all = ledgers(2, &assigned);
             change(all.get_mut("falsify-head-2").unwrap());
-            let g = gather(Half::Head, &all, BINARY);
+            let g = gather(Half::Head, &all);
             assert_eq!(g.code, 1, "{why}");
             assert!(said(&g).contains(why), "{why}: {}", said(&g));
         }
-        assert_eq!(gather(Half::Base, &ledgers(2, &assigned), BINARY).code, 1);
+        assert_eq!(gather(Half::Base, &ledgers(2, &assigned)).code, 1);
+    }
+
+    #[test]
+    fn says_ledgers_found_nowhere_may_have_expired_and_every_leg_must_rerun() {
+        let dir = std::env::temp_dir().join(format!("falsify-no-ledgers-{}", std::process::id()));
+        let g = gather(Half::Head, &read_all(&dir).unwrap());
+        assert_eq!(
+            (g.code, g.said),
+            (
+                1,
+                vec![
+                    "falsify: no ledger of the head's shards: the shards' artifacts may have \
+                     expired, as they are kept 7 days. Re-run all of falsify's legs, not only \
+                     this check."
+                        .to_owned()
+                ]
+            )
+        );
     }
 
     #[test]

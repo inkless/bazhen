@@ -463,12 +463,16 @@ Each shard lists the tests on a runner of its own, so a listing that differs on 
 leave a test judged twice or nowhere with every leg green. With `--ledger <dir>`, a shard writes
 the assignment it computed into a ledger (`crates/bazhen-falsify/src/ledger.rs`). The ledger
 records which shard judges each new Rust test, and whether breaks or the mutants judge it. It also
-holds the commit judged, falsify's commit, the sha256 of falsify's binary and the shard's exit
-code. Shard 1 leaves its falsify binary beside its ledger. The required `falsify` check then runs
-that binary as `falsify gather head <dir>`, which fails unless:
+holds the commit judged, falsify's commit, the sha256 of `rustc -vV` and the shard's exit code.
+The toolchain stands in for the binary's own hash: a rerun leg can land on a newer runner image
+whose linker makes another binary of the same source. Shard 1 leaves its falsify binary beside
+its ledger. The required `falsify` check then runs that binary as `falsify gather head <dir>`,
+which fails unless:
 
-- every shard left exactly one ledger;
-- all the ledgers are of one commit and one falsify, the binary gathering them;
+- every shard left exactly one ledger, and there are any: none found says the artifacts may have
+  expired (they are kept 7 days) and every leg must be re-run. A shard the matrix ran twice
+  leaves one ledger, so the matrix running each shard once is the standards check's;
+- all the ledgers are of one commit, one falsify and one toolchain;
 - every shard passed;
 - every shard's assignment is shard 1's. Where one differs, gather names the shard and prints the
   lines that differ.
