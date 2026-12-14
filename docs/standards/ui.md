@@ -235,7 +235,8 @@ tap on a phone.
 
 - `Button` for every action, with a `variant`: `primary`, `secondary`, `quiet`, `attention` (what
   waits on the user), `danger` (the confirm of an action that ends or discards something), `link`,
-  and an optional leading `icon`, which the label names.
+  an optional leading `icon`, which the label names, and an optional `kbd`, the key that does the
+  same from anywhere, drawn after the label, on any variant but `link`.
 - `IconButton` for an action that is an icon alone, square at a control's height. Its
   `aria-label` is required, as nothing on screen names it.
 - `ConfirmDialog` for a button that asks first: a modal that traps focus, returns it to the
@@ -252,6 +253,18 @@ tap on a phone.
 - `ThemeSwitch`, the header's System / Light / Dark choice, a `SegmentedControl`.
 - `ToggleButton` for a button that stays pressed until pressed again, such as the key bar's
   sticky Ctrl.
+- `Kbd` for a key or chord, written as key maps write them (`mod+k`): glyphs on Apple's
+  keyboards (⌘K), names elsewhere (Ctrl+Shift+K), and read as words ("Control Shift K"). Beside
+  a control, as a `Button`'s `kbd` or a menu item's `chord`, it describes the control and leaves
+  the label its name. A chord an app's key map refuses is left out.
+- `Tooltip` for a control's name, shown on hover and on keyboard focus. A tooltip repeats, never
+  adds: touch has no hover, so what it says is already the control's name, or on screen.
+- `Popover` for content anchored to a button that isn't a list of actions: focus moves in, and
+  Escape or a press outside closes it.
+- `Menu` for a short list of actions, or a choice of one, anchored to a button, each item with
+  an optional icon, key and description.
+- `Toasts` for the app's one queue of short notices, at the bottom of the page, each read out as
+  it appears. A screen adds one with `toast()`, never a queue of its own.
 
 - `Toolbar` for a row of controls that is one tab stop, such as the key bar.
 
