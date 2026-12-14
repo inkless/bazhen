@@ -351,8 +351,8 @@ impl Daemon {
 
     /// Has `launched` call its shell to run `command`, then `echo <tag>=$?`: `escalated`, asking
     /// to run outside its sandbox, else in it. It allows the call from the inbox if its mode asks
-    /// first. The call's output, the first the model is sent after the prompt, whether or not
-    /// the command ran, and whether its mode asked. The prompt must fit one row of the TUI.
+    /// first. The call's output, once the model is sent it: the command's, or Codex's refusal to
+    /// run it; and whether its mode asked. The prompt must fit one row of the TUI.
     pub(crate) fn ran_as(
         &self,
         model: &FakeResponses,
@@ -370,9 +370,9 @@ impl Daemon {
         let mut output = None;
         let mut asked = false;
         wait_within(&format!("the output of {command:?}"), UP, || {
-            output = tool_outputs(model)
-                .into_iter()
-                .find(|o| !before.contains(o));
+            output = tool_outputs(model).into_iter().find(|o| {
+                !before.contains(o) && (o.contains(&format!("{tag}=")) || o.contains("reject"))
+            });
             if output.is_none()
                 && !asked
                 && let Some(item) = self
