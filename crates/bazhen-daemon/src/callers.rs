@@ -14,9 +14,18 @@ use crate::peer::{self, PeerRead, PeerSocket, Reading, Via};
 use crate::routes::{Shared, closed_if_refusing, fail, header, internal, retry_soon, upgrading};
 use crate::writer::Writer;
 
-/// Who called, as the guard found it: an agent, or the human as none.
+/// Who called, as the guard found it: an agent, or the human as none. Only the daemon makes one,
+/// so a layer has one only from a request the guard let through.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Caller(pub Option<AgentId>);
+pub struct Caller(pub(crate) Option<AgentId>);
+
+impl Caller {
+    /// The agent that called, or none for the human.
+    #[must_use]
+    pub const fn agent(&self) -> Option<&AgentId> {
+        self.0.as_ref()
+    }
+}
 
 /// Who a socket caller is: the human, an agent, or refused, `retry` when it wasn't read in time
 /// or runs where a respawn isn't recorded yet, so the same call may yet be answered.
