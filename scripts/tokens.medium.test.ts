@@ -25,12 +25,14 @@ describe("the committed token source", () => {
 
   it("finds the holder's colours stale when one channel of the committed Rust differs", () => {
     const made = outputs(sourceOf(read, list));
-    const committed = Object.fromEntries(Object.keys(made).map((path) => [path, read(path)]));
-    expect(drift(made, committed)).toEqual([]);
+    // What `tokens.ts --check` compares: the committed file at each path `make tokens` writes.
+    const committed = (files: Record<string, string>) =>
+      Object.fromEntries(Object.keys(made).map((path) => [path, reading(files)(path)]));
+    expect(drift(made, committed({}))).toEqual([]);
     const rust = read(RUST_OUT);
     const edited = rust.replace(/0x[0-9a-f]{2}/, "0xzz");
     expect(edited).not.toBe(rust);
-    expect(drift(made, { ...committed, [RUST_OUT]: edited })).toEqual([RUST_OUT]);
+    expect(drift(made, committed({ [RUST_OUT]: edited }))).toEqual([RUST_OUT]);
   });
 
   it("has every hex filled already, so make tokens rewrites nothing", () => {
