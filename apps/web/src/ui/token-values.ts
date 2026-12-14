@@ -1,4 +1,4 @@
-import type { Oklch, Scheme } from "./token-sheet.ts";
+import type { Oklch, Scheme, ThemeToken } from "./token-sheet.ts";
 import generated from "./tokens.generated.json" with { type: "json" };
 
 /** A resolved colour as `make tokens` writes it, with its sRGB fallback. */
@@ -14,9 +14,17 @@ function table(from: Table, context: string): ReadonlyMap<string, Resolved> {
   return new Map(Object.entries(colours));
 }
 
+const isThemeToken = (entry: [string, Resolved]): entry is [ThemeToken, Resolved] =>
+  Object.hasOwn(generated.theme.light, entry[0]);
+
 /** The app's colours, by token name (`color-text`), under one scheme and contrast. */
-export const themeColours = (scheme: Scheme, moreContrast: boolean) =>
-  table(theme, moreContrast ? `${scheme}-more-contrast` : scheme);
+export const themeColours = (
+  scheme: Scheme,
+  moreContrast: boolean,
+): ReadonlyMap<ThemeToken, Resolved> =>
+  new Map(
+    [...table(theme, moreContrast ? `${scheme}-more-contrast` : scheme)].filter(isThemeToken),
+  );
 
 /** One terminal set's colours, by token name (`color-terminal-bg`). */
 export const terminalColours = (set: Scheme) => table(terminal, set);

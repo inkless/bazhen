@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { contrast, inSrgb, type Scheme } from "./token-sheet.ts";
+import { contrast, inSrgb, tokenVar, type Scheme } from "./token-sheet.ts";
 import { terminalColours, themeColours } from "./token-values.ts";
 
 // Every foreground the screens draw over every background it is drawn on (app.css, ui.css).
@@ -132,5 +132,21 @@ describe("sRGB", () => {
   test("can tell a colour outside it", () => {
     expect(inSrgb({ l: 0.7, c: 0.3, h: 258 })).toBe(false);
     expect(inSrgb({ l: 0.55, c: 0.2, h: 258 })).toBe(true);
+  });
+});
+
+/** Whether `tokenVar` takes a name, decided by the type checker, which `make typecheck` runs. */
+type Takes<Name extends string> = Name extends Parameters<typeof tokenVar>[0] ? true : false;
+
+describe("tokenVar", () => {
+  test("draws a semantic colour by its name, and takes no other name", () => {
+    expect(tokenVar("color-text")).toBe("var(--color-text)");
+    // Each false is a type error if tokenVar takes any string: a typo, or a primitive's name.
+    const takes: {
+      typo: Takes<"color-txet">;
+      primitive: Takes<"color-blue-9">;
+      semantic: Takes<"color-text">;
+    } = { typo: false, primitive: false, semantic: true };
+    expect(takes).toEqual({ typo: false, primitive: false, semantic: true });
   });
 });
