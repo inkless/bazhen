@@ -20,7 +20,7 @@ export const Labelled = () =>
   ));
 
 /** On the selected row's fill, the darkest surface a lamp sits on. */
-export const OnASelectedRow = () => (
+export const OnSelectedRow = () => (
   <div
     style={{ display: "grid", gap: "var(--space-2)", background: "var(--color-surface-selected)" }}
   >

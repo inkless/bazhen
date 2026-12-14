@@ -565,9 +565,14 @@ pre {
   }
 }
 
-/* Forced colours drop the chip's tint: a border keeps it a pill. */
+/* Forced colours drop the chip's tint, so a border keeps it a pill; and they paint a transparent
+   border too, so the not-answering ring's gap is drawn in the background's colour. */
 @media (forced-colors: active) {
   .status-chip {
     border: 1px solid CanvasText;
+  }
+
+  .lamp[data-state="not-answering"] {
+    border-top-color: Canvas;
   }
 }

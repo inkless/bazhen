@@ -24,6 +24,13 @@ const STORIES = storyIdsInSource();
 const shotName = (id: string, scheme: string, width: number) =>
   `${id}--${scheme}-${String(width)}.png`;
 
+/**
+ * Stories shot again under forced colours with no motion, where the tones and the pulse are gone
+ * and shape alone tells their states apart.
+ */
+const FORCED_COLOURS = ["lamp--states"];
+const forcedShotName = (id: string) => `${id}--forced-colours.png`;
+
 /** The id of every story the gallery's sidebar links to. */
 async function storyIds(page: Page): Promise<string[]> {
   await page.goto("/gallery.html");
@@ -120,6 +127,40 @@ for (const id of STORIES) {
   }
 }
 
+for (const id of FORCED_COLOURS) {
+  test(`${id} looks as its baseline in forced colours`, { tag: "@renderer" }, async ({ page }) => {
+    refuseOutsideRenderer();
+    await page.clock.setFixedTime(SHOT_AT);
+    await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+    await page.setViewportSize(SIZES[1]);
+    await drawn(page, id, "light");
+    await expect(page).toHaveScreenshot(forcedShotName(id), { fullPage: true });
+  });
+}
+
+test(
+  "every lamp state draws a shape of its own in forced colours, with no motion",
+  { tag: "@renderer" },
+  async ({ page }) => {
+    refuseOutsideRenderer();
+    await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+    await drawn(page, "lamp--states", "light");
+    const lamps = page.locator(".lamp");
+    const states = await lamps.evaluateAll((all) => all.map((el) => el.dataset["state"] ?? ""));
+    expect(states).toHaveLength(8);
+    // Each state is drawn by the one lamp, in one place, so two alike shapes draw alike pixels.
+    const lamp = lamps.first();
+    const drawnAs: string[] = [];
+    for (const state of states) {
+      await lamp.evaluate((el, name) => {
+        el.dataset["state"] = name;
+      }, state);
+      drawnAs.push((await lamp.screenshot()).toString("base64"));
+    }
+    expect(new Set(drawnAs).size).toBe(states.length);
+  },
+);
+
 test("the gallery lists exactly the stories the story files export", async ({ page }) => {
   expect(STORIES).not.toEqual([]);
   expect((await storyIds(page)).toSorted()).toEqual(STORIES);
@@ -138,11 +179,13 @@ test("a screenshot test refuses to run where the renderer's marker is missing", 
 test("the baselines are exactly the screenshots the stories make", () => {
   // With no story named, redrawing would delete every baseline.
   expect(STORIES).not.toEqual([]);
-  const named = new Set(
-    STORIES.flatMap((id) =>
+  expect(FORCED_COLOURS.filter((id) => !STORIES.includes(id))).toEqual([]);
+  const named = new Set([
+    ...STORIES.flatMap((id) =>
       SCHEMES.flatMap((scheme) => SIZES.map((size) => shotName(id, scheme, size.width))),
     ),
-  );
+    ...FORCED_COLOURS.map(forcedShotName),
+  ]);
   const held = existsSync(SNAPSHOTS) ? readdirSync(SNAPSHOTS) : [];
   const orphaned = held.filter((name) => !named.has(name)).toSorted();
   // Redrawing them drops the baselines of a story that's gone, so the copy brought back holds
