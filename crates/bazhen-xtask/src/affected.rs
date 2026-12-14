@@ -110,7 +110,7 @@ const E2E_ROOTS: [&str; 5] = [
 /// `(a, b)`: a's own code, in `src/` or `build.rs`, runs b's binary or reads b's files, which no
 /// cargo dependency shows; so what a builds changes with b. With `TESTED_WITH` and `NOT_EDGES`,
 /// kept to what the sources show by `names_each_edge_its_sources_show`.
-pub(crate) const RUNS: [(&str, &str); 28] = [
+pub(crate) const RUNS: [(&str, &str); 30] = [
     ("bazhen", "bazhen-daemon-bin"),
     ("bazhen-daemon", "bazhen"),
     ("bazhen-daemon", "bazhen-capped"),
@@ -124,11 +124,13 @@ pub(crate) const RUNS: [(&str, &str); 28] = [
     ("bazhen-standards", "bazhen"),
     ("bazhen-standards", "bazhen-core"),
     ("bazhen-standards", "bazhen-daemon"),
+    ("bazhen-standards", "bazhen-daemon-bin"),
     ("bazhen-standards", "bazhen-falsify"),
     ("bazhen-standards", "bazhen-harness"),
     ("bazhen-standards", "bazhen-holder"),
     ("bazhen-standards", "bazhen-holder-engine"),
     ("bazhen-standards", "bazhen-holder-proto"),
+    ("bazhen-standards", "bazhen-hook"),
     ("bazhen-standards", "bazhen-peer"),
     ("bazhen-standards", "bazhen-protocol"),
     ("bazhen-standards", "bazhen-store"),
