@@ -367,6 +367,8 @@ impl Host for Machine {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Read as _;
+
     use super::*;
 
     #[test]
@@ -434,11 +436,19 @@ mod tests {
 
     #[test]
     fn gives_up_on_a_command_still_running_at_its_limit() {
+        let (mut ended, end) = std::io::pipe().unwrap();
         let mut sleep = Command::new("sleep");
-        sleep.arg("5");
+        sleep.arg("1").stderr(end);
         let started = Instant::now();
         let output = output_within(sleep, Duration::from_millis(200));
-        assert!(started.elapsed() < Duration::from_secs(4), "{output:?}");
+        let gave_up = started.elapsed();
+        // The pipe ends once the sleep has, and the thread waiting on it has let its command go,
+        // so no process the test started outlives it.
+        let _ = ended.read_to_end(&mut vec![]);
+        assert!(
+            gave_up < Duration::from_millis(800),
+            "{gave_up:?} {output:?}"
+        );
         assert!(output.is_err_and(|why| why.contains("didn't end within")));
     }
 
