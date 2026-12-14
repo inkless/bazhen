@@ -639,15 +639,6 @@ body {
   background: var(--color-surface);
 }
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 /* Forced colours drop backgrounds: chips and the dot get a border, and the selected row a bar,
    which an outline would make look like focus. */
 @media (forced-colors: active) {

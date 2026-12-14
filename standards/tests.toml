@@ -45,6 +45,9 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/gallery/Gallery.tsx" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/gallery/Frame.tsx" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/gallery/kit.tsx" = "tests/e2e/gallery.spec.ts"
+"apps/web/src/ui/Menu.tsx" = "tests/e2e/gallery.spec.ts"
+"apps/web/src/ui/Popover.tsx" = "tests/e2e/gallery.spec.ts"
+"apps/web/src/ui/Tooltip.tsx" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/ui/ThemeSwitch.tsx" = "tests/e2e/health.spec.ts"
 
 # Files only ever appended to: each must start, byte for byte, with its copy at the merge base with
