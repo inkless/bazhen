@@ -88,12 +88,16 @@ mod tests {
 
     #[test]
     fn logs_where_a_panic_happened_but_never_what_its_message_formatted() {
+        let before = std::panic::take_hook();
         log_panics(Also::Nowhere);
         let secret = "s3cret";
         let log = logged(|| {
             let _ = std::panic::catch_unwind(|| panic!("typed {secret}"));
             let _ = std::panic::catch_unwind(|| panic!("xyzzy"));
         });
+        // The test's own hook back, so an assertion that fails tells where.
+        drop(std::panic::take_hook());
+        std::panic::set_hook(before);
         assert!(!log.contains("s3cret"), "{log}");
         assert!(log.contains("a formatted message of 12 bytes"), "{log}");
         assert!(log.contains("xyzzy"), "{log}");
