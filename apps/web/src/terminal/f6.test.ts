@@ -123,6 +123,14 @@ describe("keepF6", () => {
     });
   });
 
+  it("swallows F6 a user bound to nothing, sending nothing", () => {
+    expect(guarded(true, new Map([["f6", ""]]))()).toEqual({
+      sent: [],
+      stopped: true,
+      prevented: true,
+    });
+  });
+
   it("sends the text a user bound F6 to, not xterm.js's", () => {
     expect(guarded(true, new Map([["f6", "\x1bOQ"]]))().sent).toEqual(["\x1bOQ"]);
   });
