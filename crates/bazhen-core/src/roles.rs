@@ -69,11 +69,23 @@ pub struct UserRole {
 /// A user's file the roles in force leave out, and why: in the TypeScript daemon's words, which
 /// name the roles it grants, and as served to whoever asks, agents too, which name only where in
 /// the file the problem is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Skipped {
     pub file: String,
     pub words: String,
     pub served: String,
+}
+
+/// The file and the served form, and the words by their length alone, since they can name what a
+/// person typed.
+impl std::fmt::Debug for Skipped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Skipped")
+            .field("file", &self.file)
+            .field("words", &self.words.len())
+            .field("served", &self.served)
+            .finish()
+    }
 }
 
 /// The roles in force: the built-ins, each replaced whole by a user file of its key, and the user

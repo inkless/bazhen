@@ -27,10 +27,20 @@ pub const SYNTAX: &str = "its front matter isn't YAML: ";
 /// Why a file isn't a role, twice: in the TypeScript daemon's words, which can quote the file (an
 /// unknown key's name), and as served to whoever asks, agents too, which names a line and a fixed
 /// kind of problem and never quotes the file.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Problem {
     pub words: String,
     pub served: String,
+}
+
+/// The served form, and the words by their length alone, since they can quote the file.
+impl std::fmt::Debug for Problem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Problem")
+            .field("words", &self.words.len())
+            .field("served", &self.served)
+            .finish()
+    }
 }
 
 impl Problem {

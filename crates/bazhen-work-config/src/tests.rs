@@ -1,12 +1,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use bazhen_core::role_file::FILE_MAX;
+use bazhen_core::role_file::{FILE_MAX, RoleSource, parse_role};
+use bazhen_core::roles::{UserRole, resolve_roles};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RoleProblem;
 
 use crate::test_log::logged;
-use crate::{Config, Snapshot};
+use crate::{Config, Snapshot, builtin};
 
 /// A folder of the test's own, removed when the test ends, whether or not it passed.
 struct TempDir(PathBuf);
@@ -353,7 +354,25 @@ fn says_nothing_a_person_typed_in_a_role_or_prompt_file_to_agents_or_the_log() {
              {{fleet}}, {{title}} and {{prompt}}; Bazhen's own stands",
         ]
     );
-    let words = format!("{served:?}{log}");
+    let read = |file: &str| std::fs::read(config.path().join("roles").join(file)).unwrap();
+    let mut kept = Vec::new();
+    let mut debugged = Vec::new();
+    for key in ["keyed", "named", "quoted"] {
+        let problem = parse_role(key, &read(&format!("{key}.md")), RoleSource::User).unwrap_err();
+        kept.push(problem.words.clone());
+        debugged.push(format!("{problem:?}"));
+    }
+    let granting = UserRole {
+        file: "roles/granting.md".to_owned(),
+        role: parse_role("granting", &read("granting.md"), RoleSource::User).unwrap(),
+    };
+    for skipped in resolve_roles(&builtin::roles(), &[granting]).1 {
+        kept.push(skipped.words.clone());
+        debugged.push(format!("{skipped:?}"));
+    }
+    let quoting: Vec<bool> = kept.iter().map(|words| words.contains("secret")).collect();
+    assert_eq!(quoting, [true, false, false, true], "{kept:?}");
+    let words = format!("{served:?}{debugged:?}{log}").to_lowercase();
     assert!(!words.contains("secret"), "{words}");
 }
 
