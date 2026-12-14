@@ -1152,7 +1152,7 @@ mod tests {
             let alone = config.display().to_string();
             Arc::new(move || {
                 Arc::new(RolesNow {
-                    book: bazhen_core::roles::resolve_roles(&[], &[]).0,
+                    book: bazhen_core::roles::RoleBook::new(Vec::new()),
                     problems: Vec::new(),
                     notices: Vec::new(),
                     alone: alone.clone(),
