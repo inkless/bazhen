@@ -116,6 +116,17 @@ fn main() -> ExitCode {
                 writeln!(stderr, "  - {entry}").ok();
             }
         }
+        let landed = bazhen_standards::renames_landed(&tree, base);
+        if !landed.is_empty() {
+            writeln!(
+                stderr,
+                "WORKFLOW_RENAMED entries that have landed on main, to drop (standards/crates.toml):"
+            )
+            .ok();
+            for entry in &landed {
+                writeln!(stderr, "  - {entry}").ok();
+            }
+        }
     }
     if found.is_empty() {
         return ExitCode::SUCCESS;

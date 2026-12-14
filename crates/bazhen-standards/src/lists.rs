@@ -62,7 +62,7 @@ pub struct WorkflowNamed {
     pub why: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Renamed {
     pub was: String,
