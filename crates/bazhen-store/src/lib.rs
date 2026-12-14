@@ -160,11 +160,13 @@ impl Store {
 
     /// The database at `path`, migrated through `core` as the core's migrations, then each of
     /// `layers` in turn, as `open_layered` does: for a test of a layer's migrations against the
-    /// core's at each point.
+    /// core's at each point. Only such a test calls it: the daemon opens with the core's own
+    /// migrations, through `open_layered`.
     ///
     /// # Errors
     ///
     /// As [`Store::open_layered`].
+    #[doc(hidden)]
     pub fn open_segments(
         path: &Path,
         core: &[Migration],
