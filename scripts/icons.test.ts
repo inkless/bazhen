@@ -73,6 +73,26 @@ describe("parseIcon", () => {
     expect(() => parseIcon("x", svg('<!-- hi --><path d="M0 0" />'))).toThrow(refusal);
   });
 
+  describe("a licence line that isn't Lucide's whole line", () => {
+    const refusal = "a comment other than Lucide's licence line";
+    const body = svg('<path d="M0 0" />').replace(/^.*\n/, "");
+
+    it("is refused when an HTML parser ends the comment early at --!>", () => {
+      const evil = "<!-- @license lucide-static v1.0.0 --!><img src=x onerror=alert(1)><!-- -->\n";
+      expect(() => parseIcon("x", evil + body)).toThrow(refusal);
+    });
+
+    it("is refused when a script sits inside the comment", () => {
+      const evil = "<!-- @license lucide-static v1.0.0 - ISC <script>x()</script> -->\n";
+      expect(() => parseIcon("x", evil + body)).toThrow(refusal);
+    });
+
+    it("is refused when the version isn't x.y.z", () => {
+      const evil = "<!-- @license lucide-static v1 - ISC -->\n";
+      expect(() => parseIcon("x", evil + body)).toThrow(refusal);
+    });
+  });
+
   it("refuses an svg attribute named for what every object has", () => {
     expect(() => parseIcon("x", svg('<path d="M0 0" />', [...ROOT, 'constructor="x"']))).toThrow(
       "svg has constructor",

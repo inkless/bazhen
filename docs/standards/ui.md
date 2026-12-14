@@ -135,11 +135,12 @@ client; the web draws them through `apps/web/src/ui/Icon.tsx`, from `icons.gener
 `make icons` writes and `make check` finds stale.
 
 - `<Icon name="check" />` is how a screen draws one. `name` is typed from the generated file, so a
-  name the set lacks fails `make typecheck`. `make lint` (`bazhen/icon-only`) fails a JSX `<svg>`,
-  a `createElement("svg")` (also `React.createElement` and any `x.createElement`) and any
-  `dangerouslySetInnerHTML`, in `apps/web/src` outside `apps/web/src/ui/Icon.tsx`. It doesn't see an svg whose tag
-  is a variable, or an SVG file or `data:` URI used as an image or a CSS background: review keeps
-  those out.
+  name the set lacks fails `make typecheck`. `make lint` (`bazhen/icon-only`) fails, in
+  `apps/web/src` outside `apps/web/src/ui/Icon.tsx`: a JSX `<svg>`; `createElement("svg")` (also
+  `React.createElement` and any `x.createElement`) and `createElementNS(ns, "svg")`;
+  `dangerouslySetInnerHTML`; an assignment to `innerHTML` or `outerHTML`; and `insertAdjacentHTML`.
+  It doesn't see an svg whose tag is a variable, or an SVG file or `data:` URI used as an image or
+  a CSS background: review keeps those out.
 - An icon takes the text's colour, so it follows the theme and forced colours; it has no colour or
   `className` of its own. `size` is `sm` or `md` (`--size-icon-sm`, `--size-icon-md`).
 - With no `label` it is decoration, hidden from assistive technology: the text beside it, or the

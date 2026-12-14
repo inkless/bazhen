@@ -43,8 +43,11 @@ const SHAPE_ATTRIBUTES = new Map<string, string[]>([
   ["polyline", ["points"]],
   ["polygon", ["points"]],
 ]);
-/** How every file of Lucide's begins: a licence line, which the parser drops. */
-const LICENCE_COMMENT = "<!-- @license lucide-static v";
+/**
+ * The line every file of Lucide's begins with, which the parser drops. Matched whole: a comment
+ * that only starts like it could end early, as `--!>` does in an HTML parser, and hold markup.
+ */
+const LICENCE_LINE = /^<!-- @license lucide-static v\d+\.\d+\.\d+ - ISC -->\n/;
 /** An icon's name, which is its file's and a key of the generated module. */
 const ICON_NAME = /^[a-z0-9-]+$/;
 /** A value of numbers and path commands: nothing that closes a JSX string or opens an expression. */
@@ -74,9 +77,9 @@ export function parseIcon(name: string, svg: string): Shape[] {
   const fail = (why: string): never => {
     throw new Error(`${ICONS_DIR}/${name}.svg: ${why}`);
   };
-  // Lucide's licence line is dropped on purpose, by where it ends; any other comment is refused,
+  // Lucide's licence line is dropped on purpose, by its length; any other comment is refused,
   // since one could split a tag the rest of this reads.
-  const licence = svg.startsWith(LICENCE_COMMENT) ? svg.indexOf("-->") + "-->".length : 0;
+  const licence = LICENCE_LINE.exec(svg)?.[0].length ?? 0;
   const text = svg.slice(licence).trim();
   if (text.includes("<!--")) fail("a comment other than Lucide's licence line");
   const shapes: Shape[] = [];

@@ -393,4 +393,34 @@ describe("icon-only", () => {
       ),
     ).toEqual([1, 2, 3]);
   });
+
+  it("flags createElementNS of svg, and no other namespace element", () => {
+    expect(
+      drawn(
+        [
+          "declare const document: { createElementNS(ns: string, tag: string): unknown };",
+          'const ns = "http://www.w3.org/2000/svg";',
+          'void document.createElementNS(ns, "svg");',
+          'void document.createElementNS(ns, "path");',
+          'void document.createElementNS("svg", "g");',
+        ].join("\n"),
+      ),
+    ).toEqual([3]);
+  });
+
+  it("flags an assignment to innerHTML or outerHTML and any insertAdjacentHTML, and no read or other write", () => {
+    expect(
+      drawn(
+        [
+          "declare const el: { innerHTML: string; outerHTML: string; textContent: string };",
+          "declare const adjacent: { insertAdjacentHTML(where: string, html: string): void };",
+          'el.innerHTML = "<svg/>";',
+          'el["outerHTML"] = "x";',
+          'adjacent.insertAdjacentHTML("beforeend", "x");',
+          'el.textContent = "x";',
+          "void el.innerHTML;",
+        ].join("\n"),
+      ),
+    ).toEqual([3, 4, 5]);
+  });
 });

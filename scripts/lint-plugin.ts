@@ -433,14 +433,17 @@ const stdioGuard = {
 const DRAW_ICON =
   "Draw an icon with <Icon name=... /> from apps/web/src/ui/Icon.tsx; add the icon to design/icons/ (make icons) if the set lacks it.";
 const NO_HTML =
-  "The web app sets no HTML: dangerouslySetInnerHTML is how an svg of its own would get in. Draw an icon with <Icon /> (apps/web/src/ui/Icon.tsx).";
+  "The web app sets no HTML (dangerouslySetInnerHTML, innerHTML, outerHTML, insertAdjacentHTML): it is how an svg of its own would get in. Draw an icon with <Icon /> (apps/web/src/ui/Icon.tsx).";
+const SETS_HTML = new Set(["innerHTML", "outerHTML"]);
 
 const isHtmlKey = (key: unknown) => nameOf(key) === "dangerouslySetInnerHTML";
 
 /**
  * `icon-only`: the web draws an `svg` in one place, `Icon`. A JSX `svg`, a `createElement` of the
- * string "svg" (by `createElement` or any `x.createElement`), and any `dangerouslySetInnerHTML`,
- * as a JSX attribute or an object key, are errors; the one file that draws icons has the rule off.
+ * string "svg" (by `createElement` or any `x.createElement`), a `createElementNS` whose second
+ * argument is "svg", any `dangerouslySetInnerHTML` (a JSX attribute or an object key), an
+ * assignment to `innerHTML` or `outerHTML` and any `insertAdjacentHTML` are errors; the one file
+ * that draws icons has the rule off.
  * An svg named through a variable, or loaded as an image, is for review.
  */
 const iconOnly = {
@@ -466,9 +469,24 @@ const iconOnly = {
         if (isHtmlKey(node["key"])) context.report({ node, message: NO_HTML });
       },
       CallExpression(node: Node) {
-        const [first] = nodes(node["arguments"]);
-        if (calleeName(node["callee"]) === "createElement" && nameOf(first) === "svg") {
+        const [first, second] = nodes(node["arguments"]);
+        const callee = calleeName(node["callee"]);
+        if (
+          (callee === "createElement" && nameOf(first) === "svg") ||
+          (callee === "createElementNS" && nameOf(second) === "svg")
+        ) {
           context.report({ node, message: DRAW_ICON });
+        } else if (callee === "insertAdjacentHTML") {
+          context.report({ node, message: NO_HTML });
+        }
+      },
+      AssignmentExpression(node: Node) {
+        const target = node["left"];
+        if (isNode(target) && target.type === "MemberExpression") {
+          const name = memberName(target);
+          if (name !== undefined && SETS_HTML.has(name)) {
+            context.report({ node, message: NO_HTML });
+          }
         }
       },
     };
