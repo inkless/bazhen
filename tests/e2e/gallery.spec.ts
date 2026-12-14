@@ -350,3 +350,43 @@ test("a popover is a dialog named by its heading", async ({ page }) => {
   await page.goto("/gallery.html?frame=popover--open&scheme=light");
   await expect(page.getByRole("dialog", { name: "Attach from a terminal" })).toBeVisible();
 });
+
+test("a segmented control's tabs are one tab stop, the arrows select, and a disabled one is skipped", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=segmented-control--tabs&scheme=light");
+  const views = page.getByRole("tablist", { name: "Agent" });
+  await page.keyboard.press("Tab");
+  await expect(views.getByRole("tab", { name: "Terminal" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(views.getByRole("tab", { name: "PRs" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel")).toHaveText("The prs panel.");
+  await page.keyboard.press("Tab");
+  expect(await read(page, "document.activeElement?.closest('[role=tablist]') ?? null")).toBeNull();
+
+  await page.goto("/gallery.html?frame=segmented-control--disabled&scheme=light");
+  await page.getByRole("tablist", { name: "Agent" }).getByRole("tab", { name: "Terminal" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Task" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "PRs" })).toHaveAttribute("aria-disabled", "true");
+});
+
+test("a segmented control's radios are one tab stop, the arrows select, and a count is in the name", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=segmented-control--radio&scheme=light");
+  const show = page.getByRole("radiogroup", { name: "Show" });
+  await page.keyboard.press("Tab");
+  await expect(show.getByRole("radio", { name: "All" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(show.getByRole("radio", { name: "You" })).toBeChecked();
+  await expect(show.getByRole("radio", { name: "All" })).not.toBeChecked();
+  await page.keyboard.press("Tab");
+  expect(
+    await read(page, "document.activeElement?.closest('[role=radiogroup]') ?? null"),
+  ).toBeNull();
+
+  await page.goto("/gallery.html?frame=segmented-control--with-counts&scheme=light");
+  await expect(page.getByRole("radio", { name: "Waiting, 3", exact: true })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "All, 12", exact: true })).not.toBeChecked();
+});

@@ -84,6 +84,20 @@ pre {
   transition: background-color var(--duration-fast) var(--easing-standard);
 }
 
+.button:has(> .icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: var(--size-control);
+  height: var(--size-control);
+  padding: 0;
+}
+
 .button[data-hovered] {
   background: var(--color-surface-hover);
 }
@@ -138,13 +152,16 @@ pre {
 
 .segmented {
   display: inline-flex;
+  width: fit-content;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-s);
 }
 
 .segment {
-  min-height: var(--size-hit-min);
-  padding: 0 var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-3);
   border: 0;
   background: none;
   color: var(--color-text-muted);
@@ -160,6 +177,23 @@ pre {
 .segment[data-selected] {
   background: var(--color-surface-selected);
   color: var(--color-text);
+}
+
+/* Outranks the hit-area minimum every button takes, so a segment is a control's height. */
+.segmented > .segment {
+  min-height: var(--size-control);
+}
+
+/* Fainter than an unchosen segment's muted text; a disabled control is exempt from contrast. */
+.segment[data-disabled] {
+  color: var(--color-border-strong);
+  cursor: default;
+}
+
+.segment-count {
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+  font-variant-numeric: tabular-nums;
 }
 
 .modal-overlay {
