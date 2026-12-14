@@ -214,11 +214,12 @@ not part of the build.
 
 A story file is `X.stories.tsx` beside the component, in the Component Story Format's shape. Its
 default export is `{ title, component }`, with `satisfies StoryMeta`
-(`apps/web/src/gallery/gallery.ts`). `component` names what the file covers, and only a story of
-no component, such as the colour tokens, leaves it out. Each named export is a story, a component with no props that shows one
-variant or state, or a few as labelled rows (`Case` in `apps/web/src/gallery/kit.tsx`). A story
-uses `ui/` wrappers and semantic tokens only, as a screen does. One that needs the scheme it is
-drawn in reads `useScheme()`, never the page's root.
+(`apps/web/src/gallery/gallery.ts`). `component` names what the file covers, and only a story of no
+component, such as the colour tokens, leaves it out. Each named export is a story, a component with
+no props that shows one variant or state, or a few as labelled rows (`Case` in
+`apps/web/src/gallery/kit.tsx`). A story uses the wrappers in `apps/web/src/ui/` and semantic
+tokens only, as a screen does. One that needs the scheme it is drawn in reads `useScheme()`, never
+the page's root.
 
 The index shows the chosen story twice, in a light pane and a dark pane, each a `color-scheme` of
 its own. _Coarse input_ sets the tokens of `@media (pointer: coarse)` on both, so finger sizes
