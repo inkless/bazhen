@@ -1198,7 +1198,32 @@ mod tests {
 
     /// Where a crate's source may name `apps/web`, `design/` or `"apps"`: `(file, what the line
     /// holds, why)`. Each reads nothing of `WEB_PATHS` that `WEB_READ_BY` doesn't name.
-    const WEB_MENTIONS: [(&str, &str, &str); 22] = [
+    const WEB_MENTIONS: [(&str, &str, &str); 27] = [
+        (
+            "crates/bazhen-standards/src/web_tools.rs",
+            "\"apps/web/\",",
+            "what pins skips, where the standards refuse a tool named; its tests read none",
+        ),
+        (
+            "crates/bazhen-standards/src/web_tools.rs",
+            "\"design/\",",
+            "what pins skips, where the standards refuse a tool named; its tests read none",
+        ),
+        (
+            "crates/bazhen-standards/src/web_tools.rs",
+            "\"scripts/token-source.\",",
+            "what pins skips, where the standards refuse a tool named; its tests read none",
+        ),
+        (
+            "crates/bazhen-standards/src/web_tools.rs",
+            "\"scripts/tokens.\",",
+            "what pins skips, where the standards refuse a tool named; its tests read none",
+        ),
+        (
+            "crates/bazhen-standards/src/web_tools.rs",
+            "\"scripts/tokens-web.\",",
+            "what pins skips, where the standards refuse a tool named; its tests read none",
+        ),
         (
             "crates/bazhen-xtask/tests/pins.rs",
             "\"apps/web/\",",
@@ -1442,7 +1467,12 @@ mod tests {
 
     /// The paths of the `SKIPPED` array in `text`, the source of the scan for pins.
     fn skipped_by_pins(text: &str) -> Vec<&str> {
-        let Some((_, rest)) = text.split_once("const SKIPPED: [&str; ") else {
+        listed(text, "SKIPPED")
+    }
+
+    /// The strings of the `&str` array const `name` in the Rust `text`.
+    fn listed<'t>(text: &'t str, name: &str) -> Vec<&'t str> {
+        let Some((_, rest)) = text.split_once(&format!("const {name}: [&str; ")) else {
             return Vec::new();
         };
         let list = rest.split_once("];").map_or(rest, |(list, _)| list);
@@ -1463,6 +1493,27 @@ mod tests {
         assert_eq!(
             skipped_by_pins("const TOOLS: [&str; 1] = [\"a\"];"),
             [] as [&str; 0]
+        );
+    }
+
+    // pins skips `WEB_PATHS`, so the standards, which run on every change, refuse a tool named
+    // there: their list must be the same one.
+    #[test]
+    fn holds_the_standards_check_of_tools_named_by_the_web_to_its_paths() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let standards = fs::read_to_string(root.join("bazhen-standards/src/web_tools.rs")).unwrap();
+        assert_eq!(listed(&standards, "WEB_PATHS"), WEB_PATHS);
+        // Controls: another const's list, and one of the name that isn't of `&str`.
+        assert_eq!(
+            listed("const A: [&str; 1] = [\"a\"];", "WEB_PATHS"),
+            [] as [&str; 0]
+        );
+        assert_eq!(
+            listed(
+                "const WEB_PATHS: [&str; 1] = [\"a/\"];\nconst B: [&str; 1] = [\"b\"];",
+                "WEB_PATHS"
+            ),
+            ["a/"]
         );
     }
 

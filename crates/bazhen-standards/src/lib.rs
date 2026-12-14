@@ -44,6 +44,7 @@ pub mod socket_flags;
 pub mod test_code;
 pub mod tree;
 pub mod unsafe_modules;
+pub mod web_tools;
 pub mod workflows;
 
 use finding::Finding;
@@ -93,6 +94,7 @@ pub fn check(
     out.extend(names::failures(tree, &makefile.menu()));
     out.extend(workflows::failures(tree, &makefile.targets));
     out.extend(context::failures(tree));
+    out.extend(web_tools::failures(tree));
     out.extend(manifests::failures(tree));
     let sources = Sources::read(tree);
     out.extend(sources.failures.iter().cloned());
