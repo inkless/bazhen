@@ -14,6 +14,7 @@ mod frame;
 mod json;
 #[cfg(feature = "schema")]
 pub mod schema;
+mod terminal_colours;
 mod version;
 
 pub use frame::{

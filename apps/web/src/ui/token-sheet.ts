@@ -85,8 +85,14 @@ export type ThemeToken = keyof (typeof import(
   { with: { type: "json" } }
 ))["theme"]["light"];
 
+/** A terminal set's colour, as the generated stylesheet names it under `[data-terminal]`. */
+export type TerminalToken = keyof (typeof import(
+  "./tokens.generated.json",
+  { with: { type: "json" } }
+))["terminal"]["dark"];
+
 /** A semantic colour as a CSS value, for code that draws every colour by its name: the swatches. */
-export const tokenVar = (name: ThemeToken) => `var(--${name})`;
+export const tokenVar = (name: ThemeToken | TerminalToken) => `var(--${name})`;
 
 /** An opaque colour as `#rrggbb`, for what takes no CSS colour function, as xterm.js's theme. */
 export const toHex = (colour: Oklch) => `#${linearSrgb(colour).map(hexChannel).join("")}`;

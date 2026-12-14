@@ -40,12 +40,12 @@
     "STREAM_FRAME_MAX_BYTES": 1048576,
     "TERMINAL_COLOURS": {
       "dark": {
-        "background": "#0f0f10",
-        "text": "#eaebee"
+        "background": "#0d1110",
+        "text": "#d7dfda"
       },
       "light": {
-        "background": "#fdfdfd",
-        "text": "#202225"
+        "background": "#fcfcfa",
+        "text": "#15171a"
       }
     },
     "VISIBILITY_HEARTBEAT_MS": 30000

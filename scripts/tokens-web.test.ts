@@ -6,6 +6,7 @@ import {
   cssValue,
   modeColourProblems,
   terminalProblems,
+  terminalSchemeProblems,
   webProblems,
 } from "./tokens-web.ts";
 
@@ -150,8 +151,14 @@ describe("css", () => {
     expect(block("(prefers-reduced-motion: reduce)")).toContain("--duration-fast: 0ms;");
   });
 
-  it("draws each terminal set on its scheme's side of light-dark()", () => {
-    expect(sheet).toContain("--color-terminal-bg: light-dark(oklch(1 0 0), oklch(0 0 0));");
+  it("draws each terminal set in its own scope, and none on :root, whatever the page's scheme", () => {
+    expect(sheet).toContain(
+      '[data-terminal="light"] {\n  color-scheme: light;\n  --color-terminal-bg: oklch(1 0 0);\n}',
+    );
+    expect(sheet).toContain(
+      '[data-terminal="dark"] {\n  color-scheme: dark;\n  --color-terminal-bg: oklch(0 0 0);\n}',
+    );
+    expect(sheet.match(/--color-terminal-bg:/g)).toHaveLength(2);
   });
 
   it("draws a typography as the font shorthand and its letter spacing", () => {
@@ -322,6 +329,27 @@ describe("modeColourProblems", () => {
     expect(modeColourProblems(load(s).permutations).toSorted()).toEqual([
       "color.bg: input:coarse changes a colour, and only a theme context may",
       "color.border: motion:reduced changes a colour, and only a theme context may",
+    ]);
+  });
+});
+
+describe("terminalSchemeProblems", () => {
+  it("finds none when each terminal set resolves the same under every page mode", () => {
+    expect(terminalSchemeProblems(load(source()).permutations)).toEqual([]);
+  });
+
+  it("names a terminal colour the page's scheme reaches through a primitive it aliases", () => {
+    const s = source({
+      "dark.json": {
+        color: {
+          bg: { $value: "{color.black}" },
+          text: { $root: { $value: "{color.white}" } },
+          white: { $value: "{color.grey}" },
+        },
+      },
+    });
+    expect(terminalSchemeProblems(load(s).permutations)).toEqual([
+      "color.terminal.bg in the light set: differs by the page's modes (oklch(1 0 0), oklch(0.5693 0 0)), and the terminal can't",
     ]);
   });
 });

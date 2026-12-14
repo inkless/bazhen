@@ -26,10 +26,10 @@ import {
   type ModelName,
   type PermissionMode,
   type Signal,
-  type TuiTheme,
 } from "@bazhen/protocol/web";
 import pageProtocol from "virtual:bazhen/protocol-id";
 import { isAnotherBuild } from "./build.ts";
+import type { StartTheme } from "./terminal/settings.ts";
 
 /** The protocol this page was built for. */
 export const PAGE_PROTOCOL: string = pageProtocol;
@@ -242,14 +242,14 @@ export interface LaunchOptions {
 }
 
 /**
- * `theme` is the background the agent's terminal shows, which its TUI is started for. Without a
- * `name`, the daemon gives the project's next default; without a model or permission mode, the
- * harness keeps the user's own.
+ * `theme` is the terminal set the agent's TUI is started for, as this device's setting names it.
+ * Without a `name`, the daemon gives the project's next default; without a model or permission
+ * mode, the harness keeps the user's own.
  */
 export const launchAgent = async (
   harness: HarnessId,
   cwd: string,
-  theme: TuiTheme,
+  theme: StartTheme,
   { name, model, permissionMode }: LaunchOptions = {},
 ) =>
   LaunchAgentResponse.parse(
@@ -314,14 +314,14 @@ export const forceCloseAgent = async (agentId: string, generation: number) =>
 export const relaunchAgent = async (
   agentId: string,
   generation: number,
-  theme: TuiTheme,
+  theme: StartTheme,
   fresh: boolean,
 ) =>
   AgentCommandResponse.parse(
     await act(`/v1/agents/${agentId}/relaunch`, { generation, theme, fresh }),
   );
 
-export const respawnAgent = async (agentId: string, generation: number, theme: TuiTheme) =>
+export const respawnAgent = async (agentId: string, generation: number, theme: StartTheme) =>
   AgentCommandResponse.parse(await act(`/v1/agents/${agentId}/respawn`, { generation, theme }));
 
 /** A new task for the human; assigning it in the same request mails the agent its brief. */
@@ -364,7 +364,7 @@ export const finishTask = async (taskId: string, outcome: TaskOutcome, cascade: 
 /** A shell beside an agent, in its directory, or standalone in `cwd`; drawn in `theme`. */
 export const openShell = async (
   where: { linkedAgentId: string } | { cwd: string },
-  theme: TuiTheme,
+  theme: StartTheme,
 ) => ShellCommandResponse.parse(await act("/v1/shells", { ...where, theme }));
 
 const shellCommand = async (terminalId: string, command: string, body: object) =>

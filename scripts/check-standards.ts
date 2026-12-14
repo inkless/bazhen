@@ -229,6 +229,49 @@ export function offTokenLines(
   );
 }
 
+/** A terminal set's scope, which `TerminalView` puts on its host. */
+const TERMINAL_SCOPE = /\[data-terminal(?![\w-])|\.terminal-host(?![\w-])/;
+/** The terminal's own code, which draws in whichever set it is given. */
+const TERMINAL_DIR = "apps/web/src/terminal/";
+
+/** The tokens a stylesheet declares only in a terminal set's scope, `[data-terminal="…"]`. */
+export function terminalTokens(css: string): Set<string> {
+  const declared = cssDeclarations(css).filter((d) => d.property.startsWith("--"));
+  const unscoped = new Set(
+    declared
+      .filter((d) => !d.within.some((block) => block.startsWith("[data-terminal")))
+      .map((d) => d.property.slice(2)),
+  );
+  return new Set(declared.map((d) => d.property.slice(2)).filter((name) => !unscoped.has(name)));
+}
+
+/**
+ * Lines naming one of `terminal`'s tokens where no terminal set declares it: a CSS declaration
+ * outside a block in its scope, or any string literal in a script or markup.
+ */
+export function terminalTokenStrays(
+  source: string,
+  kind: "css" | "script",
+  terminal: Set<string>,
+): { line: number; text: string }[] {
+  const names = (value: string) =>
+    [...value.matchAll(/var\(\s*--([^\s,)]*)/g)].some(([, n = ""]) => terminal.has(n));
+  if (kind === "css") {
+    return cssDeclarations(source)
+      .filter((d) => names(d.value) && !d.within.some((block) => TERMINAL_SCOPE.test(block)))
+      .map((d) => ({ line: d.line, text: `${d.property}: ${d.value}` }));
+  }
+  return source
+    .split("\n")
+    .flatMap((text, i) =>
+      [...text.matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)].some(([, , literal = ""]) =>
+        names(literal),
+      )
+        ? [{ line: i + 1, text: text.trim() }]
+        : [],
+    );
+}
+
 function checkWebTokens(): void {
   const files = filesUnder("apps/web")
     .filter((f) => !/\/(node_modules|dist|dist-types)\//.test(f))
@@ -240,6 +283,7 @@ function checkWebTokens(): void {
       .filter((f) => f.endsWith(".css"))
       .flatMap((f) => [...declaredTokens(readFileSync(join(root, f), "utf8"))]),
   );
+  const terminal = terminalTokens(readFileSync(join(root, TOKENS_CSS), "utf8"));
   for (const file of files) {
     if (TOKEN_FILES.has(file) || ICON_FILES.has(file)) continue;
     const source = readFileSync(join(root, file), "utf8");
@@ -248,6 +292,13 @@ function checkWebTokens(): void {
       failures.push(
         `${file}:${line}: \`${text}\` goes around the semantic tokens; use one ${TOKENS_CSS} ` +
           "defines, adding it to design/tokens/ if none fits (docs/standards/ui.md).",
+      );
+    }
+    if (file.startsWith(TERMINAL_DIR)) continue;
+    for (const { line, text } of terminalTokenStrays(source, kind, terminal)) {
+      failures.push(
+        `${file}:${line}: \`${text}\` names a terminal colour outside the terminal, where no ` +
+          "set declares it: each is declared only under [data-terminal], on .terminal-host.",
       );
     }
   }

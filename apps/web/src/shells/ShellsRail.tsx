@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { Shell } from "@bazhen/protocol/web";
 import { openShell } from "../api.ts";
-import { pageTheme } from "../ui/theme.ts";
+import { deviceStorage } from "../storage.ts";
+import { newTerminalTheme } from "../terminal/settings.ts";
 import { Button } from "../ui/Button.tsx";
 import { useAction } from "./action.ts";
 import { age, isBusy, shellLabel, standaloneGroups } from "./model.ts";
@@ -41,7 +42,7 @@ export function ShellsRail({
             e.preventDefault();
             const where = cwd.trim() === "" ? "~" : cwd.trim();
             act(
-              () => openShell({ cwd: where }, pageTheme().scheme()),
+              () => openShell({ cwd: where }, newTerminalTheme(deviceStorage)),
               (r) => {
                 setCwd(null);
                 onSelect(r.terminalId);

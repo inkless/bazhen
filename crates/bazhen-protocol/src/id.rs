@@ -3,4 +3,4 @@
 
 /// The SHA-256, in hex, of every file in packages/protocol/schema/, each `name\0content\0` in
 /// name order. A daemon that answers with another is another build, to restart.
-pub const PROTOCOL_ID: &str = "fccf51fff934bb783bf7b39ffc3bc932283362ad0943d1f4bf81ed8a30ebf90e";
+pub const PROTOCOL_ID: &str = "5354f8b4ceeca64e3ccdd2f5101459164e3ed71abd92358c124071d99f789aef";

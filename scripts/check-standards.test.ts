@@ -6,6 +6,8 @@ import {
   offTokenLines,
   signalChokepointFailures,
   suppressionFailures,
+  terminalTokens,
+  terminalTokenStrays,
 } from "./check-standards.ts";
 
 describe("coveringTest", () => {
@@ -110,6 +112,41 @@ describe("offTokenLines in scripts and markup", () => {
     expect(script("const red = true;")).toBe(0);
     expect(script('<p>{"Mark the red line as done"}</p>')).toBe(0);
     expect(script("// #fff is white")).toBe(0);
+  });
+});
+
+describe("the terminal sets' tokens", () => {
+  const sheet = [
+    ":root {\n  --color-text: light-dark(a, b);\n}",
+    '[data-terminal="dark"] {\n  --color-terminal-bg: #000;\n  --color-text: #fff;\n}',
+    '[data-terminal="light"] {\n  --color-terminal-bg: #fff;\n}',
+  ].join("\n");
+  const terminal = terminalTokens(sheet);
+  const strays = (selector: string) =>
+    terminalTokenStrays(
+      `${selector} {\n  background: var(--color-terminal-bg);\n}`,
+      "css",
+      terminal,
+    ).length;
+
+  it("are those declared under a terminal set's scope and nowhere else", () => {
+    expect([...terminal]).toEqual(["color-terminal-bg"]);
+  });
+
+  it("are named in CSS only in a terminal set's scope or on its host", () => {
+    expect(strays(".terminal-host")).toBe(0);
+    expect(strays('[data-terminal="dark"] .xterm')).toBe(0);
+    expect(strays(".agent-header")).toBe(1);
+    expect(strays(".terminal-host-bar")).toBe(1);
+    expect(terminalTokenStrays(".x {\n  color: var(--color-text);\n}", "css", terminal)).toEqual(
+      [],
+    );
+  });
+
+  it("are flagged in a script's string, which can't know what scope it lands in", () => {
+    const line = 'style={{ background: "var(--color-terminal-bg)" }}';
+    expect(terminalTokenStrays(line, "script", terminal)).toEqual([{ line: 1, text: line }]);
+    expect(terminalTokenStrays("// var(--color-terminal-bg)", "script", terminal)).toEqual([]);
   });
 });
 

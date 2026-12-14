@@ -151,7 +151,7 @@ export function ShellPane({
           key={`${shell.id}:${shell.generation}`}
           terminalId={shell.id}
           kind="shell"
-          scheme={shell.theme}
+          theme={shell.theme}
         />
       ) : (
         <p>{failedToStart(shell) ?? NOT_RUNNING[shell.state] ?? "Starting…"}</p>

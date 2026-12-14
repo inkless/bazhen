@@ -1,6 +1,6 @@
 // The web's outputs from the resolved token source (token-source.ts): the stylesheet the app
 // loads, and the resolved colours for code that needs a colour as a value (the contrast test,
-// xterm.js's theme, the swatch page).
+// xterm.js's theme, the gallery).
 
 import type { Choice, Colour, Resolver, Shadow, Token, Typography, Value } from "./token-source.ts";
 
@@ -19,17 +19,17 @@ const MODIFIERS = {
 type Scheme = "light" | "dark";
 
 /**
- * The terminal set the stylesheet draws on each side of `light-dark()`: the one of that scheme.
- * The terminal's element sets its own `color-scheme`, so it picks the side.
+ * The terminal set a page permutation is resolved with. Any would do: the app's tokens never
+ * depend on it (`terminalProblems`), and the terminal's are drawn apart, under `[data-terminal]`.
  */
-const terminalFor = (scheme: Scheme): string => scheme;
+const PAGE_TERMINAL = MODIFIERS.terminal[0];
 
 /** The permutation one side of a block draws: the page's scheme, and what the block changes. */
 const page = (scheme: Scheme, change: Choice = {}): Choice => ({
   theme: scheme,
   input: "fine",
   motion: "full",
-  terminal: terminalFor(scheme),
+  terminal: PAGE_TERMINAL,
   ...change,
 });
 
@@ -157,9 +157,10 @@ const key = (c: Choice) =>
     .join(",");
 
 /**
- * The stylesheet: every token but the primitives as a custom property on `:root`, a colour that
- * differs by scheme as `light-dark()`, and each mode's changes in a media block. Throws when a
- * permutation resolves to something the stylesheet wouldn't draw.
+ * The stylesheet: the app's tokens as custom properties on `:root`, a colour that differs by
+ * scheme as `light-dark()`, and each mode's changes in a media block; then each terminal set's
+ * tokens under `[data-terminal="<set>"]`, whatever the page's scheme. Primitives are inlined.
+ * Throws when a permutation resolves to something the stylesheet wouldn't draw.
  */
 export function css(
   r: Resolver,
@@ -173,7 +174,7 @@ export function css(
   };
   const base = BLOCKS[0];
   const paths = [...at(base.choice("light")).values()]
-    .filter((t) => t.from !== PRIMITIVES)
+    .filter((t) => t.from !== PRIMITIVES && !t.path.startsWith(TERMINAL))
     .map((t) => t.path);
   const drawn = BLOCKS.map(({ media, choice }) => {
     const [light, dark] = [at(choice("light")), at(choice("dark"))];
@@ -215,14 +216,19 @@ export function css(
     if (lines.length === 0) continue;
     out.push("", `@media ${media ?? ""} {`, "  :root {", decls(lines, "    "), "  }", "}");
   }
+  for (const set of MODIFIERS.terminal) {
+    const lines = [...at(page("light", { terminal: set })).values()]
+      .filter((t) => t.path.startsWith(TERMINAL))
+      .map((t) => ({ name: t.name, value: cssValue(t.path, t.resolved) }));
+    out.push("", `[data-terminal="${set}"] {`, `  color-scheme: ${set};`, decls(lines, "  "), "}");
+  }
   return `${out.join("\n")}\n`;
 }
 
 /**
  * Every permutation the stylesheet can be under, drawn as the browser would cascade the blocks,
  * against what the source resolves it to. A token two modes both change, or a mode that changes
- * a token by scheme in a way its block can't hold, fails here rather than drawing wrong. Each
- * side draws the terminal set `terminalFor` its scheme, so only those permutations are drawn.
+ * a token by scheme in a way its block can't hold, fails here rather than drawing wrong.
  */
 function checkCascade(
   r: Resolver,
@@ -325,7 +331,7 @@ export function colours(
     theme: Object.fromEntries(
       MODIFIERS.theme.map((theme) => [
         theme,
-        pick(find({ ...rest, theme, terminal: terminalFor(schemeOf(theme)) }), false),
+        pick(find({ ...rest, theme, terminal: PAGE_TERMINAL }), false),
       ]),
     ),
     terminal: Object.fromEntries(
@@ -373,4 +379,31 @@ export function terminalProblems(
       ),
     ),
   ];
+}
+
+/**
+ * A terminal token that resolves differently under some `theme`, `input` or `motion` context: a
+ * `[data-terminal]` scope holds one value per set, and the page's scheme must not reach the
+ * terminal. A mode that overrides a primitive a terminal set aliases is the way this happens.
+ */
+export function terminalSchemeProblems(
+  permutations: readonly { choice: Choice; tokens: ReadonlyMap<string, Token> }[],
+): string[] {
+  const first = new Map<string, string>();
+  const problems = new Set<string>();
+  for (const p of permutations) {
+    for (const t of p.tokens.values()) {
+      if (!t.path.startsWith(TERMINAL)) continue;
+      const at = `${t.path} in the ${p.choice["terminal"] ?? ""} set`;
+      const value = cssValue(t.path, t.resolved);
+      const seen = first.get(at);
+      if (seen === undefined) first.set(at, value);
+      else if (seen !== value) {
+        problems.add(
+          `${at}: differs by the page's modes (${seen}, ${value}), and the terminal can't`,
+        );
+      }
+    }
+  }
+  return [...problems];
 }

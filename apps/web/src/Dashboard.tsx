@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AGENT_NAME_MAX,
   AgentName,
@@ -17,7 +17,8 @@ import { ThemeNotice } from "./fleet/ThemeNotice.tsx";
 import { Messages } from "./fleet/Messages.tsx";
 import { Workspace } from "./fleet/Workspace.tsx";
 import { AgentTasks, TaskPage, TasksView } from "./tasks/Tasks.tsx";
-import { pageTheme } from "./ui/theme.ts";
+import { deviceStorage } from "./storage.ts";
+import { newTerminalTheme } from "./terminal/settings.ts";
 import { Button } from "./ui/Button.tsx";
 import { ShellPane } from "./shells/ShellPane.tsx";
 import { ShellsRail } from "./shells/ShellsRail.tsx";
@@ -111,8 +112,7 @@ export function Dashboard() {
   const [streamError, setStreamError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const failed = (e: unknown) => setActionError(messageOf(e));
-  const page = pageTheme();
-  const scheme = useSyncExternalStore(page.subscribe, page.scheme);
+  const theme = newTerminalTheme(deviceStorage);
 
   useEffect(() => {
     const notify = pageNotifier();
@@ -141,7 +141,7 @@ export function Dashboard() {
       model: model === "" ? undefined : ModelName.parse(model),
       permissionMode: mode === "" ? undefined : PermissionMode.parse(mode),
     };
-    void launchAgent(harness, cwd, scheme, options).then((r) => {
+    void launchAgent(harness, cwd, theme, options).then((r) => {
       // The name is this agent's now; a second launch with it would be refused.
       setName("");
       setChosen(UNCHOSEN);
@@ -249,7 +249,7 @@ export function Dashboard() {
           </p>
         )}
         {streamError !== null && <p role="status">{streamError}</p>}
-        {state !== null && <ThemeNotice agents={state.agents} scheme={scheme} failed={failed} />}
+        {state !== null && <ThemeNotice agents={state.agents} theme={theme} failed={failed} />}
       </div>
       <div className="dashboard" data-view={dashboardView(selection, state?.agents ?? null)}>
         <nav className="rail" aria-label="fleet">

@@ -1,6 +1,8 @@
+import type { TuiTheme } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
+import type { launchAgent, openShell, relaunchAgent, respawnAgent } from "../api.ts";
 import { DEFAULT_KEY_MAP } from "./keymap.ts";
-import { loadSettings, SETTINGS_KEYS } from "./settings.ts";
+import { loadSettings, newTerminalTheme, SETTINGS_KEYS, type StartTheme } from "./settings.ts";
 
 const storage = (entries: Record<string, string>) => ({
   read: (key: string) => entries[key] ?? null,
@@ -100,5 +102,56 @@ describe("a device's terminal settings", () => {
       "Your key map was not applied: a key map is an object of chord to text. " +
         "Your terminal font was not applied: it is empty.",
     );
+  });
+
+  it("starts new terminals dark on a device that stored no terminal theme", () => {
+    expect(newTerminalTheme(storage({}))).toBe("dark");
+  });
+
+  it("starts new terminals in a stored light, which only the setting can name", () => {
+    expect(newTerminalTheme(storage({ [SETTINGS_KEYS.terminalTheme]: "light" }))).toBe("light");
+  });
+
+  it("starts dark and says why when the stored terminal theme isn't one", () => {
+    const stored = storage({ [SETTINGS_KEYS.terminalTheme]: "solarized" });
+    expect(newTerminalTheme(stored)).toBe("dark");
+    expect(loadSettings(stored).problem).toBe(
+      'Your terminal theme was not applied: "solarized" is not light or dark.',
+    );
+  });
+});
+
+/** Whether a call whose theme is `P` takes `T`, decided by `make typecheck`. */
+type Takes<T, P> = [T] extends [P] ? true : false;
+
+/** Whether each call that starts a terminal takes `T` as its theme, one answer per call. */
+interface StartsIn<T> {
+  launch: Takes<T, Parameters<typeof launchAgent>[2]>;
+  shell: Takes<T, Parameters<typeof openShell>[1]>;
+  respawn: Takes<T, Parameters<typeof respawnAgent>[2]>;
+  relaunch: Takes<T, Parameters<typeof relaunchAgent>[2]>;
+}
+
+describe("the theme a terminal starts in", () => {
+  it("is the device's setting, never a bare theme such as the page's scheme", () => {
+    // Each value is a type error if its call takes another: `pageTheme().scheme()` is a TuiTheme.
+    const setting: StartsIn<StartTheme> = {
+      launch: true,
+      shell: true,
+      respawn: true,
+      relaunch: true,
+    };
+    const scheme: StartsIn<TuiTheme> = {
+      launch: false,
+      shell: false,
+      respawn: false,
+      relaunch: false,
+    };
+    expect([setting, scheme].map((calls) => Object.values(calls))).toEqual([
+      [true, true, true, true],
+      [false, false, false, false],
+    ]);
+    // With nothing stored, the setting a call is given is dark, whatever the page's scheme.
+    expect(newTerminalTheme(storage({}))).toBe("dark");
   });
 });

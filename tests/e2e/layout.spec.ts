@@ -238,8 +238,8 @@ async function open(
 
 /**
  * Dismisses the list of agents started in the other theme, where it shows. It is this run's own:
- * other files start agents in dark on a page in light. A page whose agents it started itself shows
- * none.
+ * other files start agents in light, and this device starts them in dark. A page whose agents it
+ * started itself shows none.
  */
 async function dismissThemeNotice(page: Page): Promise<void> {
   const notice = page.getByRole("status", { name: "theme" });

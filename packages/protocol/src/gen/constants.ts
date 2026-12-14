@@ -33,6 +33,6 @@ export const MESSAGE_WAIT_MAX_MS = 600000;
 
 export const STREAM_FRAME_MAX_BYTES = 1048576;
 
-export const TERMINAL_COLOURS = {"dark":{"background":"#0f0f10","text":"#eaebee"},"light":{"background":"#fdfdfd","text":"#202225"}} as const;
+export const TERMINAL_COLOURS = {"dark":{"background":"#0d1110","text":"#d7dfda"},"light":{"background":"#fcfcfa","text":"#15171a"}} as const;
 
 export const VISIBILITY_HEARTBEAT_MS = 30000;

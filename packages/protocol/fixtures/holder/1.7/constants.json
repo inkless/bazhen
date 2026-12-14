@@ -66,12 +66,12 @@
   ],
   "HOLDER_THEME_COLOURS": {
     "light": {
-      "text": "#202225",
-      "background": "#fdfdfd"
+      "text": "#15171a",
+      "background": "#fcfcfa"
     },
     "dark": {
-      "text": "#eaebee",
-      "background": "#0f0f10"
+      "text": "#d7dfda",
+      "background": "#0d1110"
     }
   }
 }

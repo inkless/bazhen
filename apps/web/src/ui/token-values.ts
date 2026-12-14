@@ -1,4 +1,5 @@
-import type { Oklch, Scheme, ThemeToken } from "./token-sheet.ts";
+import type { TuiTheme } from "@bazhen/protocol/web";
+import type { Oklch, Scheme, TerminalToken, ThemeToken } from "./token-sheet.ts";
 import generated from "./tokens.generated.json" with { type: "json" };
 
 /** A resolved colour as `make tokens` writes it, with its sRGB fallback. */
@@ -26,5 +27,9 @@ export const themeColours = (
     [...table(theme, moreContrast ? `${scheme}-more-contrast` : scheme)].filter(isThemeToken),
   );
 
+const isTerminalToken = (entry: [string, Resolved]): entry is [TerminalToken, Resolved] =>
+  Object.hasOwn(generated.terminal.dark, entry[0]);
+
 /** One terminal set's colours, by token name (`color-terminal-bg`). */
-export const terminalColours = (set: Scheme) => table(terminal, set);
+export const terminalColours = (set: TuiTheme): ReadonlyMap<TerminalToken, Resolved> =>
+  new Map([...table(terminal, set)].filter(isTerminalToken));

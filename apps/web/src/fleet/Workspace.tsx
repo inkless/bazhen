@@ -9,7 +9,8 @@ import {
   sendMessage,
 } from "../api.ts";
 import { TerminalView } from "../terminal/TerminalView.tsx";
-import { pageTheme } from "../ui/theme.ts";
+import { deviceStorage } from "../storage.ts";
+import { newTerminalTheme } from "../terminal/settings.ts";
 import { Button } from "../ui/Button.tsx";
 import { ConfirmDialog } from "../ui/ConfirmDialog.tsx";
 import { AttachCommand } from "./AttachCommand.tsx";
@@ -73,7 +74,7 @@ export function Workspace({
       key={`${terminalId}:${agent.generation}`}
       terminalId={terminalId}
       kind="agent"
-      scheme={agent.theme}
+      theme={agent.theme}
     />
   );
   const { open, buttons } = agentActions(agent);
@@ -135,7 +136,9 @@ export function Workspace({
           {buttons.includes("respawn") && (
             <Button
               isDisabled={busy}
-              onPress={() => run((id, gen) => respawnAgent(id, gen, pageTheme().scheme()))}
+              onPress={() =>
+                run((id, gen) => respawnAgent(id, gen, newTerminalTheme(deviceStorage)))
+              }
             >
               Respawn
             </Button>
@@ -154,7 +157,9 @@ export function Workspace({
               }
               confirm={agent.resumable ? "Relaunch" : "Relaunch fresh"}
               onConfirm={() =>
-                run((id, gen) => relaunchAgent(id, gen, pageTheme().scheme(), !agent.resumable))
+                run((id, gen) =>
+                  relaunchAgent(id, gen, newTerminalTheme(deviceStorage), !agent.resumable),
+                )
               }
             />
           )}

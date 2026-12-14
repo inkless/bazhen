@@ -1,35 +1,35 @@
 import type { ITheme } from "@xterm/xterm";
 import type { Agent, TuiTheme } from "@bazhen/protocol/web";
-import type { Scheme } from "../ui/token-sheet.ts";
-import { terminalColours } from "../ui/token-values.ts";
+import { terminalColours, type Resolved } from "../ui/token-values.ts";
 
 const ANSI_TOKEN = "color-terminal-ansi-";
 /** `bright-red` as xterm.js names it, `brightRed`. */
 const camelCase = (name: string) => name.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
 
 /**
- * The agents whose terminal is in the other theme than `scheme`, and can be respawned in it: a TUI
- * picks its colours once, as it starts, so only a respawn brings it another theme.
+ * The agents whose terminal is in another set than `theme`, the one new terminals start in, and can
+ * be respawned in it: a TUI picks its colours once, as it starts, so only a respawn brings it
+ * another set.
  */
 export const inOtherTheme = <
   A extends Pick<Agent, "state" | "theme"> & { readonly themes: readonly TuiTheme[] },
 >(
   agents: readonly A[],
-  scheme: TuiTheme,
+  theme: TuiTheme,
 ): A[] =>
   agents.filter(
     (a) =>
       (a.state === "running" || a.state === "exited") &&
-      a.theme !== scheme &&
-      a.themes.includes(scheme),
+      a.theme !== theme &&
+      a.themes.includes(theme),
   );
 
 /**
- * xterm.js's colours for one terminal set, from the same resolved tokens the contrast test reads,
- * so what it passes is what the terminal draws.
+ * xterm.js's colours for one terminal set, by its name, from the same resolved tokens the contrast
+ * test reads, so what it passes is what the terminal draws. The page's scheme has no part in it.
  */
-export function terminalTheme(scheme: Scheme): ITheme {
-  const colours = terminalColours(scheme);
+export function terminalTheme(set: TuiTheme): ITheme {
+  const colours: ReadonlyMap<string, Resolved> = terminalColours(set);
   const colour = (name: string) => {
     const resolved = colours.get(`color-terminal-${name}`);
     if (resolved === undefined) throw new Error(`the terminal set has no color-terminal-${name}`);
