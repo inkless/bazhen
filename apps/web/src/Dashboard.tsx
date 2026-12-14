@@ -70,8 +70,12 @@ const UNCHOSEN: Record<HarnessId, { model: string; mode: string; session: string
 
 const NO_PAST: Record<HarnessId, PastSession[]> = { "claude-code": [], codex: [] };
 
-/** The past conversations each harness has of `cwd`, read while `open`; none for a harness
- * whose list can't be read, which leaves its launch a new conversation. */
+/** How long the directory must stay as typed before its past conversations are read, so a
+ * folder being typed isn't listed at each keystroke. */
+const PAST_READ_DELAY_MS = 300;
+
+/** The past conversations each harness has of `cwd`, read while `open` once it stops changing;
+ * none for a harness whose list can't be read, which leaves its launch a new conversation. */
 function usePastSessions(cwd: string, open: boolean): Record<HarnessId, PastSession[]> {
   const dir = cwd.trim();
   const [read, setRead] = useState({ dir: "", past: NO_PAST });
@@ -83,16 +87,20 @@ function usePastSessions(cwd: string, open: boolean): Record<HarnessId, PastSess
         dir,
         past: { ...(r.dir === dir ? r.past : NO_PAST), [harness]: sessions },
       }));
-    if (open && dir !== "") {
-      for (const harness of HARNESSES) {
-        fetchPastSessions(harness, dir).then(
-          (r) => got(harness, r.sessions),
-          () => got(harness, []),
-        );
-      }
-    }
+    const reading =
+      open && dir !== ""
+        ? setTimeout(() => {
+            for (const harness of HARNESSES) {
+              fetchPastSessions(harness, dir).then(
+                (r) => got(harness, r.sessions),
+                () => got(harness, []),
+              );
+            }
+          }, PAST_READ_DELAY_MS)
+        : undefined;
     return () => {
       current = false;
+      clearTimeout(reading);
     };
   }, [dir, open]);
   return open && read.dir === dir ? read.past : NO_PAST;
