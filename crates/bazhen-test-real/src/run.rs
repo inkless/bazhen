@@ -15,6 +15,7 @@ use crate::sweep::{
     HOST_LABEL, LABEL, OWNER_LABEL, REPOSITORY, errors, gone, labelled_as, remove_leftovers,
     run_prefix,
 };
+use crate::working::{RUN_ARG, host_name, remove, run_tag, short, working_containers};
 use crate::{Call, DockerResult, Host, Refused, Stop};
 
 /// How long a sweep or cleanup command may take: a wedged daemon must not hold the run.
@@ -38,6 +39,8 @@ struct Runner<'h> {
     abandoned: Cell<bool>,
     /// Commands given up on that are still stopping, polled so their grace runs out.
     draining: RefCell<Vec<Box<dyn Call>>>,
+    /// Why a working container's build couldn't be read, which the run says once.
+    blind: RefCell<Option<String>>,
 }
 
 impl Runner<'_> {
@@ -99,6 +102,14 @@ impl Runner<'_> {
             return false;
         }
         self.wait(self.host.docker(args, false), None).code == Some(0)
+    }
+
+    /// Keeps the first reason the run was blind to a working container's build.
+    fn blind_to(&self, why: Option<String>) {
+        let mut blind = self.blind.borrow_mut();
+        if blind.is_none() {
+            *blind = why;
+        }
     }
 
     /// A quiet command, bounded by [`QUIET_TIMEOUT`], unless the cleanup was abandoned.
@@ -245,10 +256,17 @@ pub fn run(args: &[String], host: &dyn Host) -> Result<i32, Error> {
         interrupted: Cell::new(None),
         abandoned: Cell::new(false),
         draining: RefCell::default(),
+        blind: RefCell::default(),
     };
     let mut made = Made::default();
     let outcome = suites(&request, &runner, &mut made);
     clean_up(&runner, &made);
+    if let Some(why) = runner.blind.take() {
+        host.say(&format!(
+            "test-real: the sweep is blind to the working containers builds leave, and keeps \
+             them: {why}"
+        ));
+    }
     // A signal during the last of the cleanup, after its last command, still sets the exit code.
     runner.observe(None);
     let code = outcome?;
@@ -260,18 +278,20 @@ pub fn run(args: &[String], host: &dyn Host) -> Result<i32, Error> {
 struct Made {
     dir: Option<String>,
     image: Option<String>,
+    /// The tag its build gave the working containers it makes.
+    tag: Option<String>,
     containers: Vec<String>,
 }
 
 fn suites(request: &Request, runner: &Runner<'_>, made: &mut Made) -> Result<i32, Error> {
     let host = runner.host;
-    remove_leftovers(host, &mut |args| {
+    runner.blind_to(remove_leftovers(host, &mut |args| {
         if runner.interrupted.get().is_some() {
             DockerResult::failed("interrupted")
         } else {
             runner.quiet(args)
         }
-    });
+    }));
     runner.observe(None);
     if runner.interrupted.get().is_some() {
         return Ok(1);
@@ -284,9 +304,12 @@ fn suites(request: &Request, runner: &Runner<'_>, made: &mut Made) -> Result<i32
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
     let image = format!("{REPOSITORY}:{name}");
     made.image = Some(image.clone());
-    let labels = labels(host.pid(), host.id());
+    let labels = labels(host.pid(), &host_name(host));
     let mut build_args = prepared.build_args;
     build_args.push(("BASE_REF".to_owned(), BASE_REF.to_owned()));
+    let tag = run_tag(host, &name);
+    build_args.push((RUN_ARG.to_owned(), tag.clone()));
+    made.tag = Some(tag);
     if !runner.step(&build_command(&image, &labels, &build_args, &dir)) {
         return Ok(1);
     }
@@ -360,6 +383,17 @@ fn suites(request: &Request, runner: &Runner<'_>, made: &mut Made) -> Result<i32
 /// Removes what the run made, and says what it couldn't and why.
 fn clean_up(runner: &Runner<'_>, made: &Made) {
     let mut left: Vec<(String, String)> = vec![];
+    // First, as they pin the parent layers of the run's image.
+    if let Some(tag) = &made.tag {
+        let working = working_containers(runner.host, &mut |args| runner.quiet(args));
+        let kept = remove(&working, &mut |args| runner.quiet(args), |found| {
+            found == tag
+        });
+        for (id, result) in kept {
+            left.push((format!("build container {}", short(&id)), reason(&result)));
+        }
+        runner.blind_to(working.blind);
+    }
     // `--rm` usually got there first; a container whose docker client died did not.
     if !made.containers.is_empty() {
         let mut rm = owned(&["rm", "--force"]);
@@ -423,7 +457,7 @@ fn clean_up(runner: &Runner<'_>, made: &Made) {
 /// the names the run gave, since a run in another PID namespace may share its pid.
 fn still_listed(runner: &Runner<'_>, made: &Made) -> Option<Vec<String>> {
     let host = runner.host;
-    let listed = labelled_as(&mut |args| runner.quiet(args), host.pid(), host.id())?;
+    let listed = labelled_as(&mut |args| runner.quiet(args), host.pid(), &host_name(host))?;
     Some(
         listed
             .into_iter()
@@ -468,8 +502,9 @@ pub const DRY_RUN_CONTEXT: &str = "<context>";
 fn dry_run(request: &Request, host: &dyn Host) -> Result<(), Error> {
     let mut build_args = host.pins()?;
     build_args.push(("BASE_REF".to_owned(), BASE_REF.to_owned()));
+    build_args.push((RUN_ARG.to_owned(), run_tag(host, DRY_RUN_NAME)));
     let image = format!("{REPOSITORY}:{DRY_RUN_NAME}");
-    let labels = labels(0, host.id());
+    let labels = labels(0, &host_name(host));
     let limits = Limits {
         cpus: cpu_budget(host.var(CPUS_VAR).as_deref(), host.cores())?,
         memory: memory_budget(host.var(MEMORY_VAR).as_deref(), host.total_memory(), true)?,
@@ -495,10 +530,11 @@ mod tests {
 
     use super::*;
     use crate::fake::{
-        Answer, Fake, GIB, HOST, IMAGE, OWN_PID, PROBE_ID, PROBES, RUN, passing, result,
-        user_slice, verb,
+        Answer, Fake, GIB, HOST, IMAGE, OWN_PID, PROBE_ID, PROBES, RUN, SPACE, passing, result,
+        user_slice, verb, with_storage, working_id,
     };
     use crate::sweep::owner_of;
+    use crate::working::{RUN_ARG, short};
 
     const SIGHUP: i32 = 1;
     const SIGINT: i32 = 2;
@@ -623,7 +659,7 @@ mod tests {
         let suite = first_suite_run(&fake);
         for command in [build, &suite] {
             assert!(command.contains(&format!("{OWNER_LABEL}={OWN_PID}")));
-            assert!(command.contains(&format!("{HOST_LABEL}={HOST}")));
+            assert!(command.contains(&format!("{HOST_LABEL}={HOST}/{SPACE}")));
             assert!(command.contains(&format!("{LABEL}=1")));
             assert!(command.contains(&IMAGE.to_owned()));
         }
@@ -636,7 +672,11 @@ mod tests {
             .collect();
         assert_eq!(
             build_args,
-            ["NODE_VERSION=26".to_owned(), format!("BASE_REF={BASE_REF}")]
+            [
+                "NODE_VERSION=26".to_owned(),
+                format!("BASE_REF={BASE_REF}"),
+                format!("{RUN_ARG}={HOST}/{SPACE}/{RUN}"),
+            ]
         );
         assert_eq!(value_after(&suite, "--name"), Some(format!("{RUN}-api")));
         assert_eq!(owner_of(RUN), Some(OWN_PID));
@@ -892,6 +932,93 @@ mod tests {
         assert_eq!(fake.removed(), [PathBuf::from(format!("/tmp/{RUN}"))]);
     }
 
+    /// A host whose build hangs until a SIGTERM stops it, with the working containers `listed`,
+    /// each as the digit of its id, its state and its build's tag.
+    fn interrupted_build(listed: &[(char, &'static str, Option<String>)]) -> Fake {
+        let states = listed
+            .iter()
+            .map(|(digit, state, _)| (working_id(*digit), *state))
+            .collect();
+        listed
+            .iter()
+            .fold(
+                Fake::new(with_storage(states, when("build", Answer::Pending))),
+                |fake, (digit, _, tag)| fake.working(&working_id(*digit), tag.as_deref()),
+            )
+            .alive(&[222])
+            .signal_when("build --tag", SIGTERM)
+    }
+
+    fn own_tag() -> String {
+        format!("{HOST}/{SPACE}/{RUN}")
+    }
+
+    #[test]
+    fn force_removes_the_working_containers_its_interrupted_build_left_before_its_image() {
+        let fake = interrupted_build(&[
+            ('a', "storage", Some(own_tag())),
+            ('b', "storage", Some(own_tag())),
+            (
+                'c',
+                "storage",
+                Some(format!("{HOST}/{SPACE}/bz-real-222-cccccc")),
+            ),
+            ('d', "storage", Some(format!("devcontainer/{RUN}"))),
+            ('e', "storage", Some(format!("{HOST}/{SPACE}/{RUN}-other"))),
+            ('f', "storage", None),
+            ('0', "exited", Some(own_tag())),
+        ]);
+        assert_eq!(ran(&fake, &["api"]), 143);
+        assert_eq!(
+            cleanup(&fake),
+            [
+                words(&["rm", "--force", &working_id('a')]),
+                words(&["rm", "--force", &working_id('b')]),
+                words(&["image", "rm", IMAGE]),
+            ]
+        );
+        assert_eq!(said(&fake), "");
+    }
+
+    #[test]
+    fn says_which_working_container_its_force_couldnt_remove_and_why() {
+        let states = vec![(working_id('a'), "storage")];
+        let refuses = with_storage(states, |args: &[String]| {
+            if args.starts_with(&words(&["rm", "--force"])) {
+                result(125, "", "Error: removing storage: device or resource busy")
+            } else {
+                passing(args)
+            }
+        });
+        let fake = Fake::new(refuses).working(&working_id('a'), Some(own_tag().as_str()));
+        assert_eq!(ran(&fake, &["api"]), 0);
+        assert!(
+            said(&fake).contains(&format!(
+                "left build container {} (Error: removing storage: device or resource busy)",
+                short(&working_id('a'))
+            )),
+            "{}",
+            said(&fake)
+        );
+    }
+
+    #[test]
+    fn warns_once_a_run_that_it_cant_read_which_run_left_a_working_container_and_keeps_it() {
+        let states = vec![(working_id('a'), "storage"), (working_id('b'), "storage")];
+        let fake = Fake::new(with_storage(states, passing));
+        assert_eq!(ran(&fake, &["api"]), 0);
+        let blind: Vec<String> = fake
+            .said()
+            .into_iter()
+            .filter(|line| line.contains("blind"))
+            .collect();
+        assert_eq!(blind.len(), 1, "{blind:?}");
+        let line = blind.first().unwrap();
+        assert!(line.contains(&working_id('a')), "{line}");
+        let ids = [working_id('a'), working_id('b')];
+        assert!(!fake.calls().iter().flatten().any(|word| ids.contains(word)));
+    }
+
     #[test]
     fn exits_128_and_the_signals_number_when_it_arrives_during_a_passing_runs_cleanup() {
         let fake = Fake::new(when("image rm", Answer::Pending)).signal_when("image rm", SIGHUP);
@@ -962,7 +1089,7 @@ mod tests {
             ),
         ] {
             let answer = move |args: &[String]| {
-                if verb(args) == "ps --all" {
+                if verb(args) == "ps --all" && !args.iter().any(|arg| arg == "--external") {
                     sweep.clone()
                 } else if args.first().is_some_and(|w| w == "rm") {
                     Answer::Wedged
@@ -995,7 +1122,7 @@ mod tests {
     fn is_own_listing(args: &[String]) -> bool {
         verb(args) == "ps --all"
             && args.contains(&format!("label={OWNER_LABEL}={OWN_PID}"))
-            && args.contains(&format!("label={HOST_LABEL}={HOST}"))
+            && args.contains(&format!("label={HOST_LABEL}={HOST}/{SPACE}"))
     }
 
     #[test]
@@ -1262,7 +1389,8 @@ mod tests {
             told.first().unwrap(),
             &format!(
                 "docker build --tag {image} --label {LABEL}=1 --label {OWNER_LABEL}=0 --label \
-                 {HOST_LABEL}={HOST} --build-arg NODE_VERSION=26 --build-arg BASE_REF={BASE_REF} \
+                 {HOST_LABEL}={HOST}/{SPACE} --build-arg NODE_VERSION=26 --build-arg BASE_REF={BASE_REF} \
+                 --build-arg {RUN_ARG}={HOST}/{SPACE}/{DRY_RUN_NAME} \
                  -f '{DRY_RUN_CONTEXT}/tests/real/Dockerfile' '{DRY_RUN_CONTEXT}'"
             )
         );

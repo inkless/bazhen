@@ -1,13 +1,16 @@
 //! This machine, as a run sees it.
 
+use std::fmt::Write as _;
 use std::fs;
 use std::io::Write as _;
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use bazhen_rails::{Env, sandboxed};
 use rustix::process::Pid;
+use sha2::{Digest as _, Sha256};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use bazhen_cgroup::cgroup_of;
@@ -35,11 +38,77 @@ static HUP: AtomicBool = AtomicBool::new(false);
 pub struct Machine {
     pid: u32,
     id: String,
+    pid_space: Result<String, String>,
     env: Env,
     git: Git,
     /// The repository the run builds from.
     top: PathBuf,
     origin: Instant,
+}
+
+/// This machine's id, the one systemd gives it, which no copy of an image shares. It is never
+/// shown as it is: systemd asks that it not be, so what names it is [`MACHINE_KEY`]'s hash of it.
+const MACHINE_ID: &str = "/etc/machine-id";
+/// What the machine id is hashed with, so the hash names this machine to test-real alone, as
+/// systemd's app-specific ids do.
+const MACHINE_KEY: &str = "bazhen-test-real";
+/// This boot's id, which names the machine where it has no machine id, as many images' don't: with
+/// a pid namespace's inode, it still names a live namespace exactly.
+const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";
+/// What the boot id is hashed with, other than [`MACHINE_KEY`], so the two never name alike.
+const BOOT_KEY: &str = "bazhen-test-real-boot";
+/// This process's pid namespace, whose inode names it.
+const PID_NAMESPACE: &str = "/proc/self/ns/pid";
+
+/// The pid namespace this process sees pids in, as `<machine>:<namespace inode>`, the machine
+/// named by [`machine_name`].
+///
+/// # Errors
+///
+/// When neither id nor the namespace can be read, with why.
+pub fn pid_space() -> Result<String, String> {
+    let read = |path: &str| fs::read_to_string(path).ok();
+    let machine = machine_name(read(MACHINE_ID).as_deref(), read(BOOT_ID).as_deref())?;
+    let namespace =
+        fs::metadata(PID_NAMESPACE).map_err(|error| format!("{PID_NAMESPACE}: {error}"))?;
+    Ok(format!("{machine}:{}", namespace.ino()))
+}
+
+/// What names this machine, from what its machine id file and its boot id file hold: the hash of
+/// the machine id where it has one, else the hash of the boot id, under another key.
+///
+/// # Errors
+///
+/// When neither holds an id.
+pub fn machine_name(machine_id: Option<&str>, boot_id: Option<&str>) -> Result<String, String> {
+    if let Some(id) = hex_id(machine_id) {
+        return Ok(keyed(MACHINE_KEY, &id));
+    }
+    if let Some(id) = hex_id(boot_id) {
+        return Ok(keyed(BOOT_KEY, &id));
+    }
+    Err(format!("neither {MACHINE_ID} nor {BOOT_ID} holds an id"))
+}
+
+/// The id a file holds, its hex digits without the dashes a boot id has, if it holds one.
+fn hex_id(text: Option<&str>) -> Option<String> {
+    let id: String = text?.trim().chars().filter(|c| *c != '-').collect();
+    (!id.is_empty() && id.bytes().all(|byte| byte.is_ascii_hexdigit())).then_some(id)
+}
+
+/// The first 16 hex digits of the SHA-256 of `key` and `id`.
+fn keyed(key: &str, id: &str) -> String {
+    let mut hash = Sha256::new();
+    hash.update(key.as_bytes());
+    hash.update(b":");
+    hash.update(id.as_bytes());
+    hash.finalize()
+        .iter()
+        .take(8)
+        .fold(String::new(), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
 }
 
 /// Why the machine couldn't be read.
@@ -71,6 +140,7 @@ impl Machine {
         Ok(Self {
             pid: std::process::id(),
             id,
+            pid_space: pid_space(),
             env,
             git,
             top,
@@ -86,6 +156,10 @@ impl Host for Machine {
 
     fn id(&self) -> &str {
         &self.id
+    }
+
+    fn pid_space(&self) -> Result<&str, &str> {
+        self.pid_space.as_deref().map_err(String::as_str)
     }
 
     fn uid(&self) -> u32 {
@@ -142,6 +216,10 @@ impl Host for Machine {
         let _ = fs::remove_dir_all(dir);
     }
 
+    fn read(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+        fs::read(path)
+    }
+
     fn prepare(&self, base: &str, prefix: &str) -> Result<Prepared, context::Error> {
         let (dir, skipped) =
             build_context(&self.git, &self.top, base, &std::env::temp_dir(), prefix)?;
@@ -192,5 +270,37 @@ impl Host for Machine {
 
     fn tell(&self, line: &str) {
         let _ = writeln!(std::io::stdout(), "{line}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_the_machine_by_its_machine_id_and_without_one_by_its_boot_id_under_another_key() {
+        let boot = "0f0f1e1e-2d2d-3c3c-4b4b-5a5a69697878";
+        let by_boot = Ok(keyed(BOOT_KEY, "0f0f1e1e2d2d3c3c4b4b5a5a69697878"));
+        assert_eq!(
+            machine_name(Some("abc123\n"), Some(boot)),
+            Ok(keyed(MACHINE_KEY, "abc123"))
+        );
+        assert_eq!(machine_name(None, Some(boot)), by_boot);
+        assert_eq!(machine_name(Some("\n"), Some(boot)), by_boot);
+        assert_eq!(machine_name(Some("uninitialized\n"), Some(boot)), by_boot);
+        assert!(machine_name(None, None).is_err());
+        assert!(machine_name(Some(""), Some("not an id")).is_err());
+    }
+
+    #[test]
+    fn names_a_machine_by_its_ids_hash_alone_and_never_alike_for_a_machine_id_and_a_boot_id() {
+        let id = "0123456789abcdef0123456789abcdef";
+        let (machine, boot) = (keyed(MACHINE_KEY, id), keyed(BOOT_KEY, id));
+        assert_ne!(machine, boot);
+        for name in [&machine, &boot] {
+            assert_eq!(name.len(), 16, "{name}");
+            assert!(name.bytes().all(|byte| byte.is_ascii_hexdigit()), "{name}");
+            assert!(!id.contains(name.as_str()), "{name}");
+        }
     }
 }

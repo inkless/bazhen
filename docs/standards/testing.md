@@ -84,7 +84,15 @@ of the machine. A run removes its containers, image and build context on every e
 SIGTERM and SIGHUP included, and gives each cleanup command 30 seconds; a second signal abandons the
 cleanup. What a run killed outright or abandoned left, the next run on the same machine removes: it
 sweeps the stopped containers, images and contexts whose owning process is gone, and an image only
-once no container uses it. Docker's build cache keeps the layers, so repeat runs are fast;
+once no container uses it. It also force-removes the working containers an interrupted Podman build
+leaves in storage, which each build tags with its run through an undeclared `BZ_TEST_REAL_RUN`
+build argument. A run's host is named by its hostname, its machine and its PID namespace, so a run
+in another namespace under the same hostname, such as a devcontainer driving this host's Podman,
+is never taken for a gone one. Runs from before that naming labelled their images and containers
+with the hostname alone, and the sweep no longer takes them: list them once with
+`docker image ls --filter label=org.bazhen.test-real.host=$(uname -n)` and
+`docker ps --all --filter label=org.bazhen.test-real.host=$(uname -n)`, and remove each with
+`docker rm` or `docker image rm` once you know no run of yours is using it. Docker's build cache keeps the layers, so repeat runs are fast;
 BuildKit's garbage collection bounds it, and `docker builder prune` reclaims it on a machine of your
 own. Under Podman, where `docker` is the podman-docker shim, nothing bounds the cache;
 `podman image prune` reclaims it on a machine of your own.

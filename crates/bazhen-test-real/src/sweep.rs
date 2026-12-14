@@ -2,6 +2,7 @@
 //! container, image and context dir a run makes is named `bz-real-<owner pid>-<random>`, and its
 //! containers and image are labelled with the owner pid and this host.
 
+use crate::working::{remove, tag_host, tag_owner, working_containers};
 use crate::{DockerResult, Host};
 
 /// The repository every run's image is tagged in.
@@ -137,15 +138,28 @@ fn image_owner(quiet: &mut Quiet<'_>, reference: &str) -> (Option<u32>, String) 
 
 /// Removes what runs on this host that died without cleaning up left behind: their stopped
 /// containers, a container counting as a run's only when its name and its labels both name the
-/// run's pid and its labels this host, then each image of this repository labelled by a run whose
-/// owner is gone and which no container uses, then their context dirs. A pid that was reused reads as alive, so the sweep
-/// can only keep a dead run's leftovers longer, never take a live run's. Nothing is forced.
-pub fn remove_leftovers(host: &dyn Host, quiet: &mut Quiet<'_>) {
+/// run's pid and its labels this host, then the working containers their builds left, by the tag
+/// each build gave them, then each image of this repository labelled by a run whose owner is gone
+/// and which no container uses, then their context dirs. A pid that was reused reads as alive, so
+/// the sweep can only keep a dead run's leftovers longer, never take a live run's. Only the working
+/// containers are forced, as a dead build leaves them mounted. What made it blind to the working
+/// containers, if anything did.
+pub fn remove_leftovers(host: &dyn Host, quiet: &mut Quiet<'_>) -> Option<String> {
     let dead = |pid: Option<u32>| {
         pid.is_some_and(|pid| pid > 1 && pid != host.pid() && !host.is_alive(pid))
     };
+    // An owner pid is this namespace's only where the host name, namespace and all, is its own:
+    // where it can't be named, nothing is judged.
+    let here = match tag_host(host) {
+        Ok(here) => here,
+        Err(why) => {
+            return Some(format!(
+                "this host's pid namespace can't be named, so no run's owner can be checked: {why}"
+            ));
+        }
+    };
     let owner_filter = format!("label={OWNER_LABEL}");
-    let host_filter = format!("label={HOST_LABEL}={}", host.id());
+    let host_filter = format!("label={HOST_LABEL}={here}");
     let ours = ["--filter", &owner_filter, "--filter", &host_filter];
     // Labels and states are read with templates and filters both Docker and Podman know: Podman
     // refuses `status=dead` and the `.Label` function, and an error here would read as no output.
@@ -158,18 +172,22 @@ pub fn remove_leftovers(host: &dyn Host, quiet: &mut Quiet<'_>) {
         if !STOPPED.contains(&state) || !dead(owner) {
             continue;
         }
-        let labelled = owner.and_then(|pid| labelled_as(quiet, pid, host.id()));
+        let labelled = owner.and_then(|pid| labelled_as(quiet, pid, &here));
         if labelled.is_some_and(|names| names.iter().any(|listed| listed == name)) {
             lines(quiet, &["rm", name]);
         }
     }
+    let working = working_containers(host, quiet);
+    remove(&working, quiet, |tag| {
+        tag_owner(tag).is_some_and(|(at, pid)| at == here && dead(Some(pid)))
+    });
     let reference = format!("reference={REPOSITORY}");
     let mut list = vec!["image", "ls", "--filter", &reference];
     list.extend(ours);
     list.extend(["--format", "{{.Repository}}:{{.Tag}}"]);
     for image in lines(quiet, &list).into_iter().filter(|r| is_ours(r)) {
         let (owner, id) = image_owner(quiet, &image);
-        if id != host.id() || !dead(owner) {
+        if id != here || !dead(owner) {
             continue;
         }
         let ancestor = format!("ancestor={image}");
@@ -195,6 +213,7 @@ pub fn remove_leftovers(host: &dyn Host, quiet: &mut Quiet<'_>) {
             host.remove_dir(&dir);
         }
     }
+    working.blind
 }
 
 #[cfg(test)]
@@ -202,7 +221,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::fake::{Answer, Fake, HOST, OWN_PID, result};
+    use crate::fake::{Answer, Fake, HOST, OWN_PID, SPACE, result, with_storage, working_id};
 
     const DEAD: &str = "bazhen-test-real:bz-real-111-aaaaaa";
     const LIVE: &str = "bazhen-test-real:bz-real-222-bbbbbb";
@@ -214,6 +233,10 @@ mod tests {
     const INITS: &str = "bazhen-test-real:bz-real-1-hhhhhh";
     /// Another repository's, whose name only begins with this one's.
     const LOOKALIKE: &str = "bazhen-test-realm:bz-real-111-iiiiii";
+    /// A run's under this host's name in another pid namespace, whose owner is no process here.
+    const OTHER_SPACE: &str = "bazhen-test-real:bz-real-888-jjjjjj";
+    /// Another pid namespace of this machine.
+    const OTHER: &str = "0123abcd:4026532999";
 
     fn labels(reference: &str) -> String {
         match reference {
@@ -222,26 +245,32 @@ mod tests {
             | "bz-real-111-aaaaaa-api"
             | "bz-real-111-aaaaaa-e2e"
             | "postgres-db" => {
-                format!("111\t{HOST}")
+                format!("111\t{HOST}/{SPACE}")
             }
-            LIVE | "bz-real-222-bbbbbb-api" | "bz-real-222-bbbbbb-rust" => format!("222\t{HOST}"),
-            STRANDED_REMOVING | UNREADABLE | "bz-real-555-hhhhhh-rust" => format!("111\t{HOST}"),
-            IN_USE => format!("333\t{HOST}"),
+            LIVE | "bz-real-222-bbbbbb-api" | "bz-real-222-bbbbbb-rust" => {
+                format!("222\t{HOST}/{SPACE}")
+            }
+            STRANDED_REMOVING | UNREADABLE | "bz-real-555-hhhhhh-rust" => {
+                format!("111\t{HOST}/{SPACE}")
+            }
+            IN_USE => format!("333\t{HOST}/{SPACE}"),
             UNLABELLED => "\t".to_owned(),
-            INITS => format!("1\t{HOST}"),
-            FOREIGN => format!("555\t{HOST}"),
+            INITS => format!("1\t{HOST}/{SPACE}"),
+            FOREIGN => format!("555\t{HOST}/{SPACE}"),
             ELSEWHERE => "666\tdevcontainer".to_owned(),
             "bz-real-777-gggggg-e2e" => "777\tdevcontainer".to_owned(),
+            OTHER_SPACE | "bz-real-888-jjjjjj-api" => format!("888\t{HOST}/{OTHER}"),
             _ => String::new(),
         }
     }
 
     /// Every container the labels match, and its state.
-    const CONTAINERS: [&str; 5] = [
+    const CONTAINERS: [&str; 6] = [
         "bz-real-111-aaaaaa-api\texited",
         "bz-real-111-aaaaaa-e2e\trunning",
         "bz-real-222-bbbbbb-api\texited",
         "bz-real-777-gggggg-e2e\texited",
+        "bz-real-888-jjjjjj-api\texited",
         "postgres-db\texited",
     ];
 
@@ -289,7 +318,15 @@ mod tests {
             let verb: Vec<&str> = args.iter().take(2).map(String::as_str).collect();
             if verb == ["image", "ls"] {
                 let listed = [
-                    DEAD, LIVE, IN_USE, UNLABELLED, FOREIGN, ELSEWHERE, INITS, LOOKALIKE,
+                    DEAD,
+                    LIVE,
+                    IN_USE,
+                    UNLABELLED,
+                    FOREIGN,
+                    ELSEWHERE,
+                    INITS,
+                    LOOKALIKE,
+                    OTHER_SPACE,
                 ];
                 let out: String = listed
                     .iter()
@@ -344,8 +381,8 @@ mod tests {
         }
     }
 
-    fn swept(fake: &Fake) {
-        remove_leftovers(fake, &mut |args| fake.quiet(args));
+    fn swept(fake: &Fake) -> Option<String> {
+        remove_leftovers(fake, &mut |args| fake.quiet(args))
     }
 
     fn removals(fake: &Fake) -> Vec<Vec<String>> {
@@ -363,15 +400,18 @@ mod tests {
     }
 
     #[test]
-    fn asks_docker_only_for_what_this_script_labelled_on_this_host() {
+    fn lists_by_this_hosts_labels_all_but_the_working_containers_no_label_reaches() {
         let fake = Fake::new(cli(false)).alive(&[222]);
         swept(&fake);
         let calls = fake.calls();
+        let external = |c: &Vec<String>| c.contains(&"--external".into());
+        assert_eq!(calls.iter().filter(|c| external(c)).count(), 1);
         let lists: Vec<&Vec<String>> = calls
             .iter()
             .filter(|c| {
                 c.starts_with(&call(&["image", "ls"]))
                     || (c.first().is_some_and(|w| w == "ps")
+                        && !external(c)
                         && !c.contains(&"--quiet".into())
                         && !c
                             .iter()
@@ -381,7 +421,7 @@ mod tests {
         assert_eq!(lists.len(), 2);
         for list in lists {
             assert!(list.contains(&OWNER_LABEL.replace("org", "label=org")));
-            assert!(list.contains(&format!("label={HOST_LABEL}={HOST}")));
+            assert!(list.contains(&format!("label={HOST_LABEL}={HOST}/{SPACE}")));
         }
         let images = calls
             .iter()
@@ -432,6 +472,132 @@ mod tests {
                 call(&["image", "rm", &format!("localhost/{DEAD}")]),
             ]
         );
+    }
+
+    #[test]
+    fn force_removes_the_working_containers_of_this_hosts_gone_runs_before_their_images() {
+        let tagged = [
+            ('a', Some(format!("{HOST}/{SPACE}/bz-real-111-aaaaaa"))),
+            ('b', Some(format!("{HOST}/{SPACE}/bz-real-222-bbbbbb"))),
+            (
+                'c',
+                Some(format!("{HOST}/{SPACE}/bz-real-{OWN_PID}-cccccc")),
+            ),
+            ('d', Some(format!("{HOST}/{SPACE}/bz-real-1-dddddd"))),
+            ('e', Some(format!("elsewhere/{SPACE}/bz-real-111-aaaaaa"))),
+            ('f', None),
+            ('0', Some(format!("{HOST}/{SPACE}/bz-real-111-aaaaaa"))),
+        ];
+        let listed: Vec<(String, &str)> = tagged
+            .iter()
+            .map(|(digit, _)| {
+                (
+                    working_id(*digit),
+                    if *digit == '0' { "exited" } else { "storage" },
+                )
+            })
+            .collect();
+        let fake = tagged
+            .iter()
+            .fold(
+                Fake::new(with_storage(listed, cli(true))),
+                |fake, (digit, tag)| fake.working(&working_id(*digit), tag.as_deref()),
+            )
+            .alive(&[222]);
+        assert_eq!(swept(&fake), None);
+        assert_eq!(
+            removals(&fake),
+            [
+                call(&["rm", "bz-real-111-aaaaaa-api"]),
+                call(&["rm", "--force", &working_id('a')]),
+                call(&["image", "rm", &format!("localhost/{DEAD}")]),
+            ]
+        );
+    }
+
+    /// A host with one working container in storage, of the run 111, gone from here, tagged
+    /// `tag`.
+    fn one_working(tag: &str) -> Fake {
+        let listed = vec![(working_id('a'), "storage")];
+        Fake::new(with_storage(listed, cli(true))).working(&working_id('a'), Some(tag))
+    }
+
+    fn forced(fake: &Fake) -> Vec<Vec<String>> {
+        removals(fake)
+            .into_iter()
+            .filter(|call| call.get(1).is_some_and(|arg| arg == "--force"))
+            .collect()
+    }
+
+    #[test]
+    fn keeps_the_working_containers_of_a_run_in_another_pid_namespace_of_this_host() {
+        // A devcontainer that drives this host's Podman, and is named as it is: its run's pid is
+        // no process here, but that says nothing of whether the run is alive.
+        let fake = one_working(&format!("{HOST}/{OTHER}/bz-real-111-aaaaaa"));
+        assert_eq!(swept(&fake), None);
+        assert_eq!(forced(&fake), Vec::<Vec<String>>::new());
+    }
+
+    #[test]
+    fn keeps_the_working_containers_whose_tag_names_no_pid_namespace_or_an_unnamed_one() {
+        for tag in [
+            format!("{HOST}/bz-real-111-aaaaaa"),
+            format!("{HOST}/-/bz-real-111-aaaaaa"),
+        ] {
+            let fake = one_working(&tag);
+            assert_eq!(swept(&fake), None, "{tag}");
+            assert_eq!(forced(&fake), Vec::<Vec<String>>::new(), "{tag}");
+        }
+    }
+
+    #[test]
+    fn keeps_the_containers_and_images_another_pid_namespace_under_this_hosts_name_labelled() {
+        let fake = Fake::new(cli(true));
+        swept(&fake);
+        let removed = removals(&fake);
+        assert!(
+            !removed
+                .iter()
+                .flatten()
+                .any(|arg| arg.contains("bz-real-888-")),
+            "{removed:?}"
+        );
+    }
+
+    #[test]
+    fn removes_nothing_and_is_blind_where_its_pid_namespace_cant_be_named() {
+        let fake = one_working(&format!("{HOST}/{SPACE}/bz-real-111-aaaaaa"))
+            .dirs(&["/tmp/bz-real-111-xxxxxx".to_owned()])
+            .unnamed_space("/proc/self/ns/pid: No such file or directory");
+        let blind = swept(&fake);
+        assert!(
+            blind
+                .as_deref()
+                .is_some_and(|why| why.contains("pid namespace can't be named")
+                    && why.contains("/proc/self/ns/pid")),
+            "{blind:?}"
+        );
+        assert_eq!(removals(&fake), Vec::<Vec<String>>::new());
+        assert_eq!(fake.removed(), Vec::<std::path::PathBuf>::new());
+    }
+
+    #[test]
+    fn is_blind_and_forces_out_nothing_when_podman_cant_list_the_containers_in_storage() {
+        let fake = Fake::new(|args: &[String]| {
+            if args.iter().any(|arg| arg == "--external") {
+                result(125, "", "Error: database is locked")
+            } else {
+                cli(true)(args)
+            }
+        });
+        let blind = swept(&fake);
+        assert!(
+            blind
+                .as_deref()
+                .is_some_and(|why| why.contains("database is locked")),
+            "{blind:?}"
+        );
+        assert_eq!(forced(&fake), Vec::<Vec<String>>::new());
     }
 
     #[test]

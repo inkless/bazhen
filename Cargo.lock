@@ -558,6 +558,7 @@ dependencies = [
  "regex-automata",
  "rustix",
  "serde_json",
+ "sha2",
  "signal-hook",
  "thiserror",
  "toml",

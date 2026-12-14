@@ -3,6 +3,9 @@
 # processes. Built by `make test-real` (crates/bazhen-test-real), which passes the pins below from
 # the repository.
 
+# Each build is also given BZ_TEST_REAL_RUN, unique to the run, which names the run in the working
+# containers a dying build leaves, so test-real can remove them. Don't declare it: a declared ARG
+# is part of the cache key of every RUN after it, so every run would rebuild the image.
 ARG NODE_VERSION
 # rustup, not Debian's cargo, which is older and ignores rust-toolchain.toml; rustup installs the
 # toolchain that file pins.

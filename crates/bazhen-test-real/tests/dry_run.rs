@@ -127,6 +127,11 @@ fn host() -> String {
         .into_owned()
 }
 
+/// The pid namespace the run sees pids in, as its tags name it, or `-` where it can't be named.
+fn pid_space() -> String {
+    bazhen_test_real::host::pid_space().unwrap_or_else(|_| "-".to_owned())
+}
+
 /// A pinned version of `tool` in the repository's rust-tools.json.
 fn pinned(tool: &str) -> Result<String> {
     let tools: serde_json::Value = serde_json::from_str(&rust_tools()?)?;
@@ -138,17 +143,21 @@ fn pinned(tool: &str) -> Result<String> {
 fn printed(suites: &[(&str, &str)]) -> Result<String> {
     let labels = format!(
         "--label org.bazhen.test-real=1 --label org.bazhen.test-real.owner-pid=0 \
-         --label org.bazhen.test-real.host={}",
-        host()
+         --label org.bazhen.test-real.host={}/{}",
+        host(),
+        pid_space()
     );
     let mut lines = vec![format!(
         "docker build --tag bazhen-test-real:bz-real-0-dry-run {labels} \
          --build-arg NODE_VERSION=26.13.0 --build-arg PNPM_VERSION=12.16.1 \
          --build-arg PLAYWRIGHT_VERSION=1.65.1 --build-arg NEXTEST_VERSION={} \
          --build-arg CARGO_MUTANTS_VERSION={} --build-arg BASE_REF=refs/remotes/origin/main \
+         --build-arg BZ_TEST_REAL_RUN={}/{}/bz-real-0-dry-run \
          -f '<context>/tests/real/Dockerfile' '<context>'",
         pinned("cargo-nextest")?,
         pinned("cargo-mutants")?,
+        host(),
+        pid_space(),
     )];
     for (suite, command) in suites {
         lines.push(format!(

@@ -18,6 +18,7 @@ pub mod run;
 pub mod slice;
 pub mod stop;
 pub mod sweep;
+pub mod working;
 
 #[cfg(test)]
 mod fake;
@@ -97,6 +98,14 @@ pub trait Host {
     fn pid(&self) -> u32;
     /// This machine, as the host label records it.
     fn id(&self) -> &str;
+    /// The pid namespace this process sees pids in, as `<machine id>:<namespace inode>`, or why
+    /// it can't be named. Two runs with one host id in different namespaces, a devcontainer
+    /// driving this host's Podman among them, see different processes under the same pid.
+    ///
+    /// # Errors
+    ///
+    /// When the machine id or the namespace can't be read, with why.
+    fn pid_space(&self) -> Result<&str, &str>;
     fn uid(&self) -> u32;
     /// Whether this host exists to be thrown away, a CI runner: no other run shares its memory,
     /// so containers may run outside the shared slice there, and nowhere else.
@@ -115,6 +124,12 @@ pub trait Host {
     /// Every run's context dir on this host.
     fn run_dirs(&self) -> Vec<PathBuf>;
     fn remove_dir(&self, dir: &Path);
+    /// A file's bytes, as the sweep reads a working container's `buildah.json`.
+    ///
+    /// # Errors
+    ///
+    /// Why the file couldn't be read.
+    fn read(&self, path: &Path) -> std::io::Result<Vec<u8>>;
     /// Makes this run's build context, a dir named by `prefix`, and its build arguments.
     ///
     /// # Errors
