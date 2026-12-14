@@ -50,6 +50,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/gallery/kit.tsx" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/ui/Menu.tsx" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/ui/Popover.tsx" = "tests/e2e/gallery.spec.ts"
+"apps/web/src/ui/Toast.tsx" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/ui/Tooltip.tsx" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/ui/ThemeSwitch.tsx" = "tests/e2e/health.spec.ts"
 "apps/web/src/ui/SegmentedControl.tsx" = "tests/e2e/gallery.spec.ts"

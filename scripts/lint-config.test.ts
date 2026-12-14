@@ -13,7 +13,14 @@ const patterns = (glob: string) => {
   return rule[1].patterns;
 };
 
-const banned = (glob: string) => patterns(glob).flatMap((p) => p.group);
+/** The modules a glob's files may import nothing from, leaving out bans on some names only. */
+const banned = (glob: string) =>
+  patterns(glob)
+    .filter((p) => p.importNamePattern === undefined)
+    .flatMap((p) => p.group);
+
+/** Whether a glob's files may import React Stately. */
+const takesState = (glob: string) => !banned(glob).includes("react-stately");
 
 describe("generated oxlint config", () => {
   it("bans every form of a web import from packages/protocol, and no package the workspace lacks", () => {
@@ -33,6 +40,15 @@ describe("generated oxlint config", () => {
       banned("apps/web/src/ui/**/*.ts").includes("react-aria-components"),
       banned("apps/web/src/ui/**/*.ts").includes("**/packages/protocol/**"),
     ]).toEqual([true, false, true]);
+  });
+
+  it("lets only the toast's two modules in src/ui take React Stately, and nothing outside src/ui", () => {
+    expect([
+      takesState("apps/web/**/*.ts"),
+      takesState("apps/web/src/ui/**/*.ts"),
+      takesState("apps/web/src/ui/toasts.ts"),
+      takesState("apps/web/src/ui/Toast.tsx"),
+    ]).toEqual([false, false, true, true]);
   });
 
   it("applies the small-test bans to *.test.ts but not *.medium.test.ts", () => {

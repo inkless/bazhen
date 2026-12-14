@@ -356,6 +356,26 @@ describe("storyGaps", () => {
     ]);
   });
 
+  it("lets a .ts file take ToastQueue from react-stately, which holds state and makes no element", () => {
+    const ui = {
+      "apps/web/src/ui/toasts.ts":
+        'import { ToastQueue, type ToastState } from "react-stately";\n' +
+        'import { ToastQueue as Queue } from "react-stately";\n',
+    };
+    expect(storyGaps(ui, {})).toEqual([]);
+  });
+
+  it("refuses any other value a .ts file takes from react-stately", () => {
+    const ui = {
+      "apps/web/src/ui/a.ts": 'import { ToastQueue, useListState } from "react-stately";\n',
+      "apps/web/src/ui/b.ts": 'import * as Stately from "react-stately";\n',
+    };
+    expect(storyGaps(ui, {}).map((g) => g.split(", but")[0])).toEqual([
+      "apps/web/src/ui/a.ts: takes useListState from react-stately",
+      "apps/web/src/ui/b.ts: takes an import from react-stately",
+    ]);
+  });
+
   it("reads an import with no space before its braces", () => {
     const ui = { "apps/web/src/ui/meter.ts": 'import{createElement}from"react";\n' };
     expect(storyGaps(ui, {}).map((g) => g.split(", but")[0])).toEqual([

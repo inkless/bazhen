@@ -260,6 +260,17 @@ name, style it from semantic tokens, and add the pairs it draws to the contrast 
 translated strings ship for `en-US` only (`optimizeLocales` in `apps/web/vite.config.ts`); a
 locale the UI is translated into goes in that list too. It gets a story in the gallery.
 
+React Aria marks a component it may still change in any release `UNSTABLE_`. Its toast is one in
+1.22.1, and `apps/web/src/ui/Toast.tsx` is the one module that takes it: the lint matrix refuses an
+`UNSTABLE_` import anywhere else, so an upgrade has one file and its stories to check. React
+Stately has the same toast API without the prefix (`ToastQueue`, `useToastState`), so the matrix
+lets only `apps/web/src/ui/toasts.ts` and `apps/web/src/ui/Toast.tsx` import React Stately. A
+screen shows a toast with `toast()` from `apps/web/src/ui/toasts.ts`, onto the app's one queue,
+which `Toasts` draws. The change that first mounts `Toasts` in the app adds the e2e pair
+the gallery can't hold, since it has no terminal: with a failure toast up and the terminal
+focused, F6 sends ESC [17~ to the program and focus stays; and from outside the terminal, F6
+reaches the toasts' region.
+
 Not everything needs one. A list that navigates, like the fleet, stays a native list of
 buttons: React Aria's `GridList` is a selection widget, with `role="grid"`. Native inputs and
 `<details>` stay native too, since React Aria adds nothing to them.
@@ -419,3 +430,9 @@ tab or the app's window, while Ctrl is down in a focused terminal. A Mac doesn't
 and a phone or a tablet is touch-first, so they get neither. Playwright's keys skip the browser's
 own shortcuts, so no e2e test presses the real Ctrl+W: check a change here by hand, in a tab and in
 the installed app.
+
+F6 typed into a focused terminal goes to the program, untouched: the text a user bound it to, or
+the bytes xterm.js sends. React Aria's landmark manager, there while a landmark such as the
+toasts' region is drawn, takes F6 on the document in capture, before xterm.js sees it, so
+`apps/web/src/terminal/f6.ts` takes it first, from the window's capture, while the terminal holds
+focus, and sends what xterm.js would. Anywhere else, F6 moves between landmarks.

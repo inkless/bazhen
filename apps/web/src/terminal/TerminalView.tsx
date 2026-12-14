@@ -15,6 +15,7 @@ import {
 import { Heartbeat, PING_EVERY_MS } from "./heartbeat.ts";
 import { barBytes, keyBar, withCtrl, type BarTarget } from "./bar-keys.ts";
 import { guardClose } from "./close-guard.ts";
+import { keepF6, xtermPlatform } from "./f6.ts";
 import { holdsTerminalFocus } from "./focus.ts";
 import { keepInputAtCursor, watchSize } from "./input-at-cursor.ts";
 import { swallowAnswered } from "./queries.ts";
@@ -385,6 +386,13 @@ function connect(
     holdsFocus: () => holdsTerminalFocus(term, document.activeElement),
   };
   const unregister = bar.register(target);
+  const unkeepF6 = keepF6(
+    { window },
+    () => target.holdsFocus(),
+    () => settings().keyMap,
+    () => xtermPlatform(navigator.platform, term.options.macOptionIsMeta === true),
+    (text) => keystroke(() => text),
+  );
   const unguard = offersInstall(thisPlatform())
     ? guardClose(
         { window, document },
@@ -440,6 +448,7 @@ function connect(
     element.removeEventListener("focusout", left);
     unregister();
     unguard();
+    unkeepF6();
     scroll.detach();
     releaseInput();
     observer.disconnect();
