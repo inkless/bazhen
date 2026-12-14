@@ -157,11 +157,22 @@ pub fn parse_keys(bytes: &[u8]) -> KeysResponse {
 fn app_keys(entries: &DeTable<'_>, problems: &mut Vec<KeysProblem>) -> Vec<AppKey> {
     let mut flat = Vec::new();
     app_entries("", entries, &mut flat);
+    let mut named: BTreeMap<String, usize> = BTreeMap::new();
+    for (name, _) in &flat {
+        *named.entry(name.clone()).or_default() += 1;
+    }
     let mut bound: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
     for (name, value) in flat {
         let key = shown(Some("app"), &name);
         if let Err(problem) = action_name(&name) {
             problems.push(KeysProblem { key, problem });
+            continue;
+        }
+        if named.get(&name).is_some_and(|n| *n > 1) {
+            problems.push(KeysProblem {
+                key,
+                problem: format!("another key here names the same action, {name}"),
+            });
             continue;
         }
         match app_chords(value) {
@@ -631,6 +642,30 @@ mod tests {
         assert!(
             named.contains("echo a+b") && named.contains("run.k3y!"),
             "{named}"
+        );
+    }
+
+    #[test]
+    fn skips_every_entry_that_names_an_action_another_names_too() {
+        let read = parse_keys(
+            b"[app]\n\"shell.new\" = \"mod+t\"\nshell.new = \"mod+n\"\ngoto = \"mod+k\"\n[app.agent]\nlast = \"mod+l\"\n",
+        );
+        assert_eq!(
+            app(&read),
+            [("agent.last", vec!["mod+l"]), ("goto", vec!["mod+k"])]
+        );
+        assert_eq!(
+            problems(&read),
+            [
+                (
+                    "app.\"shell.new\"",
+                    "another key here names the same action, shell.new"
+                ),
+                (
+                    "app.\"shell.new\"",
+                    "another key here names the same action, shell.new"
+                ),
+            ]
         );
     }
 

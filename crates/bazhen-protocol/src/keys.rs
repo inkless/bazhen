@@ -111,7 +111,8 @@ pub fn action_name(name: &str) -> Result<(), String> {
 
 const MODIFIERS: [&str; 5] = ["mod", "ctrl", "alt", "shift", "meta"];
 
-/// The keys a chord names by more than one character, as a browser's `KeyboardEvent.key`, lowercase.
+/// The keys a chord names by more than one character, as a browser's `KeyboardEvent.key`, lowercase;
+/// and `space`, for the key a browser names " ".
 const NAMED_KEYS: [&str; 39] = [
     "enter",
     "tab",
@@ -166,7 +167,10 @@ pub fn canonical_chord(chord: &str, chords: Chords) -> Result<String, String> {
     }
     let lower = chord.to_lowercase();
     let mut parts: Vec<&str> = lower.split('+').collect();
-    let key = parts.pop().unwrap_or_default();
+    let key = match parts.pop().unwrap_or_default() {
+        "space" => " ",
+        key => key,
+    };
     if key.is_empty() {
         return Err("a chord ends in a key".to_owned());
     }

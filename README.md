@@ -161,9 +161,11 @@ every device, read again when the file changes and a page is next shown or focus
 "meta+." = false
 ```
 
-A chord is modifiers (`ctrl`, `alt`, `shift`, `meta`) then a key, one character or a key's name such
-as `enter`, `escape` or `f5`, joined by `+`. The file's `[app]` table, for the app's own shortcuts,
-is read and checked but not applied yet: the web app has no shortcuts to rebind. A terminal's text is at most 256 bytes and the file at most 64 KiB. A file Bazhen can't read,
+A chord is modifiers (`ctrl`, `alt`, `shift`, `meta`) then a key, one character or a key's name
+such as `enter`, `escape`, `space` or `f5`, joined by `+`.
+
+The file's `[app]` table, for the app's own shortcuts, is read and checked but not applied yet:
+the web app has no shortcuts to rebind. A terminal's text is at most 256 bytes and the file at most 64 KiB. A file Bazhen can't read,
 or an entry it can't use, never stops the daemon: it is skipped, and the page shows what was and
 why, above the terminal. A device's own `bazhen.keyMap` (below) applies over the file, chord by
 chord. To make a key map you set in one browser follow you, copy its entries into `[terminal]`,

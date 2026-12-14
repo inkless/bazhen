@@ -79,7 +79,9 @@ export function matchKey(event: KeyChord, map: KeyMap): string | null {
 /** `Shift+Ctrl+Enter` → `ctrl+shift+enter`, so chords compare however they were written. */
 export function canonical(chord: string): string | null {
   const parts = chord.toLowerCase().split("+");
-  const key = parts.pop();
+  const written = parts.pop();
+  // `space` names the key the browser names " ".
+  const key = written === "space" ? " " : written;
   if (key === undefined || !isKey(key) || parts.some((p) => !isModifier(p))) return null;
   return [...MODIFIERS.filter((m) => parts.includes(m)), key].join("+");
 }

@@ -21,5 +21,8 @@
   {"chord": "ctrl+F25", "terminal": null, "app": null},
   {"chord": "alt+ArrowUp", "terminal": "alt+arrowup", "app": "alt+arrowup"},
   {"chord": "ctrl+é", "terminal": "ctrl+é", "app": "ctrl+é"},
-  {"chord": "mod+Tab", "terminal": null, "app": "mod+tab"}
+  {"chord": "mod+Tab", "terminal": null, "app": "mod+tab"},
+  {"chord": "ctrl+space", "terminal": "ctrl+ ", "app": "ctrl+ "},
+  {"chord": "ctrl+ ", "terminal": "ctrl+ ", "app": "ctrl+ "},
+  {"chord": "Space", "terminal": " ", "app": " "}
 ]
