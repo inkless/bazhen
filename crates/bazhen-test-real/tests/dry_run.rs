@@ -127,8 +127,8 @@ fn host() -> String {
         .into_owned()
 }
 
-/// The pid namespace the run sees pids in, as its tags name it: the machine id and the namespace's
-/// inode, or `-` where either can't be read.
+/// The pid namespace the run sees pids in, as its tags name it: its machine's app-specific hash
+/// and the namespace's inode, or `-` where either can't be read.
 fn pid_space() -> String {
     use std::os::unix::fs::MetadataExt as _;
     let machine = std::fs::read_to_string("/etc/machine-id").unwrap_or_default();
@@ -136,7 +136,7 @@ fn pid_space() -> String {
     let namespace = std::fs::metadata("/proc/self/ns/pid").map(|meta| meta.ino());
     match namespace {
         Ok(inode) if !machine.is_empty() && machine.bytes().all(|b| b.is_ascii_hexdigit()) => {
-            format!("{machine}:{inode}")
+            format!("{}:{inode}", bazhen_test_real::host::machine_hash(machine))
         }
         _ => "-".to_owned(),
     }
@@ -153,8 +153,9 @@ fn pinned(tool: &str) -> Result<String> {
 fn printed(suites: &[(&str, &str)]) -> Result<String> {
     let labels = format!(
         "--label org.bazhen.test-real=1 --label org.bazhen.test-real.owner-pid=0 \
-         --label org.bazhen.test-real.host={}",
-        host()
+         --label org.bazhen.test-real.host={}/{}",
+        host(),
+        pid_space()
     );
     let mut lines = vec![format!(
         "docker build --tag bazhen-test-real:bz-real-0-dry-run {labels} \

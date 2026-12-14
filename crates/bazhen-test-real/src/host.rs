@@ -1,5 +1,6 @@
 //! This machine, as a run sees it.
 
+use std::fmt::Write as _;
 use std::fs;
 use std::io::Write as _;
 use std::os::unix::fs::MetadataExt as _;
@@ -9,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use bazhen_rails::{Env, sandboxed};
 use rustix::process::Pid;
+use sha2::{Digest as _, Sha256};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use bazhen_cgroup::cgroup_of;
@@ -44,21 +46,43 @@ pub struct Machine {
     origin: Instant,
 }
 
-/// This machine's id, the one systemd gives it, which no copy of an image shares.
+/// This machine's id, the one systemd gives it, which no copy of an image shares. It is never
+/// shown as it is: systemd asks that it not be, so what names it is [`MACHINE_KEY`]'s hash of it.
 const MACHINE_ID: &str = "/etc/machine-id";
+/// What the machine id is hashed with, so the hash names this machine to test-real alone, as
+/// systemd's app-specific ids do.
+const MACHINE_KEY: &str = "bazhen-test-real";
 /// This process's pid namespace, whose inode names it.
 const PID_NAMESPACE: &str = "/proc/self/ns/pid";
 
-/// The pid namespace this process sees pids in, as `<machine id>:<namespace inode>`.
+/// The pid namespace this process sees pids in, as `<machine>:<namespace inode>`, the machine
+/// named by [`machine_hash`].
 fn pid_space() -> Result<String, String> {
     let read = fs::read_to_string(MACHINE_ID).map_err(|error| format!("{MACHINE_ID}: {error}"))?;
     let machine = read.trim();
     if machine.is_empty() || !machine.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err(format!("{MACHINE_ID} holds {machine:?}, not a machine id"));
+        return Err(format!("{MACHINE_ID} holds no machine id"));
     }
+    let machine = machine_hash(machine);
     let namespace =
         fs::metadata(PID_NAMESPACE).map_err(|error| format!("{PID_NAMESPACE}: {error}"))?;
     Ok(format!("{machine}:{}", namespace.ino()))
+}
+
+/// The first 16 hex digits of the SHA-256 of [`MACHINE_KEY`] and the machine id `machine`.
+#[must_use]
+pub fn machine_hash(machine: &str) -> String {
+    let mut hash = Sha256::new();
+    hash.update(MACHINE_KEY.as_bytes());
+    hash.update(b":");
+    hash.update(machine.as_bytes());
+    hash.finalize()
+        .iter()
+        .take(8)
+        .fold(String::new(), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
 }
 
 /// Why the machine couldn't be read.

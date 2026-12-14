@@ -15,13 +15,19 @@ pub const RUN_ARG: &str = "BZ_TEST_REAL_RUN";
 /// What a tag names a host whose pid namespace can't be named with: no host's own name for it.
 const UNNAMED_SPACE: &str = "-";
 
-/// The value of [`RUN_ARG`] for the run `name` on `host`, `<host id>/<pid namespace>/<name>`. A
-/// host whose namespace can't be named still tags its builds, so its own cleanup finds them, but
-/// with a namespace no sweep's own matches.
+/// What a run names its host with, in its host label and its builds' tags: `<host id>/<pid
+/// namespace>`. A host whose namespace can't be named still names itself, so a run finds what it
+/// made, but with a namespace no sweep's own matches.
+#[must_use]
+pub fn host_name(host: &dyn Host) -> String {
+    let space = host.pid_space().unwrap_or(UNNAMED_SPACE);
+    format!("{}/{space}", host.id())
+}
+
+/// The value of [`RUN_ARG`] for the run `name` on `host`, `<host name>/<name>`.
 #[must_use]
 pub fn run_tag(host: &dyn Host, name: &str) -> String {
-    let space = host.pid_space().unwrap_or(UNNAMED_SPACE);
-    format!("{}/{space}/{name}", host.id())
+    format!("{}/{name}", host_name(host))
 }
 
 /// This host as its tags name it, `<host id>/<pid namespace>`, or why it can't be named. The
@@ -82,8 +88,11 @@ pub struct Listing {
 /// container is one of them.
 const IN_STORAGE: &str = "storage";
 
-/// Lists the working containers in storage with their tags. A listing that fails, a docker that
-/// knows no `--external` among them, blinds the sweep, as does a container whose file can't be
+/// How Docker refuses `ps --external`: it has no build engine that leaves working containers.
+const NO_EXTERNAL: &str = "unknown flag: --external";
+
+/// Lists the working containers in storage with their tags, none under a Docker, which knows no
+/// `--external`. A listing that fails otherwise blinds the sweep, as does a container whose file can't be
 /// found or read, which is left out: the file's place is the storage's layout, which a new Podman
 /// may move.
 pub fn working_containers(host: &dyn Host, quiet: &mut Quiet<'_>) -> Listing {
@@ -98,6 +107,9 @@ pub fn working_containers(host: &dyn Host, quiet: &mut Quiet<'_>) -> Listing {
     .map(str::to_owned)
     .into();
     let listed = quiet(&args);
+    if listed.code != Some(0) && listed.err.contains(NO_EXTERNAL) {
+        return Listing::default();
+    }
     if listed.code != Some(0) {
         return Listing {
             tagged: vec![],
@@ -286,8 +298,8 @@ mod tests {
     }
 
     #[test]
-    fn is_blind_when_docker_cant_list_the_containers_in_storage() {
-        let refuses = |_: &[String]| result(125, "", "Error: unknown flag: --external");
+    fn is_blind_when_podman_cant_list_the_containers_in_storage() {
+        let refuses = |_: &[String]| result(125, "", "Error: database is locked");
         let fake = Fake::new(refuses);
         let listing = listed(&fake);
         assert_eq!(listing.tagged, vec![]);
@@ -295,9 +307,20 @@ mod tests {
         assert!(
             blind
                 .as_deref()
-                .is_some_and(|why| why.contains("unknown flag: --external")),
+                .is_some_and(|why| why.contains("database is locked")),
             "{blind:?}"
         );
+        assert_eq!(fake.calls().len(), 1);
+    }
+
+    #[test]
+    fn reads_dockers_refusal_of_external_as_nothing_in_storage() {
+        // Docker has no build engine that leaves working containers, so there is nothing to
+        // be blind to, and a warning on every run there would only teach people to skip it.
+        let refuses =
+            |_: &[String]| result(125, "", "unknown flag: --external\nSee 'docker ps --help'.");
+        let fake = Fake::new(refuses);
+        assert_eq!(listed(&fake), Listing::default());
         assert_eq!(fake.calls().len(), 1);
     }
 

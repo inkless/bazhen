@@ -15,7 +15,7 @@ use crate::sweep::{
     HOST_LABEL, LABEL, OWNER_LABEL, REPOSITORY, errors, gone, labelled_as, remove_leftovers,
     run_prefix,
 };
-use crate::working::{RUN_ARG, remove, run_tag, short, working_containers};
+use crate::working::{RUN_ARG, host_name, remove, run_tag, short, working_containers};
 use crate::{Call, DockerResult, Host, Refused, Stop};
 
 /// How long a sweep or cleanup command may take: a wedged daemon must not hold the run.
@@ -304,7 +304,7 @@ fn suites(request: &Request, runner: &Runner<'_>, made: &mut Made) -> Result<i32
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
     let image = format!("{REPOSITORY}:{name}");
     made.image = Some(image.clone());
-    let labels = labels(host.pid(), host.id());
+    let labels = labels(host.pid(), &host_name(host));
     let mut build_args = prepared.build_args;
     build_args.push(("BASE_REF".to_owned(), BASE_REF.to_owned()));
     let tag = run_tag(host, &name);
@@ -457,7 +457,7 @@ fn clean_up(runner: &Runner<'_>, made: &Made) {
 /// the names the run gave, since a run in another PID namespace may share its pid.
 fn still_listed(runner: &Runner<'_>, made: &Made) -> Option<Vec<String>> {
     let host = runner.host;
-    let listed = labelled_as(&mut |args| runner.quiet(args), host.pid(), host.id())?;
+    let listed = labelled_as(&mut |args| runner.quiet(args), host.pid(), &host_name(host))?;
     Some(
         listed
             .into_iter()
@@ -504,7 +504,7 @@ fn dry_run(request: &Request, host: &dyn Host) -> Result<(), Error> {
     build_args.push(("BASE_REF".to_owned(), BASE_REF.to_owned()));
     build_args.push((RUN_ARG.to_owned(), run_tag(host, DRY_RUN_NAME)));
     let image = format!("{REPOSITORY}:{DRY_RUN_NAME}");
-    let labels = labels(0, host.id());
+    let labels = labels(0, &host_name(host));
     let limits = Limits {
         cpus: cpu_budget(host.var(CPUS_VAR).as_deref(), host.cores())?,
         memory: memory_budget(host.var(MEMORY_VAR).as_deref(), host.total_memory(), true)?,
@@ -659,7 +659,7 @@ mod tests {
         let suite = first_suite_run(&fake);
         for command in [build, &suite] {
             assert!(command.contains(&format!("{OWNER_LABEL}={OWN_PID}")));
-            assert!(command.contains(&format!("{HOST_LABEL}={HOST}")));
+            assert!(command.contains(&format!("{HOST_LABEL}={HOST}/{SPACE}")));
             assert!(command.contains(&format!("{LABEL}=1")));
             assert!(command.contains(&IMAGE.to_owned()));
         }
@@ -1122,7 +1122,7 @@ mod tests {
     fn is_own_listing(args: &[String]) -> bool {
         verb(args) == "ps --all"
             && args.contains(&format!("label={OWNER_LABEL}={OWN_PID}"))
-            && args.contains(&format!("label={HOST_LABEL}={HOST}"))
+            && args.contains(&format!("label={HOST_LABEL}={HOST}/{SPACE}"))
     }
 
     #[test]
@@ -1389,7 +1389,7 @@ mod tests {
             told.first().unwrap(),
             &format!(
                 "docker build --tag {image} --label {LABEL}=1 --label {OWNER_LABEL}=0 --label \
-                 {HOST_LABEL}={HOST} --build-arg NODE_VERSION=26 --build-arg BASE_REF={BASE_REF} \
+                 {HOST_LABEL}={HOST}/{SPACE} --build-arg NODE_VERSION=26 --build-arg BASE_REF={BASE_REF} \
                  --build-arg {RUN_ARG}={HOST}/{SPACE}/{DRY_RUN_NAME} \
                  -f '{DRY_RUN_CONTEXT}/tests/real/Dockerfile' '{DRY_RUN_CONTEXT}'"
             )
