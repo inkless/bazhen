@@ -18,9 +18,9 @@ pub struct Inputs {
     /// `--home`, over `BAZHEN_HOME`.
     pub home_flag: Option<String>,
     pub bazhen_home: Option<String>,
-    pub bazhen_bank: Option<String>,
-    /// `bank.path` from the config file, under `BAZHEN_BANK`.
-    pub config_bank: Option<String>,
+    pub bazhen_notebook: Option<String>,
+    /// `notebook.path` from the config file, under `BAZHEN_NOTEBOOK`.
+    pub config_notebook: Option<String>,
     pub xdg_config_home: Option<String>,
     pub xdg_data_home: Option<String>,
     pub xdg_state_home: Option<String>,
@@ -41,8 +41,8 @@ impl Inputs {
         Self {
             home_flag: home_flag.map(str::to_owned),
             bazhen_home: var("BAZHEN_HOME"),
-            bazhen_bank: var("BAZHEN_BANK"),
-            config_bank: None,
+            bazhen_notebook: var("BAZHEN_NOTEBOOK"),
+            config_notebook: None,
             xdg_config_home: var("XDG_CONFIG_HOME"),
             xdg_data_home: var("XDG_DATA_HOME"),
             xdg_state_home: var("XDG_STATE_HOME"),
@@ -88,7 +88,7 @@ fn node_tmpdir(var: impl Fn(&str) -> Option<String>) -> String {
 pub struct Paths {
     pub config: String,
     pub data: String,
-    pub bank: String,
+    pub notebook: String,
     pub state: String,
     pub cache: String,
     /// Holds the daemon's Unix socket; mode 0700.
@@ -156,16 +156,16 @@ pub fn resolve(i: &Inputs) -> Result<Paths, RelativeHome> {
     } else {
         run
     };
-    let bank = i
-        .bazhen_bank
+    let notebook = i
+        .bazhen_notebook
         .clone()
-        .or_else(|| i.config_bank.clone())
-        .unwrap_or_else(|| format!("{data}/bank"));
+        .or_else(|| i.config_notebook.clone())
+        .unwrap_or_else(|| format!("{data}/notebook"));
     Ok(Paths {
         socket: format!("{run}/{SOCKET_NAME}"),
         config,
         data,
-        bank,
+        notebook,
         state,
         cache,
         run,
@@ -282,7 +282,7 @@ mod tests {
             Ok(Paths {
                 config: "/a/h/config".into(),
                 data: "/a/h/data".into(),
-                bank: "/a/h/data/bank".into(),
+                notebook: "/a/h/data/notebook".into(),
                 state: "/a/h/state".into(),
                 cache: "/a/h/cache".into(),
                 run: "/a/h/run".into(),
@@ -390,7 +390,7 @@ mod tests {
             xdg_cache_home: Some("k".into()),
             ..inputs()
         };
-        let places = |p: Paths| [p.config, p.data, p.state, p.cache, p.bank];
+        let places = |p: Paths| [p.config, p.data, p.state, p.cache, p.notebook];
         assert_eq!(
             resolve(&set).map(places),
             Ok([
@@ -398,7 +398,7 @@ mod tests {
                 "/d/bazhen",
                 "/s/bazhen",
                 "/k/bazhen",
-                "/d/bazhen/bank"
+                "/d/bazhen/notebook"
             ]
             .map(String::from))
         );
@@ -409,26 +409,26 @@ mod tests {
                 "/home/u/.local/share/bazhen",
                 "/home/u/.local/state/bazhen",
                 "/home/u/.cache/bazhen",
-                "/home/u/.local/share/bazhen/bank"
+                "/home/u/.local/share/bazhen/notebook"
             ]
             .map(String::from))
         );
     }
 
     #[test]
-    fn the_bank_is_bazhen_bank_then_the_configs_then_the_datas() {
+    fn the_notebook_is_bazhen_notebook_then_the_configs_then_the_datas() {
         let configured = Inputs {
-            config_bank: Some("/cfg/bank".into()),
+            config_notebook: Some("/cfg/notebook".into()),
             bazhen_home: Some("/h".into()),
             ..inputs()
         };
         let both = Inputs {
-            bazhen_bank: Some("/env/bank".into()),
+            bazhen_notebook: Some("/env/notebook".into()),
             ..configured.clone()
         };
         assert_eq!(
-            [resolve(&both), resolve(&configured)].map(|p| p.map(|p| p.bank)),
-            [Ok("/env/bank".into()), Ok("/cfg/bank".into())]
+            [resolve(&both), resolve(&configured)].map(|p| p.map(|p| p.notebook)),
+            [Ok("/env/notebook".into()), Ok("/cfg/notebook".into())]
         );
     }
 

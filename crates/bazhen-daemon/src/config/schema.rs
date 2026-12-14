@@ -443,14 +443,20 @@ pub(super) fn file_config(root: &DeTable<'_>) -> Result<FileConfig, String> {
 }
 
 fn read(top: &Table<'_, '_>) -> Checked<FileConfig> {
+    if top.get("bank").is_some() {
+        return issue(
+            "bank",
+            "the bank is now the notebook: write [notebook] path instead".to_owned(),
+        );
+    }
     let mut out = FileConfig::default();
     if let Some(daemon) = top.table("daemon")? {
         out.port = daemon.field("port", port)?;
         daemon.strict(&["port"])?;
     }
-    if let Some(bank) = top.table("bank")? {
-        out.bank = bank.field("path", absolute)?;
-        bank.strict(&["path"])?;
+    if let Some(notebook) = top.table("notebook")? {
+        out.notebook = notebook.field("path", absolute)?;
+        notebook.strict(&["path"])?;
     }
     if let Some(notifications) = top.table("notifications")? {
         out.desktop_notifications = notifications.field("desktop", boolean)?;
@@ -522,7 +528,7 @@ fn read(top: &Table<'_, '_>) -> Checked<FileConfig> {
     }
     top.strict(&[
         "daemon",
-        "bank",
+        "notebook",
         "notifications",
         "shells",
         "agents",

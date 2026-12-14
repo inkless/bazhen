@@ -84,8 +84,8 @@ runs with.
 [daemon]
 port = 7900 # or BAZHEN_PORT
 
-[bank]
-path = "/abs/path" # or BAZHEN_BANK
+[notebook]
+path = "/abs/path" # or BAZHEN_NOTEBOOK
 
 [agents]
 shell = "direct" # or "login" (BAZHEN_AGENTS_SHELL)
@@ -251,9 +251,22 @@ done about it now:
 macOS and Linux both follow XDG (`~/.config/bazhen`, `~/.local/share/bazhen`, …). The socket
 lives in `$XDG_RUNTIME_DIR/bazhen` on Linux and `$TMPDIR/bazhen` on macOS, mode 0700.
 `BAZHEN_HOME` relocates everything under one directory and gives it its own holders;
-`BAZHEN_BANK` relocates only the document bank. `BAZHEN_PORT` overrides the daemon's
-port. `BAZHEN_CLAUDE_PERMISSION_MODE` starts every Claude Code agent in that permission mode
-instead of the one your settings pick.
+`BAZHEN_NOTEBOOK` relocates only the notebook, the folder tasks' written work goes in
+(`~/.local/share/bazhen/notebook`). `BAZHEN_PORT` overrides the daemon's port.
+`BAZHEN_CLAUDE_PERMISSION_MODE` starts every Claude Code agent in that permission mode instead of
+the one your settings pick.
+
+A daemon that finds the folder under its former name, `~/.local/share/bazhen/bank`, settles it
+once on start. Empty, it is removed. Holding something, it is moved to the notebook's default
+place. A notebook set to that folder itself leaves it where it is. Otherwise the daemon refuses
+to start, naming both folders and changing neither, when:
+
+- the old folder is a link (never followed), or isn't a folder;
+- it can't be read, or it is empty and can't be removed;
+- the notebook is set to another folder, or is already there;
+- the move fails, as it does across filesystems.
+
+It also refuses `BAZHEN_BANK` and a `[bank]` table in the config file, naming their new names.
 
 A runtime directory whose socket path would be too long moves to `/tmp/bazhen-<uid>-<hash>`.
 

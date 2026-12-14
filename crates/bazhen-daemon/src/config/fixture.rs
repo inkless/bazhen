@@ -13,17 +13,54 @@ use toml::de::{DeTable, DeValue};
 
 use super::{Config, LOOPBACK_ONLY, NOT_A_RUNTIME, OriginsFrom, parse_config, resolve_config};
 
+/// The fixture, with the notebook's table under its name: the TypeScript daemon called it the
+/// bank, in each case's file, in the config it read and in its messages. A path that ends in
+/// `bank` is only a value, and stays.
 fn fixture() -> Value {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../packages/protocol/fixtures/config/typescript.json");
-    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    let mut fixture: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let file = fixture["file"].as_str().unwrap().to_owned();
+    for case in fixture["cases"].as_array_mut().unwrap() {
+        case["toml"] = table_renamed(case["toml"].as_str().unwrap()).into();
+        let outcome = &mut case["outcome"];
+        let error = outcome["error"]
+            .as_str()
+            .map(|error| error.replace(&format!("{file}: bank"), &format!("{file}: notebook")));
+        if let Some(error) = error {
+            outcome["error"] = error.into();
+        }
+        if let Some(config) = outcome["config"].as_object_mut()
+            && let Some(path) = config.remove("bank")
+        {
+            config.insert("notebook".to_owned(), path);
+        }
+    }
+    fixture
+}
+
+/// `toml` with each `bank` that names the table renamed; every other one ends a path.
+fn table_renamed(toml: &str) -> String {
+    toml.split("bank")
+        .enumerate()
+        .fold(String::new(), |mut out, (i, part)| {
+            if i > 0 {
+                out.push_str(if out.ends_with('/') {
+                    "bank"
+                } else {
+                    "notebook"
+                });
+            }
+            out.push_str(part);
+            out
+        })
 }
 
 /// The config as the fixture writes the TypeScript one.
 fn as_json(config: &Config) -> Value {
     json!({
         "port": config.port,
-        "bank": config.bank,
+        "notebook": config.notebook,
         "loginShell": config.login_shell,
         "envRules": { "deny": config.env_rules.deny, "passthrough": config.env_rules.passthrough },
         "desktopNotifications": config.desktop_notifications,

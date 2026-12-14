@@ -34,9 +34,9 @@ pub struct ConfigFile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub port: u16,
-    /// `bank.path`, from the file only; [`paths::resolve`] ranks it below the flag and
-    /// `BAZHEN_BANK`.
-    pub bank: Option<String>,
+    /// `notebook.path`, from the file only; [`paths::resolve`] ranks it below the flag and
+    /// `BAZHEN_NOTEBOOK`.
+    pub notebook: Option<String>,
     pub env_rules: EnvRules,
     /// With `agents.shell = "login"`, the shell every agent starts through; otherwise none.
     pub login_shell: Option<String>,
@@ -136,8 +136,8 @@ pub enum Listen {
 pub struct FileConfig {
     /// `daemon.port`.
     pub port: Option<u16>,
-    /// `bank.path`, absolute.
-    pub bank: Option<String>,
+    /// `notebook.path`, absolute.
+    pub notebook: Option<String>,
     /// `notifications.desktop`.
     pub desktop_notifications: Option<bool>,
     /// `shells.retype_last_command`.
@@ -255,11 +255,17 @@ fn from_env<T>(
 ///
 /// [`InvalidConfig`] for a variable that holds a value its setting doesn't take, a login shell
 /// with no absolute `SHELL`, an external origin that isn't one or is plain HTTP to another host
-/// without leave, or `web.listen = "lan"`, checked in that order with the port first.
+/// without leave, or `web.listen = "lan"`, checked in that order with the port first; before them
+/// all, `BAZHEN_BANK`, the notebook's variable under its former name.
 pub fn resolve_config(
     file: &FileConfig,
     env: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Config, InvalidConfig> {
+    if env("BAZHEN_BANK").is_some() {
+        return Err(InvalidConfig(
+            "BAZHEN_BANK: the bank is now the notebook: set BAZHEN_NOTEBOOK instead".to_owned(),
+        ));
+    }
     let port = from_env(env, "BAZHEN_PORT", |raw| {
         schema::port_number(js::number(raw))
     })?
@@ -281,7 +287,7 @@ pub fn resolve_config(
         .unwrap_or(PairingMode::Auto);
     Ok(Config {
         port,
-        bank: file.bank.clone(),
+        notebook: file.notebook.clone(),
         env_rules: EnvRules {
             deny: file.env_deny.clone().unwrap_or_default(),
             passthrough: file.env_passthrough.clone().unwrap_or_default(),
@@ -395,7 +401,7 @@ fn login_shell(shell: Shell, user_shell: Option<String>) -> Result<Option<String
 }
 
 /// Where everything lives and how the daemon is configured. The config file sits in the config
-/// directory, which itself never comes from the file; the file can then move the bank.
+/// directory, which itself never comes from the file; the file can then move the notebook.
 ///
 /// # Errors
 ///
@@ -412,10 +418,10 @@ pub fn load_settings(
     let path = format!("{}/{CONFIG_FILE}", located.config);
     let file = read_config_file(&path)?;
     let config = resolve_config(file.as_ref().unwrap_or(&FileConfig::default()), env)?;
-    let paths = match &config.bank {
+    let paths = match &config.notebook {
         None => located,
-        Some(bank) => resolve(&Inputs {
-            config_bank: Some(bank.clone()),
+        Some(notebook) => resolve(&Inputs {
+            config_notebook: Some(notebook.clone()),
             ..inputs.clone()
         })?,
     };
@@ -513,15 +519,19 @@ mod tests {
     }
 
     #[test]
-    fn the_files_bank_moves_the_bank_and_the_environment_overrides_the_file() {
-        let home = TempDir::new("bank");
+    fn the_files_notebook_moves_the_notebook_and_the_environment_overrides_the_file() {
+        let home = TempDir::new("notebook");
         let file = home.config_file();
-        std::fs::write(&file, "bank.path = \"/srv/bank\"\ndaemon.port = 7901\n").unwrap();
+        std::fs::write(
+            &file,
+            "notebook.path = \"/srv/notebook\"\ndaemon.port = 7901\n",
+        )
+        .unwrap();
         let env = |name: &str| (name == "BAZHEN_PORT").then(|| "7902".to_owned());
         let settings = load_settings(&home.inputs(), &env).unwrap();
         assert!(settings.config_file.found);
-        assert_eq!(settings.paths.bank, "/srv/bank");
-        assert_eq!(settings.config.bank.as_deref(), Some("/srv/bank"));
+        assert_eq!(settings.paths.notebook, "/srv/notebook");
+        assert_eq!(settings.config.notebook.as_deref(), Some("/srv/notebook"));
         assert_eq!(settings.config.port, 7902);
     }
 
@@ -588,6 +598,33 @@ mod tests {
             ]
         );
         assert!(parse_config("/c/config.toml", b"[runtime]\ndefault = \"holder\"\n").is_ok());
+    }
+
+    #[test]
+    fn refuses_the_notebook_s_former_names_saying_its_new_ones() {
+        let files: [&[u8]; 3] = [
+            b"[bank]\npath = \"/srv/b\"\n",
+            b"bank = {}\n",
+            b"[notebook]\npath = \"/srv/b\"\n",
+        ];
+        let env = |name: &str| (name == "BAZHEN_BANK").then(|| "/srv/b".to_owned());
+        let file =
+            "/c/config.toml: bank: the bank is now the notebook: write [notebook] path instead";
+        assert_eq!(
+            files.map(|file| parse_config("/c/config.toml", file).map(|_| ())),
+            [
+                Err(InvalidConfig(file.to_owned())),
+                Err(InvalidConfig(file.to_owned())),
+                Ok(())
+            ]
+        );
+        assert_eq!(
+            resolve_config(&FileConfig::default(), &env).map(|_| ()),
+            Err(InvalidConfig(
+                "BAZHEN_BANK: the bank is now the notebook: set BAZHEN_NOTEBOOK instead".to_owned()
+            ))
+        );
+        assert!(resolve_config(&FileConfig::default(), NO_ENV).is_ok());
     }
 
     #[test]
