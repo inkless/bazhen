@@ -537,25 +537,20 @@ const METADATA: [&str; 5] = [
     "--locked",
 ];
 
-/// Whether `rust (linux)` may pass on its gates leg's result, `gates`: it passed, or it was
-/// skipped when `select`, the select job's result, succeeded and its `gates` output, `output`, said no gate
-/// runs. A skipped required job counts as passed, so a skip any other way, as by an `if: false`,
-/// must fail the check.
-pub(crate) fn gates_passed(gates: &str, select: &str, output: &str) -> bool {
-    gates == "success" || (gates == "skipped" && select == "success" && output == "false")
+/// Whether a check that stands for a job `select` may skip passes on the job's result, `job`: it
+/// passed, or it was skipped when `select`, the select job's result, succeeded and its output for
+/// the job, `runs`, said it needn't run. A skipped required job counts as passed, so a skip any
+/// other way, as by an `if: false`, must fail the check.
+pub(crate) fn job_passed(job: &str, select: &str, runs: &str) -> bool {
+    job == "success" || (job == "skipped" && select == "success" && runs == "false")
 }
 
-/// `gates_passed`'s verdict as an exit, with what it judged on `err`.
-pub(crate) fn run_gates_passed(
-    gates: &str,
-    select: &str,
-    output: &str,
-    err: &mut impl Write,
-) -> Exit {
-    let passed = gates_passed(gates, select, output);
+/// `job_passed`'s verdict as an exit, with what it judged on `err`.
+pub(crate) fn run_job_passed(job: &str, select: &str, runs: &str, err: &mut impl Write) -> Exit {
+    let passed = job_passed(job, select, runs);
     let _ = writeln!(
         err,
-        "gates: {gates}; select: {select}, gates {output:?}: {}",
+        "job: {job}; select: {select}, runs {runs:?}: {}",
         if passed { "passed" } else { "failed" }
     );
     if passed { Exit::Done } else { Exit::Failed }
@@ -1617,17 +1612,17 @@ mod tests {
         );
     }
 
-    // A skipped required job counts as passed, so the check may take the gates' skip only when
-    // `select` itself said no gate runs: not when they were skipped some other way.
+    // A skipped required job counts as passed, so the check may take a job's skip only when
+    // `select` itself said it needn't run: not when it was skipped some other way.
     #[test]
-    fn passes_the_gates_skipped_only_when_select_named_no_gate() {
-        for (gates, select, gated, expected) in [
-            // Controls: the gates ran and passed, or select said none run.
+    fn passes_a_job_skipped_only_when_select_said_it_neednt_run() {
+        for (job, select, runs, expected) in [
+            // Controls: the job ran and passed, or select said it needn't.
             ("success", "success", "true", true),
             ("success", "success", "false", true),
             ("success", "skipped", "", true),
             ("skipped", "success", "false", true),
-            // Skipped though select named them, as by an `if: false`.
+            // Skipped though select said it runs, as by an `if: false`.
             ("skipped", "success", "true", false),
             // Skipped with select failed, skipped or silent.
             ("skipped", "failure", "false", false),
@@ -1637,9 +1632,9 @@ mod tests {
             ("cancelled", "success", "false", false),
         ] {
             assert_eq!(
-                gates_passed(gates, select, gated),
+                job_passed(job, select, runs),
                 expected,
-                "{gates} {select} {gated}"
+                "{job} {select} {runs}"
             );
         }
     }
