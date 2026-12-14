@@ -632,11 +632,3 @@ tasks = { columns = ["delegated_from", "parent_task_id"], why = """\
 # which it no longer does, `new = { was = "old", why = "…" }`, one new name for each old one. An
 # entry whose new name main's list holds has landed, and is dropped.
 [WORKFLOW_RENAMED]
-
-[WORKFLOW_RENAMED."bazhen-client"]
-bazhen_notebook = { was = "bazhen_bank", why = "the bank was the notebook's former name" }
-config_notebook = { was = "config_bank", why = "the bank was the notebook's former name" }
-notebook = { was = "bank", why = "the bank was the notebook's former name" }
-
-[WORKFLOW_RENAMED."bazhen-daemon"]
-notebook = { was = "bank", why = "the bank was the notebook's former name" }
