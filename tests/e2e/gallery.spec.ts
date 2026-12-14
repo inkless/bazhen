@@ -216,7 +216,7 @@ for (const id of STORIES) {
         "data-story",
         "ready",
       );
-      await expect(page.getByRole("alert"), `${id} in ${scheme}`).toHaveCount(0);
+      await expect(page.locator(".gallery-failed"), `${id} in ${scheme}`).toHaveCount(0);
       await expect(page.locator("html"), `${id} in ${scheme}`).toHaveAttribute(
         "data-theme",
         scheme,
@@ -461,4 +461,35 @@ test("a tooltip describes its control and leaves the control its own name", asyn
 test("a popover is a dialog named by its heading", async ({ page }) => {
   await page.goto("/gallery.html?frame=popover--open&scheme=light");
   await expect(page.getByRole("dialog", { name: "Attach from a terminal" })).toBeVisible();
+});
+
+test("F6 reaches the toasts, a landmark of their own", async ({ page }) => {
+  await page.goto("/gallery.html?frame=toast--message&scheme=light");
+  // React Aria names it with its count: "1 notification".
+  const region = page.getByRole("region", { name: /notification/ });
+  await expect(region).toBeVisible();
+  await page.keyboard.press("F6");
+  await expect(region.and(page.locator(":focus-within"))).toHaveCount(1);
+});
+
+test("a toast is read out politely, and a failure at once", async ({ page }) => {
+  await page.goto("/gallery.html?frame=toast--message&scheme=light");
+  await expect(page.getByRole("status")).toHaveText("Copied the attach command");
+  await page.goto("/gallery.html?frame=toast--failure&scheme=light");
+  await expect(page.getByRole("alert")).toHaveText("Couldn't copy the attach command");
+});
+
+test("a toast's action runs once and closes the toast", async ({ page }) => {
+  await page.goto("/gallery.html?frame=toast--with-action&scheme=light");
+  const toast = page.getByRole("alertdialog", { name: "Closed reviewer" });
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(toast).toBeHidden();
+  await expect(page.getByText("undone: 1")).toBeVisible();
+});
+
+test("a toast's close button closes it", async ({ page }) => {
+  await page.goto("/gallery.html?frame=toast--message&scheme=light");
+  const toast = page.getByRole("alertdialog", { name: "Copied the attach command" });
+  await toast.getByRole("button", { name: "Close" }).click();
+  await expect(toast).toBeHidden();
 });

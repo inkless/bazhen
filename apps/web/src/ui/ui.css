@@ -610,3 +610,57 @@ pre {
     border-color: CanvasText;
   }
 }
+
+/*
+ * The toast region, at the bottom of the page: centred on a compact window, at the right from the
+ * medium size class up, the width app.css's layout changes at. Above everything but nothing.
+ */
+.toasts {
+  position: fixed;
+  inset-block-end: var(--space-4);
+  inset-inline: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  z-index: var(--z-toast);
+}
+
+@media (width >= 700px) {
+  .toasts {
+    inset-inline-start: auto;
+    align-items: flex-end;
+  }
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 28rem;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border: 1px solid var(--elevation-3-border);
+  border-radius: var(--radius-m);
+  background: var(--elevation-3-surface);
+  box-shadow: var(--elevation-3-shadow);
+  color: var(--color-text);
+}
+
+.toast-content {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.toast-message {
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+}
+
+@media (forced-colors: active) {
+  .toast {
+    border-color: CanvasText;
+  }
+}

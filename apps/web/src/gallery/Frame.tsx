@@ -13,10 +13,17 @@ function Ready({ children }: { children: ReactNode }) {
   return children;
 }
 
-/** Why nothing is shown that was asked for. */
+/**
+ * Why nothing is shown that was asked for. Tests find it by its class: a story may show an alert of
+ * its own, as a failure toast does.
+ */
 export function Failed({ children }: { children: ReactNode }) {
   useEffect(() => markStory("failed"), []);
-  return <p role="alert">{children}</p>;
+  return (
+    <p role="alert" className="gallery-failed">
+      {children}
+    </p>
+  );
 }
 
 type Caught = { error: Error | undefined };
