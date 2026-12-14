@@ -11,6 +11,7 @@ consistent with the rest and cheap to re-theme.
 | Every text/background pair the UI draws meets WCAG 2.2 AA, in every theme                    | `make test` (`apps/web/src/ui/token-sheet.test.ts`)     |
 | A new pair of foreground and background is added to that test                                | review                                                  |
 | Screens take interactive widgets from `apps/web/src/ui/`, never from `react-aria-components` | `make lint` (`onlyThrough` in `scripts/lint-config.ts`) |
+| Every component `apps/web/src/ui/` exports is the `component` of a story                     | `make check` (`scripts/check-standards.ts`)             |
 | Interactive targets are at least `--size-hit-min`                                            | review                                                  |
 | Icons are drawn by `Icon`, from the vendored set in `design/icons/`; no other `svg` element  | `make lint` (`bazhen/icon-only`), review for the rest   |
 | A keystroke's path does no work beyond sending it; work over 50 ms yields                    | review                                                  |
@@ -271,6 +272,16 @@ scheme as the app pins a device's. That page is what tests and screenshots read.
 
 `tests/e2e/gallery.spec.ts` opens every story alone in both schemes and fails on one that
 throws, and it covers every story file for the standards check's sibling-test rule.
+
+Every component `apps/web/src/ui/` exports needs a story whose default export, an object literal,
+names it as `component`, imported from that file. Components live in `.tsx` files, where every
+value export is read as one. A `.ts` file there holds helpers and constants, so the check holds
+it to what can't make an element: types from anywhere, but values only from react's hooks, other
+`.ts` modules and the generated tokens, and no re-export or `import()`. The standards check reads each export by its declaration (`export function Button`), so it refuses
+`export { … }`, `export *` and an anonymous `export default` there. Types need no story, and
+neither does what a generator writes there (`icons.generated.tsx`, listed in
+`scripts/check-standards.ts`), whose data a component with a story draws (`ICONS`, through
+`Icon`). A helper only stories use belongs in `apps/web/src/gallery/`, not in `apps/web/src/ui/`.
 
 ## The app shell
 

@@ -6,7 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cssDeclarations } from "../apps/web/src/ui/token-sheet.ts";
 import { isMain } from "./is-main.ts";
@@ -429,6 +429,176 @@ export function suppressionFailures(path: string, source: string): string[] {
   );
 }
 
+// Every widget in apps/web/src/ui has a story in the gallery (docs/standards/ui.md), which is what
+// its screenshots and axe run read.
+const UI_DIR = "apps/web/src/ui/";
+const IDENTIFIER = "[A-Za-z_$][\\w$]*";
+const VALUE_EXPORT = new RegExp(
+  `^export\\s+(?:default\\s+)?(?:declare\\s+)?(?:async\\s+)?(?:abstract\\s+)?` +
+    `(?:function\\s*\\*?|const\\s+enum|const|let|var|class|enum)\\s+(${IDENTIFIER})`,
+);
+const TYPE_EXPORT = /^export\s+(?:declare\s+)?(?:type|interface)\b/;
+const NAMED_IMPORT = /import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g;
+const DEFAULT_IMPORT = new RegExp(`import\\s+(${IDENTIFIER})\\s*from\\s*["']([^"']+)["']`, "g");
+const STORY_META = new RegExp(`export\\s+default\\s*\\{[^}]*?\\bcomponent\\s*:\\s*(${IDENTIFIER})`);
+
+/** What a generator writes into `ui/`: data that a component with a story draws. */
+const GENERATED_UI = new Set(["apps/web/src/ui/icons.generated.tsx"]);
+
+/** A source file in `ui/` whose components need stories. */
+const isWidgetFile = (file: string) =>
+  file.startsWith(UI_DIR) &&
+  /\.tsx?$/.test(file) &&
+  !/\.(stories|test|medium\.test)\.tsx?$/.test(file) &&
+  !file.endsWith(".d.ts") &&
+  !GENERATED_UI.has(file);
+
+const STATIC_IMPORT = /\bimport\s*(type\b\s*)?([^;]*?)\s*from\s*["']([^"']+)["']/g;
+const RE_EXPORT = /\bexport\s*(?:type\b\s*)?(?:\*|\{)[^;]*?from\s*["']([^"']+)["']/g;
+const DYNAMIC_IMPORT = /(?<!\btypeof\s*)\bimport\s*\(/g;
+
+/** Whether a `.ts` file in `ui/` may take values from `spec`: none of them makes an element. */
+const takesValuesFrom = (spec: string) =>
+  spec === "react" ||
+  spec === "./tokens.generated.json" ||
+  (/^\.\.?\//.test(spec) && spec.endsWith(".ts"));
+
+/**
+ * What a `.ts` file in `ui/` takes that could make an element. Components live in `.tsx` files,
+ * which the story check reads, so a `.ts` file there takes types from anywhere but values only from
+ * react's hooks, other `.ts` modules and the generated tokens, and re-exports and loads nothing.
+ */
+function elementImports(source: string): string[] {
+  const code = stripComments(source);
+  const found = [
+    ...[...code.matchAll(RE_EXPORT)].map(([, spec]) => `a re-export from ${spec}`),
+    ...[...code.matchAll(DYNAMIC_IMPORT)].map(() => "an import()"),
+  ];
+  for (const [, typeOnly, clause = "", spec = ""] of code.matchAll(STATIC_IMPORT)) {
+    if (typeOnly !== undefined) continue;
+    if (!takesValuesFrom(spec)) {
+      const items = /\{([^}]*)\}/.exec(clause)?.[1] ?? "";
+      const named = items
+        .split(",")
+        .map((n) => n.trim())
+        .filter((n) => n !== "");
+      const outside = clause
+        .replace(/\{[^}]*\}/, "")
+        .replace(/,/g, " ")
+        .trim();
+      if (outside !== "" || named.some((n) => !n.startsWith("type "))) {
+        found.push(`an import from ${spec}`);
+      }
+      continue;
+    }
+    if (spec !== "react") continue;
+    const named = /\{([^}]*)\}/.exec(clause)?.[1] ?? "";
+    const outside = clause
+      .replace(/\{[^}]*\}/, "")
+      .replace(/,/g, " ")
+      .trim();
+    if (outside.startsWith("*")) found.push("a namespace import of react");
+    else if (outside !== "") found.push("a default import of react");
+    for (const item of named.split(",").map((n) => n.trim())) {
+      const name = item.split(/\s+as\s+/)[0] ?? "";
+      if (name !== "" && !name.startsWith("type ") && !/^use[A-Z]/.test(name)) {
+        found.push(`${name} from react`);
+      }
+    }
+  }
+  return found;
+}
+
+/** Where a story file's default export says its `component` comes from, as `<file>#<name>`. */
+function storyComponent(file: string, source: string): string | undefined {
+  const code = stripComments(source);
+  const local = STORY_META.exec(code)?.[1];
+  if (local === undefined) return undefined;
+  const from = (spec: string) => posix.normalize(posix.join(posix.dirname(file), spec));
+  for (const [, names = "", spec = ""] of code.matchAll(NAMED_IMPORT)) {
+    for (const name of names.split(",")) {
+      const [imported = "", as = imported] = name
+        .trim()
+        .replace(/^type\s+/, "")
+        .split(/\s+as\s+/);
+      if (as === local) return `${from(spec)}#${imported}`;
+    }
+  }
+  for (const [, name, spec = ""] of code.matchAll(DEFAULT_IMPORT)) {
+    if (name === local) return `${from(spec)}#default`;
+  }
+  return undefined;
+}
+
+/**
+ * Each value `ui/` exports that no story covers, and each export the check can't name. A story
+ * covers an export when its default export's `component` is imported from the export's file under
+ * the export's name. `ui` and `stories` are sources keyed by repository-relative path.
+ */
+export function storyGaps(
+  ui: Readonly<Record<string, string>>,
+  stories: Readonly<Record<string, string>>,
+): string[] {
+  const covered = new Set(
+    Object.entries(stories).flatMap(([file, source]) => storyComponent(file, source) ?? []),
+  );
+  const gaps = Object.entries(stories)
+    .filter(([, source]) => /^export\s+default\s+(?!\{)/m.test(stripComments(source)))
+    .map(
+      ([file]) =>
+        `${file}: its default export isn't an object literal, so the story check can't read ` +
+        "its component. Write `export default { title, component } satisfies StoryMeta`.",
+    );
+  for (const [file, source] of Object.entries(ui)) {
+    if (!isWidgetFile(file)) continue;
+    if (file.endsWith(".ts")) {
+      gaps.push(
+        ...elementImports(source).map(
+          (what) =>
+            `${file}: takes ${what}, but a .ts file holds no component, so it takes values only ` +
+            "from react's hooks, other .ts modules and the generated tokens. Write the component " +
+            "in a .tsx file with a story (docs/standards/ui.md, The gallery).",
+        ),
+      );
+      continue;
+    }
+    for (const line of stripComments(source).split("\n")) {
+      if (!line.startsWith("export") || TYPE_EXPORT.test(line)) continue;
+      const name = VALUE_EXPORT.exec(line)?.[1];
+      if (name === undefined) {
+        gaps.push(
+          `${file}: \`${line.trim()}\` exports what the story check can't name. Export each ` +
+            "component by its declaration (`export function Name`).",
+        );
+        continue;
+      }
+      const isDefault = /^export\s+default\b/.test(line);
+      if (covered.has(`${file}#${name}`) || (isDefault && covered.has(`${file}#default`))) {
+        continue;
+      }
+      const stem = file.slice(UI_DIR.length).replace(/\.tsx?$/, "");
+      gaps.push(
+        `${file}: ${name} has no story. Add ${stem}.stories.tsx beside it whose default export ` +
+          `is { title, component: ${name} } (docs/standards/ui.md, The gallery).`,
+      );
+    }
+  }
+  return gaps;
+}
+
+const sourcesOf = (files: string[]) =>
+  Object.fromEntries(files.map((f) => [f, readFileSync(join(root, f), "utf8")]));
+
+function checkStories(): void {
+  const web = filesUnder("apps/web/src");
+  failures.push(
+    ...storyGaps(
+      sourcesOf(web.filter(isWidgetFile)),
+      sourcesOf(web.filter((f) => f.endsWith(".stories.tsx"))),
+    ),
+  );
+}
+
 function checkSuppressions(): void {
   for (const file of repoFiles().filter((f) => SUPPRESSION_FILES.test(f))) {
     failures.push(...suppressionFailures(file, readFileSync(join(root, file), "utf8")));
@@ -439,6 +609,7 @@ function checkSuppressions(): void {
 export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkSiblingTests,
   checkWebTokens,
+  checkStories,
   checkSignalChokepoints,
   checkSuppressions,
 ];
