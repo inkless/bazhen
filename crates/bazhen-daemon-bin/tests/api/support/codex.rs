@@ -26,7 +26,7 @@ pub(crate) const CODEX_BANNER: &str = "OpenAI Codex";
 const CODEX_READY: &str = "fake-model default";
 
 /// The Codex pinned beside these tests (`package.json`), which `pnpm install` puts here.
-pub(super) const CODEX: &str = concat!(
+pub(crate) const CODEX: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/api/node_modules/.bin/codex"
 );
@@ -143,6 +143,18 @@ impl Daemon {
             fields.insert("role".to_owned(), role.into());
         }
         let launched = self.launch_agent_with(fields)?;
+        self.agent_shows(&launched, CODEX_READY)?;
+        Ok(launched)
+    }
+
+    /// Launches Codex in the work directory, keyed by `key`, in the permission mode `mode`, and
+    /// waits for its TUI to be ready for a prompt.
+    pub(crate) fn launch_codex_in(&self, key: &str, mode: &str) -> Res<LaunchAgentResponse> {
+        let launched = self.launch_agent_with(serde_json::json!({
+            "idempotencyKey": key,
+            "harness": "codex",
+            "permissionMode": mode,
+        }))?;
         self.agent_shows(&launched, CODEX_READY)?;
         Ok(launched)
     }
@@ -334,6 +346,43 @@ impl Daemon {
             Ok(output.is_some())
         })?;
         output.ok_or_else(|| format!("no output of {command:?}").into())
+    }
+
+    /// Has `launched` run `command` in its sandbox, then `echo <tag>=$?`, allowing it from the inbox
+    /// if its mode asks first: the call's output, once the model is sent it, and whether it asked.
+    /// The prompt must fit one row of the TUI.
+    pub(crate) fn ran_sandboxed(
+        &self,
+        model: &FakeResponses,
+        launched: &LaunchAgentResponse,
+        (command, tag): (&str, &str),
+    ) -> Res<(String, bool)> {
+        self.prompt(
+            launched,
+            &format!("[[fake:sandboxed:{command}; echo {tag}=$?]]"),
+        )?;
+        let mut output = None;
+        let mut asked = false;
+        wait_within(&format!("the output of {command:?}"), UP, || {
+            output = tool_outputs(model)
+                .into_iter()
+                .find(|o| o.contains(&format!("{tag}=")));
+            if output.is_none()
+                && !asked
+                && let Some(item) = self
+                    .open_naming(&format!("echo {tag}="))?
+                    .into_iter()
+                    .next()
+            {
+                self.answer(&item, &format!("allow-{tag}"), "allow")?;
+                asked = true;
+            }
+            Ok(output.is_some())
+        })?;
+        Ok((
+            output.ok_or_else(|| format!("no output of {command:?}"))?,
+            asked,
+        ))
     }
 }
 

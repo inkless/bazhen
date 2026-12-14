@@ -3,6 +3,8 @@
 //!
 //! - `[[fake:shell:<command>]]`: a call to the shell tool Codex offers, running `<command>` outside
 //!   the sandbox, which raises an approval request; then `done` once it has run.
+//! - `[[fake:sandboxed:<command>]]`: the same call, running `<command>` in the sandbox the
+//!   thread's mode gives it.
 //! - `[[fake:slow:<ms>]]`: the reply, sent `<ms>` milliseconds late.
 //! - `[[fake:ask]]`: a `request_user_input` call, one question with two choices; then `done`.
 //! - Anything else: a short text reply echoing it.
@@ -81,7 +83,9 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
     {
         message("done")
     } else if let Some(command) = markers(&user, "shell").first() {
-        shell_call(request.get("tools"), command)
+        shell_call(request.get("tools"), command, true)
+    } else if let Some(command) = markers(&user, "sandboxed").first() {
+        shell_call(request.get("tools"), command, false)
     } else if user.contains("[[fake:ask]]") {
         ask_call()
     } else {
@@ -172,9 +176,10 @@ fn function_call(name: &str, arguments: &Value) -> Vec<Value> {
     ]
 }
 
-/// A call to whichever shell tool Codex offered in `tools`, asking to run `command` outside the
-/// sandbox, which under `approval_policy = "on-request"` raises an approval request.
-fn shell_call(tools: Option<&Value>, command: &str) -> Vec<Value> {
+/// A call to whichever shell tool Codex offered in `tools` to run `command`: `escalated`, outside
+/// the sandbox, which under `approval_policy = "on-request"` raises an approval request, or else
+/// in it.
+fn shell_call(tools: Option<&Value>, command: &str, escalated: bool) -> Vec<Value> {
     let offered: Vec<&str> = tools
         .and_then(Value::as_array)
         .into_iter()
@@ -194,7 +199,7 @@ fn shell_call(tools: Option<&Value>, command: &str) -> Vec<Value> {
         "exec_command" => json!({ "cmd": command }),
         _ => json!({ "command": ["bash", "-lc", command] }),
     };
-    if let Some(arguments) = arguments.as_object_mut() {
+    if let Some(arguments) = arguments.as_object_mut().filter(|_| escalated) {
         arguments.insert("sandbox_permissions".to_owned(), json!("require_escalated"));
         arguments.insert("justification".to_owned(), json!("the test asks"));
     }
@@ -279,6 +284,18 @@ mod tests {
         let ran = json!([user("[[fake:shell:touch x]]"), { "type": "function_call_output", "output": "ok" }]);
         let (done, _) = answered(&ran, &json!([]));
         assert_eq!(done.pointer("/content/0/text"), Some(&json!("done")));
+    }
+
+    #[test]
+    fn calls_the_shell_tool_in_the_sandbox_for_a_sandboxed_marker() {
+        let (call, _) = answered(
+            &json!([user("[[fake:sandboxed:touch x]]")]),
+            &json!([{ "name": "exec_command" }]),
+        );
+        assert_eq!(
+            (call.get("name"), arguments(&call)),
+            (Some(&json!("exec_command")), json!({ "cmd": "touch x" }))
+        );
     }
 
     #[test]

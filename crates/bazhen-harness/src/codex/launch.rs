@@ -125,12 +125,13 @@ fn launch_config(request: &LaunchRequest) -> Vec<(&'static str, Setting)> {
 }
 
 /// Codex's approval policy and sandbox for `mode`; none for a mode that doesn't fit Codex, which
-/// [`LaunchRequest::fitting`] refuses first.
-fn codex_mode(mode: PermissionMode) -> Option<(&'static str, &'static str)> {
+/// [`LaunchRequest::fitting`] refuses first. `ask` reads freely and asks before anything else;
+/// `auto` edits in the folder and asks before going past it; `readOnly` reads and never asks.
+pub(super) fn codex_mode(mode: PermissionMode) -> Option<(&'static str, &'static str)> {
     match mode {
-        PermissionMode::Ask => Some(("untrusted", "workspace-write")),
+        PermissionMode::Ask => Some(("on-request", "read-only")),
         PermissionMode::Auto => Some(("on-request", "workspace-write")),
-        PermissionMode::ReadOnly => Some(("on-request", "read-only")),
+        PermissionMode::ReadOnly => Some(("never", "read-only")),
         PermissionMode::AcceptEdits | PermissionMode::Plan => None,
     }
 }

@@ -1,0 +1,6 @@
+{
+  "description": "The values the Codex pinned in package.json takes for the settings a launch's permission mode sets. Each is checked against that Codex's own --help in the api tests, and the harness sends no other.",
+  "codex": "0.172.0",
+  "approval_policy": ["on-request", "never"],
+  "sandbox_mode": ["read-only", "workspace-write", "danger-full-access"]
+}

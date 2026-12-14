@@ -12,6 +12,7 @@ mod codex_env;
 mod codex_holder;
 #[cfg(target_os = "linux")]
 mod codex_launch;
+mod codex_modes;
 mod codex_threads;
 mod daemon_process;
 mod events;

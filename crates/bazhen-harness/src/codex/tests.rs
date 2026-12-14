@@ -1657,9 +1657,9 @@ fn a_thread_on_the_daemons_socket_keeps_it_through_the_users_include_only() {
 #[test]
 fn a_thread_and_its_tui_get_the_model_and_permissions_the_launch_named() {
     let modes = [
-        (PermissionMode::Ask, ("untrusted", "workspace-write")),
+        (PermissionMode::Ask, ("on-request", "read-only")),
         (PermissionMode::Auto, ("on-request", "workspace-write")),
-        (PermissionMode::ReadOnly, ("on-request", "read-only")),
+        (PermissionMode::ReadOnly, ("never", "read-only")),
     ];
     for (mode, (approval, sandbox)) in modes {
         let codex = harness();
@@ -1698,6 +1698,68 @@ fn a_thread_and_its_tui_get_the_model_and_permissions_the_launch_named() {
             .collect::<Vec<_>>();
         assert_eq!(named, flags, "{mode:?}");
     }
+}
+
+#[test]
+fn each_mode_codex_takes_lets_its_agent_do_unasked_only_what_its_name_says() {
+    let modes = [
+        PermissionMode::Ask,
+        PermissionMode::Auto,
+        PermissionMode::ReadOnly,
+    ]
+    .map(|mode| (mode, launch::codex_mode(mode)));
+    assert_eq!(
+        modes,
+        [
+            (PermissionMode::Ask, Some(("on-request", "read-only"))),
+            (
+                PermissionMode::Auto,
+                Some(("on-request", "workspace-write"))
+            ),
+            (PermissionMode::ReadOnly, Some(("never", "read-only"))),
+        ],
+        "ask reads and asks before the rest, auto edits in the folder and asks past it, and \
+         readOnly reads and never asks"
+    );
+}
+
+#[test]
+fn sends_only_the_approval_policies_and_sandboxes_the_pinned_codex_takes() {
+    let pinned = |file: &str| -> Value {
+        let path = format!(
+            "{}/../bazhen-daemon-bin/tests/api/{file}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap()
+    };
+    let takes = pinned("codex-takes.json");
+    let package = pinned("package.json");
+    assert_eq!(
+        takes["codex"], package["devDependencies"]["@openai/codex"],
+        "codex-takes.json lists what another Codex than the pinned one takes: check each value \
+         against the pinned Codex's --help and update it"
+    );
+    let listed = |key: &str| -> Vec<String> {
+        takes[key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap().to_owned())
+            .collect()
+    };
+    let (approvals, sandboxes) = (listed("approval_policy"), listed("sandbox_mode"));
+    let untaken: Vec<_> = PermissionMode::ALL
+        .into_iter()
+        .filter_map(|mode| Some((mode, launch::codex_mode(mode)?)))
+        .filter(|(_, (approval, sandbox))| {
+            !approvals.iter().any(|a| a == approval) || !sandboxes.iter().any(|s| s == sandbox)
+        })
+        .collect();
+    assert_eq!(
+        untaken,
+        [],
+        "modes that send a value the pinned Codex refuses"
+    );
 }
 
 #[test]
