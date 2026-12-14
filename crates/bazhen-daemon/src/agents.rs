@@ -723,6 +723,24 @@ impl Agents {
         Ok((answer, wrote))
     }
 
+    /// The folder `req` launches in, resolved, and beneath `by`'s own when an agent launches it,
+    /// having listed the past session `req` names, if it names one.
+    async fn launch_folder(
+        &self,
+        req: &LaunchAgentRequest,
+        by: Option<&AgentId>,
+    ) -> Result<String, AgentError> {
+        let cwd = resolve_directory(&req.cwd, &self.deps.home)?;
+        let cwd = match by {
+            Some(by) => self.beneath_launcher(cwd, by).await?,
+            None => cwd,
+        };
+        if let Some(session) = &req.session {
+            self.listed_past(req.harness, &cwd, session).await?;
+        }
+        Ok(cwd)
+    }
+
     /// Launches one agent, as `launch_as` does, its prompt `given` or else composed, answering
     /// whether the launch has settled, one this call started has, and one its key replays may
     /// still be starting, and what `also` wrote, none for a replay.
@@ -764,14 +782,7 @@ impl Agents {
             ))
             .into());
         }
-        let cwd = resolve_directory(&req.cwd, &self.deps.home).map_err(AgentError::from)?;
-        let cwd = match by {
-            Some(by) => self.beneath_launcher(cwd, by).await?,
-            None => cwd,
-        };
-        if let Some(session) = &req.session {
-            self.listed_past(req.harness, &cwd, session).await?;
-        }
+        let cwd = self.launch_folder(req, by).await?;
         let project = project_of(req.project.clone(), &cwd);
         let agent: AgentId = minted()?;
         let terminal: TerminalId = minted()?;
