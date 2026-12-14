@@ -17,6 +17,7 @@ use crate::harnesses::{self, World};
 use crate::holder::{self, Holder, holder_source, no_holder_refusal, runtime_env};
 use crate::hook_link;
 use crate::serve::{Refused, Startup};
+use crate::starting::Step;
 use crate::terminals::Terminals;
 
 /// The shell `SHELL` names, as a new terminal tab would run it; a relative or missing one is
@@ -61,6 +62,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
     let source: Vec<_> = std::env::vars_os().collect();
     let captured = env::capture(&source, &config.env_rules, jiff::Timestamp::now());
     let state = Path::new(&settings.paths.state);
+    Step::Holder.begins();
     let install = holder::install(holder_source(&exe), state, startup.uid);
     if let Some(refused) = no_holder_refusal(&install) {
         return Err(Refused::Said(format!("bazhen: {refused}")));

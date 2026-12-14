@@ -1595,6 +1595,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   none of them itself"""
 "crates/bazhen-daemon/src/detach.rs::log_tail" = """\
   reads the daemon's own log only to print its last lines, lossily as text; parses nothing"""
+"crates/bazhen-daemon/src/detach.rs::step_in" = """\
+  reads what the daemon this start spawned appended to its own log, lossily as text, only to \
+  compare each whole line with the fixed names of its start-up steps (Step::last_in, by \
+  strip_prefix and equality); parses nothing"""
 "crates/bazhen-daemon/src/env.rs::matches" = """\
   compares a variable's name with an agents.env rule byte for byte; parses nothing"""
 "crates/bazhen-daemon/src/env.rs::denying" = """\

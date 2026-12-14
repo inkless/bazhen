@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use bazhen_client::paths::Inputs;
 
 use crate::config::{InvalidConfig, OriginsFrom, Settings, load_settings};
-use crate::detach::{Detach, SESSION_ARG, detach};
+use crate::detach::{Detach, SESSION_ARG, WAITS, detach};
 use crate::env::Env;
 use crate::layer::Layer;
 use crate::private_dir::ensure_private_dir;
@@ -140,6 +140,7 @@ fn start(settings: &Settings, uid: u32, err: &mut dyn Write) -> ExitCode {
             protocol_id: bazhen_protocol::id::PROTOCOL_ID,
             env: &env,
             rules: &settings.config.env_rules,
+            waits: WAITS,
         },
         &mut std::io::stdout(),
         err,

@@ -2,7 +2,7 @@
 //! that started it, with its output in the state directory.
 
 use std::fs::OpenOptions;
-use std::io::Write;
+use std::io::{Read as _, Seek as _, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
@@ -11,12 +11,26 @@ use crate::env::{Env, EnvRules, hand_off};
 use crate::probe::{Answer, probe, silence};
 use crate::serve::HELD_EXIT;
 use crate::session::in_own_session;
+use crate::starting::Step;
 
 /// The argument the started daemon is run with: it serves only as the leader of the session it
 /// was started in.
 pub(crate) const SESSION_ARG: &str = "--session";
 
-const READY_WITHIN: Duration = Duration::from_secs(10);
+/// How long `start` waits on a daemon that is alive but doesn't answer yet: it says so once past
+/// `notice_after`, and gives up at `give_up_after`, which a start slowed by a loaded machine stays
+/// well inside.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Waits {
+    pub(crate) notice_after: Duration,
+    pub(crate) give_up_after: Duration,
+}
+
+pub(crate) const WAITS: Waits = Waits {
+    notice_after: Duration::from_secs(10),
+    give_up_after: Duration::from_secs(120),
+};
+
 const POLL: Duration = Duration::from_millis(200);
 const LOG_TAIL_LINES: usize = 20;
 
@@ -34,6 +48,7 @@ pub(crate) struct Detach<'a> {
     pub(crate) protocol_id: &'a str,
     pub(crate) env: &'a Env,
     pub(crate) rules: &'a EnvRules,
+    pub(crate) waits: Waits,
 }
 
 /// Its environment by name alone: a value may be a secret of the user's.
@@ -47,13 +62,15 @@ impl std::fmt::Debug for Detach<'_> {
             .field("protocol_id", &self.protocol_id)
             .field("env", &self.env.keys().collect::<Vec<_>>())
             .field("rules", &self.rules)
+            .field("waits", &self.waits)
             .finish()
     }
 }
 
 /// Starts the daemon unless one answers already, and says whether it came up: it fails as soon as
 /// the daemon exits with nothing answering, unless it exited because another daemon holds the
-/// start-up lock, and otherwise waits `READY_WITHIN` for an answer.
+/// start-up lock, and otherwise waits for an answer as `o.waits` says, naming the step of the
+/// start-up the daemon is in when it says it waits on and when it gives up.
 /// Output that can't be written has no one to tell.
 pub(crate) fn detach(o: &Detach<'_>, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
     match probe(o.socket) {
@@ -71,15 +88,16 @@ pub(crate) fn detach(o: &Detach<'_>, out: &mut dyn Write, err: &mut dyn Write) -
         }
     }
     let log = o.state.join("daemon.log");
-    let mut daemon = match spawn(o, &log) {
-        Ok(daemon) => daemon,
+    let (mut daemon, from) = match spawn(o, &log) {
+        Ok(spawned) => spawned,
         Err(e) => {
             let _ = writeln!(err, "bazhen can't start the daemon: {e}");
             return ExitCode::FAILURE;
         }
     };
     let begun = Instant::now();
-    while begun.elapsed() < READY_WITHIN {
+    let mut noticed = false;
+    loop {
         // Read before the probe: a daemon that lost a race with another start exits only once
         // the winner answers, so the probe after its exit finds the winner. One that found the
         // lock held throughout its wait exits HELD_EXIT, and the holder may yet answer, so the
@@ -101,15 +119,42 @@ pub(crate) fn detach(o: &Detach<'_>, out: &mut dyn Write, err: &mut dyn Write) -
             );
             return ExitCode::FAILURE;
         }
+        let waited = begun.elapsed();
+        if waited >= o.waits.give_up_after {
+            let at = step_in(&log, from).map_or_else(
+                || "it had begun no step".to_owned(),
+                |step| format!("it was still {}", step.name()),
+            );
+            let _ = writeln!(
+                err,
+                "bazhen did not start within {:?}: {at}, and runs on, so may yet answer \
+                 (`bazhen status` says); {}",
+                o.waits.give_up_after,
+                log_tail(&log)
+            );
+            return ExitCode::FAILURE;
+        }
+        if !noticed && waited >= o.waits.notice_after {
+            noticed = true;
+            let at = step_in(&log, from).map_or("it has begun no step yet", Step::name);
+            let _ = writeln!(
+                err,
+                "bazhen is still starting after {:?}: {at}; it waits up to {:?}",
+                o.waits.notice_after, o.waits.give_up_after
+            );
+        }
         std::thread::sleep(POLL);
     }
-    let _ = writeln!(
-        err,
-        "bazhen did not start within {} s; {}",
-        READY_WITHIN.as_secs(),
-        log_tail(&log)
-    );
-    ExitCode::FAILURE
+}
+
+/// The step the daemon last said began, in what it appended to `log` past `from`: the log keeps
+/// the lines of every start before this one.
+fn step_in(log: &Path, from: u64) -> Option<Step> {
+    let mut file = std::fs::File::open(log).ok()?;
+    file.seek(SeekFrom::Start(from)).ok()?;
+    let mut ours = Vec::new();
+    file.read_to_end(&mut ours).ok()?;
+    Step::last_in(&String::from_utf8_lossy(&ours))
 }
 
 /// `log`, named, then its last lines.
@@ -124,10 +169,11 @@ fn log_tail(log: &Path) -> String {
 
 /// The daemon, run with its output appended to `log`, from `/` rather than the starting shell's
 /// directory, which it would otherwise hold open, in a session of its own from the fork, and with
-/// the environment handed off. It outlives this process, which drops the `Child` without waiting
-/// once the daemon answers.
-fn spawn(o: &Detach<'_>, log: &PathBuf) -> std::io::Result<Child> {
+/// the environment handed off, and how long `log` was before it. It outlives this process, which
+/// drops the `Child` without waiting once the daemon answers.
+fn spawn(o: &Detach<'_>, log: &PathBuf) -> std::io::Result<(Child, u64)> {
     let out = OpenOptions::new().create(true).append(true).open(log)?;
+    let from = out.metadata()?.len();
     let err = out.try_clone()?;
     let at = jiff::Timestamp::now();
     in_own_session(&mut Command::new(o.exe))
@@ -139,6 +185,7 @@ fn spawn(o: &Detach<'_>, log: &PathBuf) -> std::io::Result<Child> {
         .env_clear()
         .envs(hand_off(o.env, o.rules, at))
         .spawn()
+        .map(|child| (child, from))
 }
 
 /// The last `lines` lines of `text`, without its trailing newlines.
@@ -168,6 +215,7 @@ mod tests {
             protocol_id: "this-build",
             env: &env,
             rules: &EnvRules::default(),
+            waits: WAITS,
         };
         for shown in [format!("{detach:?}"), format!("{detach:#?}")] {
             assert!(!shown.contains("s3cret"), "{shown}");
@@ -217,6 +265,7 @@ mod tests {
                 protocol_id: "this-build",
                 env: &Env::new(),
                 rules: &EnvRules::default(),
+                waits: WAITS,
             },
             &mut out,
             &mut err,
@@ -234,6 +283,8 @@ mod tests {
     }
 
     const URL: &str = "http://127.0.0.1:1";
+    /// What a lingering stand-in waits for before it ends: made once `detach` has returned.
+    const RELEASE: &str = "release";
     const PROTOCOL: &str = "this-build";
 
     /// A daemon in `dir` that writes its pid to `dir/pid`, then runs `script` in place of serving,
@@ -301,6 +352,15 @@ mod tests {
     /// `detach` of `exe` with its state in `dir`: its exit, what it said on each stream, and how
     /// long it took.
     fn started(exe: &Path, dir: &Path) -> (ExitCode, String, String, Duration) {
+        started_waiting(exe, dir, WAITS)
+    }
+
+    /// As `started`, waiting as `waits` says.
+    fn started_waiting(
+        exe: &Path,
+        dir: &Path,
+        waits: Waits,
+    ) -> (ExitCode, String, String, Duration) {
         let env: Env = [("PATH".into(), "/usr/bin:/bin".into())].into();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let begun = Instant::now();
@@ -313,11 +373,13 @@ mod tests {
                 protocol_id: PROTOCOL,
                 env: &env,
                 rules: &EnvRules::default(),
+                waits,
             },
             &mut out,
             &mut err,
         );
         let took = begun.elapsed();
+        std::fs::write(dir.join(RELEASE), b"").unwrap();
         ended(dir);
         let text = |bytes| String::from_utf8(bytes).unwrap();
         (code, text(out), text(err), took)
@@ -373,6 +435,124 @@ mod tests {
             )
         );
         assert!(took >= Duration::from_secs(1), "took {took:?}");
+    }
+
+    /// The line a daemon logs as `step` begins, quoted for the shell whatever the name holds.
+    fn begins(step: Step) -> String {
+        let line = format!("bazhen: starting: {}", step.name());
+        format!("printf '%s\\n' '{}' >&2", line.replace('\'', r"'\''"))
+    }
+
+    /// What a stand-in that has logged `steps` runs until the test lets it end, once `detach` has
+    /// returned: it neither answers nor exits while `detach` waits.
+    fn logs_then_lingers(dir: &Path, steps: &[Step]) -> String {
+        let logged: Vec<String> = steps.iter().map(|&step| begins(step)).collect();
+        format!("{}\n{}", logged.join("\n"), until_there(&dir.join(RELEASE)))
+    }
+
+    #[test]
+    fn says_a_slow_start_is_still_starting_and_in_which_step_once_then_waits_on_for_it() {
+        let dir = crate::testing::TempDir::new("detach-notice");
+        let ready = dir.path().join("started");
+        let exe = stand_in(
+            dir.path(),
+            &format!(
+                "{}\n{}\ntouch '{}'\n{}",
+                begins(Step::Lock),
+                begins(Step::Holder),
+                ready.display(),
+                until_there(&dir.path().join("answering"))
+            ),
+        );
+        let waits = Waits {
+            notice_after: Duration::from_secs(2),
+            give_up_after: Duration::from_secs(60),
+        };
+        // Answered at least 4 s after the stand-in logs its steps, which it does in far less than
+        // the 2 s before the notice: the notice comes first and names the stand-in's last step.
+        answers(
+            dir.path().join("bazhen.sock"),
+            dir.path().join("answering"),
+            move || {
+                appeared(&ready);
+                std::thread::sleep(Duration::from_secs(4));
+            },
+        );
+        let (code, out, err, _) = started_waiting(&exe, dir.path(), waits);
+        assert_eq!(
+            (code, out, err),
+            (
+                ExitCode::SUCCESS,
+                format!("bazhen is running at {URL}\n"),
+                "bazhen is still starting after 2s: installing its holder build; it waits up to \
+                 60s\n"
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn gives_up_on_a_daemon_still_starting_at_the_bound_saying_in_which_step_and_that_it_runs() {
+        let dir = crate::testing::TempDir::new("detach-give-up");
+        let exe = stand_in(
+            dir.path(),
+            &logs_then_lingers(dir.path(), &[Step::Lock, Step::Store]),
+        );
+        let waits = Waits {
+            notice_after: Duration::from_secs(1),
+            give_up_after: Duration::from_secs(3),
+        };
+        let (code, out, err, took) = started_waiting(&exe, dir.path(), waits);
+        // The notice may come before the stand-in has logged a step, on a loaded machine.
+        let (notice, gave_up) = err.split_once('\n').unwrap_or_default();
+        assert_eq!(
+            (
+                code,
+                out,
+                notice.starts_with("bazhen is still starting after 1s: "),
+                gave_up
+            ),
+            (
+                ExitCode::FAILURE,
+                String::new(),
+                true,
+                format!(
+                    "bazhen did not start within 3s: it was still opening its store, and runs on, \
+                     so may yet answer (`bazhen status` says); {} ends:\n\
+                     bazhen: starting: taking the start-up lock\n\
+                     bazhen: starting: opening its store\n",
+                    dir.path().join("daemon.log").display()
+                )
+                .as_str()
+            ),
+            "{err}"
+        );
+        assert!(took >= waits.give_up_after, "took {took:?}");
+    }
+
+    #[test]
+    fn says_so_of_a_daemon_that_began_no_step_by_the_bound_whatever_an_earlier_start_logged() {
+        let dir = crate::testing::TempDir::new("detach-no-step");
+        std::fs::write(
+            dir.path().join("daemon.log"),
+            "bazhen: starting: starting its layers\n",
+        )
+        .unwrap();
+        let exe = stand_in(dir.path(), &logs_then_lingers(dir.path(), &[]));
+        let waits = Waits {
+            notice_after: Duration::from_secs(1),
+            give_up_after: Duration::from_secs(3),
+        };
+        let (code, _, err, _) = started_waiting(&exe, dir.path(), waits);
+        assert_eq!(code, ExitCode::FAILURE);
+        assert!(
+            err.starts_with(
+                "bazhen is still starting after 1s: it has begun no step yet; it waits up to 3s\n\
+                 bazhen did not start within 3s: it had begun no step, and runs on, so may yet \
+                 answer (`bazhen status` says); "
+            ),
+            "{err}"
+        );
     }
 
     #[test]

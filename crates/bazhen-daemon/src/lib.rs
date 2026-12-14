@@ -51,6 +51,7 @@ mod serve;
 mod session;
 mod shell_routes;
 mod shells;
+mod starting;
 mod stream;
 mod task_lift;
 mod task_mail;

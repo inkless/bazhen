@@ -33,8 +33,10 @@ use super::shells::{Kind, RcShell};
 use super::view::{Opening, Size, View};
 use super::{BOUND, Res, holder, wait_within};
 
-/// Past any start a daemon under test makes, slow as a debug build hashing its holder is.
-const START: Duration = Duration::from_secs(30);
+/// Past any start a daemon under test makes, slow as a loaded machine makes it, and past the 120 s
+/// that `bazhen start` waits before it gives up, so that what a test reports of a start is the
+/// start's own verdict, with the step it was in.
+const START: Duration = Duration::from_secs(150);
 
 /// How much of what the daemon prints `log` keeps: its latest.
 const LOG_KEPT: usize = 256 * 1024;
@@ -1224,8 +1226,7 @@ impl Daemon {
 
     /// `bazhen start` with `env` over the daemon's environment, as a user starts it, run again on
     /// a port drawn afresh each time the daemon finds its port taken; gives the start that wasn't.
-    /// Each start may take `START`: `bazhen start` waits up to 10 s for a daemon that is alive but
-    /// slow to answer.
+    /// Each start may take `START`.
     pub(crate) fn cli_start(&mut self, env: &[(&str, &str)]) -> Res<Ran> {
         port::retrying([self.port], |[port]| {
             self.port = port;
