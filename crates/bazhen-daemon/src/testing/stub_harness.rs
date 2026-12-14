@@ -8,14 +8,18 @@ use std::sync::{Arc, Mutex};
 use bazhen_harness::{
     ActivitySource, AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Delivery, Evidence,
     Harness, HarnessDeps, HarnessDoctor, Harnesses, IngestContext, Ingested, LaunchError,
-    LaunchRequest, LaunchSpec, Listen, MailRefusal, Outgoing, Pending, PushPort, Pushed,
-    ReadySource, Report, Resolution, RunPort, Session, SessionRef, production,
+    LaunchRequest, LaunchSpec, Listen, MailRefusal, Outgoing, PastSession, Pending, PushPort,
+    Pushed, ReadySource, Report, Resolution, RunPort, Session, SessionRef, production,
 };
 use bazhen_protocol::agents::{ExternalRef, ExternalRefKind, HarnessId};
 use bazhen_protocol::shells::TuiTheme;
 
 /// What the stub's TUI starts with, which only it could give.
 pub(crate) const STUB_ARGV: [&str; 2] = ["stub-tui", "--fresh"];
+/// What its TUI starts on a copy of a past session with, before the session it copies.
+pub(crate) const STUB_FORK_ARGV: [&str; 2] = ["stub-tui", "--fork"];
+/// The session a copy of a past one is.
+pub(crate) const STUB_FORKED: &str = "stub-forked-1";
 /// What its TUI starts again with, before the session it resumes.
 pub(crate) const STUB_RESUME_ARGV: [&str; 2] = ["stub-tui", "--resume"];
 /// The session its launch makes.
@@ -36,6 +40,12 @@ pub(crate) struct StubHarness {
     pub(crate) listens: Arc<Mutex<Vec<Listen>>>,
     /// Each resume's request, with the session it resumed, in order.
     pub(crate) resumes_asked: Arc<Mutex<Vec<(LaunchRequest, ExternalRef)>>>,
+    /// Each fork's request, with the past session it copied, in order.
+    pub(crate) forks: Arc<Mutex<Vec<(LaunchRequest, String)>>>,
+    /// The past sessions it lists for any folder.
+    past: Vec<PastSession>,
+    /// Each folder its past sessions were asked for, in order.
+    pub(crate) pasts_asked: Arc<Mutex<Vec<String>>>,
     /// What each launch is refused with, if it is.
     refusal: Option<LaunchError>,
     /// What each resume is refused with, if it is.
@@ -70,6 +80,9 @@ impl StubHarness {
             session_kind: None,
             launches: Arc::default(),
             resumes_asked: Arc::default(),
+            forks: Arc::default(),
+            past: Vec::new(),
+            pasts_asked: Arc::default(),
             refusal: None,
             resume_refusal: None,
             resumes: false,
@@ -80,6 +93,11 @@ impl StubHarness {
             gate: Arc::default(),
             listens: Arc::default(),
         }
+    }
+
+    /// The same, listing `past` as any folder's past sessions.
+    pub(crate) fn with_past(self, past: Vec<PastSession>) -> Self {
+        Self { past, ..self }
     }
 
     /// The same, binding its sessions by `kind` whatever harness it is served as.
@@ -172,6 +190,7 @@ pub(crate) fn production_for_test() -> Harnesses {
         home: "/home/u".to_owned(),
         read_file: Box::new(|_| None),
         scan_transcript: Box::new(|_, _| false),
+        list_dir: Box::new(|_| Vec::new()),
         now_ms: Box::new(|| 0),
         daemon_socket: "/run/b.sock".to_owned(),
         real_path: Arc::new(|_| None),
@@ -208,6 +227,42 @@ impl Harness for StubHarness {
             session: Some(SessionRef {
                 kind: self.session_kind.unwrap_or(ExternalRefKind::ClaudeSession),
                 id: STUB_SESSION.to_owned(),
+            }),
+        }))
+    }
+
+    fn past_sessions<'a>(
+        &'a self,
+        cwd: &'a str,
+        _channel: Option<&'a dyn ChannelPort>,
+    ) -> BoxFuture<'a, Result<Vec<PastSession>, LaunchError>> {
+        self.pasts_asked.lock().unwrap().push(cwd.to_owned());
+        ready(Ok(self.past.clone()))
+    }
+
+    /// Copies the past session it is given into [`STUB_FORKED`], on the TUI's own flag.
+    fn fork<'a>(
+        &'a self,
+        request: &'a LaunchRequest,
+        session: &'a str,
+        _channel: Option<&'a dyn ChannelPort>,
+    ) -> BoxFuture<'a, Result<LaunchSpec, LaunchError>> {
+        self.forks
+            .lock()
+            .unwrap()
+            .push((request.clone(), session.to_owned()));
+        if let Some(refusal) = &self.refusal {
+            return ready(Err(refusal.clone()));
+        }
+        let mut argv: Vec<String> = STUB_FORK_ARGV.map(str::to_owned).to_vec();
+        argv.push(session.to_owned());
+        ready(Ok(LaunchSpec {
+            argv,
+            env: vec![("STUB_HOME".to_owned(), "/stub".to_owned())],
+            theme: request.theme.map(|_| TuiTheme::Dark),
+            session: Some(SessionRef {
+                kind: self.session_kind.unwrap_or(ExternalRefKind::ClaudeSession),
+                id: STUB_FORKED.to_owned(),
             }),
         }))
     }

@@ -4,7 +4,7 @@
 use std::ffi::OsStr;
 use std::sync::Arc;
 
-use bazhen_harness::{HarnessDeps, Harnesses, production};
+use bazhen_harness::{HarnessDeps, Harnesses, Listed, production};
 
 use crate::agents::transcript::TranscriptReader;
 use crate::env::Env;
@@ -93,6 +93,27 @@ impl std::fmt::Debug for World {
     }
 }
 
+/// The regular files directly in `dir`, not following links, with when each was last written.
+fn listed(dir: &str) -> Vec<Listed> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .filter_map(|entry| {
+            let modified = entry.metadata().ok()?.modified().ok()?;
+            let ms = modified
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+            Some(Listed {
+                name: entry.file_name().into_string().ok()?,
+                modified_ms: ms,
+            })
+        })
+        .collect()
+}
+
 /// The harnesses this daemon serves, as `production` builds them, over `world`.
 pub(crate) fn served(world: World) -> Harnesses {
     let World {
@@ -121,6 +142,7 @@ pub(crate) fn served(world: World) -> Harnesses {
                 .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
         }),
         scan_transcript: Box::new(move |path, line| transcripts.scan(path, line)),
+        list_dir: Box::new(listed),
         now_ms: Box::new(|| {
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

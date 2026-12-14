@@ -4,11 +4,12 @@
 
 use super::mail::{message_text, queue_args};
 use super::policy::{self, Admission};
-use super::threads::{Setting, compact_config, thread_config, toml_string};
+use super::threads::{Setting, compact_config, read_past_threads, thread_config, toml_string};
 use super::wire::{field, string};
 use crate::js::Js;
 use crate::{
-    ChannelPort, LaunchError, LaunchRequest, LaunchSpec, Outgoing, Pushed, RunPort, SessionRef,
+    ChannelPort, LaunchError, LaunchRequest, LaunchSpec, Outgoing, PAST_SESSIONS_MAX, PastSession,
+    Pushed, RunPort, SessionRef,
 };
 use bazhen_protocol::agents::{ExternalRefKind, PermissionMode};
 use bazhen_protocol::shells::TuiTheme;
@@ -238,6 +239,56 @@ impl Starts {
             )
             .await?;
         Ok(self.tui(&thread, request, &config))
+    }
+
+    /// A copy of the past thread `session` for the agent, with the item that binds it, and the TUI
+    /// on the copy: the original may be open in a TUI Bazhen doesn't see.
+    pub(super) async fn fork(
+        &self,
+        request: &LaunchRequest,
+        session: &str,
+        channel: &dyn ChannelPort,
+    ) -> Result<LaunchSpec, LaunchError> {
+        let admission = admission(self.socket.as_deref(), &request.cwd, channel).await;
+        let config = config(self.socket.as_deref(), request, &admission);
+        let mut params = Map::new();
+        params.insert("threadId".to_owned(), json!(session));
+        params.insert("cwd".to_owned(), json!(request.cwd));
+        params.insert("excludeTurns".to_owned(), json!(true));
+        config_field(&config, &mut params);
+        let forked = channel
+            .request("thread/fork", Value::Object(params))
+            .await?;
+        let thread = thread_of(&forked)?;
+        if thread == session {
+            return Err(LaunchError::Unavailable(format!(
+                "asked to fork thread {session}, the app-server answered with it unforked"
+            )));
+        }
+        let items = [binding(request.instructions.as_deref())];
+        channel
+            .request(
+                "thread/inject_items",
+                json!({ "threadId": thread, "items": items }),
+            )
+            .await?;
+        Ok(self.tui(&thread, request, &config))
+    }
+
+    /// The folder's past threads, newest first.
+    pub(super) async fn past(
+        cwd: &str,
+        channel: &dyn ChannelPort,
+    ) -> Result<Vec<PastSession>, LaunchError> {
+        let params = json!({
+            "cwd": cwd,
+            "limit": PAST_SESSIONS_MAX,
+            "sortKey": "updated_at",
+        });
+        let listed = channel.request("thread/list", params).await?;
+        Ok(Js::parse(listed.to_string().as_bytes())
+            .as_ref()
+            .map_or_else(Vec::new, read_past_threads))
     }
 
     /// The TUI again, on the agent's own thread. A thread with no subscriber unloads, so it is

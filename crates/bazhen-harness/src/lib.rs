@@ -11,6 +11,7 @@ mod deliver;
 mod detail;
 mod js;
 mod launch;
+mod past;
 #[cfg(test)]
 mod redaction;
 mod report;
@@ -24,6 +25,7 @@ pub use deliver::{
     AgentRef, Answer, HookOutput, Mail, MailRefusal, Outgoing, Pending, Pushed, Resolution,
 };
 pub use launch::{Evidence, LaunchError, LaunchRequest, LaunchSpec, SessionRef};
+pub use past::{ListDir, Listed, PAST_SESSIONS_MAX, PAST_TITLE_MAX, PastSession};
 pub use report::{
     Gate, HarnessActivity, Held, IngestContext, Ingested, Key, Keyed, LimitStop, Observed, Origin,
     Reply, Report, SentMessage, SessionKey, Settled, ToolKey,
@@ -71,6 +73,20 @@ pub trait Harness: Send + Sync {
         session: &'a ExternalRef,
         channel: Option<&'a dyn ChannelPort>,
     ) -> Option<BoxFuture<'a, Result<LaunchSpec, LaunchError>>>;
+    /// The past conversations of the folder `cwd`, newest first, at most [`PAST_SESSIONS_MAX`].
+    fn past_sessions<'a>(
+        &'a self,
+        cwd: &'a str,
+        channel: Option<&'a dyn ChannelPort>,
+    ) -> BoxFuture<'a, Result<Vec<PastSession>, LaunchError>>;
+    /// How to start the TUI on a copy of the past conversation `session`, which the agent holds
+    /// alone: the original may be open somewhere Bazhen doesn't see, so it is never written to.
+    fn fork<'a>(
+        &'a self,
+        request: &'a LaunchRequest,
+        session: &'a str,
+        channel: Option<&'a dyn ChannelPort>,
+    ) -> BoxFuture<'a, Result<LaunchSpec, LaunchError>>;
     /// Whether [`Harness::resume`] would find the session, by what its reports said of it. A
     /// harness whose `resume` gives none answers `false`: this is all a client is told of whether
     /// starting the agent again resumes it.
@@ -420,6 +436,8 @@ pub struct HarnessDeps {
     pub read_file: Box<Lookup>,
     /// Reads a session's transcript for a line it can be resumed from.
     pub scan_transcript: Box<ScanTranscript>,
+    /// The files of a folder, for a harness that keeps its conversations in one.
+    pub list_dir: Box<ListDir>,
     /// The time in ms, for how long a transcript's answer stands.
     pub now_ms: Box<dyn Fn() -> i64 + Send + Sync>,
     /// The daemon's socket, for a harness's server to reach the daemon back on.

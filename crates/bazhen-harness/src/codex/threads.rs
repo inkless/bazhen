@@ -3,6 +3,9 @@
 
 use super::wire::{field, nullish_bool, nullish_string, string};
 use crate::js::Js;
+use crate::past::title;
+use crate::text::iso_of_unix_seconds;
+use crate::{PAST_SESSIONS_MAX, PastSession};
 use bazhen_protocol::text::trim;
 use std::fmt::Write as _;
 
@@ -48,6 +51,28 @@ pub(super) fn read_thread_list(result: &Js) -> ThreadPage {
         })
     };
     page().unwrap_or_default()
+}
+
+/// The shown threads of a `thread/list` answer as a folder's past conversations, with each one's
+/// name for its title; none for an answer it can't read.
+pub(super) fn read_past_threads(result: &Js) -> Vec<PastSession> {
+    let Some(Js::Array(data)) = field(result, "data") else {
+        return Vec::new();
+    };
+    data.iter()
+        .filter_map(|thread| {
+            let id = shown(thread)?;
+            let updated_at = field(thread, "updatedAt")
+                .and_then(Js::as_number)
+                .and_then(iso_of_unix_seconds)?;
+            Some(PastSession {
+                id: id.to_owned(),
+                title: nullish_string(thread, "name").ok()?.and_then(title),
+                updated_at,
+            })
+        })
+        .take(PAST_SESSIONS_MAX)
+        .collect()
 }
 
 /// The ids among `ids` that start with `prefix`, each once, in the order they came.
