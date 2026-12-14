@@ -3,12 +3,28 @@
 
 use std::time::Duration;
 
+use bazhen_holder_proto::body::Theme;
 use bazhen_protocol::agents::{ExternalRefKind, HarnessId};
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::{Value, json};
 
 use crate::support::{CODEX_BANNER, Daemon, Res, terminal, wait_within};
+
+/// The prompt background Codex draws over a terminal of `theme` (`r;g;b`): white at 12% over a
+/// dark background, black at 4% over a light one, each channel cut to a byte as Codex blends it.
+fn codex_tint(theme: Theme) -> String {
+    let (top, alpha) = match theme {
+        Theme::Dark => (255.0_f32, 0.12_f32),
+        Theme::Light => (0.0, 0.04),
+    };
+    let blend = |bg: u8| {
+        (top * alpha + f32::from(bg) * (1.0 - alpha))
+            .trunc()
+            .to_string()
+    };
+    theme.colours().background.map(blend).join(";")
+}
 
 /// Whether `styled` draws a 24-bit background of `rgb` (`r;g;b`), as an SGR sets it among any
 /// other attributes.
@@ -38,13 +54,20 @@ fn starts_bound_to_its_thread_in_the_theme_its_launch_names_with_plugins_off_kno
         let told = daemon
             .agent_command(agent)?
             .contains(&r#"tui.theme="one-half-light""#.to_owned());
-        // Codex tints its prompt from the background it was told: a light grey on light. An agent
-        // launched without a theme is told dark, and draws a dark grey.
+        // Codex tints its prompt from the background it was told: darker on light. An agent
+        // launched without a theme is told dark, and draws it lighter.
         let (light_terminal, dark_terminal) = (terminal(&light)?, terminal(&dark)?);
         let mut dark_tint = false;
         wait_within("Codex's prompts tinted", Duration::from_secs(15), || {
-            dark_tint = tinted(&daemon.styled_screen(&dark_terminal)?, "43;43;44");
-            Ok(dark_tint && tinted(&daemon.styled_screen(&light_terminal)?, "242;242;242"))
+            dark_tint = tinted(
+                &daemon.styled_screen(&dark_terminal)?,
+                &codex_tint(Theme::Dark),
+            );
+            Ok(dark_tint
+                && tinted(
+                    &daemon.styled_screen(&light_terminal)?,
+                    &codex_tint(Theme::Light),
+                ))
         })?;
         let doctor: Value = daemon
             .call("GET", "/v1/daemon/doctor", None::<&()>)?
