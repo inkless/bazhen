@@ -123,6 +123,7 @@ pub fn check(
     let product = product::Product::read(&sources, &test_only);
     out.extend(decoders::rule(tree, &product, &lists.decoders));
     out.extend(content_debug::failures(&product, &lists.content));
+    out.extend(migrations::unhomed(&product));
     out.extend(signals::failures(
         tree,
         &sources,

@@ -45,6 +45,7 @@ bazhen-store = { path = "crates/bazhen-store" }
 bazhen-test-signal = { path = "crates/bazhen-test-signal" }
 bazhen-testkit = { path = "crates/bazhen-testkit" }
 bazhen-tools = { path = "crates/bazhen-tools" }
+bazhen-work = { path = "crates/bazhen-work" }
 clap = { version = "=4.6.10", default-features = false, features = [
   "std",
   "help",

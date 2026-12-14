@@ -1,10 +1,15 @@
-//! The store's migrations. A database runs each migration it hasn't recorded by name, so the
-//! names are the contract: a migration changed after it shipped forks the schema of every
-//! database that ran it from new ones. So each shipped migration, its SQL and the code it runs are
-//! held to what they were at the branch's merge base with main, and `MIGRATIONS_FILE` may hold
-//! nothing that could have Rust compile it other than as this rule reads it. Their tests,
-//! `TESTS_FILE`, are held as append-only: each migration past the store golden adds its upgrade
-//! test there, and a shipped test never changes.
+//! The migrations of the store and of each layer, the code outside the daemon's core that joins
+//! it with migrations of its own, run after the core's. A database runs each migration it hasn't
+//! recorded by name, so the names are the contract: a migration changed after it shipped forks the
+//! schema of every database that ran it from new ones. So in each of `HOMES`, each shipped
+//! migration, its SQL and the code it runs are held to what they were at the branch's merge base
+//! with main, and the migrations file may hold nothing that could have Rust compile it other than
+//! as this rule reads it. Their tests are held as append-only: each store migration past the store
+//! golden, and each layer migration, adds its upgrade test there, and a shipped test never changes.
+//! A layer's file is narrower than the store's: it takes `Migration` from `bazhen_store`, defines
+//! `MIGRATIONS` alone, and writes each entry out whole, with no code to run. No product code but
+//! the store's and those files builds or renames a `Migration`, so a migration can't ship from a
+//! crate `HOMES` doesn't list, or from a layer's other files.
 
 use std::collections::BTreeSet;
 
@@ -15,35 +20,126 @@ use syn::visit::Visit;
 
 use crate::finding::Finding;
 use crate::history::{Change, changes};
-use crate::rust_source::{Source, Sources, is};
+use crate::product::Product;
+use crate::rust_source::{Source, Sources, is, line};
 use crate::tree::Tree;
 
-pub const MIGRATIONS_FILE: &str = "crates/bazhen-store/src/migrations.rs";
-pub const MIGRATIONS_DIR: &str = "crates/bazhen-store/src/migrations";
-const TESTS_FILE: &str = "crates/bazhen-store/src/migrations/tests.rs";
-const MIGRATIONS_CRATE: &str = "crates/bazhen-store";
+/// A crate whose migrations this rule holds: `src/migrations.rs` lists them, each with its SQL in
+/// `src/migrations/`, and `src/migrations/tests.rs` holds their tests.
+#[derive(Debug, Clone, Copy)]
+struct Home {
+    /// The crate's directory.
+    krate: &'static str,
+    kind: Kind,
+}
 
-/// The two lists the file defines: the migrations, and the names the runner that numbered them
-/// knew.
-const LISTS: [&str; 2] = ["MIGRATIONS", "NUMBERED_MIGRATIONS"];
+/// Where a home's `Migration` is defined, and so what its migrations file may hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// The store, which defines `Migration` and `sql`, and lists the names the runner that
+    /// numbered them knew.
+    Store,
+    /// A layer, which takes `Migration` from `bazhen_store` and writes each entry out whole, with
+    /// no code to run, and has an upgrade test for each.
+    Layer,
+}
+
+/// The store, whose migrations the core runs.
+const STORE: Home = Home {
+    krate: "crates/bazhen-store",
+    kind: Kind::Store,
+};
+
+/// Every home of migrations this rule holds: the store's, then each layer's. A layer joins with a
+/// line here, which goes to the reviewer.
+const HOMES: &[Home] = &[STORE, Home::layer("crates/bazhen-work")];
+
+impl Home {
+    /// The layer whose crate is `krate`.
+    const fn layer(krate: &'static str) -> Self {
+        Self {
+            krate,
+            kind: Kind::Layer,
+        }
+    }
+
+    /// The file that lists the migrations.
+    fn file(self) -> String {
+        format!("{}/src/migrations.rs", self.krate)
+    }
+
+    /// The directory of the migrations' SQL files and their tests.
+    fn dir(self) -> String {
+        format!("{}/src/migrations", self.krate)
+    }
+
+    /// The migrations' tests, append-only.
+    fn tests(self) -> String {
+        format!("{}/src/migrations/tests.rs", self.krate)
+    }
+
+    /// Whose migrations the file lists, as a finding names them.
+    const fn whose(self) -> &'static str {
+        match self.kind {
+            Kind::Store => "the store's",
+            Kind::Layer => "this layer's",
+        }
+    }
+
+    /// The lists the file defines: the store's migrations, and the names the runner that numbered
+    /// them knew; a layer's migrations alone.
+    const fn lists(self) -> &'static [&'static str] {
+        match self.kind {
+            Kind::Store => &["MIGRATIONS", "NUMBERED_MIGRATIONS"],
+            Kind::Layer => &["MIGRATIONS"],
+        }
+    }
+
+    /// The attributes the file may have, compacted, beside doc comments. `derive(Debug, Clone,
+    /// Copy)` on the store's `Migration` derives only std's traits, so it can't compile code out or
+    /// bring a name in. A layer defines no type, so it has none. `cfg(test)` is allowed only on
+    /// `TEST_MODULE`.
+    const fn attributes(self) -> &'static [&'static str] {
+        match self.kind {
+            Kind::Store => &["#[derive(Debug,Clone,Copy)]"],
+            Kind::Layer => &[],
+        }
+    }
+
+    /// The `use`s the file may have, compacted. The store's are a std collection and rusqlite's
+    /// connection; a layer's, the store's `Migration`. Each is a type from outside the crate, so
+    /// nothing in it can rebind it.
+    const fn uses(self) -> &'static [&'static str] {
+        match self.kind {
+            Kind::Store => &[
+                "use std::collections::BTreeMap;",
+                "use rusqlite::Connection;",
+            ],
+            Kind::Layer => &["use bazhen_store::Migration;"],
+        }
+    }
+
+    /// The macros the file may call: std's, which nothing can shadow without `macro_rules!`. A
+    /// layer runs no code, so it formats nothing.
+    const fn macros(self) -> &'static [&'static str] {
+        match self.kind {
+            Kind::Store => &["include_str", "format"],
+            Kind::Layer => &["include_str"],
+        }
+    }
+
+    /// The items every shipped migration runs, whatever its entry names: the store's `sql`. A
+    /// layer's entry names all it runs.
+    const fn held(self) -> &'static [&'static str] {
+        match self.kind {
+            Kind::Store => &["sql"],
+            Kind::Layer => &[],
+        }
+    }
+}
 
 /// The one `mod` the file may have: its tests, in a file of their own.
 const TEST_MODULE: &str = "#[cfg(test)]mod tests;";
-
-/// The attributes the file may have, compacted, beside doc comments. `derive(Debug, Clone, Copy)`
-/// on `Migration` derives only std's traits, so it can't compile code out or bring a name in.
-/// `cfg(test)` is allowed only on `TEST_MODULE`.
-const ATTRIBUTES: [&str; 1] = ["#[derive(Debug,Clone,Copy)]"];
-
-/// The `use`s the file may have, compacted: a std collection and rusqlite's connection, both
-/// types from outside the crate, so nothing in it can rebind them.
-const USES: [&str; 2] = [
-    "use std::collections::BTreeMap;",
-    "use rusqlite::Connection;",
-];
-
-/// The macros the file may call: std's, which nothing can shadow without `macro_rules!`.
-const MACROS: [&str; 2] = ["include_str", "format"];
 
 /// The words that would let the file rebind a name a shipped migration uses.
 const REBINDING: [&str; 6] = ["macro_rules", "macro", "mod", "impl", "trait", "extern"];
@@ -65,10 +161,10 @@ const HELD_PATHS: [&str; 3] = ["String::with_capacity", "BTreeMap::new", "rusqli
 
 const SHIPPED: &str = "A shipped migration has run on users' databases: add a new one.";
 
-/// The one attribute an item appended to `TESTS_FILE` may have, compacted, beside doc comments.
+/// The one attribute an item appended to a home's tests may have, compacted, beside doc comments.
 const APPENDED_ATTRIBUTE: &str = "#[test]";
 
-/// What an item appended to `TESTS_FILE` may be: what its tests and the store's fixture write.
+/// What an item appended to a home's tests may be: what its tests and the store's fixture write.
 /// Anything else, an `impl`, a macro or a glob `use` among them, could change what a shipped test
 /// resolves its unchanged names to.
 const APPENDED: &str = "a fn, const, struct or use of named items, with no attribute but #[test] and no impl or trait \
@@ -288,8 +384,8 @@ fn defined_types(file: &syn::File) -> BTreeSet<String> {
     types.0
 }
 
-fn file_finding(rule: &'static str, message: impl Into<String>) -> Finding {
-    Finding::new(rule, MIGRATIONS_FILE, message)
+fn file_finding(home: Home, rule: &'static str, message: impl Into<String>) -> Finding {
+    Finding::new(rule, home.file(), message)
 }
 
 fn test_module() -> Vec<Tok> {
@@ -304,7 +400,7 @@ fn test_modules(toks: &[Tok]) -> Vec<usize> {
         .collect()
 }
 
-/// Why Rust could read `MIGRATIONS_FILE` other than as this rule holds it, failing closed: a
+/// Why Rust could read `home`'s file other than as this rule holds it, failing closed: a
 /// `macro_rules!` could rebind `include_str!` or `format!`, a `mod` with a body or a `use` could
 /// bring in another `sql` or rename one, an attribute such as `#[cfg(any())]` could compile out the
 /// definition this rule reads, an `impl` or `trait` could give a value a method, and a second
@@ -313,21 +409,23 @@ fn test_modules(toks: &[Tok]) -> Vec<usize> {
 /// one, which the rule reads as two. So: no `macro_rules!`, `impl`, `trait` or `extern`; no `mod`
 /// but `TEST_MODULE`; only the attributes, `use`s and macros allowed above; names in ASCII and not
 /// raw; and one definition each of the lists. Each is read from the file's tokens, macro bodies
-/// included.
-fn file_failures(source: &Source) -> Vec<Finding> {
+/// included. A layer's file defines `MIGRATIONS` alone, so no item of it can stand for what an
+/// entry names, `None` among them.
+fn file_failures(home: Home, source: &Source) -> Vec<Finding> {
     let mut toks = flatten(source.lexed.tokens.clone());
     let modules = test_modules(&toks);
     if let Some(&first) = modules.first() {
         toks.drain(first..first + test_module().len());
     }
-    let mut refused = token_refusals(&toks);
+    let mut refused = token_refusals(home, &toks);
     refused.extend(name_refusals(source.lexed.tokens.clone()));
     let mut out: Vec<Finding> = refused
         .into_iter()
-        .map(|(what, why)| file_finding("migrations.file", format!("has `{what}`; {why}.")))
+        .map(|(what, why)| file_finding(home, "migrations.file", format!("has `{what}`; {why}.")))
         .collect();
     if modules.len() > 1 {
         out.push(file_finding(
+            home,
             "migrations.file",
             format!(
                 "has {TEST_MODULE} {} times; it may have it once.",
@@ -336,16 +434,34 @@ fn file_failures(source: &Source) -> Vec<Finding> {
         ));
     }
     let items = named_items(&source.file);
-    for list in LISTS {
+    for list in home.lists() {
         let count = items.iter().filter(|(name, _)| name == list).count();
         if count != 1 {
             out.push(file_finding(
+                home,
                 "migrations.file",
                 format!(
                     "defines {list} {count} times; this rule reads it only where there is one."
                 ),
             ));
         }
+    }
+    if home.kind == Kind::Layer {
+        let others: BTreeSet<&str> = items
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .filter(|name| !home.lists().contains(name))
+            .collect();
+        out.extend(others.into_iter().map(|name| {
+            file_finding(
+                home,
+                "migrations.file",
+                format!(
+                    "defines {name}; a layer's file defines MIGRATIONS alone, each entry written \
+                     out whole, so nothing else can stand for what a migration runs."
+                ),
+            )
+        }));
     }
     out
 }
@@ -357,7 +473,7 @@ fn slice(toks: &[Tok], from: usize, to: usize) -> &[Tok] {
 
 /// What `file_failures` refuses in the file's tokens, its test module left out: each word, `use`,
 /// macro and attribute it may not have, once each, and why.
-fn token_refusals(toks: &[Tok]) -> Vec<(String, String)> {
+fn token_refusals(home: Home, toks: &[Tok]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     let mut refuse = |what: String, why: String| {
         if !out.iter().any(|(seen, _)| *seen == what) {
@@ -379,13 +495,13 @@ fn token_refusals(toks: &[Tok]) -> Vec<(String, String)> {
                     .position(|t| is_punct(Some(t), ';'))
                     .map_or(toks.len(), |at| i + at + 1);
                 let statement = compact(slice(toks, i, end));
-                if !USES.contains(&statement.as_str()) {
+                if !home.uses().contains(&statement.as_str()) {
                     refuse(
                         statement,
                         format!(
                             "its only uses may be {} as another could bring in a name a shipped \
                              migration uses",
-                            USES.join(" ")
+                            home.uses().join(" ")
                         ),
                     );
                 }
@@ -394,11 +510,14 @@ fn token_refusals(toks: &[Tok]) -> Vec<(String, String)> {
                 if is_punct(toks.get(i + 1), '!')
                     && matches!(toks.get(i + 2), Some(Tok::Open(_)))
                     && !KEYWORDS.contains(&name.as_str())
-                    && !MACROS.contains(&name.as_str()) =>
+                    && !home.macros().contains(&name.as_str()) =>
             {
                 refuse(
                     format!("{name}!"),
-                    format!("the only macros it may call are {}!", MACROS.join("!, ")),
+                    format!(
+                        "the only macros it may call are {}!",
+                        home.macros().join("!, ")
+                    ),
                 );
             }
             Tok::Punct('#', _) => {
@@ -409,13 +528,14 @@ fn token_refusals(toks: &[Tok]) -> Vec<(String, String)> {
                     } else {
                         "#".to_owned()
                     };
-                if !ATTRIBUTES.contains(&attribute.as_str()) {
+                if !home.attributes().contains(&attribute.as_str()) {
+                    let others: String =
+                        home.attributes().iter().flat_map(|a| [*a, ", "]).collect();
                     refuse(
                         attribute,
                         format!(
-                            "its only attributes may be {}, doc comments and the one on \
-                             {TEST_MODULE}, as another could compile out what this rule reads",
-                            ATTRIBUTES.join(", ")
+                            "its only attributes may be {others}doc comments and the one on \
+                             {TEST_MODULE}, as another could compile out what this rule reads"
                         ),
                     );
                 }
@@ -469,7 +589,7 @@ struct Entry {
     text: String,
 }
 
-/// What the file's two lists hold, and why one couldn't be read.
+/// What the file's lists hold, and why one couldn't be read. A layer has no numbered names.
 #[derive(Debug, Default)]
 struct Listed {
     entries: Vec<Entry>,
@@ -544,7 +664,12 @@ fn own_sql(expr: &syn::Expr) -> Option<String> {
         return None;
     }
     let name = string(call.args.first()?)?;
-    let syn::Expr::Macro(included) = call.args.last()? else {
+    (included(call.args.last()?)? == format!("migrations/{name}.sql")).then_some(name)
+}
+
+/// The file `expr` includes, if it is `include_str!("<file>")` and nothing else.
+fn included(expr: &syn::Expr) -> Option<String> {
+    let syn::Expr::Macro(included) = expr else {
         return None;
     };
     let path = &included.mac.path;
@@ -567,7 +692,7 @@ fn own_sql(expr: &syn::Expr) -> Option<String> {
     let [file] = file.iter().collect::<Vec<_>>()[..] else {
         return None;
     };
-    (file.value() == format!("migrations/{name}.sql")).then_some(name)
+    Some(file.value())
 }
 
 /// Whether `entry` takes its SQL from its own file: `sql(…)` as `own_sql` reads it, alone or as
@@ -602,6 +727,36 @@ fn takes_own_sql(entry: &syn::Expr) -> bool {
     }
 }
 
+/// Whether `entry` is a layer's migration written out whole: `Migration { name: "<name>", sql:
+/// include_str!("migrations/<name>.sql"), run: None }`, its fields in that order and nothing else.
+fn written_out(entry: &syn::Expr) -> bool {
+    let syn::Expr::Struct(built) = entry else {
+        return false;
+    };
+    let [name, sql, run] = built.fields.iter().collect::<Vec<_>>()[..] else {
+        return false;
+    };
+    let field = |field: &syn::FieldValue, word: &str| {
+        field.attrs.is_empty()
+            && field.colon_token.is_some()
+            && matches!(&field.member, syn::Member::Named(member) if is(member, word))
+    };
+    built.attrs.is_empty()
+        && built.qself.is_none()
+        && built.dot2_token.is_none()
+        && built
+            .path
+            .get_ident()
+            .is_some_and(|path| is(path, "Migration"))
+        && field(name, "name")
+        && field(sql, "sql")
+        && field(run, "run")
+        && is_path(&run.expr, "None")
+        && string(&name.expr).is_some_and(|name| {
+            included(&sql.expr).is_some_and(|file| file == format!("migrations/{name}.sql"))
+        })
+}
+
 /// An entry's name: the first string `sql(` takes in it, or failing that the first string it has
 /// outside a macro.
 fn entry_name(entry: &syn::Expr) -> Option<String> {
@@ -628,9 +783,9 @@ fn entry_name(entry: &syn::Expr) -> Option<String> {
     names.sql.or(names.first)
 }
 
-/// The entries of `MIGRATIONS` and the names of `NUMBERED_MIGRATIONS` in `file`, as Rust reads
-/// them.
-fn read_lists(file: &syn::File) -> Listed {
+/// The entries of `MIGRATIONS` and the names of `NUMBERED_MIGRATIONS` in `home`'s `file`, as Rust
+/// reads them. An entry takes its SQL from its own file in the one shape `home` writes it in.
+fn read_lists(home: Home, file: &syn::File) -> Listed {
     let mut listed = Listed::default();
     match list_items(file, "MIGRATIONS") {
         Some(items) => {
@@ -638,21 +793,29 @@ fn read_lists(file: &syn::File) -> Listed {
                 .iter()
                 .map(|entry| Entry {
                     name: entry_name(entry),
-                    own: takes_own_sql(entry),
+                    own: match home.kind {
+                        Kind::Store => takes_own_sql(entry),
+                        Kind::Layer => written_out(entry),
+                    },
                     text: compact(&flatten(entry.to_token_stream())),
                 })
                 .collect();
         }
         None => listed.unread.push(file_finding(
+            home,
             "migrations.unread-list",
             "MIGRATIONS isn't a const set to a `&[...]` of migrations, so this rule can't read it.",
         )),
+    }
+    if home.kind == Kind::Layer {
+        return listed;
     }
     match list_items(file, "NUMBERED_MIGRATIONS")
         .and_then(|items| items.iter().map(string).collect::<Option<Vec<_>>>())
     {
         Some(names) => listed.numbered = names,
         None => listed.unread.push(file_finding(
+            home,
             "migrations.unread-list",
             "NUMBERED_MIGRATIONS isn't a const set to a `&[...]` of strings, so this rule can't \
              read it.",
@@ -687,26 +850,30 @@ fn dated(name: &str) -> bool {
 }
 
 /// What is wrong with the migrations' names in `MIGRATIONS`, given the files in their directory.
-fn list_failures(names: &[String], files: &[String]) -> Vec<Finding> {
+fn list_failures(home: Home, names: &[String], files: &[String]) -> Vec<Finding> {
     let mut out = Vec::new();
     let mut seen = BTreeSet::new();
+    let dir = home.dir();
     for name in names {
         if !seen.insert(name.as_str()) {
             out.push(file_finding(
+                home,
                 "migrations.list",
                 format!("lists {name} twice."),
             ));
         }
         if !dated(name) {
             out.push(file_finding(
+                home,
                 "migrations.list",
                 format!("{name} isn't named YYYY-MM-DD-slug, the day it was written."),
             ));
         }
         if !files.contains(&format!("{name}.sql")) {
             out.push(file_finding(
+                home,
                 "migrations.list",
-                format!("{name} is named for no file {MIGRATIONS_DIR}/{name}.sql."),
+                format!("{name} is named for no file {dir}/{name}.sql."),
             ));
         }
     }
@@ -714,7 +881,7 @@ fn list_failures(names: &[String], files: &[String]) -> Vec<Finding> {
         if !seen.contains(file.strip_suffix(".sql").unwrap_or(file)) {
             out.push(Finding::new(
                 "migrations.list",
-                format!("{MIGRATIONS_DIR}/{file}"),
+                format!("{dir}/{file}"),
                 "no migration in MIGRATIONS is named for it.",
             ));
         }
@@ -725,17 +892,26 @@ fn list_failures(names: &[String], files: &[String]) -> Vec<Finding> {
 /// Which entries of `MIGRATIONS` don't take their SQL from their own file, as one with its SQL
 /// written inline, included from another migration's file or overridden would: the file would be
 /// unchanged, the migration not.
-fn source_failures(entries: &[Entry]) -> Vec<Finding> {
+fn source_failures(home: Home, entries: &[Entry]) -> Vec<Finding> {
+    let shape = match home.kind {
+        Kind::Store => {
+            "sql(\"<name>\", include_str!(\"migrations/<name>.sql\")), alone or in a Migration \
+             with run: Some(<fn>) and nothing else"
+        }
+        Kind::Layer => {
+            "Migration { name: \"<name>\", sql: include_str!(\"migrations/<name>.sql\"), run: \
+             None }, its fields in that order"
+        }
+    };
     entries
         .iter()
         .filter(|entry| !entry.own)
         .map(|entry| {
             file_finding(
+                home,
                 "migrations.source",
                 format!(
-                    "lists {} as {}; each is sql(\"<name>\", \
-                     include_str!(\"migrations/<name>.sql\")), alone or in a Migration with run: \
-                     Some(<fn>) and nothing else.",
+                    "lists {} as {}; each is {shape}.",
                     entry.name.as_deref().unwrap_or("a migration with no name"),
                     entry.text
                 ),
@@ -745,27 +921,29 @@ fn source_failures(entries: &[Entry]) -> Vec<Finding> {
 }
 
 /// Whether `MIGRATIONS` starts with the numbered migrations, in their order.
-fn numbered_failures(names: &[String], numbered: &[String]) -> Vec<Finding> {
+fn numbered_failures(home: Home, names: &[String], numbered: &[String]) -> Vec<Finding> {
     if names.get(..numbered.len()) == Some(numbered) {
         return Vec::new();
     }
     vec![file_finding(
+        home,
         "migrations.numbered",
         "MIGRATIONS doesn't start with NUMBERED_MIGRATIONS in order, so a database from the \
          runner that numbered them would record the wrong ones as run.",
     )]
 }
 
-/// Why Rust could compile `MIGRATIONS_FILE` other than as this rule reads it, from elsewhere in
+/// Why Rust could compile `home`'s file other than as this rule reads it, from elsewhere in
 /// its crate: a `macro_rules!` declared ahead of `mod migrations;` (or brought in by
 /// `#[macro_use]`) shadows std's `include_str!` or `format!` inside it, `include!` compiles a
 /// file this rule doesn't read, and a `path` attribute, under `cfg_attr` too, points the module at
 /// one. And why a method held code calls could be the crate's: another file may `impl` a type
-/// `MIGRATIONS_FILE` defines (`types`), inherently or with a trait such as `Deref`. Every other
-/// type a held value can have is std's or rusqlite's, which the crate can't add methods to.
-fn crate_failures(sources: &Sources, types: &BTreeSet<String>) -> Vec<Finding> {
+/// the file defines (`types`), inherently or with a trait such as `Deref`. Every other type a held
+/// value can have is std's or rusqlite's, which the crate can't add methods to.
+fn crate_failures(home: Home, sources: &Sources, types: &BTreeSet<String>) -> Vec<Finding> {
     let mut out = Vec::new();
-    let src = format!("{MIGRATIONS_CRATE}/src/");
+    let file = home.file();
+    let src = format!("{}/src/", home.krate);
     for (path, source) in sources.parsed.range(src.clone()..) {
         if !path.starts_with(&src) {
             break;
@@ -784,7 +962,7 @@ fn crate_failures(sources: &Sources, types: &BTreeSet<String>) -> Vec<Finding> {
                 Tok::Ident(word) if word == "extern" && is_ident(toks.get(i + 1), "crate") => {
                     found.push("extern crate".to_owned());
                 }
-                Tok::Ident(word) if word == "impl" && path != MIGRATIONS_FILE => {
+                Tok::Ident(word) if word == "impl" && *path != file => {
                     for named in slice(&toks, i + 1, toks.len()).iter().take_while(|t| {
                         !matches!(t, Tok::Open(Delimiter::Brace)) && !is_punct(Some(t), ';')
                     }) {
@@ -819,7 +997,7 @@ fn crate_failures(sources: &Sources, types: &BTreeSet<String>) -> Vec<Finding> {
                 "migrations.crate",
                 path,
                 format!(
-                    "has `{what}`; nothing in {MIGRATIONS_FILE}'s crate may declare or bring in a \
+                    "has `{what}`; nothing in {file}'s crate may declare or bring in a \
                      macro or a crate, include a file or point a module at another, as each would \
                      have Rust compile the migrations other than as this rule reads them."
                 ),
@@ -830,7 +1008,7 @@ fn crate_failures(sources: &Sources, types: &BTreeSet<String>) -> Vec<Finding> {
                 "migrations.impl",
                 path,
                 format!(
-                    "implements {name}, which {MIGRATIONS_FILE} defines; a method held migration \
+                    "implements {name}, which {file} defines; a method held migration \
                      code calls could be one this rule doesn't hold, so nothing may."
                 ),
             )
@@ -839,11 +1017,11 @@ fn crate_failures(sources: &Sources, types: &BTreeSet<String>) -> Vec<Finding> {
     out
 }
 
-/// Why `MIGRATIONS_CRATE`'s manifest could compile a library other than `src/lib.rs`, which this
+/// Why `home`'s crate's manifest could compile a library other than `src/lib.rs`, which this
 /// rule reads the crate from: a `path` in `[lib]`, or in a `[[bin]]`, `[[test]]`, `[[bench]]` or
 /// `[[example]]`. A manifest that isn't TOML fails.
-fn manifest_failures(tree: &dyn Tree) -> Vec<Finding> {
-    let at = format!("{MIGRATIONS_CRATE}/Cargo.toml");
+fn manifest_failures(home: Home, tree: &dyn Tree) -> Vec<Finding> {
+    let at = format!("{}/Cargo.toml", home.krate);
     let table = tree
         .read(&at)
         .ok()
@@ -884,9 +1062,9 @@ fn manifest_failures(tree: &dyn Tree) -> Vec<Finding> {
         .collect()
 }
 
-/// The `.sql` files directly in `MIGRATIONS_DIR` in `tree`, by name.
-fn sql_files(tree: &dyn Tree) -> Vec<String> {
-    let dir = format!("{MIGRATIONS_DIR}/");
+/// The `.sql` files directly in `home`'s migrations directory in `tree`, by name.
+fn sql_files(home: Home, tree: &dyn Tree) -> Vec<String> {
+    let dir = format!("{}/", home.dir());
     tree.paths()
         .iter()
         .filter_map(|path| path.strip_prefix(&dir))
@@ -987,9 +1165,14 @@ fn captures_in(literal: &str, out: &mut Vec<String>) {
 /// call must be to an item `defined` in the file (and so held in turn), to a closure the item
 /// binds with `let`, or to `HELD_FREE_CALLS`; a path must be one of `HELD_PATHS`; and `self` can't
 /// appear, as the file has no `impl`. A method call on a value is std's or rusqlite's: the file
-/// can't define a method (no `impl` or `trait`) or bring a trait in (only `USES`).
-fn held_call_failures(name: &str, item: &[Tok], defined: &BTreeSet<String>) -> Vec<Finding> {
-    // An attribute runs nothing: the file may have only `ATTRIBUTES`, whose words are no calls.
+/// can't define a method (no `impl` or `trait`) or bring a trait in (only `home`'s uses).
+fn held_call_failures(
+    home: Home,
+    name: &str,
+    item: &[Tok],
+    defined: &BTreeSet<String>,
+) -> Vec<Finding> {
+    // An attribute runs nothing: the file may have only `home`'s, whose words are no calls.
     let toks = &without_attributes(item);
     let mut why = Vec::new();
     let mut add = |reason: String| {
@@ -1079,6 +1262,7 @@ fn held_call_failures(name: &str, item: &[Tok], defined: &BTreeSet<String>) -> V
     why.into_iter()
         .map(|why| {
             file_finding(
+                home,
                 "migrations.shipped-code",
                 format!(
                     "{name}, which a shipped migration runs, {why}; this rule can't hold what it \
@@ -1117,10 +1301,10 @@ fn sources_of(items: &[(String, TokenStream)], name: &str) -> Vec<Vec<Tok>> {
 }
 
 /// Which items a migration the base has uses that the branch changed: the items both lists name,
-/// `sql` and each `run` among them, and each item of the file those name in turn, compared
-/// compacted. An item defined other than exactly once, at the base or here, fails, as does held
-/// code that calls out of what this rule holds (`held_call_failures`).
-fn shipped_code_failures(base: &syn::File, now: &syn::File) -> Vec<Finding> {
+/// `home`'s held items and each `run` among them, and each item of the file those name in turn,
+/// compared compacted. An item defined other than exactly once, at the base or here, fails, as does
+/// held code that calls out of what this rule holds (`held_call_failures`).
+fn shipped_code_failures(home: Home, base: &syn::File, now: &syn::File) -> Vec<Finding> {
     let before_items = named_items(base);
     let now_items = named_items(now);
     let mut defined: BTreeSet<String> = before_items
@@ -1128,10 +1312,10 @@ fn shipped_code_failures(base: &syn::File, now: &syn::File) -> Vec<Finding> {
         .chain(&now_items)
         .map(|(name, _)| name.clone())
         .collect();
-    for list in LISTS {
-        defined.remove(list);
+    for list in home.lists() {
+        defined.remove(*list);
     }
-    let mut held = vec!["sql".to_owned()];
+    let mut held: Vec<String> = home.held().iter().map(|item| (*item).to_owned()).collect();
     let take = |into: &mut Vec<String>, toks: &[Tok]| {
         for id in identifiers(toks).into_iter().chain(format_captures(toks)) {
             if defined.contains(&id) && !into.contains(&id) {
@@ -1139,7 +1323,7 @@ fn shipped_code_failures(base: &syn::File, now: &syn::File) -> Vec<Finding> {
             }
         }
     };
-    for list in LISTS {
+    for list in home.lists() {
         for toks in sources_of(&before_items, list) {
             take(&mut held, &toks);
         }
@@ -1157,6 +1341,7 @@ fn shipped_code_failures(base: &syn::File, now: &syn::File) -> Vec<Finding> {
         let now = sources_of(&now_items, item);
         let ([before], [now]) = (&before[..], &now[..]) else {
             out.push(file_finding(
+                home,
                 "migrations.shipped-code",
                 format!(
                     "defines {item} {} times, and main's {}, which a shipped migration uses; \
@@ -1169,18 +1354,21 @@ fn shipped_code_failures(base: &syn::File, now: &syn::File) -> Vec<Finding> {
         };
         if compact(before) != compact(now) {
             out.push(file_finding(
+                home,
                 "migrations.shipped-code",
                 format!("changes {item} from main's, which a shipped migration uses. {SHIPPED}"),
             ));
         }
-        out.extend(held_call_failures(item, now, &defined));
+        out.extend(held_call_failures(home, item, now, &defined));
     }
     out
 }
 
-/// `TESTS_FILE` in `tree`, parsed.
-fn tests_in(tree: &dyn Tree) -> Result<syn::File, String> {
-    let bytes = tree.read(TESTS_FILE).map_err(|error| error.to_string())?;
+/// `home`'s tests in `tree`, parsed.
+fn tests_in(home: Home, tree: &dyn Tree) -> Result<syn::File, String> {
+    let bytes = tree
+        .read(&home.tests())
+        .map_err(|error| error.to_string())?;
     let text = String::from_utf8(bytes).map_err(|_| "it isn't UTF-8".to_owned())?;
     Source::parse(&text)
         .map(|source| source.file)
@@ -1243,18 +1431,19 @@ fn appended_names(item: &syn::Item) -> Option<Vec<String>> {
         .then_some(names)
 }
 
-/// Whether the branch's `TESTS_FILE` keeps main's: main's inner attributes, and main's items as
-/// its first, in order, each compared compacted, so a reflow or a comment passes. An item after
-/// them is one of `APPENDED`, binding no name main's items use, as one could change what a
-/// shipped test resolves that name to.
-fn shipped_test_failures(base: &dyn Tree, now: &dyn Tree) -> Vec<Finding> {
-    let finding = |message: String| Finding::new("migrations.shipped-test", TESTS_FILE, message);
-    let before = match tests_in(base) {
+/// Whether the branch's tests of `home`'s migrations keep main's: main's inner attributes, and
+/// main's items as its first, in order, each compared compacted, so a reflow or a comment passes.
+/// An item after them is one of `APPENDED`, binding no name main's items use, as one could change
+/// what a shipped test resolves that name to.
+fn shipped_test_failures(home: Home, base: &dyn Tree, now: &dyn Tree) -> Vec<Finding> {
+    let tests = home.tests();
+    let finding = |message: String| Finding::new("migrations.shipped-test", &tests, message);
+    let before = match tests_in(home, base) {
         Ok(file) => file,
         Err(why) => {
             return vec![Finding::new(
                 "migrations.base",
-                TESTS_FILE,
+                &tests,
                 format!(
                     "can't read it at the merge base with main, so this rule can't hold main's \
                      tests to it: {why}"
@@ -1262,7 +1451,7 @@ fn shipped_test_failures(base: &dyn Tree, now: &dyn Tree) -> Vec<Finding> {
             )];
         }
     };
-    let now = match tests_in(now) {
+    let now = match tests_in(home, now) {
         Ok(file) => file,
         Err(why) => return vec![finding(format!("can't be read as Rust: {why}"))],
     };
@@ -1324,12 +1513,17 @@ fn shipped_test_failures(base: &dyn Tree, now: &dyn Tree) -> Vec<Finding> {
     out
 }
 
-/// Whether the branch's `MIGRATIONS_FILE` dropped the `TEST_MODULE` main's has, which would leave
-/// every shipped test uncompiled with `TESTS_FILE` unchanged.
-fn dropped_test_module(base: &syn::File, now: &syn::File) -> Vec<Finding> {
-    let tested = |file: &syn::File| !test_modules(&flatten(file.to_token_stream())).is_empty();
+/// Whether `file` has `TEST_MODULE`.
+fn tested(file: &syn::File) -> bool {
+    !test_modules(&flatten(file.to_token_stream())).is_empty()
+}
+
+/// Whether the branch's file of `home` dropped the `TEST_MODULE` main's has, which would leave
+/// every shipped test uncompiled with its tests unchanged.
+fn dropped_test_module(home: Home, base: &syn::File, now: &syn::File) -> Vec<Finding> {
     if tested(base) && !tested(now) {
         vec![file_finding(
+            home,
             "migrations.shipped-test",
             format!(
                 "no longer has {TEST_MODULE}, which compiles main's tests of the migrations; keep \
@@ -1341,19 +1535,62 @@ fn dropped_test_module(base: &syn::File, now: &syn::File) -> Vec<Finding> {
     }
 }
 
-/// Whether the branch changed what main shipped, held against `base`, the tree at the merge base:
-/// a migration's file, its place in `MIGRATIONS`, its entry, the code it runs, or
-/// `NUMBERED_MIGRATIONS`. Any file in `MIGRATIONS_DIR` the base has is held byte for byte, but
-/// `TESTS_FILE`, which `shipped_test_failures` holds. A base whose list can't be read whole fails,
-/// rather than holds nothing.
+/// Whether `base` has nothing of `home`'s migrations, neither its file nor anything in its
+/// directory: a layer new on the branch, which has shipped nothing. The store always has.
+fn shipped_nothing(home: Home, base: &dyn Tree) -> bool {
+    let (file, dir) = (home.file(), format!("{}/", home.dir()));
+    home.kind == Kind::Layer
+        && !base
+            .paths()
+            .iter()
+            .any(|path| *path == file || path.starts_with(&dir))
+}
+
+/// Whether the branch changed `NUMBERED_MIGRATIONS` from the base's, `base_listed`, read from a
+/// base with `shipped` migration files.
+fn numbered_history_failures(
+    home: Home,
+    base_listed: &Listed,
+    listed: &Listed,
+    shipped: usize,
+) -> Vec<Finding> {
+    if base_listed.numbered.is_empty() {
+        if shipped > 0 {
+            return vec![file_finding(
+                home,
+                "migrations.numbered-history",
+                "read no NUMBERED_MIGRATIONS from main's list, which has migration files; this \
+                 rule can't hold the numbered names to an unreadable list.",
+            )];
+        }
+    } else if base_listed.numbered != listed.numbered {
+        return vec![file_finding(
+            home,
+            "migrations.numbered-history",
+            "NUMBERED_MIGRATIONS changed from main's; databases the numbering runner left are \
+             converted by it, so it never changes.",
+        )];
+    }
+    Vec::new()
+}
+
+/// Whether the branch changed what main shipped of `home`, held against `base`, the tree at the
+/// merge base: a migration's file, its place in `MIGRATIONS`, its entry, the code it runs, or the
+/// store's `NUMBERED_MIGRATIONS`. Any file in its migrations directory the base has is held byte
+/// for byte, but its tests, which `shipped_test_failures` holds. A base whose list can't be read
+/// whole fails, rather than holds nothing; a layer the base hasn't any of has shipped nothing.
 fn history_failures(
+    home: Home,
     base: &dyn Tree,
     now: &dyn Tree,
     file: &syn::File,
     listed: &Listed,
 ) -> Vec<Finding> {
+    if shipped_nothing(home, base) {
+        return Vec::new();
+    }
     let text = base
-        .read(MIGRATIONS_FILE)
+        .read(&home.file())
         .map_err(|error| error.to_string())
         .and_then(|bytes| String::from_utf8(bytes).map_err(|_| "it isn't UTF-8".to_owned()))
         .and_then(|text| Source::parse(&text).map_err(|(line, why)| format!("line {line}: {why}")));
@@ -1361,6 +1598,7 @@ fn history_failures(
         Ok(source) => source,
         Err(why) => {
             return vec![file_finding(
+                home,
                 "migrations.base",
                 format!(
                     "can't read it at the merge base with main, so this rule can't hold main's \
@@ -1369,12 +1607,13 @@ fn history_failures(
             )];
         }
     };
-    let mut out = dropped_test_module(&base_source.file, file);
-    let base_listed = read_lists(&base_source.file);
+    let mut out = dropped_test_module(home, &base_source.file, file);
+    let base_listed = read_lists(home, &base_source.file);
     let before = base_listed.names();
-    let shipped = sql_files(base).len();
+    let shipped = sql_files(home, base).len();
     if before.len() != shipped {
         out.push(file_finding(
+            home,
             "migrations.base",
             format!(
                 "read {} migrations from main's list, which has {shipped} files; this rule \
@@ -1383,27 +1622,20 @@ fn history_failures(
             ),
         ));
     }
-    if base_listed.numbered.is_empty() {
-        if shipped > 0 {
-            out.push(file_finding(
-                "migrations.numbered-history",
-                "read no NUMBERED_MIGRATIONS from main's list, which has migration files; this \
-                 rule can't hold the numbered names to an unreadable list.",
-            ));
-        }
-    } else if base_listed.numbered != listed.numbered {
-        out.push(file_finding(
-            "migrations.numbered-history",
-            "NUMBERED_MIGRATIONS changed from main's; databases the numbering runner left are \
-             converted by it, so it never changes.",
+    if home.kind == Kind::Store {
+        out.extend(numbered_history_failures(
+            home,
+            &base_listed,
+            listed,
+            shipped,
         ));
     }
-    let dir = format!("{MIGRATIONS_DIR}/");
+    let (dir, tests) = (format!("{}/", home.dir()), home.tests());
     for (path, change) in changes(base, now, |path| path.starts_with(&dir)) {
         let what = match change {
             Change::Added => continue,
-            Change::Edited if path == TESTS_FILE => {
-                out.extend(shipped_test_failures(base, now));
+            Change::Edited if path == tests => {
+                out.extend(shipped_test_failures(home, base, now));
                 continue;
             }
             Change::Removed => "removed",
@@ -1423,11 +1655,13 @@ fn history_failures(
         .collect();
     if !gone.is_empty() {
         out.push(file_finding(
+            home,
             "migrations.history",
             format!("no longer lists {}.", gone.join(", ")),
         ));
     } else if names.get(..before.len()) != Some(&before[..]) {
         out.push(file_finding(
+            home,
             "migrations.history",
             "changes the order of the migrations that were on main; add new ones after them.",
         ));
@@ -1442,43 +1676,245 @@ fn history_failures(
             .find(|e| e.name.as_ref() == Some(name));
         if here.is_some_and(|here| here.text != entry.text) {
             out.push(file_finding(
+                home,
                 "migrations.shipped-entry",
                 format!("changes {name}'s entry in MIGRATIONS from main's. {SHIPPED}"),
             ));
         }
     }
-    out.extend(shipped_code_failures(&base_source.file, file));
+    out.extend(shipped_code_failures(home, &base_source.file, file));
     out
 }
 
-/// Every way the branch's migrations break the contract, with `base` the tree at the branch's
-/// merge base with main, or why there is none.
+/// What upgrades a database through a layer's migration in its upgrade test: the layer's own
+/// helper, as the store's tests call the store's.
+const UPGRADE: &str = "upgrades_through";
+
+/// Whether `item` is an upgrade test through the migration `name`: a fn with `#[test]` its one
+/// attribute (doc comments aside), taking nothing, with a statement of its own body, or the value
+/// of one of its `let`s, that calls `upgrades_through("<name>")`, by any path, and does nothing
+/// else. Outside any block, closure or macro, the call runs whenever the test does.
+fn upgrades_through(item: &syn::Item, name: &str) -> bool {
+    let syn::Item::Fn(test) = item else {
+        return false;
+    };
+    let attributes: Vec<String> = test
+        .attrs
+        .iter()
+        .map(|attr| compact(&flatten(attr.to_token_stream())))
+        .filter(|attr| !attr.is_empty())
+        .collect();
+    let upgrades = |expr: &syn::Expr| {
+        let syn::Expr::Call(call) = expr else {
+            return false;
+        };
+        let callee = match &*call.func {
+            syn::Expr::Path(path) if path.attrs.is_empty() && path.qself.is_none() => {
+                path.path.segments.last()
+            }
+            _ => None,
+        };
+        call.attrs.is_empty()
+            && callee.is_some_and(|last| {
+                is(&last.ident, UPGRADE) && matches!(last.arguments, syn::PathArguments::None)
+            })
+            && call.args.len() == 1
+            && call.args.first().and_then(string).as_deref() == Some(name)
+    };
+    attributes == [APPENDED_ATTRIBUTE]
+        && test.sig.inputs.is_empty()
+        && test.block.stmts.iter().any(|statement| match statement {
+            syn::Stmt::Expr(expr, _) => upgrades(expr),
+            syn::Stmt::Local(local) => local.init.as_ref().is_some_and(|init| {
+                local.attrs.is_empty() && init.diverge.is_none() && upgrades(&init.expr)
+            }),
+            syn::Stmt::Item(_) | syn::Stmt::Macro(_) => false,
+        })
+}
+
+/// Why a layer's migrations, `names`, aren't each tested: a layer with migrations has
+/// `TEST_MODULE`, and its tests, with no inner attribute but doc comments, have an upgrade test
+/// through each (`upgrades_through`). A layer with none needs neither, and the store's tests past
+/// its golden are held by its own fixture.
+fn upgrade_test_failures(
+    home: Home,
+    tree: &dyn Tree,
+    file: &syn::File,
+    names: &[String],
+) -> Vec<Finding> {
+    if home.kind != Kind::Layer || names.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    if !tested(file) {
+        out.push(file_finding(
+            home,
+            "migrations.upgrade-test",
+            format!(
+                "lists migrations, and has no {TEST_MODULE} to compile their upgrade tests; add \
+                 it."
+            ),
+        ));
+    }
+    let at = home.tests();
+    let finding = |message: String| Finding::new("migrations.upgrade-test", &at, message);
+    let tests = match tests_in(home, tree) {
+        Ok(tests) => tests,
+        Err(why) => {
+            out.push(finding(format!(
+                "can't be read as Rust, and each of this layer's migrations has its upgrade test \
+                 here: {why}"
+            )));
+            return out;
+        }
+    };
+    if tests
+        .attrs
+        .iter()
+        .any(|attr| !compact(&flatten(attr.to_token_stream())).is_empty())
+    {
+        out.push(finding(
+            "has an inner attribute, which could compile out every upgrade test.".to_owned(),
+        ));
+    }
+    for name in names {
+        if !tests.items.iter().any(|item| upgrades_through(item, name)) {
+            out.push(finding(format!(
+                "has no upgrade test through {name}: a fn with #[test] alone, taking nothing, with \
+                 a statement of its own body calling {UPGRADE}(\"{name}\"). Each of a layer's \
+                 migrations has one."
+            )));
+        }
+    }
+    out
+}
+
+/// What a `Migration` built outside the store and `HOMES`' files is told.
+const UNHOMED: &str = "builds or renames a Migration outside the store's code and the \
+                       migrations.rs of each of HOMES, where no rule holds it once it ships: \
+                       list it in its layer's src/migrations.rs, and the layer's crate in HOMES.";
+
+/// Each `Migration` that `product`'s code builds, `Migration { … }`, or renames, `Migration as`
+/// or a `type` alias, outside the store's crate and the migrations file of each of `HOMES`: such
+/// a migration ships, and no rule holds it to what it shipped as. The store's constructor is its
+/// own, so a literal or a rename is the only way a crate builds one.
+pub fn unhomed(product: &Product) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for (path, tokens) in &product.tokens {
+        if path.starts_with(&format!("{}/", STORE.krate)) || HOMES.iter().any(|h| h.file() == *path)
+        {
+            continue;
+        }
+        let mut lines = Vec::new();
+        built(tokens.clone(), &mut lines);
+        out.extend(
+            lines
+                .into_iter()
+                .map(|at| Finding::new("migrations.unhomed", path, UNHOMED).at_line(at)),
+        );
+    }
+    out
+}
+
+/// Whether the path ending at `tokens[at]` is written where a type is, not a value: after `->`,
+/// or after a keyword that declares or implements one.
+fn names_a_type(tokens: &[TokenTree], at: usize) -> bool {
+    let sep = |k: usize| {
+        crate::rust_source::is_punct(tokens.get(k), ':')
+            && crate::rust_source::is_punct(tokens.get(k + 1), ':')
+    };
+    let mut start = at;
+    while start >= 2 && sep(start - 2) {
+        start -= 2;
+        if matches!(tokens.get(start.wrapping_sub(1)), Some(TokenTree::Ident(_))) {
+            start -= 1;
+        }
+    }
+    match start.checked_sub(1).and_then(|k| tokens.get(k)) {
+        Some(TokenTree::Punct(p)) => p.as_char() == '>',
+        Some(TokenTree::Ident(word)) => ["impl", "for", "struct", "enum", "union", "trait"]
+            .iter()
+            .any(|keyword| is(word, keyword)),
+        _ => false,
+    }
+}
+
+/// The line of each `Migration` in `stream` that a `{ … }` follows, or `as`, or that ends a
+/// `type` alias, at any depth.
+fn built(stream: TokenStream, lines: &mut Vec<usize>) {
+    let tokens: Vec<TokenTree> = stream.into_iter().collect();
+    for (i, token) in tokens.iter().enumerate() {
+        match token {
+            TokenTree::Group(group) => built(group.stream(), lines),
+            TokenTree::Ident(ident) if is(ident, "Migration") => {
+                let next = tokens.get(i + 1);
+                let literal = matches!(next, Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Brace)
+                    && !names_a_type(&tokens, i);
+                let renamed = matches!(next, Some(TokenTree::Ident(word)) if is(word, "as"));
+                let aliased = crate::rust_source::is_punct(next, ';')
+                    && tokens
+                        .get(..i)
+                        .unwrap_or_default()
+                        .iter()
+                        .rev()
+                        .take_while(|t| !crate::rust_source::is_punct(Some(t), ';'))
+                        .any(|t| matches!(t, TokenTree::Ident(word) if is(word, "type")));
+                if literal || renamed || aliased {
+                    lines.push(line(ident.span()));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Every way the branch's migrations break the contract, in each of `HOMES`, with `base` the tree
+/// at the branch's merge base with main, or why there is none.
 pub fn failures(tree: &dyn Tree, sources: &Sources, base: Result<&dyn Tree, &str>) -> Vec<Finding> {
-    let Some(source) = sources.parsed.get(MIGRATIONS_FILE) else {
+    HOMES
+        .iter()
+        .flat_map(|&home| home_failures(home, tree, sources, base))
+        .collect()
+}
+
+/// Every way the branch's migrations in `home` break the contract, as `failures`.
+fn home_failures(
+    home: Home,
+    tree: &dyn Tree,
+    sources: &Sources,
+    base: Result<&dyn Tree, &str>,
+) -> Vec<Finding> {
+    let file = home.file();
+    let Some(source) = sources.parsed.get(&file) else {
         // One there that doesn't parse is the rust family's finding.
-        return if sources.holds(MIGRATIONS_FILE, tree) {
+        return if sources.holds(&file, tree) {
             Vec::new()
         } else {
             vec![file_finding(
+                home,
                 "migrations.base",
-                "isn't there to list the migrations; the store's migrations are listed there.",
+                format!(
+                    "isn't there to list the migrations; {} migrations are listed there.",
+                    home.whose()
+                ),
             )]
         };
     };
-    let listed = read_lists(&source.file);
+    let listed = read_lists(home, &source.file);
     let names = listed.names();
-    let mut out = file_failures(source);
+    let mut out = file_failures(home, source);
     out.extend(listed.unread.iter().cloned());
-    out.extend(list_failures(&names, &sql_files(tree)));
-    out.extend(source_failures(&listed.entries));
-    out.extend(numbered_failures(&names, &listed.numbered));
-    out.extend(crate_failures(sources, &defined_types(&source.file)));
-    out.extend(manifest_failures(tree));
+    out.extend(list_failures(home, &names, &sql_files(home, tree)));
+    out.extend(source_failures(home, &listed.entries));
+    out.extend(numbered_failures(home, &names, &listed.numbered));
+    out.extend(crate_failures(home, sources, &defined_types(&source.file)));
+    out.extend(manifest_failures(home, tree));
+    out.extend(upgrade_test_failures(home, tree, &source.file, &names));
     match base {
-        Ok(base) => out.extend(history_failures(base, tree, &source.file, &listed)),
+        Ok(base) => out.extend(history_failures(home, base, tree, &source.file, &listed)),
         Err(why) => out.push(Finding::new(
             "migrations.base",
-            MIGRATIONS_DIR,
+            home.dir(),
             format!(
                 "no merge base with main to check shipped migrations against (a shallow clone \
                  needs fetch-depth: 0): {why}"

@@ -1,0 +1,18 @@
+//! The work layer: the AI workflow the daemon's core doesn't know, joined to the daemon in its
+//! binary through `bazhen_daemon::layer`. It brings nothing yet; its tables, events, routes and
+//! work move here from the core a step at a time.
+
+#[cfg(test)]
+mod commute;
+mod migrations;
+
+use bazhen_daemon::layer::Layer;
+
+/// The work layer, as the daemon's binary hands it to the core.
+#[must_use]
+pub const fn layer() -> Layer {
+    Layer {
+        migrations: migrations::MIGRATIONS,
+        ..Layer::named("work")
+    }
+}

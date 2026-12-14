@@ -200,7 +200,13 @@ fn joining(store: &Writer, routes: &Routes) -> Result<(), String> {
 pub(crate) fn routes(store: &Writer, layers: &[Layer]) -> Result<Routes, String> {
     let mut all = Routes::default();
     for (layer, core) in cores(store, layers)? {
-        let own = (layer.routes)(core);
+        let own = catch_unwind(AssertUnwindSafe(|| (layer.routes)(core))).map_err(|refusal| {
+            format!(
+                "layer {}'s routes can't be built: {}",
+                layer.name,
+                said(refusal.as_ref())
+            )
+        })?;
         joining(store, &own).map_err(|said| {
             format!(
                 "layer {}'s routes clash with the core's: {said}",
@@ -518,6 +524,49 @@ mod tests {
                      both have a fallback"
                     .to_owned()),
                 Err("layer ghost isn't one its store opened with".to_owned()),
+            ]
+        );
+    }
+
+    fn unrooted(_: Core) -> Routes {
+        Routes {
+            both: Router::new().route("notes", get(made)),
+            socket_only: Router::new(),
+        }
+    }
+
+    fn twice(_: Core) -> Routes {
+        Routes {
+            both: Router::new()
+                .route("/others", get(made))
+                .route("/others", get(made)),
+            socket_only: Router::new(),
+        }
+    }
+
+    #[test]
+    fn refuses_a_layer_whose_own_routes_cant_be_built_naming_it() {
+        let dir = TempDir::new("layer-unbuilt");
+        let writer = two_layered_store(&dir);
+        let other = |routes| Layer {
+            owns: &["others"],
+            migrations: OTHERS,
+            routes,
+            ..Layer::named("other")
+        };
+        let refusals = [
+            routes(&writer, &[LAYER, other(unrooted)]).map(drop),
+            routes(&writer, &[LAYER, other(twice)]).map(drop),
+        ];
+        assert_eq!(
+            refusals,
+            [
+                Err("layer other's routes can't be built: Paths must start with a `/`".to_owned()),
+                Err(
+                    "layer other's routes can't be built: Overlapping method route. Handler for \
+                     `GET /others` already exists"
+                        .to_owned()
+                ),
             ]
         );
     }

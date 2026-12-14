@@ -100,8 +100,9 @@ says otherwise. The workflow the core still holds is listed so it can only leave
 - `WORKFLOW_NAMED` lists, by crate, each name a core crate's product code defines that holds a
   `WORKFLOW_WORDS` word: a type, trait, variant, field, const, static, module, or a `use … as` or
   `extern crate … as` rename. A core file that doesn't parse fails the check.
-- `WORKFLOW_TABLES` lists the store's tables, views and columns that do; bazhen-store's own test
-  reads them from a migrated database.
+- `WORKFLOW_TABLES` lists the core's tables, views and columns that do; bazhen-daemon-bin's test
+  reads them from a database the core's migrations and the shipped layers' have run on, setting
+  aside the tables a layer owns.
 
 `make check` holds both lists to the merge base with main: they lose entries and never gain one,
 and they end empty. `WORKFLOW_FREE` takes an item whose name only looks like workflow, such as a
@@ -779,6 +780,17 @@ daemon wrote opens. A migration after the golden's has an upgrade test of its ow
 appended to `crates/bazhen-store/src/migrations/tests.rs` and never changed once it is on main
 (testing.md § Writing the test, Migrations), and the store refuses a database whose recorded
 migrations it doesn't know.
+
+A layer's migrations, run after the core's, are held the same way: `HOMES` in
+`crates/bazhen-standards/src/migrations.rs` lists the store and each layer crate, starting with
+`crates/bazhen-work`, and a new layer joins with a line there. Each of its migrations is a SQL
+file in the layer crate's own migrations folder, listed in its migrations.rs and never changed once
+it is on main, and its migrations' tests.rs is append-only. Its file is narrower than the store's: it takes
+`Migration` from bazhen_store, defines `MIGRATIONS` alone, and writes each entry out whole, with
+no code to run. Each layer migration has an upgrade test of its own in that file, which calls
+`upgrades_through("<its name>")`. No other product code builds or renames a `Migration`: outside
+the store's crate and each listed migrations.rs, the check refuses `Migration { … }`,
+`Migration as` and a `type` alias of it, so a migration can't ship where no rule holds it.
 
 ## Dependencies
 

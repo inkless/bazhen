@@ -1,6 +1,6 @@
 # The Rust crates' and modules' allow-lists, read by crates/bazhen-standards,
 # scripts/check-standards.ts, crates/bazhen-capped/tests/lean.rs and
-# crates/bazhen-store/src/workflow_schema.rs (docs/standards/rust.md).
+# crates/bazhen-daemon-bin/src/workflow_schema.rs (docs/standards/rust.md).
 
 # The crates a short-lived client must never build: an async runtime, the HTTP stack, SQLite. The
 # CLI and the hook start on every call, and a crate both they and the daemon use passes on
@@ -205,6 +205,9 @@ bazhen-test-real = """\
 bazhen-tools = """\
   the bench and build rails, which only make targets run, never an agent's call: bench-hook times \
   each run of a client under tokio, beside the stub daemon it answers from"""
+bazhen-work = """\
+  the work layer, which the daemon's binary runs: it builds the daemon, whose async runtime and \
+  HTTP stack serve its routes, and keeps tables in its store"""
 
 # The crates whose product code may name a harness, each with why. Every other crate's code is
 # harness-blind: it asks the harness's adapter in bazhen-harness, or reads its capabilities, so a
@@ -391,6 +394,9 @@ bazhen-stand-in-daemon = "test tooling: the daemon's side of holder terminals, f
 bazhen-standards = "the standards check itself, which reads the core's code and builds none of it"
 bazhen-test-real = "test tooling: runs the suites that need a sandbox in throwaway containers"
 bazhen-tools = "test tooling the soak and the repository's tools share"
+bazhen-work = """\
+  the work layer: the AI workflow, which joins the daemon in its binary and which the core never \
+  builds"""
 bazhen-xtask = "the repository's own commands, run as cargo xtask"
 
 # The words a name holding AI workflow has, each with why: what the core never knows.
@@ -617,9 +623,10 @@ ControlError = """\
 projections = """\
   the store's read models of its event log: `project` is only the start of `projections`"""
 
-# The store's tables and columns whose names hold a WORKFLOW_WORDS word, read from a migrated
-# database by crates/bazhen-store/src/workflow_schema.rs: a table whose name or columns hold one,
-# with the columns of it that do. Each entry only loses names, and the table ends empty.
+# The core's tables and columns whose names hold a WORKFLOW_WORDS word, read from a migrated
+# database, but the tables a layer owns, by crates/bazhen-daemon-bin/src/workflow_schema.rs: a
+# table whose name or columns hold one, with the columns of it that do. Each entry only loses
+# names, as a layer adopts its table, and the table ends empty.
 [WORKFLOW_TABLES]
 agent_sessions = { columns = ["project", "role"], why = """\
   the project and role labels kept on an agent, which the core will keep only as labels""" }

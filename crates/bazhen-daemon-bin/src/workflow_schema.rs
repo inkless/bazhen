@@ -1,17 +1,18 @@
-//! A database every migration has run on holds exactly the AI workflow's tables, views and
-//! columns that `WORKFLOW_TABLES` in standards/crates.toml lists: those whose names hold a
-//! `WORKFLOW_WORDS` word, matched as crates/bazhen-standards/src/layers.rs matches a name, lower
-//! case and without `_` (docs/standards/rust.md § Crates). The standards check holds the list to
-//! main, so it only shrinks; it can't open SQLite, so the schema is read here.
+//! A database every migration has run on, the core's and the shipped layers', holds exactly the
+//! AI workflow's tables, views and columns that `WORKFLOW_TABLES` in standards/crates.toml lists,
+//! but those a layer owns: those whose names hold a `WORKFLOW_WORDS` word, matched as
+//! crates/bazhen-standards/src/layers.rs matches a name, lower case and without `_`
+//! (docs/standards/rust.md § Crates). The standards check holds the list to main, so it only
+//! shrinks, as a layer adopts what the core held; it can't open SQLite, so the schema is read
+//! here.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use bazhen_daemon::layer::Layer;
 use rusqlite::Connection;
 
-use crate::Store;
-use crate::fixture::rows;
-use crate::testing::TempDir;
+use crate::schema::{TempDir, texts};
 
 /// Each table, with its columns.
 type Schema = BTreeMap<String, BTreeSet<String>>;
@@ -70,24 +71,28 @@ fn differences(schema: &Schema, words: &[String], listed: &Schema) -> Vec<String
     out
 }
 
-fn schema_of(path: &Path) -> Schema {
+/// The tables and views at `path`, with their columns, but those one of `layers` owns.
+fn schema_of(path: &Path, layers: &[Layer]) -> Schema {
     let db = Connection::open(path).unwrap();
-    let tables = rows(
+    let owned = |name: &str| {
+        layers
+            .iter()
+            .any(|layer| layer.owns.iter().any(|own| own.eq_ignore_ascii_case(name)))
+    };
+    texts(
         &db,
-        "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%'",
-        (),
-    );
-    tables
-        .iter()
-        .map(|t| {
-            let table = t["name"].as_str().unwrap().to_owned();
-            let columns = rows(&db, "SELECT name FROM pragma_table_info(?)", [&table])
-                .iter()
-                .map(|c| c["name"].as_str().unwrap().to_owned())
-                .collect();
-            (table, columns)
-        })
-        .collect()
+        "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE ?1",
+        "sqlite_%",
+    )
+    .into_iter()
+    .filter(|table| !owned(table))
+    .map(|table| {
+        let columns = texts(&db, "SELECT name FROM pragma_table_info(?1)", &table)
+            .into_iter()
+            .collect();
+        (table, columns)
+    })
+    .collect()
 }
 
 /// `WORKFLOW_WORDS` and `WORKFLOW_TABLES` from standards/crates.toml.
@@ -120,11 +125,40 @@ fn lists() -> (Vec<String>, Schema) {
 #[test]
 fn a_migrated_database_holds_the_workflow_tables_standards_lists() {
     let dir = TempDir::new("workflow-schema");
-    let path = dir.db("store.db");
-    drop(Store::open(&path).unwrap());
+    let path = dir.migrated(&crate::LAYERS);
     let (words, listed) = lists();
     assert_eq!(
-        differences(&schema_of(&path), &words, &listed),
+        differences(&schema_of(&path, &crate::LAYERS), &words, &listed),
         Vec::<String>::new()
+    );
+}
+
+#[test]
+fn takes_a_table_a_layer_owns_as_no_longer_the_core_s() {
+    const BOARD: &[bazhen_store::Migration] = &[bazhen_store::Migration {
+        name: "2026-12-13-task-board",
+        sql: "CREATE TABLE task_board (id INTEGER PRIMARY KEY) STRICT",
+        run: None,
+    }];
+    let boarding = [Layer {
+        owns: &["task_board"],
+        migrations: BOARD,
+        ..Layer::named("boarding")
+    }];
+    let dir = TempDir::new("owned");
+    let path = dir.migrated(&boarding);
+    let (words, listed) = lists();
+    let unlisted = |layers: &[Layer]| -> Vec<String> {
+        differences(&schema_of(&path, layers), &words, &listed)
+            .into_iter()
+            .filter(|line| line.contains("task_board"))
+            .collect()
+    };
+    assert_eq!(
+        (unlisted(&boarding), unlisted(&[])),
+        (
+            Vec::new(),
+            vec!["WORKFLOW_TABLES doesn't list table task_board, columns []".to_owned()]
+        )
     );
 }

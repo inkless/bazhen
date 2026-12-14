@@ -9,8 +9,9 @@
 //! `CORE_CRATES` loses only a crate that is gone, and `WORKFLOW_NAMED` and `WORKFLOW_TABLES` only
 //! lose entries, but for a rename `WORKFLOW_RENAMED` names: one new name in place of one old.
 //! `WORKFLOW_FREE` may grow, and `free_added` names what it gains. Functions, locals, macro-made
-//! items and the text of strings aren't read: accepted gaps. bazhen-store's own test holds its
-//! schema to `WORKFLOW_TABLES`, since only the store opens SQLite.
+//! items and the text of strings aren't read: accepted gaps. bazhen-daemon-bin's
+//! `workflow_schema` test holds the schema a database migrated for the core and the shipped layers
+//! has, less what a layer owns, to `WORKFLOW_TABLES`.
 
 use std::collections::{BTreeMap, BTreeSet};
 

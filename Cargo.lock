@@ -242,14 +242,17 @@ dependencies = [
  "bazhen-json",
  "bazhen-panic",
  "bazhen-protocol",
+ "bazhen-store",
  "bazhen-test-signal",
  "bazhen-testkit",
+ "bazhen-work",
  "jiff",
  "libc",
  "rusqlite",
  "rustix",
  "serde",
  "serde_json",
+ "toml",
  "tungstenite",
 ]
 
@@ -597,6 +600,15 @@ dependencies = [
  "serde_json",
  "sha2",
  "tokio",
+]
+
+[[package]]
+name = "bazhen-work"
+version = "0.1.0"
+dependencies = [
+ "bazhen-daemon",
+ "bazhen-store",
+ "rusqlite",
 ]
 
 [[package]]
