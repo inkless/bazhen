@@ -651,7 +651,7 @@ impl Server {
             answered: false,
         };
         thread::spawn(move || {
-            let result = server.ran(&parsed, thread);
+            let result = server.ran(&parsed, &thread);
             slot.answer(&result);
         });
         None
@@ -702,7 +702,7 @@ impl Server {
 
     /// Runs the verb `parsed` names as Codex thread `thread`, and answers with what the CLI would
     /// have printed.
-    fn ran(&self, parsed: &Parsed, thread: String) -> Value {
+    fn ran(&self, parsed: &Parsed, thread: &str) -> Value {
         let Some((
             handler @ (Handler::Fleet(_) | Handler::Wait(waits::Noun::Agent | waits::Noun::Task)),
             namespace,
@@ -710,7 +710,7 @@ impl Server {
         else {
             return refused("no agent verb");
         };
-        let daemon = Daemon::as_caller(&self.socket.path, self.caller(&thread));
+        let daemon = Daemon::as_caller(&self.socket.path, self.caller(thread));
         let mut out = Out::keeping();
         let exit = dispatch(
             handler,
@@ -1136,8 +1136,7 @@ mod tests {
         let named: BTreeSet<&str> = MCP_USAGE
             .split_once("--permission-mode ")
             .and_then(|(_, after)| after.split_once(']'))
-            .map(|(modes, _)| modes.split('|').collect())
-            .unwrap_or_default();
+            .map_or_else(BTreeSet::new, |(modes, _)| modes.split('|').collect());
         let taken: BTreeSet<&str> = PermissionMode::ALL.iter().map(|m| m.as_str()).collect();
         assert_eq!(named, taken);
     }

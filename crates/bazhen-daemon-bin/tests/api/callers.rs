@@ -60,8 +60,7 @@ fn over_socket(socket: &Path, path: &str) -> Res<(u16, Value)> {
 }
 
 /// Why a call naming a Codex thread from no Codex command is refused.
-const NO_COMMAND: &str = "a call naming a Codex thread runs under no Codex app-server and carries \
-                          no CODEX_THREAD_ID, so it is no command of that thread's";
+const NO_COMMAND: &str = "a call naming a Codex thread runs under no Codex app-server and no thread marks it, so it is no command of that thread's";
 
 /// `under_codex` over the daemon's loopback HTTP, at `url`.
 fn over_http(url: &str, path: &str) -> Res<(u16, Value)> {

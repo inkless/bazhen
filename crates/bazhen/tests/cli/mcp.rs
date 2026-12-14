@@ -244,15 +244,15 @@ fn answers_as_the_cli_does_calling_as_the_thread_held_to_its_agent() -> Res<()> 
         .map(|name| request.header(name))
     };
     let received = s.daemon.received();
-    let (server, cli) = received.split_at(from);
-    assert!(!server.is_empty() && !cli.is_empty());
-    for request in server {
+    let (from_server, from_cli) = received.split_at(from);
+    assert!(!from_server.is_empty() && !from_cli.is_empty());
+    for request in from_server {
         assert_eq!(
             headers(request),
             [Some(THREAD.to_owned()), Some(AGENT.to_owned()), None, None]
         );
     }
-    for request in cli {
+    for request in from_cli {
         assert_eq!(headers(request)[..2], [Some(THREAD.to_owned()), None]);
     }
     assert_eq!(served.ran.stderr, "");
@@ -360,23 +360,23 @@ fn serves_no_thread_the_daemon_takes_for_no_agent_and_asks_again_at_the_next_cal
 fn serves_no_thread_while_the_daemon_is_down_and_checks_the_next_call_as_a_first() -> Res<()> {
     let mut s = Scene::new()?;
     s.daemon.stop();
-    let mut server = start(&s, Some("ask"), &[])?;
-    server.feed(&lines(&[call(
+    let mut mcp = start(&s, Some("ask"), &[])?;
+    mcp.feed(&lines(&[call(
         1,
         Some(THREAD),
         "agents_whoami",
         &json!({}),
     )]))?;
-    server.printed_lines(1)?;
+    mcp.printed_lines(1)?;
     s.daemon_back(|d| bind(d, OTHER))?;
-    server.feed(&lines(&[call(
+    mcp.feed(&lines(&[call(
         2,
         Some(THREAD),
         "agents_whoami",
         &json!({}),
     )]))?;
-    server.printed_lines(2)?;
-    let served = answered(server.ended()?)?;
+    mcp.printed_lines(2)?;
+    let served = answered(mcp.ended()?)?;
     assert_eq!(
         [served.tool(1)?, served.tool(2)?],
         [

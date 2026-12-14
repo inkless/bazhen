@@ -520,9 +520,7 @@ fn offered(model: &FakeResponses) -> String {
         .iter()
         .rev()
         .find_map(|r| serde_json::from_str::<Value>(r).ok()?.get("tools").cloned());
-    latest
-        .map(|tools| tool_names(&tools).join(" "))
-        .unwrap_or_default()
+    latest.map_or_else(String::new, |tools| tool_names(&tools).join(" "))
 }
 
 /// The tools of the first turn the model was sent, from request `from` on, that carries `marker`;

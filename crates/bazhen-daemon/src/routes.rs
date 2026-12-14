@@ -2559,8 +2559,7 @@ mod tests {
                     403,
                     refused(
                         "forbidden",
-                        "a call naming a Codex thread runs under no Codex app-server and carries \
-                         no CODEX_THREAD_ID, so it is no command of that thread's"
+                        "a call naming a Codex thread runs under no Codex app-server and no thread marks it, so it is no command of that thread's"
                     )
                 )
             );

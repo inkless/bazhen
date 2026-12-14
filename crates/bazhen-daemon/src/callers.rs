@@ -213,8 +213,8 @@ fn identify_by(
         let outside = matches!(reading, Some(Reading::Outside) | None);
         return Ok(if outside && presented.thread.is_some() {
             refused(
-                "a call naming a Codex thread runs under no Codex app-server and carries no \
-                 CODEX_THREAD_ID, so it is no command of that thread's",
+                "a call naming a Codex thread runs under no Codex app-server and no thread marks \
+                 it, so it is no command of that thread's",
             )
         } else {
             Identity::Human
@@ -902,8 +902,7 @@ mod tests {
         );
     }
 
-    const NO_COMMAND: &str = "a call naming a Codex thread runs under no Codex app-server and \
-                              carries no CODEX_THREAD_ID, so it is no command of that thread's";
+    const NO_COMMAND: &str = "a call naming a Codex thread runs under no Codex app-server and no thread marks it, so it is no command of that thread's";
 
     #[test]
     fn never_takes_a_call_that_names_a_codex_thread_for_the_human() {

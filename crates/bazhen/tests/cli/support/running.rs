@@ -25,7 +25,10 @@ struct Printed {
 
 impl Printed {
     fn lines(&self) -> usize {
-        self.stdout.iter().filter(|&&b| b == b'\n').count()
+        self.stdout
+            .split_inclusive(|&b| b == b'\n')
+            .filter(|line| line.ends_with(b"\n"))
+            .count()
     }
 
     fn holds(&self, text: &str) -> bool {
