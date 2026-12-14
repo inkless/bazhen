@@ -12,6 +12,7 @@ use bazhen_protocol::daemon::{HttpCallers, SocketConnections};
 use bazhen_store::{AppendError, OpenError, Store};
 
 use crate::retention;
+use crate::roles::Roles;
 use crate::writer::{self, Writer};
 use tokio::net::{TcpListener, UnixListener};
 use tokio::signal::unix::{SignalKind, signal};
@@ -670,12 +671,17 @@ fn layered(startup: &Startup, store: &Writer) -> Result<Layered, Refused> {
     let refused = |clash: String| Refused::Said(format!("bazhen won't start: {clash}"));
     let routes = layer::routes(store, startup.layers, &agents).map_err(refused)?;
     let waits = layer::wait_kinds(store, startup.layers).map_err(refused)?;
-    Ok((routes, agents, waits))
+    let config = Path::new(&startup.paths.config);
+    let roles = match layer::roles(startup.layers, config).map_err(refused)? {
+        Some(read) => Roles::read_by(read),
+        None => Roles::new(Some(config.join("roles"))),
+    };
+    Ok((routes, agents, waits, roles))
 }
 
-/// What the layers bring the daemon's listeners: their routes, the agents they launch through
-/// and the kinds of wait they serve.
-type Layered = (Routes, Launcher, layer::WaitKinds);
+/// What the layers bring the daemon's listeners: their routes, the agents they launch through,
+/// the kinds of wait they serve and the roles in force.
+type Layered = (Routes, Launcher, layer::WaitKinds, Roles);
 
 /// Serves the socket and loopback HTTP, on `http`, with the layers' `layered` routes, until a stop,
 /// then drains them, and says why it stopped. With `runner`, it runs shells on its terminals, and
@@ -684,7 +690,7 @@ async fn listen(
     startup: &Startup,
     serving: Serving,
     store: Writer,
-    (layered, launcher, waits): Layered,
+    (layered, launcher, waits, roles): Layered,
     runner: Option<Runner>,
     http: TcpListener,
 ) -> Result<Reason, Refused> {
@@ -698,7 +704,7 @@ async fn listen(
         store.clone(),
     )
     .with_external_origins(startup.external_origins.clone())
-    .with_roles(Path::new(&startup.paths.config).join("roles"))
+    .with_roles(roles)
     .with_keys(Path::new(&startup.paths.config).join(crate::keys::KEYS_FILE))
     .with_waits(serving.socket.connections, serving.http.connections)
     .with_layer_waits(waits);

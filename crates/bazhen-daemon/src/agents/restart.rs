@@ -23,7 +23,7 @@ use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{Actor, AgentChange, AgentLaunch, AgentTerminal, Writer as StoreWriter};
 
 use super::lifecycle::{Begun, Doing, append, asked, from_runtime, offers, recorded};
-use super::prompts::{Composed, FLEET, compose};
+use super::prompts::Composed;
 use super::{AgentError, Agents, minted, session_tag};
 use crate::budget::Counts;
 use crate::channel::reconnect::Channel;
@@ -457,7 +457,12 @@ impl Agents {
         // A prompt the core didn't compose is filed again as it was given.
         let prompt = match given {
             Some(text) => Composed::given(&text),
-            None => compose(FLEET, &self.deps.roles.current().book, launch.role.as_ref()),
+            None => Composed::given(
+                self.deps
+                    .roles
+                    .current()
+                    .launch_prompt(launch.role.as_ref()),
+            ),
         };
         let prompt_file = self
             .deps

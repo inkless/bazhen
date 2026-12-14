@@ -71,5 +71,6 @@ mod web;
 mod writer;
 
 pub use channel::{reconnect, rpc};
+pub use roles::{Mailer, ReadNow, RolesNow};
 pub use run::run;
 pub use stream::said;

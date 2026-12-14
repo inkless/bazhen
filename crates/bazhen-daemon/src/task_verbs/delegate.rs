@@ -110,7 +110,7 @@ async fn delegate_to_named(
                 role: &req.role,
                 title: &req.title,
                 brief: &req.brief,
-                book: &roles.book,
+                roles: &roles,
                 key: &req.idempotency_key,
             };
             let mut queued = Vec::new();
@@ -304,7 +304,7 @@ impl Launched {
                         role: &req.role,
                         title: &req.title,
                         brief: &req.brief,
-                        book: &roles.book,
+                        roles: &roles,
                         key: &req.idempotency_key,
                     };
                     let mut queued = Vec::new();
@@ -422,7 +422,7 @@ struct Delegating<'a> {
     role: &'a Role,
     title: &'a str,
     brief: &'a str,
-    book: &'a RoleBook,
+    roles: &'a RolesNow,
     /// The verb's key, which the mail's keys are derived from.
     key: &'a str,
 }
@@ -436,12 +436,17 @@ impl Delegating<'_> {
         harnesses: &Harnesses,
         queued: &mut Vec<Queued>,
     ) -> Result<CreateTaskResponse, Granting> {
-        if self.book.get(self.role).is_none() {
+        if self.roles.book.get(self.role).is_none() {
             return Err(Granting::NoRole(self.role.clone()));
         }
         let reads = w.reads();
-        let Delegation { by, parent, from } =
-            check_delegation(reads, self.caller, self.from_task, self.role, self.book)?;
+        let Delegation { by, parent, from } = check_delegation(
+            reads,
+            self.caller,
+            self.from_task,
+            self.role,
+            &self.roles.book,
+        )?;
         if self.agent == by.as_str() {
             return Err(refused(
                 Refusal::Forbidden,
@@ -470,14 +475,14 @@ impl Delegating<'_> {
                 brief: self.brief.to_owned(),
                 parent: Some(parent.clone()),
             },
-            self.book,
+            &self.roles.book,
         )?;
         let granted = Grant {
             caller: Some(by),
             task: &made.task_id,
             agent: self.agent,
             role: self.role,
-            book: self.book,
+            roles: self.roles,
             key: self.key,
             under: Under::Delegated {
                 parent: &parent,

@@ -5,6 +5,7 @@
 #[cfg(test)]
 mod commute;
 mod migrations;
+mod roles;
 
 use bazhen_daemon::layer::Layer;
 
@@ -13,6 +14,7 @@ use bazhen_daemon::layer::Layer;
 pub const fn layer() -> Layer {
     Layer {
         migrations: migrations::MIGRATIONS,
+        roles: Some(roles::read),
         ..Layer::named("work")
     }
 }

@@ -5,6 +5,7 @@
 //! (`roles/lead.md`), since it is shown to agents, which have no need of the user's home; only the
 //! daemon's log names the whole path.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::UNIX_EPOCH;
@@ -12,8 +13,11 @@ use std::time::UNIX_EPOCH;
 use bazhen_client::{Unread, read_regular};
 use bazhen_core::role_file::{FILE_MAX, parse_role};
 use bazhen_core::roles::{RoleBook, UserRole, resolve_roles};
+use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::{RoleDefinition, RoleProblem, RoleSource, RolesResponse};
 use rustix::io::Errno;
+
+use crate::agents::prompts::{FLEET, compose};
 
 /// The role files Bazhen ships, by key, as [`bazhen_protocol::roles::BUILTIN_ROLES`] orders them.
 const BUILTINS: [(&str, &str); 4] = [
@@ -38,11 +42,38 @@ fn builtin_roles() -> Vec<RoleDefinition> {
         .collect()
 }
 
-/// The roles in force at a read, and the files skipped.
-#[derive(Debug)]
-pub(crate) struct RolesNow {
-    pub(crate) book: RoleBook,
-    pub(crate) problems: Vec<RoleProblem>,
+/// What reads the roles in force now: answering the same until a file changes.
+pub type ReadNow = Arc<dyn Fn() -> Arc<RolesNow> + Send + Sync>;
+
+/// What words the message an agent is sent when given a role it wasn't launched in, by the id of
+/// the task it holds the role on.
+pub type Mailer = Box<dyn Fn(&str, &RoleDefinition) -> String + Send + Sync>;
+
+/// The roles in force at a read, the files skipped, and the prompts an agent is told: what a
+/// layer gives the core through [`crate::layer::Layer::roles`], already composed, so the core
+/// reads no role file and words no prompt of its own.
+pub struct RolesNow {
+    pub book: RoleBook,
+    pub problems: Vec<RoleProblem>,
+    /// What an agent launched in no role is told, or in a role no file defines now.
+    pub alone: String,
+    /// What an agent launched in each role the book has is told.
+    pub launch: HashMap<Role, String>,
+    /// What an agent given a role it wasn't launched in is sent first, as a message of its own.
+    pub mail: Mailer,
+}
+
+/// Its prompts are what agents are told: it shows the roles and the problems, and only how long
+/// each prompt is.
+impl std::fmt::Debug for RolesNow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RolesNow")
+            .field("book", &self.book)
+            .field("problems", &self.problems)
+            .field("alone", &self.alone.len())
+            .field("launch", &self.launch.len())
+            .finish_non_exhaustive()
+    }
 }
 
 impl RolesNow {
@@ -52,38 +83,71 @@ impl RolesNow {
             problems: self.problems.clone(),
         }
     }
+
+    /// The prompt an agent launched in `role` starts with now.
+    pub(crate) fn launch_prompt(&self, role: Option<&Role>) -> &str {
+        role.and_then(|role| self.launch.get(role))
+            .unwrap_or(&self.alone)
+    }
 }
 
-#[derive(Debug)]
+/// Where the core reads the roles in force from: a layer's reader, or else its own.
 pub(crate) struct Roles {
-    /// The user's role files, or none for a daemon given no config directory.
-    dir: Option<PathBuf>,
-    builtins: Vec<RoleDefinition>,
-    /// The listing's signature at the last read, and what it read.
-    last: Mutex<Option<(String, Arc<RolesNow>)>>,
+    read: ReadNow,
     /// The thread each read ran on.
     #[cfg(test)]
     pub(crate) read_on: Mutex<Vec<std::thread::ThreadId>>,
 }
 
+impl std::fmt::Debug for Roles {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Roles").finish_non_exhaustive()
+    }
+}
+
 impl Roles {
-    pub(crate) fn new(dir: Option<PathBuf>) -> Self {
+    /// The roles `read` answers.
+    pub(crate) fn read_by(read: ReadNow) -> Self {
         Self {
-            dir,
-            builtins: builtin_roles(),
-            last: Mutex::new(None),
+            read,
             #[cfg(test)]
             read_on: Mutex::default(),
         }
     }
 
-    /// The roles in force now, read again if the directory changed since the last read.
+    /// The built-in roles and the user's files in `dir`, read by the core itself.
+    pub(crate) fn new(dir: Option<PathBuf>) -> Self {
+        let own = Own {
+            dir,
+            builtins: builtin_roles(),
+            last: Mutex::new(None),
+        };
+        Self::read_by(Arc::new(move || own.current()))
+    }
+
+    /// The roles in force now.
     pub(crate) fn current(&self) -> Arc<RolesNow> {
         #[cfg(test)]
         self.read_on
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(std::thread::current().id());
+        (self.read)()
+    }
+}
+
+/// The core's own reading of the roles, which a layer's replaces.
+struct Own {
+    /// The user's role files, or none for a daemon given no config directory.
+    dir: Option<PathBuf>,
+    builtins: Vec<RoleDefinition>,
+    /// The listing's signature at the last read, and what it read.
+    last: Mutex<Option<(String, Arc<RolesNow>)>>,
+}
+
+impl Own {
+    /// The roles in force now, read again if the directory changed since the last read.
+    fn current(&self) -> Arc<RolesNow> {
         let listed = self
             .dir
             .as_deref()
@@ -137,7 +201,28 @@ impl Roles {
             );
             tracing::warn!("bazhen: role file {whole} skipped: {problem}");
         }
-        RolesNow { book, problems }
+        let launch = book
+            .roles()
+            .iter()
+            .map(|role| {
+                (
+                    role.key.clone(),
+                    compose(FLEET, &book, Some(&role.key)).text,
+                )
+            })
+            .collect();
+        RolesNow {
+            book,
+            problems,
+            alone: FLEET.to_owned(),
+            launch,
+            mail: Box::new(|task, role| {
+                format!(
+                    "## Your role on task {task}: {}\n\n{}",
+                    role.title, role.prompt
+                )
+            }),
+        }
     }
 
     /// A user's role file, by its name in the directory, or why it isn't one.

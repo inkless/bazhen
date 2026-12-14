@@ -180,9 +180,9 @@ impl Shared {
         self
     }
 
-    /// The same, reading the user's role files from `dir`.
-    pub(crate) fn with_roles(mut self, dir: std::path::PathBuf) -> Self {
-        self.roles = Arc::new(Roles::new(Some(dir)));
+    /// The same, reading the roles in force from `roles`.
+    pub(crate) fn with_roles(mut self, roles: Roles) -> Self {
+        self.roles = Arc::new(roles);
         self
     }
 
