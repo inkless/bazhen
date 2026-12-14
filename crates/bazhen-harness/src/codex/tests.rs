@@ -1725,34 +1725,25 @@ fn each_mode_codex_takes_lets_its_agent_do_unasked_only_what_its_name_says() {
 
 #[test]
 fn sends_only_the_approval_policies_and_sandboxes_the_pinned_codex_takes() {
-    let pinned = |file: &str| -> Value {
-        let path = format!(
-            "{}/../bazhen-daemon-bin/tests/api/{file}",
+    let package: Value = serde_json::from_str(
+        &std::fs::read_to_string(format!(
+            "{}/../bazhen-daemon-bin/tests/api/package.json",
             env!("CARGO_MANIFEST_DIR")
-        );
-        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap()
-    };
-    let takes = pinned("codex-takes.json");
-    let package = pinned("package.json");
+        ))
+        .unwrap(),
+    )
+    .unwrap();
     assert_eq!(
-        takes["codex"], package["devDependencies"]["@openai/codex"],
-        "codex-takes.json lists what another Codex than the pinned one takes: check each value \
-         against the pinned Codex's --help and update it"
+        package["devDependencies"]["@openai/codex"], CODEX_TAKES.codex,
+        "CODEX_TAKES lists what another Codex than the pinned one takes: check each value against \
+         the pinned Codex's --help and update it"
     );
-    let listed = |key: &str| -> Vec<String> {
-        takes[key]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|v| v.as_str().unwrap().to_owned())
-            .collect()
-    };
-    let (approvals, sandboxes) = (listed("approval_policy"), listed("sandbox_mode"));
     let untaken: Vec<_> = PermissionMode::ALL
         .into_iter()
         .filter_map(|mode| Some((mode, launch::codex_mode(mode)?)))
         .filter(|(_, (approval, sandbox))| {
-            !approvals.iter().any(|a| a == approval) || !sandboxes.iter().any(|s| s == sandbox)
+            !CODEX_TAKES.approval_policies.contains(approval)
+                || !CODEX_TAKES.sandbox_modes.contains(sandbox)
         })
         .collect();
     assert_eq!(

@@ -4,8 +4,8 @@
 
 use std::process::Command;
 
+use bazhen_harness::CODEX_TAKES;
 use bazhen_testkit::fake_responses::FakeResponses;
-use serde_json::Value;
 
 use crate::support::{CODEX, Daemon, Res};
 
@@ -36,22 +36,24 @@ fn the_pinned_codex_takes_each_value_its_list_holds_and_no_other() {
     bazhen_test_signal::require_sandbox().unwrap();
     let help = Command::new(CODEX).arg("--help").output().unwrap();
     let help = String::from_utf8_lossy(&help.stdout);
-    let takes: Value = serde_json::from_str(include_str!("codex-takes.json")).unwrap();
-    let listed = |key: &str| -> Vec<String> {
-        takes[key]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|v| v.as_str().map(str::to_owned))
-            .collect()
-    };
     assert_eq!(
         (
             possible_values(&help, "--ask-for-approval <"),
             possible_values(&help, "--sandbox <")
         ),
-        (listed("approval_policy"), listed("sandbox_mode")),
-        "codex-takes.json and the pinned Codex's --help disagree:\n{help}"
+        (
+            CODEX_TAKES
+                .approval_policies
+                .iter()
+                .map(|v| (*v).to_owned())
+                .collect::<Vec<_>>(),
+            CODEX_TAKES
+                .sandbox_modes
+                .iter()
+                .map(|v| (*v).to_owned())
+                .collect::<Vec<_>>()
+        ),
+        "CODEX_TAKES and the pinned Codex's --help disagree:\n{help}"
     );
 }
 
