@@ -127,7 +127,7 @@ fn streams_each_event_the_typescript_daemon_wrote_byte_for_byte_as_its_stream_do
         .events(0, 500)
         .unwrap()
         .iter()
-        .map(|event| event.frame().unwrap())
+        .map(|event| event.frame(&crate::Kinds::core()).unwrap())
         .collect();
     let expected: Vec<String> = fixture()["log"]["frames"]
         .as_array()

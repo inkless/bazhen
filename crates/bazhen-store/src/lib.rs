@@ -42,6 +42,7 @@ use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use bazhen_protocol::ids::HostId;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior};
@@ -53,14 +54,14 @@ pub use agent_snapshot::{AgentView, AttentionView, Evidence, Listener, OpenAtten
 pub use agents::{AgentLaunch, LiveTerminal, Rename, RenameError};
 pub use attention::{Asked, AttentionItem};
 /// Every event type, with the payload keys a frame of it keeps.
-pub use bazhen_protocol::events::EVENT_KINDS;
+pub use bazhen_protocol::events::{EVENT_KINDS, EventKind};
 pub use devices::{
     DeviceRow, DismissError, Dismissal, LOOPBACK_IDLE, NewDevice, PairError, Paired, RevokeError,
     Revoked, SECURE_IDLE, TOUCH_EVERY, Viewer,
 };
 pub use events::{
-    Actor, AppendError, FrameError, NewEvent, OnceError, Page, Reads, StoredEvent, TerminalChange,
-    Writer,
+    Actor, AppendError, FrameError, Kinds, LayerEvent, NewEvent, OnceError, Page, Reads,
+    StoredEvent, TerminalChange, Writer,
 };
 pub use gate::{Gated, Owner};
 pub use hooks::{AgentBinding, MAX_TRANSCRIPT_PATH};
@@ -127,6 +128,7 @@ pub struct Store {
     missed: Vec<String>,
     /// Every event a projection still points at; retention keeps them, as it keeps projections.
     referenced: String,
+    kinds: Arc<Kinds>,
 }
 
 impl Store {
@@ -193,6 +195,7 @@ impl Store {
             host: None,
             missed: Vec::new(),
             referenced: String::new(),
+            kinds: Arc::new(Kinds::new(layers)),
         };
         store.migrate(core)?;
         store.host = store.ensure_host()?;
@@ -203,6 +206,13 @@ impl Store {
     /// Reads of the database on this connection.
     pub fn reads(&self) -> Reads<'_> {
         Reads(&self.db)
+    }
+
+    /// The event types its events may have, the core's and those of each layer it opened with:
+    /// what a frame of one of its events is read against.
+    #[must_use]
+    pub fn kinds(&self) -> Arc<Kinds> {
+        Arc::clone(&self.kinds)
     }
 
     /// Runs `write` in one transaction, committed only when it answers `Ok`.
@@ -346,7 +356,9 @@ impl Store {
 
     /// Each layer the store opened with, by name, with what it owns.
     pub fn owners(&self) -> impl Iterator<Item = (&'static str, Owner)> + '_ {
-        self.layers.iter().map(|s| (s.name, Owner::new(s.owns)))
+        self.layers
+            .iter()
+            .map(|s| (s.name, Owner::new(s.owns, s.events)))
     }
 
     fn migrate(&mut self, core: &[Migration]) -> Result<(), OpenError> {
@@ -528,6 +540,9 @@ pub struct Segment {
     pub owns: &'static [&'static str],
     /// SQL alone, never `run`: a layer's migration changes only what the layer owns.
     pub migrations: &'static [Migration],
+    /// The event types it appends, each named as no core type and no other layer's is. A frame of
+    /// one keeps only the payload keys it streams.
+    pub events: &'static [EventKind],
 }
 
 /// The migrations a database hasn't run that come before one it has: run now, they follow
@@ -600,6 +615,7 @@ mod tests {
             name: "a layer",
             owns: &["layer_w", "layer_x", "notes"],
             migrations,
+            events: &[],
         }]
     }
 

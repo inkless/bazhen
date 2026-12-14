@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use bazhen_protocol::events::{EVENT_KINDS, event_kind};
 use rusqlite::Connection;
 
 use crate::{Migration, Segment};
@@ -63,6 +64,27 @@ pub(crate) fn clashes(core: &[Migration], layers: &[Segment]) -> rusqlite::Resul
                 out.push(format!(
                     "{segment}'s migration {} runs code, which only the core's may",
                     m.name
+                ));
+            }
+        }
+    }
+    let mut kinds: BTreeMap<&str, &str> = BTreeMap::new();
+    for layer in layers {
+        for kind in layer.events {
+            if event_kind(kind.name).is_some() {
+                out.push(format!(
+                    "{} appends {}, a core event type",
+                    layer.name, kind.name
+                ));
+            } else if EVENT_KINDS.iter().any(|core| core.entity == kind.entity) {
+                out.push(format!(
+                    "{} appends {} about a {}, a core entity",
+                    layer.name, kind.name, kind.entity
+                ));
+            } else if let Some(first) = kinds.insert(kind.name, layer.name) {
+                out.push(format!(
+                    "{} appends {}, which {first} appends",
+                    layer.name, kind.name
                 ));
             }
         }
@@ -157,6 +179,8 @@ pub(crate) fn left_behind(
 
 #[cfg(test)]
 mod tests {
+    use bazhen_protocol::events::EventKind;
+
     use super::*;
     use crate::MIGRATIONS;
 
@@ -184,11 +208,13 @@ mod tests {
                 name: "notes",
                 owns: &["notes", "recent"],
                 migrations: &[NOTES],
+                events: &[],
             },
             Segment {
                 name: "pins",
                 owns: &["pins"],
                 migrations: &[],
+                events: &[],
             },
         ];
         assert_eq!(clashes(MIGRATIONS, &layers).unwrap(), Vec::<String>::new());
@@ -212,16 +238,19 @@ mod tests {
                     "sqlite_sequence",
                 ],
                 migrations: &[NOTES, CODE],
+                events: &[],
             },
             Segment {
                 name: "notes",
                 owns: &["NOTES", "schema_version"],
                 migrations: &[NOTES, CORE_NAMED],
+                events: &[],
             },
             Segment {
                 name: "core",
                 owns: &[],
                 migrations: &[],
+                events: &[],
             },
         ];
         assert_eq!(
@@ -238,6 +267,47 @@ mod tests {
                 "notes owns sqlite_sequence, which only the store keeps",
                 "notes owns NOTES, which notes owns",
                 "notes owns schema_version, which only the store keeps",
+            ]
+        );
+    }
+
+    #[test]
+    fn refuses_a_layer_appending_a_core_event_type_one_about_a_core_entity_or_another_layer_s() {
+        const KEPT: EventKind = EventKind {
+            name: "note.kept",
+            entity: "note",
+            streamed: &[],
+        };
+        const CREATED: EventKind = EventKind {
+            name: "task.created",
+            entity: "task",
+            streamed: &[],
+        };
+        const RENAMED: EventKind = EventKind {
+            name: "note.renamed_terminal",
+            entity: "terminal",
+            streamed: &[],
+        };
+        let layers = [
+            Segment {
+                name: "notes",
+                owns: &[],
+                migrations: &[],
+                events: &[KEPT, CREATED, RENAMED],
+            },
+            Segment {
+                name: "pins",
+                owns: &[],
+                migrations: &[],
+                events: &[KEPT],
+            },
+        ];
+        assert_eq!(
+            clashes(MIGRATIONS, &layers).unwrap(),
+            [
+                "notes appends task.created, a core event type",
+                "notes appends note.renamed_terminal about a terminal, a core entity",
+                "pins appends note.kept, which notes appends",
             ]
         );
     }

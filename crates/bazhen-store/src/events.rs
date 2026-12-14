@@ -6,14 +6,14 @@ use std::num::NonZeroU32;
 
 use bazhen_protocol::events::{
     AttachmentEnded, AttachmentStarted, DevicePaired, DeviceRevoked, EnvironmentHarnessVersion,
-    EnvironmentRegistered, LeaseGranted, NoticeClosed, NoticeOpened, ResetReason, TaskCreated,
-    TerminalClosed, TerminalCwdChanged, TerminalFailed, TerminalForegroundChanged,
+    EnvironmentRegistered, EventKind, LeaseGranted, NoticeClosed, NoticeOpened, ResetReason,
+    TaskCreated, TerminalClosed, TerminalCwdChanged, TerminalFailed, TerminalForegroundChanged,
     TerminalIncarnation, TerminalNeedsRestart, TerminalNoted, TerminalOpened, TerminalRenamed,
     event_kind,
 };
 use bazhen_protocol::ids::{
     AgentId, AssignmentId, AttachmentId, AttentionId, DeviceId, EnvironmentId, MessageId, NoticeId,
-    ObservedId, TaskId, TerminalId,
+    ObservedId, TaskId, TerminalId, is_id,
 };
 use bazhen_protocol::record::Record;
 use rusqlite::{Connection, OptionalExtension, Transaction};
@@ -344,23 +344,14 @@ impl Writer<'_> {
             reason: "the type isn't registered".to_owned(),
         })?;
         let ts = crate::now();
-        self.tx.execute(
-            "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, causation_id,
-               correlation_id, payload) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?)",
-            (
-                host,
-                &ts,
-                kind.name,
-                kind.entity,
-                event.entity_id(),
-                event.actor(),
-                event.payload()?,
-            ),
+        let id = self.insert(
+            host,
+            &ts,
+            kind,
+            event.entity_id(),
+            event.actor(),
+            &event.payload()?,
         )?;
-        let id = u64::try_from(self.tx.last_insert_rowid()).map_err(|_| AppendError::Refused {
-            event: kind.name,
-            reason: "its id isn't positive".to_owned(),
-        })?;
         if let NewEvent::Terminal {
             terminal,
             change: TerminalChange::Closed(_) | TerminalChange::Failed(_),
@@ -372,6 +363,65 @@ impl Writer<'_> {
         }
         projections::project(&self.tx, &projections::At { id, ts: &ts, host }, event)?;
         Ok(id)
+    }
+
+    /// Appends `event`, of a type the layer `owner` is registered as appending, answering its id.
+    /// The core's read models and items for the human never follow from it.
+    ///
+    /// # Errors
+    ///
+    /// [`AppendError`]: refused for a type `owner` doesn't append. As with
+    /// [`Writer::append`], returned out of [`Store::write`](crate::Store::write) it rolls the
+    /// whole transaction back.
+    pub fn append_layer(
+        &self,
+        owner: crate::Owner,
+        event: &LayerEvent,
+    ) -> Result<u64, AppendError> {
+        let host = self.host.ok_or(AppendError::NoHost)?;
+        let kind = owner
+            .events
+            .iter()
+            .find(|kind| kind.name == event.kind)
+            .ok_or_else(|| AppendError::Refused {
+                event: event.kind,
+                reason: "the layer doesn't append that type".to_owned(),
+            })?;
+        if !id_shaped(&event.entity_id) {
+            return Err(AppendError::Refused {
+                event: kind.name,
+                reason: "its entity's id isn't an id".to_owned(),
+            });
+        }
+        let payload = serde_json::to_string(&event.payload)?;
+        self.insert(
+            host,
+            &crate::now(),
+            kind,
+            &event.entity_id,
+            event.actor.as_str(),
+            &payload,
+        )
+    }
+
+    fn insert(
+        &self,
+        host: &str,
+        ts: &str,
+        kind: &EventKind,
+        entity_id: &str,
+        actor: &str,
+        payload: &str,
+    ) -> Result<u64, AppendError> {
+        self.tx.execute(
+            "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, causation_id,
+               correlation_id, payload) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?)",
+            (host, ts, kind.name, kind.entity, entity_id, actor, payload),
+        )?;
+        u64::try_from(self.tx.last_insert_rowid()).map_err(|_| AppendError::Refused {
+            event: kind.name,
+            reason: "its id isn't positive".to_owned(),
+        })
     }
 
     /// The answer first given to `key`, if it was given for `request`, as
@@ -480,6 +530,72 @@ impl Writer<'_> {
     }
 }
 
+/// An event of a type a layer appends, about the entity of that type with `entity_id`, an id as
+/// the daemon's are, a lowercase prefix, `_`, then a `UUIDv7`, from the human or the system: an
+/// agent reaches no layer's routes.
+#[derive(Clone, PartialEq)]
+pub struct LayerEvent {
+    pub kind: &'static str,
+    pub entity_id: String,
+    pub actor: Actor,
+    pub payload: serde_json::Map<String, serde_json::Value>,
+}
+
+/// Whether `text` is an id as the daemon's are: a lowercase prefix, `_`, then a `UUIDv7`.
+fn id_shaped(text: &str) -> bool {
+    text.split_once('_').is_some_and(|(prefix, _)| {
+        !prefix.is_empty() && prefix.bytes().all(|b| b.is_ascii_lowercase()) && is_id(prefix, text)
+    })
+}
+
+/// By its type, entity and actor alone: its payload may hold what a human wrote.
+impl std::fmt::Debug for LayerEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LayerEvent")
+            .field("kind", &self.kind)
+            .field("entity_id", &self.entity_id)
+            .field("actor", &self.actor)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The event types a store's events may have: the core's, then each layer's it opened with,
+/// which the store checked no core type or other layer's shares a name with.
+#[derive(Debug, Clone, Default)]
+pub struct Kinds {
+    layers: Vec<&'static [EventKind]>,
+}
+
+impl Kinds {
+    /// The core's types and those of `layers`, unchecked for clashes, which the store checks as it
+    /// opens: for a fuzz target framing a layer's type. The daemon's come from
+    /// [`Store::kinds`](crate::Store::kinds).
+    #[doc(hidden)]
+    #[must_use]
+    pub fn new(layers: &[crate::Segment]) -> Self {
+        Self {
+            layers: layers.iter().map(|layer| layer.events).collect(),
+        }
+    }
+
+    /// The core's types alone, as a store opened with no layer has.
+    #[must_use]
+    pub fn core() -> Self {
+        Self::default()
+    }
+
+    /// The type named `name`, if a core or a layer's.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&'static EventKind> {
+        event_kind(name).or_else(|| {
+            self.layers
+                .iter()
+                .flat_map(|events| events.iter())
+                .find(|kind| kind.name == name)
+        })
+    }
+}
+
 /// An event as stored: its payload is the text it was written as, whichever build wrote it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct StoredEvent {
@@ -569,14 +685,14 @@ impl StoredEvent {
     ///
     /// # Errors
     ///
-    /// [`FrameError`]: a type no build registered, or a payload that isn't an object.
-    pub fn frame(&self) -> Result<String, FrameError> {
+    /// [`FrameError`]: a type not among `kinds`, or a payload that isn't an object.
+    pub fn frame(&self, kinds: &Kinds) -> Result<String, FrameError> {
         let unregistered = || FrameError::Unregistered {
             id: self.id,
             kind: self.kind.clone(),
             entity: self.entity_type.clone(),
         };
-        let kind = event_kind(&self.kind).ok_or_else(unregistered)?;
+        let kind = kinds.get(&self.kind).ok_or_else(unregistered)?;
         if kind.entity != self.entity_type {
             return Err(unregistered());
         }
@@ -1056,7 +1172,7 @@ mod tests {
     }
 
     fn streamed_payload(event: &StoredEvent) -> String {
-        let frame = event.frame().unwrap();
+        let frame = event.frame(&crate::Kinds::core()).unwrap();
         let (_, payload) = frame.split_once(r#""payload":"#).unwrap();
         payload.strip_suffix("}}").unwrap().to_owned()
     }
@@ -1412,10 +1528,10 @@ mod tests {
     #[test]
     fn refuses_to_stream_a_type_no_build_registered_or_a_payload_that_isnt_an_object() {
         let refusals = [
-            stored("task.exploded", "task", "{}").frame(),
-            stored("task.created", "agent", "{}").frame(),
-            stored("task.created", "task", r#""brief""#).frame(),
-            stored("task.created", "task", "{").frame(),
+            stored("task.exploded", "task", "{}").frame(&crate::Kinds::core()),
+            stored("task.created", "agent", "{}").frame(&crate::Kinds::core()),
+            stored("task.created", "task", r#""brief""#).frame(&crate::Kinds::core()),
+            stored("task.created", "task", "{").frame(&crate::Kinds::core()),
         ];
         assert!(matches!(refusals[0], Err(FrameError::Unregistered { .. })));
         assert!(matches!(refusals[1], Err(FrameError::Unregistered { .. })));
@@ -1426,7 +1542,7 @@ mod tests {
     #[test]
     fn refuses_to_stream_a_payload_that_isnt_an_object_without_quoting_it() {
         let refused = stored("task.created", "task", r#""s3cret""#)
-            .frame()
+            .frame(&crate::Kinds::core())
             .unwrap_err();
         let told = [format!("{refused}"), format!("{refused:?}")];
         assert!(told.iter().all(|told| !told.contains("s3cret")), "{told:?}");
@@ -1548,14 +1664,14 @@ mod tests {
                 payload in payload(),
             ) {
                 let event = StoredEvent { kind: kind.name.to_owned(), entity_type: kind.entity.to_owned(), ..stored("", "", &payload) };
-                let frame: serde_json::Value = serde_json::from_str(&event.frame().unwrap()).unwrap();
+                let frame: serde_json::Value = serde_json::from_str(&event.frame(&crate::Kinds::core()).unwrap()).unwrap();
                 let sent = frame["event"]["payload"].as_object().unwrap();
                 prop_assert!(sent.keys().all(|k| kind.streamed.contains(&k.as_str())), "{frame}");
             }
 
             #[test]
             fn refuses_or_frames_any_text_without_panicking(payload in ".{0,40}") {
-                let _ = stored("task.created", "task", &payload).frame();
+                let _ = stored("task.created", "task", &payload).frame(&crate::Kinds::core());
             }
         }
     }
@@ -1636,5 +1752,106 @@ mod tests {
             payload: r#"{"brief":"export TOKEN=s3cret"}"#.to_owned(),
         };
         hides_the_secret(&event, &["payload: 31", "task.created"]);
+    }
+
+    const KEPT: EventKind = EventKind {
+        name: "note.kept",
+        entity: "note",
+        streamed: &["title"],
+    };
+
+    const NOTES: crate::Segment = crate::Segment {
+        name: "notes",
+        owns: &[],
+        migrations: &[],
+        events: &[KEPT],
+    };
+
+    fn kept(kind: &'static str) -> LayerEvent {
+        let payload = serde_json::json!({"title": "Ship", "body": "s3cret"});
+        LayerEvent {
+            kind,
+            entity_id: NOTE.to_owned(),
+            actor: Actor::User,
+            payload: payload.as_object().unwrap().clone(),
+        }
+    }
+
+    const NOTE: &str = "note_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b";
+
+    #[test]
+    fn frames_a_layer_s_event_with_only_the_keys_its_type_streams() {
+        let dir = TempDir::new("layer-event");
+        let mut store = Store::open_layered(&dir.db("a.db"), &[NOTES]).unwrap();
+        let owner = store.owner("notes").unwrap();
+        let id = store
+            .write(|w| w.append_layer(owner, &kept("note.kept")))
+            .unwrap();
+        let event = store.reads().events(id - 1, 1).unwrap().remove(0);
+        let frame: serde_json::Value =
+            serde_json::from_str(&event.frame(&store.kinds()).unwrap()).unwrap();
+        assert_eq!(
+            (&frame["event"]["type"], &frame["event"]["entityType"]),
+            (&serde_json::json!("note.kept"), &serde_json::json!("note"))
+        );
+        assert_eq!(
+            frame["event"]["payload"],
+            serde_json::json!({"title": "Ship"})
+        );
+        assert!(matches!(
+            event.frame(&Kinds::core()),
+            Err(FrameError::Unregistered { .. })
+        ));
+    }
+
+    #[test]
+    fn refuses_a_layer_an_event_of_a_type_it_does_not_append_and_writes_none() {
+        let dir = TempDir::new("layer-event-refused");
+        let mut store = Store::open_layered(&dir.db("a.db"), &[NOTES]).unwrap();
+        let owner = store.owner("notes").unwrap();
+        let before = store.reads().latest_event_id().unwrap();
+        for kind in ["task.created", "note.lost"] {
+            let refused = store.write(|w| w.append_layer(owner, &kept(kind)));
+            assert!(
+                matches!(refused, Err(AppendError::Refused { event, .. }) if event == kind),
+                "{refused:?}"
+            );
+        }
+        assert_eq!(store.reads().latest_event_id().unwrap(), before);
+    }
+
+    #[test]
+    fn refuses_a_layer_event_whose_entity_id_isnt_an_id_and_writes_none() {
+        let dir = TempDir::new("layer-event-id");
+        let mut store = Store::open_layered(&dir.db("a.db"), &[NOTES]).unwrap();
+        let owner = store.owner("notes").unwrap();
+        let before = store.reads().latest_event_id().unwrap();
+        for entity_id in [
+            "",
+            "note-1",
+            "_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b",
+            "Note_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b",
+            "note_0190a7b2c3d46e8f9a0b1c2d3e4f5a6b",
+            "note_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b\nforged",
+        ] {
+            let event = LayerEvent {
+                entity_id: entity_id.to_owned(),
+                ..kept("note.kept")
+            };
+            let refused = store.write(|w| w.append_layer(owner, &event));
+            assert!(
+                matches!(&refused, Err(AppendError::Refused { reason, .. }) if reason.contains("id")),
+                "{entity_id:?}: {refused:?}"
+            );
+        }
+        assert_eq!(store.reads().latest_event_id().unwrap(), before);
+    }
+
+    #[test]
+    fn shows_a_layer_event_by_its_type_entity_and_actor_alone() {
+        hides_the_secret(
+            &kept("note.kept"),
+            &["\"note.kept\"", &format!("\"{NOTE}\""), "User"],
+        );
     }
 }
