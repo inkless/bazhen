@@ -8,7 +8,10 @@ export interface ToastContent {
   readonly failure?: boolean | undefined;
 }
 
-/** How long a toast with nothing to act on stays, in ms. React Aria pauses it while it's hovered or focused. */
+/**
+ * How long a toast with nothing to act on stays, in ms. React Aria pauses it while it's hovered or
+ * focused, and `holdWhileHidden` while the page is hidden.
+ */
 export const TOAST_TIMEOUT = 5000;
 
 /** A queue of toasts: the app keeps one, `toasts`, and a story makes its own. */
@@ -28,4 +31,35 @@ export function toast(
 ): string {
   const stays = action !== undefined || failure === true;
   return queue.add({ message, action, failure }, stays ? {} : { timeout: TOAST_TIMEOUT });
+}
+
+/** What holding the toasts needs of the page: whether it is hidden, and word when that changes. */
+export interface Visibility {
+  readonly hidden: () => boolean;
+  /** Calls `changed` each time the page is hidden or shown, until the returned stop. */
+  readonly onChange: (changed: () => void) => () => void;
+}
+
+/**
+ * Holds the queue's timers while the page is hidden, so no toast closes unseen, and lets them go
+ * when it is shown, unless `held` says the region is hovered or focused, which holds them too.
+ * Returns the stop.
+ */
+export function holdWhileHidden(
+  queue: ToastQueue<ToastContent>,
+  page: Visibility,
+  held: () => boolean,
+): () => void {
+  return page.onChange(() => {
+    if (page.hidden()) queue.pauseAll();
+    else if (!held()) queue.resumeAll();
+  });
+}
+
+/**
+ * Holds the timers of toasts that appeared while the page is hidden: a toast starts its own timer
+ * as it is drawn, so this runs after, each time the toasts change.
+ */
+export function holdIfHidden(queue: ToastQueue<ToastContent>, page: Visibility): void {
+  if (page.hidden()) queue.pauseAll();
 }
