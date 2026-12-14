@@ -542,8 +542,9 @@ mod tests {
 
     const DEADLINE: Duration = Duration::from_secs(5);
 
-    /// A child leading a session on a PTY of its own, its session killed and the child reaped
-    /// when the test ends.
+    /// A child leading a session on a PTY of its own, its session ended and the child reaped
+    /// when the test ends. A test must not reap the leader itself: its pid may then be another's,
+    /// so the close refuses the session and leaves any job running, which the drop then reports.
     struct Leader {
         pty: Pty,
         _reaper: Reaper,
@@ -552,21 +553,73 @@ mod tests {
 
     impl Drop for Leader {
         fn drop(&mut self) {
-            if let Ok(session) = Session::led_by(self.child.pid()) {
-                let _ = session.signal(Signal::KILL);
-            }
-            // A test that failed is reported by its own failure, not by a leader it left behind.
-            if !std::thread::panicking() {
-                self.wait_exited();
-            }
-            let _ = rustix::process::waitpid(
-                Some(self.child.pid()),
-                rustix::process::WaitOptions::NOHANG,
-            );
+            self.end(Listing::new);
         }
     }
 
     impl Leader {
+        /// Ends the session as the holder's close does, with every pass of `session::Ending`,
+        /// and reaps the leader. Each step's listing is `listing`'s. The close is stepped at each
+        /// of its deadlines as soon as the last step is done, rather than waiting the grace out:
+        /// what it decides depends on the passes and the leader's exit, not on how long it took.
+        /// Fails when anything of the session outlives the close, as when the close gives up.
+        fn end(&mut self, mut listing: impl FnMut() -> Listing) {
+            let mut at = Instant::now();
+            let give_up = at + DEADLINE;
+            self.child.close(at);
+            let mut output = Vec::new();
+            loop {
+                self.read_output(&mut output);
+                self.child.poll_exit();
+                if let Some(due) = self.child.close_deadline() {
+                    at = at.max(due);
+                }
+                self.child.close_step(at, &mut listing());
+                if self.child.ended() {
+                    break;
+                }
+                if Instant::now() >= give_up {
+                    // A test that failed is reported by its own failure, not by a leader it left.
+                    if std::thread::panicking() {
+                        return;
+                    }
+                    panic!(
+                        "{}: timed out ending the leader's session: {:?}, its terminal having \
+                         written {:?}",
+                        test_name(),
+                        self.ps(),
+                        String::from_utf8_lossy(&output)
+                    );
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            if std::thread::panicking() {
+                return;
+            }
+            // The leader is reaped, so `led_by` would refuse its pid; a count signals nothing.
+            let left = Session(self.child.pid()).count();
+            assert!(
+                !left.incomplete,
+                "{}: couldn't look at the whole session after its close: {left:?}",
+                test_name()
+            );
+            assert!(
+                left.reached.is_empty(),
+                "{}: processes of the session outlived its close: {:?}",
+                test_name(),
+                left.reached
+            );
+        }
+
+        /// What `ps` says of the leader, for a test that times out waiting for it.
+        fn ps(&self) -> io::Result<String> {
+            Command::new("ps")
+                .args(["-o", "pid=,stat=,command=", "-p"])
+                .arg(self.child.pid().as_raw_pid().to_string())
+                .output()
+                .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+        }
+
         fn start(script: &str) -> Self {
             let mut env = BTreeMap::new();
             env.insert("PATH".to_owned(), std::env::var("PATH").unwrap());
@@ -592,28 +645,23 @@ mod tests {
         }
 
         /// Waits until the leader has exited, leaving it unreaped, and reads what its terminal
-        /// writes meanwhile, as the holder does. This is the only way a test waits for a leader.
-        /// On macOS a killed session's processes don't finish exiting while their terminal holds
-        /// output nobody has read, and `sh` with job control on can write there at any moment
-        /// (`sh: child setpgid (…): Operation not permitted`), so a wait that doesn't read the
-        /// master can wait forever.
+        /// writes meanwhile, as the holder does. It and `end` are the only ways a test waits for a
+        /// leader. On macOS a killed session's processes don't finish exiting while their terminal
+        /// holds output nobody has read, and `sh` with job control on can write there at any
+        /// moment (`sh: child setpgid (…): Operation not permitted`), so a wait that doesn't read
+        /// the master can wait forever.
         fn wait_exited(&self) {
             let mut output = Vec::new();
             let give_up = Instant::now() + DEADLINE;
             while !self.exited() {
                 self.read_output(&mut output);
-                if Instant::now() >= give_up {
-                    let state = Command::new("ps")
-                        .args(["-o", "pid=,stat=,command=", "-p"])
-                        .arg(self.child.pid().as_raw_pid().to_string())
-                        .output()
-                        .map(|out| String::from_utf8_lossy(&out.stdout).into_owned());
-                    panic!(
-                        "timed out waiting until the leader has exited: {state:?}, its terminal \
-                         having written {:?}",
-                        String::from_utf8_lossy(&output)
-                    );
-                }
+                assert!(
+                    Instant::now() < give_up,
+                    "timed out waiting until the leader has exited: {:?}, its terminal having \
+                     written {:?}",
+                    self.ps(),
+                    String::from_utf8_lossy(&output)
+                );
                 std::thread::sleep(Duration::from_millis(10));
             }
         }
@@ -653,6 +701,10 @@ mod tests {
         }
     }
 
+    fn test_name() -> String {
+        std::thread::current().name().unwrap_or("a test").to_owned()
+    }
+
     fn until(what: &str, mut done: impl FnMut() -> bool) {
         let give_up = Instant::now() + DEADLINE;
         while !done() {
@@ -669,6 +721,9 @@ mod tests {
 
     /// A leader that waits for a job in a group of its own, which ignores `SIGHUP`.
     const JOB: &str = "set -m; (trap '' HUP; exec sleep 30) & wait";
+
+    /// A leader with no job: the only process of its session.
+    const ALONE: &str = "exec sleep 30";
 
     #[test]
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
@@ -728,7 +783,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn a_process_outside_the_session_is_never_signalled_though_it_is_a_candidate() {
         bazhen_test_signal::require_sandbox().unwrap();
-        let leader = Leader::start(JOB);
+        let leader = Leader::start(ALONE);
         let mut stranger = Command::new("sh")
             .args(["-c", "trap 'echo hup' HUP; echo armed; read _; echo done"])
             .stdin(Stdio::piped())
@@ -753,7 +808,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn a_pid_with_no_process_counts_as_nothing() {
         bazhen_test_signal::require_sandbox().unwrap();
-        let leader = Leader::start(JOB);
+        let leader = Leader::start(ALONE);
         let mut gone = Command::new("true").spawn().unwrap();
         let pid = Pid::from_child(&gone);
         gone.wait().unwrap();
@@ -798,6 +853,58 @@ mod tests {
         assert_eq!(reaped.err(), Some(Errno::CHILD));
     }
 
+    /// A listing made already, of `before`.
+    fn made(before: &[Listed]) -> Listing {
+        let mut listing = Listing::new();
+        listing.listed = Some(before.to_vec());
+        listing
+    }
+
+    /// The race a single pass loses, made certain: the job is forked after the listing that the
+    /// close's first kill works from, so only a later pass can find it.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn a_leader_is_ended_with_a_job_forked_after_the_listing_of_its_first_kill() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let mut leader =
+            Leader::start("trap '' HUP; read _; set -m; (trap '' HUP; exec sleep 30) & wait");
+        let session = leader.child.pid();
+        let before = list().unwrap();
+        let members: Vec<Pid> = before
+            .iter()
+            .filter(|seen| seen.session == Some(session.as_raw_pid()))
+            .map(|seen| seen.pid)
+            .collect();
+        assert_eq!(
+            members,
+            vec![session],
+            "the job was forked before the listing"
+        );
+        rustix::io::write(leader.pty.master(), b"\n").unwrap();
+        let job = job_pid(&leader);
+        let mut steps = 0;
+        // The leader ignores the hangup, so the close's first two steps are the hangup and the
+        // first kill.
+        leader.end(|| {
+            steps += 1;
+            if steps <= 2 {
+                made(&before)
+            } else {
+                Listing::new()
+            }
+        });
+        let ps = Command::new("ps")
+            .args(["-o", "stat=", "-p"])
+            .arg(job.as_raw_pid().to_string())
+            .output()
+            .unwrap();
+        let state = String::from_utf8_lossy(&ps.stdout).trim().to_owned();
+        assert!(
+            state.is_empty() || state.starts_with('Z'),
+            "the job outlived the close: {state:?}"
+        );
+    }
+
     #[test]
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn an_exited_leader_left_unreaped_is_not_counted() {
@@ -838,7 +945,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn a_pass_that_cant_list_the_processes_is_incomplete_not_empty() {
         bazhen_test_signal::require_sandbox().unwrap();
-        let leader = Leader::start(JOB);
+        let leader = Leader::start(ALONE);
         let session = leader.session();
         let held = out_of_descriptors();
         let sweep = session.count();
@@ -852,7 +959,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn a_member_that_cant_be_read_makes_the_pass_incomplete_not_empty() {
         bazhen_test_signal::require_sandbox().unwrap();
-        let leader = Leader::start(JOB);
+        let leader = Leader::start(ALONE);
         let session = leader.session();
         let held = out_of_descriptors();
         let sweep = session.pass_among([leader.child.pid()], None);
