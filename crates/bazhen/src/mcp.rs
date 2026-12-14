@@ -511,7 +511,8 @@ struct Server {
 
 /// Starts serving on stdin and stdout, until stdin ends and every call running has answered.
 pub(crate) fn serve(p: &Parsed, socket: &paths::Socket, out: &mut Out) -> Exit {
-    let server = match Server::new(p, socket) {
+    let agent = std::env::var("BAZHEN_AGENT_ID").ok();
+    let server = match Server::new(p, socket, agent.as_deref()) {
         Ok(server) => server,
         Err(why) => {
             out.err(&format!("{why}\n{MCP_USAGE}"));
@@ -524,7 +525,8 @@ pub(crate) fn serve(p: &Parsed, socket: &paths::Socket, out: &mut Out) -> Exit {
 }
 
 impl Server {
-    fn new(p: &Parsed, socket: &paths::Socket) -> Result<Self, String> {
+    /// The server `p` asks for on the daemon at `socket`, for the agent `agent` names.
+    fn new(p: &Parsed, socket: &paths::Socket, agent: Option<&str>) -> Result<Self, String> {
         if let Some(other) = p.given().find(|&o| o != "permission-mode") {
             return Err(format!("mcp takes no --{other}"));
         }
@@ -538,8 +540,7 @@ impl Server {
         if !socket.from_env {
             return Err("mcp serves the daemon BAZHEN_SOCKET names, and none is set".to_owned());
         }
-        let agent = std::env::var("BAZHEN_AGENT_ID").unwrap_or_default();
-        let agent = AgentId::parse(&agent).ok_or_else(|| {
+        let agent = agent.and_then(AgentId::parse).ok_or_else(|| {
             "mcp serves the agent BAZHEN_AGENT_ID names, and none is set".to_owned()
         })?;
         Ok(Self {
@@ -980,11 +981,16 @@ mod tests {
                 vec![("permission-mode", Some(m.into()))],
             )
         };
+        let agent = Some("agent_0190a1b2c3d47abc8def0123456789a1");
         let bare = Parsed::given_as(vec!["mcp".into()], vec![]);
-        assert!(Server::new(&bare, &from_home).is_err());
-        assert!(Server::new(&mode("sometimes"), &from_env).is_err());
+        assert!(Server::new(&bare, &from_env, agent).is_ok());
+        assert!(Server::new(&mode("readOnly"), &from_env, agent).is_ok());
+        assert!(Server::new(&bare, &from_home, agent).is_err());
+        assert!(Server::new(&bare, &from_env, None).is_err());
+        assert!(Server::new(&bare, &from_env, Some("dev-27")).is_err());
+        assert!(Server::new(&mode("sometimes"), &from_env, agent).is_err());
         let home = Parsed::given_as(vec!["mcp".into()], vec![("home", Some("/".into()))]);
-        assert!(Server::new(&home, &from_env).is_err());
+        assert!(Server::new(&home, &from_env, agent).is_err());
     }
 
     #[test]
@@ -1070,8 +1076,31 @@ mod tests {
         }
 
         #[test]
-        fn any_bytes_are_read_or_refused(bytes in proptest::collection::vec(any::<u8>(), 0..200)) {
-            let _ = message(&bytes);
+        fn a_request_is_answered_under_its_id_only_when_that_is_a_string_or_a_number(
+            id in prop_oneof![
+                any::<i64>().prop_map(|n| json!(n)),
+                ".{0,20}".prop_map(|t| json!(t)),
+                any::<bool>().prop_map(|b| json!(b)),
+                Just(json!(null)),
+                Just(json!([1])),
+                Just(json!({ "id": 1 })),
+            ],
+            method in prop::option::of("[a-z/]{1,20}"),
+        ) {
+            let mut sent = json!({ "jsonrpc": "2.0", "id": id });
+            if let Some(method) = &method {
+                sent["method"] = json!(method);
+            }
+            let read = message(sent.to_string().as_bytes());
+            let kept = id.is_string() || id.is_number();
+            match (kept, method) {
+                (true, Some(method)) => prop_assert_eq!(
+                    read,
+                    Ok(Message::Request { id, method, params: Value::Null })
+                ),
+                (true, None) => prop_assert_eq!(read, Err(Unread::NotRequest { id })),
+                (false, _) => prop_assert_eq!(read, Err(Unread::NotJson)),
+            }
         }
     }
 }
