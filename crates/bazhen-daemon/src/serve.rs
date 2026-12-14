@@ -658,14 +658,20 @@ async fn bind_http(startup: &Startup) -> Result<TcpListener, Refused> {
         })
 }
 
-/// The layers' routes, joined and checked to join the core's, before anything starts or binds,
-/// and the agents their handles launch through, which the daemon sets once it runs them.
-fn layered(startup: &Startup, store: &Writer) -> Result<(Routes, Launcher), Refused> {
+/// The layers' routes, joined and checked to join the core's, and the kinds of wait they serve,
+/// before anything starts or binds, and the agents their handles launch through, which the daemon
+/// sets once it runs them.
+fn layered(startup: &Startup, store: &Writer) -> Result<Layered, Refused> {
     let agents = Launcher::default();
-    let routes = layer::routes(store, startup.layers, &agents)
-        .map_err(|clash| Refused::Said(format!("bazhen won't start: {clash}")))?;
-    Ok((routes, agents))
+    let refused = |clash: String| Refused::Said(format!("bazhen won't start: {clash}"));
+    let routes = layer::routes(store, startup.layers, &agents).map_err(refused)?;
+    let waits = layer::wait_kinds(store, startup.layers).map_err(refused)?;
+    Ok((routes, agents, waits))
 }
+
+/// What the layers bring the daemon's listeners: their routes, the agents they launch through
+/// and the kinds of wait they serve.
+type Layered = (Routes, Launcher, layer::WaitKinds);
 
 /// Serves the socket and loopback HTTP, on `http`, with the layers' `layered` routes, until a stop,
 /// then drains them, and says why it stopped. With `runner`, it runs shells on its terminals, and
@@ -674,7 +680,7 @@ async fn listen(
     startup: &Startup,
     serving: Serving,
     store: Writer,
-    (layered, launcher): (Routes, Launcher),
+    (layered, launcher, waits): Layered,
     runner: Option<Runner>,
     http: TcpListener,
 ) -> Result<Reason, Refused> {
@@ -689,7 +695,8 @@ async fn listen(
     )
     .with_external_origins(startup.external_origins.clone())
     .with_roles(Path::new(&startup.paths.config).join("roles"))
-    .with_waits(serving.socket.connections, serving.http.connections);
+    .with_waits(serving.socket.connections, serving.http.connections)
+    .with_layer_waits(waits);
     // Made before the shells, whose commands run on it, so the drain waits for them as well.
     let tracker = TaskTracker::new();
     let (mut watching, mut commands) = (None, None);

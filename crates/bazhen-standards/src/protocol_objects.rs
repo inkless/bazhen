@@ -6,7 +6,8 @@
 //! that call it through `Object`; a type the macro isn't called with has no `Deserialize`, which the
 //! compiler names, and the macro is called only with types its file derives so. An enum that holds
 //! fields and has no tag can't be guarded that way. The remote derive's own `deserialize` is an
-//! inherent function that takes the array, so no product code calls it by its type's name.
+//! inherent function that takes the array, so no product code calls it by its type's name, but
+//! handing it the deserializer through `crate::object::Object`, as `objects!` does.
 
 use std::collections::BTreeSet;
 
@@ -96,7 +97,8 @@ fn inherent(
                         tokens.get(i + 1..i + 4),
                         Some([TokenTree::Punct(a), TokenTree::Punct(b), TokenTree::Ident(f)])
                             if a.as_char() == ':' && b.as_char() == ':' && f == "deserialize"
-                    ) =>
+                    )
+                    && !through_object(tokens.get(i + 4)) =>
             {
                 Some(name.to_string())
             }
@@ -137,6 +139,24 @@ fn inherent(
             );
         }
     }
+}
+
+/// Whether `args`, a call's arguments, hand it the deserializer wrapped in
+/// `crate::object::Object`, which refuses an array, as `objects!` does: `(crate::object::Object(d))`,
+/// by that path alone, so no other type named `Object` passes.
+fn through_object(args: Option<&TokenTree>) -> bool {
+    let parenthesis = proc_macro2::Delimiter::Parenthesis;
+    let Some(TokenTree::Group(args)) = args else {
+        return false;
+    };
+    let tokens: Vec<TokenTree> = args.stream().into_iter().collect();
+    let Some((TokenTree::Group(inner), path)) = tokens.split_last() else {
+        return false;
+    };
+    let path: String = path.iter().map(ToString::to_string).collect();
+    args.delimiter() == parenthesis
+        && inner.delimiter() == parenthesis
+        && path == "crate::object::Object"
 }
 
 fn items(file: &str, items: &[Item], out: &mut Vec<Finding>, types: &mut Types) {
@@ -418,6 +438,32 @@ mod tests {
                 "crates/bazhen-daemon/src/x.rs:2",
                 "crates/bazhen-daemon/src/x.rs:9",
                 "crates/bazhen-daemon/src/x.rs:11",
+            ]
+        );
+    }
+
+    #[test]
+    fn lets_be_a_call_of_a_guarded_types_own_deserialize_handed_the_deserializer_through_object() {
+        let code = format!(
+            "{DERIVE}#[serde(remote = \"Grant\")]\npub struct Grant {{ a: u8 }}\n\
+             crate::object::objects!(Grant);\n\
+             fn f<D>(d: D) {{\n    let _ = Grant::deserialize(crate::object::Object(d));\n}}\n\
+             fn g<D>(d: D) {{\n    let _ = Grant::deserialize(Object(d));\n}}\n\
+             fn h<D>(d: D) {{\n    let _ = Grant::deserialize(Object(d), x);\n}}\n\
+             fn i<D>(d: D) {{\n    let _ = Grant::deserialize(NotObject(d));\n}}\n\
+             fn j<D>(d: D) {{\n    let _ = Grant::deserialize(Object);\n}}\n\
+             fn k<D>(d: D) {{\n    let _ = Grant::deserialize(Object[d]);\n}}\n\
+             fn l<D>(d: D) {{\n    let _ = Grant::deserialize(other::object::Object(d));\n}}\n"
+        );
+        assert_eq!(
+            protocol(&code),
+            [
+                "crates/bazhen-protocol/src/a.rs:9",
+                "crates/bazhen-protocol/src/a.rs:12",
+                "crates/bazhen-protocol/src/a.rs:15",
+                "crates/bazhen-protocol/src/a.rs:18",
+                "crates/bazhen-protocol/src/a.rs:21",
+                "crates/bazhen-protocol/src/a.rs:24",
             ]
         );
     }

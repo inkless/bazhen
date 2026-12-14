@@ -1205,6 +1205,9 @@ impl<'a> Walk<'a> {
         let other = match values.iter().find(|v| !v.is_null()) {
             Some(Value::Bool(b)) => json!(!b),
             Some(Value::Number(_)) => json!(-1),
+            // The schema lists a WaitCondition's four core kinds, and the edge reads any other
+            // `on` shaped as a kind's name as a layer's wait: this one has a `-`, which no kind's
+            // name holds, so the edge refuses it as the schema does.
             _ => json!("zz-unplanted"),
         };
         if !values.contains(&other) {

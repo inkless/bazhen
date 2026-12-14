@@ -21,7 +21,9 @@ use bazhen_protocol::tasks::{
     AddTaskNoteRequest, AssignTaskRequest, BroadcastMessageRequest, CreateTaskRequest,
     DelegateTaskRequest, EscalateRequest, FinishTaskRequest, UnassignTaskRequest,
 };
-use bazhen_protocol::waits::WaitRequest;
+use bazhen_protocol::waits::{
+    LAYER_WAIT_MAX_BYTES, LAYER_WAIT_MAX_DEPTH, LAYER_WAIT_MAX_FIELDS, WaitCondition, WaitRequest,
+};
 use libfuzzer_sys::fuzz_target;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -34,6 +36,33 @@ fn settled<T: DeserializeOwned + Serialize + EdgeCheck + PartialEq + std::fmt::D
         let written = serde_json::to_vec(&taken).unwrap();
         let again = edge::<T>(&written).unwrap();
         assert!(again == taken, "{again:?} != {taken:?}");
+    }
+}
+
+/// How deep `value` nests arrays and objects, a scalar none.
+fn depth(value: &Value) -> usize {
+    match value {
+        Value::Array(items) => 1 + items.iter().map(depth).max().unwrap_or(0),
+        Value::Object(fields) => 1 + fields.values().map(depth).max().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+/// A layer's wait the edge takes holds no more fields, nesting or bytes than its bounds let in.
+fn bounded(body: &[u8]) {
+    if let Ok(WaitRequest {
+        condition: WaitCondition::Layer(wait),
+        ..
+    }) = edge::<WaitRequest>(body)
+    {
+        let fields = wait.fields();
+        assert!(
+            fields.len() <= LAYER_WAIT_MAX_FIELDS,
+            "{} fields",
+            fields.len()
+        );
+        assert!(fields.values().all(|v| depth(v) <= LAYER_WAIT_MAX_DEPTH));
+        assert!(serde_json::to_vec(fields).unwrap().len() <= LAYER_WAIT_MAX_BYTES);
     }
 }
 
@@ -91,6 +120,7 @@ fuzz_target!(|body: &[u8]| {
     settled::<ResendAttentionRequest>(body);
     settled::<WaitMessagesRequest>(body);
     settled::<WaitRequest>(body);
+    bounded(body);
     settled::<AssignTaskRequest>(body);
     settled::<UnassignTaskRequest>(body);
     settled::<FinishTaskRequest>(body);

@@ -709,6 +709,28 @@ mod tests {
         );
     }
 
+    #[test]
+    fn lists_the_core_waits_alone_and_refuses_the_corpus_s_other_tag_as_the_edge_reads_it() {
+        let schema = schemars::schema_for!(WaitRequest).to_value();
+        let branches = schema
+            .pointer("/$defs/WaitCondition/oneOf")
+            .and_then(|b| b.as_array());
+        let tags: Option<Vec<&str>> = branches.map(|branches| {
+            branches
+                .iter()
+                .filter_map(|b| b.pointer("/properties/on/const")?.as_str())
+                .collect()
+        });
+        let other = r#"{ "condition": { "on": "zz-unplanted" }, "timeoutMs": 0 }"#;
+        assert_eq!(
+            (
+                tags,
+                verdict("WaitRequest", other.as_bytes()).map(|v| v.is_err())
+            ),
+            (Some(crate::waits::CORE_WAITS.to_vec()), Some(true))
+        );
+    }
+
     /// A schema whole but for what a root and a type's doc comment give it: its dialect, its name
     /// and its description, which differ between two types that describe one list.
     fn bounds(schema: Schema) -> serde_json::Value {
