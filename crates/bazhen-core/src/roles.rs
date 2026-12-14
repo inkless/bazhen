@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use bazhen_protocol::names::Role;
-use bazhen_protocol::roles::{RoleDefinition, RoleProblem};
+use bazhen_protocol::roles::RoleDefinition;
 
 /// What holding a role on a task lets an agent do, and how much of it one agent may hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,25 +66,45 @@ pub struct UserRole {
     pub role: RoleDefinition,
 }
 
+/// A user's file the roles in force leave out, and why: in the TypeScript daemon's words, which
+/// name the roles it grants, and as served to whoever asks, agents too, which name only where in
+/// the file the problem is.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Skipped {
+    pub file: String,
+    pub words: String,
+    pub served: String,
+}
+
+/// The file and the served form, and the words by their length alone, since they can name what a
+/// person typed.
+impl std::fmt::Debug for Skipped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Skipped")
+            .field("file", &self.file)
+            .field("words", &self.words.len())
+            .field("served", &self.served)
+            .finish()
+    }
+}
+
 /// The roles in force: the built-ins, each replaced whole by a user file of its key, and the user
 /// files of new keys. A user role is skipped when it grants a key nothing defines, or when it can
 /// be granted back through the roles it grants, which would let an agent promote another to its
 /// own standing. Skipping one can change what another reaches, so the check repeats until nothing
 /// changes. A skipped file's built-in, if any, stands.
-pub fn resolve_roles(
-    builtins: &[RoleDefinition],
-    user: &[UserRole],
-) -> (RoleBook, Vec<RoleProblem>) {
+pub fn resolve_roles(builtins: &[RoleDefinition], user: &[UserRole]) -> (RoleBook, Vec<Skipped>) {
     let mut problems = Vec::new();
     let mut kept: Vec<&UserRole> = user.iter().collect();
     loop {
         let book = merged(builtins, &kept);
-        let refused: Vec<RoleProblem> = kept
+        let refused: Vec<Skipped> = kept
             .iter()
             .filter_map(|u| {
-                grant_problem(&u.role, &book).map(|problem| RoleProblem {
+                grant_problem(&u.role, &book).map(|(words, served)| Skipped {
                     file: u.file.clone(),
-                    problem,
+                    words,
+                    served,
                 })
             })
             .collect();
@@ -114,28 +134,45 @@ fn merged(builtins: &[RoleDefinition], user: &[&UserRole]) -> RoleBook {
     RoleBook::new(roles)
 }
 
-fn grant_problem(role: &RoleDefinition, book: &RoleBook) -> Option<String> {
-    let unknown: Vec<&str> = role
+/// Why `role` can't be in force, in words and as served, or None if it can.
+fn grant_problem(role: &RoleDefinition, book: &RoleBook) -> Option<(String, String)> {
+    let unknown: Vec<(usize, &str)> = role
         .grants
         .iter()
-        .filter(|g| book.get(g).is_none())
-        .map(Role::as_str)
+        .enumerate()
+        .filter(|(_, g)| book.get(g).is_none())
+        .map(|(at, g)| (at, g.as_str()))
         .collect();
     if !unknown.is_empty() {
-        return Some(format!(
-            "grants {}, which no role defines",
-            unknown.join(", ")
+        let names: Vec<&str> = unknown.iter().map(|(_, name)| *name).collect();
+        let places: Vec<String> = unknown
+            .iter()
+            .map(|(at, _)| format!("grants.{at}"))
+            .collect();
+        let served = match places.as_slice() {
+            [one] => format!("{one} names a role nothing defines"),
+            many => format!("{} name roles nothing defines", many.join(", ")),
+        };
+        return Some((
+            format!("grants {}, which no role defines", names.join(", ")),
+            served,
         ));
     }
     let cycle = path_back(&role.key, book)?;
     let key = role.key.as_str();
     Some(if cycle.len() == 2 {
-        format!("a {key} can't grant its own role")
+        (
+            format!("a {key} can't grant its own role"),
+            "it grants its own role, which a role can't".to_owned(),
+        )
     } else {
         let path: Vec<&str> = cycle.iter().map(|r| r.as_str()).collect();
-        format!(
-            "a {key} could be granted again by a role it grants ({})",
-            path.join(" → ")
+        (
+            format!(
+                "a {key} could be granted again by a role it grants ({})",
+                path.join(" → ")
+            ),
+            "a role it grants could grant it again".to_owned(),
         )
     })
 }

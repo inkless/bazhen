@@ -115,7 +115,8 @@ pub(crate) fn fleet(s: &StateSnapshot, now_ms: i64) -> Vec<FleetAgent> {
         .collect()
 }
 
-/// Each role with what it hands on and limits, then each role file that was skipped and why.
+/// Each role with what it hands on and limits, then each file that was skipped and why, then each
+/// taken with a notice.
 pub(crate) fn list_roles(r: &RolesResponse) -> String {
     let mut lines: Vec<String> = r
         .roles
@@ -144,6 +145,11 @@ pub(crate) fn list_roles(r: &RolesResponse) -> String {
         r.problems
             .iter()
             .map(|p| format!("skipped {}: {}", p.file, p.problem)),
+    );
+    lines.extend(
+        r.notices
+            .iter()
+            .map(|p| format!("note {}: {}", p.file, p.problem)),
     );
     lines.join("\n")
 }

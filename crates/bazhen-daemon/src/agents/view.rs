@@ -11,7 +11,6 @@ use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{AgentView, Evidence, Listener};
 
 use super::Agents;
-use super::prompts::{FLEET, compose};
 use crate::roles::RolesNow;
 
 /// What an agent waits on the human for, while mail sent to it waits on that too.
@@ -76,7 +75,7 @@ impl AgentView for AgentsView {
     }
 
     fn prompt_hash(&self, role: Option<&Role>) -> String {
-        compose(FLEET, &self.roles.book, role).hash
+        crate::tokens::hash_of(self.roles.launch_prompt(role))
     }
 }
 
@@ -189,13 +188,13 @@ mod tests {
     fn hashes_the_prompt_a_launch_in_the_role_would_start_with_now() {
         let f = stubbed(&StubHarness::new(pull()));
         let view = f.agents.view();
-        let book = crate::roles::Roles::new(None).current().book.clone();
-        let role = book.roles().first().map(|r| r.key.clone()).unwrap();
+        let roles = crate::testing::roles().current();
+        let role = roles.book.roles().first().map(|r| r.key.clone()).unwrap();
         assert_eq!(
             [view.prompt_hash(None), view.prompt_hash(Some(&role))],
             [
-                compose(FLEET, &book, None).hash,
-                compose(FLEET, &book, Some(&role)).hash
+                crate::tokens::hash_of(&roles.alone),
+                crate::tokens::hash_of(&roles.launch[&role])
             ]
         );
         assert_ne!(view.prompt_hash(None), view.prompt_hash(Some(&role)));

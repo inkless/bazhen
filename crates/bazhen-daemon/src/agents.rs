@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 use tokio_util::task::TaskTracker;
 
 use self::lifecycle::{Doing, from_runtime};
-use self::prompts::{Composed, FLEET, Prompts, compose};
+use self::prompts::{Composed, Prompts};
 use crate::budget::{Budget, Counts, TerminalLimit};
 use crate::channel::reconnect::Channel;
 use crate::channels::Channels;
@@ -789,7 +789,7 @@ impl Agents {
         // Written before the launch is recorded, so a write that fails records nothing.
         let prompt = match &given {
             Some(given) => Composed::given(&given.prompt),
-            None => compose(FLEET, &roles.book, req.role.as_ref()),
+            None => Composed::given(roles.launch_prompt(req.role.as_ref())),
         };
         let prompt_file = self
             .deps
@@ -1463,7 +1463,7 @@ pub(crate) mod tests {
             home: home.clone(),
             socket: "/run/b.sock".to_owned(),
             tracker: TaskTracker::new(),
-            roles: Arc::new(Roles::new(None)),
+            roles: Arc::new(crate::testing::roles()),
             harnesses: Arc::new(setup.harnesses),
             hook_built: setup.hook_built,
             tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
@@ -2496,12 +2496,8 @@ pub(crate) mod tests {
                 ..request("k-1")
             }))
             .unwrap();
-        let roles = Roles::new(None).current();
-        let worker = roles.book.get(&Role::worker()).unwrap();
-        let expected = format!(
-            "{FLEET}\n\n## Your role: {}\n\n{}",
-            worker.title, worker.prompt
-        );
+        let roles = crate::testing::roles().current();
+        let expected = roles.launch[&Role::worker()].clone();
         let launched = stub.launches.lock().unwrap()[0].clone();
         let file = launched.instructions_file.clone().unwrap();
         assert_eq!(

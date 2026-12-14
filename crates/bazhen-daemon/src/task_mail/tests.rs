@@ -209,25 +209,6 @@ fn names_the_human_as_a_handoffs_writer_and_an_owner_by_its_ownership() {
     );
 }
 
-#[test]
-fn heads_the_role_prompt_with_the_task_and_the_roles_title() {
-    let definition: RoleDefinition = serde_json::from_value(json!({
-        "key": "worker",
-        "title": "Worker",
-        "description": "",
-        "grants": [],
-        "singlePerTask": false,
-        "maxActiveTasks": null,
-        "prompt": "Do the work.",
-        "source": "builtin",
-    }))
-    .unwrap();
-    assert_eq!(
-        role_mail(&task("b", None), &definition),
-        format!("## Your role on task {TASK}: Worker\n\nDo the work.")
-    );
-}
-
 fn named() -> Task {
     serde_json::from_value(json!({
         "id": TASK,

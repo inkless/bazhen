@@ -19,9 +19,15 @@ describe("role schemas", () => {
       prompt: "p",
       source: "builtin",
     };
-    expect(RolesResponse.safeParse({ roles: [role], problems: [] }).success).toBe(false);
+    expect(RolesResponse.safeParse({ roles: [role], problems: [], notices: [] }).success).toBe(
+      false,
+    );
     expect(
-      RolesResponse.safeParse({ roles: [{ ...role, maxActiveTasks: null }], problems: [] }).success,
+      RolesResponse.safeParse({
+        roles: [{ ...role, maxActiveTasks: null }],
+        problems: [],
+        notices: [],
+      }).success,
     ).toBe(true);
   });
 });

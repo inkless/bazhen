@@ -1,6 +1,7 @@
 //! What the daemon's tests share.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::{SinkExt as _, StreamExt as _};
@@ -283,4 +284,71 @@ pub(crate) async fn seen_unheld(
         }
     }
     seen
+}
+
+/// The roles the work layer ships, by their rules, with short prompts, as a daemon given them by
+/// the work layer has them: the core's own tests can't build the work layer.
+pub(crate) fn roles() -> crate::roles::Roles {
+    roles_with(&[])
+}
+
+/// The same, with `user`'s roles as a user's files in the config folder's `roles/` would add or
+/// replace them.
+pub(crate) fn roles_with(user: &[bazhen_core::roles::UserRole]) -> crate::roles::Roles {
+    use bazhen_protocol::names::Role;
+    use bazhen_protocol::roles::{RoleDefinition, RoleSource};
+    let role =
+        |key: &str, title: &str, grants: &[&str], single: bool, max: Option<u64>| RoleDefinition {
+            key: Role::parse(key).unwrap(),
+            title: title.to_owned(),
+            description: format!("{title}s."),
+            grants: grants.iter().map(|g| Role::parse(g).unwrap()).collect(),
+            single_per_task: single,
+            max_active_tasks: max,
+            prompt: format!("Be a {key}."),
+            source: RoleSource::Builtin,
+        };
+    let shipped = [
+        role(
+            "coordinator",
+            "Coordinator",
+            &["lead", "worker", "reviewer"],
+            true,
+            None,
+        ),
+        role("lead", "Lead", &["worker", "reviewer"], true, None),
+        role("worker", "Worker", &[], false, Some(1)),
+        role("reviewer", "Reviewer", &[], false, None),
+    ];
+    let (book, problems) = bazhen_core::roles::resolve_roles(&shipped, user);
+    let launch = book
+        .roles()
+        .iter()
+        .map(|r| {
+            (
+                r.key.clone(),
+                format!("fleet\n\n## Your role: {}\n\n{}", r.title, r.prompt),
+            )
+        })
+        .collect();
+    let now = Arc::new(crate::roles::RolesNow {
+        book,
+        problems: problems
+            .into_iter()
+            .map(|s| bazhen_protocol::roles::RoleProblem {
+                file: s.file,
+                problem: s.served,
+            })
+            .collect(),
+        notices: Vec::new(),
+        alone: "fleet".to_owned(),
+        launch,
+        mail: Box::new(|task, role| {
+            format!(
+                "## Your role on task {task}: {}\n\n{}",
+                role.title, role.prompt
+            )
+        }),
+    });
+    crate::roles::Roles::read_by(Arc::new(move || Arc::clone(&now)))
 }

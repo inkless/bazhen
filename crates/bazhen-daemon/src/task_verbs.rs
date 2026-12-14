@@ -37,11 +37,12 @@ use crate::mail::{
     CLOSED_CALLER, GONE, Queued, Said, Sending, bazhen, queue, refusal, send_in, send_under,
     send_written_under, within_limit,
 };
+use crate::roles::RolesNow;
 use crate::routes::{PathId, Shared, fail, internal};
 use crate::task_lift::lift_stranded;
 use crate::task_mail::{
     Agent, CANCELLED_WITH_PARENT, Handoff, Who, assigned_mail, cancelled_mail, completed_mail,
-    completed_summary, done_summary, finished_mail, line_ended_mail, role_mail, unassigned_mail,
+    completed_summary, done_summary, finished_mail, line_ended_mail, unassigned_mail,
 };
 
 /// What a verb answers when the store did nothing: the status the TypeScript daemon gave each.
@@ -278,7 +279,7 @@ pub(crate) async fn assign(
                         task: &task,
                         agent: &agent,
                         role: &req.role,
-                        book: &roles.book,
+                        roles: &roles,
                         key: &req.idempotency_key,
                         under: Under::Checked,
                     };
@@ -471,7 +472,7 @@ pub(crate) async fn create(shared: Shared, task: NewTask, assign: Option<TaskGra
                         task: &made.task_id,
                         agent,
                         role: &grant.role,
-                        book: &roles.book,
+                        roles: &roles,
                         key: &task.key,
                         under: match (&task.parent, &task.caller) {
                             (Some(parent), Some(by)) => Under::Delegated { parent, by },
@@ -979,7 +980,7 @@ struct Grant<'a> {
     /// As resolved, which may still name no agent that can take a task.
     agent: &'a str,
     role: &'a Role,
-    book: &'a RoleBook,
+    roles: &'a RolesNow,
     /// The verb's key, which the mail's keys are derived from.
     key: &'a str,
     under: Under<'a>,
@@ -1017,12 +1018,12 @@ impl Grant<'_> {
             reads,
             &detail,
             self.role,
-            self.book,
+            &self.roles.book,
             self.caller,
             author.as_ref(),
         )?;
         // Read before the grant is recorded, which would count as having held the role.
-        let new_role = new_role(reads, &agent, self.role, self.book)?;
+        let new_role = new_role(reads, &agent, self.role, &self.roles.book)?;
         let held = reads
             .active_assignments_of(&agent)?
             .iter()
@@ -1033,10 +1034,17 @@ impl Grant<'_> {
             Under::Checked => None,
             Under::Delegated { parent, by } => {
                 let parent = reads.task_view(parent)?.ok_or_else(no_task)?;
-                Some(check_delegate(&parent, by, self.role, self.book)?)
+                Some(check_delegate(&parent, by, self.role, &self.roles.book)?)
             }
         };
-        let checked = check_grant(&view, self.caller, &agent, self.role, self.book, held)?;
+        let checked = check_grant(
+            &view,
+            self.caller,
+            &agent,
+            self.role,
+            &self.roles.book,
+            held,
+        )?;
         let parent = delegated.unwrap_or(checked);
         let (assignment_id, granted) = w.grant(&NewGrant {
             caller: self.caller,
@@ -1053,7 +1061,7 @@ impl Grant<'_> {
                 harnesses,
                 &agent,
                 &key,
-                &role_mail(&detail, definition),
+                &(self.roles.mail)(detail.id.as_str(), definition),
                 queued,
             )?;
             event_ids.extend(told.event_ids);

@@ -10,7 +10,6 @@ use super::*;
 use crate::agents::{Agents, AgentsDeps, prompts};
 use crate::budget::Budget;
 use crate::budget::tests::{Machine, roomy};
-use crate::roles::Roles;
 use crate::routes::Stop;
 use crate::terminals::fake::Fake;
 use crate::testing::stub_harness::production_for_test;
@@ -77,7 +76,7 @@ fn unlaunched(start_wait: Duration, fake: Fake) -> (Shared, Arc<Agents>, TempDir
         home: home.to_string_lossy().into_owned(),
         socket: "/run/b.sock".to_owned(),
         tracker: TaskTracker::new(),
-        roles: Arc::new(Roles::new(None)),
+        roles: Arc::new(crate::testing::roles()),
         harnesses: Arc::new(production_for_test()),
         hook_built: true,
         turns: Arc::default(),

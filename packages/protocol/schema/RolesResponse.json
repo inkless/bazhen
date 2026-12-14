@@ -2,6 +2,24 @@
   "$id": "RolesResponse",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "notices": {
+      "items": {
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "problem"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
     "problems": {
       "items": {
         "properties": {
@@ -80,7 +98,8 @@
   },
   "required": [
     "roles",
-    "problems"
+    "problems",
+    "notices"
   ],
   "type": "object"
 }

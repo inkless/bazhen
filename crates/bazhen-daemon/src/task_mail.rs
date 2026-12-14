@@ -3,7 +3,6 @@
 
 use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_protocol::names::Role;
-use bazhen_protocol::roles::RoleDefinition;
 use bazhen_protocol::tasks::{Task, TaskDetail, TaskOutcome};
 use bazhen_protocol::text::{literal, note_escaped, quote_note, trim};
 
@@ -249,15 +248,6 @@ fn or_list(items: &[String]) -> String {
         [only] => only.clone(),
         [most @ .., last] => format!("{} or {last}", most.join(", ")),
     }
-}
-
-/// To an agent given a role it wasn't launched in, the first time it holds it: what the role asks
-/// of it, sent just before the brief, as a message of its own.
-pub(crate) fn role_mail(task: &TaskDetail, role: &RoleDefinition) -> String {
-    format!(
-        "## Your role on task {}: {}\n\n{}",
-        task.id, role.title, role.prompt
-    )
 }
 
 /// To an agent taken off a task.

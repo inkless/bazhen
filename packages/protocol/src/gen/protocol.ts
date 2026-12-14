@@ -741,7 +741,7 @@ export type HolderHelloReply = z.infer<typeof HolderHelloReply>;
 export const PastSessionsResponse = z.object({ sessions: z.array(PastSession) });
 export type PastSessionsResponse = z.infer<typeof PastSessionsResponse>;
 
-export const RolesResponse = z.object({ problems: z.array(RoleProblem), roles: z.array(RoleDefinition) });
+export const RolesResponse = z.object({ notices: z.array(RoleProblem), problems: z.array(RoleProblem), roles: z.array(RoleDefinition) });
 export type RolesResponse = z.infer<typeof RolesResponse>;
 
 export const Shell = z.object({ attachCommand: z.string().nullable(), commands: z.array(ShellCommand), creatingSince: Timestamp.optional(), currentCwd: z.string().nullable().default(null), cwd: z.string(), environmentId: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), failure: ShellFailure.nullable().default(null), foreground: Foreground.nullable().default(null), generation: z.number().int().min(0).max(9007199254740991), givenUp: z.boolean().default(false), givesUpAt: Timestamp.nullable().default(null), id: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), lastCommand: ShellCommandLine.nullable().default(null), linkedAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), name: z.string().nullable().default(null), needsRestart: NeedsRestart.nullable().default(null), openedAt: Timestamp.nullable().default(null), retypeable: z.boolean().default(false), started: z.boolean().nullable().default(null), state: TerminalState, theme: TuiTheme });

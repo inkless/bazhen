@@ -9,14 +9,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::UNIX_EPOCH;
 
-use bazhen_client::{Unread, read_regular};
+use bazhen_client::{Unread, errno_name, read_regular};
 use bazhen_protocol::keys::{
     ACTION_CHORDS_MAX, ACTION_NAME_MAX, AppKey, Chords, KeysProblem, KeysResponse,
     TERMINAL_TEXT_MAX, TerminalKey, action_name, canonical_chord, chord_keys,
 };
 use toml::de::{DeTable, DeValue};
-
-use crate::roles::reason;
 
 /// The file's name in the config directory, which problems name it by.
 pub(crate) const KEYS_FILE: &str = "keys.toml";
@@ -63,7 +61,7 @@ impl Keys {
                 format!("{modified}:{}", meta.len())
             }
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => "gone".to_owned(),
-            Err(err) => format!("error:{}", reason(&err)),
+            Err(err) => format!("error:{}", errno_name(&err)),
         };
         let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((seen, now)) = last.as_ref()
@@ -82,7 +80,7 @@ impl Keys {
             Err(unread) => whole(match unread {
                 Unread::NotAFile => "it isn't a regular file".to_owned(),
                 Unread::TooLarge { max } => format!("it is over {max} bytes"),
-                Unread::Io(err) => format!("can't read it: {}", reason(&err)),
+                Unread::Io(err) => format!("can't read it: {}", errno_name(&err)),
             }),
         });
         // A problem names an entry by its key, which is the human's writing: the log says only how

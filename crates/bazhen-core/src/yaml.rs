@@ -63,8 +63,27 @@ fn open(stack: &mut Vec<Open>, collection: Open) -> Result<(), Refused> {
     Ok(())
 }
 
-/// The document `text` holds, or None for none.
-pub(crate) fn parse(text: &str) -> Result<Option<Value>, Refused> {
+/// A document read, with the line each of its top map's keys is on.
+pub(crate) struct Read {
+    pub(crate) value: Option<Value>,
+    pub(crate) key_lines: Vec<(String, usize)>,
+}
+
+/// The document `text` holds, or None for none, with where its top map's keys are, or why it isn't read and the
+/// line, counted from 1, where reading stopped.
+pub(crate) fn read(text: &str) -> Result<Read, (Refused, usize)> {
+    let mut line = 1;
+    let mut key_lines = Vec::new();
+    read_at(text, &mut line, &mut key_lines)
+        .map(|value| Read { value, key_lines })
+        .map_err(|refused| (refused, line))
+}
+
+fn read_at(
+    text: &str,
+    line: &mut usize,
+    key_lines: &mut Vec<(String, usize)>,
+) -> Result<Option<Value>, Refused> {
     let mut percents = line_opening_percents(text).peekable();
     let mut stack: Vec<Open> = Vec::new();
     let mut root: Option<Value> = None;
@@ -73,6 +92,7 @@ pub(crate) fn parse(text: &str) -> Result<Option<Value>, Refused> {
         let (event, span) = match event {
             Ok(event) => event,
             Err(e) => {
+                *line = e.marker().line();
                 pass_percents(&mut percents, e.marker().index(), None)?;
                 let info = e.info().lines().next().unwrap_or("unreadable");
                 let mark = e.marker();
@@ -83,6 +103,7 @@ pub(crate) fn parse(text: &str) -> Result<Option<Value>, Refused> {
                 )));
             }
         };
+        *line = span.start.line();
         let scalar_end = matches!(event, Event::Scalar(..)).then_some(span.end.index());
         pass_percents(&mut percents, span.start.index(), scalar_end)?;
         let value = match event {
@@ -129,11 +150,18 @@ pub(crate) fn parse(text: &str) -> Result<Option<Value>, Refused> {
                 }
             },
         };
+        let top = stack.len() == 1;
         match stack.last_mut() {
             None => root = Some(value),
             Some(Open::Array(items)) => items.push(value),
             Some(Open::Object(map)) => match map.next.take() {
-                None => map.next = Some(key(map, value)?),
+                None => {
+                    let name = key(map, value)?;
+                    if top {
+                        key_lines.push((name.clone(), *line));
+                    }
+                    map.next = Some(name);
+                }
                 // Keys YAML tells apart, as `1` and `"1"`, can share a name in JavaScript, where
                 // the later value takes the earlier one's place.
                 Some(name) => match map.entries.iter_mut().find(|(k, _)| *k == name) {
@@ -280,6 +308,12 @@ fn is_float(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse(text: &str) -> Result<Option<Value>, Refused> {
+        read(text)
+            .map(|read| read.value)
+            .map_err(|(refused, _)| refused)
+    }
 
     fn object(entries: &[(&str, Value)]) -> Value {
         Value::Object(

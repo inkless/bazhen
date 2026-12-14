@@ -480,7 +480,8 @@ fn cases() -> Result<Vec<Fixture>, String> {
             if !names.insert(case.name.clone()) {
                 return Err(format!("two role fixture cases are named {}", case.name));
             }
-            let read = parse_role(&case.key, case.text.as_bytes(), RoleSource::User);
+            let read =
+                parse_role(&case.key, case.text.as_bytes(), RoleSource::User).map_err(|p| p.words);
             fixture(case, read)
         })
         .collect()
@@ -488,13 +489,14 @@ fn cases() -> Result<Vec<Fixture>, String> {
 
 /// The built-in roles, as the daemon reads the files it ships.
 fn builtins() -> Result<Vec<RoleDefinition>, String> {
-    let roles = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bazhen-daemon/roles");
+    let roles =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bazhen-work-config/config/roles");
     BUILTIN_ROLES
         .iter()
         .map(|key| {
             let bytes = std::fs::read(roles.join(format!("{key}.md")))
                 .map_err(|e| format!("{key}: {e}"))?;
-            parse_role(key, &bytes, RoleSource::Builtin).map_err(|e| format!("{key}: {e}"))
+            parse_role(key, &bytes, RoleSource::Builtin).map_err(|e| format!("{key}: {}", e.words))
         })
         .collect()
 }

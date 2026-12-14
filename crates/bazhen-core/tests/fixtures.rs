@@ -311,7 +311,14 @@ fn resolves_role_files_as_packages_core_does() -> Result<()> {
                 })
             })
             .collect::<Result<_>>()?;
-        let (book, problems) = resolve_roles(&builtins, &user);
+        let (book, skipped) = resolve_roles(&builtins, &user);
+        let problems: Vec<RoleProblem> = skipped
+            .into_iter()
+            .map(|s| RoleProblem {
+                file: s.file,
+                problem: s.words,
+            })
+            .collect();
         let roles: Vec<RoleDefinition> = decode(&case["roles"])?;
         let want: Vec<RoleProblem> = decode(&case["problems"])?;
         assert_eq!(
@@ -336,7 +343,8 @@ fn reads_each_role_file_case_to_the_definition_or_the_problem_it_records() -> Re
             str_of(case, "key")?,
             str_of(case, "text")?.as_bytes(),
             RoleSource::User,
-        );
+        )
+        .map_err(|problem| problem.words);
         let same = match (&got, case["problem"].as_str(), case["syntax"].as_bool()) {
             (Ok(role), None, None) => json!(role) == case["role"],
             (Err(problem), Some(_), Some(true)) => problem.starts_with(SYNTAX),
@@ -357,12 +365,15 @@ fn reads_each_role_file_case_to_the_definition_or_the_problem_it_records() -> Re
 #[test]
 fn reads_the_built_in_role_files_to_the_definitions_builtins_json_records() -> Result<()> {
     let want: Vec<RoleDefinition> = decode(&read("roles", "builtins.json")?)?;
-    let roles = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bazhen-daemon/roles");
+    let roles =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bazhen-work-config/config/roles");
     for role in &want {
         let key = role.key.as_str();
         let bytes = fs::read(roles.join(format!("{key}.md"))).map_err(|e| format!("{key}: {e}"))?;
         assert_eq!(
-            parse_role(key, &bytes, RoleSource::Builtin).as_ref(),
+            parse_role(key, &bytes, RoleSource::Builtin)
+                .map_err(|problem| problem.words)
+                .as_ref(),
             Ok(role),
             "{key}"
         );

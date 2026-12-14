@@ -9,6 +9,7 @@ license.workspace = true
 [dependencies]
 bazhen-daemon = { workspace = true }
 bazhen-store = { workspace = true }
+bazhen-work-config = { workspace = true }
 
 [dev-dependencies]
 rusqlite = { workspace = true }

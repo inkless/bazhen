@@ -1,0 +1,20 @@
+[package]
+name = "bazhen-work-config"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+bazhen-client = { workspace = true }
+bazhen-core = { workspace = true }
+bazhen-protocol = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+sha2 = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[lints]
+workspace = true

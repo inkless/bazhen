@@ -135,6 +135,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-client/src/framing.rs::body" = "framing"
 "crates/bazhen-core/src/role_file.rs::parse_role" = "parse_role"
 "crates/bazhen-daemon/src/channel/rpc.rs::decode" = "rpc_frame"
+"crates/bazhen-work-config/src/template.rs::Template::parse" = "parse_template"
 "crates/bazhen-harness/src/claude_code/mod.rs::ClaudeCode::ingest" = "ingest"
 "crates/bazhen-harness/src/claude_code/mod.rs::ClaudeCode::past_sessions" = "past_sessions"
 "crates/bazhen-harness/src/codex/mod.rs::Codex::ingest" = "codex_ingest"
@@ -217,6 +218,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 
 # The functions that take or read bytes and aren't decoders, each with why (FUZZED_DECODERS above).
 [NOT_DECODERS]
+"crates/bazhen-daemon/src/layer.rs::roles" = """\
+  hands the config folder's path to the one layer's reader of the roles, and reads nothing itself"""
+"crates/bazhen-work/src/lib.rs::layer" = """\
+  names the work layer's parts; its reader of the roles reads files only through \
+  bazhen-work-config, whose parsers are fuzzed"""
 "crates/bazhen-harness/src/claude_code/past.rs::ClaudeCode::past_one" = "reached only through past_sessions, fuzzed"
 "crates/bazhen-soak/src/worker.rs::reply" = "reached only through take_replies, fuzzed"
 "crates/bazhen-soak/src/driver.rs::Soak::run" = """\

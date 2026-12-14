@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::Deref;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use axum::Router;
@@ -34,6 +35,7 @@ use tokio_util::task::TaskTracker;
 
 use crate::agents::{AgentError, Agents, Given, Refusal};
 pub use crate::callers::Caller;
+use crate::roles::ReadNow;
 pub use crate::routes::fail;
 pub use crate::routes::path_id::PathId;
 use crate::routes::{Gate, Shared, Stop, http_router_with, socket_router_with};
@@ -62,6 +64,11 @@ pub struct Layer {
     /// Starts what it runs beside the daemon, on `TaskTracker`, which the daemon waits on as it
     /// stops, once the token is cancelled.
     pub start: fn(WorkCore, CancellationToken, &TaskTracker),
+    /// Given the config folder, what reads the roles in force and the prompts agents are told,
+    /// which the core's launches and task commands take as they are given. A bridge that goes once
+    /// the work layer runs those itself. At most one layer gives it, or the daemon refuses to
+    /// start; with none, no role is defined and an agent is launched told nothing of Bazhen's.
+    pub roles: Option<fn(&Path) -> ReadNow>,
 }
 
 impl Layer {
@@ -77,6 +84,7 @@ impl Layer {
             waits: &[],
             routes: |_| Routes::default(),
             start: |_, _, _| {},
+            roles: None,
         }
     }
 
@@ -776,6 +784,23 @@ pub(crate) fn routes(
     Ok(all)
 }
 
+/// What reads the roles from the config folder `config` for the one of `layers` that gives them,
+/// if one does.
+///
+/// # Errors
+///
+/// A line naming the first two layers that both give them.
+pub(crate) fn roles(layers: &[Layer], config: &Path) -> Result<Option<ReadNow>, String> {
+    let mut giving = layers.iter().filter(|layer| layer.roles.is_some());
+    match (giving.next(), giving.next()) {
+        (Some(first), Some(second)) => Err(format!(
+            "layers {} and {} both give the roles, which one layer gives",
+            first.name, second.name
+        )),
+        (first, _) => Ok(first.and_then(|layer| layer.roles).map(|read| read(config))),
+    }
+}
+
 /// Starts each layer's work on `tracker`.
 ///
 /// # Errors
@@ -813,6 +838,7 @@ mod tests {
     use super::*;
     use crate::agents::tests::{Fixture, Setup, setup_with};
     use crate::events::{Cursor, Feed, Next};
+    use crate::roles::RolesNow;
     use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
     use crate::testing::stub_harness::{StubHarness, pull};
     use crate::testing::{TempDir, runtime};
@@ -1118,6 +1144,45 @@ mod tests {
             .into_iter()
             .map(|event| event.actor)
             .collect()
+    }
+
+    #[test]
+    fn reads_the_roles_from_the_config_folder_through_the_one_layer_that_gives_them() {
+        fn giving(config: &Path) -> ReadNow {
+            let alone = config.display().to_string();
+            Arc::new(move || {
+                Arc::new(RolesNow {
+                    book: bazhen_core::roles::resolve_roles(&[], &[]).0,
+                    problems: Vec::new(),
+                    notices: Vec::new(),
+                    alone: alone.clone(),
+                    launch: std::collections::HashMap::new(),
+                    mail: Box::new(|_, _| String::new()),
+                })
+            })
+        }
+        const fn layer(name: &'static str, gives: bool) -> Layer {
+            Layer {
+                roles: if gives { Some(giving) } else { None },
+                ..Layer::named(name)
+            }
+        }
+        let config = Path::new("/config");
+        let read = |layers: &[Layer]| {
+            roles(layers, config).map(|read| read.map(|read| read().alone.clone()))
+        };
+        assert_eq!(
+            [
+                read(&[layer("a", false)]),
+                read(&[layer("a", false), layer("b", true)]),
+                read(&[layer("a", true), layer("b", false), layer("c", true)]),
+            ],
+            [
+                Ok(None),
+                Ok(Some("/config".to_owned())),
+                Err("layers a and c both give the roles, which one layer gives".to_owned()),
+            ]
+        );
     }
 
     #[test]
