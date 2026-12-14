@@ -1417,12 +1417,15 @@ impl<'a> Walk<'a> {
         }
     }
 
-    fn string(&mut self, node: Node<'a>, value: &Value, path: &Path, checks: &[String]) {
-        self.plant(path, "wrongType", Edit::Put(json!(1)), false);
-        let pattern = Self::keyword(node, "pattern").and_then(Value::as_str);
-        let patterned = pattern.is_some();
-        match (pattern, value.as_str()) {
+    /// The cases that break `pattern`, planted in `held`, the example's string.
+    fn pattern_cases(&mut self, path: &Path, pattern: Option<&str>, held: Option<&str>) {
+        match (pattern, held) {
             (None, _) => {}
+            (Some(pattern), Some(held)) if refused_start(pattern).is_some() => {
+                let start = refused_start(pattern).unwrap_or_default();
+                let leading = json!(format!("{start}{held}"));
+                self.plant(path, "patternRefusedStart", Edit::Put(leading), false);
+            }
             (Some(pattern), Some(held)) if refuses_bang(pattern) => {
                 let leading = json!(format!("!{held}"));
                 self.plant(path, "patternLeading", Edit::Put(leading), false);
@@ -1446,6 +1449,16 @@ impl<'a> Walk<'a> {
                 self.problem(path, &format!("the corpus plants no case for `{pattern}`"));
             }
         }
+    }
+
+    fn string(&mut self, node: Node<'a>, value: &Value, path: &Path, checks: &[String]) {
+        self.plant(path, "wrongType", Edit::Put(json!(1)), false);
+        let pattern = Self::keyword(node, "pattern").and_then(Value::as_str);
+        // A pattern that refuses only a start takes every other string, as no pattern does.
+        let pattern_cases = pattern;
+        let pattern = pattern.filter(|pattern| refused_start(pattern).is_none());
+        let patterned = pattern.is_some();
+        self.pattern_cases(path, pattern_cases, value.as_str());
         let min = Self::keyword(node, "minLength")
             .and_then(Value::as_u64)
             .unwrap_or(0);
@@ -1678,6 +1691,17 @@ fn patterned_units(pattern: &str, length: u64) -> Option<String> {
         .ok()?
         .checked_sub(literal.chars().count())?;
     Some(format!("{literal}{}", "a".repeat(padding)))
+}
+
+/// The literal text a pattern written `^(?!lit)` refuses a string to start with, or `None` for
+/// any other: any string else is taken, so a string starting with it breaks it.
+fn refused_start(pattern: &str) -> Option<String> {
+    let literal = pattern.strip_prefix("^(?!")?.strip_suffix(')')?;
+    let plain = !literal.is_empty()
+        && literal
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '_' | '-'));
+    plain.then(|| literal.to_owned())
 }
 
 /// The kinds of replacement made in a span of `span` code points and the index each replaces: the
@@ -2137,6 +2161,50 @@ mod tests {
             ("^a\\(?!b)$", "^a\\(?!b)$"),
         ] {
             assert_eq!(without_lookaheads(pattern), read, "{pattern}");
+        }
+    }
+
+    #[test]
+    fn plants_a_string_a_pattern_refuses_the_start_of_starting_so_and_every_case_of_a_string() {
+        let field = |pattern: &str| {
+            json!({
+                "type": "object",
+                "properties": {
+                    "key": { "type": "string", "pattern": pattern, "minLength": 1, "maxLength": 3 },
+                },
+                "required": ["key"],
+            })
+        };
+        let example = json!({ "key": "k" });
+        let cases = planted_in(&field("^(?!layer:)"), None, &example).unwrap();
+        let bodies = |kind: &str| {
+            cases
+                .iter()
+                .filter(|c| c.kind == kind)
+                .map(|c| (c.body.clone(), c.accept))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            [
+                bodies("patternRefusedStart"),
+                bodies("atMaxLength"),
+                bodies("pastMaxLength"),
+                bodies("underMinLength"),
+                bodies("loneSurrogate"),
+            ],
+            [
+                vec![(r#"{"key":"layer:k"}"#.to_owned(), false)],
+                vec![(r#"{"key":"aaa"}"#.to_owned(), true)],
+                vec![(r#"{"key":"aaaa"}"#.to_owned(), false)],
+                vec![(r#"{"key":""}"#.to_owned(), false)],
+                vec![(r#"{"key":"\ud800"}"#.to_owned(), true)],
+            ]
+        );
+        for unread in ["^(?!a b)", "^(?!)", "^(?!x)y"] {
+            assert!(
+                planted_in(&field(unread), None, &example).is_err(),
+                "{unread}"
+            );
         }
     }
 

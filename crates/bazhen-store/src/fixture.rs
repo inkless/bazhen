@@ -74,6 +74,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-13-agent-model-and-mode",
         "reads_agents_from_before_launch_options_as_launched_with_no_model_or_mode",
     ),
+    (
+        "2026-12-14-agent-prompts",
+        "keeps_a_given_prompt_until_its_agent_goes",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

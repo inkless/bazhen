@@ -1098,7 +1098,10 @@ mod tests {
                 (404, refused("not_found", &format!("no agent {unknown}"))),
                 (
                     400,
-                    refused("invalid_request", "idempotencyKey is 1 to 200 characters")
+                    refused(
+                        "invalid_request",
+                        "idempotencyKey is 1 to 200 characters, and doesn't start with layer:"
+                    )
                 ),
             ]
         );

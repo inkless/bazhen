@@ -10,16 +10,26 @@
 //! connection.
 
 use std::any::Any;
+use std::fmt;
 use std::ops::Deref;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::{Arc, OnceLock};
 
 use axum::Router;
+use axum::response::Response;
+use bazhen_protocol::agents::LaunchAgentRequest;
+pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode};
+use bazhen_protocol::edge::is_key_length;
+pub use bazhen_protocol::ids::AgentId;
+pub use bazhen_protocol::names::{AgentName, ModelName};
+pub use bazhen_protocol::shells::TuiTheme;
 pub use bazhen_store::{Actor, AppendError, EventKind, LayerEvent};
 use bazhen_store::{Gated, Migration, Owner, Segment};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
+use crate::agents::{AgentError, Agents, Refusal};
 pub use crate::callers::Caller;
 pub use crate::routes::fail;
 pub use crate::routes::path_id::PathId;
@@ -77,11 +87,84 @@ pub struct Routes {
     pub socket_only: Router,
 }
 
-/// What every handle of a layer's holds: the store, and what the layer owns there.
+/// What every handle of a layer's holds: the store, what the layer owns there, and the agents
+/// it launches through, once the daemon runs them.
 #[derive(Debug, Clone)]
 struct Handle {
     store: Writer,
     owner: Owner,
+    layer: &'static str,
+    agents: Launcher,
+}
+
+/// The daemon's agents, which every layer's handles share: set once the daemon runs them, and
+/// never on a daemon that runs no terminals.
+pub(crate) type Launcher = Arc<OnceLock<Arc<Agents>>>;
+
+/// What a layer launches an agent with. The core files its prompt and hands it to the harness
+/// as given, never reading it, and files it again as given on each restart: a layer that wants
+/// an agent on a new prompt launches another.
+pub struct Launch {
+    /// A key of the layer's own: a repeat of it answers what the first launch did.
+    pub idempotency_key: String,
+    pub harness: HarnessId,
+    pub cwd: String,
+    /// The project it is in, its directory's name when none.
+    pub project: Option<String>,
+    /// Its name, the project's next default name when none.
+    pub name: Option<AgentName>,
+    pub theme: Option<TuiTheme>,
+    pub compact_window_tokens: Option<u32>,
+    pub model: Option<ModelName>,
+    pub permission_mode: Option<PermissionMode>,
+    pub prompt: String,
+}
+
+impl fmt::Debug for Launch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Launch")
+            .field("idempotency_key", &self.idempotency_key)
+            .field("harness", &self.harness)
+            .field("cwd", &self.cwd)
+            .field("project", &self.project)
+            .field("name", &self.name)
+            .field("theme", &self.theme)
+            .field("compact_window_tokens", &self.compact_window_tokens)
+            .field("model", &self.model)
+            .field("permission_mode", &self.permission_mode)
+            .field("prompt_len", &self.prompt.len())
+            .finish()
+    }
+}
+
+/// The rule a layer's own key holds to, as a refusal of its launch names it.
+pub const LAYER_KEY_RULE: &str = "a layer's idempotencyKey is 1 to 200 characters";
+
+/// Why a layer's launch launched nothing.
+#[derive(Debug, thiserror::Error)]
+pub enum LaunchError<E> {
+    /// The daemon runs no terminals, or doesn't yet.
+    #[error("this daemon runs no agents")]
+    Unavailable,
+    /// The core refused it, as it would the human's launch.
+    #[error(transparent)]
+    Refused(Refused),
+    /// What the launch's own write answered, so the launch recorded nothing.
+    #[error("the launch's own write refused it")]
+    Also(E),
+}
+
+/// The core's refusal of a layer's launch, which a route answers as the core's own launch does.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct Refused(AgentError);
+
+impl Refused {
+    /// The response the core's launch gives for this refusal.
+    #[must_use]
+    pub fn response(&self) -> Response {
+        crate::agent_routes::refusal(&self.0)
+    }
 }
 
 /// A layer's routes' handle on the daemon's store: it reads, and writes only once
@@ -134,6 +217,8 @@ impl Handle {
             .map_err(|_| Unavailable)
     }
 
+    /// Named so as not to be `read`, which the decoder rule takes, given no closure, for a read of
+    /// bytes: this decodes nothing.
     async fn reading<T: Send + 'static>(
         &self,
         job: impl FnOnce(&Gated<'_>) -> rusqlite::Result<T> + Send + 'static,
@@ -147,11 +232,72 @@ impl Handle {
     fn committed(&self) -> watch::Receiver<u64> {
         self.store.committed()
     }
+
+    async fn launch<T, E>(
+        &self,
+        actor: Actor,
+        launch: Launch,
+        also: impl FnOnce(&LayerTx<'_>, &AgentId) -> Result<T, E> + Send + 'static,
+    ) -> Result<(LaunchAgentResponse, Option<T>), LaunchError<E>>
+    where
+        T: Send + 'static,
+        E: Send + 'static,
+    {
+        if !is_key_length(&launch.idempotency_key) {
+            let rule = LAYER_KEY_RULE.to_owned();
+            return Err(LaunchError::Refused(Refused(AgentError::Invalid(rule))));
+        }
+        let agents = Arc::clone(self.agents.get().ok_or(LaunchError::Unavailable)?);
+        let req = LaunchAgentRequest {
+            idempotency_key: format!("layer:{}:{}", self.layer, launch.idempotency_key),
+            harness: launch.harness,
+            cwd: launch.cwd,
+            project: launch.project,
+            theme: launch.theme,
+            name: launch.name,
+            role: None,
+            compact_window_tokens: launch.compact_window_tokens,
+            model: launch.model,
+            permission_mode: launch.permission_mode,
+        };
+        let (owner, prompt) = (self.owner, launch.prompt);
+        let also = move |w: &bazhen_store::Writer<'_>, agent: &AgentId| {
+            also(
+                &LayerTx {
+                    gated: w.gated(owner),
+                    writer: w,
+                    owner,
+                    actor,
+                },
+                agent,
+            )
+        };
+        let launched = agents
+            .completing(
+                move |agents| async move { Ok(agents.launch_given(&req, prompt, also).await) },
+            )
+            .await;
+        match launched {
+            Ok(Ok(launched)) => Ok(launched),
+            Ok(Err(Refusal::Also(err))) => Err(LaunchError::Also(err)),
+            Ok(Err(Refusal::Agent(err))) | Err(err) => Err(LaunchError::Refused(Refused(err))),
+        }
+    }
 }
 
 impl RouteCore {
-    pub(crate) const fn new(store: Writer, owner: Owner) -> Self {
-        Self(Handle { store, owner })
+    pub(crate) const fn new(
+        store: Writer,
+        owner: Owner,
+        layer: &'static str,
+        agents: Launcher,
+    ) -> Self {
+        Self(Handle {
+            store,
+            owner,
+            layer,
+            agents,
+        })
     }
 
     /// A handle writing for `caller`, the request's as the caller guard found it: the human.
@@ -203,6 +349,26 @@ impl ActingCore {
         self.0.write(Actor::User, job).await
     }
 
+    /// Launches an agent with `launch`'s prompt, as the human's launch does, and runs `also` in
+    /// the transaction that records it, its writes the human's: a refusal of either records
+    /// nothing. Its answer is the launch's, and what `also` answered, none for a repeat of the
+    /// key, which answers what the first launch did without running `also` again.
+    ///
+    /// # Errors
+    ///
+    /// [`LaunchError`].
+    pub async fn launch<T, E>(
+        &self,
+        launch: Launch,
+        also: impl FnOnce(&LayerTx<'_>, &AgentId) -> Result<T, E> + Send + 'static,
+    ) -> Result<(LaunchAgentResponse, Option<T>), LaunchError<E>>
+    where
+        T: Send + 'static,
+        E: Send + 'static,
+    {
+        self.0.launch(Actor::User, launch, also).await
+    }
+
     /// Runs `job` on a read-only connection of its own, off the async threads.
     ///
     /// # Errors
@@ -223,8 +389,18 @@ impl ActingCore {
 }
 
 impl WorkCore {
-    pub(crate) const fn new(store: Writer, owner: Owner) -> Self {
-        Self(Handle { store, owner })
+    pub(crate) const fn new(
+        store: Writer,
+        owner: Owner,
+        layer: &'static str,
+        agents: Launcher,
+    ) -> Self {
+        Self(Handle {
+            store,
+            owner,
+            layer,
+            agents,
+        })
     }
 
     /// Runs `job` in one write transaction on the writer's thread, committed only when it answers
@@ -242,6 +418,26 @@ impl WorkCore {
         E: From<rusqlite::Error> + Send + 'static,
     {
         self.0.write(Actor::System, job).await
+    }
+
+    /// Launches an agent with `launch`'s prompt, as the human's launch does, and runs `also` in
+    /// the transaction that records it, its writes the system's: a refusal of either records
+    /// nothing. Its answer is the launch's, and what `also` answered, none for a repeat of the
+    /// key, which answers what the first launch did without running `also` again.
+    ///
+    /// # Errors
+    ///
+    /// [`LaunchError`].
+    pub async fn launch<T, E>(
+        &self,
+        launch: Launch,
+        also: impl FnOnce(&LayerTx<'_>, &AgentId) -> Result<T, E> + Send + 'static,
+    ) -> Result<(LaunchAgentResponse, Option<T>), LaunchError<E>>
+    where
+        T: Send + 'static,
+        E: Send + 'static,
+    {
+        self.0.launch(Actor::System, launch, also).await
     }
 
     /// Runs `job` on a read-only connection of its own, off the async threads.
@@ -343,10 +539,14 @@ fn joining(store: &Writer, routes: &Routes) -> Result<(), String> {
 ///
 /// A line naming the first layer the store didn't open with, or whose routes take a path the core
 /// or an earlier layer serves, or bring a fallback of their own.
-pub(crate) fn routes(store: &Writer, layers: &[Layer]) -> Result<Routes, String> {
+pub(crate) fn routes(
+    store: &Writer,
+    layers: &[Layer],
+    agents: &Launcher,
+) -> Result<Routes, String> {
     let mut all = Routes::default();
     for (layer, owner) in owners(store, layers)? {
-        let core = RouteCore::new(store.clone(), owner);
+        let core = RouteCore::new(store.clone(), owner, layer.name, Arc::clone(agents));
         let own = catch_unwind(AssertUnwindSafe(|| (layer.routes)(core))).map_err(|refusal| {
             format!(
                 "layer {}'s routes can't be built: {}",
@@ -381,15 +581,22 @@ pub(crate) fn routes(store: &Writer, layers: &[Layer]) -> Result<Routes, String>
 ///
 /// # Errors
 ///
-/// As [`owners`], before any layer's work starts.
+/// As [`owners`], before any layer's work starts. The layers' handles launch on `ran`, the
+/// daemon's agents, from here on, and on none when the daemon runs no terminals.
 pub(crate) fn start(
     store: &Writer,
     layers: &[Layer],
+    agents: &Launcher,
+    ran: Option<&Arc<Agents>>,
     token: &CancellationToken,
     tracker: &TaskTracker,
 ) -> Result<(), String> {
+    if let Some(ran) = ran {
+        agents.get_or_init(|| Arc::clone(ran));
+    }
     for (layer, owner) in owners(store, layers)? {
-        (layer.start)(WorkCore::new(store.clone(), owner), token.clone(), tracker);
+        let core = WorkCore::new(store.clone(), owner, layer.name, Arc::clone(agents));
+        (layer.start)(core, token.clone(), tracker);
     }
     Ok(())
 }
@@ -405,8 +612,10 @@ mod tests {
     use tower::ServiceExt as _;
 
     use super::*;
+    use crate::agents::tests::{Fixture, Setup, setup_with};
     use crate::events::{Cursor, Feed, Next};
     use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
+    use crate::testing::stub_harness::{StubHarness, pull};
     use crate::testing::{TempDir, runtime};
 
     const NOTES: &[Migration] = &[Migration {
@@ -541,7 +750,7 @@ mod tests {
     /// The socket's router and loopback HTTP's, the human's caller on each, with `LAYER`'s
     /// routes.
     fn routers(writer: &Writer) -> (Router, Router) {
-        let layered = routes(writer, &[LAYER]).unwrap();
+        let layered = routes(writer, &[LAYER], &Launcher::default()).unwrap();
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer.clone());
         let gate = crate::routes::Gate {
             allow: crate::guard::allowlists(7900, None, &[]),
@@ -588,9 +797,14 @@ mod tests {
     fn streams_the_event_a_layer_s_job_appends_with_only_the_keys_its_type_streams() {
         let dir = TempDir::new("layer-events");
         let writer = layered_store(&dir);
-        let core = RouteCore::new(writer.clone(), writer.owner("notes").unwrap())
-            .acting_for(&Caller(None))
-            .unwrap();
+        let core = RouteCore::new(
+            writer.clone(),
+            writer.owner("notes").unwrap(),
+            "notes",
+            Launcher::default(),
+        )
+        .acting_for(&Caller(None))
+        .unwrap();
         let id = runtime()
             .block_on(core.write(|tx| tx.append(&kept())))
             .unwrap()
@@ -651,8 +865,13 @@ mod tests {
     /// How many notes `writer`'s store holds.
     fn notes_in(writer: &Writer) -> Result<rusqlite::Result<i64>, Unavailable> {
         runtime().block_on(
-            RouteCore::new(writer.clone(), writer.owner(LAYER.name).unwrap())
-                .read(|db| db.query_row("SELECT count(*) FROM notes", (), |row| row.get(0))),
+            RouteCore::new(
+                writer.clone(),
+                writer.owner(LAYER.name).unwrap(),
+                LAYER.name,
+                Launcher::default(),
+            )
+            .read(|db| db.query_row("SELECT count(*) FROM notes", (), |row| row.get(0))),
         )
     }
 
@@ -667,7 +886,15 @@ mod tests {
         let token = CancellationToken::new();
         let tracker = TaskTracker::new();
         runtime().block_on(async {
-            start(&writer, &[working], &token, &tracker).unwrap();
+            start(
+                &writer,
+                &[working],
+                &Launcher::default(),
+                None,
+                &token,
+                &tracker,
+            )
+            .unwrap();
             tracker.close();
             token.cancel();
             tracker.wait().await;
@@ -709,7 +936,15 @@ mod tests {
         let token = CancellationToken::new();
         let tracker = TaskTracker::new();
         runtime().block_on(async {
-            start(&writer, &[keeping], &token, &tracker).unwrap();
+            start(
+                &writer,
+                &[keeping],
+                &Launcher::default(),
+                None,
+                &token,
+                &tracker,
+            )
+            .unwrap();
             tracker.close();
             token.cancel();
             tracker.wait().await;
@@ -721,7 +956,12 @@ mod tests {
     fn refuses_an_agent_s_call_to_a_layer_s_route_and_writes_nothing() {
         let dir = TempDir::new("layer-actor-refused");
         let writer = layered_store(&dir);
-        let core = RouteCore::new(writer.clone(), writer.owner(LAYER.name).unwrap());
+        let core = RouteCore::new(
+            writer.clone(),
+            writer.owner(LAYER.name).unwrap(),
+            LAYER.name,
+            Launcher::default(),
+        );
         let agent = Caller(Some(AgentId::mint(1, [1; 16])));
         let status = runtime().block_on(keep(State(core.clone()), Extension(agent.clone())));
         assert_eq!(
@@ -786,10 +1026,15 @@ mod tests {
             ..Layer::named("other")
         };
         let refusals = [
-            routes(&writer, &[LAYER, other(on_health)]).map(drop),
-            routes(&writer, &[LAYER, other(on_notes)]).map(drop),
-            routes(&writer, &[LAYER, other(falling_back)]).map(drop),
-            routes(&writer, &[LAYER, Layer::named("ghost")]).map(drop),
+            routes(&writer, &[LAYER, other(on_health)], &Launcher::default()).map(drop),
+            routes(&writer, &[LAYER, other(on_notes)], &Launcher::default()).map(drop),
+            routes(&writer, &[LAYER, other(falling_back)], &Launcher::default()).map(drop),
+            routes(
+                &writer,
+                &[LAYER, Layer::named("ghost")],
+                &Launcher::default(),
+            )
+            .map(drop),
         ];
         assert_eq!(
             refusals,
@@ -837,8 +1082,8 @@ mod tests {
             ..Layer::named("other")
         };
         let refusals = [
-            routes(&writer, &[LAYER, other(unrooted)]).map(drop),
-            routes(&writer, &[LAYER, other(twice)]).map(drop),
+            routes(&writer, &[LAYER, other(unrooted)], &Launcher::default()).map(drop),
+            routes(&writer, &[LAYER, other(twice)], &Launcher::default()).map(drop),
         ];
         assert_eq!(
             refusals,
@@ -850,6 +1095,241 @@ mod tests {
                         .to_owned()
                 ),
             ]
+        );
+    }
+
+    const SEGMENTS: &[bazhen_store::Segment] = &[LAYER.segment()];
+
+    /// The agents, on a store opened with `LAYER`, `stub` serving their harness, and the handle of
+    /// what `LAYER` starts, launching on them.
+    fn launching(stub: &StubHarness) -> (Fixture, WorkCore) {
+        let f = setup_with(Setup {
+            harnesses: stub.served_as(HarnessId::ClaudeCode),
+            layers: SEGMENTS,
+            ..Setup::default()
+        });
+        let agents = Launcher::default();
+        agents.get_or_init(|| Arc::clone(&f.agents));
+        let owner = f.store.owner(LAYER.name).unwrap();
+        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
+        (f, core)
+    }
+
+    fn launch(key: &str) -> Launch {
+        Launch {
+            idempotency_key: key.to_owned(),
+            harness: HarnessId::ClaudeCode,
+            cwd: "~/repo".to_owned(),
+            project: None,
+            name: None,
+            theme: None,
+            compact_window_tokens: None,
+            model: None,
+            permission_mode: None,
+            prompt: "Keep the notes short.".to_owned(),
+        }
+    }
+
+    /// Adds a note and appends `note.kept`, answering the event's id.
+    fn keeping(tx: &LayerTx<'_>, _: &AgentId) -> Result<u64, AppendError> {
+        tx.execute("INSERT INTO notes (body) VALUES ('kept')", ())
+            .map_err(AppendError::from)?;
+        tx.append(&kept())
+    }
+
+    fn notes_of(f: &Fixture) -> i64 {
+        let owner = f.store.owner(LAYER.name).unwrap();
+        f.store
+            .reader()
+            .unwrap()
+            .gated(owner)
+            .query_row("SELECT count(*) FROM notes", (), |row| row.get(0))
+            .unwrap()
+    }
+
+    fn kinds_and_actors(f: &Fixture) -> Vec<(String, String)> {
+        let reader = f.store.reader().unwrap();
+        let events = reader.reads().events(0, 100).unwrap();
+        events
+            .into_iter()
+            .filter(|e| e.kind.starts_with("agent.") || e.kind.starts_with("note."))
+            .map(|e| (e.kind, e.actor))
+            .collect()
+    }
+
+    #[test]
+    fn launches_on_the_prompt_given_with_what_its_write_adds_in_the_same_transaction_once() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let [first, again] = [(); 2].map(|()| {
+            runtime()
+                .block_on(core.launch(launch("k-1"), keeping))
+                .unwrap()
+        });
+        let started = stub.launches.lock().unwrap().clone();
+        let filed = started
+            .iter()
+            .map(|l| std::fs::read_to_string(l.instructions_file.as_ref().unwrap()).unwrap())
+            .collect::<Vec<_>>();
+        let given = f
+            .store
+            .reader()
+            .unwrap()
+            .reads()
+            .given_prompt(first.0.agent_id.as_str())
+            .unwrap();
+        assert_eq!(
+            (
+                started
+                    .iter()
+                    .map(|l| (l.instructions.clone(), l.instructions_changed))
+                    .collect::<Vec<_>>(),
+                filed,
+                given,
+                first.1.is_some(),
+                again.0 == first.0,
+                again.1,
+                notes_of(&f),
+                kinds_and_actors(&f),
+            ),
+            (
+                vec![(Some("Keep the notes short.".to_owned()), false)],
+                vec!["Keep the notes short.".to_owned()],
+                Some("Keep the notes short.".to_owned()),
+                true,
+                true,
+                None,
+                1,
+                vec![
+                    ("agent.launched".to_owned(), "system".to_owned()),
+                    ("note.kept".to_owned(), "system".to_owned()),
+                    ("agent.running".to_owned(), "system".to_owned()),
+                ],
+            )
+        );
+    }
+
+    #[test]
+    fn refuses_a_repeat_of_a_launch_s_key_with_another_prompt_as_another_request() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let other = Launch {
+            prompt: "Keep the notes long.".to_owned(),
+            ..launch("k-1")
+        };
+        let [first, changed, same] = [launch("k-1"), other, launch("k-1")].map(|asked| {
+            match runtime().block_on(core.launch(asked, keeping)) {
+                Ok((answer, _)) => Ok(answer.agent_id),
+                Err(LaunchError::Refused(refused)) => Err(refused.response().status()),
+                Err(other) => panic!("{other:?}"),
+            }
+        });
+        assert_eq!(
+            (
+                changed,
+                same,
+                stub.launches.lock().unwrap().len(),
+                notes_of(&f)
+            ),
+            (Err(StatusCode::CONFLICT), first, 1, 1)
+        );
+    }
+
+    #[test]
+    fn refuses_a_launch_whose_own_key_is_empty_or_longer_than_a_request_s_may_be() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let said = ["", &"k".repeat(201), &"k".repeat(200)].map(|key| {
+            match runtime().block_on(core.launch(launch(key), keeping)) {
+                Ok(_) => Ok(()),
+                Err(LaunchError::Refused(refused)) => Err(refused.to_string()),
+                Err(other) => panic!("{other:?}"),
+            }
+        });
+        let refused = Err(LAYER_KEY_RULE.to_owned());
+        assert_eq!(
+            (said, stub.launches.lock().unwrap().len(), notes_of(&f)),
+            ([refused.clone(), refused, Ok(())], 1, 1)
+        );
+    }
+
+    #[test]
+    fn records_and_starts_nothing_when_the_launch_s_own_write_refuses_it() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let refused = runtime().block_on(core.launch(launch("k-1"), |tx, agent| {
+            keeping(tx, agent)?;
+            Err::<(), _>(AppendError::Refused {
+                event: "note.kept",
+                reason: "not this one".to_owned(),
+            })
+        }));
+        assert!(
+            matches!(refused, Err(LaunchError::Also(AppendError::Refused { .. }))),
+            "{refused:?}"
+        );
+        assert_eq!(
+            (
+                kinds_and_actors(&f),
+                notes_of(&f),
+                stub.launches.lock().unwrap().len(),
+                f.prompt_files(),
+            ),
+            (Vec::new(), 0, 0, Vec::<String>::new())
+        );
+    }
+
+    #[test]
+    fn answers_a_launch_unavailable_while_the_daemon_runs_no_agents() {
+        let dir = TempDir::new("layer-no-agents");
+        let writer = layered_store(&dir);
+        let owner = writer.owner(LAYER.name).unwrap();
+        let core = WorkCore::new(writer.clone(), owner, LAYER.name, Launcher::default());
+        let refused = runtime().block_on(core.launch(launch("k-1"), keeping));
+        assert!(
+            matches!(refused, Err(LaunchError::Unavailable)),
+            "{refused:?}"
+        );
+        assert_eq!(actors(&writer), Vec::<String>::new());
+    }
+
+    #[test]
+    fn launches_through_the_agents_the_daemon_starts_its_layers_on_and_none_without() {
+        let stub = StubHarness::new(pull());
+        let (f, _) = launching(&stub);
+        let launches = [Some(&f.agents), None].map(|ran| {
+            let agents = Launcher::default();
+            let (token, tracker) = (CancellationToken::new(), TaskTracker::new());
+            start(&f.store, &[LAYER], &agents, ran, &token, &tracker).unwrap();
+            let owner = f.store.owner(LAYER.name).unwrap();
+            let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
+            let key = if ran.is_some() { "k-1" } else { "k-2" };
+            match runtime().block_on(core.launch(launch(key), keeping)) {
+                Ok(_) => "launched",
+                Err(LaunchError::Unavailable) => "unavailable",
+                Err(_) => "refused",
+            }
+        });
+        assert_eq!(launches, ["launched", "unavailable"]);
+    }
+
+    #[test]
+    fn says_no_word_of_a_launch_s_prompt_in_its_debug_or_its_refusal() {
+        let stub = StubHarness::new(pull());
+        let (_f, core) = launching(&stub);
+        let codex = Launch {
+            harness: HarnessId::Codex,
+            ..launch("k-1")
+        };
+        let shown = format!("{codex:?}");
+        let refused = runtime().block_on(core.launch(codex, keeping)).unwrap_err();
+        let said = [shown.clone(), refused.to_string(), format!("{refused:?}")];
+        assert!(shown.contains("prompt_len: 21"), "{shown}");
+        assert_eq!(
+            said.iter()
+                .filter(|said| said.contains("notes short"))
+                .collect::<Vec<_>>(),
+            Vec::<&String>::new()
         );
     }
 }

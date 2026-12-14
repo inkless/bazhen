@@ -542,9 +542,13 @@ impl JsonSchema for MessageBody {
     }
 }
 
-/// The key a request is made once by: 1 to 200 long.
+/// The key a request is made once by: 1 to 200 long, not starting with `layer:`, which only a
+/// layer's keys do.
 #[derive(Debug)]
 pub struct IdempotencyKey;
+
+/// [`IdempotencyKey`]'s start: any but `layer:`.
+pub const KEY_PATTERN: &str = "^(?!layer:)";
 
 impl JsonSchema for IdempotencyKey {
     fn schema_name() -> Cow<'static, str> {
@@ -552,7 +556,13 @@ impl JsonSchema for IdempotencyKey {
     }
 
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        schemars::json_schema!({ "type": "string", "minLength": 1, "maxLength": 200 })
+        schemars::json_schema!({
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": KEY_PATTERN,
+            "x-bazhen-message": crate::edge::KEY_RULE,
+        })
     }
 }
 

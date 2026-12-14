@@ -11,6 +11,7 @@ pub(crate) mod view;
 pub(crate) mod watch;
 
 use std::collections::{BTreeMap, HashMap};
+use std::convert::Infallible;
 use std::future::Future;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -149,7 +150,8 @@ pub(crate) const NO_HOOK: &str = "this daemon can't launch agents: bazhen-hook, 
 /// The request as a launch key keeps it: as it was asked, before its directory was resolved.
 /// It holds no launcher, as the TypeScript daemon's held none: a launch an agent makes is under a
 /// key that names it, so keeping it too would only make this daemon's records differ from that
-/// one's.
+/// one's. A prompt a layer gives it is kept by its hash alone, so a repeat of the key with
+/// another prompt is another request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Asked {
     harness: HarnessId,
@@ -163,10 +165,12 @@ struct Asked {
     model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     permission_mode: Option<PermissionMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    given_hash: Option<String>,
 }
 
 impl Asked {
-    fn of(req: &LaunchAgentRequest) -> Self {
+    fn of(req: &LaunchAgentRequest, given: Option<&str>) -> Self {
         Self {
             harness: req.harness,
             cwd: req.cwd.clone(),
@@ -178,6 +182,7 @@ impl Asked {
             role: req.role.as_ref().map(|role| role.as_str().to_owned()),
             model: req.model.as_ref().map(|model| model.as_str().to_owned()),
             permission_mode: req.permission_mode,
+            given_hash: given.map(|text| Composed::given(text).hash),
         }
     }
 }
@@ -394,6 +399,8 @@ struct Recording {
     permission_mode: Option<PermissionMode>,
     /// The agent launching it, to delegate to it; none for the human's launch.
     launched_by: Option<AgentId>,
+    /// Its prompt, when the core didn't compose it, kept for its restarts.
+    given: Option<String>,
 }
 
 /// What a recorded launch goes on to start with.
@@ -632,7 +639,7 @@ impl Agents {
         req: &LaunchAgentRequest,
         by: Option<&AgentId>,
     ) -> Result<LaunchAgentResponse, AgentError> {
-        Ok(self.launch_recorded(req, by).await?.0)
+        Ok(self.launch_composed(req, by).await?.0)
     }
 
     /// Launches one agent for `by` to delegate to, as `launch_as` does, answered once the launch
@@ -644,30 +651,68 @@ impl Agents {
         req: &LaunchAgentRequest,
         by: &AgentId,
     ) -> Result<LaunchAgentResponse, AgentError> {
-        let (answer, settled) = self.launch_recorded(req, Some(by)).await?;
+        let (answer, settled) = self.launch_composed(req, Some(by)).await?;
         if settled {
             return Ok(answer);
         }
         drop(self.deps.turns.take(answer.agent_id.as_str()).await);
-        Ok(self.launch_recorded(req, Some(by)).await?.0)
+        Ok(self.launch_composed(req, Some(by)).await?.0)
     }
 
-    /// Launches one agent, as `launch_as` does, answering whether the launch has settled: one
-    /// this call started has, and one its key replays may still be starting.
-    async fn launch_recorded(
+    /// Launches one agent with the prompt the fleet's text and its role compose, as `launch_as`
+    /// does, answering whether the launch has settled.
+    async fn launch_composed(
         &self,
         req: &LaunchAgentRequest,
         by: Option<&AgentId>,
     ) -> Result<(LaunchAgentResponse, bool), AgentError> {
-        let asked = Asked::of(req);
+        let nothing = |_: &StoreWriter<'_>, _: &AgentId| Ok::<(), Infallible>(());
+        match self.launch_recorded(req, by, None, nothing).await {
+            Ok((answer, settled, _)) => Ok((answer, settled)),
+            Err(Refusal::Agent(err)) => Err(err),
+        }
+    }
+
+    /// Launches one agent for a layer, as the human's launch does, its prompt `prompt` as given,
+    /// and what `also` writes in the transaction that records it. A repeat of the key answers what
+    /// the first did and runs `also` no more, answering none of what it wrote.
+    pub(crate) async fn launch_given<T, E>(
+        &self,
+        req: &LaunchAgentRequest,
+        prompt: String,
+        also: impl FnOnce(&StoreWriter<'_>, &AgentId) -> Result<T, E> + Send + 'static,
+    ) -> Result<(LaunchAgentResponse, Option<T>), Refusal<E>>
+    where
+        T: Send + 'static,
+        E: Send + 'static,
+    {
+        let (answer, _, wrote) = self.launch_recorded(req, None, Some(prompt), also).await?;
+        Ok((answer, wrote))
+    }
+
+    /// Launches one agent, as `launch_as` does, its prompt `given` or else composed, answering
+    /// whether the launch has settled, one this call started has, and one its key replays may
+    /// still be starting, and what `also` wrote, none for a replay.
+    async fn launch_recorded<T, E>(
+        &self,
+        req: &LaunchAgentRequest,
+        by: Option<&AgentId>,
+        given: Option<String>,
+        also: impl FnOnce(&StoreWriter<'_>, &AgentId) -> Result<T, E> + Send + 'static,
+    ) -> Result<(LaunchAgentResponse, bool, Option<T>), Refusal<E>>
+    where
+        T: Send + 'static,
+        E: Send + 'static,
+    {
+        let asked = Asked::of(req, given.as_deref());
         let key = req.idempotency_key.clone();
         // A retry gets the first answer, whatever has happened to the directory since.
         let (k, a) = (key.clone(), asked.clone());
         if let Some(prior) = self.write(move |w| replayed(w, &k, &a)).await? {
-            return Ok((prior.response, prior.settled));
+            return Ok((prior.response, prior.settled, None));
         }
         if !self.deps.hook_built {
-            return Err(AgentError::Unavailable(NO_HOOK.to_owned()));
+            return Err(AgentError::Unavailable(NO_HOOK.to_owned()).into());
         }
         let harness = self.deps.harnesses.get(req.harness).ok_or_else(|| {
             AgentError::Unsupported(format!(
@@ -683,9 +728,10 @@ impl Agents {
             return Err(AgentError::Invalid(format!(
                 "no role is defined as {}: bazhen roles lists them",
                 role.as_str()
-            )));
+            ))
+            .into());
         }
-        let cwd = resolve_directory(&req.cwd, &self.deps.home)?;
+        let cwd = resolve_directory(&req.cwd, &self.deps.home).map_err(AgentError::from)?;
         let cwd = match by {
             Some(by) => self.beneath_launcher(cwd, by).await?,
             None => cwd,
@@ -694,7 +740,10 @@ impl Agents {
         let agent: AgentId = minted()?;
         let terminal: TerminalId = minted()?;
         // Written before the launch is recorded, so a write that fails records nothing.
-        let prompt = compose(FLEET, &roles.book, req.role.as_ref());
+        let prompt = match &given {
+            Some(text) => Composed::given(text),
+            None => compose(FLEET, &roles.book, req.role.as_ref()),
+        };
         let prompt_file = self
             .deps
             .prompts
@@ -718,13 +767,16 @@ impl Agents {
             model: req.model.clone(),
             permission_mode: req.permission_mode,
             launched_by: by.cloned(),
+            given,
         };
-        let recorded = self.record_launch(&key, asked.clone(), recording).await;
-        let (launched, name, environment) = match recorded {
+        let recorded = self
+            .record_launch(&key, asked.clone(), recording, also)
+            .await;
+        let ((launched, name, environment), wrote) = match recorded {
             Ok(Ok(recorded)) => recorded,
             Ok(Err(prior)) => {
                 self.deps.prompts.remove(&agent);
-                return Ok((prior.response, prior.settled));
+                return Ok((prior.response, prior.settled, None));
             }
             Err(err) => {
                 self.deps.prompts.remove(&agent);
@@ -749,6 +801,7 @@ impl Agents {
         Ok((
             self.settle_start(&key, asked, launched, launching).await?,
             true,
+            Some(wrote),
         ))
     }
 
@@ -814,79 +867,141 @@ impl Agents {
     /// Records the launch, its name chosen and the budget's slot taken, and the key's answer, in
     /// one transaction: a repeat sees exactly what has been done so far, and two launches can't
     /// take one name. A launch the key already answered, meanwhile, is that answer.
-    async fn record_launch(
+    ///
+    /// What `also` writes is in that transaction too, after the agent is recorded, and a refusal
+    /// of its own records nothing. The launch's event is the system's, as the human's is, whoever
+    /// asked for it.
+    async fn record_launch<T, E>(
         &self,
         key: &str,
         asked: Asked,
         launch: Recording,
-    ) -> Result<Result<(LaunchAgentResponse, String, EnvironmentId), Replayed>, AgentError> {
+        also: impl FnOnce(&StoreWriter<'_>, &AgentId) -> Result<T, E> + Send + 'static,
+    ) -> Result<Result<(Recorded, T), Replayed>, Refusal<E>>
+    where
+        T: Send + 'static,
+        E: Send + 'static,
+    {
         let budget = Arc::clone(&self.deps.budget);
         let limits = self.deps.launch_limits;
         let key = key.to_owned();
-        self.write(move |w| {
-            // Under the same transaction as the record, so two launches with one key make one.
-            if let Some(prior) = replayed(w, &key, &asked)? {
-                return Ok(Err(prior));
-            }
-            let reads = w.reads();
-            // In the write that records the launch, so two launches at once can't both pass;
-            // a launch its key already answered is replayed above, not counted again.
-            if let Some(by) = &launch.launched_by {
-                check_launch_limits(reads, by, limits)?;
-            }
-            let (name, name_ordinal) = match &asked.name {
-                None => {
-                    let (name, ordinal) = reads.next_default_name(&launch.project)?;
-                    (name, Some(ordinal))
+        let job =
+            move |w: &StoreWriter<'_>| -> Result<Result<(Recorded, T), Replayed>, Refusal<E>> {
+                let agent = launch.agent.clone();
+                let given = launch.given.clone();
+                let recorded = match record(w, &key, asked, launch, &budget, limits)? {
+                    Ok(recorded) => recorded,
+                    Err(prior) => return Ok(Err(prior)),
+                };
+                if let Some(text) = &given {
+                    w.give_prompt(agent.as_str(), text)
+                        .map_err(AgentError::from)?;
                 }
-                Some(name) if reads.live_agent_named(name)?.is_some() => {
-                    return Err(AgentError::NameTaken(name.clone()));
-                }
-                Some(name) => (name.clone(), None),
+                let wrote = also(w, &agent).map_err(Refusal::Also)?;
+                Ok(Ok((recorded, wrote)))
             };
-            budget.admit(Counts {
-                open: reads.open_terminals()?,
-                starting: reads.starting_terminals()?,
-            })?;
-            let environment = w.local_environment()?;
-            let id = w.append(&NewEvent::Agent {
-                agent: launch.agent.clone(),
-                actor: "system".to_owned(),
-                change: AgentChange::Launched(AgentLaunched {
-                    environment_id: environment.clone(),
-                    harness: launch.harness,
-                    project: launch.project,
-                    cwd: launch.cwd,
-                    terminal_id: Some(launch.terminal.clone()),
-                    launched_by: launch.launched_by.clone(),
-                    name: Some(name.clone()),
-                    name_ordinal,
-                    runtime: Some(RUNTIME.to_owned()),
-                    role: launch.role,
-                    prompt_hash: Some(launch.prompt_hash),
-                    compact_window_tokens: launch.compact_window_tokens,
-                    model: launch.model,
-                    permission_mode: launch.permission_mode,
-                }),
-            })?;
-            let response = LaunchAgentResponse {
-                agent_id: launch.agent,
-                terminal_id: Some(launch.terminal),
-                event_ids: vec![id],
-            };
-            w.remember(
-                &key,
-                &LaunchRecord {
-                    request: asked,
-                    response: response.clone(),
-                    failed: false,
-                },
-            )?;
-            Ok(Ok((response, name, environment)))
-        })
-        .await
+        self.deps
+            .store
+            .run(move |store| store.write(job))
+            .await
+            .map_err(AgentError::from)?
     }
+}
 
+/// What a recorded launch answers: the key's answer, the name it took and where it runs.
+type Recorded = (LaunchAgentResponse, String, EnvironmentId);
+
+/// Why a launch was refused: the core's reason, or what the write its caller added refused.
+#[derive(Debug)]
+pub(crate) enum Refusal<E> {
+    Agent(AgentError),
+    Also(E),
+}
+
+impl<E> From<AgentError> for Refusal<E> {
+    fn from(err: AgentError) -> Self {
+        Self::Agent(err)
+    }
+}
+
+impl<E> From<rusqlite::Error> for Refusal<E> {
+    fn from(err: rusqlite::Error) -> Self {
+        Self::Agent(err.into())
+    }
+}
+
+/// Records the launch, its name chosen and the budget's slot taken, and the key's answer, in
+/// `w`'s transaction, as `record_launch` describes.
+fn record(
+    w: &StoreWriter<'_>,
+    key: &str,
+    asked: Asked,
+    launch: Recording,
+    budget: &Budget,
+    limits: LaunchLimits,
+) -> Result<Result<Recorded, Replayed>, AgentError> {
+    // Under the same transaction as the record, so two launches with one key make one.
+    if let Some(prior) = replayed(w, key, &asked)? {
+        return Ok(Err(prior));
+    }
+    let reads = w.reads();
+    // In the write that records the launch, so two launches at once can't both pass;
+    // a launch its key already answered is replayed above, not counted again.
+    if let Some(by) = &launch.launched_by {
+        check_launch_limits(reads, by, limits)?;
+    }
+    let (name, name_ordinal) = match &asked.name {
+        None => {
+            let (name, ordinal) = reads.next_default_name(&launch.project)?;
+            (name, Some(ordinal))
+        }
+        Some(name) if reads.live_agent_named(name)?.is_some() => {
+            return Err(AgentError::NameTaken(name.clone()));
+        }
+        Some(name) => (name.clone(), None),
+    };
+    budget.admit(Counts {
+        open: reads.open_terminals()?,
+        starting: reads.starting_terminals()?,
+    })?;
+    let environment = w.local_environment()?;
+    let id = w.append(&NewEvent::Agent {
+        agent: launch.agent.clone(),
+        actor: "system".to_owned(),
+        change: AgentChange::Launched(AgentLaunched {
+            environment_id: environment.clone(),
+            harness: launch.harness,
+            project: launch.project,
+            cwd: launch.cwd,
+            terminal_id: Some(launch.terminal.clone()),
+            launched_by: launch.launched_by.clone(),
+            name: Some(name.clone()),
+            name_ordinal,
+            runtime: Some(RUNTIME.to_owned()),
+            role: launch.role,
+            prompt_hash: Some(launch.prompt_hash),
+            compact_window_tokens: launch.compact_window_tokens,
+            model: launch.model,
+            permission_mode: launch.permission_mode,
+        }),
+    })?;
+    let response = LaunchAgentResponse {
+        agent_id: launch.agent,
+        terminal_id: Some(launch.terminal),
+        event_ids: vec![id],
+    };
+    w.remember(
+        key,
+        &LaunchRecord {
+            request: asked,
+            response: response.clone(),
+            failed: false,
+        },
+    )?;
+    Ok(Ok((response, name, environment)))
+}
+
+impl Agents {
     /// Starts the agent's harness in its terminal, with a token of this start's own, which is
     /// kept if it starts and abandoned if not. A token that can't be written fails the launch as
     /// the runtime refusing it would. The error is the failure's own text.
@@ -1161,6 +1276,8 @@ pub(crate) mod tests {
         pub(crate) max: u64,
         pub(crate) login_shell: Option<String>,
         pub(crate) launch_limits: LaunchLimits,
+        /// The layers its store opens with.
+        pub(crate) layers: &'static [bazhen_store::Segment],
     }
 
     impl Default for Setup {
@@ -1171,6 +1288,7 @@ pub(crate) mod tests {
                 max: 100,
                 login_shell: None,
                 launch_limits: LaunchLimits::default(),
+                layers: &[],
             }
         }
     }
@@ -1178,8 +1296,8 @@ pub(crate) mod tests {
     pub(crate) fn setup_with(setup: Setup) -> Fixture {
         let dir = TempDir::new("agents");
         let path = dir.path().join("bazhen.db");
-        let (store, thread) =
-            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+        let opened = bazhen_store::Store::open_layered(&path, setup.layers).unwrap();
+        let (store, thread) = crate::writer::start(opened, &path).unwrap();
         let home = dir.path().join("home");
         std::fs::create_dir_all(home.join("repo")).unwrap();
         let home = home.to_string_lossy().into_owned();

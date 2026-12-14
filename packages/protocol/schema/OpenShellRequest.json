@@ -9,7 +9,9 @@
     "idempotencyKey": {
       "maxLength": 200,
       "minLength": 1,
-      "type": "string"
+      "pattern": "^(?!layer:)",
+      "type": "string",
+      "x-bazhen-message": "idempotencyKey is 1 to 200 characters, and doesn't start with layer:"
     },
     "linkedAgentId": {
       "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",

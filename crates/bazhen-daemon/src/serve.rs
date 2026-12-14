@@ -26,7 +26,7 @@ use crate::config::Settings;
 use crate::doctor::Settled;
 use crate::former_folder;
 use crate::guard;
-use crate::layer::{self, Layer, Routes};
+use crate::layer::{self, Launcher, Layer, Routes};
 use crate::lock::{Claim, Lock, claim};
 use crate::private_dir::ensure_private_dir;
 use crate::probe::{probe, silence};
@@ -658,20 +658,23 @@ async fn bind_http(startup: &Startup) -> Result<TcpListener, Refused> {
         })
 }
 
-/// The layers' routes, joined and checked to join the core's, before anything starts or binds.
-fn layered(startup: &Startup, store: &Writer) -> Result<Routes, Refused> {
-    layer::routes(store, startup.layers)
-        .map_err(|clash| Refused::Said(format!("bazhen won't start: {clash}")))
+/// The layers' routes, joined and checked to join the core's, before anything starts or binds,
+/// and the agents their handles launch through, which the daemon sets once it runs them.
+fn layered(startup: &Startup, store: &Writer) -> Result<(Routes, Launcher), Refused> {
+    let agents = Launcher::default();
+    let routes = layer::routes(store, startup.layers, &agents)
+        .map_err(|clash| Refused::Said(format!("bazhen won't start: {clash}")))?;
+    Ok((routes, agents))
 }
 
 /// Serves the socket and loopback HTTP, on `http`, with the layers' `layered` routes, until a stop,
 /// then drains them, and says why it stopped. With `runner`, it runs shells on its terminals, and
-/// ends the runtime's watches at the drain.
+/// ends the runtime's watches at the drain, and the layers launch agents on them.
 async fn listen(
     startup: &Startup,
     serving: Serving,
     store: Writer,
-    layered: Routes,
+    (layered, launcher): (Routes, Launcher),
     runner: Option<Runner>,
     http: TcpListener,
 ) -> Result<Reason, Refused> {
@@ -698,7 +701,8 @@ async fn listen(
         (watching, commands) = (Some(watched), Some(runs));
     }
     let_go(&shared, &tracker, startup, commands.as_ref()).await;
-    layer::start(&store, startup.layers, stop.token(), &tracker)
+    let (ran, token) = (shared.agents.as_ref(), stop.token());
+    layer::start(&store, startup.layers, &launcher, ran, token, &tracker)
         .map_err(|unopened| Refused::Said(format!("bazhen won't start: {unopened}")))?;
     let gate = Gate {
         allow: guard::allowlists(
@@ -1161,9 +1165,13 @@ mod tests {
         )
         .unwrap();
         let notes = runtime().block_on(
-            RouteCore::new(store.clone(), store.owner("notes").unwrap()).read(|db| {
-                db.query_row("SELECT count(*) FROM notes", (), |row| row.get::<_, i64>(0))
-            }),
+            RouteCore::new(
+                store.clone(),
+                store.owner("notes").unwrap(),
+                "notes",
+                crate::layer::Launcher::default(),
+            )
+            .read(|db| db.query_row("SELECT count(*) FROM notes", (), |row| row.get::<_, i64>(0))),
         );
         assert_eq!(
             (refused, notes),
@@ -1176,6 +1184,69 @@ mod tests {
                 Ok(Ok(0))
             )
         );
+    }
+
+    #[test]
+    fn starts_its_layers_on_the_agents_its_runner_runs() {
+        use crate::layer::{HarnessId, Launch, LaunchError, LayerTx, WorkCore};
+        static SAID: std::sync::OnceLock<&str> = std::sync::OnceLock::new();
+        fn launching(core: WorkCore, _: CancellationToken, tracker: &TaskTracker) {
+            tracker.spawn(async move {
+                let launch = Launch {
+                    idempotency_key: "k-1".to_owned(),
+                    harness: HarnessId::ClaudeCode,
+                    cwd: String::new(),
+                    project: None,
+                    name: None,
+                    theme: None,
+                    compact_window_tokens: None,
+                    model: None,
+                    permission_mode: None,
+                    prompt: "p".to_owned(),
+                };
+                let nothing = |_: &LayerTx<'_>, _: &_| Ok::<(), std::convert::Infallible>(());
+                let said = match core.launch(launch, nothing).await {
+                    Ok(_) => "launched",
+                    Err(LaunchError::Unavailable) => "unavailable",
+                    Err(LaunchError::Refused(_)) => "refused",
+                    Err(LaunchError::Also(never)) => match never {},
+                };
+                let _ = SAID.set(said);
+            });
+        }
+        const LAYERS: &[Layer] = &[Layer {
+            start: launching,
+            ..Layer::named("launching")
+        }];
+        let home = TempDir::new("layer-launch");
+        let startup = Startup {
+            layers: LAYERS,
+            ..startup(home.path())
+        };
+        std::fs::create_dir_all(&startup.home).unwrap();
+        let socket = PathBuf::from(&startup.paths.socket);
+        let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
+        let runner = faked(&startup);
+        runtime().block_on(async {
+            let tracker = TaskTracker::new();
+            let serving = tracker
+                .spawn(async move { bound_listen(&startup, QUICK, store, Some(runner)).await });
+            let health = b"GET /v1/health HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n";
+            ask(&socket, health).await;
+            let said = tokio::time::timeout(Duration::from_secs(5), async {
+                loop {
+                    if let Some(said) = SAID.get() {
+                        break *said;
+                    }
+                    tokio::task::yield_now().await;
+                }
+            })
+            .await;
+            ask(&socket, STOP).await;
+            let _ = tokio::time::timeout(Duration::from_secs(5), serving).await;
+            assert_eq!(said, Ok("refused"));
+        });
+        writer.finish();
     }
 
     #[test]

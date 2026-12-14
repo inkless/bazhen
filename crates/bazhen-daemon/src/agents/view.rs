@@ -82,6 +82,8 @@ impl AgentView for AgentsView {
 
 #[cfg(test)]
 mod tests {
+    use std::convert::Infallible;
+
     use bazhen_harness::Waiting;
     use bazhen_protocol::agents::{ExternalRef, ExternalRefKind};
     use bazhen_protocol::ids::{AgentId, EnvironmentId};
@@ -241,5 +243,31 @@ mod tests {
         for run in &runs {
             assert_eq!(*run, (run.0, vec![TuiTheme::Dark], run.0), "{runs:?}");
         }
+    }
+
+    #[test]
+    fn says_no_prompt_changed_of_an_agent_on_a_prompt_the_core_didn_t_compose() {
+        let f = stubbed(&StubHarness::new(pull()));
+        let nothing = |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(());
+        let given = "Keep the notes short.".to_owned();
+        runtime()
+            .block_on(f.agents.launch_given(&request("k-1"), given, nothing))
+            .unwrap();
+        runtime().block_on(f.launch(request("k-2"))).unwrap();
+        let view = SnapshotView {
+            host: "host".to_owned(),
+            restart_holders: std::collections::HashMap::new(),
+            shells_report: false,
+            opening_give_up: None,
+        };
+        let snapshot = f
+            .store
+            .reader()
+            .unwrap()
+            .reads()
+            .snapshot_with_agents(&view, &f.agents.view(), None)
+            .unwrap();
+        let changed: Vec<_> = snapshot.agents.iter().map(|a| a.prompt_changed).collect();
+        assert_eq!(changed, [false, false]);
     }
 }

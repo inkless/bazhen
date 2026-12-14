@@ -142,7 +142,11 @@ fn holds(holds: bool, rule: &str) -> Result<(), Refused> {
 }
 
 /// The rule an idempotency key holds to, as a refusal names it.
-pub const KEY_RULE: &str = "idempotencyKey is 1 to 200 characters";
+pub const KEY_RULE: &str = "idempotencyKey is 1 to 200 characters, and doesn't start with layer:";
+
+/// What starts each key a layer makes, which no request's key may: so a layer's key and a
+/// request's are never one.
+pub const LAYER_KEY_PREFIX: &str = "layer:";
 
 /// The rule a task's title holds to, as a refusal names it.
 pub const TITLE_RULE: &str = "title is 1 to 200 characters once trimmed, with no control \
@@ -230,9 +234,16 @@ pub const ESCALATION_SUMMARY_RULE: &str = "summary is 1 to 2000 characters once 
 /// The rule the task an escalation names holds to, as a refusal names it.
 pub const ESCALATION_TASK_RULE: &str = "taskId is a task id";
 
-/// Whether `key` is an idempotency key: 1 to 200 code points.
+/// Whether `key` is an idempotency key: 1 to 200 code points, not starting with
+/// [`LAYER_KEY_PREFIX`].
 #[must_use]
 pub fn is_key(key: &str) -> bool {
+    is_key_length(key) && !key.starts_with(LAYER_KEY_PREFIX)
+}
+
+/// Whether `key` is as long as an idempotency key is: 1 to 200 code points.
+#[must_use]
+pub fn is_key_length(key: &str) -> bool {
     (1..=IDEMPOTENCY_KEY_MAX_CHARS).contains(&chars(key))
 }
 
@@ -1225,6 +1236,26 @@ mod tests {
             let body = json!({ "idempotencyKey": KEY, "name": name });
             assert!(refused::<RenameShellRequest>(&body), "{body}");
         }
+    }
+
+    #[test]
+    fn refuses_a_request_s_key_that_starts_as_a_layer_s_keys_do() {
+        let note =
+            |key: &str| verdict::<DismissAttentionRequest>(&json!({ "idempotencyKey": key })).err();
+        let refused = Some(KEY_RULE.to_owned());
+        assert_eq!(
+            [
+                "layer:work:k-1",
+                "layer:",
+                "layer",
+                "layers:x",
+                "Layer:x",
+                "a layer:x",
+                "l"
+            ]
+            .map(note),
+            [refused.clone(), refused, None, None, None, None, None]
+        );
     }
 
     #[test]
