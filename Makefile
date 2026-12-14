@@ -91,10 +91,11 @@ rust-schema-check: ## Check the published schema and generated protocol are curr
 affected: ## Print which test jobs a change can affect, as GitHub Actions outputs
 	exec scripts/xtask.sh xtask affected $(value ARGS)
 
-# For CI's rust (linux) check: ARGS="--gates=<result> --select=<result> --gated=<select's output>".
-.PHONY: gates-passed
-gates-passed: ## Pass when CI's Rust gates passed, or were skipped by a select that named none
-	exec scripts/xtask.sh xtask gates-passed $(value ARGS)
+# For CI's checks that stand for a job select may skip: ARGS="--job=<result> --select=<result>
+# --runs=<select's output for the job>".
+.PHONY: job-passed
+job-passed: ## Pass when a CI job passed, or was skipped by a select that said it needn't run
+	exec scripts/xtask.sh xtask job-passed $(value ARGS)
 
 .PHONY: dev
 dev: ## The daemon and the web client's dev server, until Ctrl-C

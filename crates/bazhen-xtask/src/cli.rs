@@ -72,16 +72,16 @@ fn command() -> Command {
                 .arg(Arg::new("base").long("base")),
         )
         .subcommand(
-            Command::new("gates-passed")
+            Command::new("job-passed")
                 .about(
-                    "Pass when the rust (linux) check's gates leg passed, or was skipped by a \
-                     select that succeeded and named no gate: --gates and --select are the jobs' \
-                     results, --gated select's gates output",
+                    "Pass when a CI job passed, or was skipped by a select that succeeded and \
+                     said it needn't run: --job and --select are the jobs' results, --runs \
+                     select's output for the job",
                 )
                 .disable_help_flag(true)
-                .arg(Arg::new("gates").long("gates").required(true))
+                .arg(Arg::new("job").long("job").required(true))
                 .arg(Arg::new("select").long("select").required(true))
-                .arg(Arg::new("gated").long("gated").required(true)),
+                .arg(Arg::new("runs").long("runs").required(true)),
         )
         .subcommand(
             Command::new("schema")
@@ -137,14 +137,9 @@ pub(crate) fn run<H: Host>(
                 err,
             );
         }
-        Some(("gates-passed", matches)) => {
+        Some(("job-passed", matches)) => {
             let given = |flag: &str| matches.get_one::<String>(flag).map_or("", String::as_str);
-            return affected::run_gates_passed(
-                given("gates"),
-                given("select"),
-                given("gated"),
-                err,
-            );
+            return affected::run_job_passed(given("job"), given("select"), given("runs"), err);
         }
         Some(("schema", matches)) => {
             let check = matches.get_flag("check");
@@ -256,19 +251,17 @@ mod tests {
         (exit, text(out), text(err))
     }
 
-    /// The env block and the script of the `rust (linux)` check's step that passes only when
-    /// every leg did.
-    fn rust_check_step() -> (Vec<String>, String) {
+    /// The env block and the script of the step `step` of the job named `job` in ci.yml.
+    fn ci_step(job: &str, step: &str) -> (Vec<String>, String) {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let ci = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
         let lines: Vec<&str> = ci.lines().collect();
         let indent = |line: &str| line.len() - line.trim_start().len();
-        let job = lines
-            .iter()
-            .position(|l| l.trim() == "name: rust (linux)")
-            .unwrap();
-        let step = (job..lines.len())
-            .find(|&i| lines[i].trim() == "- name: Every leg passed")
+        let named = format!("name: {job}");
+        let at = lines.iter().position(|l| l.trim() == named).unwrap();
+        let named = format!("- name: {step}");
+        let step = (at..lines.len())
+            .find(|&i| lines[i].trim() == named)
             .unwrap();
         let run = (step..lines.len())
             .find(|&i| lines[i].trim() == "run: |")
@@ -290,7 +283,7 @@ mod tests {
     // and fail when it fails, though a line follows.
     #[test]
     fn judges_the_gates_in_the_rust_check_with_xtask_as_ci_calls_it() {
-        let (env, script) = rust_check_step();
+        let (env, script) = ci_step("rust (linux)", "Every leg passed");
         for given in [
             "GATES: ${{ needs.rust-linux-gates.result }}",
             "SELECT: ${{ needs.select.result }}",
@@ -300,7 +293,7 @@ mod tests {
         }
         let (args, after) = script
             .lines()
-            .find_map(|l| l.strip_prefix("make -s gates-passed ARGS=\""))
+            .find_map(|l| l.strip_prefix("make -s job-passed ARGS=\""))
             .and_then(|rest| rest.split_once('"'))
             .unwrap();
         assert_eq!(after, " || exit 1");
@@ -316,7 +309,7 @@ mod tests {
                 .replace("$GATES", gates)
                 .replace("$SELECT", select)
                 .replace("$GATED", gated);
-            let called: Vec<&str> = std::iter::once("gates-passed")
+            let called: Vec<&str> = std::iter::once("job-passed")
                 .chain(line.split(' '))
                 .collect();
             let (exit, _, err) = call(&called);
@@ -343,6 +336,45 @@ mod tests {
             ],
             [true, false, false]
         );
+    }
+
+    // The required api check's verdict is xtask's: its step must hand it the jobs' results, and
+    // its make line must be the step's last, or a failed verdict wouldn't fail it.
+    #[test]
+    fn judges_the_api_check_with_xtask_as_ci_calls_it() {
+        let (env, script) = ci_step("api (ubuntu-24.04)", "The suites passed");
+        for given in [
+            "RESULT: ${{ needs.api-suites.result }}",
+            "SELECT: ${{ needs.select.result }}",
+            "RUNS: ${{ needs.select.outputs.api }}",
+        ] {
+            assert!(env.iter().any(|l| l == given), "{given}: {env:?}");
+        }
+        let args = script
+            .lines()
+            .last()
+            .and_then(|l| l.strip_prefix("make -s job-passed ARGS=\""))
+            .and_then(|rest| rest.strip_suffix('"'))
+            .unwrap();
+        for (job, select, runs, expected) in [
+            ("success", "success", "true", true),
+            ("skipped", "success", "false", true),
+            ("success", "skipped", "", true),
+            ("skipped", "success", "true", false),
+            ("skipped", "failure", "false", false),
+            ("skipped", "skipped", "", false),
+        ] {
+            let line = args
+                .replace("$RESULT", job)
+                .replace("$SELECT", select)
+                .replace("$RUNS", runs);
+            let called: Vec<&str> = std::iter::once("job-passed")
+                .chain(line.split(' '))
+                .collect();
+            let (exit, _, err) = call(&called);
+            assert_ne!(exit, Exit::Usage, "{called:?}: {err}");
+            assert_eq!(exit == Exit::Done, expected, "{called:?}: {err}");
+        }
     }
 
     /// A host with no cargo config, on which every command succeeds and prints nothing.
@@ -411,10 +443,10 @@ mod tests {
         assert_eq!((exit, err.as_str()), (Exit::Done, ""));
         assert!(out.contains("Usage: cargo xtask <COMMAND>"), "{out}");
         for line in [
-            "\n  gate          Run one of the Rust gates",
-            "\n  affected      Print which of CI's test jobs a change can affect",
-            "\n  gates-passed  Pass when the rust (linux) check's gates leg passed",
-            "\n  schema        Write the protocol's JSON Schema",
+            "\n  gate        Run one of the Rust gates",
+            "\n  affected    Print which of CI's test jobs a change can affect",
+            "\n  job-passed  Pass when a CI job passed, or was skipped by a select",
+            "\n  schema      Write the protocol's JSON Schema",
         ] {
             assert!(out.contains(line), "{out}");
         }

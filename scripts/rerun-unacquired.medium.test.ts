@@ -11,6 +11,7 @@ describe("gateNames over CI's workflow", () => {
     );
 
     expect([...gateNames(ci)].toSorted()).toEqual([
+      "api (ubuntu-24.04)",
       "e2e",
       "falsify",
       "rust (linux)",
@@ -33,6 +34,14 @@ describe("gateNames over CI's workflow", () => {
       reporting("rust (linux, gates)"),
       reporting("falsify (head 2/3)"),
       reporting("e2e (2/2)"),
-    ]).toEqual([["rust (macos)"], ["rust (linux)"], ["rust (linux)"], ["falsify"], ["e2e"]]);
+      reporting("api (ubuntu-24.04, suites)"),
+    ]).toEqual([
+      ["rust (macos)"],
+      ["rust (linux)"],
+      ["rust (linux)"],
+      ["falsify"],
+      ["e2e"],
+      ["api (ubuntu-24.04)"],
+    ]);
   });
 });
