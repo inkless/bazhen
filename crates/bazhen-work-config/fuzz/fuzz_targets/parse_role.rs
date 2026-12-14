@@ -1,6 +1,6 @@
 #![no_main]
 
-use bazhen_core::role_file::{FILE_MAX, PROMPT_MAX, RoleSource, parse_role, trim};
+use bazhen_work_config::role_file::{FILE_MAX, PROMPT_MAX, RoleSource, parse_role, trim};
 use libfuzzer_sys::fuzz_target;
 
 // Any bytes at all, as a user's role file could hold them: parse_role never panics, and a role it

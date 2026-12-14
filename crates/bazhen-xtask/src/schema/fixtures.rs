@@ -2,7 +2,7 @@
 //! `packages/protocol/fixtures/`: what the API's messages and checks read as, from
 //! bazhen-protocol, its examples held to cover each message's schema (`coverage`); the holder
 //! protocol's current version, from bazhen-holder-proto; and what a role file reads as, from
-//! bazhen-core. Each crate's example prints its files, and this writes them, or with `--check`
+//! bazhen-work-config. Each crate's example prints its files, and this writes them, or with `--check`
 //! holds the committed files to them. An older holder
 //! version's fixtures are never written: they are what its peers really sent, so each is pinned by
 //! its hash in `FROZEN_HOLDER_FIXTURES`, and both modes fail when one changes.
@@ -53,7 +53,7 @@ pub(super) const EMIT_ROLES: &[&str] = &[
     "--quiet",
     "--locked",
     "-p",
-    "bazhen-core",
+    "bazhen-work-config",
     "--example",
     "emit_role_fixtures",
 ];

@@ -292,9 +292,8 @@ pub(crate) fn roles() -> crate::roles::Roles {
     roles_with(&[])
 }
 
-/// The same, with `user`'s roles as a user's files in the config folder's `roles/` would add or
-/// replace them.
-pub(crate) fn roles_with(user: &[bazhen_core::roles::UserRole]) -> crate::roles::Roles {
+/// The same, with `added`, roles of keys the work layer doesn't ship, after them.
+pub(crate) fn roles_with(added: &[bazhen_protocol::roles::RoleDefinition]) -> crate::roles::Roles {
     use bazhen_protocol::names::Role;
     use bazhen_protocol::roles::{RoleDefinition, RoleSource};
     let role =
@@ -320,7 +319,8 @@ pub(crate) fn roles_with(user: &[bazhen_core::roles::UserRole]) -> crate::roles:
         role("worker", "Worker", &[], false, Some(1)),
         role("reviewer", "Reviewer", &[], false, None),
     ];
-    let (book, problems) = bazhen_core::roles::resolve_roles(&shipped, user);
+    let book =
+        bazhen_core::roles::RoleBook::new(shipped.into_iter().chain(added.to_vec()).collect());
     let launch = book
         .roles()
         .iter()
@@ -333,13 +333,7 @@ pub(crate) fn roles_with(user: &[bazhen_core::roles::UserRole]) -> crate::roles:
         .collect();
     let now = Arc::new(crate::roles::RolesNow {
         book,
-        problems: problems
-            .into_iter()
-            .map(|s| bazhen_protocol::roles::RoleProblem {
-                file: s.file,
-                problem: s.served,
-            })
-            .collect(),
+        problems: Vec::new(),
         notices: Vec::new(),
         alone: "fleet".to_owned(),
         launch,

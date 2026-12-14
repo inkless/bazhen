@@ -378,18 +378,15 @@ fn refuses_a_lead_the_human_assigned_delegating_to_its_tasks_coordinator() {
 #[test]
 fn refuses_delegating_back_to_an_agent_that_granted_the_work_in_a_role_the_tree_doesnt_name() {
     let mut f = fixture(pull());
-    let manager = bazhen_core::roles::UserRole {
-        file: "roles/manager.md".to_owned(),
-        role: bazhen_protocol::roles::RoleDefinition {
-            key: Role::parse("manager").unwrap(),
-            title: "Manager".to_owned(),
-            description: String::new(),
-            grants: vec![Role::parse("lead").unwrap()],
-            single_per_task: false,
-            max_active_tasks: None,
-            prompt: "Manage it.".to_owned(),
-            source: bazhen_protocol::roles::RoleSource::User,
-        },
+    let manager = bazhen_protocol::roles::RoleDefinition {
+        key: Role::parse("manager").unwrap(),
+        title: "Manager".to_owned(),
+        description: String::new(),
+        grants: vec![Role::parse("lead").unwrap()],
+        single_per_task: false,
+        max_active_tasks: None,
+        prompt: "Manage it.".to_owned(),
+        source: bazhen_protocol::roles::RoleSource::User,
     };
     f.shared.roles = Arc::new(crate::testing::roles_with(&[manager]));
     let task = made(&f, "c", "b");

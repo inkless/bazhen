@@ -1,7 +1,7 @@
 //! Bazhen's own roles and prompts: the same files a user writes, shipped in the binary. A user's
 //! file of the same name replaces one whole.
 
-use bazhen_core::role_file::{RoleSource, parse_role};
+use crate::role_file::{RoleSource, parse_role};
 use bazhen_protocol::roles::RoleDefinition;
 
 use crate::template::{Kind, Template};

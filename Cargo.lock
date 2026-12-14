@@ -183,7 +183,6 @@ version = "0.1.0"
 dependencies = [
  "bazhen-protocol",
  "proptest",
- "saphyr-parser",
  "serde",
  "serde_json",
  "thiserror",
@@ -623,6 +622,10 @@ dependencies = [
  "bazhen-client",
  "bazhen-core",
  "bazhen-protocol",
+ "proptest",
+ "saphyr-parser",
+ "serde",
+ "serde_json",
  "sha2",
  "tracing",
  "tracing-subscriber",

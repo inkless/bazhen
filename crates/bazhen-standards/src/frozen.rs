@@ -58,7 +58,7 @@ pub fn frozen_fixtures() -> Vec<Frozen> {
             "packages/protocol/fixtures/core/",
             "scripts/core-fixtures.ts",
             "machines, commands, mail labels and roles, in packages/core,",
-            "crates/bazhen-core/tests/fixtures.rs's tests",
+            "crates/bazhen-core/tests/fixtures.rs's and crates/bazhen-work-config/tests/fixtures.rs's tests",
         ),
         recorded(
             "packages/protocol/fixtures/agents/",
@@ -494,7 +494,7 @@ mod tests {
         let core = recorded_why(
             "scripts/core-fixtures.ts",
             "machines, commands, mail labels and roles, in packages/core,",
-            "crates/bazhen-core/tests/fixtures.rs's tests",
+            "crates/bazhen-core/tests/fixtures.rs's and crates/bazhen-work-config/tests/fixtures.rs's tests",
         );
         let details = recorded_why(
             "scripts/detail-fixtures.ts",

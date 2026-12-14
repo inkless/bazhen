@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::UNIX_EPOCH;
 
+use crate::role_file::{FILE_MAX, RoleSource, parse_role};
+use crate::roles::{Skipped, UserRole, resolve_roles};
 use bazhen_client::{Unread, errno_name, read_regular};
-use bazhen_core::role_file::{FILE_MAX, RoleSource, parse_role};
-use bazhen_core::roles::{Skipped, UserRole, resolve_roles};
 use bazhen_protocol::roles::{RoleDefinition, RoleProblem};
 
 use crate::builtin;

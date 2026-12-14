@@ -16,6 +16,13 @@ bazhen-work-config = { path = ".." }
 libfuzzer-sys = "=0.4.13"
 
 [[bin]]
+name = "parse_role"
+path = "fuzz_targets/parse_role.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "parse_template"
 path = "fuzz_targets/parse_template.rs"
 test = false

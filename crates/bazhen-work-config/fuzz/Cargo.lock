@@ -26,7 +26,6 @@ name = "bazhen-core"
 version = "0.1.0"
 dependencies = [
  "bazhen-protocol",
- "saphyr-parser",
  "thiserror",
 ]
 
@@ -56,6 +55,7 @@ dependencies = [
  "bazhen-client",
  "bazhen-core",
  "bazhen-protocol",
+ "saphyr-parser",
  "tracing",
 ]
 

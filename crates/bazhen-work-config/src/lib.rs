@@ -5,8 +5,11 @@
 
 mod builtin;
 mod reader;
+pub mod role_file;
+pub mod roles;
 mod snapshot;
 mod template;
+mod yaml;
 
 pub use reader::Config;
 pub use snapshot::Snapshot;
