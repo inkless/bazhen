@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
-import type {
-  Agent,
-  AgentState,
-  Attention,
-  AttentionKind,
-  Notice,
-  StateSnapshot,
-} from "@bazhen/protocol/web";
 import {
+  AttentionKind,
+  type Agent,
+  type AgentState,
+  type Attention,
+  type Notice,
+  type StateSnapshot,
+} from "@bazhen/protocol/web";
+import { TONES } from "../ui/tone.ts";
+import {
+  KINDS,
   answersInTerminal,
   closedNotices,
   closedRows,
@@ -222,5 +224,11 @@ describe("inbox notices", () => {
       "dismissed from Laptop's shell (unverified)",
       "closed",
     ]);
+  });
+});
+
+describe("KINDS", () => {
+  it.each(AttentionKind.options)("gives the protocol's %s kind one of the tones", (kind) => {
+    expect(TONES).toContain(KINDS[kind].tone);
   });
 });

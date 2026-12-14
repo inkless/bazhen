@@ -142,33 +142,6 @@
           "$value": "{color.neutral.1}"
         }
       }
-    },
-    "ok": {
-      "$root": {
-        "$value": "{color.green.11}"
-      },
-      "subtle": {
-        "$value": "{color.green.3}"
-      }
-    },
-    "warn": {
-      "$root": {
-        "$value": "{color.amber.11}"
-      },
-      "subtle": {
-        "$value": "{color.amber.3}"
-      }
-    },
-    "attention": {
-      "$value": "{color.red.9}"
-    },
-    "danger": {
-      "$root": {
-        "$value": "{color.red.11}"
-      },
-      "subtle": {
-        "$value": "{color.red.3}"
-      }
     }
   },
   "space": {

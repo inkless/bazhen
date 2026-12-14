@@ -6,6 +6,7 @@ import type {
   StateSnapshot,
 } from "@bazhen/protocol/web";
 import { agentLabelOf } from "../fleet/model.ts";
+import type { Tone } from "../ui/tone.ts";
 
 export interface InboxRow {
   readonly item: Attention;
@@ -13,15 +14,18 @@ export interface InboxRow {
   readonly agent: string;
 }
 
-/** What each kind says in the inbox, and the tone its badge takes. */
-export const KINDS: Record<AttentionKind, { label: string; tone: "warn" | "danger" | "plain" }> = {
-  approval: { label: "Approval", tone: "warn" },
-  question: { label: "Question", tone: "warn" },
+/**
+ * What each kind says in the inbox, and the tone of its chip: attention for what waits on you,
+ * caution for a harness that hasn't answered, danger for a failure, neutral for the rest.
+ */
+export const KINDS: Readonly<Record<AttentionKind, { label: string; tone: Tone }>> = {
+  approval: { label: "Approval", tone: "attention" },
+  question: { label: "Question", tone: "attention" },
   failed: { label: "Failed", tone: "danger" },
   undeliverable: { label: "Not delivered", tone: "danger" },
-  escalation: { label: "Escalation", tone: "plain" },
-  task_done: { label: "Task done", tone: "plain" },
-  stuck_starting: { label: "Not started", tone: "warn" },
+  escalation: { label: "Escalation", tone: "neutral" },
+  task_done: { label: "Task done", tone: "neutral" },
+  stuck_starting: { label: "Not started", tone: "caution" },
 };
 
 /**

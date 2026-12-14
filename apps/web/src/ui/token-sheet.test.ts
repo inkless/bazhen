@@ -33,9 +33,6 @@ const TEXT_ON = {
   ],
   "color-link": ["color-bg", "color-surface", "color-surface-raised", "color-surface-rail"],
   "color-on-accent": ["color-accent", "color-accent-hover"],
-  "color-ok": ["color-ok-subtle"],
-  "color-warn": ["color-warn-subtle"],
-  "color-danger": ["color-danger-subtle"],
 };
 // A tone's text: a lamp's label and a chip's on any row, a chip's on its own fill, and on a solid fill.
 const TONE_TEXT_ON = Object.fromEntries(
@@ -48,7 +45,7 @@ const TONE_TEXT_ON = Object.fromEntries(
 const TONE_SEEN_ON = Object.fromEntries(
   TONES.map((tone) => [`color-tone-${tone}-solid`, SURFACES]),
 );
-// Non-text that must be seen (WCAG 1.4.11): focus ring, input borders, the needs-you and busy dots.
+// Non-text that must be seen (WCAG 1.4.11): the focus ring and input borders.
 const SEEN_ON = {
   "color-focus-ring": [
     "color-bg",
@@ -64,9 +61,6 @@ const SEEN_ON = {
     "color-surface-selected",
     "color-surface-raised",
   ],
-  "color-attention": ["color-bg", "color-surface-hover", "color-surface-selected"],
-  // A shell's busy dot, on a tab, a selected tab or a rail row.
-  "color-ok": ["color-bg", "color-surface", "color-surface-hover", "color-surface-selected"],
 };
 const TERMINAL_TEXT_ON = {
   "color-terminal-text": ["color-terminal-bg"],

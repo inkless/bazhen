@@ -507,11 +507,11 @@ pre {
 }
 
 .lamp:is(
-    [data-state="idle"],
-    [data-state="starting"],
-    [data-state="not-answering"],
-    [data-state="failed-to-start"]
-  ) {
+  [data-state="idle"],
+  [data-state="starting"],
+  [data-state="not-answering"],
+  [data-state="failed-to-start"]
+) {
   border-width: 2px;
 }
 
@@ -537,6 +537,7 @@ pre {
 
 .status-chip {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: var(--space-1);
   padding: 0 var(--space-2);

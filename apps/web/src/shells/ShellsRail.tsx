@@ -4,6 +4,9 @@ import { openShell } from "../api.ts";
 import { deviceStorage } from "../storage.ts";
 import { newTerminalTheme } from "../terminal/settings.ts";
 import { Button } from "../ui/Button.tsx";
+import { Lamp } from "../ui/Lamp.tsx";
+import { StatusChip } from "../ui/StatusChip.tsx";
+import { STATE_TONE } from "../fleet/model.ts";
 import { useAction } from "./action.ts";
 import { age, isBusy, shellLabel, standaloneGroups } from "./model.ts";
 
@@ -73,16 +76,13 @@ export function ShellsRail({
                   aria-current={shell.id === selected ? "true" : undefined}
                   onClick={() => onSelect(shell.id)}
                 >
-                  <span
-                    className={isBusy(shell) ? "busy-dot busy" : "busy-dot"}
-                    aria-hidden="true"
-                  />
+                  <Lamp state={isBusy(shell) ? "working" : "idle"} />
                   <span>{shell.name ?? shellLabel(shell)}</span>
                   {shell.foreground !== null && (
                     <span className="id">{age(shell.foreground.since, now)}</span>
                   )}
                   {shell.state !== "running" && (
-                    <span className={`state state-${shell.state}`}>{shell.state}</span>
+                    <StatusChip tone={STATE_TONE[shell.state]} label={shell.state} />
                   )}
                 </button>
               </li>

@@ -1,6 +1,8 @@
 import type { Shell } from "@bazhen/protocol/web";
 import { shellCount } from "../shells/model.ts";
-import { agentLabel, exitText, type Fleet } from "./model.ts";
+import { Lamp } from "../ui/Lamp.tsx";
+import { StatusChip } from "../ui/StatusChip.tsx";
+import { STATE_TONE, agentLabel, exitText, type Fleet } from "./model.ts";
 
 /**
  * The fleet by environment and project. Compact in the rail; in the centre it also shows where
@@ -46,7 +48,7 @@ export function FleetList({
                       >
                         {needsYou && (
                           <>
-                            <span className="needs-you" aria-hidden="true" />
+                            <Lamp state="needs-you" />
                             <span className="visually-hidden">needs you</span>
                           </>
                         )}
@@ -54,7 +56,7 @@ export function FleetList({
                           {agentLabel(agent)}
                         </span>
                         <span className="harness">{agent.harness}</span>
-                        <span className={`state state-${agent.state}`}>{agent.state}</span>
+                        <StatusChip tone={STATE_TONE[agent.state]} label={agent.state} />
                         <ShellChip count={shellCount(shells, agent.id)} />
                         {!compact && <span className="cwd">{agent.cwd}</span>}
                         {!compact && agent.exit !== null && <span>{exitText(agent.exit)}</span>}
