@@ -698,7 +698,7 @@ fn picks_up_the_served_agents_session_on_the_model_and_in_the_mode_its_launch_na
             &config["approval_policy"],
             &config["sandbox_mode"]
         ),
-        (&json!("gpt-5.5"), &json!("on-request"), &json!("read-only"))
+        (&json!("gpt-5.5"), &json!("never"), &json!("read-only"))
     );
 }
 

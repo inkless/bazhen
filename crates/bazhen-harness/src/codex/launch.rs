@@ -124,13 +124,33 @@ fn launch_config(request: &LaunchRequest) -> Vec<(&'static str, Setting)> {
     model.into_iter().chain(mode).collect()
 }
 
+/// What a Codex takes for the settings a permission mode sets, as its `--help` lists them.
+#[derive(Debug, Clone, Copy)]
+pub struct CodexTakes {
+    /// The Codex it lists, as package.json pins it.
+    pub codex: &'static str,
+    /// The values `approval_policy` takes.
+    pub approval_policies: &'static [&'static str],
+    /// The values `sandbox_mode` takes.
+    pub sandbox_modes: &'static [&'static str],
+}
+
+/// What the pinned Codex takes. The harness's tests hold each mode to it, and the api tests hold
+/// it to that Codex's own `--help`, so a pin bump that drops a value fails a check, not a launch.
+pub const CODEX_TAKES: CodexTakes = CodexTakes {
+    codex: "0.172.0",
+    approval_policies: &["on-request", "never"],
+    sandbox_modes: &["read-only", "workspace-write", "danger-full-access"],
+};
+
 /// Codex's approval policy and sandbox for `mode`; none for a mode that doesn't fit Codex, which
-/// [`LaunchRequest::fitting`] refuses first.
-fn codex_mode(mode: PermissionMode) -> Option<(&'static str, &'static str)> {
+/// [`LaunchRequest::fitting`] refuses first. `ask` reads freely and asks before anything else;
+/// `auto` edits in the folder and asks before going past it; `readOnly` reads and never asks.
+pub(super) fn codex_mode(mode: PermissionMode) -> Option<(&'static str, &'static str)> {
     match mode {
-        PermissionMode::Ask => Some(("untrusted", "workspace-write")),
+        PermissionMode::Ask => Some(("on-request", "read-only")),
         PermissionMode::Auto => Some(("on-request", "workspace-write")),
-        PermissionMode::ReadOnly => Some(("on-request", "read-only")),
+        PermissionMode::ReadOnly => Some(("never", "read-only")),
         PermissionMode::AcceptEdits | PermissionMode::Plan => None,
     }
 }

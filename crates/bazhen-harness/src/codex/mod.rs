@@ -13,6 +13,8 @@ mod tests;
 mod threads;
 mod wire;
 
+pub use launch::{CODEX_TAKES, CodexTakes};
+
 use crate::HarnessId;
 use crate::js::Js;
 use crate::{

@@ -109,11 +109,11 @@ impl HarnessId {
 ///
 /// | Mode | Claude Code `--permission-mode` | Codex `approval_policy` / `sandbox_mode` |
 /// |---|---|---|
-/// | `ask` | `default` | `untrusted` / `workspace-write` |
+/// | `ask` | `default` | `on-request` / `read-only` |
 /// | `acceptEdits` | `acceptEdits` | — |
 /// | `plan` | `plan` | — |
 /// | `auto` | — | `on-request` / `workspace-write` |
-/// | `readOnly` | — | `on-request` / `read-only` |
+/// | `readOnly` | — | `never` / `read-only` |
 ///
 /// None lets an agent act unasked beyond what its harness calls safe: a launch never bypasses
 /// approvals or the sandbox.

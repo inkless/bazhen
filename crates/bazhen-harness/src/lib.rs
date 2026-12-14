@@ -19,6 +19,7 @@ mod text;
 /// The protocol's ids this API takes, so a caller needs no other crate to drive it.
 pub use bazhen_protocol::agents::HarnessId;
 pub use bazhen_protocol::ids::AgentId;
+pub use codex::{CODEX_TAKES, CodexTakes};
 pub use deliver::{
     AgentRef, Answer, HookOutput, Mail, MailRefusal, Outgoing, Pending, Pushed, Resolution,
 };

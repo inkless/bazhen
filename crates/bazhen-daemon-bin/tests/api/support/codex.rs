@@ -1,6 +1,7 @@
 //! Codex beside Claude Code: its throwaway home on a model provider, its managed app-server, and
 //! the thread its TUI titles its terminal with.
 
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -26,7 +27,7 @@ pub(crate) const CODEX_BANNER: &str = "OpenAI Codex";
 const CODEX_READY: &str = "fake-model default";
 
 /// The Codex pinned beside these tests (`package.json`), which `pnpm install` puts here.
-pub(super) const CODEX: &str = concat!(
+pub(crate) const CODEX: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/api/node_modules/.bin/codex"
 );
@@ -143,6 +144,18 @@ impl Daemon {
             fields.insert("role".to_owned(), role.into());
         }
         let launched = self.launch_agent_with(fields)?;
+        self.agent_shows(&launched, CODEX_READY)?;
+        Ok(launched)
+    }
+
+    /// Launches Codex in the work directory, keyed by `key`, in the permission mode `mode`, and
+    /// waits for its TUI to be ready for a prompt.
+    pub(crate) fn launch_codex_in(&self, key: &str, mode: &str) -> Res<LaunchAgentResponse> {
+        let launched = self.launch_agent_with(serde_json::json!({
+            "idempotencyKey": key,
+            "harness": "codex",
+            "permissionMode": mode,
+        }))?;
         self.agent_shows(&launched, CODEX_READY)?;
         Ok(launched)
     }
@@ -334,6 +347,48 @@ impl Daemon {
             Ok(output.is_some())
         })?;
         output.ok_or_else(|| format!("no output of {command:?}").into())
+    }
+
+    /// Has `launched` call its shell to run `command`, then `echo <tag>=$?`: `escalated`, asking
+    /// to run outside its sandbox, else in it. It allows the call from the inbox if its mode asks
+    /// first. The call's output, once the model is sent it: the command's, or Codex's refusal to
+    /// run it; and whether its mode asked. The prompt must fit one row of the TUI.
+    pub(crate) fn ran_as(
+        &self,
+        model: &FakeResponses,
+        launched: &LaunchAgentResponse,
+        (command, tag): (&str, &str),
+        escalated: bool,
+    ) -> Res<(String, bool)> {
+        let before: BTreeSet<String> = tool_outputs(model).into_iter().collect();
+        let prompt = if escalated {
+            shell_prompt(command, tag)
+        } else {
+            format!("[[fake:sandboxed:{command}; echo {tag}=$?]]")
+        };
+        self.prompt(launched, &prompt)?;
+        let mut output = None;
+        let mut asked = false;
+        wait_within(&format!("the output of {command:?}"), UP, || {
+            output = tool_outputs(model).into_iter().find(|o| {
+                !before.contains(o) && (o.contains(&format!("{tag}=")) || o.contains("reject"))
+            });
+            if output.is_none()
+                && !asked
+                && let Some(item) = self
+                    .open_naming(&format!("echo {tag}="))?
+                    .into_iter()
+                    .next()
+            {
+                self.answer(&item, &format!("allow-{tag}"), "allow")?;
+                asked = true;
+            }
+            Ok(output.is_some())
+        })?;
+        Ok((
+            output.ok_or_else(|| format!("no output of {command:?}"))?,
+            asked,
+        ))
     }
 }
 
