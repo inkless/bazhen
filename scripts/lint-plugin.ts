@@ -6,6 +6,9 @@
 // `start-guard`: a start from child_process is called where it is named, and child_process is
 // loaded only by a static import, so the import matrix and the signal scan read each start.
 // `stdio-guard`: product source starts no async child process.
+// `icon-only`: the web draws an `svg` in one place, `Icon`, which draws Lucide's icons from
+// design/icons/; a screen with an `svg` of its own would be an icon outside the set. It refuses an
+// svg element made by JSX or `createElement`, and any raw HTML.
 
 import { CHILD_PROCESS_MODULES, CHILD_PROCESS_STARTS } from "./child-process.ts";
 
@@ -427,9 +430,73 @@ const stdioGuard = {
   },
 };
 
+const DRAW_ICON =
+  "Draw an icon with <Icon name=... /> from apps/web/src/ui/Icon.tsx; add the icon to design/icons/ (make icons) if the set lacks it.";
+const NO_HTML =
+  "The web app sets no HTML (dangerouslySetInnerHTML, innerHTML, outerHTML, insertAdjacentHTML): it is how an svg of its own would get in. Draw an icon with <Icon /> (apps/web/src/ui/Icon.tsx).";
+const SETS_HTML = new Set(["innerHTML", "outerHTML"]);
+
+const isHtmlKey = (key: unknown) => nameOf(key) === "dangerouslySetInnerHTML";
+
+/**
+ * `icon-only`: the web draws an `svg` in one place, `Icon`. A JSX `svg`, a `createElement` of the
+ * string "svg" (by `createElement` or any `x.createElement`), a `createElementNS` whose second
+ * argument is "svg", any `dangerouslySetInnerHTML` (a JSX attribute or an object key), an
+ * assignment to `innerHTML` or `outerHTML` and any `insertAdjacentHTML` are errors; the one file
+ * that draws icons has the rule off.
+ * An svg named through a variable, or loaded as an image, is for review.
+ */
+const iconOnly = {
+  create(context: Context) {
+    return {
+      JSXOpeningElement(node: Node) {
+        const name = node["name"];
+        if (isNode(name) && name.type === "JSXIdentifier" && name["name"] === "svg") {
+          context.report({ node, message: DRAW_ICON });
+        }
+      },
+      JSXAttribute(node: Node) {
+        const name = node["name"];
+        if (
+          isNode(name) &&
+          name.type === "JSXIdentifier" &&
+          name["name"] === "dangerouslySetInnerHTML"
+        ) {
+          context.report({ node, message: NO_HTML });
+        }
+      },
+      Property(node: Node) {
+        if (isHtmlKey(node["key"])) context.report({ node, message: NO_HTML });
+      },
+      CallExpression(node: Node) {
+        const [first, second] = nodes(node["arguments"]);
+        const callee = calleeName(node["callee"]);
+        if (
+          (callee === "createElement" && nameOf(first) === "svg") ||
+          (callee === "createElementNS" && nameOf(second) === "svg")
+        ) {
+          context.report({ node, message: DRAW_ICON });
+        } else if (callee === "insertAdjacentHTML") {
+          context.report({ node, message: NO_HTML });
+        }
+      },
+      AssignmentExpression(node: Node) {
+        const target = node["left"];
+        if (isNode(target) && target.type === "MemberExpression") {
+          const name = memberName(target);
+          if (name !== undefined && SETS_HTML.has(name)) {
+            context.report({ node, message: NO_HTML });
+          }
+        }
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "bazhen" },
   rules: {
+    "icon-only": iconOnly,
     "signal-guard": signalGuard,
     "start-guard": startGuard,
     "stdio-guard": stdioGuard,

@@ -317,3 +317,110 @@ describe("the stdio-guard rule", () => {
     ).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 24]);
   });
 });
+
+/** The lines of `source`, a .tsx, that the rule reports, by a config that turns it on alone. */
+function drawn(source: string): number[] {
+  const file = join(dir, "icon-fixture.tsx");
+  const config = join(dir, "icon-only.json");
+  writeFileSync(file, source);
+  writeFileSync(
+    config,
+    JSON.stringify({
+      jsPlugins: [join(repo, "scripts/lint-plugin.ts")],
+      rules: { "bazhen/icon-only": "error" },
+    }),
+  );
+  let out = "";
+  try {
+    execFileSync(join(repo, "node_modules/.bin/oxlint"), ["-c", config, "-f", "unix", file], {
+      cwd: repo,
+      encoding: "utf8",
+    });
+  } catch (error) {
+    out = String(Reflect.get(Object(error), "stdout"));
+  }
+  return [...out.matchAll(/icon-fixture\.tsx:(\d+):\d+: .*bazhen\(icon-only\)/g)].map((m) =>
+    Number(m[1]),
+  );
+}
+
+describe("icon-only", () => {
+  it("flags a JSX svg wherever it sits, and no other element", () => {
+    expect(
+      drawn(
+        [
+          'const a = <svg viewBox="0 0 24 24" />;',
+          'const b = <div><svg><path d="M0 0" /></svg></div>;',
+          "const c = () => <p>text <svg /></p>;",
+          'const d = <Icon name="check" />;',
+          'const e = <path d="M0 0" />;',
+          "void [a, b, c, d, e];",
+        ].join("\n"),
+      ),
+    ).toEqual([1, 2, 3]);
+  });
+
+  it("flags createElement of the string svg, bare or as a member, and no other element", () => {
+    expect(
+      drawn(
+        [
+          "declare const React: { createElement(tag: unknown, props?: unknown): unknown };",
+          "declare const createElement: (tag: unknown, props?: unknown) => unknown;",
+          "declare const Icon: () => null;",
+          "declare const tag: string;",
+          'void createElement("svg");',
+          'void React.createElement("svg", null);',
+          'void createElement("div");',
+          'void createElement(Icon, { name: "check" });',
+          "void createElement(tag);",
+          'void React.createElement("svg");',
+        ].join("\n"),
+      ),
+    ).toEqual([5, 6, 10]);
+  });
+
+  it("flags dangerouslySetInnerHTML as a JSX attribute or an object key, and no other prop", () => {
+    expect(
+      drawn(
+        [
+          'const a = <div dangerouslySetInnerHTML={{ __html: "<svg/>" }} />;',
+          'const b = { dangerouslySetInnerHTML: { __html: "x" } };',
+          'const c = { "dangerouslySetInnerHTML": 1 };',
+          'const d = <div title="x" className="y" />;',
+          "const e = { innerText: 1 };",
+          "void [a, b, c, d, e];",
+        ].join("\n"),
+      ),
+    ).toEqual([1, 2, 3]);
+  });
+
+  it("flags createElementNS of svg, and no other namespace element", () => {
+    expect(
+      drawn(
+        [
+          "declare const document: { createElementNS(ns: string, tag: string): unknown };",
+          'const ns = "http://www.w3.org/2000/svg";',
+          'void document.createElementNS(ns, "svg");',
+          'void document.createElementNS(ns, "path");',
+          'void document.createElementNS("svg", "g");',
+        ].join("\n"),
+      ),
+    ).toEqual([3]);
+  });
+
+  it("flags an assignment to innerHTML or outerHTML and any insertAdjacentHTML, and no read or other write", () => {
+    expect(
+      drawn(
+        [
+          "declare const el: { innerHTML: string; outerHTML: string; textContent: string };",
+          "declare const adjacent: { insertAdjacentHTML(where: string, html: string): void };",
+          'el.innerHTML = "<svg/>";',
+          'el["outerHTML"] = "x";',
+          'adjacent.insertAdjacentHTML("beforeend", "x");',
+          'el.textContent = "x";',
+          "void el.innerHTML;",
+        ].join("\n"),
+      ),
+    ).toEqual([3, 4, 5]);
+  });
+});

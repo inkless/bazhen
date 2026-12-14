@@ -112,8 +112,9 @@ typecheck: ## Type-check sources, tests and scripts
 	exec node_modules/.bin/tsc -b $(value ARGS)
 
 .PHONY: lint
-lint: ## oxlint, type-aware, its generated config checked first
+lint: ## oxlint, type-aware, its generated config and icons checked first
 	$(MAKE) lint-config-check
+	$(MAKE) icons-check
 	exec node_modules/.bin/oxlint --type-aware --deny-warnings --report-unused-disable-directives-severity=error $(value ARGS)
 
 .PHONY: lint-config-check
@@ -123,6 +124,18 @@ lint-config-check:
 .PHONY: lint-config
 lint-config: ## Regenerate .oxlintrc.json
 	exec node scripts/lint-config.ts $(value ARGS)
+
+.PHONY: icons-check
+icons-check:
+	exec node scripts/icons.ts --check $(value ARGS)
+
+.PHONY: icons
+icons: ## Regenerate the web's icons from design/icons
+	exec node scripts/icons.ts $(value ARGS)
+
+.PHONY: icons-verify
+icons-verify: ## Check design/icons against the pinned Lucide release (needs the network)
+	exec node scripts/icons.ts --verify $(value ARGS)
 
 .PHONY: lint-shell
 lint-shell: ## shellcheck over every tracked shell script

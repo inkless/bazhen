@@ -40,7 +40,8 @@
     "react/react-in-jsx-scope": "off",
     "bazhen/signal-guard": "error",
     "bazhen/start-guard": "error",
-    "bazhen/stdio-guard": "off"
+    "bazhen/stdio-guard": "off",
+    "bazhen/icon-only": "off"
   },
   "overrides": [
     {
@@ -745,6 +746,23 @@
       ],
       "rules": {
         "bazhen/stdio-guard": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/**/*.ts",
+        "apps/web/src/**/*.tsx"
+      ],
+      "rules": {
+        "bazhen/icon-only": "error"
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/ui/Icon.tsx"
+      ],
+      "rules": {
+        "bazhen/icon-only": "off"
       }
     },
     {

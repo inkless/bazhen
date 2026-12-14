@@ -31,6 +31,21 @@ input {
   color: inherit;
 }
 
+/* An icon draws in the text's colour, and is never the shrinking part of a row. */
+.icon {
+  flex: none;
+}
+
+.icon-sm {
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+}
+
+.icon-md {
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+}
+
 code,
 pre {
   font-family: var(--font-family-mono);
