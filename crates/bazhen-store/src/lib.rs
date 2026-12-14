@@ -52,7 +52,7 @@ use serde::de::DeserializeOwned;
 pub use agent_events::AgentChange;
 pub use agent_snapshot::{AgentView, AttentionView, Evidence, Listener, OpenAttention};
 pub use agents::{AgentLaunch, LiveTerminal, Rename, RenameError};
-pub use attention::{Asked, AttentionItem};
+pub use attention::{Asked, AttentionItem, AttentionKindSpec};
 /// Every event type, with the payload keys a frame of it keeps.
 pub use bazhen_protocol::events::{EVENT_KINDS, EventKind};
 pub use devices::{
@@ -232,6 +232,7 @@ impl Store {
                 host: self.host.as_ref().map(HostId::as_str),
                 scrub: Cell::new(false),
                 gate: &self.gate,
+                kinds: &self.kinds,
             };
             let out = write(&writer)?;
             let scrub = writer.scrub.get();
@@ -358,7 +359,7 @@ impl Store {
     pub fn owners(&self) -> impl Iterator<Item = (&'static str, Owner)> + '_ {
         self.layers
             .iter()
-            .map(|s| (s.name, Owner::new(s.owns, s.events)))
+            .map(|s| (s.name, Owner::new(s.owns, s.events, s.attention)))
     }
 
     fn migrate(&mut self, core: &[Migration]) -> Result<(), OpenError> {
@@ -543,6 +544,9 @@ pub struct Segment {
     /// The event types it appends, each named as no core type and no other layer's is. A frame of
     /// one keeps only the payload keys it streams.
     pub events: &'static [EventKind],
+    /// The kinds of item for the human it raises, each named as no core kind and no other layer's
+    /// is, offering only reply and dismiss.
+    pub attention: &'static [AttentionKindSpec],
 }
 
 /// The migrations a database hasn't run that come before one it has: run now, they follow
@@ -616,6 +620,7 @@ mod tests {
             owns: &["layer_w", "layer_x", "notes"],
             migrations,
             events: &[],
+            attention: &[],
         }]
     }
 

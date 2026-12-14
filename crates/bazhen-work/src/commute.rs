@@ -69,6 +69,7 @@ fn the_work_layer_s_migrations_commute_with_every_core_migration_after_them() {
             owns: work.owns,
             migrations: work.migrations,
             events: work.events,
+            attention: &[],
         }),
         Vec::<usize>::new()
     );
@@ -88,6 +89,7 @@ fn finds_a_layer_table_copying_a_core_table_s_columns_not_commuting() {
         owns: &["copied"],
         migrations: COPYING_A_CORE_TABLE,
         events: &[],
+        attention: &[],
     });
     let last_added_to = MIGRATIONS
         .iter()

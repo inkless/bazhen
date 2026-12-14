@@ -5,7 +5,7 @@ use bazhen_protocol::ids::{AgentId, AttentionId};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::mail::tests::{Fixture, fixture, left_before_it_committed, pull, push};
+use crate::mail::tests::{Fixture, fixture, fixture_on, left_before_it_committed, pull, push};
 
 /// Calls `route` on the item `id` with `body`, and waits for any push it starts.
 fn call<F: Future<Output = Response>>(
@@ -360,7 +360,7 @@ fn offers_a_dismissal_of_all_but_a_harness_request_and_a_reply_while_its_agent_t
         AgentId::parse("agent_01900000000070008000000000000001").unwrap(),
     );
     let offered = |kind: AttentionKind, state: Option<&str>| {
-        Inbox(Arc::default()).attention_actions(&OpenAttention {
+        Inbox(Arc::default(), Arc::new(Kinds::new(&[]))).attention_actions(&OpenAttention {
             id: &id,
             agent_id: &agent,
             kind: &kind,
@@ -403,4 +403,93 @@ fn offers_a_dismissal_of_all_but_a_harness_request_and_a_reply_while_its_agent_t
 fn answers_a_question_whose_id_is_named_like_serde_json_raw_value() {
     let result = json!({ "answers": { "$serde_json::private::RawValue": { "answers": ["yes"] } } });
     assert_eq!(rpc_result(&result.to_string()), Some(result));
+}
+
+const NOTES: bazhen_store::Segment = bazhen_store::Segment {
+    name: "notes",
+    owns: &[],
+    migrations: &[],
+    events: &[],
+    attention: &[
+        bazhen_store::AttentionKindSpec {
+            name: "note.stale",
+            summary: "A note went stale",
+            actions: &[AttentionAction::Reply, AttentionAction::Dismiss],
+            held: false,
+        },
+        bazhen_store::AttentionKindSpec {
+            name: "note.seen",
+            summary: "A note was seen",
+            actions: &[AttentionAction::Dismiss],
+            held: false,
+        },
+    ],
+};
+
+/// Opens an item of the notes layer's `kind` for `f`'s agent, answering its id.
+fn raised_by_notes(f: &Fixture, kind: &'static str) -> String {
+    let agent = f.to.clone();
+    f.runtime
+        .block_on(f.shared.store.run(move |store| {
+            let notes = store.owner("notes").unwrap();
+            store.write(|w| {
+                w.raise_layer_attention(notes, bazhen_store::Actor::System, kind, &agent)
+            })
+        }))
+        .unwrap()
+        .unwrap()
+        .to_string()
+}
+
+#[test]
+fn answers_a_layer_s_item_with_only_the_actions_its_kind_offers() {
+    let f = fixture_on(pull(), &[NOTES]);
+    let (stale, seen) = (
+        raised_by_notes(&f, "note.stale"),
+        raised_by_notes(&f, "note.seen"),
+    );
+    let reply = |id: &str, key: &str| {
+        call(
+            &f,
+            reply_by_human,
+            id,
+            &json!({ "idempotencyKey": key, "body": "go on" }),
+        )
+    };
+    let offered_running = offered(&f);
+    let refused_seen = refused(&reply(&seen, "a"), &seen);
+    let replied = reply(&stale, "b").0;
+    let dismissed = call(&f, dismiss, &seen, &json!({ "idempotencyKey": "c" })).0;
+    assert_eq!(
+        (
+            offered_running,
+            refused_seen,
+            replied,
+            dismissed,
+            f.mail(),
+            closes(&f)
+        ),
+        (
+            (200, vec![json!(["reply", "dismiss"]), json!(["dismiss"])]),
+            (
+                409,
+                "attention item A can't be answered with reply".to_owned()
+            ),
+            200,
+            200,
+            vec![f.queued("go on")],
+            vec![
+                (stale.clone(), json!({ "reason": "replied" })),
+                (seen.clone(), json!({ "reason": "dismissed" })),
+            ],
+        )
+    );
+}
+
+#[test]
+fn offers_a_layer_s_kind_no_reply_once_its_agent_is_gone() {
+    let f = fixture_on(pull(), &[NOTES]);
+    raised_by_notes(&f, "note.stale");
+    f.set_state(&f.to.clone(), "closed");
+    assert_eq!(offered(&f), (200, vec![json!(["dismiss"])]));
 }

@@ -28,7 +28,7 @@ use bazhen_protocol::mail::{
 };
 use bazhen_protocol::mail_events::{ApprovalDecision, AttentionClosedReason};
 use bazhen_store::{
-    AppendError, AttentionItem, AttentionView, NewMail, OnceError, OpenAttention,
+    AppendError, AttentionItem, AttentionView, Kinds, NewMail, OnceError, OpenAttention,
     Writer as StoreWriter,
 };
 
@@ -43,27 +43,40 @@ const GONE: [&str; 3] = ["closing", "closed", "failed"];
 
 /// What `/v1/state` asks of the daemon about each open item, from the requests the hooks hold.
 /// An approval read as held may be claimed by the time an answer comes, which is then refused.
-pub(crate) struct Inbox(pub(crate) Arc<Approvals>);
+pub(crate) struct Inbox(pub(crate) Arc<Approvals>, pub(crate) Arc<Kinds>);
 
 impl AttentionView for Inbox {
     fn attention_actions(&self, item: &OpenAttention<'_>) -> Vec<AttentionAction> {
-        actions(item.kind, item.agent_state, self.0.held(item.id))
+        actions(item.kind, item.agent_state, self.0.held(item.id), &self.1)
     }
 }
 
 /// What the human can do about an open item of `kind`, whose agent is in `state`. An approval or a
 /// question is settled only through the harness request it stands behind, or in the agent's
 /// terminal: an approval whose request is `held` takes allow or deny, a question whose request is
-/// held takes the human's text, and one not held only the TUI.
-fn actions(kind: &AttentionKind, state: Option<&str>, held: bool) -> Vec<AttentionAction> {
+/// held takes the human's text, and one not held only the TUI. A layer's kind, in `kinds`, takes
+/// what it was declared with, a reply only while its agent takes mail.
+fn actions(
+    kind: &AttentionKind,
+    state: Option<&str>,
+    held: bool,
+    kinds: &Kinds,
+) -> Vec<AttentionAction> {
     use AttentionAction::{Allow, Deny, Dismiss, Reply, Resend};
+    let gone = state.is_none_or(|state| GONE.contains(&state));
     match kind {
+        AttentionKind::Unknown(name) if let Some(spec) = kinds.attention(name) => spec
+            .actions
+            .iter()
+            .copied()
+            .filter(|action| !(gone && *action == Reply))
+            .collect(),
         AttentionKind::Approval if held => vec![Allow, Deny],
         AttentionKind::Question if held => vec![Reply],
         AttentionKind::Approval | AttentionKind::Question => Vec::new(),
         // Only its terminal answers it; mail would wait behind the very dialog it is about.
         AttentionKind::StuckStarting | AttentionKind::Unknown(_) => vec![Dismiss],
-        _ if state.is_none_or(|state| GONE.contains(&state)) => vec![Dismiss],
+        _ if gone => vec![Dismiss],
         AttentionKind::Undeliverable => vec![Reply, Resend, Dismiss],
         _ => vec![Reply, Dismiss],
     }
@@ -119,6 +132,7 @@ impl From<AppendError> for Refusal {
 fn offering(
     w: &StoreWriter<'_>,
     approvals: &Approvals,
+    kinds: &Kinds,
     id: &str,
     action: AttentionAction,
 ) -> Result<AttentionItem, Refusal> {
@@ -128,7 +142,7 @@ fn offering(
         .filter(|item| item.open)
         .ok_or_else(|| Refusal::Closed(id.to_owned()))?;
     let state = item.agent_state.map(AgentState::as_str);
-    if !actions(&item.kind, state, approvals.held(&item.id)).contains(&action) {
+    if !actions(&item.kind, state, approvals.held(&item.id), kinds).contains(&action) {
         return Err(Refusal::Refused {
             id: id.to_owned(),
             action,
@@ -183,6 +197,7 @@ async fn answered(
         ApprovalDecision::Deny => AttentionAction::Deny,
     };
     let approvals = Arc::clone(&shared.hooks.approvals);
+    let kinds = shared.store.kinds();
     let agents = shared.agents.clone().ok_or(Refusal::Unavailable)?;
     let reply = built(shared, &approvals, &attention, req.decision).await?;
     let kept = kept(
@@ -196,7 +211,7 @@ async fn answered(
         .run(move |store| {
             let (mut claimed, mut result) = (None, None);
             let outcome = store.once(&req.idempotency_key, &kept, |w| {
-                offering(w, &approvals, &id, action)?;
+                offering(w, &approvals, &kinds, &id, action)?;
                 let refused = || Refusal::Refused {
                     id: id.clone(),
                     action,
@@ -326,6 +341,7 @@ pub(crate) async fn reply(
         let actor = may_answer(caller.as_ref())?;
         let agents = shared.agents.clone().ok_or(Refusal::Unavailable)?;
         let approvals = Arc::clone(&shared.hooks.approvals);
+        let kinds = shared.store.kinds();
         shared
             .store
             .run(move |store| {
@@ -333,7 +349,7 @@ pub(crate) async fn reply(
                 let kept = kept(&id, "reply", &req.body.clone().into());
                 let (mut claimed, mut result) = (None, None);
                 let response = store.once(&req.idempotency_key, &kept, |w| {
-                    let item = offering(w, &approvals, &id, AttentionAction::Reply)?;
+                    let item = offering(w, &approvals, &kinds, &id, AttentionAction::Reply)?;
                     if item.kind == AttentionKind::Question {
                         let refused = || Refusal::Refused {
                             id: id.clone(),
@@ -400,13 +416,14 @@ pub(crate) async fn resend(
             edge::<ResendAttentionRequest>(&body).map_err(|refused| Refusal::Invalid(refused.0))?;
         let agents = shared.agents.clone().ok_or(Refusal::Unavailable)?;
         let approvals = Arc::clone(&shared.hooks.approvals);
+        let kinds = shared.store.kinds();
         shared
             .store
             .run(move |store| {
                 let mut queued = Vec::new();
                 let kept = kept(&id, "resend", &true.into());
                 let response = store.once(&req.idempotency_key, &kept, |w| {
-                    let item = offering(w, &approvals, &id, AttentionAction::Resend)?;
+                    let item = offering(w, &approvals, &kinds, &id, AttentionAction::Resend)?;
                     let refused = || Refusal::Refused {
                         id: id.clone(),
                         action: AttentionAction::Resend,
@@ -456,12 +473,13 @@ pub(crate) async fn dismiss(
         let req = edge::<DismissAttentionRequest>(&body)
             .map_err(|refused| Refusal::Invalid(refused.0))?;
         let approvals = Arc::clone(&shared.hooks.approvals);
+        let kinds = shared.store.kinds();
         shared
             .store
             .run(move |store| {
                 let kept = kept(&id, "dismiss", &true.into());
                 store.once(&req.idempotency_key, &kept, |w| {
-                    let item = offering(w, &approvals, &id, AttentionAction::Dismiss)?;
+                    let item = offering(w, &approvals, &kinds, &id, AttentionAction::Dismiss)?;
                     let closed =
                         w.close_attention(&item.id, AttentionClosedReason::Dismissed, "user")?;
                     Ok::<_, Refusal>(DismissAttentionResponse {
