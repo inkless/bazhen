@@ -1,8 +1,9 @@
 //! Who owns what in the store: the core everything its migrations make, and each layer what it
 //! declares. The store refuses to open with layers whose names, migrations or declarations clash,
 //! so the owner a gated statement runs as is one the store checked, and refuses each layer
-//! migration that leaves behind what no segment owns, or a foreign key acting across owners:
-//! `SQLite` asks no authorizer before a key's action, so the gate would never see that write.
+//! migration that makes, drops or changes what its layer doesn't own, or leaves a foreign key
+//! acting across owners: `SQLite` asks no authorizer before a key's action, so the gate would
+//! never see that write.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -166,54 +167,77 @@ fn owner_of<'s>(layers: &'s [Segment], name: &str) -> &'s str {
         .map_or("core", |l| l.name)
 }
 
-/// What the schema `db` holds, after migration `migration` of a layer ran, that no segment may
-/// leave, each said in a line: an object that isn't the store's, `made` by the core or owned by
-/// one of `layers`, and a foreign key between tables of two owners that acts on a change to the
-/// rows it points at.
+/// Each object of a schema, by type and name, with the SQL that makes it: what the store reads
+/// before and after a layer's migration, to see what that migration changed.
+pub(crate) type Schema = BTreeMap<(String, String), Option<String>>;
+
+/// The schema `db` holds now.
+///
+/// # Errors
+///
+/// `SQLite`'s, reading it.
+pub(crate) fn schema(db: &Connection) -> rusqlite::Result<Schema> {
+    db.prepare("SELECT type, name, sql FROM sqlite_master")?
+        .query_map((), |row| Ok(((row.get(0)?, row.get(1)?), row.get(2)?)))?
+        .collect()
+}
+
+/// What migration `migration` of the layer named `layer` did to the schema, from `before` to
+/// what `db` holds now, that it mayn't, each said in a line: an object it made, dropped or whose
+/// SQL it changed that `layer` doesn't own, the store's own aside, and a foreign key of a table it
+/// made or changed, pointing at a table of another owner, that acts on a change to the rows it
+/// points at. The authorizer sees a rename's old name alone, and a rename rewrites the SQL of what
+/// names the table, so it reads the schema after, not the statements.
 ///
 /// # Errors
 ///
 /// `SQLite`'s, reading the schema.
 pub(crate) fn left_behind(
     db: &Connection,
+    layer: &str,
     migration: &str,
-    made: &BTreeSet<String>,
+    before: &Schema,
     layers: &[Segment],
 ) -> rusqlite::Result<Vec<String>> {
+    let after = schema(db)?;
     let mut out = Vec::new();
-    let objects: Vec<(String, String)> = db
-        .prepare("SELECT type, name FROM sqlite_master ORDER BY name")?
-        .query_map((), |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    for (kind, name) in &objects {
-        let lower = name.to_ascii_lowercase();
-        if !kept_by_the_store(&lower) && !made.contains(&lower) && owner_of(layers, name) == "core"
-        {
+    let mut tables = Vec::new();
+    let keys: BTreeSet<&(String, String)> = before.keys().chain(after.keys()).collect();
+    for key in keys {
+        let (kind, name) = key;
+        let did = match (before.get(key), after.get(key)) {
+            (None, Some(_)) => "makes",
+            (Some(_), None) => "drops",
+            (Some(was), Some(is)) if was != is => "changes",
+            _ => continue,
+        };
+        if kind == "table" && after.contains_key(key) {
+            tables.push(name);
+        }
+        if !kept_by_the_store(&name.to_ascii_lowercase()) && owner_of(layers, name) != layer {
             out.push(format!(
-                "migration {migration} leaves {kind} {name}, which no segment owns"
+                "migration {migration} {did} {kind} {name}, which {layer} doesn't own"
             ));
         }
     }
-    let keys: Vec<[String; 4]> = db
-        .prepare(
-            r#"SELECT m.name, k."table", k.on_update, k.on_delete
-               FROM sqlite_master AS m, pragma_foreign_key_list(m.name) AS k
-               WHERE m.type = 'table' ORDER BY m.name, k.id"#,
-        )?
-        .query_map((), |row| {
-            Ok([row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?])
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-    for [from, to, on_update, on_delete] in keys {
-        if owner_of(layers, &from) == owner_of(layers, &to) {
-            continue;
-        }
-        for (on, action) in [("update", on_update), ("delete", on_delete)] {
-            if action != "NO ACTION" && action != "RESTRICT" {
-                out.push(format!(
-                    "migration {migration} leaves {from} keyed to {to}, which another owns, \
-                     doing {action} on {on}"
-                ));
+    for from in tables {
+        let keys: Vec<[String; 3]> = db
+            .prepare(
+                "SELECT \"table\", on_update, on_delete FROM pragma_foreign_key_list(?1) ORDER BY id",
+            )?
+            .query_map([from], |row| Ok([row.get(0)?, row.get(1)?, row.get(2)?]))?
+            .collect::<rusqlite::Result<_>>()?;
+        for [to, on_update, on_delete] in keys {
+            if owner_of(layers, from) == owner_of(layers, &to) {
+                continue;
+            }
+            for (on, action) in [("update", on_update), ("delete", on_delete)] {
+                if action != "NO ACTION" && action != "RESTRICT" {
+                    out.push(format!(
+                        "migration {migration} leaves {from} keyed to {to}, which another owns, \
+                         doing {action} on {on}"
+                    ));
+                }
             }
         }
     }

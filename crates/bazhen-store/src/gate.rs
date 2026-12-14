@@ -9,7 +9,8 @@
 //! only what the layer owns, an index or trigger only on a table it owns, write only its own rows,
 //! and read any table but what proves a caller or answers one, so a layer can fill a table from
 //! the core's; no pragma, attachment or transaction. Renaming names only the old name to the
-//! gate, so the store checks the schema each migration leaves behind as well (`owners`).
+//! gate, so the store also checks what each migration changed in the schema, read before and
+//! after it (`owners`).
 //!
 //! `SQLite` prepares a statement again when the schema changed after it was prepared, with the
 //! gate disarmed by then. That statement is the same text the gate passed, and only migrations

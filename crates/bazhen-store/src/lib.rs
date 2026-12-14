@@ -133,6 +133,9 @@ pub struct Store {
     kinds: Arc<Kinds>,
 }
 
+/// The layer a segment's migrations run as, by name and what it owns; none for the core's.
+type RunsAs = Option<(&'static str, &'static [&'static str])>;
+
 impl Store {
     /// The database at `path`, made private and migrated through every migration.
     ///
@@ -372,10 +375,13 @@ impl Store {
         tx.commit()?;
         let done = applied(&self.db)?;
         // The core's, its schema ungated, then each layer's, gated to what the layer owns.
-        let segments: Vec<(&[Migration], Option<&'static [&'static str]>)> =
-            std::iter::once((core, None))
-                .chain(self.layers.iter().map(|s| (s.migrations, Some(s.owns))))
-                .collect();
+        let segments: Vec<(&[Migration], RunsAs)> = std::iter::once((core, None))
+            .chain(
+                self.layers
+                    .iter()
+                    .map(|s| (s.migrations, Some((s.name, s.owns)))),
+            )
+            .collect();
         let unknown: Vec<String> = done
             .iter()
             .filter(|name| {
@@ -393,7 +399,6 @@ impl Store {
             .iter()
             .flat_map(|(migrations, _)| hole_fills(migrations, &done))
             .collect();
-        let mut made = None;
         let pending = segments.iter().flat_map(|(migrations, owns)| {
             migrations
                 .iter()
@@ -405,13 +410,10 @@ impl Store {
                 .db
                 .transaction_with_behavior(TransactionBehavior::Immediate)?;
             match owns {
-                Some(owns) => {
+                Some((layer, owns)) => {
+                    let before = owners::schema(&tx)?;
                     gate::migrating(&self.gate, owns, || tx.execute_batch(m.sql))?;
-                    let made = match &mut made {
-                        Some(made) => made,
-                        None => made.insert(owners::core_names(core)?),
-                    };
-                    let left = owners::left_behind(&tx, m.name, made, &self.layers)?;
+                    let left = owners::left_behind(&tx, layer, m.name, &before, &self.layers)?;
                     if !left.is_empty() {
                         return Err(OpenError::Layers(left));
                     }
@@ -764,8 +766,8 @@ mod tests {
             [
                 (
                     Err(
-                        "the store's layers clash: migration 2026-01-04-layer-renamed leaves \
-                         table stray, which no segment owns"
+                        "the store's layers clash: migration 2026-01-04-layer-renamed makes \
+                         table stray, which a layer doesn't own"
                             .to_owned()
                     ),
                     0
@@ -780,6 +782,92 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn refuses_a_layer_s_migration_renaming_its_table_to_a_name_another_layer_or_the_core_owns() {
+        const TO_PINS: Migration = migration(
+            "2026-01-05-layer-to-pins",
+            "CREATE TABLE notes (id INTEGER) STRICT; ALTER TABLE notes RENAME TO pins;",
+        );
+        const TO_CORE: Migration = migration(
+            "2026-01-05-layer-to-core",
+            "CREATE TABLE notes (id INTEGER) STRICT; ALTER TABLE notes RENAME TO core_b;",
+        );
+        let dir = testing::TempDir::new("segments-renamed");
+        let opened = |name: &str, migrations: &'static [Migration]| {
+            let path = dir.db(name);
+            let layers = [
+                layer(migrations)[0],
+                Segment {
+                    name: "pins",
+                    owns: &["pins"],
+                    migrations: &[],
+                    events: &[],
+                    attention: &[],
+                },
+            ];
+            let opened = Store::open_segments(&path, &[CORE_A], &layers)
+                .map(drop)
+                .map_err(|e| e.to_string());
+            let recorded: i64 = Connection::open(&path)
+                .unwrap()
+                .query_row(
+                    "SELECT count(*) FROM migrations WHERE name = ?1",
+                    [migrations[0].name],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            (opened, recorded)
+        };
+        assert_eq!(
+            [opened("p.db", &[TO_PINS]), opened("c.db", &[TO_CORE])],
+            [
+                (
+                    Err(
+                        "the store's layers clash: migration 2026-01-05-layer-to-pins makes table \
+                         pins, which a layer doesn't own"
+                            .to_owned()
+                    ),
+                    0
+                ),
+                (
+                    Err(
+                        "the store's layers clash: migration 2026-01-05-layer-to-core makes table \
+                         core_b, which a layer doesn't own"
+                            .to_owned()
+                    ),
+                    0
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn runs_a_layer_s_migration_renaming_its_own_table_and_rewriting_its_own_view() {
+        const NOTES: Migration = migration(
+            "2026-01-03-layer-notes",
+            "CREATE TABLE notes (id INTEGER PRIMARY KEY) STRICT;
+             CREATE VIEW layer_w AS SELECT id FROM notes;",
+        );
+        const RENAMED: Migration = migration(
+            "2026-01-04-layer-renamed",
+            "ALTER TABLE notes RENAME TO layer_x;",
+        );
+        let dir = testing::TempDir::new("segments-own-renamed");
+        let path = dir.db("a.db");
+        let opened = Store::open_segments(&path, &[CORE_A], &layer(&[NOTES, RENAMED]));
+        assert!(opened.is_ok(), "{opened:?}");
+        drop(opened);
+        let view: String = Connection::open(&path)
+            .unwrap()
+            .query_row(
+                "SELECT sql FROM sqlite_master WHERE name = 'layer_w'",
+                (),
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(view, "CREATE VIEW layer_w AS SELECT id FROM \"layer_x\"");
     }
 
     #[test]

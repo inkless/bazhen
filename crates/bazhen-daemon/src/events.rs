@@ -776,8 +776,8 @@ mod tests {
             .unwrap()
             .execute(
                 "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
-                 VALUES ((SELECT id FROM host), '2026-11-01T00:00:00.000Z', 'task.exploded',
-                   'task', 't', 'system', '{}')",
+                 VALUES ((SELECT id FROM host), '2026-11-01T00:00:00.000Z', 'task.created',
+                   'task', 't', 'system', '\"brief\"')",
                 (),
             )
             .unwrap();
@@ -1279,21 +1279,50 @@ mod tests {
         assert_eq!(heard(&mut ws), None);
     }
 
+    /// Writes a row of type `kind` straight into the log, as a build with other types would.
+    fn stored(dir: &TempDir, kind: &str, payload: &str) {
+        let db = rusqlite::Connection::open(dir.path().join("bazhen.db")).unwrap();
+        db.execute(
+            "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+             VALUES ((SELECT id FROM host), '2026-11-01T00:00:00.000Z', ?1, 'task', 't',
+               'system', ?2)",
+            (kind, payload),
+        )
+        .unwrap();
+    }
+
     #[test]
     fn fails_a_page_holding_an_event_that_wont_frame_sending_none_of_it() {
         let dir = TempDir::new("feed-broken");
         let (mut store, mut feed) = opened(&dir);
         append(&mut store, 1);
-        let db = rusqlite::Connection::open(dir.path().join("bazhen.db")).unwrap();
-        db.execute(
-            "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
-             VALUES ((SELECT id FROM host), '2026-11-01T00:00:00.000Z', 'task.exploded', 'task',
-               't', 'system', '{}')",
-            (),
-        )
-        .unwrap();
+        stored(&dir, "task.created", r#""brief""#);
         assert!(matches!(feed.next(store.reads()), Err(Broke::Frame(_))));
         assert!(matches!(feed.next(store.reads()), Err(Broke::Frame(_))));
+    }
+
+    #[test]
+    fn sends_a_page_holding_a_type_this_build_does_not_know_and_goes_on_past_it() {
+        let dir = TempDir::new("feed-unknown");
+        let (mut store, mut feed) = opened(&dir);
+        let first = append(&mut store, 1);
+        stored(&dir, "task.exploded", r#"{"brief":"s3cret"}"#);
+        let last = append(&mut store, 2);
+        let page = feed.next(store.reads()).unwrap();
+        let Next::Send(frames) = &page else {
+            panic!("sent nothing: {page:?}");
+        };
+        let unknown: serde_json::Value = serde_json::from_str(&frames[1]).unwrap();
+        assert_eq!(
+            (&unknown["event"]["type"], &unknown["event"]["payload"]),
+            (&serde_json::json!("task.exploded"), &serde_json::json!({}))
+        );
+        feed.written();
+        let after = feed.next(store.reads()).unwrap();
+        assert_eq!(
+            (ids(&page), ids(&after)),
+            (vec![first, first + 1], vec![last])
+        );
     }
 
     #[test]
