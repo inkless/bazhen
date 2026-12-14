@@ -13,6 +13,7 @@ mod tests;
 mod threads;
 mod wire;
 
+use crate::HarnessId;
 use crate::js::Js;
 use crate::{
     ActivitySource, AgentId, AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Delivery,
@@ -421,7 +422,10 @@ impl Harness for Codex {
         request: &'a LaunchRequest,
         channel: Option<&'a dyn ChannelPort>,
     ) -> BoxFuture<'a, Result<LaunchSpec, LaunchError>> {
-        Box::pin(async move { self.starts.launch(request, connected(channel)?).await })
+        Box::pin(async move {
+            request.fitting(HarnessId::Codex)?;
+            self.starts.launch(request, connected(channel)?).await
+        })
     }
 
     fn resume<'a>(
@@ -431,6 +435,7 @@ impl Harness for Codex {
         channel: Option<&'a dyn ChannelPort>,
     ) -> Option<BoxFuture<'a, Result<LaunchSpec, LaunchError>>> {
         Some(Box::pin(async move {
+            request.fitting(HarnessId::Codex)?;
             self.starts
                 .resume(request, &session.id, connected(channel)?)
                 .await

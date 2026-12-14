@@ -109,6 +109,15 @@ fn fixture() -> Fixture {
 
 /// The same, with `hooks`.
 fn fixture_with(hooks: Hooks) -> Fixture {
+    fixture_launched(hooks, None, None)
+}
+
+/// The same, its agent launched on `model` in `mode`.
+fn fixture_launched(
+    hooks: Hooks,
+    model: Option<&str>,
+    mode: Option<bazhen_protocol::agents::PermissionMode>,
+) -> Fixture {
     let dir = TempDir::new("channels");
     let path = dir.path().join("bazhen.db");
     let (store, thread) =
@@ -137,8 +146,8 @@ fn fixture_with(hooks: Hooks) -> Fixture {
             name: Some(bazhen_protocol::names::AgentName::parse("rev").unwrap()),
             role: None,
             compact_window_tokens: Some(200_000),
-            model: None,
-            permission_mode: None,
+            model: model.and_then(bazhen_protocol::names::ModelName::parse),
+            permission_mode: mode,
         }))
         .unwrap()
         .agent_id;
@@ -672,6 +681,25 @@ fn picks_up_the_served_agents_session_with_its_launch_and_applies_what_its_serve
         )
     );
     assert_eq!(worked, Some(ActivityValue::Working));
+}
+
+#[test]
+fn picks_up_the_served_agents_session_on_the_model_and_in_the_mode_its_launch_named() {
+    let f = fixture_launched(
+        Hooks::default(),
+        Some("gpt-5.5"),
+        Some(bazhen_protocol::agents::PermissionMode::ReadOnly),
+    );
+    let picked = runtime().block_on(async { f.picked_up().await.1 });
+    let config = &picked["config"];
+    assert_eq!(
+        (
+            &config["model"],
+            &config["approval_policy"],
+            &config["sandbox_mode"]
+        ),
+        (&json!("gpt-5.5"), &json!("on-request"), &json!("read-only"))
+    );
 }
 
 /// The human's answer goes to the request on the connection it came on, and the TUI hearing it

@@ -346,6 +346,14 @@
       "ok": false
     },
     {
+      "input": "--model",
+      "ok": false
+    },
+    {
+      "input": "opus\u0000",
+      "ok": false
+    },
+    {
       "input": ".opus",
       "ok": false
     },

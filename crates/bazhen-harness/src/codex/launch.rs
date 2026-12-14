@@ -125,7 +125,7 @@ fn launch_config(request: &LaunchRequest) -> Vec<(&'static str, Setting)> {
 }
 
 /// Codex's approval policy and sandbox for `mode`; none for a mode that doesn't fit Codex, which
-/// the launch refuses.
+/// [`LaunchRequest::fitting`] refuses first.
 fn codex_mode(mode: PermissionMode) -> Option<(&'static str, &'static str)> {
     match mode {
         PermissionMode::Ask => Some(("untrusted", "workspace-write")),

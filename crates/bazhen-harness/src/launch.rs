@@ -1,7 +1,7 @@
 //! What starting a harness's TUI takes and gives.
 
 use crate::{ChannelError, ChannelErrorKind};
-use bazhen_protocol::agents::{ExternalRefKind, PermissionMode};
+use bazhen_protocol::agents::{ExternalRefKind, HarnessId, PermissionMode};
 use bazhen_protocol::names::ModelName;
 use bazhen_protocol::shells::TuiTheme;
 use std::fmt;
@@ -86,6 +86,25 @@ impl std::fmt::Debug for LaunchSpec {
 pub struct Evidence<'a> {
     /// Where the session's conversation is kept, as its reports named it.
     pub transcript: Option<&'a str>,
+}
+
+impl LaunchRequest {
+    /// Refuses a start whose permission mode `harness` doesn't take, which no launch could have
+    /// named: started anyway, it would fall back to a mode the launch didn't ask for.
+    ///
+    /// # Errors
+    ///
+    /// [`LaunchError::Refused`], naming the mode and the harness.
+    pub fn fitting(&self, harness: HarnessId) -> Result<(), LaunchError> {
+        match self.permission_mode {
+            Some(mode) if !mode.fits(harness) => Err(LaunchError::Refused(format!(
+                "{} has no permission mode {}",
+                harness.as_str(),
+                mode.as_str()
+            ))),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// Why a launch or a resume didn't happen.

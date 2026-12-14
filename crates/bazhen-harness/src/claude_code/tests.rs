@@ -128,11 +128,9 @@ fn a_launch_names_its_model_and_its_own_mode_over_the_daemons() {
 #[test]
 fn each_mode_claude_code_takes_is_its_own_permission_mode() {
     let modes = [
-        (PermissionMode::Ask, Some("default")),
-        (PermissionMode::AcceptEdits, Some("acceptEdits")),
-        (PermissionMode::Plan, Some("plan")),
-        (PermissionMode::Auto, None),
-        (PermissionMode::ReadOnly, None),
+        (PermissionMode::Ask, "default"),
+        (PermissionMode::AcceptEdits, "acceptEdits"),
+        (PermissionMode::Plan, "plan"),
     ];
     for (mode, flag) in modes {
         let harness = ClaudeCode::new(deps(&[], None));
@@ -147,7 +145,7 @@ fn each_mode_claude_code_takes_is_its_own_permission_mode() {
             .position(|a| a == "--permission-mode")
             .and_then(|at| argv.get(at + 1))
             .map(String::as_str);
-        assert_eq!(given, flag, "{mode:?}");
+        assert_eq!(given, Some(flag), "{mode:?}");
         assert!(!argv.iter().any(|a| a == "--model"), "{argv:?}");
     }
 }
@@ -1054,4 +1052,29 @@ fn bounds_a_hook_s_wait_on_a_start_a_second_short_of_when_its_client_gives_up() 
     // Claude Code kills a prompt's hook at 10 s; bazhen-hook gives up on a fold at 2 s; a
     // permission request's 60 s hold the inbox's 50 s inside them; a waiter outlives any start.
     assert_eq!(waits, [secs(9), secs(9), secs(1), secs(9), None]);
+}
+
+#[test]
+fn refuses_to_launch_or_resume_in_a_mode_claude_code_has_none_of() {
+    let harness = ClaudeCode::new(deps(&[OTHER_LINE], Some("acceptEdits")));
+    let session = ExternalRef {
+        environment_id: EnvironmentId::parse("env_01900000000070008000000000000001").unwrap(),
+        kind: ExternalRefKind::ClaudeSession,
+        id: "old".to_owned(),
+    };
+    for mode in [PermissionMode::Auto, PermissionMode::ReadOnly] {
+        let request = LaunchRequest {
+            permission_mode: Some(mode),
+            ..LaunchRequest::default()
+        };
+        let refused = Err(LaunchError::Refused(format!(
+            "claude-code has no permission mode {}",
+            mode.as_str()
+        )));
+        assert_eq!(ready(harness.launch(&request, None)), refused);
+        assert_eq!(
+            ready(harness.resume(&request, &session, None).unwrap()),
+            refused
+        );
+    }
 }

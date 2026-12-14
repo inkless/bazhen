@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use bazhen_core::roles::RoleBook;
 use bazhen_core::task::{Refusal, TaskRefused, check_delegate};
 use bazhen_harness::Harnesses;
-use bazhen_protocol::agents::LaunchAgentRequest;
+use bazhen_protocol::agents::{LaunchAgentRequest, PermissionMode};
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, AssignmentId, AttentionId, TaskId};
 use bazhen_protocol::mail::AttentionKind;
@@ -173,7 +173,7 @@ async fn launch_and_delegate(
             .await
             .map_err(|err| Sending::Internal(err.to_string()))??
     };
-    let (by, cwd) = match prepared {
+    let Prepared { by, cwd, mode } = match prepared {
         Ok(prepared) => prepared,
         Err(prior) => return Ok(prior),
     };
@@ -187,7 +187,7 @@ async fn launch_and_delegate(
         role: Some(req.role.clone()),
         compact_window_tokens: None,
         model: None,
-        permission_mode: None,
+        permission_mode: mode,
     };
     let launched = Launched {
         shared,
@@ -204,15 +204,15 @@ async fn launch_and_delegate(
     .map_err(Granting::Launch)?
 }
 
-/// Whom a launching delegation is by, and the directory its agent is launched in: each refusal
-/// that can be read before a launch, so nothing starts for a delegation refused anyway.
+/// What a launching delegation is launched with, after each refusal that can be read before a
+/// launch, so nothing starts for a delegation refused anyway.
 fn prepare(
     reads: Reads<'_>,
     caller: Option<&AgentId>,
     req: &DelegateTaskRequest,
     launch: &Launch,
     book: &RoleBook,
-) -> Result<(AgentId, String), Granting> {
+) -> Result<Prepared, Granting> {
     if book.get(&req.role).is_none() {
         return Err(Granting::NoRole(req.role.clone()));
     }
@@ -233,14 +233,36 @@ fn prepare(
         notes: Vec::new(),
     };
     brief_of(reads, &subtask, &req.role, book, Some(by), Some(by))?;
-    let cwd = match &launch.cwd {
-        Some(cwd) => cwd.clone(),
-        None => reads
-            .agent_launch(by.as_str())?
-            .map(|launched| launched.cwd)
-            .ok_or_else(|| Sending::Unnamed(by.as_str().to_owned()))?,
+    let delegator = reads.agent_launch(by.as_str())?;
+    let mode = delegator.as_ref().and_then(|d| d.permission_mode);
+    if let Some(mode) = mode
+        && !mode.fits(launch.harness)
+    {
+        return Err(Granting::Launch(AgentError::Invalid(format!(
+            "{by} runs in permission mode {}, which {} doesn't take, so it can't delegate to a \
+             launch on it",
+            mode.as_str(),
+            launch.harness.as_str()
+        ))));
+    }
+    let cwd = match (&launch.cwd, delegator) {
+        (Some(cwd), _) => cwd.clone(),
+        (None, Some(delegator)) => delegator.cwd,
+        (None, None) => return Err(Sending::Unnamed(by.as_str().to_owned()).into()),
     };
-    Ok((by.clone(), cwd))
+    Ok(Prepared {
+        by: by.clone(),
+        cwd,
+        mode,
+    })
+}
+
+/// Whom a launching delegation is by, the directory its agent is launched in, and the permission
+/// mode it is launched in: the delegator's own, so no agent widens what it may do by delegating.
+struct Prepared {
+    by: AgentId,
+    cwd: String,
+    mode: Option<PermissionMode>,
 }
 
 /// A delegation whose agent is yet to be launched.

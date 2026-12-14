@@ -1657,16 +1657,11 @@ fn a_thread_on_the_daemons_socket_keeps_it_through_the_users_include_only() {
 #[test]
 fn a_thread_and_its_tui_get_the_model_and_permissions_the_launch_named() {
     let modes = [
-        (PermissionMode::Ask, Some(("untrusted", "workspace-write"))),
-        (
-            PermissionMode::Auto,
-            Some(("on-request", "workspace-write")),
-        ),
-        (PermissionMode::ReadOnly, Some(("on-request", "read-only"))),
-        (PermissionMode::AcceptEdits, None),
-        (PermissionMode::Plan, None),
+        (PermissionMode::Ask, ("untrusted", "workspace-write")),
+        (PermissionMode::Auto, ("on-request", "workspace-write")),
+        (PermissionMode::ReadOnly, ("on-request", "read-only")),
     ];
-    for (mode, settings) in modes {
+    for (mode, (approval, sandbox)) in modes {
         let codex = harness();
         let request = LaunchRequest {
             model: ModelName::parse("gpt-5.5"),
@@ -1689,23 +1684,19 @@ fn a_thread_and_its_tui_get_the_model_and_permissions_the_launch_named() {
             "{:?}",
             spec.argv
         );
-        let (approval, sandbox) =
-            settings.map_or((Value::Null, Value::Null), |(a, s)| (json!(a), json!(s)));
         assert_eq!(config["approval_policy"], approval, "{mode:?}");
         assert_eq!(config["sandbox_mode"], sandbox, "{mode:?}");
-        let flags = settings.map(|(a, s)| {
-            [
-                format!("approval_policy={}", json!(a)),
-                format!("sandbox_mode={}", json!(s)),
-            ]
-        });
+        let flags = [
+            format!("approval_policy={}", json!(approval)),
+            format!("sandbox_mode={}", json!(sandbox)),
+        ];
         let named = spec
             .argv
             .iter()
             .filter(|a| a.starts_with("approval_policy=") || a.starts_with("sandbox_mode="))
             .cloned()
             .collect::<Vec<_>>();
-        assert_eq!(named, flags.map_or_else(Vec::new, Vec::from), "{mode:?}");
+        assert_eq!(named, flags, "{mode:?}");
     }
 }
 
@@ -1962,4 +1953,31 @@ fn codex_is_on_the_server_in_the_users_codex_home_and_its_threads_reach_the_daem
         starts(Some("")).remote,
         "unix:///app-server-control/app-server-control.sock"
     );
+}
+
+#[test]
+fn refuses_to_launch_or_resume_in_a_mode_codex_has_none_of_asking_its_server_nothing() {
+    let session = ExternalRef {
+        environment_id: EnvironmentId::parse("env_01900000000070008000000000000001").unwrap(),
+        kind: ExternalRefKind::CodexThread,
+        id: "old".to_owned(),
+    };
+    for mode in [PermissionMode::AcceptEdits, PermissionMode::Plan] {
+        let codex = harness();
+        let server = Server::new(fixture("starts.json")[0]["answers"].clone());
+        let request = LaunchRequest {
+            permission_mode: Some(mode),
+            ..launch_request(&json!({}))
+        };
+        let refused = Err(LaunchError::Refused(format!(
+            "codex has no permission mode {}",
+            mode.as_str()
+        )));
+        assert_eq!(ready(codex.launch(&request, Some(&server))), refused);
+        assert_eq!(
+            ready(codex.resume(&request, &session, Some(&server)).unwrap()),
+            refused
+        );
+        assert_eq!(server.sent(), json!([]));
+    }
 }

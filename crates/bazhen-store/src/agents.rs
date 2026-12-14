@@ -217,9 +217,10 @@ impl Reads<'_> {
                     };
                     let compact: Option<i64> = row.get(6)?;
                     let external_ref: Option<String> = row.get(7)?;
+                    let harness: HarnessId =
+                        word(row.get(0)?).map_err(|_| unreadable(0, Type::Text, "its harness"))?;
                     Ok(AgentLaunch {
-                        harness: word(row.get(0)?)
-                            .map_err(|_| unreadable(0, Type::Text, "its harness"))?,
+                        harness,
                         project: row.get(1)?,
                         cwd: row.get(2)?,
                         name: row.get(3)?,
@@ -253,9 +254,11 @@ impl Reads<'_> {
                         permission_mode: row
                             .get::<_, Option<String>>(11)?
                             .map(|m| {
-                                PermissionMode::parse(&m).ok_or_else(|| {
-                                    unreadable(11, Type::Text, "its permission mode")
-                                })
+                                PermissionMode::parse(&m)
+                                    .filter(|mode| mode.fits(harness))
+                                    .ok_or_else(|| {
+                                        unreadable(11, Type::Text, "its permission mode")
+                                    })
                             })
                             .transpose()?,
                         theme: row
@@ -826,6 +829,26 @@ mod tests {
                 .unwrap();
             assert!(store.reads().agent_launch(AGENT.id).is_err(), "{broken}");
         }
+    }
+
+    #[test]
+    fn refuses_to_read_a_launch_in_a_mode_its_harness_doesnt_take() {
+        let dir = TempDir::new("agent-launch-misfit");
+        let store = store(&dir);
+        seed(&store, &AGENT);
+        let set = |mode: &str| {
+            store
+                .db
+                .execute(
+                    "UPDATE agent_sessions SET permission_mode = ? WHERE id = ?",
+                    [mode, AGENT.id],
+                )
+                .unwrap();
+        };
+        set("plan");
+        assert!(store.reads().agent_launch(AGENT.id).is_ok());
+        set("readOnly");
+        assert!(store.reads().agent_launch(AGENT.id).is_err());
     }
 
     #[test]

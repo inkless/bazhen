@@ -7,6 +7,7 @@ mod reply;
 #[cfg(test)]
 mod tests;
 
+use crate::HarnessId;
 use crate::js::Js;
 use crate::{
     ActivitySource, AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Delivery, Evidence,
@@ -113,7 +114,7 @@ const AGENT_VERBS: [&str; 8] = [
 const READS_A_FILE: &str = "Bash(bazhen *-file*)";
 
 /// Claude Code's `--permission-mode` for `mode`; none for a mode that doesn't fit Claude Code,
-/// which the launch refuses.
+/// which [`LaunchRequest::fitting`] refuses first.
 fn claude_mode(mode: PermissionMode) -> Option<&'static str> {
     match mode {
         PermissionMode::Ask => Some("default"),
@@ -437,9 +438,11 @@ impl Harness for ClaudeCode {
         request: &'a LaunchRequest,
         _channel: Option<&'a dyn ChannelPort>,
     ) -> BoxFuture<'a, Result<LaunchSpec, LaunchError>> {
-        let id = (self.deps.new_session_id)();
-        let spec = self.spec(["--session-id", &id], request);
-        Box::pin(std::future::ready(Ok(spec)))
+        let spec = request.fitting(HarnessId::ClaudeCode).map(|()| {
+            let id = (self.deps.new_session_id)();
+            self.spec(["--session-id", &id], request)
+        });
+        Box::pin(std::future::ready(spec))
     }
 
     fn resume<'a>(
@@ -448,8 +451,10 @@ impl Harness for ClaudeCode {
         session: &'a ExternalRef,
         _channel: Option<&'a dyn ChannelPort>,
     ) -> Option<BoxFuture<'a, Result<LaunchSpec, LaunchError>>> {
-        let spec = self.spec(["--resume", &session.id], request);
-        Some(Box::pin(std::future::ready(Ok(spec))))
+        let spec = request
+            .fitting(HarnessId::ClaudeCode)
+            .map(|()| self.spec(["--resume", &session.id], request));
+        Some(Box::pin(std::future::ready(spec)))
     }
 
     /// Each resume of a session goes on in a TUI of its own.

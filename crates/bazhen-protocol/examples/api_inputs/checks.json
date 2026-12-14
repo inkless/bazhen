@@ -69,6 +69,8 @@
     "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
     "",
     "-m",
+    "--model",
+    "opus\u0000",
     ".opus",
     "op us",
     "opus\n",
