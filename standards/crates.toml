@@ -398,6 +398,9 @@ bazhen-tools = "test tooling the soak and the repository's tools share"
 bazhen-work = """\
   the work layer: the AI workflow, which joins the daemon in its binary and which the core never \
   builds"""
+bazhen-work-config = """\
+  the work layer's configuration: its roles and prompts, read from files and checked; kept apart \
+  from the work layer so its fuzz targets build none of the daemon"""
 bazhen-xtask = "the repository's own commands, run as cargo xtask"
 
 # The words a name holding AI workflow has, each with why: what the core never knows.

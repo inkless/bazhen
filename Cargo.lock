@@ -613,6 +613,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-work-config"
+version = "0.1.0"
+dependencies = [
+ "bazhen-client",
+ "bazhen-core",
+ "bazhen-protocol",
+ "rustix",
+ "sha2",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "bazhen-xtask"
 version = "0.1.0"
 dependencies = [

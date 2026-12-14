@@ -193,7 +193,7 @@ pub(crate) const RUNS: [(&str, &str); 32] = [
 /// doesn't change with b, so no crate that runs a's binary need run its tests again.
 pub(crate) const TESTED_WITH: [(&str, &str); 9] = [
     ("bazhen-capped", "bazhen"),
-    ("bazhen-core", "bazhen-daemon"),
+    ("bazhen-core", "bazhen-work-config"),
     ("bazhen-daemon-bin", "bazhen"),
     ("bazhen-daemon-bin", "bazhen-hook"),
     ("bazhen-hook", "bazhen"),
@@ -209,13 +209,13 @@ pub(crate) const TESTED_WITH: [(&str, &str); 9] = [
 const NOT_EDGES: [(&str, &str, &str); 19] = [
     ("bazhen-falsify", "bazhen", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-core", FALSIFY_FIXTURES),
-    ("bazhen-falsify", "bazhen-daemon", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-daemon-bin", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-hook", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-peer", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-protocol", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-stand-in-daemon", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-test-real", FALSIFY_FIXTURES),
+    ("bazhen-falsify", "bazhen-work-config", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-xtask", FALSIFY_FIXTURES),
     (
         "bazhen-daemon",
@@ -961,12 +961,12 @@ mod tests {
 
     #[test]
     fn runs_the_crates_whose_tests_use_a_changed_build_but_not_what_uses_theirs() {
-        let Rust::Only(daemon) = on_pr(&["crates/bazhen-daemon/src/lib.rs"]).rust else {
+        let Rust::Only(config) = on_pr(&["crates/bazhen-work-config/src/lib.rs"]).rust else {
             panic!("narrows");
         };
-        // The core's tests run the daemon, but the core builds the same.
-        assert!(daemon.contains("bazhen-core"));
-        assert!(!daemon.contains("bazhen-core-tester"));
+        // The core's tests read the work layer's role files, but the core builds the same.
+        assert!(config.contains("bazhen-core"));
+        assert!(!config.contains("bazhen-core-tester"));
         let Rust::Only(core) = on_pr(&["crates/bazhen-core/src/lib.rs"]).rust else {
             panic!("narrows");
         };

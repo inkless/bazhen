@@ -1,0 +1,247 @@
+//! A prompt template: text with `{{name}}` placeholders, each from a set its kind fixes. It has no
+//! conditions, loops or includes, so a template can only say something, never run anything.
+
+use bazhen_protocol::text::trim;
+
+/// The prompts Bazhen composes from a template, by the name of the template's file, each with the
+/// names it fills in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// What every agent Bazhen launches is told about the fleet it runs in.
+    Fleet,
+    /// What an agent launched in a role is told: the fleet's text, then its role.
+    Role,
+    /// What an agent given a role it wasn't launched in is sent, as a message of its own.
+    RoleMail,
+}
+
+impl Kind {
+    pub const ALL: [Self; 3] = [Self::Fleet, Self::Role, Self::RoleMail];
+
+    /// Its file's name in the config folder's `prompts/`, less `.md`.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Fleet => "fleet",
+            Self::Role => "role",
+            Self::RoleMail => "role-mail",
+        }
+    }
+
+    /// The placeholders it fills in.
+    #[must_use]
+    pub const fn names(self) -> &'static [&'static str] {
+        match self {
+            Self::Fleet => &[],
+            Self::Role => &["fleet", "title", "prompt"],
+            Self::RoleMail => &["task", "title", "prompt"],
+        }
+    }
+
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.name() == name)
+    }
+}
+
+/// The longest placeholder name read as one; longer is taken for text that isn't a placeholder.
+const NAME_MAX: usize = 32;
+
+#[derive(Clone, PartialEq, Eq)]
+enum Part {
+    Text(String),
+    Name(&'static str),
+}
+
+/// A template, checked against its kind's names and split at its placeholders.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Template {
+    kind: Kind,
+    parts: Vec<Part>,
+}
+
+/// A template is text an agent is told: it shows only its kind and how long it is.
+impl std::fmt::Debug for Template {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Template")
+            .field("kind", &self.kind)
+            .field("parts", &self.parts.len())
+            .finish()
+    }
+}
+
+/// Why a template's text isn't one. It names a placeholder only by a name it read as one, of
+/// lowercase letters and `-`, never by the text around it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refused {
+    /// A `{{` with no name and `}}` after it.
+    Unclosed,
+    /// A placeholder its kind doesn't fill in.
+    Unknown(String),
+}
+
+impl Refused {
+    #[must_use]
+    pub fn problem(&self, kind: Kind) -> String {
+        match self {
+            Self::Unclosed => {
+                "it has a {{ that doesn't start a placeholder: a name of lowercase letters or -, then }}"
+                    .to_owned()
+            }
+            Self::Unknown(name) => format!(
+                "{{{{{name}}}}} isn't a placeholder it takes; it takes {}",
+                taken(kind)
+            ),
+        }
+    }
+}
+
+fn taken(kind: Kind) -> String {
+    let names: Vec<String> = kind
+        .names()
+        .iter()
+        .map(|n| format!("{{{{{n}}}}}"))
+        .collect();
+    match names.as_slice() {
+        [] => "none".to_owned(),
+        [one] => one.clone(),
+        [most @ .., last] => format!("{} and {last}", most.join(", ")),
+    }
+}
+
+impl Template {
+    /// The template `bytes` hold, trimmed, as `kind`'s. Bytes that aren't UTF-8 read as U+FFFD, as
+    /// a role file's do.
+    ///
+    /// # Errors
+    ///
+    /// The first `{{` that starts no placeholder, or the first placeholder `kind` doesn't fill in.
+    pub fn parse(kind: Kind, bytes: &[u8]) -> Result<Self, Refused> {
+        let text = String::from_utf8_lossy(bytes);
+        let mut rest = trim(&text);
+        let mut parts = Vec::new();
+        while let Some((before, after)) = rest.split_once("{{") {
+            if !before.is_empty() {
+                parts.push(Part::Text(before.to_owned()));
+            }
+            let (name, then) = after
+                .split_once("}}")
+                .filter(|(name, _)| {
+                    (1..=NAME_MAX).contains(&name.len())
+                        && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
+                })
+                .ok_or(Refused::Unclosed)?;
+            let known = kind
+                .names()
+                .iter()
+                .find(|n| **n == name)
+                .ok_or_else(|| Refused::Unknown(name.to_owned()))?;
+            parts.push(Part::Name(known));
+            rest = then;
+        }
+        if !rest.is_empty() {
+            parts.push(Part::Text(rest.to_owned()));
+        }
+        Ok(Self { kind, parts })
+    }
+
+    /// A template of `kind` that says nothing.
+    #[must_use]
+    pub const fn empty(kind: Kind) -> Self {
+        Self {
+            kind,
+            parts: Vec::new(),
+        }
+    }
+
+    #[must_use]
+    pub const fn kind(&self) -> Kind {
+        self.kind
+    }
+
+    /// The names of its kind it leaves out.
+    #[must_use]
+    pub fn omits(&self) -> Vec<&'static str> {
+        self.kind
+            .names()
+            .iter()
+            .copied()
+            .filter(|name| !self.parts.contains(&Part::Name(name)))
+            .collect()
+    }
+
+    /// Its text, each placeholder replaced by its value in `values`, a name it has none for by
+    /// nothing.
+    #[must_use]
+    pub fn render(&self, values: &[(&str, &str)]) -> String {
+        self.parts.iter().fold(String::new(), |mut out, part| {
+            match part {
+                Part::Text(text) => out.push_str(text),
+                Part::Name(name) => {
+                    if let Some((_, value)) = values.iter().find(|(n, _)| n == name) {
+                        out.push_str(value);
+                    }
+                }
+            }
+            out
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fills_each_placeholder_once_per_use_and_keeps_the_text_between_as_written() {
+        let template =
+            Template::parse(Kind::Role, b"  {{title}}: {{prompt}} / {{title}}\n").unwrap();
+        assert_eq!(
+            template.render(&[("title", "Lead"), ("prompt", "{{fleet}} stays")]),
+            "Lead: {{fleet}} stays / Lead"
+        );
+    }
+
+    #[test]
+    fn refuses_a_placeholder_its_kind_doesn_t_take_naming_it_and_those_it_does() {
+        let refused = Template::parse(Kind::RoleMail, b"## {{task}} {{fleet}}").unwrap_err();
+        assert_eq!(
+            refused.problem(Kind::RoleMail),
+            "{{fleet}} isn't a placeholder it takes; it takes {{task}}, {{title}} and {{prompt}}"
+        );
+        assert_eq!(
+            Template::parse(Kind::Fleet, b"{{title}}")
+                .unwrap_err()
+                .problem(Kind::Fleet),
+            "{{title}} isn't a placeholder it takes; it takes none"
+        );
+    }
+
+    #[test]
+    fn refuses_a_brace_pair_that_starts_no_placeholder_without_quoting_what_follows() {
+        for text in [
+            "a {{ b",
+            "{{Title}}",
+            "{{ title }}",
+            "{{}}",
+            "{{secret text here}}",
+        ] {
+            assert_eq!(
+                Template::parse(Kind::Role, text.as_bytes()),
+                Err(Refused::Unclosed),
+                "{text}"
+            );
+        }
+        let long = format!("{{{{{}}}}}", "a".repeat(NAME_MAX + 1));
+        assert_eq!(
+            Template::parse(Kind::Role, long.as_bytes()),
+            Err(Refused::Unclosed)
+        );
+    }
+
+    #[test]
+    fn says_which_names_a_template_leaves_out() {
+        let template = Template::parse(Kind::Role, b"## {{title}}").unwrap();
+        assert_eq!(template.omits(), ["fleet", "prompt"]);
+    }
+}

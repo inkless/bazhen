@@ -357,7 +357,8 @@ fn reads_each_role_file_case_to_the_definition_or_the_problem_it_records() -> Re
 #[test]
 fn reads_the_built_in_role_files_to_the_definitions_builtins_json_records() -> Result<()> {
     let want: Vec<RoleDefinition> = decode(&read("roles", "builtins.json")?)?;
-    let roles = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bazhen-daemon/roles");
+    let roles =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bazhen-work-config/config/roles");
     for role in &want {
         let key = role.key.as_str();
         let bytes = fs::read(roles.join(format!("{key}.md"))).map_err(|e| format!("{key}: {e}"))?;

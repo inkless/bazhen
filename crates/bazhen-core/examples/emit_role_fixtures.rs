@@ -488,7 +488,8 @@ fn cases() -> Result<Vec<Fixture>, String> {
 
 /// The built-in roles, as the daemon reads the files it ships.
 fn builtins() -> Result<Vec<RoleDefinition>, String> {
-    let roles = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bazhen-daemon/roles");
+    let roles =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bazhen-work-config/config/roles");
     BUILTIN_ROLES
         .iter()
         .map(|key| {
