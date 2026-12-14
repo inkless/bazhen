@@ -21,6 +21,7 @@ mod fish_completions;
 mod holder_socket;
 mod keys;
 mod launch;
+mod launch_options;
 mod lifecycle;
 mod mail;
 mod pairing;
