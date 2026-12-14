@@ -5,7 +5,9 @@
 //! that can see it: every crate whose build changes with it, through a cargo dependency or a
 //! binary its code runs (`RUNS`), and every crate whose tests use one of those, through a
 //! dev-dependency or a binary they run (`TESTED_WITH`); with the tests that read every file of
-//! the repository (`READERS`). api and e2e run when a crate they build changed.
+//! the repository (`READERS`). api and e2e run when a crate they build changed. A change to
+//! the web client or the design runs e2e, and of Rust only the tests that read it: `READERS`,
+//! and those `WEB_READ_BY` names. api runs too when it changes what `make dev` starts.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -42,6 +44,24 @@ const FULL_DIRS: [&str; 6] = [
 
 /// Prose: no build, server or browser reads it, but the readers in `READERS` may.
 const DOCS_DIRS: [&str; 2] = ["docs/", "site/"];
+
+/// The web client and the design: no crate builds on, embeds or lists them, so of Rust only the
+/// tests that read every file, and those `WEB_READ_BY` names, run for them. e2e drives the client.
+const WEB_DIRS: [&str; 2] = ["apps/web/", "design/"];
+
+/// `(file, crate)`: a file of `WEB_DIRS` the crate's tests read, outside its folder.
+const WEB_READ_BY: [(&str, &str); 2] = [
+    // `looks_for_the_bundle_where_the_web_clients_build_leaves_it`, in src/web.rs.
+    ("apps/web/vite.config.ts", "bazhen-daemon"),
+    ("apps/web/index.html", "bazhen-daemon"),
+];
+
+/// Whether `path` is of what `make dev`, which `make test-api` runs, starts vite with: its
+/// config, the modules the config imports (`src/dev/`), its package and the rest outside `src/`.
+fn starts_dev_server(path: &str) -> bool {
+    path.strip_prefix("apps/web/")
+        .is_some_and(|rest| !rest.starts_with("src/") || rest.starts_with("src/dev/"))
+}
 
 /// A test binary that reads files across the repository, outside its crate's folder.
 pub(crate) struct Reader {
@@ -348,6 +368,7 @@ enum Place<'g> {
     /// Read by every job, or not known: everything runs.
     Everything(&'static str),
     Docs,
+    Web,
     Crate(&'g str),
 }
 
@@ -366,6 +387,9 @@ fn place<'g>(path: &str, graph: &'g Graph) -> Place<'g> {
     let prose = top_level_prose || DOCS_DIRS.iter().any(|d| path.starts_with(d));
     if prose && !is_typescript(path) {
         return Place::Docs;
+    }
+    if WEB_DIRS.iter().any(|d| path.starts_with(d)) {
+        return Place::Web;
     }
     Place::Everything("nothing that narrows it")
 }
@@ -401,6 +425,7 @@ pub(crate) fn select(event: &str, changed: &[String], graph: &Graph) -> Selectio
         .chain(&E2E_ROOTS)
         .chain(RUNS.iter().chain(&TESTED_WITH).flat_map(|(a, b)| [a, b]))
         .chain(READERS.iter().map(|r| &r.binary))
+        .chain(WEB_READ_BY.iter().map(|(_, c)| c))
         .map(|name| name.split("::").next().unwrap_or(name))
         .find(|name| !graph.contains_key(*name));
     if let Some(name) = named {
@@ -409,12 +434,17 @@ pub(crate) fn select(event: &str, changed: &[String], graph: &Graph) -> Selectio
         ));
     }
     let mut crates: BTreeSet<&str> = BTreeSet::new();
+    let (mut web, mut dev_server) = (false, false);
     for path in changed {
         match place(path, graph) {
             Place::Everything(what) => {
                 return Selection::full(format!("{path} is {what}"));
             }
             Place::Docs => {}
+            Place::Web => {
+                web = true;
+                dev_server |= starts_dev_server(path);
+            }
             Place::Crate(name) => {
                 crates.insert(name);
             }
@@ -433,6 +463,12 @@ pub(crate) fn select(event: &str, changed: &[String], graph: &Graph) -> Selectio
             .iter()
             .filter(|(_, b)| built.contains(*b))
             .map(|(a, _)| (*a).to_owned()),
+    );
+    rust.extend(
+        WEB_READ_BY
+            .iter()
+            .filter(|(file, _)| changed.iter().any(|p| p == file))
+            .map(|(_, krate)| (*krate).to_owned()),
     );
     for reader in READERS {
         let in_crate = reader
@@ -455,8 +491,8 @@ pub(crate) fn select(event: &str, changed: &[String], graph: &Graph) -> Selectio
     };
     Selection {
         rust: Rust::Only(rust),
-        api: meets(&API_ROOTS),
-        e2e: meets(&E2E_ROOTS),
+        api: dev_server || meets(&API_ROOTS),
+        e2e: web || meets(&E2E_ROOTS),
         why,
     }
 }
@@ -568,6 +604,7 @@ mod tests {
             .chain(&E2E_ROOTS)
             .chain(RUNS.iter().chain(&TESTED_WITH).flat_map(|(a, b)| [a, b]))
             .chain(READERS.iter().map(|r| &r.binary))
+            .chain(WEB_READ_BY.iter().map(|(_, c)| c))
             .map(|n| n.split("::").next().unwrap());
         let mut graph: Graph = named.map(|n| member(n, &[], &[])).collect();
         graph.extend([
@@ -633,7 +670,8 @@ mod tests {
                 "crates/bazhen-leafy/src/lib.rs",
                 "crates/bazhen-leaf/src/lib.rs",
             ),
-            ("apps/web/src/a.tsx", "docs/a.md"),
+            ("apps/webx/src/a.tsx", "apps/web/src/a.tsx"),
+            ("apps/notify-mac/a.swift", "design/a.svg"),
             ("packages/protocol/src/a.ts", "docs/a.md"),
             ("tests/e2e/a.spec.ts", "docs/a.md"),
             ("docs/a.ts", "docs/a.md"),
@@ -663,6 +701,86 @@ mod tests {
                 "{docs:?}"
             );
         }
+    }
+
+    #[test]
+    fn runs_e2e_and_of_rust_only_the_readers_for_the_web_client_or_the_design() {
+        // Each row's control differs from it in one part: docs, which runs no e2e.
+        for (web, rust, control) in [
+            (
+                &["apps/web/src/a.tsx"][..],
+                &["bazhen-falsify::census", "bazhen-xtask::pins"][..],
+                &["docs/a.md"][..],
+            ),
+            (
+                &["apps/web/src/b/c.css", "apps/web/src/a.svg"],
+                &["bazhen-xtask::pins"],
+                &["docs/b/c.css", "docs/a.svg"],
+            ),
+            (&["design/a.svg"], &["bazhen-xtask::pins"], &["site/a.svg"]),
+            (
+                &["design/tokens.json", "docs/a.md"],
+                &["bazhen-xtask::pins"],
+                &["docs/tokens.json", "docs/a.md"],
+            ),
+        ] {
+            let selection = on_pr(web);
+            assert_eq!(
+                (selection.rust, selection.api, selection.e2e),
+                (only(rust), false, true),
+                "{web:?}"
+            );
+            assert!(!on_pr(control).e2e, "{control:?}");
+        }
+    }
+
+    #[test]
+    fn runs_the_tests_that_read_a_web_file_and_api_for_what_make_dev_starts_vite_with() {
+        let config = on_pr(&["apps/web/vite.config.ts"]);
+        assert_eq!(
+            (config.rust, config.api),
+            (
+                only(&[
+                    "bazhen-daemon",
+                    "bazhen-falsify::census",
+                    "bazhen-xtask::pins"
+                ]),
+                true
+            )
+        );
+        let page = on_pr(&["apps/web/index.html"]);
+        assert_eq!(
+            (page.rust, page.api),
+            (only(&["bazhen-daemon", "bazhen-xtask::pins"]), true)
+        );
+        for dev in ["apps/web/src/dev/loopback.ts", "apps/web/package.json"] {
+            assert!(on_pr(&[dev]).api, "{dev}");
+        }
+        // Controls: the client's own source, and a file of the same name elsewhere in it.
+        for path in ["apps/web/src/loopback.ts", "apps/web/src/vite.config.ts"] {
+            let selection = on_pr(&[path]);
+            assert_eq!(
+                (selection.rust, selection.api),
+                (
+                    only(&["bazhen-falsify::census", "bazhen-xtask::pins"]),
+                    false
+                ),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn runs_a_crate_changed_with_the_web_client_as_it_would_alone() {
+        let leaf = ["crates/bazhen-leaf/src/lib.rs"];
+        let alone = on_pr(&leaf);
+        let with_web = on_pr(&[leaf[0], "apps/web/src/a.css", "design/a.svg"]);
+        assert_eq!(
+            (&with_web.rust, with_web.api, with_web.e2e),
+            (&alone.rust, false, true)
+        );
+        // Control: the crate is what runs Rust.
+        assert_ne!(on_pr(&["apps/web/src/a.css"]).rust, alone.rust);
     }
 
     #[test]
@@ -839,6 +957,37 @@ mod tests {
         );
         let outside = json.replace("/r/crates/b/", "/elsewhere/b/");
         assert!(graph(&outside).unwrap_err().contains("b's manifest"));
+    }
+
+    // `starts_dev_server` takes the config's own modules for `src/dev/`'s: a relative import of
+    // the config's elsewhere in `src/` would start vite with a module whose change runs no api.
+    #[test]
+    fn finds_every_module_vites_config_imports_of_the_client_under_src_dev() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let config = std::fs::read_to_string(root.join("apps/web/vite.config.ts")).unwrap();
+        let relative: Vec<&str> = config
+            .split(['"', '\''])
+            .filter(|s| s.starts_with("./") || s.starts_with("../"))
+            .collect();
+        assert_ne!(relative, [] as [&str; 0]);
+        let under_dev = |import: &str| {
+            import
+                .strip_prefix("./")
+                .is_some_and(|rest| starts_dev_server(&format!("apps/web/{rest}")))
+        };
+        for import in relative {
+            assert!(under_dev(import), "{import}");
+        }
+        // Controls: a module of the client outside src/dev/, and one above the client.
+        assert!(!under_dev("./src/app.tsx"));
+        assert!(!under_dev("../web/src/dev/loopback.ts"));
+        for dev in std::fs::read_dir(root.join("apps/web/src/dev")).unwrap() {
+            let text = std::fs::read_to_string(dev.unwrap().path()).unwrap();
+            assert!(
+                !text.contains("from \"../"),
+                "src/dev imports outside itself"
+            );
+        }
     }
 
     /// The workspace, as cargo shows it.
