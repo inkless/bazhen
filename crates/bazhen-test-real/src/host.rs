@@ -73,7 +73,8 @@ const ONE_PID_SPACE: &str = "machine";
 
 /// The pid space this process sees pids in: on macOS `<machine>:machine`, the machine named by
 /// [`platform_machine`]; elsewhere `<machine>:<pid namespace inode>`, the machine named by
-/// [`machine_name`].
+/// [`machine_name`]. An OS other than Linux and macOS has no `/proc/self/ns/pid`, so there it errs
+/// and the sweep stays blind: the gates build only those two, so no cfg of its own may name it.
 ///
 /// # Errors
 ///
