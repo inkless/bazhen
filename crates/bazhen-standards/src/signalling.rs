@@ -31,6 +31,19 @@ const HOLDER: &str = "bazhen-holder";
 /// Types whose `close()` only stops them giving out more, by their full paths.
 const HARMLESS_CLOSERS: [&str; 2] = ["tokio::sync::Semaphore", "tokio_util::task::TaskTracker"];
 
+/// Rust's keywords, reserved words and the contextual `union`. Besides `OPERAND_KEYWORDS`, none
+/// ends an operand, so a `|` after one opens a closure, if anything: `move |x|`, `return |x|`.
+const KEYWORDS: [&str; 53] = [
+    "abstract", "as", "async", "await", "become", "box", "break", "const", "continue", "crate",
+    "do", "dyn", "else", "enum", "extern", "false", "final", "fn", "for", "gen", "if", "impl",
+    "in", "let", "loop", "macro", "match", "mod", "move", "mut", "override", "priv", "pub", "ref",
+    "return", "self", "Self", "static", "struct", "super", "trait", "true", "try", "type",
+    "typeof", "union", "unsafe", "unsized", "use", "virtual", "where", "while", "yield",
+];
+
+/// The keywords that are a value or a path's end, so may end an operand.
+const OPERAND_KEYWORDS: [&str; 6] = ["self", "Self", "super", "crate", "true", "false"];
+
 /// The workspace crates, by directory, that can name bazhen-holder's `Session`: the holder, and
 /// each member that depends on it through a dependency of any kind, however many members deep.
 ///
@@ -372,6 +385,64 @@ impl Toks {
         end
     }
 
+    /// Each closure's parameters from `from` to `end`, as the range from its opening `|` to just
+    /// past its closing one. A `|` after a token that ends an operand is an operator, as is a
+    /// `|` at the byte after it, the second of a `||`. Any other `|` opens a closure whose
+    /// parameters end at the next `|` in its group, or at the group's end. So a `|` that may be
+    /// either is taken as a closure's, which can only make a range wider. Such a `|` may be an
+    /// operator, and the `|` it runs to a closure's opening one: `{ x } | |y| y`, or
+    /// `{ x } | 1; |y| y`. So that `|` is read again, unless a token that ends an operand comes
+    /// before it, as a parameter does, or it is the second of a `||`. A `|` read again is never
+    /// taken as opening an empty `||`: in `|x: Vec<u8>||y| y` the `|` after it opens a closure.
+    fn closure_params(&self, from: usize, end: usize) -> Vec<(usize, usize)> {
+        let mut out = Vec::new();
+        let mut i = from;
+        let mut again = false;
+        while i < end {
+            if !self.is_punct(i, '|') {
+                i += 1;
+            } else if i.checked_sub(1).is_some_and(|p| self.ends_operand(p)) {
+                let or = self.is_punct(i + 1, '|') && self.at(i + 1) == self.at(i) + 1;
+                i += if or { 2 } else { 1 };
+            } else {
+                let close = self.pattern_end(i + 1, end, |j| self.is_punct(j, '|'));
+                out.push((i, close + 1));
+                let empty = !again && close == i + 1 && self.at(close) == self.at(i) + 1;
+                let parameter = close.checked_sub(1).is_some_and(|p| self.ends_operand(p));
+                again = !(empty || parameter);
+                i = if again { close } else { close + 1 };
+            }
+        }
+        out
+    }
+
+    /// Whether the token at `i` can end an operand: a literal; a `)`, `?`, or `]` but an
+    /// attribute's, outer or inner; `.await`; or a word that is no keyword but one of `OPERAND_KEYWORDS`, nor a
+    /// label's or lifetime's.
+    fn ends_operand(&self, i: usize) -> bool {
+        match self.kind(i) {
+            Some(Kind::Lit { .. } | Kind::Punct('?')) => true,
+            Some(Kind::Close) => {
+                let open = self.pair(i);
+                match self.kind(open) {
+                    Some(Kind::Open(Delimiter::Parenthesis)) => true,
+                    Some(Kind::Open(Delimiter::Bracket)) => {
+                        let bang = self.is_punct(open.wrapping_sub(1), '!');
+                        let hash = open.wrapping_sub(if bang { 2 } else { 1 });
+                        !self.is_punct(hash, '#')
+                    }
+                    _ => false,
+                }
+            }
+            Some(Kind::Ident(w)) if w == "await" => self.is_punct(i.wrapping_sub(1), '.'),
+            Some(Kind::Ident(w)) => {
+                !self.is_punct(i.wrapping_sub(1), '\'')
+                    && (OPERAND_KEYWORDS.contains(&w.as_str()) || !KEYWORDS.contains(&w.as_str()))
+            }
+            _ => false,
+        }
+    }
+
     /// Where a type that starts at `from` ends: at a `,`, `;`, `=`, `|` or `{` outside its angle
     /// brackets, or a bracket it didn't open.
     fn type_end(&self, from: usize, end: usize) -> usize {
@@ -540,6 +611,11 @@ struct View<'a> {
     impls: Vec<Impl>,
     fns: Vec<Func>,
     uses: Vec<(String, String)>,
+    /// The body of each `macro_rules!`, by its brackets.
+    macros: Vec<(usize, usize)>,
+    /// What isn't Rust as written, by its brackets: each `macro_rules!` body and each macro
+    /// call's arguments, nested ones too.
+    unexpanded: Vec<(usize, usize)>,
 }
 
 impl<'a> View<'a> {
@@ -551,7 +627,12 @@ impl<'a> View<'a> {
             impls: Vec::new(),
             fns: Vec::new(),
             uses: Vec::new(),
+            macros: Vec::new(),
+            unexpanded: Vec::new(),
         };
+        view.macros = view.macro_bodies();
+        view.unexpanded = view.macros.clone();
+        view.unexpanded.extend(view.macro_args());
         view.impls = view.impl_blocks();
         view.fns = (0..toks.len())
             .filter(|&i| toks.is_ident(i, "fn"))
@@ -887,25 +968,21 @@ impl<'a> View<'a> {
 
     /// The ranges of a function, from `kw` with its body at `open`, to `end`, where a pattern or
     /// a macro may bind a name, besides a `let`'s.
+    ///
+    /// The closure scan, and so the narrowing it gives, is trusted only in tokens that are Rust
+    /// as written. A macro's input is Rust only once expanded, if then: a transcriber's
+    /// `$fragment`s and `)?`s read as operands, so the scan can't find a closure after them. So
+    /// what of the function lies in a `macro_rules!` body or a macro call's arguments, any
+    /// brackets, anywhere in the file, is one whole range, whether the function holds them or
+    /// lies in them. That can only make the ranges wider.
     fn pattern_regions(&self, kw: usize, open: usize, end: usize) -> Vec<(usize, usize)> {
         let t = self.toks;
         let mut regions = vec![(kw, open)];
-        let pipes: Vec<usize> = (kw..end).filter(|&i| t.is_punct(i, '|')).collect();
-        for pair in pipes.windows(2) {
-            if let [a, b] = pair {
-                regions.push((*a, *b + 1));
-            }
-        }
+        regions.extend(t.closure_params(open, end));
         for i in kw..end {
             if t.is_ident(i, "for") {
                 let stop = t.pattern_end(i + 1, end, |j| t.is_ident(j, "in") || t.is_punct(j, ';'));
                 regions.push((i + 1, stop));
-            }
-            if t.ident(i).is_some()
-                && t.is_punct(i + 1, '!')
-                && matches!(t.kind(i + 2), Some(Kind::Open(_)))
-            {
-                regions.push((i + 2, t.pair(i + 2)));
             }
             if t.is_ident(i, "match") {
                 let block = t.pattern_end(i + 1, end, |j| {
@@ -916,6 +993,8 @@ impl<'a> View<'a> {
                 }
             }
         }
+        let unexpanded = self.unexpanded.iter().filter(|&&(a, b)| a < end && kw < b);
+        regions.extend(unexpanded.map(|&(a, b)| (a.max(kw), b)));
         regions
     }
 
@@ -1301,7 +1380,7 @@ impl<'a> View<'a> {
         // A macro's test body can come from where it is invoked, so a file that signals anywhere
         // makes each test its macros generate a signalling one.
         let file_signals = !sites.is_empty();
-        let macros = self.macro_bodies();
+        let macros = &self.macros;
         let mut out = Vec::new();
         for i in 0..t.len() {
             let is_test = t.is_punct(i, '#')
@@ -1336,18 +1415,37 @@ impl<'a> View<'a> {
         out
     }
 
-    /// The body of each `macro_rules!`, by its brackets.
-    fn macro_bodies(&self) -> Vec<(usize, usize)> {
+    /// The arguments of each macro call, `name!(…)`, `name![…]` or `name! { … }`, by their
+    /// brackets.
+    fn macro_args(&self) -> Vec<(usize, usize)> {
         let t = self.toks;
         (0..t.len())
             .filter(|&i| {
-                t.is_ident(i, "macro_rules") && t.is_punct(i + 1, '!') && t.ident(i + 2).is_some()
+                t.ident(i).is_some()
+                    && t.is_punct(i + 1, '!')
+                    && matches!(t.kind(i + 2), Some(Kind::Open(_)))
             })
-            .filter_map(|i| match t.kind(i + 3) {
-                Some(Kind::Open(_)) => Some((i + 3, t.pair(i + 3))),
-                _ => None,
-            })
+            .map(|i| (i + 2, t.pair(i + 2)))
             .collect()
+    }
+
+    /// The body of each `macro_rules!`, by its brackets.
+    fn macro_bodies(&self) -> Vec<(usize, usize)> {
+        (0..self.toks.len())
+            .filter_map(|i| self.macro_body(i))
+            .collect()
+    }
+
+    /// The body, by its brackets, of the `macro_rules!` at `i`, if one is there.
+    fn macro_body(&self, i: usize) -> Option<(usize, usize)> {
+        let t = self.toks;
+        if !(t.is_ident(i, "macro_rules") && t.is_punct(i + 1, '!') && t.ident(i + 2).is_some()) {
+            return None;
+        }
+        match t.kind(i + 3) {
+            Some(Kind::Open(_)) => Some((i + 3, t.pair(i + 3))),
+            _ => None,
+        }
     }
 
     /// Whether the test whose `#[test]` is at `test` is ignored as signalling: by an attribute
@@ -1388,14 +1486,12 @@ mod tests {
     use crate::test_code::test_only_files;
     use crate::tree::MemTree;
 
-    /// Each case of `signalling_cases.toml`, held as data there: in a Rust string here, its
-    /// closes and sweeps would be this file's own.
-    fn cases() -> Vec<toml::Table> {
-        let cases: toml::Table = include_str!("signalling_cases.toml")
-            .parse()
-            .unwrap_or_default();
+    /// The cases under `key` of a cases file, as `signalling_cases.toml` lays them out, held as
+    /// data there: in a Rust string here, their closes and sweeps would be this file's own.
+    fn cases(text: &str, key: &str) -> Vec<toml::Table> {
+        let cases: toml::Table = text.parse().unwrap_or_default();
         cases
-            .get("case")
+            .get(key)
             .and_then(toml::Value::as_array)
             .into_iter()
             .flatten()
@@ -1426,12 +1522,10 @@ mod tests {
         out
     }
 
-    #[test]
-    fn finds_each_case_s_unmarked_tests_and_stale_entries_as_written() {
-        let cases = cases();
-        assert_eq!(cases.len(), 87);
+    /// Each case whose findings aren't those it lists, with what was found.
+    fn wrong(cases: &[toml::Table]) -> Vec<String> {
         let mut wrong = Vec::new();
-        for case in &cases {
+        for case in cases {
             let name = case
                 .get("name")
                 .and_then(toml::Value::as_str)
@@ -1478,7 +1572,37 @@ mod tests {
                 wrong.push(format!("{name}: found {got:?}, want {want:?}"));
             }
         }
-        assert_eq!(wrong, Vec::<String>::new());
+        wrong
+    }
+
+    const CLOSURE_CASES: &str = include_str!("signalling_closure_cases.toml");
+
+    #[test]
+    fn finds_each_case_s_unmarked_tests_and_stale_entries_as_written() {
+        let cases = cases(include_str!("signalling_cases.toml"), "case");
+        assert_eq!(cases.len(), 87);
+        assert_eq!(wrong(&cases), Vec::<String>::new());
+    }
+
+    #[test]
+    fn passes_over_a_tracker_s_close_whose_name_no_closure_s_parameters_bind() {
+        let cases = cases(CLOSURE_CASES, "passes");
+        assert_eq!(cases.len(), 3);
+        assert_eq!(wrong(&cases), Vec::<String>::new());
+    }
+
+    #[test]
+    fn finds_a_closure_that_signals_or_binds_the_name_again_whatever_comes_before_it() {
+        let cases = cases(CLOSURE_CASES, "finds");
+        assert_eq!(cases.len(), 36);
+        assert_eq!(wrong(&cases), Vec::<String>::new());
+    }
+
+    #[test]
+    fn takes_a_pipe_that_may_be_an_operator_as_opening_a_closure_and_still_reads_one_after_it() {
+        let cases = cases(CLOSURE_CASES, "either");
+        assert_eq!(cases.len(), 4);
+        assert_eq!(wrong(&cases), Vec::<String>::new());
     }
 
     /// The lines of `text`'s tests found unmarked, as one file of a crate's source.
