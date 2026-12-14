@@ -288,6 +288,10 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
     ("/v1/notices/:id/dismiss", "dismiss a notice"),
     ("/v1/agents", "launch an agent but by delegating"),
     ("/v1/agents/default-name", "preview an agent's default name"),
+    (
+        "/v1/harnesses/:harness/sessions",
+        "list a folder's past conversations",
+    ),
     ("/v1/agents/:id/close", "close an agent"),
     ("/v1/agents/:id/respawn", "respawn an agent"),
     ("/v1/agents/:id/relaunch", "relaunch an agent"),
@@ -1903,6 +1907,43 @@ mod tests {
                     forbidden("/v1/notes/socket"),
                     forbidden("/v1/notes"),
                 ]
+            );
+            thread.finish();
+        }
+
+        #[test]
+        fn refuses_an_agent_a_folders_past_conversations_on_the_socket_and_over_http() {
+            let (_dir, store, thread) = daemon();
+            let agent_peer = || reading(Ok(peer(150, &[100, 10, 1], None)));
+            let path = "/v1/harnesses/codex/sessions?cwd=/work";
+            let refusal = refused(
+                "forbidden",
+                &format!(
+                    "an agent can't list a folder's past conversations: the caller, pid 150, was \
+                     started from {}'s terminal",
+                    agent('1').as_str()
+                ),
+            );
+            assert_eq!(
+                [
+                    ask(
+                        router(&store, Some(agent_peer())),
+                        "GET",
+                        path,
+                        &[],
+                        None,
+                        true
+                    ),
+                    ask(
+                        http(&store, agent_peer(), false),
+                        "GET",
+                        path,
+                        &[HOST],
+                        None,
+                        true
+                    ),
+                ],
+                [refusal.clone(), refusal]
             );
             thread.finish();
         }

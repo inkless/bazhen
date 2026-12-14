@@ -294,6 +294,9 @@ export type PairResponse = z.infer<typeof PairResponse>;
 export const PairingMode = z.enum(["auto", "always"]);
 export type PairingMode = z.infer<typeof PairingMode>;
 
+export const PastSessionId = z.string().regex(new RegExp("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"), { message: "a past session is named by its id, a UUID in lowercase hex with its dashes" });
+export type PastSessionId = z.infer<typeof PastSessionId>;
+
 export const PeerReader = z.object({ path: z.string() });
 export type PeerReader = z.infer<typeof PeerReader>;
 
@@ -576,7 +579,7 @@ export type HookRequest = z.infer<typeof HookRequest>;
 export const Launch = z.object({ cwd: z.string().min(1).optional(), harness: HarnessId, name: AgentName.optional() });
 export type Launch = z.infer<typeof Launch>;
 
-export const LaunchAgentRequest = z.object({ compactWindowTokens: CompactWindowTokens.optional(), cwd: z.string().min(1), harness: HarnessId, idempotencyKey: IdempotencyKey, model: ModelName.optional(), name: AgentName.optional(), permissionMode: PermissionMode.optional(), project: z.string().min(1).optional(), role: Role.optional(), theme: TuiTheme.optional() }).refine(checks.permissionModeFitsHarness, checks.permissionModeFitsHarness.message);
+export const LaunchAgentRequest = z.object({ compactWindowTokens: CompactWindowTokens.optional(), cwd: z.string().min(1), harness: HarnessId, idempotencyKey: IdempotencyKey, model: ModelName.optional(), name: AgentName.optional(), permissionMode: PermissionMode.optional(), project: z.string().min(1).optional(), role: Role.optional(), session: PastSessionId.optional(), theme: TuiTheme.optional() }).refine(checks.permissionModeFitsHarness, checks.permissionModeFitsHarness.message);
 export type LaunchAgentRequest = z.infer<typeof LaunchAgentRequest>;
 
 export const LaunchAgentResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), eventIds: z.array(EventId), terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable() });
@@ -602,6 +605,9 @@ export type Pairing = z.infer<typeof Pairing>;
 
 export const PairingCodeResponse = z.object({ code: z.string().min(8).max(8), expiresAt: Timestamp, origins: z.array(z.string()) });
 export type PairingCodeResponse = z.infer<typeof PairingCodeResponse>;
+
+export const PastSession = z.object({ heldBy: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), id: PastSessionId, title: z.string().nullable(), updatedAt: Timestamp });
+export type PastSession = z.infer<typeof PastSession>;
 
 export const RelaunchAgentRequest = z.object({ fresh: z.boolean().optional(), generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, theme: TuiTheme.optional() });
 export type RelaunchAgentRequest = z.infer<typeof RelaunchAgentRequest>;
@@ -719,6 +725,9 @@ export type HolderExited = z.infer<typeof HolderExited>;
 
 export const HolderHelloReply = z.object({ alternate: z.boolean(), childPid: z.number().int().min(1).max(9007199254740991), childStart: z.number().int().min(0).max(9007199254740991), engine: z.boolean().optional(), exit: HolderExitStatus.nullable(), generation: z.number().int().min(0).max(9007199254740991), historyLines: z.number().int().min(0).max(9007199254740991), holderPid: z.number().int().min(1).max(9007199254740991), holderStart: z.number().int().min(0).max(9007199254740991), offset: z.number().int().min(0).max(9007199254740991), protocol: HolderVersions, size: HolderSize, tags: HolderTags, terminalId: HolderTerminalId, title: z.string().refine(checks.wellFormed, checks.wellFormed.message), version: HolderProtocolVersion, writer: z.boolean() });
 export type HolderHelloReply = z.infer<typeof HolderHelloReply>;
+
+export const PastSessionsResponse = z.object({ sessions: z.array(PastSession) });
+export type PastSessionsResponse = z.infer<typeof PastSessionsResponse>;
 
 export const RolesResponse = z.object({ problems: z.array(RoleProblem), roles: z.array(RoleDefinition) });
 export type RolesResponse = z.infer<typeof RolesResponse>;

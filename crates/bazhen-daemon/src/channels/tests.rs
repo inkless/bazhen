@@ -148,6 +148,7 @@ fn fixture_launched(
             compact_window_tokens: Some(200_000),
             model: model.and_then(bazhen_protocol::names::ModelName::parse),
             permission_mode: mode,
+            session: None,
         }))
         .unwrap()
         .agent_id;
@@ -160,6 +161,7 @@ fn fixture_launched(
         home: home.to_string_lossy().into_owned(),
         read_file: Box::new(|_| None),
         scan_transcript: Box::new(|_, _| false),
+        list_dir: Box::new(|_| Vec::new()),
         now_ms: Box::new(|| 0),
         daemon_socket: "/run/b.sock".to_owned(),
         real_path: Arc::new(|path| Some(path.to_owned())),
@@ -246,6 +248,7 @@ impl Fixture {
                 compact_window_tokens: None,
                 model: None,
                 permission_mode: None,
+                session: None,
             }))
             .unwrap()
             .agent_id;
@@ -386,6 +389,7 @@ impl Fixture {
             compact_window_tokens: None,
             model: None,
             permission_mode: None,
+            session: None,
         };
         self.tracker
             .spawn(async move { agents.launch(&request).await })
@@ -1229,6 +1233,19 @@ fn picks_up_each_served_agent_on_its_session_with_what_its_launch_set() {
         read_bound(&f.shared.store, HarnessId::ClaudeCode).unwrap(),
         []
     );
+}
+
+#[test]
+fn picks_up_the_other_served_agents_when_one_has_a_launch_that_cant_be_read() {
+    let f = fixture();
+    let other = f.launched("k-2", "other");
+    f.set_on(&other, "permission_mode = 'plan'");
+    let picked: Vec<_> = read_bound(&f.shared.store, HarnessId::Codex)
+        .unwrap()
+        .into_iter()
+        .map(|b| b.agent)
+        .collect();
+    assert_eq!(picked, std::slice::from_ref(&f.agent));
 }
 
 #[test]

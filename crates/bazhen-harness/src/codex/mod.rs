@@ -21,8 +21,8 @@ use crate::{
     ActivitySource, AgentId, AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Delivery,
     Evidence, Gate, Harness, HarnessActivity, HarnessDeps, HarnessDoctor, Held, IngestContext,
     Ingested, Key, Keyed, LaunchError, LaunchRequest, LaunchSpec, LimitStop, Listen, MailRefusal,
-    Observed, Outgoing, Pending, PushPort, Pushed, ReadySource, Reply, Report, Resolution, RunPort,
-    Session, SessionKey, Settled, ToolKey,
+    Observed, Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource, Reply, Report,
+    Resolution, RunPort, Session, SessionKey, Settled, ToolKey,
 };
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
 use bazhen_protocol::agents::{ActivityValue, ExternalRef};
@@ -442,6 +442,28 @@ impl Harness for Codex {
                 .resume(request, &session.id, connected(channel)?)
                 .await
         }))
+    }
+
+    fn past_sessions<'a>(
+        &'a self,
+        cwd: &'a str,
+        channel: Option<&'a dyn ChannelPort>,
+    ) -> BoxFuture<'a, Result<Vec<PastSession>, LaunchError>> {
+        Box::pin(async move { launch::Starts::past(cwd, connected(channel)?).await })
+    }
+
+    fn fork<'a>(
+        &'a self,
+        request: &'a LaunchRequest,
+        session: &'a str,
+        channel: Option<&'a dyn ChannelPort>,
+    ) -> BoxFuture<'a, Result<LaunchSpec, LaunchError>> {
+        Box::pin(async move {
+            request.fitting(HarnessId::Codex)?;
+            self.starts
+                .fork(request, session, connected(channel)?)
+                .await
+        })
     }
 
     /// The server keeps every thread, so any the agent was bound to can be resumed.

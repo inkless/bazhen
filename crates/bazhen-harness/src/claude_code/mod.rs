@@ -3,6 +3,7 @@
 //! hooks with the launch, beside the user's own, so nothing is written to the user's settings.
 
 mod hook;
+mod past;
 mod reply;
 #[cfg(test)]
 mod tests;
@@ -12,8 +13,8 @@ use crate::js::Js;
 use crate::{
     ActivitySource, AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Delivery, Evidence,
     Harness, HarnessDeps, HarnessDoctor, IngestContext, Ingested, LaunchError, LaunchRequest,
-    LaunchSpec, Listen, MailRefusal, Outgoing, Pending, PushPort, Pushed, ReadySource, Report,
-    Resolution, RunPort, Session, SessionRef, Waiting,
+    LaunchSpec, Listen, MailRefusal, Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource,
+    Report, Resolution, RunPort, Session, SessionRef, Waiting,
 };
 use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind, PermissionMode};
 use bazhen_protocol::shells::TuiTheme;
@@ -169,9 +170,7 @@ impl ClaudeCode {
         {
             return StatusLineChoice::Leave;
         }
-        let config = (self.deps.user_env)("CLAUDE_CONFIG_DIR")
-            .unwrap_or_else(|| joined(&self.deps.home, &[".claude"]));
-        match self.settings_line(&joined(&config, &["settings.json"])) {
+        match self.settings_line(&joined(&self.config_dir(), &["settings.json"])) {
             SettingsLine::Unset => StatusLineChoice::Wrap(None),
             // One Bazhen can't run inside its own is left as it is, too.
             SettingsLine::Other => StatusLineChoice::Leave,
@@ -200,6 +199,12 @@ impl ClaudeCode {
             }
             _ => SettingsLine::Other,
         }
+    }
+
+    /// The user's Claude Code folder, where its settings and transcripts are.
+    fn config_dir(&self) -> String {
+        (self.deps.user_env)("CLAUDE_CONFIG_DIR")
+            .unwrap_or_else(|| joined(&self.deps.home, &[".claude"]))
     }
 
     /// Whether a transcript holds a conversation `--resume` can load.
@@ -455,6 +460,33 @@ impl Harness for ClaudeCode {
             .fitting(HarnessId::ClaudeCode)
             .map(|()| self.spec(["--resume", &session.id], request));
         Some(Box::pin(std::future::ready(spec)))
+    }
+
+    fn past_sessions<'a>(
+        &'a self,
+        cwd: &'a str,
+        _channel: Option<&'a dyn ChannelPort>,
+    ) -> BoxFuture<'a, Result<Vec<PastSession>, LaunchError>> {
+        Box::pin(std::future::ready(Ok(self.past(cwd))))
+    }
+
+    /// The past session loaded into a session of the agent's own, its id picked as a launch's is.
+    fn fork<'a>(
+        &'a self,
+        request: &'a LaunchRequest,
+        session: &'a str,
+        _channel: Option<&'a dyn ChannelPort>,
+    ) -> BoxFuture<'a, Result<LaunchSpec, LaunchError>> {
+        let spec = request.fitting(HarnessId::ClaudeCode).map(|()| {
+            let id = (self.deps.new_session_id)();
+            let mut spec = self.spec(["--session-id", &id], request);
+            spec.argv.splice(
+                3..3,
+                ["--resume", session, "--fork-session"].map(str::to_owned),
+            );
+            spec
+        });
+        Box::pin(std::future::ready(spec))
     }
 
     /// Each resume of a session goes on in a TUI of its own.

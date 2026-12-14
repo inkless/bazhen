@@ -593,6 +593,10 @@ pub(crate) fn socket_router_with(shared: Shared, layers: Routes) -> Router {
         .route("/v1/notices/{id}/dismiss", post(paired::dismiss))
         .route("/v1/agents", post(agent_routes::launch))
         .route("/v1/agents/default-name", post(agent_routes::default_name))
+        .route(
+            "/v1/harnesses/{harness}/sessions",
+            get(agent_routes::past_sessions),
+        )
         .route("/v1/agents/{id}/rename", post(agent_routes::rename))
         .route("/v1/agents/{id}/close", post(agent_routes::close))
         .route("/v1/agents/{id}/signal", post(agent_routes::signal))
@@ -695,6 +699,10 @@ pub(crate) fn http_router_with(shared: Shared, gate: Gate, layers: Router) -> Ro
         .route("/notices/{id}/dismiss", post(paired::dismiss))
         .route("/agents", post(agent_routes::launch))
         .route("/agents/default-name", post(agent_routes::default_name))
+        .route(
+            "/harnesses/{harness}/sessions",
+            get(agent_routes::past_sessions),
+        )
         .route("/agents/{id}/rename", post(agent_routes::rename))
         .route("/agents/{id}/close", post(agent_routes::close))
         .route("/agents/{id}/signal", post(agent_routes::signal))

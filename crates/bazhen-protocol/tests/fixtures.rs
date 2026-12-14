@@ -12,8 +12,8 @@ use std::path::PathBuf;
 use bazhen_protocol::agents::{
     Activity, AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
     DefaultAgentNameResponse, FleetAgent, HarnessId, LaunchAgentRequest, LaunchAgentResponse,
-    RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
-    StateSnapshot, Usage, UsageLimit,
+    PastSessionsResponse, RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest,
+    SignalAgentRequest, StateSnapshot, Usage, UsageLimit,
 };
 use bazhen_protocol::daemon::{
     DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse, HealthResponse,
@@ -35,7 +35,7 @@ use bazhen_protocol::mail::{
     ResendAttentionRequest, ResendAttentionResponse, SendMessageRequest, SendMessageResponse,
     WaitMessagesRequest, WaitMessagesResponse,
 };
-use bazhen_protocol::names::{AGENT_NAME_MAX, AgentName, AgentRef, ModelName, Role};
+use bazhen_protocol::names::{AGENT_NAME_MAX, AgentName, AgentRef, ModelName, PastSessionId, Role};
 use bazhen_protocol::notices::{
     DEVICE_NAME_MAX, DEVICE_PAIRED, DevicesResponse, DismissNoticeRequest, DismissNoticeResponse,
     PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest, PairResponse, PairingCodeResponse,
@@ -420,6 +420,7 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ),
     ("LaunchAgentRequest", round_trips::<LaunchAgentRequest>),
     ("LaunchAgentResponse", round_trips::<LaunchAgentResponse>),
+    ("PastSessionsResponse", round_trips::<PastSessionsResponse>),
     ("OpenShellRequest", round_trips_at_edge::<OpenShellRequest>),
     ("PairRequest", round_trips_at_edge::<PairRequest>),
     ("PairResponse", round_trips::<PairResponse>),
@@ -933,7 +934,7 @@ fn verdict(case: &Value) -> std::result::Result<String, String> {
 }
 
 /// Each section of `checks.json` a test here reads; one it doesn't fails.
-const CHECKS: [&str; 15] = [
+const CHECKS: [&str; 16] = [
     "agentName",
     "agentRef",
     "constants",
@@ -943,6 +944,7 @@ const CHECKS: [&str; 15] = [
     "modelName",
     "offerToken",
     "origin",
+    "pastSessionId",
     "plainRemote",
     "protocolVersion",
     "quoteNote",
@@ -991,6 +993,13 @@ fn names_and_references_are_what_the_protocol_takes() {
     for case in cases("modelName").unwrap() {
         assert_eq!(
             ModelName::parse(input(&case)).is_some(),
+            case["ok"] == true,
+            "{case}"
+        );
+    }
+    for case in cases("pastSessionId").unwrap() {
+        assert_eq!(
+            PastSessionId::parse(input(&case)).is_some(),
             case["ok"] == true,
             "{case}"
         );

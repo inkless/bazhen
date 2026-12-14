@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::{
-    Gate, HarnessActivity, Held, HookOutput, Key, Keyed, LimitStop, Mail, Observed, Origin, Reply,
-    SentMessage, ToolKey,
+    Gate, HarnessActivity, Held, HookOutput, Key, Keyed, LimitStop, Listed, Mail, Observed, Origin,
+    PAST_SESSIONS_MAX, Reply, SentMessage, ToolKey,
 };
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
 use bazhen_protocol::agents::{PermissionMode, Usage, UsageLimit};
@@ -46,6 +46,7 @@ fn deps(files: &[(&str, &str)], mode: Option<&str>) -> HarnessDeps {
         home: "/home/u".to_owned(),
         read_file: Box::new(move |path| files.get(path).cloned()),
         scan_transcript: Box::new(|_, _| false),
+        list_dir: Box::new(|_| Vec::new()),
         now_ms: Box::new(|| 0),
         daemon_socket: "/run/bazhen.sock".to_owned(),
         real_path: std::sync::Arc::new(|_| None),
@@ -1055,7 +1056,7 @@ fn bounds_a_hook_s_wait_on_a_start_a_second_short_of_when_its_client_gives_up() 
 }
 
 #[test]
-fn refuses_to_launch_or_resume_in_a_mode_claude_code_has_none_of() {
+fn refuses_to_launch_resume_or_fork_in_a_mode_claude_code_has_none_of() {
     let harness = ClaudeCode::new(deps(&[OTHER_LINE], Some("acceptEdits")));
     let session = ExternalRef {
         environment_id: EnvironmentId::parse("env_01900000000070008000000000000001").unwrap(),
@@ -1076,5 +1077,208 @@ fn refuses_to_launch_or_resume_in_a_mode_claude_code_has_none_of() {
             ready(harness.resume(&request, &session, None).unwrap()),
             refused
         );
+        assert_eq!(ready(harness.fork(&request, "old", None)), refused);
     }
+}
+
+/// A past session's id, the `n`th.
+fn uuid(n: usize) -> String {
+    format!("00000000-0000-4000-8000-{n:012}")
+}
+
+/// A user's entry in folder `cwd`.
+fn said(cwd: &str) -> String {
+    format!(r#"{{"type":"user","cwd":"{cwd}","message":{{"role":"user","content":"hi"}}}}"#)
+}
+
+/// An adapter over a projects folder: each file's name, when it was written, and its lines; with
+/// how many lines of each it read.
+struct Folder {
+    harness: ClaudeCode,
+    read: Arc<Mutex<HashMap<String, usize>>>,
+}
+
+fn folder(dir: &str, files: Vec<(String, i64, Vec<String>)>, config: Option<&str>) -> Folder {
+    let read: Arc<Mutex<HashMap<String, usize>>> = Arc::default();
+    let mut d = deps(&[OTHER_LINE], None);
+    let listing: Vec<Listed> = files
+        .iter()
+        .map(|(name, at, _)| Listed {
+            name: name.clone(),
+            modified_ms: *at,
+        })
+        .collect();
+    let dir = dir.to_owned();
+    d.list_dir = Box::new(move |asked| {
+        if asked == dir {
+            listing.clone()
+        } else {
+            Vec::new()
+        }
+    });
+    let texts: HashMap<String, Vec<String>> = files
+        .into_iter()
+        .map(|(name, _, lines)| (name, lines))
+        .collect();
+    let counts = Arc::clone(&read);
+    d.scan_transcript = Box::new(move |path, line| {
+        let name = path.rsplit('/').next().unwrap_or_default();
+        let lines = texts.get(name).cloned().unwrap_or_default();
+        let mut taken = 0;
+        let found = lines.iter().any(|l| {
+            taken += 1;
+            line(l)
+        });
+        counts.lock().unwrap().insert(name.to_owned(), taken);
+        found
+    });
+    if let Some(config) = config.map(str::to_owned) {
+        d.user_env = Box::new(move |name| (name == "CLAUDE_CONFIG_DIR").then(|| config.clone()));
+    }
+    Folder {
+        harness: ClaudeCode::new(d),
+        read,
+    }
+}
+
+fn listed(harness: &ClaudeCode, cwd: &str) -> Vec<(String, Option<String>, String)> {
+    ready(harness.past_sessions(cwd, None))
+        .unwrap()
+        .into_iter()
+        .map(|s| (s.id, s.title, s.updated_at))
+        .collect()
+}
+
+#[test]
+fn lists_a_folders_conversations_newest_first_titled_by_the_user_before_claude() {
+    let here = said("/w/a-b");
+    let file = |n: usize| format!("{}.jsonl", uuid(n));
+    let f = folder(
+        "/home/u/.claude/projects/-w-a-b",
+        vec![
+            (
+                file(1),
+                1_000,
+                vec![
+                    here.clone(),
+                    r#"{"type":"ai-title","aiTitle":"Fix the login"}"#.to_owned(),
+                    r#"{"type":"custom-title","customTitle":"  Login work "}"#.to_owned(),
+                ],
+            ),
+            (
+                file(2),
+                3_000,
+                vec![
+                    r#"{"type":"ai-title","aiTitle":"Refactor"}"#.to_owned(),
+                    here.clone(),
+                ],
+            ),
+            (file(3), 2_000, vec![here.clone()]),
+            (
+                file(4),
+                4_000,
+                vec![r#"{"type":"file-history-snapshot","cwd":"/w/a-b"}"#.to_owned()],
+            ),
+            (file(5), 5_000, vec![said("/w/a.b")]),
+            ("notes.jsonl".to_owned(), 6_000, vec![here.clone()]),
+            (format!("{}.txt", uuid(6)), 6_000, vec![here]),
+        ],
+        None,
+    );
+    let at = |ms: i64| format!("{:.3}", jiff::Timestamp::from_millisecond(ms).unwrap());
+    assert_eq!(
+        listed(&f.harness, "/w/a-b"),
+        [
+            (uuid(2), Some("Refactor".to_owned()), at(3_000)),
+            (uuid(3), None, at(2_000)),
+            (uuid(1), Some("Login work".to_owned()), at(1_000)),
+        ]
+    );
+}
+
+#[test]
+fn reads_no_further_into_another_folders_transcript_than_its_first_entry_naming_one() {
+    let name = format!("{}.jsonl", uuid(1));
+    let f = folder(
+        "/home/u/.claude/projects/-w-a-b",
+        vec![(
+            name.clone(),
+            1,
+            vec![said("/w/a.b"), said("/w/a-b"), said("/w/a-b")],
+        )],
+        None,
+    );
+    assert_eq!(listed(&f.harness, "/w/a-b"), []);
+    assert_eq!(f.read.lock().unwrap().get(&name), Some(&1));
+}
+
+#[test]
+fn lists_at_most_fifty_and_reads_at_most_four_times_that_however_many_the_folder_holds() {
+    let dir = "/home/u/.claude/projects/-w";
+    let many = |n: usize, lines: Vec<String>| {
+        (0..n)
+            .map(|i| {
+                let at = i64::try_from(i).unwrap();
+                (format!("{}.jsonl", uuid(i)), at, lines.clone())
+            })
+            .collect::<Vec<_>>()
+    };
+    let f = folder(dir, many(60, vec![said("/w")]), None);
+    let ids: Vec<String> = listed(&f.harness, "/w").into_iter().map(|s| s.0).collect();
+    assert_eq!(ids, (10..60).rev().map(uuid).collect::<Vec<_>>());
+    let f = folder(dir, many(300, vec!["{}".to_owned()]), None);
+    assert_eq!(listed(&f.harness, "/w"), []);
+    assert_eq!(f.read.lock().unwrap().len(), 4 * PAST_SESSIONS_MAX);
+}
+
+#[test]
+fn looks_for_past_conversations_where_claude_config_dir_keeps_them() {
+    let f = folder(
+        "/cfg/projects/-w",
+        vec![(format!("{}.jsonl", uuid(1)), 1, vec![said("/w")])],
+        Some("/cfg"),
+    );
+    assert_eq!(listed(&f.harness, "/w").len(), 1);
+}
+
+#[test]
+fn gives_a_title_at_most_its_cap_long_and_none_for_a_blank_one() {
+    let long = "t".repeat(crate::PAST_TITLE_MAX + 5);
+    let custom = |t: &str| format!(r#"{{"type":"custom-title","customTitle":"{t}"}}"#);
+    let f = folder(
+        "/home/u/.claude/projects/-w",
+        vec![
+            (
+                format!("{}.jsonl", uuid(1)),
+                2,
+                vec![said("/w"), custom(&long)],
+            ),
+            (
+                format!("{}.jsonl", uuid(2)),
+                1,
+                vec![said("/w"), custom("  ")],
+            ),
+        ],
+        None,
+    );
+    let titles: Vec<Option<String>> = listed(&f.harness, "/w").into_iter().map(|s| s.1).collect();
+    assert_eq!(titles, [Some("t".repeat(crate::PAST_TITLE_MAX)), None]);
+}
+
+#[test]
+fn forks_a_past_session_into_one_it_chose_leaving_the_original_as_it_was() {
+    let harness = ClaudeCode::new(deps(&[OTHER_LINE], None));
+    let spec = ready(harness.fork(&LaunchRequest::default(), "old", None)).unwrap();
+    assert_eq!(
+        spec.argv[..6],
+        [
+            "claude",
+            "--session-id",
+            "s-1",
+            "--resume",
+            "old",
+            "--fork-session"
+        ]
+    );
+    assert_eq!(spec.session.map(|s| s.id), Some("s-1".to_owned()));
 }

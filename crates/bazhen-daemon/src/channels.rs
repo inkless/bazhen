@@ -97,7 +97,8 @@ fn start_retrying(
 
 /// The agents the daemon serves on `harness`'s sessions, as its server picks each up again: on
 /// the session it is bound to, with what its launch set that a pickup gives again. None while the
-/// store can't be read, which the next connection reads again.
+/// store can't be read, which the next connection reads again; an agent whose launch can't be
+/// read is left out, and the rest are picked up.
 fn bound(store: &Writer, harness: HarnessId) -> Vec<Bound> {
     read_bound(store, harness).unwrap_or_else(|err| {
         tracing::warn!(
@@ -113,7 +114,13 @@ fn read_bound(store: &Writer, harness: HarnessId) -> rusqlite::Result<Vec<Bound>
     let reads = reader.reads();
     let mut bound = Vec::new();
     for id in reads.served_agents(harness)? {
-        bound.extend(bound_of(reads, &id)?);
+        match bound_of(reads, &id) {
+            Ok(agent) => bound.extend(agent),
+            Err(err) => tracing::warn!(
+                "bazhen: {id} on {}'s sessions isn't picked up, as its launch can't be read: {err}",
+                harness.as_str()
+            ),
+        }
     }
     Ok(bound)
 }

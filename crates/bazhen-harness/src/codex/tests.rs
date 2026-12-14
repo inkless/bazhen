@@ -1985,6 +1985,7 @@ fn codex_is_on_the_server_in_the_users_codex_home_and_its_threads_reach_the_daem
         home: "/home/u".to_owned(),
         read_file: Box::new(|_| None),
         scan_transcript: Box::new(|_, _| false),
+        list_dir: Box::new(|_| Vec::new()),
         now_ms: Box::new(|| 0),
         daemon_socket: "/run/bazhen.sock".to_owned(),
         real_path: std::sync::Arc::new(|_| None),
@@ -2009,7 +2010,7 @@ fn codex_is_on_the_server_in_the_users_codex_home_and_its_threads_reach_the_daem
 }
 
 #[test]
-fn refuses_to_launch_or_resume_in_a_mode_codex_has_none_of_asking_its_server_nothing() {
+fn refuses_to_launch_resume_or_fork_in_a_mode_codex_has_none_of_asking_its_server_nothing() {
     let session = ExternalRef {
         environment_id: EnvironmentId::parse("env_01900000000070008000000000000001").unwrap(),
         kind: ExternalRefKind::CodexThread,
@@ -2031,6 +2032,114 @@ fn refuses_to_launch_or_resume_in_a_mode_codex_has_none_of_asking_its_server_not
             ready(codex.resume(&request, &session, Some(&server)).unwrap()),
             refused
         );
+        assert_eq!(ready(codex.fork(&request, "old", Some(&server))), refused);
         assert_eq!(server.sent(), json!([]));
     }
+}
+
+#[test]
+fn lists_the_shown_threads_its_folder_ran_newest_first_titled_by_their_names() {
+    let thread = |id: &str, extra: Value| {
+        let mut t = json!({
+            "id": id, "ephemeral": false, "updatedAt": 1_763_000_100, "cwd": "/work",
+        });
+        t.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        t
+    };
+    let server = Server::new(json!({
+        "thread/list": { "data": [
+            thread("t1", json!({ "name": " Plan " })),
+            thread("t2", json!({ "name": null })),
+            thread("t3", json!({ "ephemeral": true, "name": "x" })),
+            thread("t4", json!({ "threadSource": "thread_title" })),
+            thread("t5", json!({ "name": "  " })),
+            thread("t6", json!({ "cwd": "/work/sub" })),
+            thread("t7", json!({ "cwd": "/other" })),
+            thread("t8", json!({ "cwd": null })),
+        ], "nextCursor": null },
+    }));
+    let listed = ready(harness().past_sessions("/work", Some(&server))).unwrap();
+    let at = "2025-11-13T02:15:00.000Z".to_owned();
+    assert_eq!(
+        listed,
+        [
+            PastSession {
+                id: "t1".to_owned(),
+                title: Some("Plan".to_owned()),
+                updated_at: at.clone()
+            },
+            PastSession {
+                id: "t2".to_owned(),
+                title: None,
+                updated_at: at.clone()
+            },
+            PastSession {
+                id: "t5".to_owned(),
+                title: None,
+                updated_at: at
+            },
+        ]
+    );
+    assert_eq!(
+        server.sent()[0],
+        json!({ "method": "thread/list", "params": {
+            "cwd": "/work", "limit": crate::PAST_SESSIONS_MAX, "sortKey": "updated_at",
+        } })
+    );
+}
+
+#[test]
+fn lists_no_past_threads_without_its_app_server() {
+    assert!(matches!(
+        ready(harness().past_sessions("/work", None)),
+        Err(LaunchError::Unavailable(_))
+    ));
+}
+
+#[test]
+fn forks_a_past_thread_binds_the_copy_and_starts_its_tui_on_the_copy() {
+    let server = Server::new(json!({
+        "thread/fork": { "thread": { "id": "copy" } },
+        "thread/inject_items": {},
+    }));
+    let request = LaunchRequest {
+        model: ModelName::parse("gpt-5.5"),
+        ..launch_request(&json!({ "instructions": "be kind" }))
+    };
+    let spec = ready(harness().fork(&request, "old", Some(&server))).unwrap();
+    let sent = server.sent();
+    let sent = sent.as_array().unwrap();
+    let fork = sent.iter().find(|m| m["method"] == "thread/fork").unwrap();
+    assert_eq!(
+        (
+            &fork["params"]["threadId"],
+            &fork["params"]["cwd"],
+            &fork["params"]["config"]["model"]
+        ),
+        (&json!("old"), &json!("/work"), &json!("gpt-5.5"))
+    );
+    let inject = sent
+        .iter()
+        .find(|m| m["method"] == "thread/inject_items")
+        .unwrap();
+    assert_eq!(inject["params"]["threadId"], "copy");
+    assert!(inject["params"]["items"].to_string().contains("be kind"));
+    assert_eq!(spec.argv[..3], ["codex", "resume", "copy"]);
+    assert_eq!(spec.session.map(|s| s.id), Some("copy".to_owned()));
+}
+
+#[test]
+fn refuses_a_fork_the_app_server_answered_with_the_original_thread() {
+    let server = Server::new(json!({
+        "thread/fork": { "thread": { "id": "old" } },
+        "thread/inject_items": {},
+    }));
+    let forked = ready(harness().fork(&launch_request(&json!({})), "old", Some(&server)));
+    assert!(
+        matches!(forked, Err(LaunchError::Unavailable(_))),
+        "{forked:?}"
+    );
+    assert!(!server.sent().to_string().contains("thread/inject_items"));
 }

@@ -161,6 +161,7 @@ fn sends_a_roles_prompt_only_to_an_agent_neither_launched_in_it_nor_holding_it_b
         compact_window_tokens: None,
         model: None,
         permission_mode: None,
+        session: None,
     };
     let agents = Arc::clone(f.shared.agents.as_ref().unwrap());
     let launched = f

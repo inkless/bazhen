@@ -23,6 +23,7 @@ fuzz_target!(|input: (u8, &str, &[u8], &str)| {
         home: "/home/u".to_owned(),
         read_file: Box::new(|_| None),
         scan_transcript: Box::new(|_, _| false),
+        list_dir: Box::new(|_| Vec::new()),
         now_ms: Box::new(|| 0),
         daemon_socket: String::new(),
         real_path: std::sync::Arc::new(|_| None),

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{AgentId, AssignmentId, AttentionId, EnvironmentId, TaskId, TerminalId};
 use crate::mail::{Attention, AttentionKind, Message, ObservedMessage};
-use crate::names::{AgentName, LabelWord, ModelName, Role};
+use crate::names::{AgentName, LabelWord, ModelName, PastSessionId, Role};
 use crate::notices::Notice;
 use crate::shells::{BusyShell, NeedsRestart, Shell, TuiTheme};
 use crate::tasks::{Assignment, Task};
@@ -686,6 +686,16 @@ pub struct LaunchAgentRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "PermissionMode"))]
     pub permission_mode: Option<PermissionMode>,
+    /// One of the folder's past sessions on the harness, as `GET /v1/harnesses/:harness/sessions`
+    /// lists them: the agent starts on a copy of it, which it holds alone, and the original is
+    /// left as it was. Absent, a new session.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "PastSessionId"))]
+    pub session: Option<PastSessionId>,
 }
 
 /// What a launch produced: the agent, its terminal once it has one, and the events recorded.
@@ -729,6 +739,47 @@ pub struct DefaultAgentNameRequest {
 pub struct DefaultAgentNameResponse {
     pub name: String,
     pub project: String,
+}
+
+/// One of a folder's past sessions on a harness, which a launch may start a copy of.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "PastSession", rename_all = "camelCase")]
+pub struct PastSession {
+    pub id: PastSessionId,
+    /// Its title, the user's own before the harness's; null for one without.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub title: Option<String>,
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
+    pub updated_at: String,
+    /// The agent not ended that is on it now, or null.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<AgentId>")
+    )]
+    pub held_by: Option<AgentId>,
+}
+
+impl std::fmt::Debug for PastSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PastSession")
+            .field("id", &self.id)
+            .field("title_len", &self.title.as_ref().map(String::len))
+            .field("updated_at", &self.updated_at)
+            .field("held_by", &self.held_by)
+            .finish()
+    }
+}
+
+/// `GET /v1/harnesses/:harness/sessions?cwd=<dir>`: up to 50 of the folder's past sessions on
+/// the harness, newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "PastSessionsResponse", rename_all = "camelCase")]
+pub struct PastSessionsResponse {
+    pub sessions: Vec<PastSession>,
 }
 
 /// `POST /v1/agents/:id/close`.
@@ -847,6 +898,8 @@ crate::object::objects!(
     LaunchAgentResponse,
     DefaultAgentNameRequest,
     DefaultAgentNameResponse,
+    PastSession,
+    PastSessionsResponse,
     CloseAgentRequest,
     RespawnAgentRequest,
     RelaunchAgentRequest,

@@ -144,6 +144,7 @@ fn fixture() -> Fixture {
             compact_window_tokens: None,
             model: None,
             permission_mode: None,
+            session: None,
         }))
         .unwrap()
         .agent_id;
@@ -155,6 +156,7 @@ fn fixture() -> Fixture {
         home: home.to_string_lossy().into_owned(),
         read_file: Box::new(|_| None),
         scan_transcript: Box::new(|_, _| false),
+        list_dir: Box::new(|_| Vec::new()),
         now_ms: Box::new(|| 0),
         daemon_socket: "/run/b.sock".to_owned(),
         real_path: Arc::new(|path| Some(path.to_owned())),

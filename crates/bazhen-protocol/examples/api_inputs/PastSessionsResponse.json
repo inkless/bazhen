@@ -1,0 +1,46 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "sessions": [
+        {
+          "id": "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4b",
+          "title": "Fix the login",
+          "updatedAt": "2026-12-01T09:30:00.000Z",
+          "heldBy": "agent_01900000000070008000000000000001"
+        },
+        {
+          "id": "019a8f3c-5b7e-7d21-9f4a-0c1e2d3b4a52",
+          "title": null,
+          "updatedAt": "2026-11-30T17:05:12.250Z",
+          "heldBy": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "none",
+    "wire": {
+      "sessions": []
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "sessions": [
+        {
+          "id": "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4b",
+          "title": "Fix the login",
+          "updatedAt": "2026-12-01T09:30:00.000Z",
+          "heldBy": "agent_01900000000070008000000000000001",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

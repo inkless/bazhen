@@ -9,6 +9,7 @@ use crate::{
     Answer, Harness, HarnessActivity, HarnessDoctor, IngestContext, Output, Pending, Report,
     Resolution, RunError, RunPort, SessionRef,
 };
+use bazhen_protocol::agents::PermissionMode;
 use bazhen_protocol::daemon::CommandSocket;
 use bazhen_protocol::ids::EnvironmentId;
 use std::time::Duration;
@@ -534,6 +535,18 @@ fn each_bound_thread_is_resumed_on_a_new_connection_and_said_picked_up_only_if_i
         vec![vec![], vec![activity(ActivityValue::Idle, None)]]
     );
     assert_eq!(returned, vec![resumed(OTHER), resumed(THREAD)]);
+}
+
+#[test]
+fn a_pickup_resumes_no_thread_of_an_agent_in_a_mode_codex_doesnt_take_and_the_rest_as_ever() {
+    let codex = served(&[]);
+    let mut s = session(&codex);
+    let wire = resumes(&[(THREAD, Some("idle")), (OTHER, Some("idle"))]);
+    let mut planning = bound_to(OTHER);
+    planning.launch.permission_mode = Some(PermissionMode::Plan);
+    let (_, returned) = connected_each(&mut *s, &wire, &[planning, bound_to(THREAD)]);
+    assert_eq!(wire.sent(), vec![config_read(), resume_of(THREAD)]);
+    assert_eq!(returned, vec![resumed(THREAD)]);
 }
 
 #[test]

@@ -13,6 +13,7 @@ mod codex_holder;
 #[cfg(target_os = "linux")]
 mod codex_launch;
 mod codex_modes;
+mod codex_past;
 mod codex_threads;
 mod daemon_process;
 mod events;
@@ -21,6 +22,7 @@ mod fish_completions;
 mod holder_socket;
 mod keys;
 mod launch;
+mod launch_options;
 mod lifecycle;
 mod mail;
 mod pairing;

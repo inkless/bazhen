@@ -147,6 +147,7 @@ fn built(
             compact_window_tokens: None,
             model: None,
             permission_mode: None,
+            session: None,
         };
         runtime.block_on(agents.launch(&request)).unwrap().agent_id
     };

@@ -15,6 +15,7 @@ import {
   EventFrame,
   LaunchAgentResponse,
   PairResponse,
+  PastSessionsResponse,
   VISIBILITY_HEARTBEAT_MS,
   type ClientEventFrame,
   SendMessageResponse,
@@ -24,6 +25,7 @@ import {
   type BusyShell,
   type HarnessId,
   type ModelName,
+  type PastSessionId,
   type PermissionMode,
   type Signal,
 } from "@bazhen/protocol/web";
@@ -239,6 +241,7 @@ export interface LaunchOptions {
   name?: string | undefined;
   model?: ModelName | undefined;
   permissionMode?: PermissionMode | undefined;
+  session?: PastSessionId | undefined;
 }
 
 /**
@@ -250,7 +253,7 @@ export const launchAgent = async (
   harness: HarnessId,
   cwd: string,
   theme: StartTheme,
-  { name, model, permissionMode }: LaunchOptions = {},
+  { name, model, permissionMode, session }: LaunchOptions = {},
 ) =>
   LaunchAgentResponse.parse(
     await act("/v1/agents", {
@@ -260,8 +263,22 @@ export const launchAgent = async (
       ...(name === undefined ? {} : { name }),
       ...(model === undefined ? {} : { model }),
       ...(permissionMode === undefined ? {} : { permissionMode }),
+      ...(session === undefined ? {} : { session }),
     }),
   );
+
+/** The past conversations `harness` has of the folder `cwd`, newest first. */
+export async function fetchPastSessions(
+  harness: HarnessId,
+  cwd: string,
+): Promise<PastSessionsResponse> {
+  const res = noticeUnpaired(
+    await fetch(`/v1/harnesses/${harness}/sessions?cwd=${encodeURIComponent(cwd)}`),
+  );
+  const text = await res.text();
+  if (!res.ok) throw refusal(res.status, text);
+  return PastSessionsResponse.parse(JSON.parse(text));
+}
 
 /** By id, never by name: once a rename lands, a retry by the old name finds no agent. */
 export const renameAgent = async (agentId: string, name: string) =>

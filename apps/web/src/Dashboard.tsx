@@ -3,16 +3,24 @@ import {
   AGENT_NAME_MAX,
   AgentName,
   ModelName,
+  PastSessionId,
   PermissionMode,
   type HarnessId,
+  type PastSession,
   type StateSnapshot,
 } from "@bazhen/protocol/web";
-import { launchAgent, watchState } from "./api.ts";
+import { fetchPastSessions, launchAgent, watchState } from "./api.ts";
 import { AgentAttention, Inbox } from "./inbox/Inbox.tsx";
 import { openNotices } from "./inbox/model.ts";
 import { pageNotifier } from "./inbox/notify.ts";
 import { FleetList } from "./fleet/FleetList.tsx";
-import { dashboardView, defaultNamePreview, groupFleet, type Selection } from "./fleet/model.ts";
+import {
+  dashboardView,
+  defaultNamePreview,
+  groupFleet,
+  pastChoices,
+  type Selection,
+} from "./fleet/model.ts";
 import { ThemeNotice } from "./fleet/ThemeNotice.tsx";
 import { Messages } from "./fleet/Messages.tsx";
 import { Workspace } from "./fleet/Workspace.tsx";
@@ -53,11 +61,50 @@ const CHOICES: Record<
 
 const HARNESSES: HarnessId[] = ["claude-code", "codex"];
 
-/** Each harness's model and mode, none chosen: its own defaults. */
-const UNCHOSEN: Record<HarnessId, { model: string; mode: string }> = {
-  "claude-code": { model: "", mode: "" },
-  codex: { model: "", mode: "" },
+/** Each harness's model, mode and past conversation, none chosen: its own defaults, and a new
+ * conversation. */
+const UNCHOSEN: Record<HarnessId, { model: string; mode: string; session: string }> = {
+  "claude-code": { model: "", mode: "", session: "" },
+  codex: { model: "", mode: "", session: "" },
 };
+
+const NO_PAST: Record<HarnessId, PastSession[]> = { "claude-code": [], codex: [] };
+
+/** How long the directory must stay as typed before its past conversations are read, so a
+ * folder being typed isn't listed at each keystroke. */
+const PAST_READ_DELAY_MS = 300;
+
+/** The past conversations each harness has of `cwd`, read while `open` once it stops changing;
+ * none for a harness whose list can't be read, which leaves its launch a new conversation. */
+function usePastSessions(cwd: string, open: boolean): Record<HarnessId, PastSession[]> {
+  const dir = cwd.trim();
+  const [read, setRead] = useState({ dir: "", past: NO_PAST });
+  useEffect(() => {
+    let current = true;
+    const got = (harness: HarnessId, sessions: PastSession[]) =>
+      current &&
+      setRead((r) => ({
+        dir,
+        past: { ...(r.dir === dir ? r.past : NO_PAST), [harness]: sessions },
+      }));
+    const reading =
+      open && dir !== ""
+        ? setTimeout(() => {
+            for (const harness of HARNESSES) {
+              fetchPastSessions(harness, dir).then(
+                (r) => got(harness, r.sessions),
+                () => got(harness, []),
+              );
+            }
+          }, PAST_READ_DELAY_MS)
+        : undefined;
+    return () => {
+      current = false;
+      clearTimeout(reading);
+    };
+  }, [dir, open]);
+  return open && read.dir === dir ? read.past : NO_PAST;
+}
 
 const AGENT_HASH = /^#\/agent\/(.+)$/;
 const SHELL_HASH = /^#\/shell\/(.+)$/;
@@ -108,6 +155,8 @@ export function Dashboard() {
   const [name, setName] = useState("");
   const [nameInvalid, setNameInvalid] = useState(false);
   const [chosen, setChosen] = useState(UNCHOSEN);
+  const [more, setMore] = useState(false);
+  const past = usePastSessions(cwd, more);
   // Kept apart: every state read clears a stream error, and a refusal must outlast them.
   const [streamError, setStreamError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -135,11 +184,12 @@ export function Dashboard() {
       setActionError(parsed.error.issues[0]?.message ?? "not a name");
       return;
     }
-    const { model, mode } = chosen[harness];
+    const { model, mode, session } = chosen[harness];
     const options = {
       name: parsed?.data,
       model: model === "" ? undefined : ModelName.parse(model),
       permissionMode: mode === "" ? undefined : PermissionMode.parse(mode),
+      session: session === "" ? undefined : PastSessionId.parse(session),
     };
     void launchAgent(harness, cwd, theme, options).then((r) => {
       // The name is this agent's now; a second launch with it would be refused.
@@ -173,7 +223,14 @@ export function Dashboard() {
           Directory{" "}
           <input
             value={cwd}
-            onChange={(e) => setCwd(e.target.value)}
+            onChange={(e) => {
+              setCwd(e.target.value);
+              // A past conversation is the folder's: another folder lists others.
+              setChosen((c) => ({
+                "claude-code": { ...c["claude-code"], session: "" },
+                codex: { ...c.codex, session: "" },
+              }));
+            }}
             placeholder="/path/to/project"
           />
         </label>
@@ -197,11 +254,11 @@ export function Dashboard() {
           Launch Claude Code
         </Button>
         <Button onPress={() => launch("codex")}>Launch Codex</Button>
-        <details className="launch-more">
+        <details className="launch-more" onToggle={(e) => setMore(e.currentTarget.open)}>
           <summary>More…</summary>
           {HARNESSES.map((harness) => {
             const { title, models, modes } = CHOICES[harness];
-            const choose = (field: "model" | "mode", value: string) =>
+            const choose = (field: "model" | "mode" | "session", value: string) =>
               setChosen((c) => ({ ...c, [harness]: { ...c[harness], [field]: value } }));
             return (
               <fieldset key={harness}>
@@ -230,6 +287,20 @@ export function Dashboard() {
                     {modes.map(([value, label]) => (
                       <option key={value} value={value}>
                         {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Conversation{" "}
+                  <select
+                    value={chosen[harness].session}
+                    onChange={(e) => choose("session", e.target.value)}
+                  >
+                    <option value="">A new one</option>
+                    {pastChoices(past[harness], state?.agents ?? []).map((c) => (
+                      <option key={c.value} value={c.value} disabled={c.held}>
+                        {c.label}
                       </option>
                     ))}
                   </select>

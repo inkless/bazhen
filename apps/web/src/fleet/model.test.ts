@@ -8,6 +8,7 @@ import {
   defaultNamePreview,
   groupFleet,
   observedRows,
+  pastChoices,
   restartNote,
   themeRespawn,
 } from "./model.ts";
@@ -231,6 +232,55 @@ describe("observedRows", () => {
     expect(observedRows(state, me.id).map((r) => [r.with, r.summary, r.accepted])).toEqual([
       ["From dev-27", "back", false],
       ["To dev-27", "first", true],
+    ]);
+  });
+});
+
+describe("pastChoices", () => {
+  it("offers each past conversation by its title, else its id's start, and shows a held one by its holder but unchosen", () => {
+    const holder = agentIn("web");
+    const unnamed = agentIn("api", "running", { name: "" });
+    const at = "2026-12-01T09:30:00.000Z";
+    expect(
+      pastChoices(
+        [
+          {
+            id: "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4b",
+            title: "Fix the login",
+            updatedAt: at,
+            heldBy: null,
+          },
+          {
+            id: "019a8f3c-5b7e-7d21-9f4a-0c1e2d3b4a52",
+            title: null,
+            updatedAt: at,
+            heldBy: holder.id,
+          },
+          {
+            id: "0f0f0f0f-0000-4000-8000-000000000001",
+            title: "Docs",
+            updatedAt: at,
+            heldBy: unnamed.id,
+          },
+        ],
+        [holder, unnamed],
+      ),
+    ).toEqual([
+      {
+        value: "4b8a3c21-6f0e-4d2a-9c7b-1e5f0a2d3c4b",
+        label: "Fix the login · 2026-12-01",
+        held: false,
+      },
+      {
+        value: "019a8f3c-5b7e-7d21-9f4a-0c1e2d3b4a52",
+        label: "019a8f3c · 2026-12-01 · open in web",
+        held: true,
+      },
+      {
+        value: "0f0f0f0f-0000-4000-8000-000000000001",
+        label: `Docs · 2026-12-01 · open in ${unnamed.id}`,
+        held: true,
+      },
     ]);
   });
 });
