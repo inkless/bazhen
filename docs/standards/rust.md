@@ -788,7 +788,9 @@ file in the layer crate's own migrations folder, listed in its migrations.rs and
 it is on main, and its migrations' tests.rs is append-only. Its file is narrower than the store's: it takes
 `Migration` from bazhen_store, defines `MIGRATIONS` alone, and writes each entry out whole, with
 no code to run. Each layer migration has an upgrade test of its own in that file, which calls
-`upgrades_through("<its name>")`.
+`upgrades_through("<its name>")`. No other product code builds or renames a `Migration`: outside
+the store's crate and each listed migrations.rs, the check refuses `Migration { … }`,
+`Migration as` and a `type` alias of it, so a migration can't ship where no rule holds it.
 
 ## Dependencies
 

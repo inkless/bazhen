@@ -7,7 +7,9 @@
 //! as this rule reads it. Their tests are held as append-only: each store migration past the store
 //! golden, and each layer migration, adds its upgrade test there, and a shipped test never changes.
 //! A layer's file is narrower than the store's: it takes `Migration` from `bazhen_store`, defines
-//! `MIGRATIONS` alone, and writes each entry out whole, with no code to run.
+//! `MIGRATIONS` alone, and writes each entry out whole, with no code to run. No product code but
+//! the store's and those files builds or renames a `Migration`, so a migration can't ship from a
+//! crate `HOMES` doesn't list, or from a layer's other files.
 
 use std::collections::BTreeSet;
 
@@ -18,7 +20,8 @@ use syn::visit::Visit;
 
 use crate::finding::Finding;
 use crate::history::{Change, changes};
-use crate::rust_source::{Source, Sources, is};
+use crate::product::Product;
+use crate::rust_source::{Source, Sources, is, line};
 use crate::tree::Tree;
 
 /// A crate whose migrations this rule holds: `src/migrations.rs` lists them, each with its SQL in
@@ -1784,6 +1787,85 @@ fn upgrade_test_failures(
         }
     }
     out
+}
+
+/// What a `Migration` built outside the store and `HOMES`' files is told.
+const UNHOMED: &str = "builds or renames a Migration outside the store's code and the \
+                       migrations.rs of each of HOMES, where no rule holds it once it ships: \
+                       list it in its layer's src/migrations.rs, and the layer's crate in HOMES.";
+
+/// Each `Migration` that `product`'s code builds, `Migration { … }`, or renames, `Migration as`
+/// or a `type` alias, outside the store's crate and the migrations file of each of `HOMES`: such
+/// a migration ships, and no rule holds it to what it shipped as. The store's constructor is its
+/// own, so a literal or a rename is the only way a crate builds one.
+pub fn unhomed(product: &Product) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for (path, tokens) in &product.tokens {
+        if path.starts_with(&format!("{}/", STORE.krate)) || HOMES.iter().any(|h| h.file() == *path)
+        {
+            continue;
+        }
+        let mut lines = Vec::new();
+        built(tokens.clone(), &mut lines);
+        out.extend(
+            lines
+                .into_iter()
+                .map(|at| Finding::new("migrations.unhomed", path, UNHOMED).at_line(at)),
+        );
+    }
+    out
+}
+
+/// Whether the path ending at `tokens[at]` is written where a type is, not a value: after `->`,
+/// or after a keyword that declares or implements one.
+fn names_a_type(tokens: &[TokenTree], at: usize) -> bool {
+    let sep = |k: usize| {
+        crate::rust_source::is_punct(tokens.get(k), ':')
+            && crate::rust_source::is_punct(tokens.get(k + 1), ':')
+    };
+    let mut start = at;
+    while start >= 2 && sep(start - 2) {
+        start -= 2;
+        if matches!(tokens.get(start.wrapping_sub(1)), Some(TokenTree::Ident(_))) {
+            start -= 1;
+        }
+    }
+    match start.checked_sub(1).and_then(|k| tokens.get(k)) {
+        Some(TokenTree::Punct(p)) => p.as_char() == '>',
+        Some(TokenTree::Ident(word)) => ["impl", "for", "struct", "enum", "union", "trait"]
+            .iter()
+            .any(|keyword| is(word, keyword)),
+        _ => false,
+    }
+}
+
+/// The line of each `Migration` in `stream` that a `{ … }` follows, or `as`, or that ends a
+/// `type` alias, at any depth.
+fn built(stream: TokenStream, lines: &mut Vec<usize>) {
+    let tokens: Vec<TokenTree> = stream.into_iter().collect();
+    for (i, token) in tokens.iter().enumerate() {
+        match token {
+            TokenTree::Group(group) => built(group.stream(), lines),
+            TokenTree::Ident(ident) if is(ident, "Migration") => {
+                let next = tokens.get(i + 1);
+                let literal = matches!(next, Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Brace)
+                    && !names_a_type(&tokens, i);
+                let renamed = matches!(next, Some(TokenTree::Ident(word)) if is(word, "as"));
+                let aliased = crate::rust_source::is_punct(next, ';')
+                    && tokens
+                        .get(..i)
+                        .unwrap_or_default()
+                        .iter()
+                        .rev()
+                        .take_while(|t| !crate::rust_source::is_punct(Some(t), ';'))
+                        .any(|t| matches!(t, TokenTree::Ident(word) if is(word, "type")));
+                if literal || renamed || aliased {
+                    lines.push(line(ident.span()));
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Every way the branch's migrations break the contract, in each of `HOMES`, with `base` the tree

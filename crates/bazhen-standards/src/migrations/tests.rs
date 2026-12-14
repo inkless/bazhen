@@ -2282,3 +2282,50 @@ fn refuses_a_layer_migration_with_no_upgrade_test_of_its_own_through_it() {
         ]
     );
 }
+
+/// Where `unhomed` finds a `Migration` built or renamed among `files`, as `path:line`.
+fn unhomed_in(files: &[(&str, &str)]) -> Vec<String> {
+    let tree: MemTree = files.iter().copied().collect();
+    let sources = Sources::read(&tree);
+    let test_only = crate::test_code::test_only_files(&sources);
+    unhomed(&Product::read(&sources, &test_only))
+        .iter()
+        .map(|f| format!("{}:{}", f.file, f.line.unwrap_or(0)))
+        .collect()
+}
+
+#[test]
+fn refuses_a_migration_built_or_renamed_outside_the_store_and_each_home_s_migrations_file() {
+    let literal = "const M: &[Migration] = &[Migration { name: \"x\", sql: \"\", run: None }];\n";
+    assert_eq!(
+        unhomed_in(&[
+            (
+                "crates/bazhen-work/src/lib.rs",
+                "pub const fn layer() -> Layer {\n    Layer {\n        migrations: &[\
+                 bazhen_store::Migration { name: \"x\", sql: \"\", run: None }],\n        \
+                 ..Layer::named(\"work\")\n    }\n}\n",
+            ),
+            ("crates/bazhen-other/src/migrations.rs", literal),
+            (
+                "crates/bazhen-other/src/renamed.rs",
+                "use bazhen_store::{Migration as M};\ntype N = bazhen_store::Migration;\n",
+            ),
+            ("crates/bazhen-work/src/migrations.rs", literal),
+            ("crates/bazhen-store/src/other.rs", literal),
+            (
+                "crates/bazhen-daemon/src/layer.rs",
+                "pub struct Layer {\n    pub migrations: &'static [Migration],\n}\n\
+                 fn f(m: Migration) -> bazhen_store::Migration { m }\n\
+                 impl From<u8> for Migration {}\n\
+                 #[cfg(test)]\nmod tests {\n    const M: Migration = Migration { name: \"x\", \
+                 sql: \"\", run: None };\n}\n",
+            ),
+        ]),
+        [
+            "crates/bazhen-other/src/migrations.rs:1",
+            "crates/bazhen-other/src/renamed.rs:1",
+            "crates/bazhen-other/src/renamed.rs:2",
+            "crates/bazhen-work/src/lib.rs:3",
+        ]
+    );
+}
