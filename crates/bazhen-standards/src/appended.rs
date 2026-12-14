@@ -48,8 +48,9 @@ pub fn failures(appended: &Reasons, base: Result<&dyn Tree, &str>, now: &dyn Tre
     out
 }
 
-/// Each file main's `APPENDED`, at `base`, lists that `appended` doesn't. Main without the list
-/// lists nothing; one it has that can't be read fails.
+/// Each file main's `APPENDED`, at `base`, lists that `appended` doesn't. Main's list file
+/// without the table lists nothing, as before the table was added; a list file main lacks, or one
+/// it has that can't be read, fails.
 fn unlisted(appended: &Reasons, base: &dyn Tree) -> Vec<Finding> {
     let unreadable = |what: String| {
         vec![Finding::new(
@@ -59,7 +60,7 @@ fn unlisted(appended: &Reasons, base: &dyn Tree) -> Vec<Finding> {
         )]
     };
     if !base.paths().contains(LIST) {
-        return Vec::new();
+        return unreadable("main has no such file".to_owned());
     }
     let text = match base.read(LIST).map(String::from_utf8) {
         Ok(Ok(text)) => text,
@@ -167,6 +168,7 @@ mod tests {
         failures(&listed(&[FILE.path]), base, now)
             .iter()
             .map(ToString::to_string)
+            .filter(|finding| finding.starts_with(FILE.path))
             .collect()
     }
 
@@ -290,10 +292,19 @@ mod tests {
             named(&["a/shipped.jsonl", "b/kept.jsonl"]),
             Vec::<String>::new()
         );
-        let unlisted = MemTree::default();
+        let before: MemTree = [(LIST, "COUNTED_KILLS_TARGETS = []\n")]
+            .into_iter()
+            .collect();
         assert_eq!(
-            failures(&listed(&[]), Ok(&unlisted), &now),
+            failures(&listed(&[]), Ok(&before), &now),
             Vec::<Finding>::new()
+        );
+        let missing = failures(&listed(&[]), Ok(&now), &now);
+        assert_eq!(
+            missing.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            [format!(
+                "{LIST}: APPENDED can't be read at the merge base with main: main has no such file"
+            )]
         );
         let broken: MemTree = [(LIST, "APPENDED = [")].into_iter().collect();
         let refused = failures(&listed(&[]), Ok(&broken), &now);
