@@ -18,6 +18,14 @@ const colour = (l: number, hex: string, alpha?: number) => ({
 const px = (value: number) => ({ value, unit: "px" });
 const ref = (file: string) => [{ $ref: file }];
 
+const LABEL = {
+  fontFamily: "{font.family.mono}",
+  fontSize: "{font.size.sm}",
+  fontWeight: "{font.weight.bold}",
+  letterSpacing: px(-0.1),
+  lineHeight: 1.3,
+};
+
 const BASE = {
   color: {
     $type: "color",
@@ -29,7 +37,9 @@ const BASE = {
   font: {
     size: { $type: "dimension", sm: { $value: px(13.6) } },
     family: { $type: "fontFamily", mono: { $value: ["ui-monospace", "SF Mono", "monospace"] } },
+    weight: { $type: "fontWeight", bold: { $value: 700 } },
   },
+  typography: { $type: "typography", label: { $value: LABEL } },
   duration: { $type: "duration", fast: { $value: { value: 100, unit: "ms" } } },
   easing: { $type: "cubicBezier", standard: { $value: [0.2, 0, 0, 1] } },
   shadow: {
@@ -144,6 +154,27 @@ describe("css", () => {
     expect(sheet).toContain("--color-terminal-bg: light-dark(oklch(1 0 0), oklch(0 0 0));");
   });
 
+  it("draws a typography as the font shorthand and its letter spacing", () => {
+    expect(sheet).toContain(
+      '  --typography-label: 700 0.85rem/1.3 ui-monospace, "SF Mono", monospace;\n',
+    );
+    expect(sheet).toContain("  --typography-label-letter-spacing: -0.1px;\n");
+    expect(sheet).toContain("  --font-weight-bold: 700;\n");
+  });
+
+  it("puts in a mode's block only the typography property it changes", () => {
+    const s = source({
+      "coarse.json": {
+        size: { hit: { $value: px(44) } },
+        typography: { label: { $value: { ...LABEL, letterSpacing: px(0) } } },
+      },
+    });
+    const drawn = stylesheet(s);
+    const coarse = drawn.slice(drawn.indexOf("@media (pointer: coarse)"));
+    expect(coarse).toContain("--typography-label-letter-spacing: 0px;");
+    expect(coarse).not.toContain("--typography-label:");
+  });
+
   it("pins the scheme by data-theme", () => {
     expect(sheet).toContain(':root[data-theme="dark"] {\n  color-scheme: dark;\n}');
   });
@@ -192,6 +223,19 @@ describe("cssValue", () => {
       "cubic-bezier(0.2, 0, 0, 1)",
     );
     expect(cssValue("d", { type: "duration", value: { value: 200, unit: "ms" } })).toBe("200ms");
+  });
+
+  it("writes a typography's size in rem, whatever its path", () => {
+    const value = {
+      fontFamily: ["system-ui"],
+      fontSize: { value: 19, unit: "px" as const },
+      fontWeight: 700,
+      letterSpacing: { value: -0.19, unit: "px" as const },
+      lineHeight: 1.25,
+    };
+    expect(cssValue("typography.heading", { type: "typography", value })).toBe(
+      "700 1.1875rem/1.25 system-ui",
+    );
   });
 });
 

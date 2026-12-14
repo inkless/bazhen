@@ -23,6 +23,8 @@ const TYPES = new Set([
   "duration",
   "cubicBezier",
   "shadow",
+  "fontWeight",
+  "typography",
 ]);
 const PLATFORMS = new Set(["web"]);
 /** The `$` members read here: a token's, a group's, and those only a file's top group may have. */
@@ -56,6 +58,14 @@ export interface Shadow {
   readonly inset?: boolean;
 }
 
+export interface Typography {
+  readonly fontFamily: readonly string[];
+  readonly fontSize: Dimension;
+  readonly fontWeight: number;
+  readonly letterSpacing: Dimension;
+  readonly lineHeight: number;
+}
+
 export type Value =
   | { readonly type: "color"; readonly value: Colour }
   | { readonly type: "dimension"; readonly value: Dimension }
@@ -63,7 +73,9 @@ export type Value =
   | { readonly type: "number"; readonly value: number }
   | { readonly type: "duration"; readonly value: Duration }
   | { readonly type: "cubicBezier"; readonly value: readonly [number, number, number, number] }
-  | { readonly type: "shadow"; readonly value: readonly Shadow[] };
+  | { readonly type: "shadow"; readonly value: readonly Shadow[] }
+  | { readonly type: "fontWeight"; readonly value: number }
+  | { readonly type: "typography"; readonly value: Typography };
 
 export interface Token {
   /** The DTCG path, `color.surface.$root`. */
@@ -109,6 +121,7 @@ const isObject = (v: Json | undefined): v is JsonObject =>
 const isString = (v: Json | undefined): v is string => typeof v === "string";
 const isNumber = (v: Json | undefined): v is number => typeof v === "number" && Number.isFinite(v);
 const unit = (x: number) => x >= 0 && x <= 1;
+const TYPOGRAPHY_MEMBERS = ["fontFamily", "fontSize", "fontWeight", "letterSpacing", "lineHeight"];
 /** An array of numbers, or undefined for anything else. */
 const numbers = (v: Json | undefined): number[] | undefined =>
   Array.isArray(v) && v.every(isNumber) ? v.filter(isNumber) : undefined;
@@ -345,7 +358,7 @@ function dimension(v: Json, where: string, problems: string[]): Dimension | unde
 
 /**
  * A token's value with every alias in it resolved: `{color.neutral.12}` as the whole value, or as
- * a member of a shadow. `lookup` resolves another token's path, and throws on a cycle.
+ * a member of a shadow or a typography. `lookup` resolves another token's path, and throws on a cycle.
  */
 function valueOf(
   type: string,
@@ -363,6 +376,18 @@ function valueOf(
   const dimensionAt = (m: Json | undefined, w: string) => {
     const r = valueOf("dimension", m ?? null, w, lookup, problems);
     return r?.type === "dimension" ? r.value : undefined;
+  };
+  const familyAt = (m: Json | undefined, w: string) => {
+    const r = valueOf("fontFamily", m ?? null, w, lookup, problems);
+    return r?.type === "fontFamily" ? r.value : undefined;
+  };
+  const weightAt = (m: Json | undefined, w: string) => {
+    const r = valueOf("fontWeight", m ?? null, w, lookup, problems);
+    return r?.type === "fontWeight" ? r.value : undefined;
+  };
+  const numberAt = (m: Json | undefined, w: string) => {
+    const r = valueOf("number", m ?? null, w, lookup, problems);
+    return r?.type === "number" ? r.value : undefined;
   };
   switch (type) {
     case "color": {
@@ -425,6 +450,37 @@ function valueOf(
       });
       const drawn = layers.filter((l) => l !== undefined);
       return drawn.length === layers.length ? { type, value: drawn } : undefined;
+    }
+    case "fontWeight":
+      if (isNumber(v) && v >= 1 && v <= 1000) return { type, value: v };
+      problems.push(`${where}: a font weight here is a number from 1 to 1000`);
+      return undefined;
+    case "typography": {
+      if (!isObject(v)) {
+        problems.push(`${where}: a typography is {${TYPOGRAPHY_MEMBERS.join(", ")}}`);
+        return undefined;
+      }
+      const odd = Object.keys(v).filter((k) => !TYPOGRAPHY_MEMBERS.includes(k));
+      const missing = TYPOGRAPHY_MEMBERS.filter((k) => !(k in v));
+      if (odd.length > 0 || missing.length > 0) {
+        problems.push(`${where}: a typography is exactly {${TYPOGRAPHY_MEMBERS.join(", ")}}`);
+        return undefined;
+      }
+      const fontFamily = familyAt(v["fontFamily"], `${where}.fontFamily`);
+      const fontSize = dimensionAt(v["fontSize"], `${where}.fontSize`);
+      const fontWeight = weightAt(v["fontWeight"], `${where}.fontWeight`);
+      const letterSpacing = dimensionAt(v["letterSpacing"], `${where}.letterSpacing`);
+      const lineHeight = numberAt(v["lineHeight"], `${where}.lineHeight`);
+      if (
+        fontFamily === undefined ||
+        fontSize === undefined ||
+        fontWeight === undefined ||
+        letterSpacing === undefined ||
+        lineHeight === undefined
+      ) {
+        return undefined;
+      }
+      return { type, value: { fontFamily, fontSize, fontWeight, letterSpacing, lineHeight } };
     }
     default:
       problems.push(`${where}: has no $type`);

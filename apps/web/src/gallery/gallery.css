@@ -13,7 +13,8 @@
 
 .gallery-title {
   margin: var(--space-4) 0 var(--space-1);
-  font-size: var(--font-size-sm);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
   color: var(--color-text-muted);
 }
 
@@ -59,7 +60,8 @@
 .gallery-alone {
   align-self: flex-end;
   color: var(--color-link);
-  font-size: var(--font-size-sm);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
 }
 
 .gallery-frame {
@@ -80,7 +82,8 @@
 .gallery-case > :first-child {
   min-width: 8rem;
   color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
 }
 
 @media (forced-colors: active) {

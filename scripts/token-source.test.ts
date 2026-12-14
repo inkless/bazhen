@@ -55,6 +55,30 @@ const problems = (s: Source): readonly string[] => {
   }
 };
 
+const LABEL: Record<string, Json> = {
+  fontFamily: "{font.family.sans}",
+  fontSize: "{font.size.sm}",
+  fontWeight: "{font.weight.bold}",
+  letterSpacing: { value: -0.1, unit: "px" },
+  lineHeight: 1.3,
+};
+
+/** A source with a font weight and a typography that aliases it, each overridable. */
+const typed = ({ weight = 700, label = LABEL }: { weight?: Json; label?: Json } = {}) =>
+  source(
+    {
+      "type.tokens.json": {
+        font: {
+          family: { $type: "fontFamily", sans: { $value: ["system-ui", "sans-serif"] } },
+          size: { $type: "dimension", sm: { $value: { value: 13, unit: "px" } } },
+          weight: { $type: "fontWeight", bold: { $value: weight } },
+        },
+        typography: { $type: "typography", label: { $value: label } },
+      },
+    },
+    { sets: { base: { sources: [{ $ref: "base.tokens.json" }, { $ref: "type.tokens.json" }] } } },
+  );
+
 /** A source whose dark mode defines a colour under `key`. */
 const named = (key: string) =>
   source({ "dark.tokens.json": { color: { [key]: { $value: "{color.white}" } } } });
@@ -181,6 +205,49 @@ describe("load", () => {
       "dark.tokens.json": { space: { "1": { $type: "number", $value: 4 } } },
     });
     expect(problems(s).join("\n")).toMatch(/space\.1 is a dimension under .* and a number under/);
+  });
+
+  it("resolves a typography's aliased members, and a font weight", () => {
+    const tokens = load(typed()).permutations[0]?.tokens;
+    expect(tokens?.get("font.weight.bold")?.resolved).toEqual({ type: "fontWeight", value: 700 });
+    expect(tokens?.get("typography.label")?.resolved).toEqual({
+      type: "typography",
+      value: {
+        fontFamily: ["system-ui", "sans-serif"],
+        fontSize: { value: 13, unit: "px" },
+        fontWeight: 700,
+        letterSpacing: { value: -0.1, unit: "px" },
+        lineHeight: 1.3,
+      },
+    });
+    expect(problems(typed())).toEqual([]);
+  });
+
+  it("refuses a font weight outside 1 to 1000, or a keyword", () => {
+    for (const weight of [0, 1001, "bold"]) {
+      expect(problems(typed({ weight })).join("\n")).toContain(
+        "font.weight.bold: a font weight here is a number from 1 to 1000",
+      );
+    }
+    expect(problems(typed({ weight: 1000 }))).toEqual([]);
+  });
+
+  it("refuses a typography missing a member, or with one it doesn't read", () => {
+    const { lineHeight: _, ...short } = LABEL;
+    for (const label of [short, { ...LABEL, textCase: "upper" }]) {
+      expect(problems(typed({ label })).join("\n")).toContain(
+        "typography.label: a typography is exactly {fontFamily, fontSize, fontWeight, letterSpacing, lineHeight}",
+      );
+    }
+  });
+
+  it("refuses a typography member of the wrong type", () => {
+    expect(problems(typed({ label: { ...LABEL, fontSize: "{color.black}" } })).join("\n")).toMatch(
+      /typography\.label: aliases \{color\.black\}, a color, where a dimension belongs/,
+    );
+    expect(problems(typed({ label: { ...LABEL, lineHeight: "1.3" } })).join("\n")).toContain(
+      "typography.label.lineHeight: expected a number",
+    );
   });
 
   it("refuses a file the resolver doesn't name", () => {

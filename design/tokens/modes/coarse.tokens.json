@@ -3,6 +3,20 @@
     "$type": "dimension",
     "hit-min": {
       "$value": { "value": 44, "unit": "px" }
+    },
+    "control": {
+      "$value": { "value": 44, "unit": "px" }
+    },
+    "row": {
+      "$value": { "value": 48, "unit": "px" }
+    },
+    "icon": {
+      "sm": {
+        "$value": { "value": 16, "unit": "px" }
+      },
+      "md": {
+        "$value": { "value": 20, "unit": "px" }
+      }
     }
   }
 }

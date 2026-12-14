@@ -25,6 +25,24 @@
         "h": 120.6,
         "hex": "#e2e4dd"
       },
+      "color-surface-raised": {
+        "l": 1,
+        "c": 0,
+        "h": 0,
+        "hex": "#ffffff"
+      },
+      "color-surface-rail": {
+        "l": 0.959,
+        "c": 0.005,
+        "h": 117.9,
+        "hex": "#f1f2ee"
+      },
+      "color-border": {
+        "l": 0.897,
+        "c": 0.01,
+        "h": 119.6,
+        "hex": "#dcded7"
+      },
       "color-border-strong": {
         "l": 0.571,
         "c": 0.009,
@@ -121,6 +139,48 @@
         "c": 0.025,
         "h": 39.4,
         "hex": "#fbe6df"
+      },
+      "elevation-0-surface": {
+        "l": 0.991,
+        "c": 0.003,
+        "h": 106.4,
+        "hex": "#fcfcfa"
+      },
+      "elevation-1-surface": {
+        "l": 0.959,
+        "c": 0.005,
+        "h": 117.9,
+        "hex": "#f1f2ee"
+      },
+      "elevation-1-border": {
+        "l": 0.897,
+        "c": 0.01,
+        "h": 119.6,
+        "hex": "#dcded7"
+      },
+      "elevation-2-surface": {
+        "l": 1,
+        "c": 0,
+        "h": 0,
+        "hex": "#ffffff"
+      },
+      "elevation-2-border": {
+        "l": 0.897,
+        "c": 0.01,
+        "h": 119.6,
+        "hex": "#dcded7"
+      },
+      "elevation-3-surface": {
+        "l": 1,
+        "c": 0,
+        "h": 0,
+        "hex": "#ffffff"
+      },
+      "elevation-3-border": {
+        "l": 0.897,
+        "c": 0.01,
+        "h": 119.6,
+        "hex": "#dcded7"
       }
     },
     "dark": {
@@ -147,6 +207,24 @@
         "c": 0.01,
         "h": 242,
         "hex": "#282d31"
+      },
+      "color-surface-raised": {
+        "l": 0.241,
+        "c": 0.01,
+        "h": 248.2,
+        "hex": "#1c2024"
+      },
+      "color-surface-rail": {
+        "l": 0.216,
+        "c": 0.007,
+        "h": 248.2,
+        "hex": "#171a1d"
+      },
+      "color-border": {
+        "l": 0.31,
+        "c": 0.01,
+        "h": 242,
+        "hex": "#2c3135"
       },
       "color-border-strong": {
         "l": 0.616,
@@ -244,6 +322,48 @@
         "c": 0.049,
         "h": 35.8,
         "hex": "#3b1d15"
+      },
+      "elevation-0-surface": {
+        "l": 0.185,
+        "c": 0.005,
+        "h": 248.1,
+        "hex": "#111315"
+      },
+      "elevation-1-surface": {
+        "l": 0.216,
+        "c": 0.007,
+        "h": 248.2,
+        "hex": "#171a1d"
+      },
+      "elevation-1-border": {
+        "l": 0.31,
+        "c": 0.01,
+        "h": 242,
+        "hex": "#2c3135"
+      },
+      "elevation-2-surface": {
+        "l": 0.241,
+        "c": 0.01,
+        "h": 248.2,
+        "hex": "#1c2024"
+      },
+      "elevation-2-border": {
+        "l": 0.31,
+        "c": 0.01,
+        "h": 242,
+        "hex": "#2c3135"
+      },
+      "elevation-3-surface": {
+        "l": 0.241,
+        "c": 0.01,
+        "h": 248.2,
+        "hex": "#1c2024"
+      },
+      "elevation-3-border": {
+        "l": 0.31,
+        "c": 0.01,
+        "h": 242,
+        "hex": "#2c3135"
       }
     },
     "light-more-contrast": {
@@ -270,6 +390,24 @@
         "c": 0.009,
         "h": 120.6,
         "hex": "#e2e4dd"
+      },
+      "color-surface-raised": {
+        "l": 1,
+        "c": 0,
+        "h": 0,
+        "hex": "#ffffff"
+      },
+      "color-surface-rail": {
+        "l": 0.959,
+        "c": 0.005,
+        "h": 117.9,
+        "hex": "#f1f2ee"
+      },
+      "color-border": {
+        "l": 0.897,
+        "c": 0.01,
+        "h": 119.6,
+        "hex": "#dcded7"
       },
       "color-border-strong": {
         "l": 0.571,
@@ -367,6 +505,48 @@
         "c": 0.025,
         "h": 39.4,
         "hex": "#fbe6df"
+      },
+      "elevation-0-surface": {
+        "l": 0.991,
+        "c": 0.003,
+        "h": 106.4,
+        "hex": "#fcfcfa"
+      },
+      "elevation-1-surface": {
+        "l": 0.959,
+        "c": 0.005,
+        "h": 117.9,
+        "hex": "#f1f2ee"
+      },
+      "elevation-1-border": {
+        "l": 0.897,
+        "c": 0.01,
+        "h": 119.6,
+        "hex": "#dcded7"
+      },
+      "elevation-2-surface": {
+        "l": 1,
+        "c": 0,
+        "h": 0,
+        "hex": "#ffffff"
+      },
+      "elevation-2-border": {
+        "l": 0.897,
+        "c": 0.01,
+        "h": 119.6,
+        "hex": "#dcded7"
+      },
+      "elevation-3-surface": {
+        "l": 1,
+        "c": 0,
+        "h": 0,
+        "hex": "#ffffff"
+      },
+      "elevation-3-border": {
+        "l": 0.897,
+        "c": 0.01,
+        "h": 119.6,
+        "hex": "#dcded7"
       }
     },
     "dark-more-contrast": {
@@ -393,6 +573,24 @@
         "c": 0.01,
         "h": 242,
         "hex": "#282d31"
+      },
+      "color-surface-raised": {
+        "l": 0.241,
+        "c": 0.01,
+        "h": 248.2,
+        "hex": "#1c2024"
+      },
+      "color-surface-rail": {
+        "l": 0.216,
+        "c": 0.007,
+        "h": 248.2,
+        "hex": "#171a1d"
+      },
+      "color-border": {
+        "l": 0.31,
+        "c": 0.01,
+        "h": 242,
+        "hex": "#2c3135"
       },
       "color-border-strong": {
         "l": 0.616,
@@ -490,6 +688,48 @@
         "c": 0.049,
         "h": 35.8,
         "hex": "#3b1d15"
+      },
+      "elevation-0-surface": {
+        "l": 0.185,
+        "c": 0.005,
+        "h": 248.1,
+        "hex": "#111315"
+      },
+      "elevation-1-surface": {
+        "l": 0.216,
+        "c": 0.007,
+        "h": 248.2,
+        "hex": "#171a1d"
+      },
+      "elevation-1-border": {
+        "l": 0.31,
+        "c": 0.01,
+        "h": 242,
+        "hex": "#2c3135"
+      },
+      "elevation-2-surface": {
+        "l": 0.241,
+        "c": 0.01,
+        "h": 248.2,
+        "hex": "#1c2024"
+      },
+      "elevation-2-border": {
+        "l": 0.31,
+        "c": 0.01,
+        "h": 242,
+        "hex": "#2c3135"
+      },
+      "elevation-3-surface": {
+        "l": 0.241,
+        "c": 0.01,
+        "h": 248.2,
+        "hex": "#1c2024"
+      },
+      "elevation-3-border": {
+        "l": 0.31,
+        "c": 0.01,
+        "h": 242,
+        "hex": "#2c3135"
       }
     }
   },
