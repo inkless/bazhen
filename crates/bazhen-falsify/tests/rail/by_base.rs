@@ -1,6 +1,7 @@
 //! `scripts/xtask.sh falsify --by-base`, in a throwaway repository whose base's `scripts/xtask.sh`
-//! is a stub falsify rail: with `falsify --harness` it prints its tree's harness.txt; otherwise it
-//! logs where it ran from and exits `STUB_EXIT`. A stub `pnpm` stands in for the install.
+//! is a stub falsify rail: with `falsify --harness` it leaves a stand-in for the falsify it would
+//! have built and prints its tree's harness.txt; otherwise it logs where it ran from and exits
+//! `STUB_EXIT`. A stub `pnpm` stands in for the install.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
@@ -8,11 +9,15 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use bazhen_falsify::ledger::{self, Half};
+
 use crate::fixture::{RAIL, Result};
 
 const STUB_RAIL: &str = r#"#!/bin/sh
 if [ "$2" = --harness ]; then
   [ "${STUB_BASE_HARNESS_FAILS:-}" = 1 ] && exit 1
+  mkdir -p "$(dirname "$0")/../target/xtask/debug"
+  echo "the base's falsify" > "$(dirname "$0")/../target/xtask/debug/bazhen-falsify"
   cat "$(dirname "$0")/../harness.txt"
   exit 0
 fi
@@ -139,8 +144,15 @@ impl BaseFx {
 
     /// `scripts/xtask.sh falsify --by-base --base main` in the branch, with `extra` set.
     fn by_base(&self, extra: &[(&str, &str)]) -> Result<ByBase> {
+        self.by_base_with(&[], extra)
+    }
+
+    /// `scripts/xtask.sh falsify --by-base --base main`, then `args`, in the branch, with `extra`
+    /// set.
+    fn by_base_with(&self, args: &[&str], extra: &[(&str, &str)]) -> Result<ByBase> {
         let out = Command::new(RAIL)
             .args(["falsify", "--by-base", "--base", "main"])
+            .args(args)
             .current_dir(&self.repo)
             .env_clear()
             .envs(std::env::vars().filter(|(name, _)| !name.starts_with("GIT_")))
@@ -209,6 +221,68 @@ fn judges_a_branch_that_changes_falsify_with_the_base_s_falsify_on_its_exit_code
         "{run:?}"
     );
     assert!(from_the_base_s_worktree(&run.ran[0], &fx.repo), "{run:?}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn hands_its_shard_and_ledger_to_the_base_s_falsify() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let fx = BaseFx::new(true)?;
+    fx.commit(
+        &[("crates/bazhen-falsify/src/lib.rs", "// weakened\n")],
+        "change falsify",
+    )?;
+    let run = fx.by_base_with(&["--shard", "2/3", "--ledger", "ledgers/two"], &[])?;
+    assert_eq!((run.status, run.ran.len()), (Some(0), 1), "{run:?}");
+    let ledger = fx.repo.join("ledgers/two");
+    assert!(
+        run.ran[0].ends_with(&format!(
+            "/scripts/xtask.sh IN {} falsify --base main --shard 2/3 --ledger {}",
+            fx.repo.display(),
+            ledger.display()
+        )),
+        "{run:?}"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn leaves_a_ledger_the_base_s_falsify_gathers_when_it_had_nothing_to_judge() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let fx = BaseFx::new(true)?;
+    fx.commit(&[("notes.txt", "two\n")], "change notes")?;
+    let main = fx.git(&["rev-parse", "main"])?;
+    let head = fx.git(&["rev-parse", "HEAD"])?;
+    for k in 1..=3 {
+        let shard = format!("{k}/3");
+        let dir = format!("ledgers/base-{k}");
+        let run = fx.by_base_with(&["--shard", &shard, "--ledger", &dir], &[])?;
+        assert_eq!((run.status, run.ran.len()), (Some(0), 0), "{run:?}");
+    }
+    let ledgers = ledger::read_all(&fx.repo.join("ledgers"))?;
+    let first = &ledgers["base-1"];
+    assert_eq!(
+        (
+            first.half,
+            first.judged.as_str(),
+            first.falsify.as_str(),
+            first.code
+        ),
+        (Half::Base, head.trim_end(), main.trim_end(), 0),
+        "{first:?}"
+    );
+    assert!(
+        first.assignment.contains("unchanged scripts/xtask.sh\n"),
+        "{first:?}"
+    );
+    let gathered = ledger::gather(Half::Base, &ledgers);
+    assert_eq!(gathered.code, 0, "{:?}", gathered.said);
+    assert_eq!(
+        fs::read_to_string(fx.repo.join("ledgers/base-1").join(ledger::BINARY_FILE))?,
+        "the base's falsify\n"
+    );
     Ok(())
 }
 
