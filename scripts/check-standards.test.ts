@@ -5,6 +5,7 @@ import {
   hasRuntimeCode,
   offTokenLines,
   signalChokepointFailures,
+  storyGaps,
   suppressionFailures,
   terminalTokens,
   terminalTokenStrays,
@@ -200,5 +201,203 @@ describe("suppressionFailures", () => {
     expect(suppressionFailures("a.ts", line(d))).toHaveLength(1);
     expect(suppressionFailures("a.ts", block(d))).toHaveLength(1);
     expect(suppressionFailures("a.ts", inDoc(d))).toHaveLength(1);
+  });
+});
+
+const FOO = "apps/web/src/ui/Foo.tsx";
+const fooUi = { [FOO]: "export function Foo() {\n  return null;\n}\n" };
+const story = (imports: string, component: string, file = "apps/web/src/ui/Foo.stories.tsx") => ({
+  [file]: `${imports}\n\nexport default { title: "Foo", component: ${component} } satisfies StoryMeta;\n`,
+});
+const refusal = (declaration: string) =>
+  `${FOO}: \`${declaration}\` exports what the story check can't name. Export each component by ` +
+  "its declaration (`export function Name`).";
+
+describe("storyGaps", () => {
+  it("names a component that no story covers, and the story file to add", () => {
+    expect(storyGaps(fooUi, {})).toEqual([
+      `${FOO}: Foo has no story. Add Foo.stories.tsx beside it whose default export is ` +
+        "{ title, component: Foo } (docs/standards/ui.md, The gallery).",
+    ]);
+  });
+
+  it("passes a component a story imports from its file and names as its component", () => {
+    expect(storyGaps(fooUi, story('import { Foo } from "./Foo.tsx";', "Foo"))).toEqual([]);
+    expect(
+      storyGaps(
+        fooUi,
+        story('import { Foo } from "../ui/Foo.tsx";', "Foo", "apps/web/src/x/foo.stories.tsx"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("follows an import renamed with as, and a default export imported by default", () => {
+    expect(storyGaps(fooUi, story('import { Foo as Widget } from "./Foo.tsx";', "Widget"))).toEqual(
+      [],
+    );
+    const ui = { [FOO]: "export default function Foo() {\n  return null;\n}\n" };
+    expect(storyGaps(ui, story('import Widget from "./Foo.tsx";', "Widget"))).toEqual([]);
+  });
+
+  it("doesn't count a story of a same-named component from another file, or of none", () => {
+    expect(storyGaps(fooUi, story('import { Foo } from "../x/Foo.tsx";', "Foo"))).toHaveLength(1);
+    expect(storyGaps(fooUi, story('import { Bar as Foo } from "./Foo.tsx";', "Foo"))).toHaveLength(
+      1,
+    );
+    expect(storyGaps(fooUi, story("const Foo = () => null;", "Foo"))).toHaveLength(1);
+    expect(
+      storyGaps(fooUi, {
+        "apps/web/src/ui/Foo.stories.tsx":
+          'import { Foo } from "./Foo.tsx";\nexport default { title: "Foo" };\nexport const A = () => <Foo />;\n',
+      }),
+    ).toHaveLength(1);
+  });
+
+  it("names each value export, and skips the types", () => {
+    const ui = {
+      [FOO]: [
+        "export type FooProps = { a: string };",
+        "export interface FooState {}",
+        "export const FOO_SIZE = 3;",
+        "export function Foo() {}",
+        "export class FooModel {}",
+      ].join("\n"),
+    };
+    expect(
+      storyGaps(ui, story('import { Foo } from "./Foo.tsx";', "Foo")).map((g) => g.split(" ")[1]),
+    ).toEqual(["FOO_SIZE", "FooModel"]);
+  });
+
+  it("refuses an export it can't name, so none goes unchecked", () => {
+    expect(storyGaps({ [FOO]: "export { Foo };" }, {})).toEqual([refusal("export { Foo };")]);
+    expect(storyGaps({ [FOO]: 'export * from "./Bar.tsx";' }, {})).toEqual([
+      refusal('export * from "./Bar.tsx";'),
+    ]);
+    expect(storyGaps({ [FOO]: "export default memo(Foo);" }, {})).toEqual([
+      refusal("export default memo(Foo);"),
+    ]);
+  });
+
+  it("checks a file named like a generator's output that no generator writes", () => {
+    expect(
+      storyGaps({ "apps/web/src/ui/Sneaky.generated.tsx": "export function Sneaky() {}" }, {}),
+    ).toEqual([
+      "apps/web/src/ui/Sneaky.generated.tsx: Sneaky has no story. Add Sneaky.generated.stories.tsx " +
+        "beside it whose default export is { title, component: Sneaky } (docs/standards/ui.md, The gallery).",
+    ]);
+  });
+
+  it("reads a const enum by its own name", () => {
+    expect(storyGaps({ [FOO]: "export const enum Size { Small }" }, {})).toEqual([
+      `${FOO}: Size has no story. Add Foo.stories.tsx beside it whose default export is ` +
+        "{ title, component: Size } (docs/standards/ui.md, The gallery).",
+    ]);
+  });
+
+  it("says so when a story's default export isn't an object literal", () => {
+    const file = "apps/web/src/ui/Foo.stories.tsx";
+    const source =
+      'import { Foo } from "./Foo.tsx";\nconst meta = { title: "Foo", component: Foo };\nexport default meta;\n';
+    expect(storyGaps({}, { [file]: source })).toEqual([
+      `${file}: its default export isn't an object literal, so the story check can't read its ` +
+        "component. Write `export default { title, component } satisfies StoryMeta`.",
+    ]);
+  });
+
+  it("refuses a value import from react other than a hook in a .ts file", () => {
+    const ui = { "apps/web/src/ui/meter.ts": 'import { createElement, useState } from "react";\n' };
+    expect(storyGaps(ui, {}).map((g) => g.split(", but")[0])).toEqual([
+      "apps/web/src/ui/meter.ts: takes createElement from react",
+    ]);
+  });
+
+  it("refuses a default or a namespace import of react in a .ts file", () => {
+    const ui = {
+      "apps/web/src/ui/a.ts": 'import React from "react";\n',
+      "apps/web/src/ui/b.ts": 'import * as R from "react";\n',
+    };
+    expect(storyGaps(ui, {}).map((g) => g.split(", but")[0])).toEqual([
+      "apps/web/src/ui/a.ts: takes a default import of react",
+      "apps/web/src/ui/b.ts: takes a namespace import of react",
+    ]);
+  });
+
+  it("refuses an import from react/jsx-runtime in a .ts file", () => {
+    const ui = { "apps/web/src/ui/meter.ts": 'import { jsx } from "react/jsx-runtime";\n' };
+    expect(storyGaps(ui, {}).map((g) => g.split(", but")[0])).toEqual([
+      "apps/web/src/ui/meter.ts: takes an import from react/jsx-runtime",
+    ]);
+  });
+
+  it("refuses a re-export and an import() in a .ts file", () => {
+    const ui = {
+      "apps/web/src/ui/meter.ts":
+        'export { createElement } from "react";\nexport * from "./other.ts";\n' +
+        'export const load = () => import("react");\n',
+    };
+    expect(storyGaps(ui, {}).map((g) => g.split(", but")[0])).toEqual([
+      "apps/web/src/ui/meter.ts: takes a re-export from react",
+      "apps/web/src/ui/meter.ts: takes a re-export from ./other.ts",
+      "apps/web/src/ui/meter.ts: takes an import()",
+    ]);
+  });
+
+  it("refuses a value a .ts file takes from any module but react, a .ts module and the tokens", () => {
+    const ui = {
+      "apps/web/src/ui/meter.ts":
+        'import { createPortal } from "react-dom";\n' +
+        'import { Button } from "react-aria-components";\n' +
+        'import { Tabs } from "./Tabs.tsx";\n',
+    };
+    expect(storyGaps(ui, {}).map((g) => g.split(", but")[0])).toEqual([
+      "apps/web/src/ui/meter.ts: takes an import from react-dom",
+      "apps/web/src/ui/meter.ts: takes an import from react-aria-components",
+      "apps/web/src/ui/meter.ts: takes an import from ./Tabs.tsx",
+    ]);
+  });
+
+  it("reads an import with no space before its braces", () => {
+    const ui = { "apps/web/src/ui/meter.ts": 'import{createElement}from"react";\n' };
+    expect(storyGaps(ui, {}).map((g) => g.split(", but")[0])).toEqual([
+      "apps/web/src/ui/meter.ts: takes createElement from react",
+    ]);
+  });
+
+  it("lets a .ts file take hooks and types from react, and reads no export of it", () => {
+    const ui = {
+      "apps/web/src/ui/theme.ts":
+        'import { useSyncExternalStore, type ReactNode } from "react";\n' +
+        'import type { FC } from "react";\n' +
+        "export const Meter = () => null;\nexport { applyTheme };\n",
+    };
+    expect(storyGaps(ui, {})).toEqual([]);
+  });
+
+  it("lets a .ts file take types from anywhere, and values from .ts modules and the tokens", () => {
+    const ui = {
+      "apps/web/src/ui/theme.ts":
+        'import type { TuiTheme } from "@bazhen/protocol/web";\n' +
+        'import { type Tab } from "react-aria-components";\n' +
+        'import { deviceStorage, type DeviceStorage } from "../storage.ts";\n' +
+        'import { tokenVar } from "./token-sheet.ts";\n' +
+        'import generated from "./tokens.generated.json" with { type: "json" };\n' +
+        'export type Token = keyof (typeof import("./tokens.generated.json"))["theme"];\n',
+    };
+    expect(storyGaps(ui, {})).toEqual([]);
+  });
+
+  it("leaves out stories, generated files and files outside ui/", () => {
+    const exports = "export const ICONS = {};\n";
+    expect(
+      storyGaps(
+        {
+          "apps/web/src/ui/icons.generated.tsx": exports,
+          "apps/web/src/ui/Foo.stories.tsx": exports,
+          "apps/web/src/fleet/Fleet.tsx": exports,
+          "apps/web/src/ui/theme.ts": exports,
+        },
+        {},
+      ),
+    ).toEqual([]);
   });
 });
