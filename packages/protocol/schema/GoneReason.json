@@ -1,0 +1,26 @@
+{
+  "$id": "GoneReason",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "const": "unknown_view",
+      "type": "string"
+    },
+    {
+      "const": "bad_args",
+      "type": "string"
+    },
+    {
+      "const": "not_found",
+      "type": "string"
+    },
+    {
+      "const": "unavailable",
+      "type": "string"
+    },
+    {
+      "const": "too_large",
+      "type": "string"
+    }
+  ]
+}

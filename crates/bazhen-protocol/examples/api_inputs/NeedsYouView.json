@@ -1,0 +1,435 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "fields": {
+        "closedCount": 2
+      },
+      "lists": {
+        "open": [
+          {
+            "id": "attn_01900000000070008000000000000001",
+            "source": "attention",
+            "kind": "approval",
+            "label": "Approval",
+            "tone": "attention",
+            "agentId": "agent_019000000000700080000000000000a1",
+            "agentLabel": "dev",
+            "summary": "Allow Bash: cargo test",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": null,
+            "closeText": null,
+            "actions": ["allow", "deny"],
+            "answersInTerminal": false,
+            "detail": {
+              "tool": "Bash",
+              "command": "cargo test",
+              "path": "/home/someone/work/a.rs",
+              "cwd": "/home/someone/work",
+              "cut": ["tool", "command", "path", "cwd"]
+            },
+            "device": null
+          },
+          {
+            "id": "attn_01900000000070008000000000000002",
+            "source": "attention",
+            "kind": "stuck_starting",
+            "label": "Not started",
+            "tone": "caution",
+            "agentId": "agent_019000000000700080000000000000a1",
+            "agentLabel": "dev",
+            "summary": "Allow Bash: cargo test",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": null,
+            "closeText": null,
+            "actions": [],
+            "answersInTerminal": true,
+            "detail": {
+              "tool": "Bash",
+              "command": null,
+              "path": null,
+              "cwd": null,
+              "cut": []
+            },
+            "device": null
+          },
+          {
+            "id": "attn_01900000000070008000000000000003",
+            "source": "attention",
+            "kind": "question",
+            "label": "Question",
+            "tone": "neutral",
+            "agentId": "agent_019000000000700080000000000000a1",
+            "agentLabel": "dev",
+            "summary": "Allow Bash: cargo test",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": null,
+            "closeText": null,
+            "actions": ["reply", "dismiss"],
+            "answersInTerminal": false,
+            "detail": null,
+            "device": null
+          },
+          {
+            "id": "attn_01900000000070008000000000000004",
+            "source": "attention",
+            "kind": "undeliverable",
+            "label": "Not delivered",
+            "tone": "positive",
+            "agentId": "agent_019000000000700080000000000000a1",
+            "agentLabel": "dev",
+            "summary": "Allow Bash: cargo test",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": "2026-12-14T10:05:00.000Z",
+            "closeText": "sent again",
+            "actions": ["resend"],
+            "answersInTerminal": false,
+            "detail": null,
+            "device": null
+          },
+          {
+            "id": "attn_01900000000070008000000000000005",
+            "source": "attention",
+            "kind": "task_done",
+            "label": "Task done",
+            "tone": "accent",
+            "agentId": "agent_019000000000700080000000000000a1",
+            "agentLabel": "dev",
+            "summary": "Allow Bash: cargo test",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": null,
+            "closeText": null,
+            "actions": [],
+            "answersInTerminal": false,
+            "detail": null,
+            "device": null
+          },
+          {
+            "id": "ntc_01900000000070008000000000000006",
+            "source": "notice",
+            "kind": "device_paired",
+            "label": "New device",
+            "tone": "danger",
+            "agentId": null,
+            "agentLabel": null,
+            "summary": "A device paired",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": null,
+            "closeText": null,
+            "actions": ["dismiss"],
+            "answersInTerminal": false,
+            "detail": null,
+            "device": {
+              "id": "dev_01900000000070008000000000000006",
+              "name": "phone",
+              "origin": "https://phone.local",
+              "address": "192.168.1.20"
+            }
+          },
+          {
+            "id": "ntc_01900000000070008000000000000007",
+            "source": "notice",
+            "kind": "device_paired",
+            "label": "New device",
+            "tone": "danger",
+            "agentId": null,
+            "agentLabel": null,
+            "summary": "A device paired",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": "2026-12-14T10:06:00.000Z",
+            "closeText": "dismissed on this machine",
+            "actions": [],
+            "answersInTerminal": false,
+            "detail": null,
+            "device": {
+              "id": "dev_01900000000070008000000000000007",
+              "name": "phone",
+              "origin": "https://phone.local",
+              "address": null
+            }
+          }
+        ],
+        "closed": [
+          {
+            "id": "attn_01900000000070008000000000000001",
+            "source": "attention",
+            "kind": "approval",
+            "label": "Approval",
+            "tone": "attention",
+            "agentId": "agent_019000000000700080000000000000a1",
+            "agentLabel": "dev",
+            "summary": "Allow Bash: cargo test",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": null,
+            "closeText": null,
+            "actions": ["allow", "deny"],
+            "answersInTerminal": false,
+            "detail": {
+              "tool": "Bash",
+              "command": "cargo test",
+              "path": "/home/someone/work/a.rs",
+              "cwd": "/home/someone/work",
+              "cut": ["tool", "command", "path", "cwd"]
+            },
+            "device": null
+          },
+          {
+            "id": "attn_01900000000070008000000000000002",
+            "source": "attention",
+            "kind": "stuck_starting",
+            "label": "Not started",
+            "tone": "caution",
+            "agentId": "agent_019000000000700080000000000000a1",
+            "agentLabel": "dev",
+            "summary": "Allow Bash: cargo test",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": null,
+            "closeText": null,
+            "actions": [],
+            "answersInTerminal": true,
+            "detail": {
+              "tool": "Bash",
+              "command": null,
+              "path": null,
+              "cwd": null,
+              "cut": []
+            },
+            "device": null
+          },
+          {
+            "id": "attn_01900000000070008000000000000003",
+            "source": "attention",
+            "kind": "question",
+            "label": "Question",
+            "tone": "neutral",
+            "agentId": "agent_019000000000700080000000000000a1",
+            "agentLabel": "dev",
+            "summary": "Allow Bash: cargo test",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": null,
+            "closeText": null,
+            "actions": ["reply", "dismiss"],
+            "answersInTerminal": false,
+            "detail": null,
+            "device": null
+          },
+          {
+            "id": "attn_01900000000070008000000000000004",
+            "source": "attention",
+            "kind": "undeliverable",
+            "label": "Not delivered",
+            "tone": "positive",
+            "agentId": "agent_019000000000700080000000000000a1",
+            "agentLabel": "dev",
+            "summary": "Allow Bash: cargo test",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": "2026-12-14T10:05:00.000Z",
+            "closeText": "sent again",
+            "actions": ["resend"],
+            "answersInTerminal": false,
+            "detail": null,
+            "device": null
+          },
+          {
+            "id": "attn_01900000000070008000000000000005",
+            "source": "attention",
+            "kind": "task_done",
+            "label": "Task done",
+            "tone": "accent",
+            "agentId": "agent_019000000000700080000000000000a1",
+            "agentLabel": "dev",
+            "summary": "Allow Bash: cargo test",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": null,
+            "closeText": null,
+            "actions": [],
+            "answersInTerminal": false,
+            "detail": null,
+            "device": null
+          },
+          {
+            "id": "ntc_01900000000070008000000000000006",
+            "source": "notice",
+            "kind": "device_paired",
+            "label": "New device",
+            "tone": "danger",
+            "agentId": null,
+            "agentLabel": null,
+            "summary": "A device paired",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": null,
+            "closeText": null,
+            "actions": ["dismiss"],
+            "answersInTerminal": false,
+            "detail": null,
+            "device": {
+              "id": "dev_01900000000070008000000000000006",
+              "name": "phone",
+              "origin": "https://phone.local",
+              "address": "192.168.1.20"
+            }
+          },
+          {
+            "id": "ntc_01900000000070008000000000000007",
+            "source": "notice",
+            "kind": "device_paired",
+            "label": "New device",
+            "tone": "danger",
+            "agentId": null,
+            "agentLabel": null,
+            "summary": "A device paired",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": "2026-12-14T10:06:00.000Z",
+            "closeText": "dismissed on this machine",
+            "actions": [],
+            "answersInTerminal": false,
+            "detail": null,
+            "device": {
+              "id": "dev_01900000000070008000000000000007",
+              "name": "phone",
+              "origin": "https://phone.local",
+              "address": null
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "closedCount": 2,
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "lists": {
+        "open": [
+          {
+            "id": "attn_01900000000070008000000000000001",
+            "source": "attention",
+            "kind": "approval",
+            "label": "Approval",
+            "tone": "attention",
+            "agentId": "agent_019000000000700080000000000000a1",
+            "agentLabel": "dev",
+            "summary": "Allow Bash: cargo test",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": null,
+            "closeText": null,
+            "actions": ["allow", "deny"],
+            "answersInTerminal": false,
+            "detail": {
+              "tool": "Bash",
+              "command": "cargo test",
+              "path": "/home/someone/work/a.rs",
+              "cwd": "/home/someone/work",
+              "cut": ["tool", "command", "path", "cwd"],
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
+            "device": null,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "ntc_01900000000070008000000000000006",
+            "source": "notice",
+            "kind": "device_paired",
+            "label": "New device",
+            "tone": "danger",
+            "agentId": null,
+            "agentLabel": null,
+            "summary": "A device paired",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": null,
+            "closeText": null,
+            "actions": ["dismiss"],
+            "answersInTerminal": false,
+            "detail": null,
+            "device": {
+              "id": "dev_01900000000070008000000000000006",
+              "name": "phone",
+              "origin": "https://phone.local",
+              "address": "192.168.1.20",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "closed": [
+          {
+            "id": "attn_01900000000070008000000000000001",
+            "source": "attention",
+            "kind": "approval",
+            "label": "Approval",
+            "tone": "attention",
+            "agentId": "agent_019000000000700080000000000000a1",
+            "agentLabel": "dev",
+            "summary": "Allow Bash: cargo test",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": null,
+            "closeText": null,
+            "actions": ["allow", "deny"],
+            "answersInTerminal": false,
+            "detail": {
+              "tool": "Bash",
+              "command": "cargo test",
+              "path": "/home/someone/work/a.rs",
+              "cwd": "/home/someone/work",
+              "cut": ["tool", "command", "path", "cwd"],
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
+            "device": null,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "ntc_01900000000070008000000000000006",
+            "source": "notice",
+            "kind": "device_paired",
+            "label": "New device",
+            "tone": "danger",
+            "agentId": null,
+            "agentLabel": null,
+            "summary": "A device paired",
+            "openedAt": "2026-12-14T10:00:00.000Z",
+            "closedAt": null,
+            "closeText": null,
+            "actions": ["dismiss"],
+            "answersInTerminal": false,
+            "detail": null,
+            "device": {
+              "id": "dev_01900000000070008000000000000006",
+              "name": "phone",
+              "origin": "https://phone.local",
+              "address": "192.168.1.20",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

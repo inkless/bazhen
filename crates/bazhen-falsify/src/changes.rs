@@ -150,14 +150,17 @@ const GENERATED: [Generated; 5] = [
         ],
     },
     // And the API's fixtures from bazhen-protocol's types and the examples its emit_api_fixtures
-    // reads, under the crate's examples/api_inputs/.
+    // reads, under the crate's examples/api_inputs/, and the view applier's from its views module.
     Generated {
         sources: &[
             "crates/bazhen-xtask/src/schema/",
             "crates/bazhen-protocol/",
             "crates/bazhen-json/",
         ],
-        outputs: &["packages/protocol/fixtures/api/"],
+        outputs: &[
+            "packages/protocol/fixtures/api/",
+            "packages/protocol/fixtures/views/",
+        ],
     },
 ];
 

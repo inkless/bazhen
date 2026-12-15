@@ -1,0 +1,81 @@
+{
+  "bodies": [
+    {
+      "name": "a body",
+      "text": "{\"fields\":{\"n\":1},\"lists\":{\"open\":[{\"id\":\"a\"}],\"closed\":[{\"id\":\"a\"}]}}",
+      "rule": null
+    },
+    {
+      "name": "a row with no id",
+      "text": "{\"fields\":{},\"lists\":{\"open\":[{\"summary\":\"x\"}]}}",
+      "rule": "rowWithoutId"
+    },
+    {
+      "name": "a row whose id isn't a string",
+      "text": "{\"fields\":{},\"lists\":{\"open\":[{\"id\":7}]}}",
+      "rule": "rowWithoutId"
+    },
+    {
+      "name": "two rows of a list with one id",
+      "text": "{\"fields\":{},\"lists\":{\"open\":[{\"id\":\"a\"},{\"id\":\"a\",\"v\":1}]}}",
+      "rule": "duplicateId"
+    },
+    {
+      "name": "a field named __proto__",
+      "text": "{\"fields\":{\"__proto__\":{\"polluted\":true}},\"lists\":{}}",
+      "rule": "malformed"
+    },
+    {
+      "name": "a list named __proto__",
+      "text": "{\"fields\":{},\"lists\":{\"__proto__\":[]}}",
+      "rule": "malformed"
+    },
+    {
+      "name": "a row with a key __proto__",
+      "text": "{\"fields\":{},\"lists\":{\"open\":[{\"id\":\"a\",\"__proto__\":{}}]}}",
+      "rule": "malformed"
+    },
+    {
+      "name": "a row with no id, then one with a key __proto__: the first fault, row by row",
+      "text": "{\"fields\":{},\"lists\":{\"open\":[{\"v\":1},{\"id\":\"a\",\"__proto__\":{}}]}}",
+      "rule": "rowWithoutId"
+    },
+    {
+      "name": "lists named � and 😀: read in code point order, not UTF-16's",
+      "text": "{\"fields\":{},\"lists\":{\"😀\":[{\"v\":1}],\"�\":[{\"id\":\"a\"},{\"id\":\"a\"}]}}",
+      "rule": "duplicateId"
+    }
+  ],
+  "ops": [
+    {
+      "name": "a set",
+      "text": "{\"op\":\"set\",\"field\":\"n\",\"value\":1}",
+      "read": true
+    },
+    {
+      "name": "a set of a field named __proto__",
+      "text": "{\"op\":\"set\",\"field\":\"__proto__\",\"value\":{\"polluted\":true}}",
+      "read": false
+    },
+    {
+      "name": "an unset of a field named __proto__",
+      "text": "{\"op\":\"unset\",\"field\":\"__proto__\"}",
+      "read": false
+    },
+    {
+      "name": "a list named __proto__",
+      "text": "{\"op\":\"list\",\"list\":\"__proto__\"}",
+      "read": false
+    },
+    {
+      "name": "a put into a list named __proto__",
+      "text": "{\"op\":\"put\",\"list\":\"__proto__\",\"row\":{\"id\":\"a\"}}",
+      "read": false
+    },
+    {
+      "name": "a put of a row with a key __proto__",
+      "text": "{\"op\":\"put\",\"list\":\"open\",\"row\":{\"id\":\"a\",\"__proto__\":{}}}",
+      "read": false
+    }
+  ]
+}

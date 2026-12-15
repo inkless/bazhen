@@ -1,0 +1,22 @@
+{
+  "$id": "ViewLists",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": {
+    "items": {
+      "additionalProperties": true,
+      "propertyNames": {
+        "pattern": "^(?!(?:__proto__)$)",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bazhen-transform": "refusingOwnProto"
+    },
+    "type": "array"
+  },
+  "propertyNames": {
+    "pattern": "^(?!(?:__proto__)$)",
+    "type": "string"
+  },
+  "type": "object",
+  "x-bazhen-transform": "refusingOwnProto"
+}

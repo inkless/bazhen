@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { AgentState, TerminalState, type Agent, type StateSnapshot } from "@bazhen/protocol/web";
+import {
+  AgentState,
+  TerminalState,
+  agentLabelCases,
+  type Agent,
+  type StateSnapshot,
+} from "@bazhen/protocol/web";
 import { TONES } from "../ui/tone.ts";
 import {
   STATE_TONE,
@@ -219,6 +225,16 @@ describe("agentLabel", () => {
   it("names an agent from a daemon that gave it no name by its project and short id", () => {
     const a = agentIn("web", "running", { name: "" });
     expect(agentLabel(a)).toBe(`web (${a.id.slice(-6)})`);
+  });
+
+  it("labels each agent as the daemon's view builders do", () => {
+    const cases = agentLabelCases();
+    const live = cases.filter((c) => !c.ended);
+    const ended = cases.filter((c) => c.ended);
+    expect([
+      ...live.map((c) => agentLabel({ ...c, state: "running" })),
+      ...ended.map((c) => agentLabel({ ...c, state: "closed" })),
+    ]).toEqual([...live, ...ended].map((c) => c.label));
   });
 });
 

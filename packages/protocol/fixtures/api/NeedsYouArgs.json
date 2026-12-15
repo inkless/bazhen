@@ -1,0 +1,32 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "closed": 40
+    },
+    "parsed": {
+      "closed": 40
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {},
+    "parsed": {
+      "closed": 0
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "closed": 40,
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "closed": 40
+    }
+  }
+]

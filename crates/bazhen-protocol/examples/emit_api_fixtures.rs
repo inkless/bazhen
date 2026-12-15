@@ -67,6 +67,9 @@ use bazhen_protocol::text::{
     TASK_NOTE_MAX_BYTES, is_origin, is_plain_remote, quote_note, task_note_text,
 };
 use bazhen_protocol::time::timestamp_ms;
+use bazhen_protocol::views::{
+    NeedsYouArgs, NeedsYouView, ViewClientFrame, ViewResponse, ViewServerFrame,
+};
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
 use serde::de::DeserializeOwned;
@@ -189,6 +192,11 @@ const MESSAGES: &[Message] = &[
     message("TerminalScreen", read::<TerminalScreen>),
     message("UnassignTaskRequest", read::<UnassignTaskRequest>),
     message("UnlinkShellRequest", at_edge::<UnlinkShellRequest>),
+    message("NeedsYouArgs", read::<NeedsYouArgs>),
+    message("NeedsYouView", read::<NeedsYouView>),
+    message("ViewClientFrame", read::<ViewClientFrame>),
+    message("ViewResponse", read::<ViewResponse>),
+    message("ViewServerFrame", read::<ViewServerFrame>),
     message("WaitMessagesRequest", at_edge::<WaitMessagesRequest>),
     message("WaitMessagesResponse", read::<WaitMessagesResponse>),
     message("WaitRequest", at_edge::<WaitRequest>),

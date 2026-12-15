@@ -1,0 +1,795 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "type": "view",
+      "sub": 1,
+      "gen": 7,
+      "at": 42,
+      "body": {
+        "fields": {
+          "closedCount": 3
+        },
+        "lists": {
+          "open": [
+            {
+              "id": "attn_01900000000070008000000000000001",
+              "summary": "Allow Bash"
+            }
+          ],
+          "closed": []
+        }
+      }
+    },
+    "parsed": {
+      "type": "view",
+      "sub": 1,
+      "gen": 7,
+      "at": 42,
+      "body": {
+        "fields": {
+          "closedCount": 3
+        },
+        "lists": {
+          "closed": [],
+          "open": [
+            {
+              "id": "attn_01900000000070008000000000000001",
+              "summary": "Allow Bash"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "type": "changes",
+      "sub": 1,
+      "gen": 7,
+      "at": 43,
+      "ops": [
+        {
+          "op": "set",
+          "field": "closedCount",
+          "value": 4
+        },
+        {
+          "op": "unset",
+          "field": "title"
+        },
+        {
+          "op": "unlist",
+          "list": "later"
+        },
+        {
+          "op": "list",
+          "list": "earlier"
+        },
+        {
+          "op": "drop",
+          "list": "open",
+          "id": "attn_01900000000070008000000000000001"
+        },
+        {
+          "op": "put",
+          "list": "closed",
+          "row": {
+            "id": "attn_01900000000070008000000000000001",
+            "summary": "Allow Bash"
+          }
+        },
+        {
+          "op": "order",
+          "list": "closed",
+          "ids": [
+            "attn_01900000000070008000000000000001"
+          ]
+        }
+      ]
+    },
+    "parsed": {
+      "type": "changes",
+      "sub": 1,
+      "gen": 7,
+      "at": 43,
+      "ops": [
+        {
+          "op": "set",
+          "field": "closedCount",
+          "value": 4
+        },
+        {
+          "op": "unset",
+          "field": "title"
+        },
+        {
+          "op": "unlist",
+          "list": "later"
+        },
+        {
+          "op": "list",
+          "list": "earlier"
+        },
+        {
+          "op": "drop",
+          "list": "open",
+          "id": "attn_01900000000070008000000000000001"
+        },
+        {
+          "op": "put",
+          "list": "closed",
+          "row": {
+            "id": "attn_01900000000070008000000000000001",
+            "summary": "Allow Bash"
+          }
+        },
+        {
+          "op": "order",
+          "list": "closed",
+          "ids": [
+            "attn_01900000000070008000000000000001"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 2.2",
+    "wire": {
+      "type": "changes",
+      "sub": 1,
+      "gen": 7,
+      "at": 43,
+      "ops": [
+        {
+          "op": "unset",
+          "field": "title"
+        },
+        {
+          "op": "unlist",
+          "list": "later"
+        },
+        {
+          "op": "list",
+          "list": "earlier"
+        },
+        {
+          "op": "drop",
+          "list": "open",
+          "id": "attn_01900000000070008000000000000001"
+        },
+        {
+          "op": "put",
+          "list": "closed",
+          "row": {
+            "id": "attn_01900000000070008000000000000001",
+            "summary": "Allow Bash"
+          }
+        },
+        {
+          "op": "order",
+          "list": "closed",
+          "ids": [
+            "attn_01900000000070008000000000000001"
+          ]
+        }
+      ]
+    },
+    "parsed": {
+      "type": "changes",
+      "sub": 1,
+      "gen": 7,
+      "at": 43,
+      "ops": [
+        {
+          "op": "unset",
+          "field": "title"
+        },
+        {
+          "op": "unlist",
+          "list": "later"
+        },
+        {
+          "op": "list",
+          "list": "earlier"
+        },
+        {
+          "op": "drop",
+          "list": "open",
+          "id": "attn_01900000000070008000000000000001"
+        },
+        {
+          "op": "put",
+          "list": "closed",
+          "row": {
+            "id": "attn_01900000000070008000000000000001",
+            "summary": "Allow Bash"
+          }
+        },
+        {
+          "op": "order",
+          "list": "closed",
+          "ids": [
+            "attn_01900000000070008000000000000001"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 2.3",
+    "wire": {
+      "type": "changes",
+      "sub": 1,
+      "gen": 7,
+      "at": 43,
+      "ops": [
+        {
+          "op": "unlist",
+          "list": "later"
+        },
+        {
+          "op": "list",
+          "list": "earlier"
+        },
+        {
+          "op": "drop",
+          "list": "open",
+          "id": "attn_01900000000070008000000000000001"
+        },
+        {
+          "op": "put",
+          "list": "closed",
+          "row": {
+            "id": "attn_01900000000070008000000000000001",
+            "summary": "Allow Bash"
+          }
+        },
+        {
+          "op": "order",
+          "list": "closed",
+          "ids": [
+            "attn_01900000000070008000000000000001"
+          ]
+        }
+      ]
+    },
+    "parsed": {
+      "type": "changes",
+      "sub": 1,
+      "gen": 7,
+      "at": 43,
+      "ops": [
+        {
+          "op": "unlist",
+          "list": "later"
+        },
+        {
+          "op": "list",
+          "list": "earlier"
+        },
+        {
+          "op": "drop",
+          "list": "open",
+          "id": "attn_01900000000070008000000000000001"
+        },
+        {
+          "op": "put",
+          "list": "closed",
+          "row": {
+            "id": "attn_01900000000070008000000000000001",
+            "summary": "Allow Bash"
+          }
+        },
+        {
+          "op": "order",
+          "list": "closed",
+          "ids": [
+            "attn_01900000000070008000000000000001"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 2.4",
+    "wire": {
+      "type": "changes",
+      "sub": 1,
+      "gen": 7,
+      "at": 43,
+      "ops": [
+        {
+          "op": "list",
+          "list": "earlier"
+        },
+        {
+          "op": "drop",
+          "list": "open",
+          "id": "attn_01900000000070008000000000000001"
+        },
+        {
+          "op": "put",
+          "list": "closed",
+          "row": {
+            "id": "attn_01900000000070008000000000000001",
+            "summary": "Allow Bash"
+          }
+        },
+        {
+          "op": "order",
+          "list": "closed",
+          "ids": [
+            "attn_01900000000070008000000000000001"
+          ]
+        }
+      ]
+    },
+    "parsed": {
+      "type": "changes",
+      "sub": 1,
+      "gen": 7,
+      "at": 43,
+      "ops": [
+        {
+          "op": "list",
+          "list": "earlier"
+        },
+        {
+          "op": "drop",
+          "list": "open",
+          "id": "attn_01900000000070008000000000000001"
+        },
+        {
+          "op": "put",
+          "list": "closed",
+          "row": {
+            "id": "attn_01900000000070008000000000000001",
+            "summary": "Allow Bash"
+          }
+        },
+        {
+          "op": "order",
+          "list": "closed",
+          "ids": [
+            "attn_01900000000070008000000000000001"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 2.5",
+    "wire": {
+      "type": "changes",
+      "sub": 1,
+      "gen": 7,
+      "at": 43,
+      "ops": [
+        {
+          "op": "drop",
+          "list": "open",
+          "id": "attn_01900000000070008000000000000001"
+        },
+        {
+          "op": "put",
+          "list": "closed",
+          "row": {
+            "id": "attn_01900000000070008000000000000001",
+            "summary": "Allow Bash"
+          }
+        },
+        {
+          "op": "order",
+          "list": "closed",
+          "ids": [
+            "attn_01900000000070008000000000000001"
+          ]
+        }
+      ]
+    },
+    "parsed": {
+      "type": "changes",
+      "sub": 1,
+      "gen": 7,
+      "at": 43,
+      "ops": [
+        {
+          "op": "drop",
+          "list": "open",
+          "id": "attn_01900000000070008000000000000001"
+        },
+        {
+          "op": "put",
+          "list": "closed",
+          "row": {
+            "id": "attn_01900000000070008000000000000001",
+            "summary": "Allow Bash"
+          }
+        },
+        {
+          "op": "order",
+          "list": "closed",
+          "ids": [
+            "attn_01900000000070008000000000000001"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 2.6",
+    "wire": {
+      "type": "changes",
+      "sub": 1,
+      "gen": 7,
+      "at": 43,
+      "ops": [
+        {
+          "op": "put",
+          "list": "closed",
+          "row": {
+            "id": "attn_01900000000070008000000000000001",
+            "summary": "Allow Bash"
+          }
+        },
+        {
+          "op": "order",
+          "list": "closed",
+          "ids": [
+            "attn_01900000000070008000000000000001"
+          ]
+        }
+      ]
+    },
+    "parsed": {
+      "type": "changes",
+      "sub": 1,
+      "gen": 7,
+      "at": 43,
+      "ops": [
+        {
+          "op": "put",
+          "list": "closed",
+          "row": {
+            "id": "attn_01900000000070008000000000000001",
+            "summary": "Allow Bash"
+          }
+        },
+        {
+          "op": "order",
+          "list": "closed",
+          "ids": [
+            "attn_01900000000070008000000000000001"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 2.7",
+    "wire": {
+      "type": "changes",
+      "sub": 1,
+      "gen": 7,
+      "at": 43,
+      "ops": [
+        {
+          "op": "order",
+          "list": "closed",
+          "ids": [
+            "attn_01900000000070008000000000000001"
+          ]
+        }
+      ]
+    },
+    "parsed": {
+      "type": "changes",
+      "sub": 1,
+      "gen": 7,
+      "at": 43,
+      "ops": [
+        {
+          "op": "order",
+          "list": "closed",
+          "ids": [
+            "attn_01900000000070008000000000000001"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 3",
+    "wire": {
+      "type": "gone",
+      "sub": 1,
+      "gen": 0,
+      "reason": "unknown_view"
+    },
+    "parsed": {
+      "type": "gone",
+      "sub": 1,
+      "gen": 0,
+      "reason": "unknown_view"
+    }
+  },
+  {
+    "name": "example 4",
+    "wire": {
+      "type": "gone",
+      "sub": 2,
+      "gen": 1,
+      "reason": "bad_args"
+    },
+    "parsed": {
+      "type": "gone",
+      "sub": 2,
+      "gen": 1,
+      "reason": "bad_args"
+    }
+  },
+  {
+    "name": "example 5",
+    "wire": {
+      "type": "gone",
+      "sub": 3,
+      "gen": 2,
+      "reason": "not_found"
+    },
+    "parsed": {
+      "type": "gone",
+      "sub": 3,
+      "gen": 2,
+      "reason": "not_found"
+    }
+  },
+  {
+    "name": "example 6",
+    "wire": {
+      "type": "gone",
+      "sub": 4,
+      "gen": 3,
+      "reason": "unavailable"
+    },
+    "parsed": {
+      "type": "gone",
+      "sub": 4,
+      "gen": 3,
+      "reason": "unavailable"
+    }
+  },
+  {
+    "name": "example 7",
+    "wire": {
+      "type": "gone",
+      "sub": 5,
+      "gen": 4,
+      "reason": "too_large"
+    },
+    "parsed": {
+      "type": "gone",
+      "sub": 5,
+      "gen": 4,
+      "reason": "too_large"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "view",
+      "sub": 1,
+      "gen": 7,
+      "at": 42,
+      "body": {
+        "fields": {
+          "closedCount": 3
+        },
+        "lists": {
+          "open": [
+            {
+              "id": "attn_01900000000070008000000000000001",
+              "summary": "Allow Bash"
+            }
+          ],
+          "closed": []
+        },
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "view",
+      "sub": 1,
+      "gen": 7,
+      "at": 42,
+      "body": {
+        "fields": {
+          "closedCount": 3
+        },
+        "lists": {
+          "closed": [],
+          "open": [
+            {
+              "id": "attn_01900000000070008000000000000001",
+              "summary": "Allow Bash"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "changes",
+      "sub": 1,
+      "gen": 7,
+      "at": 43,
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "ops": [
+        {
+          "op": "set",
+          "field": "closedCount",
+          "value": 4,
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "op": "unset",
+          "field": "title",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "op": "unlist",
+          "list": "later",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "op": "list",
+          "list": "earlier",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "op": "drop",
+          "list": "open",
+          "id": "attn_01900000000070008000000000000001",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "op": "put",
+          "list": "closed",
+          "row": {
+            "id": "attn_01900000000070008000000000000001",
+            "summary": "Allow Bash",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "op": "order",
+          "list": "closed",
+          "ids": [
+            "attn_01900000000070008000000000000001"
+          ],
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    "parsed": {
+      "type": "changes",
+      "sub": 1,
+      "gen": 7,
+      "at": 43,
+      "ops": [
+        {
+          "op": "set",
+          "field": "closedCount",
+          "value": 4
+        },
+        {
+          "op": "unset",
+          "field": "title"
+        },
+        {
+          "op": "unlist",
+          "list": "later"
+        },
+        {
+          "op": "list",
+          "list": "earlier"
+        },
+        {
+          "op": "drop",
+          "list": "open",
+          "id": "attn_01900000000070008000000000000001"
+        },
+        {
+          "op": "put",
+          "list": "closed",
+          "row": {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "attn_01900000000070008000000000000001",
+            "summary": "Allow Bash"
+          }
+        },
+        {
+          "op": "order",
+          "list": "closed",
+          "ids": [
+            "attn_01900000000070008000000000000001"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 3, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "gone",
+      "sub": 1,
+      "gen": 7,
+      "reason": "unknown_view",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "gone",
+      "sub": 1,
+      "gen": 7,
+      "reason": "unknown_view"
+    }
+  }
+]

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+    "name": "dev",
+    "project": "bazhen",
+    "ended": false,
+    "label": "dev"
+  },
+  {
+    "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+    "name": "dev",
+    "project": "bazhen",
+    "ended": true,
+    "label": "dev (5b6c7d)"
+  },
+  {
+    "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+    "name": "",
+    "project": "bazhen",
+    "ended": false,
+    "label": "bazhen (5b6c7d)"
+  },
+  {
+    "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+    "name": "",
+    "project": "bazhen",
+    "ended": true,
+    "label": "bazhen (5b6c7d)"
+  },
+  {
+    "id": "agent_éé😀ab",
+    "name": "dev",
+    "project": "bazhen",
+    "ended": true,
+    "label": "dev (_éé😀ab)"
+  },
+  {
+    "id": "ab",
+    "name": "",
+    "project": "bazhen",
+    "ended": false,
+    "label": "bazhen (ab)"
+  }
+]

@@ -530,6 +530,7 @@ mod tests {
             fixtures::EMIT_API.join(" "),
             fixtures::EMIT_HOLDER.join(" "),
             fixtures::EMIT_ROLES.join(" "),
+            fixtures::EMIT_VIEWS.join(" "),
         ];
         let mut host = fake(&defs);
         assert_eq!(ran(&mut host, false), (Exit::Done, String::new()));
@@ -543,6 +544,9 @@ mod tests {
         let roles = json!({ "cases.json": "[]\n" }).to_string();
         host.printed
             .insert(fixtures::EMIT_ROLES.join(" "), Some(roles));
+        let views = json!({ "apply.json": "[]\n" }).to_string();
+        host.printed
+            .insert(fixtures::EMIT_VIEWS.join(" "), Some(views));
         let role = r#"[{ "name": "one", "wire": "worker", "parsed": "worker" }]"#;
         let api = json!({ "Role.json": role, "checks.json": "{}" }).to_string();
         host.printed.insert(fixtures::EMIT_API.join(" "), Some(api));
@@ -553,6 +557,7 @@ mod tests {
             ("packages/protocol/fixtures/api/Role.json", role),
             ("packages/protocol/fixtures/holder/1.7/frames.json", "[]\n"),
             ("packages/protocol/fixtures/roles/cases.json", "[]\n"),
+            ("packages/protocol/fixtures/views/apply.json", "[]\n"),
         ] {
             assert_eq!(
                 host.written
@@ -578,6 +583,9 @@ mod tests {
             let roles = json!({ "cases.json": "[]\n" }).to_string();
             host.printed
                 .insert(fixtures::EMIT_ROLES.join(" "), Some(roles));
+            let views = json!({ "apply.json": "[]\n" }).to_string();
+            host.printed
+                .insert(fixtures::EMIT_VIEWS.join(" "), Some(views));
             let examples: Vec<serde_json::Value> = wires
                 .iter()
                 .map(|wire| json!({ "name": wire, "wire": wire, "parsed": wire }))

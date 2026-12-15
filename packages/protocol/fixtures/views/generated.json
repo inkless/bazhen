@@ -1,0 +1,7244 @@
+[
+  {
+    "name": "pair 0",
+    "before": {
+      "fields": {
+        "flag": 0,
+        "title": "x"
+      },
+      "lists": {
+        "later": [
+          {
+            "id": "d",
+            "v": 1
+          },
+          {
+            "id": "c",
+            "v": 1
+          },
+          {
+            "id": "e"
+          },
+          {
+            "id": "b",
+            "v": ""
+          },
+          {
+            "id": "a",
+            "v": 0
+          },
+          {
+            "id": "f"
+          },
+          {
+            "id": "h",
+            "v": "yz"
+          }
+        ],
+        "open": [
+          {
+            "id": "e",
+            "v": "yz"
+          },
+          {
+            "id": "h"
+          },
+          {
+            "id": "d",
+            "v": true
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unset",
+        "field": "flag"
+      },
+      {
+        "op": "set",
+        "field": "count",
+        "value": "x"
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": null
+      },
+      {
+        "op": "list",
+        "list": "closed"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "d",
+          "v": false
+        }
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "d"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "e"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "b"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "a"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "f"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "h"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "c",
+          "v": 3
+        }
+      },
+      {
+        "op": "order",
+        "list": "later",
+        "ids": [
+          "h",
+          "c"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "e"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "b",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "d"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "h",
+          "v": null
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "c",
+          "b",
+          "d",
+          "h"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": "x",
+        "title": null
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "d",
+            "v": false
+          }
+        ],
+        "later": [
+          {
+            "id": "h"
+          },
+          {
+            "id": "c",
+            "v": 3
+          }
+        ],
+        "open": [
+          {
+            "id": "c",
+            "v": null
+          },
+          {
+            "id": "b",
+            "v": null
+          },
+          {
+            "id": "d"
+          },
+          {
+            "id": "h",
+            "v": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 1",
+    "before": {
+      "fields": {
+        "count": 1,
+        "flag": 3
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "f",
+            "v": "x"
+          },
+          {
+            "id": "a",
+            "v": "x"
+          },
+          {
+            "id": "c"
+          },
+          {
+            "id": "b",
+            "v": null
+          },
+          {
+            "id": "d"
+          }
+        ],
+        "later": [
+          {
+            "id": "e"
+          },
+          {
+            "id": "f",
+            "v": "x"
+          },
+          {
+            "id": "g",
+            "v": null
+          },
+          {
+            "id": "b",
+            "v": ""
+          }
+        ],
+        "open": [
+          {
+            "id": "b",
+            "v": 3
+          },
+          {
+            "id": "d",
+            "v": "yz"
+          },
+          {
+            "id": "a",
+            "v": ""
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "count",
+        "value": false
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": null
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": ""
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "f"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "d"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "h",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "a",
+          "v": ""
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "b",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "c",
+          "v": 0
+        }
+      },
+      {
+        "op": "order",
+        "list": "closed",
+        "ids": [
+          "h",
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "e"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "f"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "g"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "b"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "a"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "g",
+          "v": 2
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "e",
+          "v": ""
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "d",
+          "v": 1
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "f",
+          "v": null
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "g",
+          "e",
+          "c",
+          "d",
+          "f"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": false,
+        "flag": null,
+        "title": ""
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "h",
+            "v": null
+          },
+          {
+            "id": "a",
+            "v": ""
+          },
+          {
+            "id": "b",
+            "v": "x"
+          },
+          {
+            "id": "c",
+            "v": 0
+          }
+        ],
+        "later": [
+          {
+            "id": "b",
+            "v": ""
+          }
+        ],
+        "open": [
+          {
+            "id": "g",
+            "v": 2
+          },
+          {
+            "id": "e",
+            "v": ""
+          },
+          {
+            "id": "c",
+            "v": 0
+          },
+          {
+            "id": "d",
+            "v": 1
+          },
+          {
+            "id": "f",
+            "v": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 2",
+    "before": {
+      "fields": {
+        "count": 2,
+        "flag": true,
+        "title": "yz"
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "a",
+            "v": "yz"
+          },
+          {
+            "id": "g"
+          },
+          {
+            "id": "f",
+            "v": 2
+          },
+          {
+            "id": "h",
+            "v": "yz"
+          }
+        ],
+        "later": [
+          {
+            "id": "h",
+            "v": 3
+          },
+          {
+            "id": "f",
+            "v": "yz"
+          },
+          {
+            "id": "d",
+            "v": 3
+          },
+          {
+            "id": "a",
+            "v": 3
+          },
+          {
+            "id": "g",
+            "v": "x"
+          }
+        ],
+        "open": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "c",
+            "v": "yz"
+          },
+          {
+            "id": "f",
+            "v": ""
+          },
+          {
+            "id": "b",
+            "v": true
+          },
+          {
+            "id": "h",
+            "v": 0
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unset",
+        "field": "count"
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": "x"
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": 3
+      },
+      {
+        "op": "unlist",
+        "list": "closed"
+      },
+      {
+        "op": "unlist",
+        "list": "open"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "h"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "f"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "d"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "a"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "g"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "c",
+          "v": null
+        }
+      }
+    ],
+    "after": {
+      "fields": {
+        "flag": "x",
+        "title": 3
+      },
+      "lists": {
+        "later": [
+          {
+            "id": "c",
+            "v": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 3",
+    "before": {
+      "fields": {},
+      "lists": {
+        "closed": [
+          {
+            "id": "a",
+            "v": ""
+          },
+          {
+            "id": "h",
+            "v": false
+          },
+          {
+            "id": "g",
+            "v": "yz"
+          }
+        ],
+        "later": [
+          {
+            "id": "g",
+            "v": "x"
+          },
+          {
+            "id": "e"
+          },
+          {
+            "id": "f"
+          }
+        ],
+        "open": [
+          {
+            "id": "d",
+            "v": null
+          },
+          {
+            "id": "h",
+            "v": false
+          },
+          {
+            "id": "g"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "count",
+        "value": 3
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": 1
+      },
+      {
+        "op": "unlist",
+        "list": "closed"
+      },
+      {
+        "op": "unlist",
+        "list": "later"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "d",
+          "v": ""
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "f",
+          "v": 2
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "h",
+          "v": ""
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "g",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c",
+          "v": "x"
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "d",
+          "f",
+          "h",
+          "g",
+          "c"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": 3,
+        "flag": 1
+      },
+      "lists": {
+        "open": [
+          {
+            "id": "d",
+            "v": ""
+          },
+          {
+            "id": "f",
+            "v": 2
+          },
+          {
+            "id": "h",
+            "v": ""
+          },
+          {
+            "id": "g",
+            "v": "yz"
+          },
+          {
+            "id": "c",
+            "v": "x"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 4",
+    "before": {
+      "fields": {
+        "count": 1,
+        "flag": 2
+      },
+      "lists": {}
+    },
+    "ops": [
+      {
+        "op": "unset",
+        "field": "count"
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": false
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": "yz"
+      },
+      {
+        "op": "list",
+        "list": "closed"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "f"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "d",
+          "v": ""
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "h",
+          "v": null
+        }
+      },
+      {
+        "op": "list",
+        "list": "open"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "b",
+          "v": 2
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "a"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c",
+          "v": ""
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "e"
+        }
+      }
+    ],
+    "after": {
+      "fields": {
+        "flag": false,
+        "title": "yz"
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "f"
+          },
+          {
+            "id": "d",
+            "v": ""
+          },
+          {
+            "id": "h",
+            "v": null
+          }
+        ],
+        "open": [
+          {
+            "id": "b",
+            "v": 2
+          },
+          {
+            "id": "a"
+          },
+          {
+            "id": "c",
+            "v": ""
+          },
+          {
+            "id": "e"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 5",
+    "before": {
+      "fields": {
+        "count": "",
+        "flag": 3
+      },
+      "lists": {
+        "later": [
+          {
+            "id": "f",
+            "v": "yz"
+          },
+          {
+            "id": "h",
+            "v": ""
+          },
+          {
+            "id": "a",
+            "v": true
+          },
+          {
+            "id": "c",
+            "v": "x"
+          },
+          {
+            "id": "b",
+            "v": 3
+          },
+          {
+            "id": "d"
+          },
+          {
+            "id": "e",
+            "v": null
+          }
+        ],
+        "open": [
+          {
+            "id": "e"
+          },
+          {
+            "id": "g"
+          },
+          {
+            "id": "a"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unset",
+        "field": "count"
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": ""
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": "x"
+      },
+      {
+        "op": "list",
+        "list": "closed"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "e",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "d"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "g",
+          "v": ""
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "b",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "f",
+          "v": 0
+        }
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "f"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "h"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "a"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "e"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "b",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "d",
+          "v": false
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "g",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "c"
+        }
+      },
+      {
+        "op": "order",
+        "list": "later",
+        "ids": [
+          "e",
+          "b",
+          "d",
+          "g",
+          "c"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "a"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "d",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "b"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "e",
+          "v": 2
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "g",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c",
+          "v": "x"
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "d",
+          "b",
+          "e",
+          "g",
+          "c"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "flag": "",
+        "title": "x"
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "e",
+            "v": 3
+          },
+          {
+            "id": "d"
+          },
+          {
+            "id": "g",
+            "v": ""
+          },
+          {
+            "id": "b",
+            "v": null
+          },
+          {
+            "id": "f",
+            "v": 0
+          }
+        ],
+        "later": [
+          {
+            "id": "e"
+          },
+          {
+            "id": "b",
+            "v": 0
+          },
+          {
+            "id": "d",
+            "v": false
+          },
+          {
+            "id": "g",
+            "v": null
+          },
+          {
+            "id": "c"
+          }
+        ],
+        "open": [
+          {
+            "id": "d",
+            "v": "yz"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "e",
+            "v": 2
+          },
+          {
+            "id": "g",
+            "v": 3
+          },
+          {
+            "id": "c",
+            "v": "x"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 6",
+    "before": {
+      "fields": {
+        "count": 1,
+        "flag": null,
+        "title": 1
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "b",
+            "v": 1
+          },
+          {
+            "id": "c",
+            "v": null
+          },
+          {
+            "id": "e"
+          },
+          {
+            "id": "g",
+            "v": null
+          },
+          {
+            "id": "a",
+            "v": "x"
+          },
+          {
+            "id": "d"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unset",
+        "field": "flag"
+      },
+      {
+        "op": "unset",
+        "field": "title"
+      },
+      {
+        "op": "set",
+        "field": "count",
+        "value": 3
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "b"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "c"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "g"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "a"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "d",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "e",
+          "v": 2
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "f",
+          "v": 2
+        }
+      },
+      {
+        "op": "order",
+        "list": "closed",
+        "ids": [
+          "d",
+          "e",
+          "f"
+        ]
+      },
+      {
+        "op": "list",
+        "list": "later"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "f",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "h",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "d",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "g",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "b",
+          "v": null
+        }
+      },
+      {
+        "op": "list",
+        "list": "open"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "b",
+          "v": true
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "d",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "g",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c"
+        }
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": 3
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "d",
+            "v": "yz"
+          },
+          {
+            "id": "e",
+            "v": 2
+          },
+          {
+            "id": "f",
+            "v": 2
+          }
+        ],
+        "later": [
+          {
+            "id": "f",
+            "v": "x"
+          },
+          {
+            "id": "h",
+            "v": null
+          },
+          {
+            "id": "d",
+            "v": 3
+          },
+          {
+            "id": "g",
+            "v": "x"
+          },
+          {
+            "id": "b",
+            "v": null
+          }
+        ],
+        "open": [
+          {
+            "id": "b",
+            "v": true
+          },
+          {
+            "id": "d",
+            "v": "x"
+          },
+          {
+            "id": "g",
+            "v": 0
+          },
+          {
+            "id": "c"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 7",
+    "before": {
+      "fields": {
+        "count": true,
+        "title": ""
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "b"
+          },
+          {
+            "id": "e",
+            "v": 0
+          },
+          {
+            "id": "d",
+            "v": 1
+          },
+          {
+            "id": "a"
+          }
+        ],
+        "later": [
+          {
+            "id": "d",
+            "v": null
+          },
+          {
+            "id": "e",
+            "v": 1
+          },
+          {
+            "id": "c",
+            "v": false
+          }
+        ],
+        "open": [
+          {
+            "id": "g",
+            "v": 2
+          },
+          {
+            "id": "h",
+            "v": false
+          },
+          {
+            "id": "c",
+            "v": "yz"
+          },
+          {
+            "id": "f"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "count",
+        "value": ""
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": 0
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": 1
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "e"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "a",
+          "v": true
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "g"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "b",
+          "v": 2
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "d",
+          "v": "x"
+        }
+      },
+      {
+        "op": "order",
+        "list": "closed",
+        "ids": [
+          "a",
+          "g",
+          "b",
+          "d"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "d"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "e"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "h",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "f",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "c",
+          "v": 1
+        }
+      },
+      {
+        "op": "order",
+        "list": "later",
+        "ids": [
+          "h",
+          "f",
+          "c"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "h"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "c"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "f",
+          "v": true
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "g",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "e",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "f",
+          "g",
+          "e"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": "",
+        "flag": 0,
+        "title": 1
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "a",
+            "v": true
+          },
+          {
+            "id": "g"
+          },
+          {
+            "id": "b",
+            "v": 2
+          },
+          {
+            "id": "d",
+            "v": "x"
+          }
+        ],
+        "later": [
+          {
+            "id": "h",
+            "v": null
+          },
+          {
+            "id": "f",
+            "v": null
+          },
+          {
+            "id": "c",
+            "v": 1
+          }
+        ],
+        "open": [
+          {
+            "id": "f",
+            "v": true
+          },
+          {
+            "id": "g",
+            "v": "yz"
+          },
+          {
+            "id": "e",
+            "v": "yz"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 8",
+    "before": {
+      "fields": {
+        "count": null,
+        "flag": null,
+        "title": "yz"
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "f"
+          },
+          {
+            "id": "g",
+            "v": 1
+          },
+          {
+            "id": "b",
+            "v": null
+          },
+          {
+            "id": "e",
+            "v": "x"
+          }
+        ],
+        "later": [
+          {
+            "id": "h",
+            "v": 0
+          },
+          {
+            "id": "f"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "a",
+            "v": 3
+          },
+          {
+            "id": "c"
+          },
+          {
+            "id": "e",
+            "v": ""
+          },
+          {
+            "id": "g"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "count",
+        "value": true
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": "yz"
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": 2
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "f"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "e",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "b",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "g",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "d",
+          "v": 3
+        }
+      },
+      {
+        "op": "order",
+        "list": "closed",
+        "ids": [
+          "e",
+          "b",
+          "g",
+          "d"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "a"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "c"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "g"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "f",
+          "v": 1
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "d",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "b",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "h",
+          "v": ""
+        }
+      },
+      {
+        "op": "order",
+        "list": "later",
+        "ids": [
+          "f",
+          "d",
+          "b",
+          "e",
+          "h"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": true,
+        "flag": "yz",
+        "title": 2
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "e",
+            "v": null
+          },
+          {
+            "id": "b",
+            "v": "yz"
+          },
+          {
+            "id": "g",
+            "v": 0
+          },
+          {
+            "id": "d",
+            "v": 3
+          }
+        ],
+        "later": [
+          {
+            "id": "f",
+            "v": 1
+          },
+          {
+            "id": "d",
+            "v": null
+          },
+          {
+            "id": "b",
+            "v": 3
+          },
+          {
+            "id": "e",
+            "v": ""
+          },
+          {
+            "id": "h",
+            "v": ""
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 9",
+    "before": {
+      "fields": {
+        "count": "yz",
+        "flag": 1
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "d",
+            "v": "x"
+          },
+          {
+            "id": "f",
+            "v": 0
+          },
+          {
+            "id": "h",
+            "v": ""
+          },
+          {
+            "id": "e",
+            "v": null
+          },
+          {
+            "id": "g"
+          }
+        ],
+        "later": [
+          {
+            "id": "b",
+            "v": 3
+          },
+          {
+            "id": "f",
+            "v": 1
+          },
+          {
+            "id": "g",
+            "v": 3
+          },
+          {
+            "id": "c",
+            "v": true
+          }
+        ],
+        "open": [
+          {
+            "id": "e"
+          },
+          {
+            "id": "b",
+            "v": 0
+          },
+          {
+            "id": "h",
+            "v": false
+          },
+          {
+            "id": "a",
+            "v": true
+          },
+          {
+            "id": "c",
+            "v": false
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unset",
+        "field": "flag"
+      },
+      {
+        "op": "set",
+        "field": "count",
+        "value": true
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": 3
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "e",
+          "v": true
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "d",
+          "v": false
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "h",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "g",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "f"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "b",
+          "v": null
+        }
+      },
+      {
+        "op": "order",
+        "list": "closed",
+        "ids": [
+          "e",
+          "d",
+          "h",
+          "g",
+          "f",
+          "b"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "b"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "c"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "f",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "e",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "d",
+          "v": false
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "h",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "g",
+          "v": 1
+        }
+      },
+      {
+        "op": "order",
+        "list": "later",
+        "ids": [
+          "f",
+          "e",
+          "d",
+          "h",
+          "g"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "h"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "a"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "b"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "f",
+          "v": false
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c",
+          "v": ""
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "e",
+          "v": null
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "b",
+          "f",
+          "c",
+          "e"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": true,
+        "title": 3
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "e",
+            "v": true
+          },
+          {
+            "id": "d",
+            "v": false
+          },
+          {
+            "id": "h",
+            "v": "x"
+          },
+          {
+            "id": "g",
+            "v": null
+          },
+          {
+            "id": "f"
+          },
+          {
+            "id": "b",
+            "v": null
+          }
+        ],
+        "later": [
+          {
+            "id": "f",
+            "v": 3
+          },
+          {
+            "id": "e",
+            "v": null
+          },
+          {
+            "id": "d",
+            "v": false
+          },
+          {
+            "id": "h",
+            "v": "x"
+          },
+          {
+            "id": "g",
+            "v": 1
+          }
+        ],
+        "open": [
+          {
+            "id": "b"
+          },
+          {
+            "id": "f",
+            "v": false
+          },
+          {
+            "id": "c",
+            "v": ""
+          },
+          {
+            "id": "e",
+            "v": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 10",
+    "before": {
+      "fields": {
+        "count": "x",
+        "flag": 2,
+        "title": 3
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "h"
+          },
+          {
+            "id": "a",
+            "v": true
+          }
+        ],
+        "later": [
+          {
+            "id": "c",
+            "v": null
+          },
+          {
+            "id": "h",
+            "v": null
+          },
+          {
+            "id": "d",
+            "v": 2
+          }
+        ],
+        "open": [
+          {
+            "id": "e",
+            "v": "x"
+          },
+          {
+            "id": "b",
+            "v": null
+          },
+          {
+            "id": "a",
+            "v": null
+          },
+          {
+            "id": "d",
+            "v": false
+          },
+          {
+            "id": "c"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unset",
+        "field": "flag"
+      },
+      {
+        "op": "unset",
+        "field": "title"
+      },
+      {
+        "op": "set",
+        "field": "count",
+        "value": "yz"
+      },
+      {
+        "op": "unlist",
+        "list": "open"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "a"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "h",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "f",
+          "v": true
+        }
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "d"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "b"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "c",
+          "v": false
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "h",
+          "v": 0
+        }
+      },
+      {
+        "op": "order",
+        "list": "later",
+        "ids": [
+          "b",
+          "c",
+          "h"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": "yz"
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "h",
+            "v": null
+          },
+          {
+            "id": "f",
+            "v": true
+          }
+        ],
+        "later": [
+          {
+            "id": "b"
+          },
+          {
+            "id": "c",
+            "v": false
+          },
+          {
+            "id": "h",
+            "v": 0
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 11",
+    "before": {
+      "fields": {
+        "count": "",
+        "flag": "x",
+        "title": true
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "b"
+          },
+          {
+            "id": "d"
+          },
+          {
+            "id": "f",
+            "v": "yz"
+          },
+          {
+            "id": "h",
+            "v": 1
+          }
+        ],
+        "later": [
+          {
+            "id": "a",
+            "v": 0
+          },
+          {
+            "id": "f",
+            "v": 0
+          },
+          {
+            "id": "g",
+            "v": 1
+          },
+          {
+            "id": "h"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "count",
+        "value": "x"
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": null
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": null
+      },
+      {
+        "op": "unlist",
+        "list": "closed"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "a"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "f"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "h"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "e",
+          "v": true
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "g",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "c"
+        }
+      },
+      {
+        "op": "order",
+        "list": "later",
+        "ids": [
+          "e",
+          "g",
+          "c"
+        ]
+      },
+      {
+        "op": "list",
+        "list": "open"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "g"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "a",
+          "v": false
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "h"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "d",
+          "v": true
+        }
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": "x",
+        "flag": null,
+        "title": null
+      },
+      "lists": {
+        "later": [
+          {
+            "id": "e",
+            "v": true
+          },
+          {
+            "id": "g",
+            "v": 3
+          },
+          {
+            "id": "c"
+          }
+        ],
+        "open": [
+          {
+            "id": "g"
+          },
+          {
+            "id": "a",
+            "v": false
+          },
+          {
+            "id": "h"
+          },
+          {
+            "id": "d",
+            "v": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 12",
+    "before": {
+      "fields": {
+        "count": false,
+        "flag": null,
+        "title": 0
+      },
+      "lists": {
+        "later": [
+          {
+            "id": "a",
+            "v": 3
+          },
+          {
+            "id": "f",
+            "v": 1
+          },
+          {
+            "id": "e",
+            "v": null
+          },
+          {
+            "id": "b",
+            "v": null
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "count",
+        "value": ""
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": 3
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": false
+      },
+      {
+        "op": "list",
+        "list": "closed"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "e",
+          "v": 1
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "d",
+          "v": false
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "f",
+          "v": ""
+        }
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "f"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "b"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "e"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "d",
+          "v": false
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "g"
+        }
+      },
+      {
+        "op": "order",
+        "list": "later",
+        "ids": [
+          "e",
+          "d",
+          "g",
+          "a"
+        ]
+      },
+      {
+        "op": "list",
+        "list": "open"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "h"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "d",
+          "v": ""
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c"
+        }
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": "",
+        "flag": 3,
+        "title": false
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "e",
+            "v": 1
+          },
+          {
+            "id": "d",
+            "v": false
+          },
+          {
+            "id": "f",
+            "v": ""
+          }
+        ],
+        "later": [
+          {
+            "id": "e"
+          },
+          {
+            "id": "d",
+            "v": false
+          },
+          {
+            "id": "g"
+          },
+          {
+            "id": "a",
+            "v": 3
+          }
+        ],
+        "open": [
+          {
+            "id": "h"
+          },
+          {
+            "id": "d",
+            "v": ""
+          },
+          {
+            "id": "c"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 13",
+    "before": {
+      "fields": {
+        "flag": ""
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "a",
+            "v": 3
+          },
+          {
+            "id": "g",
+            "v": "yz"
+          }
+        ],
+        "later": [
+          {
+            "id": "h",
+            "v": ""
+          },
+          {
+            "id": "e"
+          },
+          {
+            "id": "d",
+            "v": null
+          }
+        ],
+        "open": [
+          {
+            "id": "h"
+          },
+          {
+            "id": "a",
+            "v": 3
+          },
+          {
+            "id": "f"
+          },
+          {
+            "id": "g",
+            "v": 3
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "count",
+        "value": 2
+      },
+      {
+        "op": "unlist",
+        "list": "closed"
+      },
+      {
+        "op": "unlist",
+        "list": "later"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "a"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "f"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "g"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "b",
+          "v": true
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c",
+          "v": ""
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "h",
+          "v": "x"
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "b",
+          "c",
+          "h"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": 2,
+        "flag": ""
+      },
+      "lists": {
+        "open": [
+          {
+            "id": "b",
+            "v": true
+          },
+          {
+            "id": "c",
+            "v": ""
+          },
+          {
+            "id": "h",
+            "v": "x"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 14",
+    "before": {
+      "fields": {
+        "count": 1,
+        "flag": "",
+        "title": 2
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "a",
+            "v": "yz"
+          },
+          {
+            "id": "b",
+            "v": 3
+          },
+          {
+            "id": "f",
+            "v": 3
+          },
+          {
+            "id": "c",
+            "v": true
+          },
+          {
+            "id": "d",
+            "v": 0
+          },
+          {
+            "id": "h"
+          }
+        ],
+        "later": [
+          {
+            "id": "b"
+          },
+          {
+            "id": "e"
+          },
+          {
+            "id": "a",
+            "v": 3
+          },
+          {
+            "id": "c"
+          }
+        ],
+        "open": [
+          {
+            "id": "e",
+            "v": 0
+          },
+          {
+            "id": "c",
+            "v": "x"
+          },
+          {
+            "id": "d",
+            "v": ""
+          },
+          {
+            "id": "g",
+            "v": 2
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unset",
+        "field": "flag"
+      },
+      {
+        "op": "set",
+        "field": "count",
+        "value": "yz"
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": "x"
+      },
+      {
+        "op": "unlist",
+        "list": "closed"
+      },
+      {
+        "op": "unlist",
+        "list": "later"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "d"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "e"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "h",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c",
+          "v": 2
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "g",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "f"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "a"
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "e",
+          "h",
+          "c",
+          "g",
+          "f",
+          "a"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": "yz",
+        "title": "x"
+      },
+      "lists": {
+        "open": [
+          {
+            "id": "e"
+          },
+          {
+            "id": "h",
+            "v": "x"
+          },
+          {
+            "id": "c",
+            "v": 2
+          },
+          {
+            "id": "g",
+            "v": null
+          },
+          {
+            "id": "f"
+          },
+          {
+            "id": "a"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 15",
+    "before": {
+      "fields": {
+        "count": false,
+        "flag": "yz"
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "f"
+          },
+          {
+            "id": "g",
+            "v": "x"
+          },
+          {
+            "id": "e",
+            "v": "x"
+          },
+          {
+            "id": "a",
+            "v": true
+          }
+        ],
+        "later": [
+          {
+            "id": "e",
+            "v": null
+          },
+          {
+            "id": "g",
+            "v": 1
+          },
+          {
+            "id": "d",
+            "v": null
+          },
+          {
+            "id": "a",
+            "v": ""
+          }
+        ],
+        "open": [
+          {
+            "id": "h",
+            "v": "x"
+          },
+          {
+            "id": "c"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unset",
+        "field": "count"
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": 1
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": false
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "g"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "f",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "e",
+          "v": 1
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "a",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "d",
+          "v": "x"
+        }
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "e"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "d"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "a"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "c"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "b",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "f"
+        }
+      },
+      {
+        "op": "order",
+        "list": "later",
+        "ids": [
+          "c",
+          "b",
+          "f",
+          "g"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "h"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "b",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "d",
+          "v": ""
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "e",
+          "v": 1
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "f",
+          "v": ""
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "b",
+          "d",
+          "e",
+          "c",
+          "f"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "flag": 1,
+        "title": false
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "f",
+            "v": 0
+          },
+          {
+            "id": "e",
+            "v": 1
+          },
+          {
+            "id": "a",
+            "v": null
+          },
+          {
+            "id": "d",
+            "v": "x"
+          }
+        ],
+        "later": [
+          {
+            "id": "c"
+          },
+          {
+            "id": "b",
+            "v": null
+          },
+          {
+            "id": "f"
+          },
+          {
+            "id": "g",
+            "v": 1
+          }
+        ],
+        "open": [
+          {
+            "id": "b",
+            "v": null
+          },
+          {
+            "id": "d",
+            "v": ""
+          },
+          {
+            "id": "e",
+            "v": 1
+          },
+          {
+            "id": "c",
+            "v": null
+          },
+          {
+            "id": "f",
+            "v": ""
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 16",
+    "before": {
+      "fields": {
+        "title": 3
+      },
+      "lists": {
+        "later": [
+          {
+            "id": "b",
+            "v": 1
+          },
+          {
+            "id": "a",
+            "v": 0
+          },
+          {
+            "id": "d",
+            "v": null
+          },
+          {
+            "id": "g"
+          },
+          {
+            "id": "e",
+            "v": false
+          }
+        ],
+        "open": [
+          {
+            "id": "d",
+            "v": null
+          },
+          {
+            "id": "b",
+            "v": 1
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "count",
+        "value": 0
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": null
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": "x"
+      },
+      {
+        "op": "unlist",
+        "list": "later"
+      },
+      {
+        "op": "list",
+        "list": "closed"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "c",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "e",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "f",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "g",
+          "v": false
+        }
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "b"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "e",
+          "v": null
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "c",
+          "e",
+          "d"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": 0,
+        "flag": null,
+        "title": "x"
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "c",
+            "v": "yz"
+          },
+          {
+            "id": "e",
+            "v": "x"
+          },
+          {
+            "id": "f",
+            "v": "yz"
+          },
+          {
+            "id": "g",
+            "v": false
+          }
+        ],
+        "open": [
+          {
+            "id": "c"
+          },
+          {
+            "id": "e",
+            "v": null
+          },
+          {
+            "id": "d",
+            "v": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 17",
+    "before": {
+      "fields": {
+        "count": "x",
+        "flag": 0
+      },
+      "lists": {
+        "later": [
+          {
+            "id": "c",
+            "v": ""
+          },
+          {
+            "id": "d",
+            "v": null
+          },
+          {
+            "id": "f"
+          },
+          {
+            "id": "h",
+            "v": false
+          }
+        ],
+        "open": [
+          {
+            "id": "d",
+            "v": 3
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "a",
+            "v": 1
+          },
+          {
+            "id": "e"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unset",
+        "field": "flag"
+      },
+      {
+        "op": "set",
+        "field": "count",
+        "value": 3
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": 2
+      },
+      {
+        "op": "unlist",
+        "list": "later"
+      },
+      {
+        "op": "list",
+        "list": "closed"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "a"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "d",
+          "v": 1
+        }
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "d"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "b"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "a"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "e"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "f",
+          "v": "x"
+        }
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": 3,
+        "title": 2
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "d",
+            "v": 1
+          }
+        ],
+        "open": [
+          {
+            "id": "f",
+            "v": "x"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 18",
+    "before": {
+      "fields": {
+        "count": "x",
+        "flag": true,
+        "title": 1
+      },
+      "lists": {
+        "later": [
+          {
+            "id": "f",
+            "v": "x"
+          },
+          {
+            "id": "a",
+            "v": null
+          },
+          {
+            "id": "g"
+          },
+          {
+            "id": "h",
+            "v": false
+          },
+          {
+            "id": "e"
+          },
+          {
+            "id": "c"
+          },
+          {
+            "id": "d",
+            "v": 3
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "count",
+        "value": 0
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": 3
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": "x"
+      },
+      {
+        "op": "list",
+        "list": "closed"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "e",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "a"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "h",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "f",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "d",
+          "v": 2
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "b",
+          "v": 2
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "c"
+        }
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "a"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "c"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "f",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "e",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "h",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "d",
+          "v": 2
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "g",
+          "v": true
+        }
+      },
+      {
+        "op": "order",
+        "list": "later",
+        "ids": [
+          "f",
+          "e",
+          "h",
+          "d",
+          "g"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": 0,
+        "flag": 3,
+        "title": "x"
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "e",
+            "v": null
+          },
+          {
+            "id": "a"
+          },
+          {
+            "id": "h",
+            "v": "x"
+          },
+          {
+            "id": "f",
+            "v": "x"
+          },
+          {
+            "id": "d",
+            "v": 2
+          },
+          {
+            "id": "b",
+            "v": 2
+          },
+          {
+            "id": "c"
+          }
+        ],
+        "later": [
+          {
+            "id": "f",
+            "v": 0
+          },
+          {
+            "id": "e",
+            "v": 0
+          },
+          {
+            "id": "h",
+            "v": null
+          },
+          {
+            "id": "d",
+            "v": 2
+          },
+          {
+            "id": "g",
+            "v": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 19",
+    "before": {
+      "fields": {
+        "flag": 3
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "c",
+            "v": "x"
+          },
+          {
+            "id": "a",
+            "v": "x"
+          },
+          {
+            "id": "g"
+          },
+          {
+            "id": "h"
+          }
+        ],
+        "later": [
+          {
+            "id": "c",
+            "v": ""
+          },
+          {
+            "id": "g",
+            "v": "x"
+          },
+          {
+            "id": "h",
+            "v": null
+          }
+        ],
+        "open": [
+          {
+            "id": "b",
+            "v": "x"
+          },
+          {
+            "id": "h",
+            "v": null
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "count",
+        "value": true
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": "yz"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "c"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "h"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "f",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "a",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "g",
+          "v": 2
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "e",
+          "v": 1
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "b",
+          "v": 3
+        }
+      },
+      {
+        "op": "order",
+        "list": "closed",
+        "ids": [
+          "f",
+          "a",
+          "g",
+          "e",
+          "b"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "c"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "g"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "h"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "a",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "d",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "b",
+          "v": 1
+        }
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "b"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "h"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "e",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "d",
+          "v": 0
+        }
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": true,
+        "flag": "yz"
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "f",
+            "v": "yz"
+          },
+          {
+            "id": "a",
+            "v": null
+          },
+          {
+            "id": "g",
+            "v": 2
+          },
+          {
+            "id": "e",
+            "v": 1
+          },
+          {
+            "id": "b",
+            "v": 3
+          }
+        ],
+        "later": [
+          {
+            "id": "a",
+            "v": 3
+          },
+          {
+            "id": "d",
+            "v": 0
+          },
+          {
+            "id": "b",
+            "v": 1
+          }
+        ],
+        "open": [
+          {
+            "id": "e",
+            "v": 3
+          },
+          {
+            "id": "d",
+            "v": 0
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 20",
+    "before": {
+      "fields": {
+        "count": "yz",
+        "title": 2
+      },
+      "lists": {
+        "later": [
+          {
+            "id": "g",
+            "v": "x"
+          },
+          {
+            "id": "c",
+            "v": "x"
+          },
+          {
+            "id": "h",
+            "v": "yz"
+          }
+        ],
+        "open": [
+          {
+            "id": "e"
+          },
+          {
+            "id": "b",
+            "v": "x"
+          },
+          {
+            "id": "g"
+          },
+          {
+            "id": "d",
+            "v": ""
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "count",
+        "value": 0
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": false
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": null
+      },
+      {
+        "op": "list",
+        "list": "closed"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "c"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "f"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "e",
+          "v": null
+        }
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "g"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "h"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "c",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "e",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "b"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "f"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "a",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "d",
+          "v": ""
+        }
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "e"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "d",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "b"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "f",
+          "v": false
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c",
+          "v": 1
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "g",
+          "v": null
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "d",
+          "b",
+          "f",
+          "c",
+          "g"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": 0,
+        "flag": false,
+        "title": null
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "c"
+          },
+          {
+            "id": "f"
+          },
+          {
+            "id": "e",
+            "v": null
+          }
+        ],
+        "later": [
+          {
+            "id": "c",
+            "v": null
+          },
+          {
+            "id": "e",
+            "v": "x"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "f"
+          },
+          {
+            "id": "a",
+            "v": 0
+          },
+          {
+            "id": "d",
+            "v": ""
+          }
+        ],
+        "open": [
+          {
+            "id": "d",
+            "v": 0
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "f",
+            "v": false
+          },
+          {
+            "id": "c",
+            "v": 1
+          },
+          {
+            "id": "g",
+            "v": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 21",
+    "before": {
+      "fields": {
+        "count": null,
+        "flag": 2,
+        "title": 2
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "b",
+            "v": 2
+          },
+          {
+            "id": "f"
+          },
+          {
+            "id": "h"
+          }
+        ],
+        "later": [
+          {
+            "id": "c",
+            "v": 3
+          },
+          {
+            "id": "f"
+          },
+          {
+            "id": "a",
+            "v": "yz"
+          }
+        ],
+        "open": [
+          {
+            "id": "g"
+          },
+          {
+            "id": "d"
+          },
+          {
+            "id": "a",
+            "v": "yz"
+          },
+          {
+            "id": "h",
+            "v": null
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "count",
+        "value": ""
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": 0
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": true
+      },
+      {
+        "op": "unlist",
+        "list": "closed"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "f",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "c",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "b",
+          "v": 1
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "a",
+          "v": 2
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "g",
+          "v": true
+        }
+      },
+      {
+        "op": "order",
+        "list": "later",
+        "ids": [
+          "f",
+          "c",
+          "b",
+          "a",
+          "g"
+        ]
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "h",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "a",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "d",
+          "v": false
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "g",
+          "v": 3
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "h",
+          "c",
+          "a",
+          "d",
+          "g"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": "",
+        "flag": 0,
+        "title": true
+      },
+      "lists": {
+        "later": [
+          {
+            "id": "f",
+            "v": "x"
+          },
+          {
+            "id": "c",
+            "v": "yz"
+          },
+          {
+            "id": "b",
+            "v": 1
+          },
+          {
+            "id": "a",
+            "v": 2
+          },
+          {
+            "id": "g",
+            "v": true
+          }
+        ],
+        "open": [
+          {
+            "id": "h",
+            "v": "yz"
+          },
+          {
+            "id": "c",
+            "v": null
+          },
+          {
+            "id": "a",
+            "v": null
+          },
+          {
+            "id": "d",
+            "v": false
+          },
+          {
+            "id": "g",
+            "v": 3
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 22",
+    "before": {
+      "fields": {
+        "count": false,
+        "flag": ""
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "d"
+          },
+          {
+            "id": "b",
+            "v": null
+          },
+          {
+            "id": "c",
+            "v": 0
+          },
+          {
+            "id": "e"
+          },
+          {
+            "id": "a",
+            "v": null
+          },
+          {
+            "id": "h",
+            "v": false
+          }
+        ],
+        "later": [
+          {
+            "id": "f",
+            "v": ""
+          },
+          {
+            "id": "e",
+            "v": 2
+          },
+          {
+            "id": "d",
+            "v": "yz"
+          }
+        ],
+        "open": [
+          {
+            "id": "c",
+            "v": "yz"
+          },
+          {
+            "id": "b",
+            "v": "x"
+          },
+          {
+            "id": "g"
+          },
+          {
+            "id": "a",
+            "v": 1
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "count",
+        "value": 3
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": "yz"
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": 0
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "b"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "c"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "e"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "a"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "h",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "g",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "d",
+          "v": 0
+        }
+      },
+      {
+        "op": "order",
+        "list": "closed",
+        "ids": [
+          "h",
+          "g",
+          "d"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "f"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "c",
+          "v": true
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "e",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "d",
+          "v": ""
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "a",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "g",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "b"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "h",
+          "v": null
+        }
+      },
+      {
+        "op": "order",
+        "list": "later",
+        "ids": [
+          "c",
+          "e",
+          "d",
+          "a",
+          "g",
+          "b",
+          "h"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "c"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "b"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "g",
+          "v": 1
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "a",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "e",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "h",
+          "v": "yz"
+        }
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": 3,
+        "flag": "yz",
+        "title": 0
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "h",
+            "v": 3
+          },
+          {
+            "id": "g",
+            "v": "yz"
+          },
+          {
+            "id": "d",
+            "v": 0
+          }
+        ],
+        "later": [
+          {
+            "id": "c",
+            "v": true
+          },
+          {
+            "id": "e",
+            "v": 3
+          },
+          {
+            "id": "d",
+            "v": ""
+          },
+          {
+            "id": "a",
+            "v": 0
+          },
+          {
+            "id": "g",
+            "v": "x"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "h",
+            "v": null
+          }
+        ],
+        "open": [
+          {
+            "id": "g",
+            "v": 1
+          },
+          {
+            "id": "a",
+            "v": 3
+          },
+          {
+            "id": "e",
+            "v": null
+          },
+          {
+            "id": "h",
+            "v": "yz"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 23",
+    "before": {
+      "fields": {
+        "count": false,
+        "flag": "x"
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "g",
+            "v": ""
+          },
+          {
+            "id": "c"
+          },
+          {
+            "id": "a",
+            "v": 1
+          },
+          {
+            "id": "b",
+            "v": 2
+          },
+          {
+            "id": "e",
+            "v": "x"
+          }
+        ],
+        "later": [
+          {
+            "id": "f",
+            "v": true
+          },
+          {
+            "id": "a",
+            "v": 2
+          },
+          {
+            "id": "c"
+          },
+          {
+            "id": "h",
+            "v": null
+          },
+          {
+            "id": "b",
+            "v": 3
+          },
+          {
+            "id": "e",
+            "v": false
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unset",
+        "field": "flag"
+      },
+      {
+        "op": "set",
+        "field": "count",
+        "value": 3
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": false
+      },
+      {
+        "op": "unlist",
+        "list": "closed"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "h"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "b"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "e"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "a"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "c",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "d",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "f",
+          "v": 2
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "g"
+        }
+      },
+      {
+        "op": "order",
+        "list": "later",
+        "ids": [
+          "a",
+          "c",
+          "d",
+          "f",
+          "g"
+        ]
+      },
+      {
+        "op": "list",
+        "list": "open"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "e",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "d",
+          "v": true
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "b",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "f",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "g",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "h",
+          "v": "x"
+        }
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": 3,
+        "title": false
+      },
+      "lists": {
+        "later": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "c",
+            "v": 3
+          },
+          {
+            "id": "d",
+            "v": 3
+          },
+          {
+            "id": "f",
+            "v": 2
+          },
+          {
+            "id": "g"
+          }
+        ],
+        "open": [
+          {
+            "id": "e",
+            "v": "yz"
+          },
+          {
+            "id": "d",
+            "v": true
+          },
+          {
+            "id": "b",
+            "v": 0
+          },
+          {
+            "id": "f",
+            "v": 3
+          },
+          {
+            "id": "c"
+          },
+          {
+            "id": "g",
+            "v": "x"
+          },
+          {
+            "id": "h",
+            "v": "x"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 24",
+    "before": {
+      "fields": {
+        "count": true,
+        "flag": 0,
+        "title": true
+      },
+      "lists": {
+        "later": [
+          {
+            "id": "a",
+            "v": true
+          },
+          {
+            "id": "b",
+            "v": 2
+          },
+          {
+            "id": "c",
+            "v": false
+          },
+          {
+            "id": "h",
+            "v": null
+          }
+        ],
+        "open": [
+          {
+            "id": "b"
+          },
+          {
+            "id": "e"
+          },
+          {
+            "id": "h",
+            "v": ""
+          },
+          {
+            "id": "c",
+            "v": 1
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unset",
+        "field": "flag"
+      },
+      {
+        "op": "set",
+        "field": "count",
+        "value": 3
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": null
+      },
+      {
+        "op": "unlist",
+        "list": "open"
+      },
+      {
+        "op": "list",
+        "list": "closed"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "c",
+          "v": false
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "f"
+        }
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "a"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "b"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "c"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "f",
+          "v": false
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "h",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "d"
+        }
+      },
+      {
+        "op": "order",
+        "list": "later",
+        "ids": [
+          "f",
+          "h",
+          "d"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": 3,
+        "title": null
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "c",
+            "v": false
+          },
+          {
+            "id": "f"
+          }
+        ],
+        "later": [
+          {
+            "id": "f",
+            "v": false
+          },
+          {
+            "id": "h",
+            "v": "x"
+          },
+          {
+            "id": "d"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 25",
+    "before": {
+      "fields": {
+        "count": 2,
+        "flag": 3
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "e",
+            "v": "yz"
+          },
+          {
+            "id": "h",
+            "v": ""
+          },
+          {
+            "id": "c",
+            "v": "x"
+          },
+          {
+            "id": "d"
+          },
+          {
+            "id": "f",
+            "v": null
+          }
+        ],
+        "open": [
+          {
+            "id": "c"
+          },
+          {
+            "id": "h",
+            "v": 3
+          },
+          {
+            "id": "a",
+            "v": null
+          },
+          {
+            "id": "g",
+            "v": "yz"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "count",
+        "value": "yz"
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": "yz"
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": "x"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "e"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "h"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "f"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "c",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "b"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "d",
+          "v": null
+        }
+      },
+      {
+        "op": "order",
+        "list": "closed",
+        "ids": [
+          "c",
+          "b",
+          "d"
+        ]
+      },
+      {
+        "op": "list",
+        "list": "later"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "b",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "a",
+          "v": 1
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "c",
+          "v": ""
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "g"
+        }
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "h"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "a"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "f",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "e",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "g",
+          "v": ""
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "f",
+          "e",
+          "g",
+          "c"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": "yz",
+        "flag": "yz",
+        "title": "x"
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "c",
+            "v": "yz"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "d",
+            "v": null
+          }
+        ],
+        "later": [
+          {
+            "id": "b",
+            "v": null
+          },
+          {
+            "id": "a",
+            "v": 1
+          },
+          {
+            "id": "c",
+            "v": ""
+          },
+          {
+            "id": "g"
+          }
+        ],
+        "open": [
+          {
+            "id": "f",
+            "v": null
+          },
+          {
+            "id": "e",
+            "v": "yz"
+          },
+          {
+            "id": "g",
+            "v": ""
+          },
+          {
+            "id": "c"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 26",
+    "before": {
+      "fields": {},
+      "lists": {
+        "closed": [
+          {
+            "id": "g",
+            "v": ""
+          },
+          {
+            "id": "c",
+            "v": "yz"
+          },
+          {
+            "id": "f",
+            "v": true
+          },
+          {
+            "id": "d",
+            "v": false
+          },
+          {
+            "id": "e",
+            "v": true
+          },
+          {
+            "id": "a",
+            "v": null
+          }
+        ],
+        "later": [
+          {
+            "id": "b",
+            "v": "x"
+          },
+          {
+            "id": "d",
+            "v": 0
+          },
+          {
+            "id": "g"
+          },
+          {
+            "id": "e",
+            "v": 0
+          }
+        ],
+        "open": [
+          {
+            "id": "d",
+            "v": false
+          },
+          {
+            "id": "c"
+          },
+          {
+            "id": "e",
+            "v": true
+          },
+          {
+            "id": "f"
+          },
+          {
+            "id": "g",
+            "v": "yz"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "count",
+        "value": 2
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": "x"
+      },
+      {
+        "op": "unlist",
+        "list": "later"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "g"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "c"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "d"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "f"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "a"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "e",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "b"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "h",
+          "v": 1
+        }
+      },
+      {
+        "op": "order",
+        "list": "closed",
+        "ids": [
+          "f",
+          "a",
+          "e",
+          "b",
+          "h"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "d"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "h",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "b",
+          "v": 1
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "e",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "g"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "f",
+          "v": ""
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "h",
+          "b",
+          "e",
+          "g",
+          "c",
+          "f"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": 2,
+        "flag": "x"
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "f"
+          },
+          {
+            "id": "a"
+          },
+          {
+            "id": "e",
+            "v": 0
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "h",
+            "v": 1
+          }
+        ],
+        "open": [
+          {
+            "id": "h",
+            "v": 3
+          },
+          {
+            "id": "b",
+            "v": 1
+          },
+          {
+            "id": "e",
+            "v": 0
+          },
+          {
+            "id": "g"
+          },
+          {
+            "id": "c"
+          },
+          {
+            "id": "f",
+            "v": ""
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 27",
+    "before": {
+      "fields": {
+        "count": "yz",
+        "flag": "x",
+        "title": 1
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "g",
+            "v": "yz"
+          },
+          {
+            "id": "e",
+            "v": true
+          },
+          {
+            "id": "c",
+            "v": ""
+          },
+          {
+            "id": "f"
+          },
+          {
+            "id": "d",
+            "v": null
+          }
+        ],
+        "later": [
+          {
+            "id": "d",
+            "v": 1
+          },
+          {
+            "id": "f"
+          }
+        ],
+        "open": [
+          {
+            "id": "e",
+            "v": ""
+          },
+          {
+            "id": "b",
+            "v": ""
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unset",
+        "field": "flag"
+      },
+      {
+        "op": "set",
+        "field": "count",
+        "value": ""
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": 3
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "e"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "b",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "f",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "g",
+          "v": 1
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "h",
+          "v": true
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "d"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "c",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "order",
+        "list": "closed",
+        "ids": [
+          "b",
+          "f",
+          "g",
+          "h",
+          "d",
+          "c"
+        ]
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "g",
+          "v": true
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "a"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "e"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "c",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "d",
+          "v": ""
+        }
+      },
+      {
+        "op": "order",
+        "list": "later",
+        "ids": [
+          "f",
+          "g",
+          "a",
+          "e",
+          "c",
+          "d"
+        ]
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "e",
+          "v": 2
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "b",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "d"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "f",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c",
+          "v": 0
+        }
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": "",
+        "title": 3
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "b",
+            "v": "x"
+          },
+          {
+            "id": "f",
+            "v": "x"
+          },
+          {
+            "id": "g",
+            "v": 1
+          },
+          {
+            "id": "h",
+            "v": true
+          },
+          {
+            "id": "d"
+          },
+          {
+            "id": "c",
+            "v": "yz"
+          }
+        ],
+        "later": [
+          {
+            "id": "f"
+          },
+          {
+            "id": "g",
+            "v": true
+          },
+          {
+            "id": "a"
+          },
+          {
+            "id": "e"
+          },
+          {
+            "id": "c",
+            "v": 3
+          },
+          {
+            "id": "d",
+            "v": ""
+          }
+        ],
+        "open": [
+          {
+            "id": "e",
+            "v": 2
+          },
+          {
+            "id": "b",
+            "v": "yz"
+          },
+          {
+            "id": "d"
+          },
+          {
+            "id": "f",
+            "v": "x"
+          },
+          {
+            "id": "c",
+            "v": 0
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 28",
+    "before": {
+      "fields": {
+        "count": "x",
+        "title": 3
+      },
+      "lists": {
+        "open": [
+          {
+            "id": "g",
+            "v": "yz"
+          },
+          {
+            "id": "a"
+          },
+          {
+            "id": "c",
+            "v": "x"
+          },
+          {
+            "id": "f"
+          },
+          {
+            "id": "d",
+            "v": ""
+          },
+          {
+            "id": "h"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unset",
+        "field": "count"
+      },
+      {
+        "op": "set",
+        "field": "title",
+        "value": false
+      },
+      {
+        "op": "list",
+        "list": "closed"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "c"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "d",
+          "v": "x"
+        }
+      },
+      {
+        "op": "list",
+        "list": "later"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "a",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "e",
+          "v": 2
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "b",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "g",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "c",
+          "v": 1
+        }
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "h"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "b"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "e",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "f",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "a",
+          "v": true
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "d"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "g",
+          "v": 0
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "b",
+          "c",
+          "e",
+          "f",
+          "a",
+          "d",
+          "g"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "title": false
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "c"
+          },
+          {
+            "id": "d",
+            "v": "x"
+          }
+        ],
+        "later": [
+          {
+            "id": "a",
+            "v": null
+          },
+          {
+            "id": "e",
+            "v": 2
+          },
+          {
+            "id": "b",
+            "v": 0
+          },
+          {
+            "id": "g",
+            "v": 0
+          },
+          {
+            "id": "c",
+            "v": 1
+          }
+        ],
+        "open": [
+          {
+            "id": "b"
+          },
+          {
+            "id": "c",
+            "v": null
+          },
+          {
+            "id": "e",
+            "v": "yz"
+          },
+          {
+            "id": "f",
+            "v": "x"
+          },
+          {
+            "id": "a",
+            "v": true
+          },
+          {
+            "id": "d"
+          },
+          {
+            "id": "g",
+            "v": 0
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 29",
+    "before": {
+      "fields": {
+        "count": null,
+        "title": null
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "c"
+          },
+          {
+            "id": "g",
+            "v": 3
+          },
+          {
+            "id": "f"
+          },
+          {
+            "id": "e",
+            "v": 2
+          }
+        ],
+        "later": [
+          {
+            "id": "d",
+            "v": ""
+          },
+          {
+            "id": "e",
+            "v": null
+          },
+          {
+            "id": "f"
+          },
+          {
+            "id": "c",
+            "v": ""
+          },
+          {
+            "id": "g"
+          }
+        ],
+        "open": [
+          {
+            "id": "e"
+          },
+          {
+            "id": "d",
+            "v": null
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "g",
+            "v": 3
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unset",
+        "field": "title"
+      },
+      {
+        "op": "set",
+        "field": "count",
+        "value": true
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": "x"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "h",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "e"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "g",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "c",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "f",
+          "v": "x"
+        }
+      },
+      {
+        "op": "order",
+        "list": "closed",
+        "ids": [
+          "h",
+          "e",
+          "g",
+          "c",
+          "f"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "e"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "d",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "a",
+          "v": 1
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "h"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "c",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "g",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "b"
+        }
+      },
+      {
+        "op": "order",
+        "list": "later",
+        "ids": [
+          "d",
+          "a",
+          "h",
+          "c",
+          "g",
+          "b",
+          "f"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "e"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "d"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "g"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "f",
+          "v": 3
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "h",
+          "v": true
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "f",
+          "h",
+          "b"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": true,
+        "flag": "x"
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "h",
+            "v": 3
+          },
+          {
+            "id": "e"
+          },
+          {
+            "id": "g",
+            "v": 0
+          },
+          {
+            "id": "c",
+            "v": "x"
+          },
+          {
+            "id": "f",
+            "v": "x"
+          }
+        ],
+        "later": [
+          {
+            "id": "d",
+            "v": "x"
+          },
+          {
+            "id": "a",
+            "v": 1
+          },
+          {
+            "id": "h"
+          },
+          {
+            "id": "c",
+            "v": 0
+          },
+          {
+            "id": "g",
+            "v": null
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "f"
+          }
+        ],
+        "open": [
+          {
+            "id": "f",
+            "v": 3
+          },
+          {
+            "id": "h",
+            "v": true
+          },
+          {
+            "id": "b"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 30",
+    "before": {
+      "fields": {
+        "count": "",
+        "flag": 0
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "f",
+            "v": 2
+          },
+          {
+            "id": "d",
+            "v": 2
+          },
+          {
+            "id": "a",
+            "v": "yz"
+          },
+          {
+            "id": "e",
+            "v": 0
+          }
+        ],
+        "later": [
+          {
+            "id": "a",
+            "v": 1
+          },
+          {
+            "id": "e",
+            "v": null
+          },
+          {
+            "id": "c"
+          },
+          {
+            "id": "b",
+            "v": 1
+          },
+          {
+            "id": "g",
+            "v": "x"
+          }
+        ],
+        "open": [
+          {
+            "id": "g"
+          },
+          {
+            "id": "a",
+            "v": "x"
+          },
+          {
+            "id": "b",
+            "v": ""
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "count",
+        "value": "x"
+      },
+      {
+        "op": "set",
+        "field": "flag",
+        "value": "yz"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "f"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "d"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "e"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "b",
+          "v": false
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "h"
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "a",
+          "v": 0
+        }
+      },
+      {
+        "op": "order",
+        "list": "closed",
+        "ids": [
+          "b",
+          "h",
+          "a"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "a"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "b"
+      },
+      {
+        "op": "drop",
+        "list": "later",
+        "id": "g"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "d",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "e"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "c",
+          "v": 2
+        }
+      },
+      {
+        "op": "order",
+        "list": "later",
+        "ids": [
+          "d",
+          "e",
+          "c"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "a"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "b"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "e",
+          "v": false
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "h",
+          "v": "x"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c",
+          "v": ""
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "e",
+          "g",
+          "h",
+          "c"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": "x",
+        "flag": "yz"
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "b",
+            "v": false
+          },
+          {
+            "id": "h"
+          },
+          {
+            "id": "a",
+            "v": 0
+          }
+        ],
+        "later": [
+          {
+            "id": "d",
+            "v": "yz"
+          },
+          {
+            "id": "e"
+          },
+          {
+            "id": "c",
+            "v": 2
+          }
+        ],
+        "open": [
+          {
+            "id": "e",
+            "v": false
+          },
+          {
+            "id": "g"
+          },
+          {
+            "id": "h",
+            "v": "x"
+          },
+          {
+            "id": "c",
+            "v": ""
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "pair 31",
+    "before": {
+      "fields": {
+        "count": ""
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "f"
+          },
+          {
+            "id": "e"
+          },
+          {
+            "id": "c",
+            "v": 2
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "g",
+            "v": true
+          }
+        ],
+        "open": [
+          {
+            "id": "d"
+          },
+          {
+            "id": "f",
+            "v": false
+          },
+          {
+            "id": "e"
+          },
+          {
+            "id": "a"
+          },
+          {
+            "id": "g"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "title",
+        "value": false
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "f"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "e"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "c"
+      },
+      {
+        "op": "drop",
+        "list": "closed",
+        "id": "g"
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "d",
+          "v": 2
+        }
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "a",
+          "v": 1
+        }
+      },
+      {
+        "op": "order",
+        "list": "closed",
+        "ids": [
+          "d",
+          "a",
+          "b"
+        ]
+      },
+      {
+        "op": "list",
+        "list": "later"
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "c",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "f",
+          "v": "yz"
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "d",
+          "v": 0
+        }
+      },
+      {
+        "op": "put",
+        "list": "later",
+        "row": {
+          "id": "e"
+        }
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "e"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "a"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "g"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "f",
+          "v": null
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "d",
+          "v": 1
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "h"
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "f",
+          "d",
+          "h"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "count": "",
+        "title": false
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "d",
+            "v": 2
+          },
+          {
+            "id": "a",
+            "v": 1
+          },
+          {
+            "id": "b"
+          }
+        ],
+        "later": [
+          {
+            "id": "c",
+            "v": 0
+          },
+          {
+            "id": "f",
+            "v": "yz"
+          },
+          {
+            "id": "d",
+            "v": 0
+          },
+          {
+            "id": "e"
+          }
+        ],
+        "open": [
+          {
+            "id": "f",
+            "v": null
+          },
+          {
+            "id": "d",
+            "v": 1
+          },
+          {
+            "id": "h"
+          }
+        ]
+      }
+    }
+  }
+]

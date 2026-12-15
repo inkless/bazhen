@@ -35,5 +35,6 @@ pub mod terminals;
 pub mod text;
 pub mod time;
 pub mod tools;
+pub mod views;
 pub mod waits;
 pub mod wire;

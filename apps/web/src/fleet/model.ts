@@ -144,12 +144,16 @@ export function exitText(exit: ExitStatus): string {
   return "ended";
 }
 
-/** Enough of an id to tell two agents apart at a glance. */
-export const shortId = (id: string) => id.slice(-6);
+/** Enough of an id to tell two agents apart at a glance: its last six characters. */
+export const shortId = (id: string) => Array.from(id).slice(-6).join("");
 
 /**
  * How the page names an agent. A live agent's name is unique among live agents, so it is enough.
  * Closing frees a name for another agent to take, so an ended agent's carries its short id.
+ *
+ * The daemon's view builders label agents too, with `agent_label` in bazhen-protocol's views
+ * module, and both are held to the same cases. This copy goes once the fleet, agent and shells
+ * views replace the web's folding of the event stream.
  */
 export function agentLabel(a: Pick<Agent, "id" | "name" | "project" | "state">): string {
   if (a.name === "") return `${a.project} (${shortId(a.id)})`;
