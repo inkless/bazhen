@@ -130,7 +130,8 @@ pub(crate) fn serve(startup: &Startup) -> ExitCode {
     // under the raised limit, and each holder inherits it.
     let serving = Serving::with(crate::descriptors::raise());
     // Before any child starts, so the kernel keeps each one exited until it is waited for, and its
-    // pid stays its own: a SIGCHLD ignored by whatever started the daemon would reap it at once.
+    // pid stays its own: on Linux, a SIGCHLD ignored by whatever started the daemon would reap it at
+    // once.
     let served = bazhen_host_guard::keep_exited_children()
         .map(say_how_sigchld_was_kept)
         .map_err(|e| Refused::Said(format!("bazhen can't keep its exited children: {e}")))

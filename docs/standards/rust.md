@@ -586,8 +586,10 @@ a caller of a chokepoint included, and judges only in a sandbox (`testing.md` §
 
 `Child::kill`, std's or tokio's, needs no chokepoint on a child the code started, while that child
 is unreaped and is reaped only through that `Child`: until then its pid can't be reused. A
-process inherits an ignored SIGCHLD, or one with `SA_NOCLDWAIT`, across `exec`, and either has the
-kernel reap the child behind its `Child`. So every binary that can run a `Child`'s `kill()` or
+process inherits an ignored SIGCHLD across `exec`, and on Linux that has the kernel reap the child
+behind its `Child`, as `SA_NOCLDWAIT` does once a process sets it. macOS reaps so only for an
+ignore or `SA_NOCLDWAIT` the process set itself, since its `exec` clears the flag it reaps by, but
+the rule holds there too. So every binary that can run a `Child`'s `kill()` or
 `start_kill()`, or start one with `kill_on_drop` not handed `false`, from its product code, its own or its crate's or a crate it depends on, calls
 `keep_exited_children` in its `fn main`, which `make check` reads; an example is held as a
 binary is. Cargo's targets are at its default places, which `make check` holds them to, so it

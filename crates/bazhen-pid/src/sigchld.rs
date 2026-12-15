@@ -1,7 +1,10 @@
 //! SIGCHLD's disposition, which decides whether the kernel keeps an exited child for its parent
 //! to wait for. Ignored, or with `SA_NOCLDWAIT`, it reaps each child itself as it exits, and the
 //! child's pid is free at once: a `Child` that names it, or a group it led, may then be another
-//! process's. A process inherits an ignored SIGCHLD from whatever started it, across `exec`.
+//! process's. A process inherits an ignored SIGCHLD from whatever started it, across `exec`. On
+//! Linux the inherited ignore reaps as one set in the process does. macOS reaps only by a flag
+//! (`P_NOCLDWAIT`) that a `sigaction` in the process sets and `exec` clears, so there an ignore
+//! inherited across `exec` stays ignored but reaps no child.
 
 use std::io;
 
