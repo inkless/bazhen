@@ -19,6 +19,7 @@ use std::sync::{Arc, OnceLock};
 
 use axum::Router;
 use axum::response::Response;
+use axum::routing::MethodRouter;
 use bazhen_protocol::agents::LaunchAgentRequest;
 pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode};
 use bazhen_protocol::edge::is_key_length;
@@ -194,12 +195,40 @@ impl fmt::Debug for PeerMail<'_> {
 }
 
 /// A layer's routes, their paths under `/v1`: those on the socket and loopback HTTP alike, and
-/// those on the socket alone. The core's caller guard is on each, so an agent reaches none of them,
-/// and a caller is the human's or refused.
+/// those on the socket alone. The core's caller guard is on each, so an agent reaches only those
+/// the layer opens to agents, and a caller is the human's or refused. Built a route at a time, so
+/// the core knows each one's path, which axum doesn't tell.
 #[derive(Debug, Default, Clone)]
 pub struct Routes {
-    pub both: Router,
-    pub socket_only: Router,
+    pub(crate) both: Router,
+    pub(crate) socket_only: Router,
+    paths: Vec<String>,
+}
+
+impl Routes {
+    /// These routes, and `route` on `path`, under `/v1`, on the socket and loopback HTTP alike.
+    ///
+    /// # Panics
+    ///
+    /// Where axum's `Router::route` does, which refuses the daemon's start naming the layer.
+    #[must_use]
+    pub fn both(mut self, path: &str, route: MethodRouter) -> Self {
+        self.both = self.both.route(path, route);
+        self.paths.push(format!("/v1{path}"));
+        self
+    }
+
+    /// These routes, and `route` on `path`, under `/v1`, on the socket alone.
+    ///
+    /// # Panics
+    ///
+    /// Where axum's `Router::route` does, which refuses the daemon's start naming the layer.
+    #[must_use]
+    pub fn socket_only(mut self, path: &str, route: MethodRouter) -> Self {
+        self.socket_only = self.socket_only.route(path, route);
+        self.paths.push(format!("/v1{path}"));
+        self
+    }
 }
 
 /// What every handle of a layer's holds: the store, what the layer owns there, and the agents
@@ -905,14 +934,14 @@ fn joining(store: &Writer, routes: &Routes) -> Result<(), String> {
 /// # Errors
 ///
 /// A line naming the first layer the store didn't open with, or whose routes take a path the core
-/// or an earlier layer serves, or bring a fallback of their own.
+/// or an earlier layer serves.
 pub(crate) fn routes(
     store: &Writer,
     layers: &[Layer],
     agents: &Launcher,
 ) -> Result<(Routes, AgentOpen), String> {
     let mut all = Routes::default();
-    let mut open = Vec::new();
+    let mut built = Vec::new();
     for (layer, owner) in owners(store, layers)? {
         let core = RouteCore::new(store.clone(), owner, layer.name, Arc::clone(agents));
         let own = catch_unwind(AssertUnwindSafe(|| (layer.routes)(core))).map_err(|refusal| {
@@ -928,10 +957,10 @@ pub(crate) fn routes(
                 layer.name
             )
         })?;
-        open.extend(opened(layer, &own)?);
         let joined = catch_unwind(AssertUnwindSafe(|| Routes {
             both: all.both.clone().merge(own.both.clone()),
             socket_only: all.socket_only.clone().merge(own.socket_only.clone()),
+            paths: [all.paths.clone(), own.paths.clone()].concat(),
         }))
         .map_err(|refusal| said(refusal.as_ref()).to_owned())
         .and_then(|joined| joining(store, &joined).map(|()| joined))
@@ -942,6 +971,12 @@ pub(crate) fn routes(
             )
         })?;
         all = joined;
+        built.push((layer, own));
+    }
+    let served = [crate::routes::core_paths(), all.paths.clone()].concat();
+    let mut open = Vec::new();
+    for (layer, own) in &built {
+        open.extend(opened(layer, own, &served)?);
     }
     Ok((all, open.into()))
 }
@@ -950,12 +985,14 @@ pub(crate) fn routes(
 /// the caller guard matches one.
 pub(crate) type AgentOpen = Arc<[(String, String)]>;
 
-/// What of `own`, `layer`'s routes, it opens to agents, under `/v1`.
+/// What of `own`, `layer`'s routes, it opens to agents, under `/v1`, given the path of every route
+/// the daemon `served`.
 ///
 /// # Errors
 ///
-/// A line naming the first it doesn't route on its method, and the first only the human may use.
-fn opened(layer: &Layer, own: &Routes) -> Result<Vec<(String, String)>, String> {
+/// A line naming the first it doesn't route on its method, the first only the human may use, and
+/// the first some of whose paths another route serves, which refuses an agent.
+fn opened(layer: &Layer, own: &Routes, served: &[String]) -> Result<Vec<(String, String)>, String> {
     if layer.agent_open.is_empty() {
         return Ok(Vec::new());
     }
@@ -1008,9 +1045,39 @@ fn opened(layer: &Layer, own: &Routes) -> Result<Vec<(String, String)>, String> 
             {
                 return Err(refused("which only the human may use"));
             }
+            if let Some(route) = served.iter().find(|route| lands_elsewhere(&pattern, route)) {
+                return Err(refused(&format!("where {route} serves some of its paths")));
+            }
             Ok((method.to_owned(), pattern))
         })
         .collect()
+}
+
+/// Whether some path `pattern` admits, as the guard matches one, lands on `route` instead, as axum
+/// routes a path: a segment it names where the pattern takes any, before any the pattern names
+/// where it takes any, which axum prefers. A catch-all is taken last.
+fn lands_elsewhere(pattern: &str, route: &str) -> bool {
+    let pattern: Vec<&str> = pattern.split('/').collect();
+    let mut steals = None;
+    for (at, segment) in route.split('/').enumerate() {
+        if segment.starts_with("{*") {
+            return at < pattern.len() && steals == Some(true);
+        }
+        let Some(admitted) = pattern.get(at) else {
+            return false;
+        };
+        match (admitted.starts_with(':'), segment.starts_with('{')) {
+            (false, false) if admitted != &segment => return false,
+            (true, false) => {
+                steals.get_or_insert(true);
+            }
+            (false, true) => {
+                steals.get_or_insert(false);
+            }
+            _ => {}
+        }
+    }
+    route.split('/').count() == pattern.len() && steals == Some(true)
 }
 
 /// Whether `probe`, a layer's routes each answering a teapot past a method's refusal, routes
@@ -1137,15 +1204,10 @@ mod tests {
     };
 
     fn notes(core: RouteCore) -> Routes {
-        Routes {
-            both: Router::new()
-                .route("/notes", get(count).post(add))
-                .route("/notes/kept", post(keep))
-                .with_state(core.clone()),
-            socket_only: Router::new()
-                .route("/notes/terminals", post(reach))
-                .with_state(core),
-        }
+        Routes::default()
+            .both("/notes", get(count).post(add).with_state(core.clone()))
+            .both("/notes/kept", post(keep).with_state(core.clone()))
+            .socket_only("/notes/terminals", post(reach).with_state(core))
     }
 
     async fn add(
@@ -1662,24 +1724,11 @@ mod tests {
     }
 
     fn on_health(_: RouteCore) -> Routes {
-        Routes {
-            both: Router::new().route("/health", get(made)),
-            socket_only: Router::new(),
-        }
+        Routes::default().both("/health", get(made))
     }
 
     fn on_notes(_: RouteCore) -> Routes {
-        Routes {
-            both: Router::new(),
-            socket_only: Router::new().route("/notes", post(made)),
-        }
-    }
-
-    fn falling_back(_: RouteCore) -> Routes {
-        Routes {
-            both: Router::new().route("/others", get(made)).fallback(made),
-            socket_only: Router::new(),
-        }
+        Routes::default().socket_only("/notes", post(made))
     }
 
     #[test]
@@ -1695,7 +1744,6 @@ mod tests {
         let refusals = [
             routes(&writer, &[LAYER, other(on_health)], &Launcher::default()).map(drop),
             routes(&writer, &[LAYER, other(on_notes)], &Launcher::default()).map(drop),
-            routes(&writer, &[LAYER, other(falling_back)], &Launcher::default()).map(drop),
             routes(
                 &writer,
                 &[LAYER, Layer::named("ghost")],
@@ -1714,23 +1762,22 @@ mod tests {
                      Handler for `POST /notes` already exists"
                         .to_owned()
                 ),
-                Err("layer other's routes clash with the core's: Cannot merge two `Router`s that \
-                     both have a fallback"
-                    .to_owned()),
                 Err("layer ghost isn't one its store opened with".to_owned()),
             ]
         );
     }
 
     fn opening(_: RouteCore) -> Routes {
-        Routes {
-            both: Router::new().route("/others/{id}", post(made)),
-            socket_only: Router::new().route("/devices/mine/revoke", post(made)),
-        }
+        Routes::default()
+            .both("/others/{id}", post(made))
+            .both("/agents/{id}/{what}", get(made))
+            .both("/notes/{id}", get(made))
+            .socket_only("/devices/mine/revoke", post(made))
     }
 
     #[test]
-    fn opens_to_agents_only_a_path_a_layer_routes_on_its_method_that_the_human_doesn_t_keep() {
+    fn opens_to_agents_only_a_path_a_layer_routes_on_its_method_that_no_other_route_takes_or_the_human_keeps()
+     {
         let dir = TempDir::new("layer-agent-open");
         let writer = two_layered_store(&dir);
         let opened = |agent_open| {
@@ -1752,6 +1799,8 @@ mod tests {
                 opened(&[("POST", "/others")]),
                 opened(&[("POST", "/others/{*rest}")]),
                 opened(&[("POST", "/devices/mine/revoke")]),
+                opened(&[("GET", "/agents/{id}/{what}")]),
+                opened(&[("GET", "/notes/{id}")]),
             ],
             [
                 Ok(vec![("POST".to_owned(), "/v1/others/:id".to_owned())]),
@@ -1759,24 +1808,26 @@ mod tests {
                 refused("POST /others", "which it doesn't route"),
                 refused("POST /others/{*rest}", "a path the guard can't match"),
                 refused("POST /devices/mine/revoke", "which only the human may use"),
+                refused(
+                    "GET /agents/{id}/{what}",
+                    "where /v1/agents/{id}/rename serves some of its paths",
+                ),
+                refused(
+                    "GET /notes/{id}",
+                    "where /v1/notes/kept serves some of its paths",
+                ),
             ]
         );
     }
 
     fn unrooted(_: RouteCore) -> Routes {
-        Routes {
-            both: Router::new().route("notes", get(made)),
-            socket_only: Router::new(),
-        }
+        Routes::default().both("notes", get(made))
     }
 
     fn twice(_: RouteCore) -> Routes {
-        Routes {
-            both: Router::new()
-                .route("/others", get(made))
-                .route("/others", get(made)),
-            socket_only: Router::new(),
-        }
+        Routes::default()
+            .both("/others", get(made))
+            .both("/others", get(made))
     }
 
     #[test]

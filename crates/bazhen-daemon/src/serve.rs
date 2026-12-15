@@ -1300,10 +1300,7 @@ mod tests {
     fn refuses_to_start_in_a_line_naming_a_layer_whose_routes_take_a_core_path() {
         use crate::layer::{RouteCore, Routes};
         fn on_health(_: RouteCore) -> Routes {
-            Routes {
-                both: axum::Router::new().route("/health", axum::routing::get(|| async { "" })),
-                socket_only: axum::Router::new(),
-            }
+            Routes::default().both("/health", axum::routing::get(|| async { "" }))
         }
         const LAYERS: &[Layer] = &[Layer {
             routes: on_health,

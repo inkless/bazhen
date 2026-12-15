@@ -2059,10 +2059,9 @@ mod tests {
         fn refuses_an_agent_a_layer_s_routes_on_the_socket_and_over_http() {
             let (_dir, store, thread) = daemon();
             let made = || async { axum::http::StatusCode::CREATED };
-            let layered = crate::layer::Routes {
-                both: Router::new().route("/notes", axum::routing::post(made)),
-                socket_only: Router::new().route("/notes/socket", axum::routing::post(made)),
-            };
+            let layered = crate::layer::Routes::default()
+                .both("/notes", axum::routing::post(made))
+                .socket_only("/notes/socket", axum::routing::post(made));
             let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone());
             shared.peers = reading(Ok(peer(150, &[100, 10, 1], None)));
             let gate = crate::routes::Gate {
@@ -2100,10 +2099,8 @@ mod tests {
         fn lets_an_agent_call_a_layer_s_route_only_on_the_method_and_path_the_layer_opens() {
             let (_dir, store, thread) = daemon();
             let made = || async { axum::http::StatusCode::CREATED };
-            let layered = crate::layer::Routes {
-                both: Router::new().route("/notes/{id}", axum::routing::post(made).get(made)),
-                socket_only: Router::new(),
-            };
+            let layered = crate::layer::Routes::default()
+                .both("/notes/{id}", axum::routing::post(made).get(made));
             let open = std::sync::Arc::from([("POST".to_owned(), "/v1/notes/:id".to_owned())]);
             let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone())
                 .with_agent_open(open);
@@ -2144,10 +2141,9 @@ mod tests {
                     .route("/agents/{id}/{what}", axum::routing::get(made))
                     .route("/tasks/archive", axum::routing::get(made))
             };
-            let layered = crate::layer::Routes {
-                both: both(),
-                socket_only: Router::new(),
-            };
+            let layered = crate::layer::Routes::default()
+                .both("/agents/{id}/{what}", axum::routing::get(made))
+                .both("/tasks/archive", axum::routing::get(made));
             let open =
                 std::sync::Arc::from([("GET".to_owned(), "/v1/agents/:id/:what".to_owned())]);
             let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone())
