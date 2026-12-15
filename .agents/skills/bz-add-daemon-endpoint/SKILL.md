@@ -43,10 +43,13 @@ Never rename, remove or tighten anything that has shipped: every client on `/v1`
    to the domain, which owns the store writes and the terminals. Anything that blocks runs off the
    runtime (`docs/standards/rust.md` § Async and the daemon). It answers with the response type
    from `bazhen-protocol`, as `axum::Json`, never a `serde_json::Value` built by hand.
-5. **Route it,** in `crates/bazhen-daemon/src/routes.rs`: `socket_router` for the Unix socket,
-   and `http_router` too if the web client calls it, under its nest without the `/v1` prefix. A
-   path left out answers 404 through `unrouted`. A route that takes more than axum's default body,
-   or should take less, says so with `DefaultBodyLimit`, as the shell report routes do. Add the
+5. **Route it,** once, in `core_routes` in `crates/bazhen-daemon/src/routes.rs`, its path
+   without the `/v1` prefix: `.both` serves it on the Unix socket and over HTTP. Only a route
+   whose point is to be on one listener is `.socket_only` or `.http_only`, with a comment saying
+   why, and goes in the list that
+   `serves_every_core_route_on_both_listeners_but_those_named_one_s_alone` pins. A path no route
+   serves answers 404 through `unrouted`. A route that takes more than axum's default body, or
+   should take less, says so with `DefaultBodyLimit`, as the shell report routes do. Add the
    message and a path to `ROUTES` in `crates/bazhen-daemon/src/routes/edge.rs`, so the route is
    held to refuse exactly what its edge check refuses, case by case over the corpus
    `make schema` writes.
@@ -99,8 +102,9 @@ Never rename, remove or tighten anything that has shipped: every client on `/v1`
 - **A route left out of `AGENT_OPEN` refuses agents.** That is the safe default, but an agent's
   own tool that needs the route fails with 403 until it is listed.
 - **Never match a failure by its message text.** Map the variant; the text is for people.
-- **The two routers are separate lists.** A route on the socket alone isn't reachable from the
-  web client, and stop and pairing codes stay off HTTP on purpose.
+- **A route on one listener alone is a decision, not a default.** One on the socket alone isn't
+  reachable from the web client, and stop, pairing codes and the hooks stay off HTTP on purpose.
+  Never widen a route's reach without saying why.
 
 ## Rationalizations
 

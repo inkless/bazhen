@@ -49,27 +49,23 @@ mod tests {
     use serde_json::Value;
     use tower::ServiceExt;
 
-    use crate::routes::{Gate, Shared, Stop, guard, http_router, socket_router};
+    use crate::routes::{Gate, Shared, Stop, core_routes, guard, http_router, socket_router};
+    use crate::waits::On;
 
-    const ROUTES: &str = include_str!("../routes.rs");
     const HOST: &str = "127.0.0.1:7900";
     const ORIGIN: &str = "http://127.0.0.1:7900";
 
-    /// The path literals of the routers that take an id, as each listener serves them.
+    /// The paths of the core's routes that take an id, as each listener serves them.
     fn id_routes() -> (Vec<String>, Vec<String>) {
-        let routers = ROUTES.split("#[cfg(test)]\nmod edge;").next().unwrap();
-        let mut socket = Vec::new();
-        let mut http = Vec::new();
-        for literal in routers.split('"').skip(1).step_by(2) {
-            if !literal.starts_with('/') || !literal.contains("{id}") {
-                continue;
-            }
-            match literal.strip_prefix("/v1") {
-                Some(path) => socket.push(format!("/v1{path}")),
-                None => http.push(format!("/v1{literal}")),
-            }
-        }
-        (socket, http)
+        let served = |on| {
+            core_routes(on)
+                .reaches
+                .into_iter()
+                .filter(|&(path, reach)| path.contains("{id}") && reach.serves(on))
+                .map(|(path, _)| format!("/v1{path}"))
+                .collect()
+        };
+        (served(On::Socket), served(On::Http))
     }
 
     fn router(http: bool) -> Router {

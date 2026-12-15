@@ -44,6 +44,7 @@ use crate::shell_routes;
 use crate::shells::Shells;
 use crate::tasks::{self, Refused};
 use crate::terminal_routes;
+use crate::waits::On;
 use crate::writer::Writer;
 
 /// Why the daemon stopped, as its last line says.
@@ -607,187 +608,163 @@ pub(crate) fn refuse_upgrade(status: StatusCode) -> Response {
     (status, [(axum::http::header::CONNECTION, "close")]).into_response()
 }
 
-/// The core's routes as they are added, with each one's path, which axum doesn't tell.
+/// Which listeners serve a core route. A route is on both unless being on one alone is its point.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    Both,
+    SocketOnly,
+    HttpOnly,
+}
+
+impl Reach {
+    fn serves(self, on: On) -> bool {
+        matches!(
+            (self, on),
+            (Self::Both, _) | (Self::SocketOnly, On::Socket) | (Self::HttpOnly, On::Http)
+        )
+    }
+}
+
+/// The core's routes for one listener as they are added, with every route's path and reach,
+/// served there or not, which axum doesn't tell.
 struct Listed {
+    on: On,
     router: Router<Shared>,
-    paths: Vec<&'static str>,
+    reaches: Vec<(&'static str, Reach)>,
 }
 
 impl Listed {
-    fn new() -> Self {
+    fn new(on: On) -> Self {
         Self {
+            on,
             router: Router::new(),
-            paths: Vec::new(),
+            reaches: Vec::new(),
         }
     }
 
-    fn route(mut self, path: &'static str, route: MethodRouter<Shared>) -> Self {
-        self.router = self.router.route(path, route);
-        self.paths.push(path);
+    fn both(self, path: &'static str, route: MethodRouter<Shared>) -> Self {
+        self.route(path, Reach::Both, route)
+    }
+
+    fn socket_only(self, path: &'static str, route: MethodRouter<Shared>) -> Self {
+        self.route(path, Reach::SocketOnly, route)
+    }
+
+    fn http_only(self, path: &'static str, route: MethodRouter<Shared>) -> Self {
+        self.route(path, Reach::HttpOnly, route)
+    }
+
+    fn route(mut self, path: &'static str, reach: Reach, route: MethodRouter<Shared>) -> Self {
+        if reach.serves(self.on) {
+            self.router = self.router.route(path, route);
+        }
+        self.reaches.push((path, reach));
         self
     }
 }
 
 /// The path of every route the core serves, on the socket or over HTTP, under `/v1`.
 pub(crate) fn core_paths() -> Vec<String> {
-    let socket = socket_routes().paths.into_iter().map(str::to_owned);
-    let http = http_routes()
-        .paths
+    core_routes(On::Socket)
+        .reaches
         .into_iter()
-        .map(|path| format!("/v1{path}"));
-    socket.chain(http).collect()
+        .map(|(path, _)| format!("/v1{path}"))
+        .collect()
 }
 
-/// The socket's own routes, each path as listed. Stop is here only: over HTTP, anything able to
-/// send a request could end the daemon.
-fn socket_routes() -> Listed {
-    Listed::new()
-        .route("/v1/health", get(health))
-        .route("/v1/caller", get(callers::caller))
-        .route("/v1/state", get(state))
-        .route("/v1/roles", get(roles))
-        .route("/v1/keys", get(keys))
-        .route("/v1/events", get(stream))
-        .route(
-            "/v1/terminals/{id}/stream",
-            get(crate::stream::route::stream),
-        )
-        .route("/v1/tasks", post(create_task))
-        .route("/v1/tasks/{id}", get(show_task))
-        .route("/v1/tasks/{id}/notes", post(crate::task_verbs::note))
-        .route("/v1/tasks/{id}/assign", post(crate::task_verbs::assign))
-        .route(
-            "/v1/tasks/{id}/messages",
-            post(crate::task_verbs::broadcast),
-        )
-        .route("/v1/tasks/{id}/unassign", post(crate::task_verbs::unassign))
-        .route("/v1/escalations", post(crate::task_verbs::escalate))
-        .route("/v1/tasks/delegate", post(crate::task_verbs::delegate))
-        .route("/v1/tasks/{id}/finish", post(crate::task_verbs::finish))
-        .route("/v1/pairing/codes", post(paired::issue))
-        .route("/v1/devices", get(paired::list))
-        .route("/v1/devices/{id}/revoke", post(paired::revoke))
-        .route("/v1/notices/{id}/dismiss", post(paired::dismiss))
-        .route("/v1/agents", post(agent_routes::launch))
-        .route("/v1/agents/default-name", post(agent_routes::default_name))
-        .route(
-            "/v1/harnesses/{harness}/sessions",
-            get(agent_routes::past_sessions),
-        )
-        .route("/v1/agents/{id}/rename", post(agent_routes::rename))
-        .route("/v1/agents/{id}/close", post(agent_routes::close))
-        .route("/v1/agents/{id}/signal", post(agent_routes::signal))
-        .route("/v1/agents/{id}/respawn", post(agent_routes::respawn))
-        .route("/v1/agents/{id}/relaunch", post(agent_routes::relaunch))
-        .route(
-            "/v1/agents/{id}/messages",
-            get(crate::mail::messages).post(crate::mail::send),
-        )
-        .route("/v1/messages/wait", post(crate::waits::messages))
-        .route("/v1/waits", post(crate::waits::condition::wait))
-        .route("/v1/attention/{id}/answer", post(crate::attention::answer))
-        .route("/v1/attention/{id}/reply", post(crate::attention::reply))
-        .route(
-            "/v1/attention/{id}/dismiss",
-            post(crate::attention::dismiss),
-        )
-        .route("/v1/attention/{id}/resend", post(crate::attention::resend))
-        // A hook carries what its harness sent, such as a whole file an edit wrote, and the
-        // TypeScript daemon bounded neither body.
-        .route(
-            "/v1/hooks",
-            post(crate::hooks::hook).layer(DefaultBodyLimit::disable()),
-        )
-        .route(
-            "/v1/hooks/ack",
-            post(crate::hooks::ack).layer(DefaultBodyLimit::disable()),
-        )
-        .route("/v1/shells", post(shell_routes::open))
-        .route("/v1/shells/{id}/close", post(shell_routes::close))
-        .route("/v1/shells/{id}/restart", post(shell_routes::restart))
-        .route("/v1/shells/{id}/rename", post(shell_routes::rename))
-        .route("/v1/shells/{id}/unlink", post(shell_routes::unlink))
-        // A shell's integration reports over the socket only, never HTTP.
-        .route(
-            "/v1/shells/{id}/report",
-            post(shell_routes::report).layer(DefaultBodyLimit::max(shell_routes::REPORT_MAX_BYTES)),
-        )
-        .route(
-            "/v1/shells/{id}/prompt",
-            post(shell_routes::prompt).layer(DefaultBodyLimit::max(shell_routes::PROMPT_MAX_BYTES)),
-        )
-        .route(
-            "/v1/shells/{id}/decline",
-            post(shell_routes::decline)
-                .layer(DefaultBodyLimit::max(shell_routes::PROMPT_MAX_BYTES)),
-        )
-        .route("/v1/terminals/{id}/screen", get(terminal_routes::screen))
-        .route("/v1/daemon/doctor", get(crate::doctor::doctor))
-        // The user's whole environment: the socket's alone, and never logged.
-        .route("/v1/daemon/env", post(crate::doctor::refresh_env))
-        .route("/v1/daemon/stop", post(stop))
-}
-
-/// The loopback HTTP listener's own routes, their paths under `/v1`, each as listed.
-fn http_routes() -> Listed {
-    Listed::new()
-        .route("/health", get(health))
-        .route("/caller", get(callers::caller))
-        .route("/state", get(state))
-        .route("/roles", get(roles))
-        .route("/keys", get(keys))
-        .route("/events", get(stream))
-        .route("/terminals/{id}/stream", get(crate::stream::route::stream))
-        .route("/tasks", post(create_task))
-        .route("/tasks/{id}", get(show_task))
-        .route("/tasks/{id}/notes", post(crate::task_verbs::note))
-        .route("/tasks/{id}/assign", post(crate::task_verbs::assign))
-        .route("/tasks/{id}/messages", post(crate::task_verbs::broadcast))
-        .route("/tasks/{id}/unassign", post(crate::task_verbs::unassign))
-        .route("/tasks/{id}/finish", post(crate::task_verbs::finish))
-        .route("/escalations", post(crate::task_verbs::escalate))
-        .route("/tasks/delegate", post(crate::task_verbs::delegate))
-        .route("/pairing", post(paired::pair))
-        .route("/notices/{id}/dismiss", post(paired::dismiss))
-        .route("/agents", post(agent_routes::launch))
-        .route("/agents/default-name", post(agent_routes::default_name))
-        .route(
+/// The core's routes, their paths under `/v1`, each listed once with the listeners it is on, as
+/// `on` serves them.
+fn core_routes(on: On) -> Listed {
+    Listed::new(on)
+        .both("/health", get(health))
+        .both("/caller", get(callers::caller))
+        .both("/state", get(state))
+        .both("/roles", get(roles))
+        .both("/keys", get(keys))
+        .both("/events", get(stream))
+        .both("/terminals/{id}/stream", get(crate::stream::route::stream))
+        .both("/tasks", post(create_task))
+        .both("/tasks/{id}", get(show_task))
+        .both("/tasks/{id}/notes", post(crate::task_verbs::note))
+        .both("/tasks/{id}/assign", post(crate::task_verbs::assign))
+        .both("/tasks/{id}/messages", post(crate::task_verbs::broadcast))
+        .both("/tasks/{id}/unassign", post(crate::task_verbs::unassign))
+        .both("/escalations", post(crate::task_verbs::escalate))
+        .both("/tasks/delegate", post(crate::task_verbs::delegate))
+        .both("/tasks/{id}/finish", post(crate::task_verbs::finish))
+        // Whoever pairs and revokes devices is the owner at this machine: over HTTP, a paired
+        // device could let in another, or keep out the owner's.
+        .socket_only("/pairing/codes", post(paired::issue))
+        .socket_only("/devices", get(paired::list))
+        .socket_only("/devices/{id}/revoke", post(paired::revoke))
+        // How a browser pairs. A caller on the socket is the owner already.
+        .http_only("/pairing", post(paired::pair))
+        .both("/notices/{id}/dismiss", post(paired::dismiss))
+        .both("/agents", post(agent_routes::launch))
+        .both("/agents/default-name", post(agent_routes::default_name))
+        .both(
             "/harnesses/{harness}/sessions",
             get(agent_routes::past_sessions),
         )
-        .route("/agents/{id}/rename", post(agent_routes::rename))
-        .route("/agents/{id}/close", post(agent_routes::close))
-        .route("/agents/{id}/signal", post(agent_routes::signal))
-        .route("/agents/{id}/respawn", post(agent_routes::respawn))
-        .route("/agents/{id}/relaunch", post(agent_routes::relaunch))
-        .route(
+        .both("/agents/{id}/rename", post(agent_routes::rename))
+        .both("/agents/{id}/close", post(agent_routes::close))
+        .both("/agents/{id}/signal", post(agent_routes::signal))
+        .both("/agents/{id}/respawn", post(agent_routes::respawn))
+        .both("/agents/{id}/relaunch", post(agent_routes::relaunch))
+        .both(
             "/agents/{id}/messages",
             get(crate::mail::messages).post(crate::mail::send),
         )
-        .route("/messages/wait", post(crate::waits::messages))
-        .route("/waits", post(crate::waits::condition::wait))
-        .route("/attention/{id}/answer", post(crate::attention::answer))
-        .route("/attention/{id}/reply", post(crate::attention::reply))
-        .route("/attention/{id}/dismiss", post(crate::attention::dismiss))
-        .route("/attention/{id}/resend", post(crate::attention::resend))
-        .route("/shells", post(shell_routes::open))
-        .route("/shells/{id}/close", post(shell_routes::close))
-        .route("/shells/{id}/restart", post(shell_routes::restart))
-        .route("/shells/{id}/rename", post(shell_routes::rename))
-        .route("/shells/{id}/unlink", post(shell_routes::unlink))
-        .route("/terminals/{id}/screen", get(terminal_routes::screen))
+        .both("/messages/wait", post(crate::waits::messages))
+        .both("/waits", post(crate::waits::condition::wait))
+        .both("/attention/{id}/answer", post(crate::attention::answer))
+        .both("/attention/{id}/reply", post(crate::attention::reply))
+        .both("/attention/{id}/dismiss", post(crate::attention::dismiss))
+        .both("/attention/{id}/resend", post(crate::attention::resend))
+        // A hook names its agent itself, past the caller guard (`SELF_IDENTIFIED`), so only the
+        // owner's socket may carry one. It carries what its harness sent, such as a whole file an
+        // edit wrote, and the TypeScript daemon bounded neither body.
+        .socket_only(
+            "/hooks",
+            post(crate::hooks::hook).layer(DefaultBodyLimit::disable()),
+        )
+        .socket_only(
+            "/hooks/ack",
+            post(crate::hooks::ack).layer(DefaultBodyLimit::disable()),
+        )
+        .both("/shells", post(shell_routes::open))
+        .both("/shells/{id}/close", post(shell_routes::close))
+        .both("/shells/{id}/restart", post(shell_routes::restart))
+        .both("/shells/{id}/rename", post(shell_routes::rename))
+        .both("/shells/{id}/unlink", post(shell_routes::unlink))
+        // A shell's integration reports from inside the shell, over the socket only, never HTTP.
+        .socket_only(
+            "/shells/{id}/report",
+            post(shell_routes::report).layer(DefaultBodyLimit::max(shell_routes::REPORT_MAX_BYTES)),
+        )
+        .socket_only(
+            "/shells/{id}/prompt",
+            post(shell_routes::prompt).layer(DefaultBodyLimit::max(shell_routes::PROMPT_MAX_BYTES)),
+        )
+        .socket_only(
+            "/shells/{id}/decline",
+            post(shell_routes::decline)
+                .layer(DefaultBodyLimit::max(shell_routes::PROMPT_MAX_BYTES)),
+        )
+        .both("/terminals/{id}/screen", get(terminal_routes::screen))
+        // The runtime and its holders as they are, for the CLI on this machine.
+        .socket_only("/daemon/doctor", get(crate::doctor::doctor))
+        // The user's whole environment: the socket's alone, and never logged.
+        .socket_only("/daemon/env", post(crate::doctor::refresh_env))
+        // Over HTTP, anything able to send a request could end the daemon.
+        .socket_only("/daemon/stop", post(stop))
 }
 
-/// The socket's routes. Stop is here only: over HTTP, anything able to send a request could end
-/// the daemon.
-#[cfg(test)]
-pub(crate) fn socket_router(shared: Shared) -> Router {
-    socket_router_with(shared, Routes::default())
-}
-
-/// The socket's routes and the layers', theirs under `/v1`, every route behind the same guards.
-pub(crate) fn socket_router_with(shared: Shared, layers: Routes) -> Router {
-    socket_routes()
+/// The core's routes for the listener `on` and `layers`', under `/v1`: each refusing an upgrade
+/// but to `UPGRADE_ROUTES`, an agent but on a route opened to agents, and a method it doesn't
+/// serve with the protocol's error.
+fn api(shared: &Shared, on: On, layers: Router) -> Router {
+    core_routes(on)
         .router
         .route_layer(middleware::from_fn_with_state(
             shared.clone(),
@@ -797,11 +774,23 @@ pub(crate) fn socket_router_with(shared: Shared, layers: Routes) -> Router {
         .fallback(unrouted)
         .method_not_allowed_fallback(unrouted)
         .with_state(shared.clone())
-        .merge(switching_none(
-            &shared,
-            Router::new().nest("/v1", layers.both.merge(layers.socket_only)),
-        ))
-        .layer(Extension(crate::waits::On::Socket))
+        .merge(switching_none(shared, layers))
+        .layer(Extension(on))
+}
+
+/// The socket's routes.
+#[cfg(test)]
+pub(crate) fn socket_router(shared: Shared) -> Router {
+    socket_router_with(shared, Routes::default())
+}
+
+/// The socket's routes and the layers', every route behind the same guard. The API is nested at
+/// `/v1` as over HTTP, and every other path, `/v1/` itself included, is `unrouted`.
+pub(crate) fn socket_router_with(shared: Shared, layers: Routes) -> Router {
+    let api = api(&shared, On::Socket, layers.both.merge(layers.socket_only));
+    Router::new()
+        .nest("/v1", api)
+        .fallback(unrouted)
         .layer(middleware::from_fn_with_state(shared, callers::guard))
 }
 
@@ -824,18 +813,7 @@ pub(crate) fn http_router_with(shared: Shared, gate: Gate, layers: Router) -> Ro
         gate: Arc::clone(&gate),
         shared: shared.clone(),
     };
-    let api = http_routes()
-        .router
-        .route_layer(middleware::from_fn_with_state(
-            shared.clone(),
-            callers::opened_routes_only,
-        ))
-        .route_layer(middleware::from_fn(upgrade_routes_only))
-        .fallback(unrouted)
-        .method_not_allowed_fallback(unrouted)
-        .with_state(shared.clone())
-        .merge(switching_none(&shared, layers))
-        .layer(Extension(crate::waits::On::Http))
+    let api = api(&shared, On::Http, layers)
         // Past the pairing gate, the caller's process: an agent is refused as on the socket.
         .layer(middleware::from_fn_with_state(
             shared.clone(),
@@ -1575,6 +1553,62 @@ mod tests {
                     "runtimes": [],
                 })
             )
+        );
+    }
+
+    /// Each core route is on both listeners but those whose being on one alone is their point:
+    /// the owner's devices, hooks, a shell's integration and the daemon's controls on the
+    /// socket, and pairing a browser over HTTP.
+    #[test]
+    fn serves_every_core_route_on_both_listeners_but_those_named_one_s_alone() {
+        let reaching = |wanted| {
+            core_routes(On::Socket)
+                .reaches
+                .into_iter()
+                .filter(|&(_, reach)| reach == wanted)
+                .map(|(path, _)| path)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            reaching(Reach::SocketOnly),
+            [
+                "/pairing/codes",
+                "/devices",
+                "/devices/{id}/revoke",
+                "/hooks",
+                "/hooks/ack",
+                "/shells/{id}/report",
+                "/shells/{id}/prompt",
+                "/shells/{id}/decline",
+                "/daemon/doctor",
+                "/daemon/env",
+                "/daemon/stop",
+            ]
+        );
+        assert_eq!(reaching(Reach::HttpOnly), ["/pairing"]);
+    }
+
+    /// The socket serves the API nested at `/v1`, as HTTP does: its own routes and the shared
+    /// ones at their whole paths, and neither HTTP's alone nor a path outside the nest.
+    #[test]
+    fn the_socket_serves_its_routes_at_their_whole_paths_and_none_of_http_s_alone() {
+        let answered = |method, path| send(socket_router(shared()), request(method, path, &[]));
+        let unrouted = (404, json!("404 Not Found"));
+        assert_eq!(answered("GET", "/v1/health").0, 200);
+        assert_ne!(answered("GET", "/v1/daemon/doctor"), unrouted);
+        assert_eq!(
+            [
+                answered("POST", "/v1/pairing"),
+                answered("GET", "/health"),
+                answered("GET", "/v1"),
+                answered("GET", "/v1/"),
+            ],
+            [
+                unrouted.clone(),
+                unrouted.clone(),
+                unrouted.clone(),
+                unrouted
+            ]
         );
     }
 
