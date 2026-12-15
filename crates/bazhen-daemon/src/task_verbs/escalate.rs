@@ -14,10 +14,10 @@ use bazhen_store::Writer as StoreWriter;
 use serde::Serialize;
 
 use super::{Granting, check_caller, granting};
+use crate::attention::printable;
 use crate::callers::{Caller, caller_of};
 use crate::mail::Sending;
 use crate::routes::Shared;
-use crate::task_mail::printable;
 
 /// How many of an agent's escalations may wait for the human at once.
 const OPEN_ESCALATIONS: usize = 5;

@@ -313,25 +313,16 @@ fn words_the_mail_a_finish_sends() {
 }
 
 #[test]
-fn sums_a_finish_up_for_the_inbox_on_one_line_cut_short_whole() {
+fn sums_a_finish_up_for_the_inbox_on_one_line() {
     let task = named();
-    let long = format!("{}\u{1f600}z", "x".repeat(498));
     assert_eq!(
         [
             done_summary(&task, None),
             done_summary(&task, Some("line one\n\tline two")),
-            printable("\u{ad}\u{200b} a\u{0}\u{7f}\u{2066}b \u{feff}"),
-            printable(&long),
-            printable(&"y".repeat(500)),
-            printable("one\u{2028}two\u{2029}three"),
         ],
         [
             format!("Task {TASK} (\"Fix the build\") is done."),
             format!("Task {TASK} (\"Fix the build\") is done: line one line two"),
-            "a b".to_owned(),
-            format!("{}…", "x".repeat(498)),
-            "y".repeat(500),
-            "one two three".to_owned(),
         ]
     );
 }

@@ -24,12 +24,13 @@ use serde::Serialize;
 
 use super::{Grant, Granting, Under, brief_of, check_caller, granting};
 use crate::agents::{AgentError, Agents};
+use crate::attention::printable;
 use crate::callers::{Caller, caller_of};
 use crate::failure::failure_detail;
 use crate::mail::{CLOSED_CALLER, Queued, Sending};
 use crate::roles::RolesNow;
 use crate::routes::Shared;
-use crate::task_mail::{printable, summary_title};
+use crate::task_mail::summary_title;
 
 /// The delegation as the TypeScript daemon kept it under its key: the agent as resolved, and
 /// no agent when it launches one.

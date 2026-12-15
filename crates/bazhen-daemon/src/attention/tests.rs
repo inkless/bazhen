@@ -498,3 +498,22 @@ fn offers_a_layer_s_kind_no_reply_once_its_agent_is_gone() {
     f.set_state(&f.to.clone(), "closed");
     assert_eq!(offered(&f), (200, vec![json!(["dismiss"])]));
 }
+
+#[test]
+fn sums_an_item_for_the_inbox_on_one_line_cut_short_whole() {
+    let long = format!("{}\u{1f600}z", "x".repeat(498));
+    assert_eq!(
+        [
+            printable("\u{ad}\u{200b} a\u{0}\u{7f}\u{2066}b \u{feff}"),
+            printable(&long),
+            printable(&"y".repeat(500)),
+            printable("one\u{2028}two\u{2029}three"),
+        ],
+        [
+            "a b".to_owned(),
+            format!("{}…", "x".repeat(498)),
+            "y".repeat(500),
+            "one two three".to_owned(),
+        ]
+    );
+}
