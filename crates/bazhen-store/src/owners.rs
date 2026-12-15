@@ -200,7 +200,7 @@ fn ownership_clashes(
 }
 
 /// What `layers`' kinds of item claim that they mayn't, each said in a line into `out`: no name,
-/// one a core kind or another layer's has, and an action but reply and dismiss.
+/// one a core kind or another layer's has, no label, and an action but reply and dismiss.
 fn attention_clashes(layers: &[Segment], out: &mut Vec<String>) {
     let mut kinds: BTreeMap<&str, &str> = BTreeMap::new();
     for layer in layers {
@@ -217,6 +217,12 @@ fn attention_clashes(layers: &[Segment], out: &mut Vec<String>) {
             } else if let Some(first) = kinds.insert(kind.name, layer.name) {
                 out.push(format!(
                     "{} raises {}, which {first} raises",
+                    layer.name, kind.name
+                ));
+            }
+            if kind.label.trim().is_empty() {
+                out.push(format!(
+                    "{}'s {} has no label for a screen to draw",
                     layer.name, kind.name
                 ));
             }
@@ -506,6 +512,8 @@ mod tests {
             AttentionKindSpec {
                 name,
                 summary: "s",
+                label: "l",
+                tone: bazhen_protocol::views::Tone::Neutral,
                 actions,
                 held: false,
             }
@@ -539,6 +547,45 @@ mod tests {
                 "notes's note.lost offers Allow, which a layer's item can't: only reply and dismiss",
                 "notes's note.lost offers Resend, which a layer's item can't: only reply and dismiss",
                 "other raises note.stale, which notes raises",
+            ]
+        );
+    }
+
+    #[test]
+    fn refuses_a_layer_kind_a_screen_would_draw_with_no_label() {
+        use bazhen_protocol::mail::AttentionAction;
+        use bazhen_protocol::views::Tone;
+
+        use crate::AttentionKindSpec;
+
+        const fn kind(name: &'static str, label: &'static str) -> AttentionKindSpec {
+            AttentionKindSpec {
+                name,
+                summary: "s",
+                label,
+                tone: Tone::Neutral,
+                actions: &[AttentionAction::Dismiss],
+                held: false,
+            }
+        }
+        const NOTES: &[AttentionKindSpec] = &[
+            kind("note.stale", "Stale note"),
+            kind("note.blank", ""),
+            kind("note.spaced", " \t"),
+        ];
+        let notes = Segment {
+            name: "notes",
+            owns: &[],
+            adopts: &[],
+            migrations: &[],
+            events: &[],
+            attention: NOTES,
+        };
+        assert_eq!(
+            clashes(MIGRATIONS, &[notes]).unwrap(),
+            [
+                "notes's note.blank has no label for a screen to draw",
+                "notes's note.spaced has no label for a screen to draw",
             ]
         );
     }

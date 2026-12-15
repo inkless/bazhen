@@ -82,6 +82,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-14-agent-labels",
         "keeps_an_agents_labels_until_it_goes",
     ),
+    (
+        "2026-12-14-attention-closed-order",
+        "finds_the_latest_closed_items_by_an_index_not_by_reading_every_item",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

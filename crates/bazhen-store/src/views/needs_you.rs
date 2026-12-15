@@ -1,0 +1,399 @@
+//! `needs_you`: every open item and notice for the human, the most urgent first, and the latest
+//! closed ones, as many as the app asks: a step of 20 up to 200, which the protocol holds args to.
+
+use std::cmp::Reverse;
+
+use bazhen_protocol::ids::{AgentId, AttentionId};
+use bazhen_protocol::mail::{AttentionAction, AttentionCloseReason, AttentionKind};
+use bazhen_protocol::notices::{NoticeCloseReason, NoticeDevice};
+use bazhen_protocol::views::{
+    NeedRow, NeedSource, NeedsYouArgs, NeedsYouFields, NeedsYouLists, NeedsYouView, Tone,
+    agent_label,
+};
+
+use super::{ViewError, ViewerClass};
+use crate::agent_snapshot::kept_detail;
+use crate::agents::{ENDED, word};
+use crate::events::{Kinds, Reads};
+use crate::{AttentionView, OpenAttention};
+
+/// How soon a kind wants the human: an approval, a question and a harness that hasn't come up
+/// hold an agent up, so they come first; then failures; then the rest, notices among them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Urgency {
+    HoldsUp,
+    Failed,
+    Rest,
+}
+
+/// Every open item, and the latest closed, as many as asked, each with its agent: by an index on
+/// state and the event that last changed it, not by reading every item there has been.
+pub(crate) const ITEM_NEEDS: &str = "SELECT i.id, i.agent_session_id, i.state, i.close_reason,
+     i.summary, i.kind, i.task_id, i.message_id, i.tool_use_id, i.main_agent = 1, i.detail,
+     opened.ts, i.created_event_id, shut.ts, i.updated_event_id, a.state, a.name, a.project
+   FROM attention_items i JOIN events opened ON opened.id = i.created_event_id
+     JOIN events shut ON shut.id = i.updated_event_id
+     LEFT JOIN agent_sessions a ON a.id = i.agent_session_id
+   WHERE i.state = 'open' OR i.id IN (
+     SELECT id FROM attention_items WHERE state = 'closed'
+     ORDER BY updated_event_id DESC LIMIT ?)";
+
+/// A row and what it is ordered by: its urgency and the event that opened it, while it is open;
+/// the event that closed it, once closed.
+struct Need {
+    urgency: Urgency,
+    event: i64,
+    row: NeedRow,
+}
+
+impl Reads<'_> {
+    /// The `needs_you` view as `viewer` is shown it. The kinds of item layers raise are named
+    /// and drawn as `kinds` declares them, and what can be done about an open item is `view`'s
+    /// to say.
+    ///
+    /// # Errors
+    ///
+    /// A stored row that doesn't read as the protocol's.
+    pub fn needs_you(
+        self,
+        viewer: ViewerClass,
+        args: NeedsYouArgs,
+        kinds: &Kinds,
+        view: &dyn AttentionView,
+    ) -> Result<NeedsYouView, ViewError> {
+        let closed = args.closed;
+        let mut open = Vec::new();
+        let mut shut = Vec::new();
+        for need in self
+            .attention_needs(viewer, closed, kinds, view)?
+            .into_iter()
+            .chain(self.notice_needs(viewer, closed)?)
+        {
+            if need.row.closed_at.is_none() {
+                open.push(need);
+            } else {
+                shut.push(need);
+            }
+        }
+        open.sort_by_key(|need| (need.urgency, Reverse(need.event)));
+        shut.sort_by_key(|need| Reverse(need.event));
+        shut.truncate(usize::try_from(closed).unwrap_or(usize::MAX));
+        let closed_count: i64 = self.0.query_row(
+            "SELECT (SELECT count(*) FROM attention_items WHERE state = 'closed')
+               + (SELECT count(*) FROM notices WHERE state = 'closed')",
+            (),
+            |row| row.get(0),
+        )?;
+        Ok(NeedsYouView {
+            fields: NeedsYouFields {
+                closed_count: u64::try_from(closed_count).unwrap_or(0),
+            },
+            lists: NeedsYouLists {
+                open: open.into_iter().map(|need| need.row).collect(),
+                closed: shut.into_iter().map(|need| need.row).collect(),
+            },
+        })
+    }
+
+    /// Every open item, and the latest `closed` closed.
+    fn attention_needs(
+        self,
+        viewer: ViewerClass,
+        closed: u32,
+        kinds: &Kinds,
+        view: &dyn AttentionView,
+    ) -> Result<Vec<Need>, ViewError> {
+        let mut statement = self.0.prepare(ITEM_NEEDS)?;
+        let rows = statement
+            .query_map([closed], |row| {
+                Ok(ItemRow {
+                    id: row.get(0)?,
+                    agent_id: row.get(1)?,
+                    open: row.get::<_, String>(2)? == "open",
+                    close_reason: row.get(3)?,
+                    summary: row.get(4)?,
+                    kind: row.get(5)?,
+                    task_id: row.get(6)?,
+                    message_id: row.get(7)?,
+                    tool_use_id: row.get(8)?,
+                    main_agent: row.get(9)?,
+                    detail: row.get(10)?,
+                    opened_at: row.get(11)?,
+                    opened_event: row.get(12)?,
+                    closed_at: row.get(13)?,
+                    closed_event: row.get(14)?,
+                    agent_label: match row.get::<_, Option<String>>(15)? {
+                        Some(state) => Some(agent_label(
+                            &row.get::<_, String>(1)?,
+                            row.get::<_, Option<String>>(16)?.as_deref().unwrap_or(""),
+                            &row.get::<_, String>(17)?,
+                            ENDED.contains(&state.as_str()),
+                        )),
+                        None => None,
+                    },
+                    agent_state: row.get(15)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        rows.into_iter()
+            .map(|row| item_need(row, viewer, kinds, view))
+            .collect()
+    }
+
+    /// Every open notice, and the latest `closed` closed.
+    fn notice_needs(self, viewer: ViewerClass, closed: u32) -> Result<Vec<Need>, ViewError> {
+        let mut statement = self.0.prepare(
+            "SELECT n.id, n.kind, n.state, n.close_reason, n.summary, opened.ts,
+               n.created_event_id, shut.ts, n.updated_event_id, n.device_id, n.device_name,
+               n.device_origin, n.device_address, n.closed_from_device IS NOT NULL
+             FROM notices n JOIN events opened ON opened.id = n.created_event_id
+               JOIN events shut ON shut.id = n.updated_event_id
+             WHERE n.state = 'open' OR n.id IN (
+               SELECT id FROM notices WHERE state = 'closed'
+               ORDER BY updated_event_id DESC LIMIT ?)",
+        )?;
+        let rows = statement
+            .query_map([closed], |row| {
+                let device = match row.get::<_, Option<String>>(9)? {
+                    Some(id) => Some((id, row.get(10)?, row.get(11)?, row.get(12)?)),
+                    None => None,
+                };
+                Ok(NoticeRow {
+                    id: row.get(0)?,
+                    kind: row.get(1)?,
+                    open: row.get::<_, String>(2)? == "open",
+                    close_reason: row.get(3)?,
+                    summary: row.get(4)?,
+                    opened_at: row.get(5)?,
+                    opened_event: row.get(6)?,
+                    closed_at: row.get(7)?,
+                    closed_event: row.get(8)?,
+                    device,
+                    from_a_shell: row.get(13)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        rows.into_iter()
+            .map(|row| notice_need(row, viewer))
+            .collect()
+    }
+}
+
+/// An item's row, with its agent's.
+struct ItemRow {
+    id: String,
+    agent_id: String,
+    open: bool,
+    close_reason: Option<String>,
+    summary: String,
+    kind: String,
+    task_id: Option<String>,
+    message_id: Option<String>,
+    tool_use_id: Option<String>,
+    main_agent: bool,
+    detail: Option<String>,
+    opened_at: String,
+    opened_event: i64,
+    closed_at: String,
+    closed_event: i64,
+    agent_state: Option<String>,
+    /// What a screen calls its agent; none for an agent the store no longer has.
+    agent_label: Option<String>,
+}
+
+fn item_need(
+    row: ItemRow,
+    viewer: ViewerClass,
+    kinds: &Kinds,
+    view: &dyn AttentionView,
+) -> Result<Need, ViewError> {
+    let id: AttentionId = word(row.id)?;
+    let agent_id: AgentId = word(row.agent_id)?;
+    let kind: AttentionKind = word(row.kind.clone())?;
+    let (urgency, label, tone) = item_kind(&kind, kinds);
+    let actions = if row.open {
+        view.attention_actions(&OpenAttention {
+            id: &id,
+            agent_id: &agent_id,
+            kind: &kind,
+            tool_use_id: row.tool_use_id.as_deref(),
+            main_agent: row.main_agent,
+            message_id: row.message_id.as_deref(),
+            task_id: row.task_id.as_deref(),
+            agent_state: row.agent_state.as_deref(),
+        })
+    } else {
+        Vec::new()
+    };
+    let agent_label = row
+        .agent_label
+        .unwrap_or_else(|| unknown_agent(agent_id.as_str()));
+    let close_text = if row.open {
+        None
+    } else {
+        Some(
+            row.close_reason
+                .map(word::<AttentionCloseReason>)
+                .transpose()?
+                .map_or("closed", item_closed)
+                .to_owned(),
+        )
+    };
+    Ok(Need {
+        urgency,
+        event: if row.open {
+            row.opened_event
+        } else {
+            row.closed_event
+        },
+        row: NeedRow {
+            answers_in_terminal: row.open
+                && matches!(kind, AttentionKind::Approval | AttentionKind::Question)
+                && actions.is_empty(),
+            id: id.as_str().to_owned(),
+            source: NeedSource::Attention,
+            kind: row.kind,
+            label: label.to_owned(),
+            tone,
+            agent_id: Some(agent_id),
+            agent_label: Some(agent_label),
+            summary: row.summary,
+            opened_at: row.opened_at,
+            closed_at: (!row.open).then_some(row.closed_at),
+            close_text,
+            actions,
+            detail: match viewer {
+                ViewerClass::Owner => kept_detail(row.detail.as_deref()),
+                ViewerClass::Device => None,
+            },
+            device: None,
+        },
+    })
+}
+
+/// What a screen calls an agent the store no longer has.
+fn unknown_agent(id: &str) -> String {
+    let start = id.char_indices().rev().nth(5).map_or(0, |(at, _)| at);
+    format!("agent {}", id.get(start..).unwrap_or(id))
+}
+
+/// How soon a kind of item wants the human, what a screen calls it and how it draws it: a core
+/// kind's from this build, a layer's as the layer declares it, and one neither knows by its name.
+fn item_kind<'k>(kind: &'k AttentionKind, kinds: &Kinds) -> (Urgency, &'k str, Tone) {
+    match kind {
+        AttentionKind::Approval => (Urgency::HoldsUp, "Approval", Tone::Attention),
+        AttentionKind::Question => (Urgency::HoldsUp, "Question", Tone::Attention),
+        AttentionKind::StuckStarting => (Urgency::HoldsUp, "Not started", Tone::Caution),
+        AttentionKind::Failed => (Urgency::Failed, "Failed", Tone::Danger),
+        AttentionKind::Undeliverable => (Urgency::Failed, "Not delivered", Tone::Danger),
+        AttentionKind::Escalation => (Urgency::Rest, "Escalation", Tone::Neutral),
+        AttentionKind::TaskDone => (Urgency::Rest, "Task done", Tone::Neutral),
+        AttentionKind::Unknown(name) => match kinds.attention(name) {
+            Some(spec) => (Urgency::Rest, spec.label, spec.tone),
+            None => (Urgency::Rest, name, Tone::Neutral),
+        },
+    }
+}
+
+/// Why a closed item ended, as a screen says it.
+fn item_closed(reason: AttentionCloseReason) -> &'static str {
+    match reason {
+        AttentionCloseReason::Answered => "answered here",
+        AttentionCloseReason::AnsweredInTui => "answered in the terminal",
+        AttentionCloseReason::TimedOut => "left to the terminal",
+        AttentionCloseReason::Superseded => "no longer applies",
+        AttentionCloseReason::AgentClosed => "agent closed",
+        AttentionCloseReason::Stale => "the request is gone",
+        AttentionCloseReason::Replied => "replied",
+        AttentionCloseReason::Dismissed => "dismissed",
+        AttentionCloseReason::Resent => "sent again",
+    }
+}
+
+/// A notice's row: the device it is about, as id, name, origin and address; and whether it was
+/// dismissed from a paired device's shell.
+struct NoticeRow {
+    id: String,
+    kind: String,
+    open: bool,
+    close_reason: Option<String>,
+    summary: String,
+    opened_at: String,
+    opened_event: i64,
+    closed_at: String,
+    closed_event: i64,
+    device: Option<(String, String, String, Option<String>)>,
+    from_a_shell: bool,
+}
+
+fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
+    // A device paired is danger, since a pairing nobody here made gives someone else this daemon.
+    let (label, tone) = match row.kind.as_str() {
+        "device_paired" => ("New device", Tone::Danger),
+        _ => ("Notice", Tone::Neutral),
+    };
+    let close_text = if row.open {
+        None
+    } else {
+        let reason = row
+            .close_reason
+            .map(word::<NoticeCloseReason>)
+            .transpose()?;
+        Some(notice_closed(reason, row.from_a_shell).to_owned())
+    };
+    let device = match row.device {
+        Some((id, name, origin, address)) => Some(NoticeDevice {
+            id: word(id)?,
+            name,
+            origin,
+            address,
+        }),
+        None => None,
+    };
+    Ok(Need {
+        urgency: Urgency::Rest,
+        event: if row.open {
+            row.opened_event
+        } else {
+            row.closed_event
+        },
+        row: NeedRow {
+            id: row.id,
+            source: NeedSource::Notice,
+            kind: row.kind,
+            label: label.to_owned(),
+            tone,
+            agent_id: None,
+            agent_label: None,
+            summary: row.summary,
+            opened_at: row.opened_at,
+            closed_at: (!row.open).then_some(row.closed_at),
+            close_text,
+            actions: if row.open && viewer == ViewerClass::Owner {
+                vec![AttentionAction::Dismiss]
+            } else {
+                Vec::new()
+            },
+            answers_in_terminal: false,
+            detail: None,
+            device,
+        },
+    })
+}
+
+/// How a closed notice ended, as a screen says it. The device a dismissal came from is the claim
+/// of the shell it ran in, so it is said as a lead, and without the device's name: that is text
+/// given at pairing, which nothing yet keeps from a caller other than the human.
+fn notice_closed(reason: Option<NoticeCloseReason>, from_a_shell: bool) -> &'static str {
+    match (reason, from_a_shell) {
+        (Some(NoticeCloseReason::Revoked), _) => "device revoked",
+        (Some(NoticeCloseReason::Dismissed), true) => {
+            "dismissed from a paired device's shell (unverified)"
+        }
+        (Some(NoticeCloseReason::Dismissed), false) => "dismissed on this machine",
+        (None, _) => "closed",
+    }
+}
+
+#[cfg(test)]
+mod tests;
