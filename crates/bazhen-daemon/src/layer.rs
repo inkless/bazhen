@@ -10,6 +10,7 @@
 //! connection.
 
 use std::any::Any;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::Deref;
@@ -24,7 +25,7 @@ use bazhen_protocol::agents::LaunchAgentRequest;
 pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode};
 use bazhen_protocol::edge::is_key_length;
 pub use bazhen_protocol::ids::{AgentId, AttentionId};
-pub use bazhen_protocol::mail::AttentionAction;
+pub use bazhen_protocol::mail::{AttentionAction, SendMessageResponse};
 pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName};
 pub use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::waits::{CORE_WAITS, is_wait_kind};
@@ -40,6 +41,7 @@ use tokio_util::task::TaskTracker;
 
 use crate::agents::{AgentError, Agents, Given, Refusal};
 pub use crate::callers::Caller;
+use crate::mail::{Queued, Sending};
 use crate::roles::ReadNow;
 pub use crate::routes::fail;
 pub use crate::routes::path_id::PathId;
@@ -319,6 +321,19 @@ impl Refused {
     }
 }
 
+/// Why a layer's mail queued nothing, which a route answers as the core's send does.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct Undelivered(Sending);
+
+impl Undelivered {
+    /// The response the core's send gives for this refusal.
+    #[must_use]
+    pub fn response(&self) -> Response {
+        crate::mail::refusal(&self.0)
+    }
+}
+
 /// A layer's routes' handle on the daemon's store: it reads, and writes only once
 /// [`RouteCore::acting_for`] names the request's caller, so what a route writes is the caller's.
 #[derive(Debug, Clone)]
@@ -352,20 +367,33 @@ impl Handle {
         E: From<rusqlite::Error> + Send + 'static,
     {
         let (owner, layer) = (self.owner, self.layer);
-        self.store
+        let agents = self.agents.get().cloned();
+        let mailer = agents.clone();
+        let written = self
+            .store
             .run(move |store| {
-                store.write(|w| {
+                let queued = RefCell::new(Vec::new());
+                let out = store.write(|w| {
                     job(&LayerTx {
                         gated: w.gated(owner),
                         writer: w,
                         owner,
                         layer,
                         actor,
+                        agents: mailer.as_deref(),
+                        queued: &queued,
                     })
-                })
+                });
+                out.map(|out| (out, queued.into_inner()))
             })
             .await
-            .map_err(|_| Unavailable)
+            .map_err(|_| Unavailable)?;
+        Ok(written.map(|(out, queued)| {
+            if let Some(agents) = agents {
+                agents.hand(queued);
+            }
+            out
+        }))
     }
 
     /// Named so as not to be `read`, which the decoder rule takes, given no closure, for a read of
@@ -418,17 +446,22 @@ impl Handle {
             prompt: launch.prompt,
             labels: launch.labels,
         };
+        let mailer = Arc::clone(&agents);
         let also = move |w: &bazhen_store::Writer<'_>, agent: &AgentId| {
-            also(
+            let queued = RefCell::new(Vec::new());
+            let out = also(
                 &LayerTx {
                     gated: w.gated(owner),
                     writer: w,
                     owner,
                     layer,
                     actor,
+                    agents: Some(&mailer),
+                    queued: &queued,
                 },
                 agent,
-            )
+            )?;
+            Ok((out, queued.into_inner()))
         };
         let launched = agents
             .completing(
@@ -436,7 +469,13 @@ impl Handle {
             )
             .await;
         match launched {
-            Ok(Ok(launched)) => Ok(launched),
+            Ok(Ok((answer, wrote))) => Ok((
+                answer,
+                wrote.map(|(out, queued)| {
+                    agents.hand(queued);
+                    out
+                }),
+            )),
             Ok(Err(Refusal::Also(err))) => Err(LaunchError::Also(err)),
             Ok(Err(Refusal::Agent(err))) | Err(err) => Err(LaunchError::Refused(Refused(err))),
         }
@@ -655,6 +694,10 @@ pub struct LayerTx<'a> {
     owner: Owner,
     layer: &'static str,
     actor: LayerActor,
+    /// The daemon's agents, none on a daemon that runs no terminals or before it runs them.
+    agents: Option<&'a Agents>,
+    /// The mail this transaction queued, handed over once it commits and dropped if it doesn't.
+    queued: &'a RefCell<Vec<Queued>>,
 }
 
 impl LayerTx<'_> {
@@ -728,6 +771,34 @@ impl LayerTx<'_> {
     /// from the keys of the layer's launches.
     fn keyed(&self, key: &str) -> String {
         format!("layer:{}:once:{key}", self.layer)
+    }
+
+    /// Queues `text` for `agent` in this transaction, as Bazhen's mail, once for the layer's
+    /// idempotency `key`: a repeat of the key queues nothing and answers what the first did. Once
+    /// the transaction commits, the mail goes to the agent as the core's does; if it rolls back,
+    /// none goes.
+    ///
+    /// # Errors
+    ///
+    /// [`Undelivered`]: refused for mail past the mailbox's limit, an agent that takes none now
+    /// or is gone, a key first used for another request, or a daemon that runs no agents.
+    pub fn deliver(
+        &self,
+        agent: &AgentId,
+        key: &str,
+        text: &str,
+    ) -> Result<SendMessageResponse, Undelivered> {
+        let agents = self.agents.ok_or(Undelivered(Sending::Unavailable))?;
+        let mut queued = self.queued.borrow_mut();
+        crate::mail::send_under(
+            self.writer,
+            agents.harnesses(),
+            agent,
+            &self.keyed(key),
+            text,
+            &mut queued,
+        )
+        .map_err(Undelivered)
     }
 
     /// Withdraws the open item `id`, of one of the layer's kinds, in this transaction: it no
@@ -1951,6 +2022,95 @@ mod tests {
             prompt: "Keep the notes short.".to_owned(),
             labels: BTreeMap::new(),
         }
+    }
+
+    /// How a test's write of a layer's mail ended, when it didn't commit.
+    #[derive(Debug, PartialEq, Eq)]
+    enum Mailing {
+        Undelivered(String),
+        Sql,
+        RolledBack,
+    }
+
+    impl From<rusqlite::Error> for Mailing {
+        fn from(_: rusqlite::Error) -> Self {
+            Self::Sql
+        }
+    }
+
+    #[test]
+    fn hands_a_layer_s_mail_over_once_its_write_or_launch_commits_and_none_of_one_that_rolls_back()
+    {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let (launched, _) = runtime()
+            .block_on(core.launch(launch("k-1"), keeping))
+            .unwrap();
+        let agent = launched.agent_id;
+        f.handed();
+        let sent = |core: &WorkCore, key: &'static str, text: &'static str, keep: bool| {
+            let agent = agent.clone();
+            runtime()
+                .block_on(core.write(move |tx| {
+                    let sent = tx
+                        .deliver(&agent, key, text)
+                        .map_err(|e| Mailing::Undelivered(e.to_string()))?;
+                    if keep {
+                        Ok(sent.message_id)
+                    } else {
+                        Err(Mailing::RolledBack)
+                    }
+                }))
+                .unwrap()
+        };
+        let first = sent(&core, "m-1", "Pick up the notes.", true);
+        let again = sent(&core, "m-1", "Pick up the notes.", true);
+        let after_first = f.handed();
+        let back = sent(&core, "m-2", "Gone with its write.", false);
+        let after_back = f.handed();
+        let kept = sent(&core, "m-2", "Kept this time.", true);
+        let after_kept = f.handed();
+        let launched_with = |key: &'static str, keep: bool| {
+            let to = agent.clone();
+            let also = move |tx: &LayerTx<'_>, _: &AgentId| {
+                tx.deliver(&to, key, "Another agent started.")
+                    .map_err(|e| e.to_string())?;
+                if keep {
+                    Ok(())
+                } else {
+                    Err("rolled back".to_owned())
+                }
+            };
+            let launched = runtime().block_on(core.launch(launch(key), also));
+            (launched.is_ok(), f.handed())
+        };
+        let launches = [launched_with("k-2", true), launched_with("k-3", false)];
+        let owner = f.store.owner(LAYER.name).unwrap();
+        let idle = WorkCore::new(f.store.clone(), owner, LAYER.name, Launcher::default());
+        let unrun = sent(&idle, "m-3", "No agents run here.", true);
+        assert_eq!(
+            (
+                (again == first, first.is_ok(), kept.is_ok() && kept != first),
+                (after_first, back, after_back, after_kept),
+                launches,
+                unrun
+            ),
+            (
+                (true, true, true),
+                (
+                    vec![agent.clone()],
+                    Err(Mailing::RolledBack),
+                    vec![],
+                    vec![agent.clone()]
+                ),
+                [(true, vec![agent.clone()]), (false, vec![])],
+                Err(Mailing::Undelivered(
+                    "this daemon runs no terminals".to_owned()
+                ))
+            ),
+            "a write's mail handed once, a repeat of its key queuing none, a rolled-back write's \
+             none and its key free again; a launch's mail as its write's; no agents, no mail"
+        );
     }
 
     /// Adds a note and appends `note.kept`, answering the event's id.
