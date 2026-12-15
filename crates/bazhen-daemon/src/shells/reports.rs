@@ -240,6 +240,9 @@ impl Shells {
         now: u64,
     ) -> Result<ReportOutcome, ShellError> {
         if !self.owns(terminal_id, &report.token).await? {
+            tracing::debug!(
+                "bazhen: shell {terminal_id}: refused a line report: its token isn't the shell's"
+            );
             return Ok(ReportOutcome::Refused);
         }
         let at = report.at.min(now.saturating_add(AHEAD_MICROS));
@@ -250,6 +253,10 @@ impl Shells {
         Ok(if kept {
             ReportOutcome::Kept
         } else {
+            tracing::debug!(
+                "bazhen: shell {terminal_id}: a line report changed nothing: a line as new is kept, \
+                 or the shell isn't running"
+            );
             ReportOutcome::Stale
         })
     }
@@ -314,7 +321,7 @@ pub(crate) mod tests {
     use bazhen_store::TerminalChange;
 
     use super::*;
-    use crate::shells::tests::{Harness, integration, setup_with};
+    use crate::shells::tests::{Harness, Said, integration, setup_with};
     use crate::testing::runtime;
 
     fn line(token: Option<&str>, at: u64, command: Option<&str>) -> ShellReport {
@@ -459,6 +466,63 @@ pub(crate) mod tests {
                     Ok(ReportOutcome::Stale),
                     Some("make dev".to_owned())
                 )
+            );
+        });
+    }
+
+    /// A refused report is said, by the shell's id alone: never its line, nor either token.
+    #[test]
+    fn says_a_report_refused_by_its_token_naming_neither_line_nor_token() {
+        let h = setup_with(100, Some(integration()));
+        let said = Said::default();
+        let _logging = said.logging_everything();
+        runtime().block_on(async {
+            let a = h.open("a").await.unwrap();
+            let b = h.open("b").await.unwrap();
+            let (ta, tb) = (h.token_of(&a).unwrap(), h.token_of(&b).unwrap());
+            let report = line(Some(&tb), 1, Some("echo refused-line"));
+            let outcome = h.shells.report(&a, report).await;
+            let text = said.text();
+            let refused =
+                format!("bazhen: shell {a}: refused a line report: its token isn't the shell's");
+            let named: Vec<&str> = ["refused-line", ta.as_str(), tb.as_str()]
+                .into_iter()
+                .filter(|secret| text.contains(secret))
+                .collect();
+            assert_eq!(
+                (outcome, text.contains(&refused), named),
+                (Ok(ReportOutcome::Refused), true, Vec::<&str>::new()),
+                "{text}"
+            );
+        });
+    }
+
+    /// A report that changes no row is said, by the shell's id alone: never either line.
+    #[test]
+    fn says_a_report_that_changes_nothing_naming_no_line() {
+        let h = setup_with(100, Some(integration()));
+        let said = Said::default();
+        let _logging = said.logging_everything();
+        runtime().block_on(async {
+            let id = h.open("o").await.unwrap();
+            let token = h.token_of(&id).unwrap();
+            let newer = line(Some(&token), 20, Some("echo newer-line"));
+            h.shells.report(&id, newer).await.unwrap();
+            let older = line(Some(&token), 10, Some("echo older-line"));
+            let outcome = h.shells.report(&id, older).await;
+            let text = said.text();
+            let unchanged = format!(
+                "bazhen: shell {id}: a line report changed nothing: a line as new is kept, or the \
+                 shell isn't running"
+            );
+            let named: Vec<&str> = ["newer-line", "older-line", token.as_str()]
+                .into_iter()
+                .filter(|secret| text.contains(secret))
+                .collect();
+            assert_eq!(
+                (outcome, text.contains(&unchanged), named),
+                (Ok(ReportOutcome::Stale), true, Vec::<&str>::new()),
+                "{text}"
             );
         });
     }
