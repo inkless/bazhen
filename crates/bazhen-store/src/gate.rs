@@ -21,8 +21,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::{Connection, Params, Row, Statement};
 
+use bazhen_protocol::agents::{HarnessId, PermissionMode};
 use bazhen_protocol::events::EventKind;
 
+use crate::attention::AttentionItem;
 use crate::events::Reads;
 
 /// What the statement being prepared may do, or none while no layer's is.
@@ -326,6 +328,71 @@ impl CoreReads<'_> {
     pub fn agent_cwd(self, agent_id: &str) -> rusqlite::Result<Option<String>> {
         self.0.agent_cwd(agent_id)
     }
+
+    /// As [`Reads::resolve_agent`]: the agent `reference` names by its id or its live name.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn resolve_agent(self, reference: &str) -> rusqlite::Result<Option<String>> {
+        self.0.resolve_agent(reference)
+    }
+
+    /// As [`Reads::agent_name_and_state`].
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn agent_name_and_state(
+        self,
+        agent_id: &str,
+    ) -> rusqlite::Result<Option<(Option<String>, String)>> {
+        self.0.agent_name_and_state(agent_id)
+    }
+
+    /// How the agent was launched, or `None` for an agent the store doesn't know.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, or a row no launch could have written.
+    pub fn launched_with(self, agent_id: &str) -> rusqlite::Result<Option<LaunchedWith>> {
+        Ok(self.0.agent_launch(agent_id)?.map(|launch| LaunchedWith {
+            harness: launch.harness,
+            project: launch.project,
+            cwd: launch.cwd,
+            permission_mode: launch.permission_mode,
+        }))
+    }
+
+    /// As [`Reads::open_attention`]: the agent's open items, oldest first.
+    ///
+    /// # Errors
+    ///
+    /// The query's, or a column it can't read.
+    pub fn open_attention(self, agent_id: &str) -> rusqlite::Result<Vec<AttentionItem>> {
+        self.0.open_attention(agent_id)
+    }
+
+    /// As [`Reads::latest_event_id`]: the newest event's id, or 0 for an empty log.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn latest_event_id(self) -> rusqlite::Result<u64> {
+        self.0.latest_event_id()
+    }
+}
+
+/// How an agent was launched, as a layer reads it: its harness, its project and directory, and
+/// what it may do unasked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LaunchedWith {
+    pub harness: HarnessId,
+    pub project: String,
+    /// The directory it was launched in, as resolved.
+    pub cwd: String,
+    /// What every start lets it do unasked; none for the harness's own setting.
+    pub permission_mode: Option<PermissionMode>,
 }
 
 #[cfg(test)]
@@ -579,6 +646,85 @@ mod tests {
                 (None, None, None),
                 reader.reads().epoch().unwrap()
             )
+        );
+    }
+
+    #[test]
+    fn reads_an_agent_by_name_its_launch_its_open_items_and_the_newest_event_for_a_layer() {
+        use bazhen_protocol::agents::{HarnessId, PermissionMode};
+        use bazhen_protocol::ids::AgentId;
+        use bazhen_protocol::mail::AttentionKind;
+
+        let dir = TempDir::new("gate-core-reads-more");
+        let (mut store, owner) = layered(&dir);
+        let agent = AgentId::mint(1, [1; 16]);
+        store
+            .db
+            .execute(
+                "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+                   SELECT 1, id, '2026-11-01T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host",
+                (),
+            )
+            .unwrap();
+        store
+            .db
+            .execute_batch(&format!(
+                "INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+                 INSERT INTO agent_sessions
+                   (id, environment_id, harness, project, cwd, state, name, permission_mode,
+                    created_event_id, updated_event_id)
+                 VALUES ('{agent}', 'env_1', 'codex', 'p', '/r', 'running', 'scout', 'readOnly', 1, 1);"
+            ))
+            .unwrap();
+        let (item, newest) = store
+            .write(|w| {
+                w.open_attention(crate::attention::raised(
+                    &agent,
+                    AttentionKind::Escalation,
+                    "stuck",
+                    None,
+                ))
+            })
+            .unwrap();
+        let reader = Reader::open(&dir.db("a.db")).unwrap();
+        let reads = reader.gated(owner).reads();
+        let id = |found: Option<String>| found.unwrap_or_default();
+        assert_eq!(
+            (
+                [
+                    id(reads.resolve_agent("scout").unwrap()),
+                    id(reads.resolve_agent(agent.as_str()).unwrap())
+                ],
+                reads.agent_name_and_state(agent.as_str()).unwrap(),
+                reads.launched_with(agent.as_str()).unwrap(),
+                reads
+                    .open_attention(agent.as_str())
+                    .unwrap()
+                    .into_iter()
+                    .map(|item| item.id)
+                    .collect::<Vec<_>>(),
+                reads.latest_event_id().unwrap(),
+            ),
+            (
+                [agent.as_str().to_owned(), agent.as_str().to_owned()],
+                Some((Some("scout".to_owned()), "running".to_owned())),
+                Some(LaunchedWith {
+                    harness: HarnessId::parse("codex").unwrap(),
+                    project: "p".to_owned(),
+                    cwd: "/r".to_owned(),
+                    permission_mode: Some(PermissionMode::ReadOnly),
+                }),
+                vec![item],
+                newest,
+            )
+        );
+        assert_eq!(
+            (
+                reads.resolve_agent("nobody").unwrap(),
+                reads.launched_with("agent_2").unwrap(),
+                reads.open_attention("agent_2").unwrap(),
+            ),
+            (None, None, Vec::new())
         );
     }
 
