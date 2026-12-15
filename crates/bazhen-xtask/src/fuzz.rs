@@ -228,6 +228,8 @@ mod tests {
         ran: Vec<String>,
     }
 
+    const SHARED_BINARY: &str = "/r/target/fuzz-build/x86_64-unknown-linux-gnu/release/proc_stat";
+
     const PINNED: &str =
         "# The fuzz crates' toolchain.\nNIGHTLY=nightly-2026-11-01\nCARGO_FUZZ=0.13.2\n";
 
@@ -294,6 +296,12 @@ mod tests {
         fn run(&mut self, argv: &[&str], _: &Env, _: bool) -> io::Result<Status> {
             let line = argv.join(" ");
             let fails = self.failing.iter().any(|f| line.contains(f));
+            // Every fuzz crate has a target of one name, which a build leaves in the shared
+            // target directory, as bazhen-holder's and bazhen-pid's `proc_stat` do.
+            if line.contains(" fuzz build ") && !fails {
+                self.files
+                    .insert(PathBuf::from(SHARED_BINARY), String::new());
+            }
             self.ran.push(line);
             Ok(exited(i32::from(fails)))
         }
@@ -417,6 +425,16 @@ mod tests {
         let (exit, err) = repo.build(&Crates::All);
         assert_eq!(exit, Exit::Failed);
         assert!(!err.contains("a: its fuzz"), "{err}");
+    }
+
+    #[test]
+    fn fails_a_crate_whose_build_failed_though_another_left_a_target_of_its_name() {
+        let mut repo = Repo::new();
+        repo.failing = vec!["crates/c/fuzz"];
+        let (exit, err) = repo.build(&Crates::All);
+        assert!(repo.files.contains_key(Path::new(SHARED_BINARY)));
+        assert_eq!(exit, Exit::Failed, "{err}");
+        assert!(err.contains("c: its fuzz targets didn't build"), "{err}");
     }
 
     #[test]
