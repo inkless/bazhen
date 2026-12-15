@@ -1099,6 +1099,32 @@ fn the_cell_before(rows: &[Cells], (row, column): Place) -> Option<Place> {
     Some((row, column.checked_sub(usize::from(right))?))
 }
 
+/// The row of the place just past the char at `place`, and `skip` cells further: the next row's
+/// where the line runs on into it, and past the cell a wide char didn't fit in at a row's end.
+fn the_row_past(rows: &[Cells], (row, column): Place, skip: usize) -> usize {
+    let wide = rows[row][column].flags.contains(Flags::WIDE_CHAR);
+    let mut place = (row, column + usize::from(wide));
+    for _ in 0..=skip {
+        let (row, column) = place;
+        place = if column + 1 < rows[row].len() {
+            (row, column + 1)
+        } else if wraps(&rows[row]) && row + 1 < rows.len() {
+            (row + 1, 0)
+        } else {
+            return row;
+        };
+    }
+    let (row, column) = place;
+    let spacer = rows[row][column]
+        .flags
+        .contains(Flags::LEADING_WIDE_CHAR_SPACER);
+    if spacer && column + 1 == rows[row].len() && row + 1 < rows.len() {
+        row + 1
+    } else {
+        row
+    }
+}
+
 /// The cell just after `full`'s cursor's in its row, or the first of the next row where its row
 /// wraps.
 fn the_cell_after_the_cursor(full: &FullHistory) -> Option<Place> {
@@ -1135,10 +1161,7 @@ fn the_cursor_kept_its_cell(full: &FullHistory, marked: Marked) -> Result<(), St
     let history = grid.history_size();
     if marked.after.is_some() {
         let after = find(AFTER, WIDE_AFTER).ok_or("the char after the cursor's cell is gone")?;
-        let cursor = (
-            history + usize::try_from(grid.cursor.point.line.0).unwrap_or(0),
-            grid.cursor.point.column.0,
-        );
+        let cell = the_cursor_s_cell(full);
         let just_before = if after.1 == 0 {
             after.0.checked_sub(1).map(|row| (row, grid.columns() - 1))
         } else {
@@ -1150,14 +1173,14 @@ fn the_cursor_kept_its_cell(full: &FullHistory, marked: Marked) -> Result<(), St
                     .last()
                     .is_some_and(|cell| cell.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER))
             });
-        return if after.0 < history
-            || Some(cursor) == just_before
-            || (past_a_spacer && the_cursor_s_cell(full) == Some(after))
+        return if just_before.is_some_and(|(row, _)| row < history)
+            || cell == just_before
+            || (past_a_spacer && cell == Some(after))
         {
             Ok(())
         } else {
             Err(format!(
-                "the char after the cursor's cell is at {after:?}, the cursor at {cursor:?}"
+                "the char after the cursor's cell is at {after:?}, the cursor on {cell:?}"
             ))
         };
     }
@@ -1185,11 +1208,12 @@ fn the_cursor_kept_its_cell(full: &FullHistory, marked: Marked) -> Result<(), St
             marked.anchor
         )
     })?;
+    let skip = marked.anchor.map_or(0, |(_, skip)| skip);
     let mut before = the_cell_before_the_cursor(full);
-    if marked.anchor.is_some_and(|(_, skip)| skip == 1) {
+    if skip == 1 {
         before = before.and_then(|place| the_cell_before(&rows, place));
     }
-    if anchor.0 < history || Some(anchor) == before {
+    if the_row_past(&rows, anchor, skip) < history || Some(anchor) == before {
         Ok(())
     } else {
         Err(format!(
@@ -1484,6 +1508,10 @@ fn the_check_fails_a_cursor_moved_off_the_spacer_that_starts_its_line() {
         (cursor_of(&full), the_cursor_kept_its_cell(&full, marked)),
         ((Some(0), 0, false), Ok(()))
     );
+    // Waiting past the spacer instead of on it.
+    full.term.grid_mut().cursor.input_needs_wrap = true;
+    assert!(the_cursor_kept_its_cell(&full, marked).is_err());
+    full.term.grid_mut().cursor.input_needs_wrap = false;
     full.term.grid_mut().cursor.point.column += 1;
     assert!(the_cursor_kept_its_cell(&full, marked).is_err());
 }
@@ -1504,6 +1532,34 @@ fn the_check_fails_a_cursor_moved_off_the_spacer_it_waited_past() {
         ((Some(3), 1, true), Ok(()))
     );
     full.term.grid_mut().cursor.input_needs_wrap = false;
+    assert!(the_cursor_kept_its_cell(&full, marked).is_err());
+}
+
+#[test]
+fn the_check_fails_a_cursor_off_the_row_after_an_anchor_in_history() {
+    // The `c` before the cursor marked as the char before it, and nothing else, as where the
+    // cursor's cell was dropped: narrowed to 3, `c` ends a wrapped row in history and the
+    // cursor's place starts the screen.
+    let mut full = FullHistory::new(Size { cols: 6, rows: 1 });
+    full.advance(b"abcdef\x1b[1;4H");
+    let anchor = mark(&mut full, (0, 2), ANCHOR, WIDE_ANCHOR).map(|(place, _)| (place, 0));
+    let marked = Marked {
+        cell: None,
+        anchor,
+        after: None,
+        cursor_row: 0,
+        history: 0,
+    };
+    full.resize(Size { cols: 3, rows: 1 });
+    assert_eq!(
+        (
+            full.term.grid().history_size(),
+            cursor_of(&full),
+            the_cursor_kept_its_cell(&full, marked)
+        ),
+        (1, (Some(1), 0, false), Ok(()))
+    );
+    full.term.grid_mut().cursor.point.column += 1;
     assert!(the_cursor_kept_its_cell(&full, marked).is_err());
 }
 
