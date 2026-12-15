@@ -656,8 +656,8 @@ pub struct LayerTx<'a> {
 
 impl LayerTx<'_> {
     /// Appends `event`, of a type the layer appends, in this transaction, from the human, the
-    /// system or the agent its handle writes for, answering its id. Once it commits, the event stream sends
-    /// it, its payload cut to the keys its type streams.
+    /// system or the agent its handle writes for, answering its id. Once it commits, the event
+    /// stream sends it, its payload cut to the keys its type streams.
     ///
     /// # Errors
     ///
@@ -679,7 +679,7 @@ impl LayerTx<'_> {
 
     /// The answer first given to the layer's idempotency `key`, if it was given for `request`,
     /// for a request whose answer comes after work it does outside the transaction. A layer's keys
-    /// are its own: no other layer's and none of the core's meet them.
+    /// are its own: no other layer's, none of its launches' and none of the core's meet them.
     ///
     /// # Errors
     ///
@@ -707,9 +707,10 @@ impl LayerTx<'_> {
         self.writer.answered(&self.keyed(key), request, response)
     }
 
-    /// The layer's `key` as the store keeps it, under the layer's name, which holds no `:`.
+    /// The layer's `key` as the store keeps it, under the layer's name, which holds no `:`, apart
+    /// from the keys of the layer's launches.
     fn keyed(&self, key: &str) -> String {
-        format!("layer:{}:{key}", self.layer)
+        format!("layer:{}:once:{key}", self.layer)
     }
 
     /// Withdraws the open item `id`, of one of the layer's kinds, in this transaction: it no
@@ -1671,7 +1672,7 @@ mod tests {
                     Ok(1),
                     Ok(1),
                     Err(
-                        "idempotency key \"layer:notes:k\" was already used for another request"
+                        "idempotency key \"layer:notes:once:k\" was already used for another request"
                             .to_owned()
                     )
                 ],
@@ -1893,6 +1894,29 @@ mod tests {
         let owner = f.store.owner(LAYER.name).unwrap();
         let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
         (f, core)
+    }
+
+    #[test]
+    fn keeps_a_layer_s_once_keys_apart_from_its_launches() {
+        let stub = StubHarness::new(pull());
+        let f = setup_with(Setup {
+            harnesses: stub.served_as(HarnessId::ClaudeCode),
+            layers: SEGMENTS,
+            ..Setup::default()
+        });
+        let agents = Launcher::default();
+        agents.get_or_init(|| Arc::clone(&f.agents));
+        let owner = f.store.owner(LAYER.name).unwrap();
+        let acting =
+            RouteCore::new(f.store.clone(), owner, LAYER.name, agents).acting_for(&Caller(None));
+        runtime()
+            .block_on(acting.launch(launch("k-1"), |_, _| Ok::<_, OnceError>(())))
+            .unwrap();
+        let once = runtime()
+            .block_on(acting.once("k-1", "{}", |_| Ok::<_, OnceError>(5)))
+            .unwrap()
+            .map_err(|e| e.to_string());
+        assert_eq!(once, Ok(5));
     }
 
     fn launch(key: &str) -> Launch {
