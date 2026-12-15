@@ -261,7 +261,9 @@ test("sends F6 typed into the terminal to the program, with the app's keys liste
   await drive(page, program);
   const since = program.mark();
   await page.keyboard.press("F6");
-  await expect.poll(() => program.received(since)).toBe(hex("\x1b[17~"));
+  await page.keyboard.press("Alt+F6");
+  await expect.poll(() => program.received(since)).toBe(hex("\x1b[17~\x1b[17;3~"));
+  expect(new URL(page.url()).hash).toBe(`#/agent/${program.agentId}`);
 });
 
 test("goes to Needs you and Tasks by their keys from a terminal, and back to the agent", async ({
