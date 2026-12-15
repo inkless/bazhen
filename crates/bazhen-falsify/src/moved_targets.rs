@@ -224,7 +224,7 @@ fn names_path(attribute: TokenStream) -> bool {
     }
 }
 
-fn mentions_path(tokens: TokenStream) -> bool {
+pub(crate) fn mentions_path(tokens: TokenStream) -> bool {
     tokens.into_iter().any(|token| match token {
         TokenTree::Ident(word) => word == "path",
         TokenTree::Group(group) => mentions_path(group.stream()),

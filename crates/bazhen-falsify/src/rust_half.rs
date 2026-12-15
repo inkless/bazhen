@@ -5,6 +5,7 @@
 //! is running ends, and it removes its worktree; a SIGKILL leaves the worktree locked under its pid,
 //! for the next run's sweep.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -22,6 +23,7 @@ use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::build_scope::Scope;
 use crate::guards::breaks_of;
+use crate::moved_rust::{Tree, matched, moved_lines, shown, source_refusal};
 use crate::moved_targets::{Side, Sides, TargetRoot, exact_renames, moved_targets, moved_tests};
 use crate::mutants::{Mutant, unmutate};
 use crate::nextest::{
@@ -108,6 +110,8 @@ pub enum Outcome {
     /// Added by a commit whose `Port:` trailers name the TypeScript test files it deletes, and
     /// passing unmutated.
     Ported,
+    /// A base test a `Moved:` trailer names, its source unchanged, passing unmutated.
+    Moved,
     Controlled,
     Invalid,
 }
@@ -791,6 +795,16 @@ pub fn judge_within(
     let added = added_unmoved(branch, &at_base, &at_head)?;
     let (skipped, added): (Vec<RustTest>, Vec<RustTest>) =
         added.into_iter().partition(|t| left_out.contains(&t.key()));
+    let log = git(
+        &[
+            "log",
+            "--format=%H%x00%B%x00",
+            &format!("{}..{}", branch.base, branch.head),
+        ],
+        &branch.top,
+        &branch.env,
+    )?;
+    let moved = moved_by_trailers(branch, &log, (&added, &skipped), (&at_base, &at_head))?;
     let at_base: BTreeSet<String> = at_base.into_iter().collect();
     if added.is_empty() {
         return Ok(Judgement {
@@ -802,15 +816,6 @@ pub fn judge_within(
             ..Judgement::default()
         });
     }
-    let log = git(
-        &[
-            "log",
-            "--format=%H%x00%B%x00",
-            &format!("{}..{}", branch.base, branch.head),
-        ],
-        &branch.top,
-        &branch.env,
-    )?;
     let breaks = breaks::rust_breaks(&breaks_of(&log), &added);
     if let Some(refused) = breaks::too_many(&breaks) {
         return Err(Unjudged::Refused(refused));
@@ -823,7 +828,7 @@ pub fn judge_within(
             &runner,
             branch,
             &after,
-            (&share.added, &share.breaks),
+            (&share.added, &share.breaks, &moved),
             &at_base,
             (max_mutants, deadline, elapsed),
         )
@@ -968,6 +973,92 @@ fn added_unmoved(
     );
     say_moved(&moved, &moved_from);
     Ok(added)
+}
+
+/// The new tests of `added` the branch's `Moved:` trailers show are a base test, its source
+/// unchanged, each mapped to the note its verdict prints. Says how many tests each trailer moves
+/// and why each test it covers but doesn't move is judged.
+///
+/// # Errors
+///
+/// A trailer that can't be read, or that names no new test or no test of the base's.
+fn moved_by_trailers(
+    branch: &Branch,
+    log: &str,
+    (added, left_out): (&[RustTest], &[RustTest]),
+    (at_base, at_head): (&[String], &[String]),
+) -> Result<BTreeMap<String, String>, Unjudged> {
+    let lines = moved_lines(log).map_err(Unjudged::Refused)?;
+    if lines.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let found =
+        matched(&lines, (added, left_out), (at_base, at_head)).map_err(Unjudged::Refused)?;
+    let (top, env) = (&branch.top, &branch.env);
+    let rev = |side| match side {
+        Side::Base => branch.base.as_str(),
+        Side::Head => branch.head.as_str(),
+    };
+    let read: RefCell<BTreeMap<(bool, String), Option<String>>> = RefCell::default();
+    let text = |side, path: &str| {
+        let key = (side == Side::Base, path.to_owned());
+        if let Some(held) = read.borrow().get(&key) {
+            return held.clone();
+        }
+        let got = git(&["show", &format!("{}:{path}", rev(side))], top, env).ok();
+        read.borrow_mut().insert(key, got.clone());
+        got
+    };
+    let crates = |side| {
+        git(
+            &["ls-tree", "-d", "--name-only", rev(side), "crates/"],
+            top,
+            env,
+        )
+        .map_or_else(
+            |_| Vec::new(),
+            |listed| listed.lines().map(str::to_owned).collect(),
+        )
+    };
+    let tree = Tree {
+        text: &text,
+        crates: &crates,
+    };
+    let mut refused = found.refused;
+    let mut moved = BTreeMap::new();
+    let mut per_line: BTreeMap<String, usize> = BTreeMap::new();
+    for claim in found.claims {
+        if let Some(why) = source_refusal(&claim, &tree) {
+            refused.push((claim.to, claim.line, why));
+            continue;
+        }
+        *per_line.entry(claim.line).or_default() += 1;
+        moved.insert(
+            claim.to.key(),
+            format!(" (moved: was {})", shown(&claim.from)),
+        );
+    }
+    for line in &lines {
+        let n = per_line.get(&line.line).copied().unwrap_or_default();
+        let out = found
+            .left_out
+            .get(&line.line)
+            .map_or_else(String::new, |&m| {
+                format!(", and covers {m} more the default filter leaves out, which no run judges")
+            });
+        say(&format!(
+            "falsify: Moved: {} moves {}{out}",
+            line.line,
+            counted(n, "Rust test")
+        ));
+    }
+    for (test, line, why) in refused {
+        say(&format!(
+            "falsify: Moved: {line} doesn't apply to {} ({why}), so it is judged",
+            shown(&test)
+        ));
+    }
+    Ok(moved)
 }
 
 fn say_moved(moved: &[RustTest], moved_from: &BTreeMap<String, String>) {
@@ -1570,7 +1661,9 @@ struct Judged<'a> {
     held: &'a breaks::Held,
     killed_by: &'a BTreeMap<String, (usize, String)>,
     port: &'a BTreeMap<String, String>,
-    passed_ported: &'a BTreeSet<String>,
+    moved: &'a BTreeMap<String, String>,
+    /// The ported and moved tests that passed unmutated.
+    passed_alone: &'a BTreeSet<String>,
     facts: &'a Facts,
     /// The unmutated run's limit, in seconds.
     timeout: String,
@@ -1590,13 +1683,17 @@ impl Judged<'_> {
             };
         }
         let key = t.key();
-        if let (true, Some(note)) = (self.passed_ported.contains(&key), self.port.get(&key)) {
-            return Verdict {
-                test: t.clone(),
-                outcome: Outcome::Ported,
-                note: note.clone(),
-                rename: false,
-            };
+        if self.passed_alone.contains(&key) {
+            let settled = (self.port.get(&key).map(|n| (Outcome::Ported, n)))
+                .or_else(|| self.moved.get(&key).map(|n| (Outcome::Moved, n)));
+            if let Some((outcome, note)) = settled {
+                return Verdict {
+                    test: t.clone(),
+                    outcome,
+                    note: note.clone(),
+                    rename: false,
+                };
+            }
         }
         if let Some(why) = self.held.unheld.get(&key) {
             return unheld(t, why);
@@ -1642,7 +1739,10 @@ impl Judged<'_> {
             };
         } else if self.facts.diff_empty {
             "no Rust source changed".to_owned()
-        } else if self.facts.listed == 0 && !self.port.contains_key(&key) {
+        } else if self.facts.listed == 0
+            && !self.port.contains_key(&key)
+            && !self.moved.contains_key(&key)
+        {
             "the change has no code to mutate".to_owned()
         } else {
             self.facts.unkilled()
@@ -1685,7 +1785,7 @@ impl Spread<'_> {
                 index: *index,
                 by: by.clone(),
             }
-        } else if verdict.outcome == Outcome::Ported {
+        } else if matches!(verdict.outcome, Outcome::Ported | Outcome::Moved) {
             Here::Settled
         } else if self.pending.contains(&key) {
             Here::Survived
@@ -1761,7 +1861,7 @@ fn mutate(
     runner: &Runner,
     branch: &Branch,
     report: &Value,
-    (added, breaks): (&[RustTest], &[breaks::RustBreak]),
+    (added, breaks, moved): (&[RustTest], &[breaks::RustBreak], &BTreeMap<String, String>),
     at_base: &BTreeSet<String>,
     (max_mutants, deadline, elapsed): (usize, Duration, &dyn Fn() -> Duration),
 ) -> Result<Judgement, Unjudged> {
@@ -1779,12 +1879,13 @@ fn mutate(
     let mut held = breaks::Held::of(&checked);
     let breaks_run = (candidates.by_controls.iter()).any(|k| !held.unheld.contains_key(k));
     let port = ported(runner, branch, added)?;
-    let is_ported = |t: &RustTest| port.contains_key(&t.key());
+    let alone = |t: &RustTest| port.contains_key(&t.key()) || moved.contains_key(&t.key());
     let runnable = &candidates.runnable;
-    // A ported test is judged by its unmutated run alone, so a branch that only ports runs it too.
-    let judging = !runnable.is_empty()
-        && (!mutants.is_empty() || breaks_run || runnable.iter().any(is_ported));
-    let by_mutants = |t: &RustTest| !candidates.by_controls.contains(&t.key()) && !is_ported(t);
+    // A ported or moved test is judged by its unmutated run alone, so a branch that only ports or
+    // moves tests runs them too.
+    let judging =
+        !runnable.is_empty() && (!mutants.is_empty() || breaks_run || runnable.iter().any(alone));
+    let by_mutants = |t: &RustTest| !candidates.by_controls.contains(&t.key()) && !alone(t);
     let cuts = cut_for(
         runner,
         &mutants,
@@ -1806,7 +1907,7 @@ fn mutate(
         &mut leaks,
     )?;
     let passing_tests = unmutated.passing(runnable);
-    let passed_ported = keys_where(&passing_tests, &is_ported);
+    let passed_alone = keys_where(&passing_tests, &alone);
     unmutated.report(runnable, passing_tests.len(), judging);
     let (run_ms, limits) = mutant_limits(runner, &unmutated, &passing_tests);
     if judging {
@@ -1848,7 +1949,8 @@ fn mutate(
         held: &held,
         killed_by: &mutated.killed_by,
         port: &port,
-        passed_ported: &passed_ported,
+        moved,
+        passed_alone: &passed_alone,
         facts: &mutated.facts,
         timeout: seconds(unmutated_limits.run_ms),
     };

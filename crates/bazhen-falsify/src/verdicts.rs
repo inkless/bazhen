@@ -132,6 +132,7 @@ impl Judged {
                     match v.outcome {
                         rust_half::Outcome::Killed => Outcome::Killed,
                         rust_half::Outcome::Ported => Outcome::Ported,
+                        rust_half::Outcome::Moved => Outcome::Moved,
                         rust_half::Outcome::Controlled => Outcome::Controlled,
                         rust_half::Outcome::Invalid => Outcome::Invalid,
                     },

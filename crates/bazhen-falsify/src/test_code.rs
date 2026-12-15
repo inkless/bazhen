@@ -45,7 +45,7 @@ enum Within {
 }
 
 /// For each line of `source`, whether it starts inside a string literal or a block comment.
-fn starts_inside_literal(source: &str) -> Vec<bool> {
+pub(crate) fn starts_inside_literal(source: &str) -> Vec<bool> {
     let mut within = Within::Code;
     let mut inside = Vec::new();
     for line in source.split('\n') {

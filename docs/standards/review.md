@@ -31,7 +31,12 @@ already checked (listed at the end).
    through the new file's imports and helpers and the hooks it now runs under? Falsify compares only
    the test's call. It checks the rest of the trailer itself: the old file is, exactly as written,
    the base path of a `*.test.ts` file the branch changed, deleted or renamed, and a base test moves
-   to one place at most (`testing.md` § Falsification).
+   to one place at most (`testing.md` § Falsification). For each Rust test falsify prints as
+   MOVED, do `use super::*`, the helpers its body calls and the items it names resolve, where it now
+   lives, to the code they did, so it can still fail as it could, and does no attribute macro on a
+   module above it rewrite it? Does the count each `Moved:` line moves match the tests the diff
+   moves? Falsify compares only the test's `fn` item, and refuses a module on its path that brings
+   in a stand-in for a check macro (`testing.md` § Controls for INVALID tests).
 5. **Errors.** Are expected failures typed? Is anything swallowed? Are third-party errors
    wrapped at the seam?
 6. **Names and comments.** Do names say what things are? Does every comment explain a _why_ the
@@ -52,7 +57,7 @@ already checked (listed at the end).
 9. **Docs.** If behaviour, a command or a rule changed, are `AGENTS.md`, the README or these
    standards updated in the same commit?
 
-The commit body says why the change was made, and records any `Control:` and `Renamed:` trailers.
+The commit body says why the change was made, and records any `Control:`, `Renamed:` and `Moved:` trailers.
 A guard's or a control's break and its `Guard:` or `Control:` lines go in a commit of their own.
 
 ## Already checked by tooling

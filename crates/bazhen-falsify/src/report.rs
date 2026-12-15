@@ -17,6 +17,8 @@ pub enum Outcome {
     Guarded,
     /// A Rust test a `Port:` commit added, passing unmutated.
     Ported,
+    /// A base Rust test a `Moved:` trailer names, its source unchanged, passing unmutated.
+    Moved,
     /// It had no verdict, and failed under each break its controls give it.
     Controlled,
 }
@@ -31,6 +33,7 @@ impl Outcome {
             Self::Invalid => "INVALID",
             Self::Guarded => "GUARDED",
             Self::Ported => "PORTED",
+            Self::Moved => "MOVED",
             Self::Controlled => "CONTROLLED",
         }
     }
