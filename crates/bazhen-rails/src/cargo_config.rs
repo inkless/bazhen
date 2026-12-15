@@ -69,6 +69,24 @@ pub fn config_failures(paths: &[PathBuf], read: Read<'_>) -> Vec<String> {
         .collect()
 }
 
+/// Whether any config in `paths` sets cargo's job count, `build.jobs`, which `CARGO_BUILD_JOBS`
+/// would override. One that can't be read or parsed counts as setting none: `config_failures`
+/// refuses it before any gate runs.
+pub fn sets_build_jobs(paths: &[PathBuf], read: Read<'_>) -> bool {
+    paths.iter().any(|path| {
+        read(path)
+            .ok()
+            .flatten()
+            .and_then(|text| text.parse::<toml::Table>().ok())
+            .is_some_and(|table| {
+                table
+                    .get("build")
+                    .and_then(toml::Value::as_table)
+                    .is_some_and(|build| build.contains_key("jobs"))
+            })
+    })
+}
+
 /// The keys a gate refuses wherever a config sets them.
 const REFUSED_KEYS: [&str; 8] = [
     "runner",
@@ -272,6 +290,37 @@ mod tests {
     }
 
     #[test]
+    fn finds_build_jobs_set_in_any_config_however_its_key_is_written() {
+        let jobs = |text: &'static str| {
+            let configs = BTreeMap::from([("/h/.cargo/config.toml", text)]);
+            let read = |p: &Path| Ok(configs.get(p.to_str().unwrap()).map(|t| (*t).to_owned()));
+            sets_build_jobs(
+                &[
+                    PathBuf::from("/a/.cargo/config"),
+                    PathBuf::from("/h/.cargo/config.toml"),
+                ],
+                &read,
+            )
+        };
+        for set in [
+            "[build]\njobs = 2\n",
+            "build.jobs = 2\n",
+            "build = { jobs = 2 }\n",
+            "[build]\n\"jobs\" = -1\n",
+        ] {
+            assert!(jobs(set), "{set:?}");
+        }
+        for unset in [
+            "[build]\nrustc-wrapper = \"sccache\"\n",
+            "[target.x86_64-unknown-linux-gnu]\njobs = 2\n",
+            "jobs = 2\n",
+            "not toml [",
+        ] {
+            assert!(!jobs(unset), "{unset:?}");
+        }
+    }
+
+    #[test]
     fn refuses_a_config_in_the_repository_that_cargo_reads_in_place_of_the_pinned_one() {
         let at = |found: Result<Option<String>, String>| {
             let read: Read<'_> = &|path| {
@@ -306,6 +355,15 @@ mod tests {
             let text = format!("{noise}\n{}", REFUSED[sample].1);
             prop_assert!(refusal(&text).is_some(), "{text:?}");
             let _ = refusal(&noise);
+        }
+
+        // Whatever text a config holds, finding its job count never panics, and text that isn't
+        // TOML sets none.
+        #[test]
+        fn any_config_text_answers_whether_it_sets_jobs(text in any::<String>()) {
+            let read = |_: &Path| Ok(Some(text.clone()));
+            let found = sets_build_jobs(&[PathBuf::from("/h/.cargo/config.toml")], &read);
+            prop_assert!(!found || text.parse::<toml::Table>().is_ok(), "{text:?}");
         }
     }
 }

@@ -977,10 +977,16 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-rails/src/cargo_config.rs::config_failures" = """\
   finds the keys in a cargo config's text that refuse a gate, building nothing from it; a property \
   drives it with any text"""
+"crates/bazhen-rails/src/cargo_config.rs::sets_build_jobs" = """\
+  asks only whether a cargo config's text, parsed as TOML, has build.jobs, building nothing from \
+  it; a property drives it with any text"""
 "crates/bazhen-rails/src/cargo_config.rs::shadow_failure" = """\
   asks only whether the repository's .cargo/config is there, never what it says"""
 "crates/bazhen-xtask/src/gate.rs::config_failures" = """\
   hands cargo configs' text to cargo_config::config_failures, which a property drives with any \
+  text; parses nothing itself"""
+"crates/bazhen-xtask/src/gate.rs::config_sets_jobs" = """\
+  hands cargo configs' text to cargo_config::sets_build_jobs, which a property drives with any \
   text; parses nothing itself"""
 "crates/bazhen-xtask/src/affected.rs::read_fuzz_crates" = """\
   reads the JSON cargo metadata prints of the repository's own fuzz manifests, through serde_json, \
