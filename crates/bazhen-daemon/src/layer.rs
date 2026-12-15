@@ -311,8 +311,8 @@ impl fmt::Debug for Launch {
 
 /// The rule a layer's own key holds to, as a refusal of its launch names it. A launch's key is
 /// kept beside the layer's once keys, which start with `once:`.
-pub const LAYER_KEY_RULE: &str =
-    "a layer's idempotencyKey is 1 to 200 characters, and a launch's doesn't start with once:";
+pub const LAYER_KEY_RULE: &str = "a layer's idempotencyKey is 1 to 200 characters, and a launch's doesn't start with once: or \
+     deliver:";
 
 /// Why a layer's launch launched nothing.
 #[derive(Debug, thiserror::Error)]
@@ -443,7 +443,7 @@ impl Handle {
         E: Send + 'static,
     {
         let key = &launch.idempotency_key;
-        if !is_key_length(key) || key.starts_with("once:") {
+        if !is_key_length(key) || key.starts_with("once:") || key.starts_with("deliver:") {
             let rule = LAYER_KEY_RULE.to_owned();
             return Err(LaunchError::Refused(Refused(AgentError::Invalid(rule))));
         }
@@ -737,6 +737,10 @@ impl LayerTx<'_> {
     /// transaction; answers its id. It says `summary` on one line, cut short as the core's items
     /// are, and offers the kind's actions.
     ///
+    /// The human and agents reading items see `summary`, so it is in Bazhen's own words: never
+    /// words a person typed, nor a caller's. A title it names is quoted as `summary_title` quotes
+    /// one.
+    ///
     /// # Errors
     ///
     /// [`AppendError`]: refused for a kind the layer doesn't raise, or a summary with nothing
@@ -789,15 +793,23 @@ impl LayerTx<'_> {
     }
 
     /// The layer's `key` as the store keeps it, under the layer's name, which holds no `:`, apart
-    /// from the keys of the layer's launches.
+    /// from the keys of the layer's launches and its mail.
     fn keyed(&self, key: &str) -> String {
         format!("layer:{}:once:{key}", self.layer)
+    }
+
+    /// The key of the layer's mail as the store keeps it, apart from its other keys.
+    fn delivered(&self, key: &str) -> String {
+        format!("layer:{}:deliver:{key}", self.layer)
     }
 
     /// Queues `text` for `agent` in this transaction, as Bazhen's mail, once for the layer's
     /// idempotency `key`: a repeat of the key queues nothing and answers what the first did. Once
     /// the transaction commits, the mail goes to the agent as the core's does; if it rolls back,
     /// none goes.
+    ///
+    /// `text` is in Bazhen's own words: never words a person typed, nor a caller's. A title it
+    /// names is quoted as `summary_title` quotes one.
     ///
     /// # Errors
     ///
@@ -815,7 +827,7 @@ impl LayerTx<'_> {
             self.writer,
             harnesses,
             agent,
-            &self.keyed(key),
+            &self.delivered(key),
             text,
             &mut queued,
         )
@@ -1317,14 +1329,17 @@ impl OnCloses {
                     ids.extend(appended);
                     queued.extend(mine.into_inner());
                 }
-                Err(err) => tracing::warn!(
-                    "bazhen: layer {} kept nothing of what it did as agent {agent} closed: {err}",
-                    hook.layer
-                ),
+                Err(_) => hook_failed(hook.layer, &format!("what it did as agent {agent} closed")),
             }
         }
         Ok(ids)
     }
+}
+
+/// Logs that `layer` kept nothing of `what`, as its hook failed. The hook's error is left out:
+/// its words may be a person's.
+fn hook_failed(layer: &str, what: &str) {
+    tracing::warn!("bazhen: layer {layer} kept nothing of {what}: its hook failed");
 }
 
 /// Runs each layer's hook at start, in `layers`' order, each in a write of its own whose mail
@@ -1354,12 +1369,7 @@ pub(crate) async fn at_start(
         };
         match handle.write(LayerActor::System, hook).await {
             Ok(Ok(())) => {}
-            Ok(Err(err)) => {
-                tracing::warn!(
-                    "bazhen: layer {} kept nothing of its start: {err}",
-                    layer.name
-                );
-            }
+            Ok(Err(_)) => hook_failed(layer.name, "its start"),
             Err(Unavailable) => {
                 tracing::warn!(
                     "bazhen: layer {} didn't start: its store is gone",
@@ -2295,6 +2305,35 @@ mod tests {
         );
     }
 
+    /// `LAYER` with a hook at start that fails, saying words a person might have typed.
+    const FAILING_AT_START: Layer = Layer {
+        at_start: Some(failing_start),
+        ..LAYER
+    };
+
+    fn failing_start(_: &LayerTx<'_>) -> Result<(), HookError> {
+        Err("no task \"Fix the build\"".into())
+    }
+
+    #[test]
+    fn logs_a_failed_start_hook_by_its_layer_s_name_and_never_its_error_s_words() {
+        let stub = StubHarness::new(pull());
+        let (f, _) = launching(&stub);
+        let said = crate::shells::tests::Said::default();
+        let logging = said.logging();
+        let started = runtime().block_on(at_start(&f.store, &[FAILING_AT_START], None));
+        drop(logging);
+        let text = said.text();
+        assert_eq!(
+            (
+                started,
+                text.contains("layer notes kept nothing of its start"),
+                text.contains("Fix the build")
+            ),
+            (Ok(()), true, false)
+        );
+    }
+
     /// How a test's write of a layer's mail ended, when it didn't commit.
     #[derive(Debug, PartialEq, Eq)]
     enum Mailing {
@@ -2650,16 +2689,17 @@ mod tests {
     fn refuses_a_launch_whose_own_key_starts_as_the_layer_s_once_keys_do() {
         let stub = StubHarness::new(pull());
         let (f, core) = launching(&stub);
-        let said = ["once:k-1", "once", "k-1:once:"].map(|key| {
+        let said = ["once:k-1", "deliver:k-1", "once", "k-1:once:"].map(|key| {
             match runtime().block_on(core.launch(launch(key), keeping)) {
                 Ok(_) => Ok(()),
                 Err(LaunchError::Refused(refused)) => Err(refused.to_string()),
                 Err(other) => panic!("{other:?}"),
             }
         });
+        let refused = Err(LAYER_KEY_RULE.to_owned());
         assert_eq!(
             (said, stub.launches.lock().unwrap().len(), notes_of(&f)),
-            ([Err(LAYER_KEY_RULE.to_owned()), Ok(()), Ok(())], 2, 2)
+            ([refused.clone(), refused, Ok(()), Ok(())], 2, 2)
         );
     }
 
