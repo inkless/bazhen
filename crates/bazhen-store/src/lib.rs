@@ -541,8 +541,11 @@ fn name_numbered_migrations(db: &Connection) -> Result<(), OpenError> {
 pub struct Segment {
     pub name: &'static str,
     /// What its SQL may touch, every table, view, trigger and index it makes named: names no core
-    /// migration makes and no other layer owns.
+    /// migration makes, but those it adopts, and no other layer owns.
     pub owns: &'static [&'static str],
+    /// The core's tables it takes over, each one it owns: a core migration made it, no core table
+    /// acts on a change to its rows, and none proves or answers a caller.
+    pub adopts: &'static [&'static str],
     /// SQL alone, never `run`: a layer's migration changes only what the layer owns.
     pub migrations: &'static [Migration],
     /// The event types it appends, each named as no core type and no other layer's is. A frame of
@@ -622,6 +625,7 @@ mod tests {
         [Segment {
             name: "a layer",
             owns: &["layer_w", "layer_x", "notes"],
+            adopts: &[],
             migrations,
             events: &[],
             attention: &[],
@@ -802,6 +806,7 @@ mod tests {
                 Segment {
                     name: "pins",
                     owns: &["pins"],
+                    adopts: &[],
                     migrations: &[],
                     events: &[],
                     attention: &[],

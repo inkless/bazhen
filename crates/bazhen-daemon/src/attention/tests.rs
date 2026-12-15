@@ -408,6 +408,7 @@ fn answers_a_question_whose_id_is_named_like_serde_json_raw_value() {
 const NOTES: bazhen_store::Segment = bazhen_store::Segment {
     name: "notes",
     owns: &[],
+    adopts: &[],
     migrations: &[],
     events: &[],
     attention: &[

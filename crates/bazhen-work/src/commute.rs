@@ -67,6 +67,7 @@ fn the_work_layer_s_migrations_commute_with_every_core_migration_after_them() {
         not_commuting(Segment {
             name: work.name,
             owns: work.owns,
+            adopts: work.adopts,
             migrations: work.migrations,
             events: work.events,
             attention: &[],
@@ -87,6 +88,7 @@ fn finds_a_layer_table_copying_a_core_table_s_columns_not_commuting() {
     let found = not_commuting(Segment {
         name: "copied",
         owns: &["copied"],
+        adopts: &[],
         migrations: COPYING_A_CORE_TABLE,
         events: &[],
         attention: &[],

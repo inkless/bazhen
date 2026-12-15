@@ -51,6 +51,10 @@ pub struct Layer {
     pub name: &'static str,
     /// The tables, views and triggers it made or adopted: its SQL may touch these alone.
     pub owns: &'static [&'static str],
+    /// The core's tables it takes over, each in `owns`: a core migration made it, no core table
+    /// acts on a change to its rows, and none proves or answers a caller, or the daemon refuses to
+    /// start. Its first migration rebuilds each without foreign keys into the core's tables.
+    pub adopts: &'static [&'static str],
     /// Its migrations, run after the core's in their order. A shipped one never changes.
     pub migrations: &'static [Migration],
     /// The event types it appends, through [`LayerTx::append`]: named as no core type and no other
@@ -90,6 +94,7 @@ impl Layer {
         Self {
             name,
             owns: &[],
+            adopts: &[],
             migrations: &[],
             events: &[],
             attention: &[],
@@ -106,6 +111,7 @@ impl Layer {
         Segment {
             name: self.name,
             owns: self.owns,
+            adopts: self.adopts,
             migrations: self.migrations,
             events: self.events,
             attention: self.attention,
@@ -1642,6 +1648,7 @@ mod tests {
         let other = Segment {
             name: "other",
             owns: &["others"],
+            adopts: &[],
             migrations: OTHERS,
             events: &[],
             attention: &[],

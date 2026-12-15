@@ -1843,6 +1843,7 @@ mod tests {
     const NOTES: crate::Segment = crate::Segment {
         name: "notes",
         owns: &[],
+        adopts: &[],
         migrations: &[],
         events: &[KEPT],
         attention: &[],

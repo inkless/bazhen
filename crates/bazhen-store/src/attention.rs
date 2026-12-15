@@ -944,6 +944,7 @@ mod tests {
         crate::Segment {
             name,
             owns: &[],
+            adopts: &[],
             migrations: &[],
             events: &[],
             attention,

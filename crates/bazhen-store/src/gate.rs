@@ -120,6 +120,11 @@ const SECRET: &[(&str, Option<&str>)] = &[
     ("terminals", Some("report_token_hash")),
 ];
 
+/// Whether any of `table` proves or answers a caller, so no layer may own it.
+pub(crate) fn holds_secrets(table: &str) -> bool {
+    SECRET.iter().any(|(t, _)| t.eq_ignore_ascii_case(table))
+}
+
 fn secret(table: &str, column: &str) -> bool {
     SECRET.iter().any(|(t, c)| {
         t.eq_ignore_ascii_case(table) && c.is_none_or(|c| c.eq_ignore_ascii_case(column))
@@ -429,6 +434,7 @@ mod tests {
     const LAYER: Segment = Segment {
         name: "a layer",
         owns: OWNS,
+        adopts: &[],
         migrations: &[NOTES],
         events: &[],
         attention: &[],
