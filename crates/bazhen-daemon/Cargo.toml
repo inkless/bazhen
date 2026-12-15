@@ -16,7 +16,6 @@ bazhen-holder-engine = { workspace = true }
 bazhen-holder-proto = { workspace = true }
 bazhen-host-guard = { workspace = true, features = ["holders"] }
 bazhen-json = { workspace = true }
-bazhen-malloc = { workspace = true }
 bazhen-panic = { workspace = true }
 bazhen-peer = { workspace = true }
 bazhen-protocol = { workspace = true }
@@ -42,6 +41,10 @@ tower = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 unicode-segmentation = { workspace = true }
+
+# glibc's allocator, which only Linux has: the daemon pins its mmap threshold at start.
+[target.'cfg(target_os = "linux")'.dependencies]
+bazhen-malloc = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
