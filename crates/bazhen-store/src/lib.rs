@@ -38,6 +38,7 @@ mod tasks;
 mod terminals;
 #[cfg(test)]
 mod testing;
+mod views;
 
 use std::cell::Cell;
 use std::collections::BTreeSet;
@@ -80,6 +81,7 @@ pub use task_reads::{Stranded, TaskReadError};
 pub use task_verbs::{NewGrant, NewNote, TaskVerbError};
 pub use tasks::{Assigning, CreateTaskError, MadeTask, NewTask};
 pub use terminals::{AgentTerminal, RuntimeRow, ShellRow, start_unsettled, takes_exit};
+pub use views::{ViewError, ViewerClass};
 
 /// What `schema_version` holds once migrations are named: past every version a build that
 /// numbered them supports, so such a build refuses the database rather than re-run its first.
@@ -552,7 +554,7 @@ pub struct Segment {
     /// one keeps only the payload keys it streams.
     pub events: &'static [EventKind],
     /// The kinds of item for the human it raises, each named as no core kind and no other layer's
-    /// is, offering only reply and dismiss.
+    /// is, labelled, and offering only reply and dismiss.
     pub attention: &'static [AttentionKindSpec],
 }
 

@@ -341,3 +341,21 @@ fn keeps_an_agents_labels_until_it_goes() {
         )
     );
 }
+
+#[test]
+fn finds_the_latest_closed_items_by_an_index_not_by_reading_every_item() {
+    let upgraded = crate::fixture::upgrades_through("2026-12-14-attention-closed-order");
+    let db = Connection::open(&upgraded.path).unwrap();
+    let plan: Vec<String> = db
+        .prepare(&format!(
+            "EXPLAIN QUERY PLAN {}",
+            crate::views::needs_you::ITEM_NEEDS
+        ))
+        .unwrap()
+        .query_map([20], |row| row.get(3))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    let reads_all: Vec<&String> = plan.iter().filter(|s| s.starts_with("SCAN")).collect();
+    assert_eq!(reads_all, [] as [&String; 0], "{plan:?}");
+}

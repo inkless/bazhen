@@ -62,8 +62,8 @@ pub struct Layer {
     /// layer's is, or the daemon refuses to start. A frame of one keeps only the keys it streams.
     pub events: &'static [EventKind],
     /// The kinds of item for the human it raises, through [`LayerTx::raise`]: named as no core
-    /// kind and no other layer's is, offering only reply and dismiss, or the daemon refuses to
-    /// start.
+    /// kind and no other layer's is, labelled, and offering only reply and dismiss, or the daemon
+    /// refuses to start.
     pub attention: &'static [AttentionKindSpec],
     /// The kinds of wait it serves on `POST /v1/waits`: each `on` named as no core wait and no
     /// other layer's is, or the daemon refuses to start.
@@ -1200,6 +1200,8 @@ mod tests {
         attention: &[AttentionKindSpec {
             name: "note.stale",
             summary: "A note went stale",
+            label: "Stale note",
+            tone: bazhen_protocol::views::Tone::Caution,
             actions: &[AttentionAction::Reply, AttentionAction::Dismiss],
             held: false,
         }],

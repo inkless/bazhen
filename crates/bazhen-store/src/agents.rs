@@ -20,7 +20,7 @@ use crate::agent_events::AgentChange;
 use crate::events::{AppendError, NewEvent, OnceError, Reads, Writer};
 
 /// The states an agent has ended in, which no rename changes.
-const ENDED: [&str; 2] = ["closed", "failed"];
+pub(crate) const ENDED: [&str; 2] = ["closed", "failed"];
 
 /// What an agent was launched with, and the harness session it is on: what starting it again
 /// starts it with.

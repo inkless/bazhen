@@ -415,12 +415,16 @@ const NOTES: bazhen_store::Segment = bazhen_store::Segment {
         bazhen_store::AttentionKindSpec {
             name: "note.stale",
             summary: "A note went stale",
+            label: "Stale note",
+            tone: bazhen_protocol::views::Tone::Caution,
             actions: &[AttentionAction::Reply, AttentionAction::Dismiss],
             held: false,
         },
         bazhen_store::AttentionKindSpec {
             name: "note.seen",
             summary: "A note was seen",
+            label: "Note seen",
+            tone: bazhen_protocol::views::Tone::Neutral,
             actions: &[AttentionAction::Dismiss],
             held: false,
         },

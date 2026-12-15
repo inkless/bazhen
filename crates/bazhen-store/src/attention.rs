@@ -8,6 +8,7 @@ use bazhen_protocol::mail_events::{
     ApprovalDecision, AttentionAnswered, AttentionClosed, AttentionClosedReason, AttentionOpened,
     MailUndeliverable, UndeliverableReason,
 };
+use bazhen_protocol::views::Tone;
 use rusqlite::OptionalExtension as _;
 
 use crate::agent_events::AgentChange;
@@ -31,6 +32,10 @@ pub struct AttentionKindSpec {
     pub name: &'static str,
     /// What an item of it says, the same for every item, so none holds text a person wrote.
     pub summary: &'static str,
+    /// What a screen calls the kind, as it names a core kind: "Approval", "Task done".
+    pub label: &'static str,
+    /// How a screen draws the kind.
+    pub tone: Tone,
     /// What the human can do about one: only reply and dismiss, the verbs the core serves for any
     /// item. The others stand behind a harness's request or a stored message a layer's item lacks.
     pub actions: &'static [AttentionAction],
@@ -932,6 +937,8 @@ mod tests {
         super::AttentionKindSpec {
             name,
             summary: "A note went stale",
+            label: "Stale note",
+            tone: bazhen_protocol::views::Tone::Caution,
             actions: &[AttentionAction::Reply, AttentionAction::Dismiss],
             held,
         }
