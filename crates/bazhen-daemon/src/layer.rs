@@ -21,6 +21,7 @@ use std::sync::{Arc, OnceLock};
 use axum::Router;
 use axum::response::Response;
 use axum::routing::MethodRouter;
+use bazhen_harness::Harnesses;
 use bazhen_protocol::agents::LaunchAgentRequest;
 pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode};
 use bazhen_protocol::edge::is_key_length;
@@ -88,7 +89,24 @@ pub struct Layer {
     /// as it is given. At most one layer gives it, or the daemon refuses to start; with none, an
     /// agent is sent the sender's words alone, each line quoted.
     pub mail: Option<fn(&Path) -> WordMail>,
+    /// Run in the write that records an agent closed, whoever closed it, its writes the system's;
+    /// answers the ids of the events it appended, which join the close's. Where it fails, what it
+    /// wrote is undone and said in the daemon's log, and the close goes ahead.
+    pub on_close: Option<CloseHook>,
+    /// Run once as the daemon starts, in a write of its own, its writes the system's: after the
+    /// agents it finds running are read and before `start`. Where it fails, nothing it wrote is
+    /// kept, the daemon's log says so, and the start goes on.
+    pub at_start: Option<StartHook>,
 }
+
+/// Why a layer's hook on the core's own writes failed, which the daemon's log says.
+pub type HookError = Box<dyn std::error::Error + Send + Sync>;
+
+/// A layer's hook on an agent's close ([`Layer::on_close`]).
+pub type CloseHook = fn(&LayerTx<'_>, &AgentId) -> Result<Vec<u64>, HookError>;
+
+/// A layer's hook on the daemon's start ([`Layer::at_start`]).
+pub type StartHook = fn(&LayerTx<'_>) -> Result<(), HookError>;
 
 impl Layer {
     /// A layer named `name` that brings nothing yet.
@@ -107,6 +125,8 @@ impl Layer {
             start: |_, _, _| {},
             roles: None,
             mail: None,
+            on_close: None,
+            at_start: None,
         }
     }
 
@@ -380,7 +400,7 @@ impl Handle {
                         owner,
                         layer,
                         actor,
-                        agents: mailer.as_deref(),
+                        harnesses: mailer.as_deref().map(Agents::harnesses),
                         queued: &queued,
                     })
                 });
@@ -456,7 +476,7 @@ impl Handle {
                     owner,
                     layer,
                     actor,
-                    agents: Some(&mailer),
+                    harnesses: Some(mailer.harnesses()),
                     queued: &queued,
                 },
                 agent,
@@ -694,8 +714,9 @@ pub struct LayerTx<'a> {
     owner: Owner,
     layer: &'static str,
     actor: LayerActor,
-    /// The daemon's agents, none on a daemon that runs no terminals or before it runs them.
-    agents: Option<&'a Agents>,
+    /// The harnesses the daemon's agents run, none on a daemon that runs no terminals or before
+    /// it runs them.
+    harnesses: Option<&'a Harnesses>,
     /// The mail this transaction queued, handed over once it commits and dropped if it doesn't.
     queued: &'a RefCell<Vec<Queued>>,
 }
@@ -788,11 +809,11 @@ impl LayerTx<'_> {
         key: &str,
         text: &str,
     ) -> Result<SendMessageResponse, Undelivered> {
-        let agents = self.agents.ok_or(Undelivered(Sending::Unavailable))?;
+        let harnesses = self.harnesses.ok_or(Undelivered(Sending::Unavailable))?;
         let mut queued = self.queued.borrow_mut();
         crate::mail::send_under(
             self.writer,
-            agents.harnesses(),
+            harnesses,
             agent,
             &self.keyed(key),
             text,
@@ -1230,6 +1251,126 @@ fn given_by_one<T>(
 ///
 /// As [`owners`], before any layer's work starts. The layers' handles launch on `ran`, the
 /// daemon's agents, from here on, and on none when the daemon runs no terminals.
+/// The layers' hooks on an agent's close, each with the owner its writes are checked as.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct OnCloses(Arc<[OnClose]>);
+
+#[derive(Debug, Clone, Copy)]
+struct OnClose {
+    owner: Owner,
+    layer: &'static str,
+    run: CloseHook,
+}
+
+impl OnCloses {
+    /// The hooks of `layers` that have one, in their order.
+    ///
+    /// # Errors
+    ///
+    /// A layer the store didn't open with.
+    pub(crate) fn of(store: &Writer, layers: &[Layer]) -> Result<Self, String> {
+        let hooks = owners(store, layers)?
+            .into_iter()
+            .filter_map(|(layer, owner)| {
+                layer.on_close.map(|run| OnClose {
+                    owner,
+                    layer: layer.name,
+                    run,
+                })
+            })
+            .collect();
+        Ok(Self(hooks))
+    }
+
+    /// Runs each hook on `agent`'s close, in the close's write, adding the mail it queued to
+    /// `queued`; answers the ids of the events they appended. One that fails is undone alone.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, in undoing a hook: the close's write can't be trusted then.
+    pub(crate) fn run(
+        &self,
+        w: &bazhen_store::Writer<'_>,
+        harnesses: &Harnesses,
+        agent: &AgentId,
+        queued: &mut Vec<Queued>,
+    ) -> rusqlite::Result<Vec<u64>> {
+        let mut ids = Vec::new();
+        for hook in self.0.iter() {
+            let mine = RefCell::new(Vec::new());
+            let ran = w.undoable(|w| {
+                (hook.run)(
+                    &LayerTx {
+                        gated: w.gated(hook.owner),
+                        writer: w,
+                        owner: hook.owner,
+                        layer: hook.layer,
+                        actor: LayerActor::System,
+                        harnesses: Some(harnesses),
+                        queued: &mine,
+                    },
+                    agent,
+                )
+            })?;
+            match ran {
+                Ok(appended) => {
+                    ids.extend(appended);
+                    queued.extend(mine.into_inner());
+                }
+                Err(err) => tracing::warn!(
+                    "bazhen: layer {} kept nothing of what it did as agent {agent} closed: {err}",
+                    hook.layer
+                ),
+            }
+        }
+        Ok(ids)
+    }
+}
+
+/// Runs each layer's hook at start, in `layers`' order, each in a write of its own whose mail
+/// `agents` are handed once it commits.
+///
+/// # Errors
+///
+/// A layer the store didn't open with.
+pub(crate) async fn at_start(
+    store: &Writer,
+    layers: &[Layer],
+    agents: Option<&Arc<Agents>>,
+) -> Result<(), String> {
+    let launcher = Launcher::default();
+    if let Some(agents) = agents {
+        launcher.get_or_init(|| Arc::clone(agents));
+    }
+    for (layer, owner) in owners(store, layers)? {
+        let Some(hook) = layer.at_start else {
+            continue;
+        };
+        let handle = Handle {
+            store: store.clone(),
+            owner,
+            layer: layer.name,
+            agents: Arc::clone(&launcher),
+        };
+        match handle.write(LayerActor::System, hook).await {
+            Ok(Ok(())) => {}
+            Ok(Err(err)) => {
+                tracing::warn!(
+                    "bazhen: layer {} kept nothing of its start: {err}",
+                    layer.name
+                );
+            }
+            Err(Unavailable) => {
+                tracing::warn!(
+                    "bazhen: layer {} didn't start: its store is gone",
+                    layer.name
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn start(
     store: &Writer,
     layers: &[Layer],
@@ -1255,6 +1396,9 @@ mod tests {
     use axum::extract::{Request, State};
     use axum::http::StatusCode;
     use axum::routing::{get, post};
+    use std::sync::OnceLock;
+
+    use bazhen_protocol::agents::CloseAgentRequest;
     use bazhen_protocol::ids::AgentId;
     use tower::ServiceExt as _;
 
@@ -2024,6 +2168,131 @@ mod tests {
         }
     }
 
+    /// `LAYER` with a hook on an agent's close and one on the daemon's start.
+    const HOOKED: Layer = Layer {
+        on_close: Some(noting_close),
+        at_start: Some(noting_start),
+        ..LAYER
+    };
+
+    const HOOKED_LAYERS: &[Layer] = &[HOOKED];
+
+    /// The agent `noting_close` tells of each close.
+    static CLOSE_TOLD: OnceLock<AgentId> = OnceLock::new();
+
+    /// The agent `noting_start` tells of each start.
+    static START_TOLD: OnceLock<AgentId> = OnceLock::new();
+
+    /// Adds a note, tells `CLOSE_TOLD` that `agent` closed, and appends `note.kept`.
+    fn noting_close(tx: &LayerTx<'_>, agent: &AgentId) -> Result<Vec<u64>, HookError> {
+        tx.execute("INSERT INTO notes (body) VALUES ('closed')", ())?;
+        let to = CLOSE_TOLD.get().ok_or("no agent to tell")?;
+        tx.deliver(to, &format!("closed:{agent}"), "An agent closed.")?;
+        Ok(vec![tx.append(&kept())?])
+    }
+
+    /// Adds a note and tells `START_TOLD` the daemon started, then fails on any start after the
+    /// first.
+    fn noting_start(tx: &LayerTx<'_>) -> Result<(), HookError> {
+        let before: i64 = tx.query_row(
+            "SELECT count(*) FROM notes WHERE body = 'started'",
+            (),
+            |row| row.get(0),
+        )?;
+        tx.execute("INSERT INTO notes (body) VALUES ('started')", ())?;
+        let to = START_TOLD.get().ok_or("no agent to tell")?;
+        tx.deliver(to, &format!("started:{before}"), "The daemon started.")?;
+        if before > 0 {
+            return Err("started before".into());
+        }
+        Ok(())
+    }
+
+    fn closing(key: &str) -> CloseAgentRequest {
+        CloseAgentRequest {
+            idempotency_key: key.to_owned(),
+            generation: 0,
+            force: None,
+            keep_shells: None,
+            confirm_busy: None,
+            confirmed_busy: None,
+        }
+    }
+
+    #[test]
+    fn runs_a_layer_s_hook_in_a_close_s_write_keeping_its_events_and_mail_or_none_of_it_where_it_fails()
+     {
+        let stub = StubHarness::new(pull());
+        let f = setup_with(Setup {
+            harnesses: stub.served_as(HarnessId::ClaudeCode),
+            layers: SEGMENTS,
+            closing: HOOKED_LAYERS,
+            ..Setup::default()
+        });
+        let agents = Launcher::default();
+        agents.get_or_init(|| Arc::clone(&f.agents));
+        let owner = f.store.owner(LAYER.name).unwrap();
+        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let [first, told] = ["k-1", "k-2"].map(|key| {
+            runtime()
+                .block_on(core.launch(launch(key), keeping))
+                .unwrap()
+                .0
+                .agent_id
+        });
+        CLOSE_TOLD.set(told.clone()).unwrap();
+        f.handed();
+        let close = |agent: &AgentId| {
+            runtime()
+                .block_on(
+                    f.agents
+                        .close(agent.as_str(), &closing(&format!("c-{agent}"))),
+                )
+                .unwrap()
+        };
+        let closed = close(&first);
+        let kept_id = f
+            .store
+            .reader()
+            .unwrap()
+            .reads()
+            .last_event_id(&kept().entity_id, "note.kept")
+            .unwrap();
+        let after_first = (
+            closed.event_ids.last().copied() == kept_id,
+            notes_of(&f),
+            f.handed(),
+        );
+        // Its hook tells the agent closing, which takes no mail, so the hook fails.
+        let closed = close(&told);
+        let after_told = (closed.agent_id == told, notes_of(&f), f.handed());
+        assert_eq!(
+            (after_first, after_told),
+            ((true, 3, vec![told.clone()]), (true, 3, vec![]))
+        );
+    }
+
+    #[test]
+    fn runs_a_layer_s_hook_at_start_in_a_write_of_its_own_keeping_none_of_it_where_it_fails() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let (launched, _) = runtime()
+            .block_on(core.launch(launch("k-1"), keeping))
+            .unwrap();
+        START_TOLD.set(launched.agent_id.clone()).unwrap();
+        f.handed();
+        let start = || {
+            runtime()
+                .block_on(at_start(&f.store, HOOKED_LAYERS, Some(&f.agents)))
+                .map(|()| (notes_of(&f), f.handed()))
+        };
+        let [first, again] = [start(), start()];
+        assert_eq!(
+            (first, again),
+            (Ok((2, vec![launched.agent_id])), Ok((2, vec![])))
+        );
+    }
+
     /// How a test's write of a layer's mail ended, when it didn't commit.
     #[derive(Debug, PartialEq, Eq)]
     enum Mailing {
@@ -2084,7 +2353,7 @@ mod tests {
             let launched = runtime().block_on(core.launch(launch(key), also));
             (launched.is_ok(), f.handed())
         };
-        let launches = [launched_with("k-2", true), launched_with("k-3", false)];
+        let by_launch = [launched_with("k-2", true), launched_with("k-3", false)];
         let owner = f.store.owner(LAYER.name).unwrap();
         let idle = WorkCore::new(f.store.clone(), owner, LAYER.name, Launcher::default());
         let unrun = sent(&idle, "m-3", "No agents run here.", true);
@@ -2092,7 +2361,7 @@ mod tests {
             (
                 (again == first, first.is_ok(), kept.is_ok() && kept != first),
                 (after_first, back, after_back, after_kept),
-                launches,
+                by_launch,
                 unrun
             ),
             (

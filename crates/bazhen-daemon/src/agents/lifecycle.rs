@@ -21,6 +21,7 @@ use bazhen_store::{
 use serde::Serialize;
 
 use super::{AgentError, Agents};
+use crate::layer::OnCloses;
 use crate::mail::{Handing, Queued, Sending};
 use crate::task_lift::lift_stranded;
 use crate::task_mail::line_ended_mail;
@@ -149,6 +150,7 @@ pub(super) fn append(
 pub(crate) struct Closing {
     harnesses: Arc<Harnesses>,
     handing: Handing,
+    layers: OnCloses,
 }
 
 /// A close as its write recorded it.
@@ -182,9 +184,9 @@ impl Drop for ClosedMail {
 /// it: in the caller's transaction, so no mail is left on its way to an agent recorded closed but
 /// a row whose id no message could have, which `in_flight_mail` skips. Each agent granted under
 /// one the close ends is told its line has ended, and what the close strands is lifted, in the
-/// same write, so no restart between them leaves a subtask stranded or an agent untold. Telling
-/// and lifting never stop the close: where either fails, both are undone and the close is recorded
-/// without them.
+/// same write, so no restart between them leaves a subtask stranded or an agent untold; then each
+/// layer's hook on a close runs. Telling and lifting never stop the close: where either fails,
+/// both are undone and the close is recorded without them, as a layer's hook is.
 pub(crate) fn record_closed(
     w: &StoreWriter<'_>,
     closing: &Closing,
@@ -223,6 +225,11 @@ pub(crate) fn record_closed(
             );
         }
     }
+    ids.extend(
+        closing
+            .layers
+            .run(w, &closing.harnesses, agent, &mut queued)?,
+    );
     Ok(Closed {
         ids,
         mail: ClosedMail {
@@ -473,6 +480,7 @@ impl Agents {
         Closing {
             harnesses: Arc::clone(&self.deps.harnesses),
             handing: self.deps.handing.clone(),
+            layers: self.deps.on_close.clone(),
         }
     }
 

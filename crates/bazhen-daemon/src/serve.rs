@@ -367,6 +367,7 @@ async fn shells(
         turns: Arc::clone(&turns),
         hooks: Arc::clone(&shared.hooks),
         handing,
+        on_close: crate::layer::OnCloses::of(store, startup.layers).map_err(Refused::Said)?,
         launch_limits: startup.settings.config.launch_limits,
     }));
     let shells = Shells::new(ShellsDeps {
@@ -748,6 +749,9 @@ async fn listen(
     let_go(&shared, &tracker, startup, commands.as_ref()).await;
     let (ran, token) = (shared.agents.as_ref(), stop.token());
     Step::Layers.begins();
+    layer::at_start(&store, startup.layers, ran)
+        .await
+        .map_err(|unopened| Refused::Said(format!("bazhen won't start: {unopened}")))?;
     layer::start(&store, startup.layers, &launcher, ran, token, &tracker)
         .map_err(|unopened| Refused::Said(format!("bazhen won't start: {unopened}")))?;
     let gate = Gate {
@@ -1230,6 +1234,49 @@ mod tests {
                 Ok(Ok(0))
             )
         );
+    }
+
+    #[test]
+    fn runs_its_layers_hooks_at_start_before_starting_them() {
+        use crate::layer::{HookError, LayerTx, WorkCore};
+        static HOOKED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+        static FIRST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        fn hooked(_: &LayerTx<'_>) -> Result<(), HookError> {
+            HOOKED.set(()).map_err(|()| "run twice".into())
+        }
+        fn starting(_: WorkCore, _: CancellationToken, _: &TaskTracker) {
+            let _ = FIRST.set(HOOKED.get().is_some());
+        }
+        const LAYERS: &[Layer] = &[Layer {
+            at_start: Some(hooked),
+            start: starting,
+            ..Layer::named("starting")
+        }];
+        let home = TempDir::new("layer-at-start");
+        let startup = Startup {
+            layers: LAYERS,
+            ..startup(home.path())
+        };
+        std::fs::create_dir_all(&startup.home).unwrap();
+        let socket = PathBuf::from(&startup.paths.socket);
+        let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
+        let runner = faked(&startup);
+        runtime().block_on(async {
+            let tracker = TaskTracker::new();
+            let serving = tracker
+                .spawn(async move { bound_listen(&startup, QUICK, store, Some(runner)).await });
+            let health = b"GET /v1/health HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n";
+            ask(&socket, health).await;
+            let first = FIRST.get().copied();
+            ask(&socket, STOP).await;
+            let _ = tokio::time::timeout(Duration::from_secs(5), serving).await;
+            assert_eq!(
+                first,
+                Some(true),
+                "the hook at start ran before the layer started"
+            );
+        });
+        writer.finish();
     }
 
     #[test]
