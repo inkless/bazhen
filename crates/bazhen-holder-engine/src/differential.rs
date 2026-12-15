@@ -983,22 +983,21 @@ fn cell_under_the_cursor(full: &FullHistory) -> (char, Flags) {
     })
 }
 
-/// Whether a row of the cursor's line ends in the cell a wide char didn't fit in.
-fn the_cursor_s_line_moved_a_wide_char(full: &FullHistory) -> bool {
-    let rows = full.rows();
-    let grid = full.term.grid();
-    let at = grid.history_size() + usize::try_from(grid.cursor.point.line.0).unwrap_or(0);
-    let first = (0..at)
-        .rev()
-        .take_while(|&n| wraps(&rows[n]))
-        .last()
-        .unwrap_or(at);
-    let last = (at..rows.len())
-        .find(|&n| !wraps(&rows[n]))
-        .unwrap_or(rows.len() - 1);
-    rows[first..=last].iter().any(|row| {
-        row.last()
-            .is_some_and(|cell| cell.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER))
+/// Each char of the primary grid, history's oldest first, that holds zero-width chars, with them.
+fn marks_of_the_primary(term: &mut Term<Sink>) -> Vec<(char, Vec<char>)> {
+    with_primary(term, |grid| {
+        let scrolled = grid.history_size();
+        (0..scrolled + grid.screen_lines())
+            .flat_map(|n| {
+                grid[scrollback_line(scrolled, n)]
+                    .into_iter()
+                    .filter_map(|cell| {
+                        let marks = cell.zerowidth().filter(|marks| !marks.is_empty())?;
+                        Some((cell.c, marks.to_vec()))
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect()
     })
 }
 
@@ -1052,6 +1051,31 @@ fn a_narrowing_keeps_the_cursor_on_its_cell_beside_a_wide_char_it_moves_to_the_n
             "column {column}"
         );
     }
+}
+
+/// A line ending in two blanks, the cursor waiting past them, whose last row narrowed to 3
+/// columns moves both wide chars to the next row.
+const BLANKS_PAST_WIDE_CHARS: &str = "  e\u{301}def xyzzyxyzzy文字  ";
+
+#[test]
+fn a_narrowing_keeps_the_cursor_past_the_blanks_that_end_its_line_beside_a_wide_char() {
+    let mut engine = Engine::new(Size { cols: 6, rows: 1 }, HistoryRows(ENGINE_ROWS));
+    engine.advance(BLANKS_PAST_WIDE_CHARS.as_bytes());
+    assert_eq!(cells_into_its_line(&engine), 23);
+    engine.resize(Size { cols: 3, rows: 1 });
+    assert_eq!(cells_into_its_line(&engine), 23);
+    engine.advance(b"x");
+    assert_eq!(cells_into_its_line(&engine), 24);
+}
+
+/// What makes the held blank's mark the engine's alone: alacritty puts it in a cell of its own.
+#[test]
+fn a_program_can_t_put_the_held_mark_on_a_cell_as_zero_width() {
+    let mut engine = Engine::new(Size { cols: 6, rows: 1 }, HistoryRows(ENGINE_ROWS));
+    engine.advance(format!("a{HELD}").as_bytes());
+    let row = &engine.term.grid()[Line(0)];
+    assert_eq!(row[Column(0)].zerowidth(), None);
+    assert_eq!(row[Column(1)].c, HELD);
 }
 
 #[test]
@@ -1315,15 +1339,7 @@ proptest! {
         // alacritty keeps the screen's last row where it was, so rows a narrowing splits push
         // the rows above them into history, and holds the cursor on the screen.
         let into_history = row_starting_before(&full, before) < full.term.grid().history_size();
-        // Past a wide char that moves to the next row, alacritty can drop the blanks that end a
-        // line, and with them the cell of a cursor past them: it waits at the line's end.
         let after = cursor_place(&full);
-        let grid = full.term.grid();
-        let at_the_line_s_end = grid.cursor.input_needs_wrap
-            && !wraps(&cells(&grid[grid.cursor.point.line], grid.columns()))
-            && after.0 == before.0
-            && after.1 < before.1
-            && the_cursor_s_line_moved_a_wide_char(&full);
         if stray {
             // The counts can differ there, the cell can't.
             if let Some(right) = marked {
@@ -1347,7 +1363,7 @@ proptest! {
                 return Ok(());
             }
             prop_assert!(
-                cell_under_the_cursor(&full) == on || into_history || at_the_line_s_end,
+                cell_under_the_cursor(&full) == on || into_history,
                 "{:?} at {:?}, then {:?} at {:?}",
                 on,
                 before,
@@ -1356,12 +1372,45 @@ proptest! {
             );
         } else {
             prop_assert!(
-                after == before || into_history || at_the_line_s_end,
+                after == before || into_history,
                 "{:?}, then {:?}",
                 before,
                 after
             );
         }
+    }
+
+    #[test]
+    fn a_narrowing_leaves_no_held_mark_and_every_zero_width_mark_on_its_char(
+        // As tall as it was half the time, so the marks can be compared.
+        (size, to) in size().prop_flat_map(|size| {
+            let rows = prop_oneof![Just(size.rows), 1u16..12];
+            let narrower = (1..size.cols, rows).prop_map(|(cols, rows)| Size { cols, rows });
+            (Just(size), narrower)
+        }),
+        history in 1usize..40,
+        actions in prop::collection::vec(output(), 0..80),
+    ) {
+        // The engine keeps `history` rows and drains what it reflows to text, and the reference
+        // keeps every row, so its marks can be compared before and after.
+        let mut engine = Engine::new(size, HistoryRows(history));
+        let mut full = FullHistory::new(size);
+        for bytes in actions.iter().filter_map(Action::bytes) {
+            engine.advance(bytes.as_bytes());
+            full.advance(bytes.as_bytes());
+        }
+        let before = marks_of_the_primary(&mut full.term);
+        engine.resize(to);
+        full.resize(to);
+        // Fewer rows drop those below the cursor, and their marks with them.
+        if to.rows == size.rows {
+            prop_assert_eq!(marks_of_the_primary(&mut full.term), before);
+        }
+        let held = |marks: &[(char, Vec<char>)]| marks.iter().any(|(_, marks)| marks.contains(&HELD));
+        prop_assert!(!held(&marks_of_the_primary(&mut engine.term)));
+        let mut history = String::new();
+        engine.write_history(&mut history);
+        prop_assert!(!history.contains(HELD));
     }
 
     #[test]
