@@ -1321,7 +1321,7 @@ mod tests {
             refused,
             Err(
                 "bazhen won't start: layer health's routes clash with the core's: Overlapping \
-                 method route. Handler for `GET /v1/health` already exists"
+                 method route. Handler for `GET /health` already exists"
                     .to_owned()
             )
         );

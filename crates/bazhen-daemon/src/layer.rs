@@ -1759,7 +1759,7 @@ mod tests {
             refusals,
             [
                 Err("layer other's routes clash with the core's: Overlapping method route. \
-                     Handler for `GET /v1/health` already exists"
+                     Handler for `GET /health` already exists"
                     .to_owned()),
                 Err(
                     "layer other's routes clash with an earlier layer's: Overlapping method route. \
