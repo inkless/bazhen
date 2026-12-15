@@ -390,7 +390,7 @@ impl CoreReads<'_> {
 
 /// How an agent was launched, as a layer reads it: its harness, its project and directory, and
 /// what it may do unasked.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct LaunchedWith {
     pub harness: HarnessId,
     pub project: String,
@@ -400,6 +400,19 @@ pub struct LaunchedWith {
     pub permission_mode: Option<PermissionMode>,
 }
 
+/// Its project and directory are named by a person, and a directory holds their home's: it shows
+/// only how long each is.
+impl std::fmt::Debug for LaunchedWith {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LaunchedWith")
+            .field("harness", &self.harness)
+            .field("project", &self.project.len())
+            .field("cwd", &self.cwd.len())
+            .field("permission_mode", &self.permission_mode)
+            .finish()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use rusqlite::ErrorCode;
@@ -407,6 +420,20 @@ mod tests {
     use super::*;
     use crate::testing::TempDir;
     use crate::{Migration, Reader, Segment, Store};
+
+    #[test]
+    fn shows_how_an_agent_was_launched_without_its_project_or_directory() {
+        let launched = LaunchedWith {
+            harness: HarnessId::Codex,
+            project: "payroll".to_owned(),
+            cwd: "/home/dana/payroll".to_owned(),
+            permission_mode: None,
+        };
+        assert_eq!(
+            format!("{launched:?}"),
+            "LaunchedWith { harness: Codex, project: 7, cwd: 18, permission_mode: None }"
+        );
+    }
 
     const NOTES: Migration = Migration {
         name: "2026-12-13-a-layers-notes",
