@@ -5,6 +5,7 @@ import {
   Heading,
   Modal,
   ModalOverlay,
+  Text,
 } from "react-aria-components";
 import { useScrollFocus } from "./scroll-focus.ts";
 
@@ -63,9 +64,10 @@ export function Dialog({
           <Heading slot="title" className="dialog-title">
             {title}
           </Heading>
-          <div className="dialog-body" {...body}>
+          {/* An alertdialog is described by its body, so a reader hears what it asks about. */}
+          <Text slot="description" elementType="div" className="dialog-body" {...body}>
             {children}
-          </div>
+          </Text>
           {actions !== undefined && <div className="dialog-actions">{actions}</div>}
         </AriaDialog>
       </Modal>
@@ -82,12 +84,12 @@ export function Dialog({
 
 /**
  * While a modal is open, a press where nothing can take focus leaves focus in it: on the overlay
- * beside it, on the page under it, which React Aria makes inert, or on the bare page in the frame
- * before the overlay is hit. Else focus falls to the page a moment, and an Escape then goes
- * nowhere. It is the mousedown whose default moves focus, a tap's included, so that is the one
- * stopped; pointer and touch events, which scroll and which dismiss, are left alone. What React
- * Aria leaves usable above the modal, such as a popover opened from it or the toasts, isn't inert,
- * so a press there focuses as it should.
+ * beside it, or on the bare page, where a press lands in the frame before the overlay is hit, and
+ * where one on the page under it, which can't be hit, falls through to. Else focus falls to the
+ * page a moment, and an Escape then goes nowhere. It is the mousedown whose default moves focus, a
+ * tap's included, so that is the one stopped; pointer and touch events, which scroll and which
+ * dismiss, are left alone. What React Aria leaves usable above the modal, such as a popover opened
+ * from it or the toasts, is none of these, so a press there focuses as it should.
  */
 function KeepFocus() {
   useEffect(() => {
@@ -97,8 +99,7 @@ function KeepFocus() {
       const dead =
         target === document.body ||
         target === document.documentElement ||
-        target.classList.contains("modal-overlay") ||
-        target.closest("[inert]") !== null;
+        target.classList.contains("modal-overlay");
       if (dead) event.preventDefault();
     };
     document.addEventListener("mousedown", keep, { capture: true });

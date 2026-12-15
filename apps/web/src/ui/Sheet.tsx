@@ -98,7 +98,8 @@ function KeepSliding({
       if (!isExiting && !isEntering && reached) return;
       const left = toEdge(element, isExiting ? "out" : "in");
       if (Math.abs(left.left) <= 1 && Math.abs(left.top) <= 1) return;
-      scroller.scrollBy({ ...left, behavior: "smooth" });
+      const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      scroller.scrollBy({ ...left, behavior: still ? "auto" : "smooth" });
     };
     // Focus scrolls as it lands, so the slide is taken on after it.
     const resumeAfterFocus = () => requestAnimationFrame(resume);

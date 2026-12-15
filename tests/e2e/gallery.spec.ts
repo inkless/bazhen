@@ -439,8 +439,12 @@ test("a dialog takes focus, closes on Escape, and gives focus back to its trigge
 
   await page.goto("/gallery.html?frame=dialog--alert&scheme=light");
   const alert = page.getByRole("alertdialog", { name: "Close this agent?" });
-  // An alert dialog waits for an answer: a press outside it leaves it open.
+  // An alert dialog is described by what it asks about, and waits for an answer: a press outside
+  // it leaves it open.
   await expect(alert).toBeVisible();
+  await expect(alert).toHaveAccessibleDescription(
+    "Its terminal ends, and what it was doing stops.",
+  );
   await page.mouse.click(2, 2);
   await expect(alert).toBeVisible();
   await alert.getByRole("button", { name: "Close" }).click();
@@ -452,6 +456,17 @@ test("a dialog takes focus, closes on Escape, and gives focus back to its trigge
   await ask.click();
   const confirm = page.getByRole("alertdialog", { name: "Close this agent?" });
   await expect(confirm).toBeVisible();
+  await expect(confirm).toHaveAccessibleDescription(
+    "Its terminal ends, and what it was doing stops.",
+  );
+  // A press on the bare page, where one lands before the overlay can be hit, moves no focus. A
+  // real one there can't be timed, so its mousedown is sent, and its default is what is read.
+  expect(
+    await read(
+      page,
+      "[document.body, document.documentElement].map((e) => e.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })))",
+    ),
+  ).toEqual([false, false]);
   await page.mouse.click(2, 2);
   await page.keyboard.press("Escape");
   await expect(confirm).toHaveCount(0);
