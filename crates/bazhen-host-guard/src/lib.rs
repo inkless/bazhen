@@ -33,7 +33,7 @@ use std::fmt;
 use rustix::io::Errno;
 use rustix::process::{Pid, RawPid, Signal, WaitId, WaitIdOptions};
 
-pub use bazhen_pid::{children_kept, keep_exited_children};
+pub use bazhen_pid::{Kept, children_kept, keep_exited_children};
 #[cfg(feature = "holders")]
 pub use group::{Ended, OUTPUT_MAX, Ran, run_bounded, run_kept};
 

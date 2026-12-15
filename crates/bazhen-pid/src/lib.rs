@@ -22,7 +22,7 @@ pub mod stat;
 mod sys;
 
 pub use ancestry::{MAX_ANCESTORS, Unwalked, ancestors, parent, walk};
-pub use sigchld::{children_kept, keep_exited_children};
+pub use sigchld::{Kept, children_kept, keep_exited_children};
 
 /// Sets `signal`'s action back to its default, as a process about to die by it needs.
 ///

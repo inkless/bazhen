@@ -311,7 +311,6 @@ fn a_second_signal_ends_the_drain_at_once() {
 /// inherits that across the exec. It is bash: dash takes `trap "" CHLD` but leaves SIGCHLD as it
 /// was, and a shell started with SIGCHLD ignored gives it a handler of its own, so `program` is
 /// what the shell execs, never another shell.
-#[cfg(target_os = "linux")]
 fn ignoring_sigchld(program: &str) -> Command {
     let mut command = Command::new("bash");
     command.args(["-c", r#"trap "" CHLD; exec "$0" "$@""#, program]);
@@ -373,21 +372,58 @@ fn a_shell_that_ignores_sigchld_leaves_what_it_execs_ignoring_it() {
     assert_eq!(shown, ("sleep".to_owned(), true));
 }
 
+/// What the daemon says at start once it has given an ignored SIGCHLD its default.
+const GAVE_SIGCHLD_ITS_DEFAULT: &str =
+    "bazhen: what started the daemon ignored SIGCHLD; the daemon gave it its default";
+
+/// What the daemon says at start once it has dropped `SA_NOCLDWAIT` from SIGCHLD.
+const DROPPED_NO_CHILD_WAIT: &str =
+    "bazhen: what started the daemon set SA_NOCLDWAIT on SIGCHLD; the daemon dropped it";
+
 /// Started by a parent that ignored SIGCHLD, the daemon gives it its default before it starts
-/// any child, so the kernel keeps each one for it to wait for.
+/// any child, so the kernel keeps each one for it to wait for, and says so. Only the daemon can
+/// read its own SIGCHLD on macOS, whose kernel shows an ignored SIGCHLD and its default alike to
+/// any other process, so what it says is what both systems check; Linux's `ps` shows it as well.
 #[test]
-#[cfg(target_os = "linux")]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn started_with_sigchld_ignored_it_gives_sigchld_its_default() {
     bazhen_test_signal::require_sandbox().unwrap();
     let home = Home::new("sigchld").unwrap();
     let daemon = daemon_binary(&home).unwrap();
     let child = daemon_by(&home, || ignoring_sigchld(daemon.to_str().unwrap())).unwrap();
+    #[cfg(target_os = "linux")]
     let ignored = ignores_sigchld(child.id());
     bazhen_test_signal::signal(child.id(), Signal::TERM).unwrap();
-    let (code, _) = ended_within_bound(child).unwrap();
+    let (code, said) = ended_within_bound(child).unwrap();
+    assert_eq!(
+        (code, said.contains(GAVE_SIGCHLD_ITS_DEFAULT)),
+        (Some(0), true),
+        "{said}"
+    );
+    #[cfg(target_os = "linux")]
     assert!(!ignored.unwrap());
-    assert_eq!(code, Some(0));
+}
+
+/// Started by a parent that left SIGCHLD at its default, the daemon has nothing to change, and
+/// says nothing of SIGCHLD: a line said at every start would tell nothing of the one above.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn started_with_sigchld_at_its_default_it_says_nothing_of_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let home = Home::new("sigchld-default").unwrap();
+    let daemon = daemon_binary(&home).unwrap();
+    let child = daemon_by(&home, || Command::new(&daemon)).unwrap();
+    bazhen_test_signal::signal(child.id(), Signal::TERM).unwrap();
+    let (code, said) = ended_within_bound(child).unwrap();
+    assert_eq!(
+        (
+            code,
+            said.contains(GAVE_SIGCHLD_ITS_DEFAULT),
+            said.contains(DROPPED_NO_CHILD_WAIT)
+        ),
+        (Some(0), false, false),
+        "{said}"
+    );
 }
 
 /// With no holder build beside it, the daemon refuses to start, saying why, and names no other

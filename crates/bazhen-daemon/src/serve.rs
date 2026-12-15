@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bazhen_client::paths::{DRAIN, LOCK_WAIT, Paths, lock_of};
+use bazhen_host_guard::Kept;
 use bazhen_protocol::daemon::{HttpCallers, SocketConnections};
 use bazhen_store::{AppendError, OpenError, Store};
 
@@ -131,6 +132,7 @@ pub(crate) fn serve(startup: &Startup) -> ExitCode {
     // Before any child starts, so the kernel keeps each one exited until it is waited for, and its
     // pid stays its own: a SIGCHLD ignored by whatever started the daemon would reap it at once.
     let served = bazhen_host_guard::keep_exited_children()
+        .map(say_how_sigchld_was_kept)
         .map_err(|e| Refused::Said(format!("bazhen can't keep its exited children: {e}")))
         .and_then(|()| prepare(startup, LOCK_WAIT))
         .and_then(|(lock, store)| {
@@ -147,6 +149,20 @@ pub(crate) fn serve(startup: &Startup) -> ExitCode {
             tracing::error!("{refused}");
             refused.exit_code()
         }
+    }
+}
+
+/// The start-up line when whatever started the daemon left SIGCHLD reaping its children, said
+/// only then. Each is fixed, a test matching it whole.
+fn say_how_sigchld_was_kept(kept: Kept) {
+    match kept {
+        Kept::AsItWas => {}
+        Kept::Defaulted => tracing::info!(
+            "bazhen: what started the daemon ignored SIGCHLD; the daemon gave it its default"
+        ),
+        Kept::NoChildWaitDropped => tracing::info!(
+            "bazhen: what started the daemon set SA_NOCLDWAIT on SIGCHLD; the daemon dropped it"
+        ),
     }
 }
 
