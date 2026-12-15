@@ -1329,17 +1329,32 @@ impl OnCloses {
                     ids.extend(appended);
                     queued.extend(mine.into_inner());
                 }
-                Err(_) => hook_failed(hook.layer, &format!("what it did as agent {agent} closed")),
+                Err(_) => hook_failed(hook.layer, Hooked::Close(agent)),
             }
         }
         Ok(ids)
     }
 }
 
-/// Logs that `layer` kept nothing of `what`, as its hook failed. The hook's error is left out:
-/// its words may be a person's.
-fn hook_failed(layer: &str, what: &str) {
-    tracing::warn!("bazhen: layer {layer} kept nothing of {what}: its hook failed");
+/// What a layer's hook ran in.
+#[derive(Clone, Copy)]
+enum Hooked<'a> {
+    Close(&'a AgentId),
+    Start,
+}
+
+/// Logs that `layer` kept nothing of what its hook did in `hooked`, as the hook failed. It takes
+/// no text, so the hook's error, whose words may be a person's, can't reach the log.
+fn hook_failed(layer: &'static str, hooked: Hooked<'_>) {
+    match hooked {
+        Hooked::Close(agent) => tracing::warn!(
+            "bazhen: layer {layer} kept nothing of what it did as agent {agent} closed: its hook \
+             failed"
+        ),
+        Hooked::Start => {
+            tracing::warn!("bazhen: layer {layer} kept nothing of its start: its hook failed");
+        }
+    }
 }
 
 /// Runs each layer's hook at start, in `layers`' order, each in a write of its own whose mail
@@ -1369,7 +1384,7 @@ pub(crate) async fn at_start(
         };
         match handle.write(LayerActor::System, hook).await {
             Ok(Ok(())) => {}
-            Ok(Err(_)) => hook_failed(layer.name, "its start"),
+            Ok(Err(_)) => hook_failed(layer.name, Hooked::Start),
             Err(Unavailable) => {
                 tracing::warn!(
                     "bazhen: layer {} didn't start: its store is gone",
