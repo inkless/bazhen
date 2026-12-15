@@ -27,6 +27,7 @@ fuzz_target!(|input: (u8, &str, &[u8], &str)| {
         now_ms: Box::new(|| 0),
         daemon_socket: String::new(),
         real_path: std::sync::Arc::new(|_| None),
+        agent_cli: None,
     });
     let codex = harnesses
         .get(HarnessId::Codex)

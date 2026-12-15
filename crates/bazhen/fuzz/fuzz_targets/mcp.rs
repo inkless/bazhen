@@ -10,6 +10,6 @@ fuzz_target!(|line: &[u8]| {
         Ok(Message::Request { id, .. }) | Err(Unread::NotRequest { id }) => {
             assert!(id.is_string() || id.is_number());
         }
-        Ok(Message::Notification) | Err(Unread::NotJson) => {}
+        Ok(Message::Notification) | Err(Unread::NotJson | Unread::Batch) => {}
     }
 });
