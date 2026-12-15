@@ -27,8 +27,12 @@ pub use bazhen_protocol::mail::AttentionAction;
 pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName};
 pub use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::waits::{CORE_WAITS, is_wait_kind};
-pub use bazhen_store::{AppendError, AttentionKindSpec, EventKind, LayerActor, LayerEvent};
+pub use bazhen_store::{
+    AppendError, AttentionKindSpec, EventKind, LayerActor, LayerEvent, OnceError,
+};
 use bazhen_store::{Gated, Migration, Owner, Segment};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -310,7 +314,7 @@ impl Handle {
         T: Send + 'static,
         E: From<rusqlite::Error> + Send + 'static,
     {
-        let owner = self.owner;
+        let (owner, layer) = (self.owner, self.layer);
         self.store
             .run(move |store| {
                 store.write(|w| {
@@ -318,6 +322,7 @@ impl Handle {
                         gated: w.gated(owner),
                         writer: w,
                         owner,
+                        layer,
                         actor,
                     })
                 })
@@ -370,7 +375,7 @@ impl Handle {
             permission_mode: launch.permission_mode,
             session: None,
         };
-        let owner = self.owner;
+        let (owner, layer) = (self.owner, self.layer);
         let given = Given {
             prompt: launch.prompt,
             labels: launch.labels,
@@ -381,6 +386,7 @@ impl Handle {
                     gated: w.gated(owner),
                     writer: w,
                     owner,
+                    layer,
                     actor,
                 },
                 agent,
@@ -462,6 +468,35 @@ impl ActingCore {
         E: From<rusqlite::Error> + Send + 'static,
     {
         self.handle.write(self.actor.clone(), job).await
+    }
+
+    /// Runs `job` as [`ActingCore::write`] does, once per the layer's idempotency `key`: a repeat
+    /// of the same `request`, the request's JSON text, is answered what the first was without
+    /// running `job`, and the same key for another request is refused.
+    ///
+    /// # Errors
+    ///
+    /// [`Unavailable`]; otherwise what `job` answered, or [`OnceError`] as `E`.
+    pub async fn once<R, E>(
+        &self,
+        key: &str,
+        request: &str,
+        job: impl FnOnce(&LayerTx<'_>) -> Result<R, E> + Send + 'static,
+    ) -> Result<Result<R, E>, Unavailable>
+    where
+        R: Serialize + DeserializeOwned + Send + 'static,
+        E: From<OnceError> + From<rusqlite::Error> + Send + 'static,
+    {
+        let (key, request) = (key.to_owned(), request.to_owned());
+        self.write(move |tx| {
+            if let Some(prior) = tx.replay(&key, &request)? {
+                return Ok(prior);
+            }
+            let response = job(tx)?;
+            tx.answered(&key, &request, &response)?;
+            Ok(response)
+        })
+        .await
     }
 
     /// Launches an agent with `launch`'s prompt, as the human's launch does, and runs `also` in
@@ -580,6 +615,7 @@ pub struct LayerTx<'a> {
     gated: Gated<'a>,
     writer: &'a bazhen_store::Writer<'a>,
     owner: Owner,
+    layer: &'static str,
     actor: LayerActor,
 }
 
@@ -604,6 +640,41 @@ impl LayerTx<'_> {
     pub fn raise(&self, kind: &str, agent: &AgentId) -> Result<AttentionId, AppendError> {
         self.writer
             .raise_layer_attention(self.owner, &self.actor, kind, agent)
+    }
+
+    /// The answer first given to the layer's idempotency `key`, if it was given for `request`,
+    /// for a request whose answer comes after work it does outside the transaction. A layer's keys
+    /// are its own: no other layer's and none of the core's meet them.
+    ///
+    /// # Errors
+    ///
+    /// [`OnceError::Conflict`] when the key was first used for another request.
+    pub fn replay<R: DeserializeOwned>(
+        &self,
+        key: &str,
+        request: &str,
+    ) -> Result<Option<R>, OnceError> {
+        self.writer.replay(&self.keyed(key), request)
+    }
+
+    /// Records `response` as the answer to the layer's idempotency `key` for `request`, in this
+    /// transaction, for [`LayerTx::replay`].
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, or `serde_json`'s writing the answer.
+    pub fn answered<R: Serialize>(
+        &self,
+        key: &str,
+        request: &str,
+        response: &R,
+    ) -> Result<(), OnceError> {
+        self.writer.answered(&self.keyed(key), request, response)
+    }
+
+    /// The layer's `key` as the store keeps it, under the layer's name, which holds no `:`.
+    fn keyed(&self, key: &str) -> String {
+        format!("layer:{}:{key}", self.layer)
     }
 
     /// Withdraws the open item `id`, of one of the layer's kinds, in this transaction: it no
@@ -1494,6 +1565,51 @@ mod tests {
             tracker.wait().await;
         });
         assert_eq!(actors(&writer), ["system"]);
+    }
+
+    #[test]
+    fn answers_a_repeat_of_a_layer_s_key_as_first_refuses_it_for_another_request_and_keeps_it_apart_from_the_core_s()
+     {
+        let dir = TempDir::new("layer-once");
+        let writer = layered_store(&dir);
+        let acting = RouteCore::new(
+            writer.clone(),
+            writer.owner(LAYER.name).unwrap(),
+            LAYER.name,
+            Launcher::default(),
+        )
+        .acting_for(&Caller(None));
+        let note = |request: &'static str| {
+            let noting = acting.once("k", request, |tx| {
+                tx.execute("INSERT INTO notes (body) VALUES ('a')", ())?;
+                Ok::<_, OnceError>(
+                    tx.query_row("SELECT count(*) FROM notes", (), |row| row.get::<_, i64>(0))?,
+                )
+            });
+            runtime()
+                .block_on(noting)
+                .unwrap()
+                .map_err(|e| e.to_string())
+        };
+        let noted = [note("{}"), note("{}"), note("{\"b\":1}")];
+        let core = runtime()
+            .block_on(writer.run(|store| store.once::<i64, OnceError>("k", "{}", |_| Ok(7))))
+            .unwrap()
+            .map_err(|e| e.to_string());
+        assert_eq!(
+            (noted, core),
+            (
+                [
+                    Ok(1),
+                    Ok(1),
+                    Err(
+                        "idempotency key \"layer:notes:k\" was already used for another request"
+                            .to_owned()
+                    )
+                ],
+                Ok(7)
+            )
+        );
     }
 
     #[test]
