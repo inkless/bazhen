@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { runTimeLimit } from "../../scripts/e2e-time-limit.ts";
 
 // The run's settings, the one module that reads or writes the environment. Playwright evaluates
 // its config again in each worker, and the workers inherit what the first evaluation chose
@@ -74,3 +75,21 @@ export const tmuxDir = (): string | undefined => env["BZ_E2E_TMUX_TMPDIR"] || un
 
 /** The run's directory, if the config chose one. */
 export const chosenRoot = (): string | undefined => env["BZ_E2E_ROOT"] || undefined;
+
+/**
+ * Playwright's time limit for the run, from the deadline whatever started it set (CI's e2e step
+ * sets one from its own limit, in seconds since the epoch). The first evaluation chooses it:
+ * a worker evaluates the config again later, nearer the deadline.
+ */
+export function chooseTimeLimit(): number {
+  const limit = runTimeLimit(
+    {
+      chosen: env["BZ_E2E_TIME_LIMIT"] || undefined,
+      deadline: env["BZ_E2E_DEADLINE"] || undefined,
+      onActions: env["GITHUB_ACTIONS"] === "true",
+    },
+    Date.now(),
+  );
+  env["BZ_E2E_TIME_LIMIT"] = String(limit);
+  return limit;
+}

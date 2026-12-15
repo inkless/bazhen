@@ -12,6 +12,7 @@
     "../support/transcript.ts",
     "../support/programs.ts",
     "../support/key-*.ts",
-    "../../scripts/e2e-shards.ts"
+    "../../scripts/e2e-shards.ts",
+    "../../scripts/e2e-time-limit.ts"
   ]
 }

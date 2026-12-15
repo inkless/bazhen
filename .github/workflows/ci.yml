@@ -435,16 +435,21 @@ jobs:
           echo "api (ubuntu-24.04, suites): $RESULT; select: $SELECT, api $RUNS"
           make -s job-passed ARGS="--job=$RESULT --select=$SELECT --runs=$RUNS"
 
-  # The browser suite in two shards side by side, each building what it runs: its tests took
-  # 4.6 minutes on one worker after 3.5 of builds, the longest job but the Rust legs. Playwright
-  # deals the spec files out, so between them the shards run each test once, and a shard dealt
-  # none fails. Each shard starts its own daemons.
+  # The browser suite in two shards side by side, each building what it runs: its tests take
+  # about 4.7 minutes on one worker after 4.5 of builds. Playwright deals the spec files out whole,
+  # so between them the shards run each test once, and a shard dealt none fails. Each shard starts
+  # its own daemons. The gallery's tests run in `gallery-run`, not here.
   e2e-shard:
     name: e2e (${{ matrix.shard }}/2)
     needs: select
     if: ${{ github.event_name != 'schedule' && !cancelled() && (needs.select.result != 'success' || needs.select.outputs.e2e != 'false') }}
     runs-on: ubuntu-latest
+    # The test step's limit and UPLOAD_MINUTES for the upload after it; workflow expressions can't
+    # add, so scripts/e2e-job-limits.medium.test.ts holds the two numbers together.
     timeout-minutes: 20
+    env:
+      # The test step's limit, which Playwright's is derived from (scripts/e2e-time-limit.ts).
+      E2E_STEP_MINUTES: 17
     strategy:
       fail-fast: false
       matrix:
@@ -468,12 +473,17 @@ jobs:
         run: rustup toolchain install
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @bazhen/e2e-tests exec playwright install --with-deps chromium
-      # Under the job's 20 minutes, so the upload below still gets its turn when a run hangs.
+      # Under the job's limit, so the upload below still gets its turn when a run hangs.
+      # Playwright stops at what the deadline leaves after the builds, less a reserve for its
+      # teardown and report, so a hang ends with a report rather than at this limit.
       - name: make test-e2e
-        timeout-minutes: 17
+        timeout-minutes: ${{ fromJSON(env.E2E_STEP_MINUTES) }}
         env:
           SHARD: ${{ matrix.shard }}
-        run: make test-e2e ARGS="--shard $SHARD/2"
+        run: |
+          BZ_E2E_DEADLINE=$(($(date +%s) + 60 * E2E_STEP_MINUTES))
+          export BZ_E2E_DEADLINE
+          make test-e2e ARGS="--shard $SHARD/2"
       # The report and traces of a run that failed or hit its time limit; always(), since a hang
       # is what they are for. Anyone can download them: they hold only the run's throwaway
       # daemons' device cookie and pairing codes, and screens of synthetic sessions, and no
