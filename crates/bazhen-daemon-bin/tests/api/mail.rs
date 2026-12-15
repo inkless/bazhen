@@ -872,14 +872,21 @@ type Replied = (
     Option<AttentionState>,
 );
 
-/// Replies to the open undeliverable item, beside the open failed one.
+/// Replies to the open undeliverable item, beside the open failed one. The failed item opens in a
+/// write of its own after the one that gives the mail up, so the mail can read as undeliverable
+/// before it does.
 fn replied(daemon: &Daemon, model: &FakeAnthropic) -> Res<Replied> {
-    let open: Vec<_> = daemon
-        .state()?
-        .attention
-        .into_iter()
-        .filter(|a| a.state == AttentionState::Open)
-        .collect();
+    let mut open = Vec::new();
+    wait_within("the undeliverable and failed items open", UP, || {
+        open = daemon
+            .state()?
+            .attention
+            .into_iter()
+            .filter(|a| a.state == AttentionState::Open)
+            .collect();
+        let has = |kind| open.iter().any(|a: &Attention| a.kind == kind);
+        Ok(has(AttentionKind::Undeliverable) && has(AttentionKind::Failed))
+    })?;
     let listed = |kind, actions: &[AttentionAction]| {
         open.iter().any(|a| a.kind == kind && a.actions == actions)
     };
