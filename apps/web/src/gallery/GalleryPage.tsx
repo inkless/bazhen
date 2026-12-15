@@ -19,7 +19,7 @@ function byTitle(stories: readonly Story[]): [string, Story[]][] {
  * portalled to the page's body and drawn in the page's scheme, so each pane links to its story
  * alone, where the page's scheme is the pane's.
  */
-export function Gallery({
+export function GalleryPage({
   stories,
   chosen,
   input,

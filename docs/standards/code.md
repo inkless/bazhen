@@ -17,6 +17,7 @@ for something no check covers.
 | No floating or misused promises                                       | `make lint` (type-aware)                                                             |
 | Lint warnings and unused suppressions fail                            | `make lint` (`--deny-warnings`, `--report-unused-disable-directives-severity=error`) |
 | No comment switches a check off (lint, type, format directives)       | `make check` (`scripts/check-standards.ts`)                                          |
+| No two paths a case-insensitive filesystem can't hold apart           | `make check` (`scripts/check-standards.ts`)                                          |
 | Errors at seams are typed; nothing is swallowed                       | review                                                                               |
 | Comments explain _why_, never _what_                                  | review                                                                               |
 | Dependencies are pinned exactly, with a reason for any pre-release    | review                                                                               |

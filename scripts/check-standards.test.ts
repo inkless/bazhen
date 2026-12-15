@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  caseClashFailures,
   coveringTest,
   declaredTokens,
   hasRuntimeCode,
@@ -418,6 +419,39 @@ describe("storyGaps", () => {
         },
         {},
       ),
+    ).toEqual([]);
+  });
+});
+
+describe("caseClashFailures", () => {
+  it("names two paths that differ only in case", () => {
+    expect(caseClashFailures(["docs/README.md", "docs/Readme.md"])).toEqual([
+      "docs/README.md and docs/Readme.md differ only in case, which a case-insensitive " +
+        "filesystem, such as the macOS and Windows defaults, can't tell apart; rename one.",
+    ]);
+  });
+
+  it("names two sources whose outputs are one once case is ignored", () => {
+    expect(caseClashFailures(["web/gallery/gallery.ts", "web/gallery/Gallery.tsx"])).toEqual([
+      "web/gallery/Gallery.tsx and web/gallery/gallery.ts compile to the same outputs, " +
+        "web/gallery/Gallery.js and .d.ts, once case is ignored, as a case-insensitive " +
+        "filesystem, such as the macOS and Windows defaults, ignores it; rename one.",
+    ]);
+  });
+
+  it("names two sources in one case that differ only in extension", () => {
+    expect(caseClashFailures(["web/a.ts", "web/a.tsx"])).toHaveLength(1);
+  });
+
+  it("passes a test beside its source, a stylesheet beside a component, and a name in two folders", () => {
+    expect(
+      caseClashFailures([
+        "x/foo.ts",
+        "x/foo.test.ts",
+        "x/Gallery.tsx",
+        "x/gallery.css",
+        "y/foo.ts",
+      ]),
     ).toEqual([]);
   });
 });
