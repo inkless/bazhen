@@ -2220,8 +2220,10 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn runs_a_layer_s_hook_in_a_close_s_write_keeping_its_events_and_mail_or_none_of_it_where_it_fails()
      {
+        bazhen_test_signal::require_sandbox().unwrap();
         let stub = StubHarness::new(pull());
         let f = setup_with(Setup {
             harnesses: stub.served_as(HarnessId::ClaudeCode),
