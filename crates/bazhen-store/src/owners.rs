@@ -511,7 +511,6 @@ mod tests {
         ) -> AttentionKindSpec {
             AttentionKindSpec {
                 name,
-                summary: "s",
                 label: "l",
                 tone: bazhen_protocol::views::Tone::Neutral,
                 actions,
@@ -561,7 +560,6 @@ mod tests {
         const fn kind(name: &'static str, label: &'static str) -> AttentionKindSpec {
             AttentionKindSpec {
                 name,
-                summary: "s",
                 label,
                 tone: Tone::Neutral,
                 actions: &[AttentionAction::Dismiss],

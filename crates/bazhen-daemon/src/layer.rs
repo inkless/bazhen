@@ -670,14 +670,28 @@ impl LayerTx<'_> {
     }
 
     /// Opens an item for the human of `kind`, one of the layer's kinds, about `agent`, in this
-    /// transaction; answers its id. It says the kind's summary and offers the kind's actions.
+    /// transaction; answers its id. It says `summary` on one line, cut short as the core's items
+    /// are, and offers the kind's actions.
     ///
     /// # Errors
     ///
-    /// [`AppendError`]: refused for a kind the layer doesn't raise.
-    pub fn raise(&self, kind: &str, agent: &AgentId) -> Result<AttentionId, AppendError> {
+    /// [`AppendError`]: refused for a kind the layer doesn't raise, or a summary with nothing
+    /// printable.
+    pub fn raise(
+        &self,
+        kind: &str,
+        agent: &AgentId,
+        summary: &str,
+    ) -> Result<AttentionId, AppendError> {
+        let summary = crate::attention::printable(summary);
+        if summary.is_empty() {
+            return Err(AppendError::Refused {
+                event: "attention.opened",
+                reason: "the summary has nothing printable".to_owned(),
+            });
+        }
         self.writer
-            .raise_layer_attention(self.owner, &self.actor, kind, agent)
+            .raise_layer_attention(self.owner, &self.actor, kind, agent, &summary)
     }
 
     /// The answer first given to the layer's idempotency `key`, if it was given for `request`,
@@ -1199,7 +1213,6 @@ mod tests {
         events: &[KEPT],
         attention: &[AttentionKindSpec {
             name: "note.stale",
-            summary: "A note went stale",
             label: "Stale note",
             tone: bazhen_protocol::views::Tone::Caution,
             actions: &[AttentionAction::Reply, AttentionAction::Dismiss],
@@ -1953,8 +1966,8 @@ mod tests {
         let (f, core) = launching(&stub);
         let (launched, raised) = runtime()
             .block_on(core.launch(launch("k-1"), |tx, agent| {
-                let refused = tx.raise("escalation", agent).is_err();
-                tx.raise("note.stale", agent).map(|id| (id, refused))
+                let refused = tx.raise("escalation", agent, "s").is_err();
+                tx.raise("note.stale", agent, "s").map(|id| (id, refused))
             }))
             .unwrap();
         let (id, refused_core_kind) = raised.unwrap();
@@ -1995,6 +2008,34 @@ mod tests {
         assert_eq!(
             (refused_core_kind, closes, open),
             (true, true, vec!["escalation".to_owned()])
+        );
+    }
+
+    #[test]
+    fn raises_an_item_saying_its_summary_on_one_line_and_none_saying_nothing_printable() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let (_, raised) = runtime()
+            .block_on(core.launch(launch("k-1"), |tx, agent| {
+                let blank = tx.raise("note.stale", agent, " \u{200b}\n").is_err();
+                tx.raise("note.stale", agent, "Note 4\nwent\u{7f}stale ")
+                    .map(|_| blank)
+            }))
+            .unwrap();
+        let reader = f.store.reader().unwrap();
+        let said: Vec<serde_json::Value> = reader
+            .reads()
+            .events(0, 100)
+            .unwrap()
+            .into_iter()
+            .filter(|e| e.kind == "attention.opened")
+            .map(|e| {
+                serde_json::from_str::<serde_json::Value>(&e.payload).unwrap()["summary"].clone()
+            })
+            .collect();
+        assert_eq!(
+            (raised.unwrap(), said),
+            (true, vec![serde_json::json!("Note 4 went stale")])
         );
     }
 
