@@ -1,5 +1,5 @@
 import { parseJson, TuiTheme, type KeysResponse } from "@bazhen/protocol/web";
-import { appKeys } from "../app-actions.ts";
+import { appKeys } from "../app-keys/actions.ts";
 import type { DeviceStorage } from "../storage.ts";
 import { APPLE_KEY_MAP, DEFAULT_KEY_MAP, parseKeyMap, type KeyMap } from "./keymap.ts";
 

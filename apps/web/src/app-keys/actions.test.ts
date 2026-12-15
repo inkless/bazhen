@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appKeys } from "./app-actions.ts";
+import { appKeys } from "./actions.ts";
 
 describe("keys.toml's app keys", () => {
   it("keeps those of the app's actions and names each action the app hasn't", () => {
