@@ -52,7 +52,8 @@ Never rename, remove or tighten anything that has shipped: every client on `/v1`
    `make schema` writes.
 6. **Say who may call it,** in `crates/bazhen-daemon/src/callers.rs`. A route is the human's
    unless `AGENT_OPEN` lists its method and path. If agents must not use it, add it to
-   `HUMANS_ONLY` with what an agent is told it can't do. The socket's `guard` reads who called from
+   `HUMANS_ONLY` with what an agent is told it can't do. A layer's route is opened to agents by
+   its layer's `agent_open` instead, which the daemon checks at start. The socket's `guard` reads who called from
    the peer's process (`crates/bazhen-daemon/src/peer.rs`) and the agent's token; over HTTP the
    Host and Origin allowlists (`crates/bazhen-daemon/src/guard.rs`), the pairing gate
    (`paired::gate` in `crates/bazhen-daemon/src/paired.rs`) and `http_guard` come first. A handler
