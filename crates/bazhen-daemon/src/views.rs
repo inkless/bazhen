@@ -36,6 +36,14 @@ const BODY_MAX_BYTES: usize = 1 << 20;
 /// subscriptions is sent the whole view again once it drains under half of it.
 const SOCKET_CAP_BYTES: usize = 256 << 10;
 
+/// What a socket may hold written and not yet sent at all: a whole view or a `gone` that would
+/// take it past this closes the socket, its queue dropped. Four of the largest bodies sent, so an
+/// app that reads is never near it.
+const SOCKET_MAX_BYTES: usize = 4 * BODY_MAX_BYTES;
+
+/// The most subscriptions a socket may hold: an open past them closes the socket.
+const SUBS_PER_SOCKET: usize = 64;
+
 /// The least time from one pass's start to the next's.
 const PASS_EVERY: Duration = Duration::from_millis(50);
 
@@ -99,6 +107,8 @@ pub(crate) enum BuildError {
     Shape,
     #[error("the args don't read as the view's")]
     Args,
+    #[error("the view's builder ended")]
+    Ended,
 }
 
 impl From<rusqlite::Error> for BuildError {

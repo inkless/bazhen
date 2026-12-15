@@ -2104,8 +2104,13 @@ mod tests {
                 }
             }
             let human = (peer(500, &[1], None), vec![]);
-            let human_asked = [false, true].map(|http_too| asked(&human, http_too, false));
-            assert_eq!((agents_asked, human_asked), (vec![403; 16], [200, 200]));
+            // A test's request can't be upgraded: past the guard, the socket's route answers 404.
+            let human_asked = [(false, false), (true, false), (false, true), (true, true)]
+                .map(|(http_too, upgrade)| asked(&human, http_too, upgrade));
+            assert_eq!(
+                (agents_asked, human_asked),
+                (vec![403; 16], [200, 200, 404, 404])
+            );
             thread.finish();
         }
 

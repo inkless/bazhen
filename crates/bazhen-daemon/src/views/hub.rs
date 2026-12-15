@@ -8,11 +8,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 
 use axum::extract::ws::Message;
-use bazhen_protocol::views::{GoneReason, JsonObject, ViewBody, ViewServerFrame, diff};
+use bazhen_protocol::views::{GoneReason, JsonObject, ViewBody, ViewOp, ViewServerFrame, diff};
 use bazhen_store::ViewerClass;
 use tokio::sync::Notify;
 
-use super::{BODY_MAX_BYTES, BuildError, SOCKET_CAP_BYTES, Spec, spec};
+use super::{
+    BODY_MAX_BYTES, BuildError, SOCKET_CAP_BYTES, SOCKET_MAX_BYTES, SUBS_PER_SOCKET, Spec, spec,
+};
 use crate::socket::{Outbox, Queued, Unsent};
 
 /// An instance: a view by its name, its args as it reads them, and the class of its viewer.
@@ -24,11 +26,14 @@ pub(crate) struct Key {
     pub(crate) viewer: ViewerClass,
 }
 
-/// What a pass, or an open, builds for one instance.
+/// What a pass, or an open, builds for one instance: handed out as the hub's `read`th, with the
+/// body the instance had then, for what it builds to be worked out against off the hub's lock.
 pub(crate) struct Job {
     pub(crate) key: Key,
     pub(crate) spec: &'static Spec,
     pub(crate) args: JsonObject,
+    read: u64,
+    had: Option<Arc<ViewBody>>,
 }
 
 /// The instance and its view's name; the args an app sent, as their count.
@@ -38,8 +43,92 @@ impl std::fmt::Debug for Job {
             .field("key", &self.key)
             .field("spec", &self.spec.name)
             .field("args", &self.args.len())
+            .field("read", &self.read)
+            .field("had", &self.had.is_some())
             .finish()
     }
+}
+
+impl Job {
+    /// What `built` comes to as of event `at`: its size, and its changes from the body the
+    /// instance had as the job was handed out. Work for the builder's thread, not the hub's lock.
+    pub(crate) fn made(self, at: u64, built: Result<ViewBody, BuildError>) -> Made {
+        let built = built.map(|body| {
+            let size = serde_json::to_vec(&body).map_or(usize::MAX, |bytes| bytes.len());
+            let ops = match &self.had {
+                Some(had) if size <= BODY_MAX_BYTES => Some(diff(had, &body)),
+                _ => None,
+            };
+            Ready {
+                body: Arc::new(body),
+                size,
+                against: self.had.filter(|_| ops.is_some()),
+                ops,
+            }
+        });
+        Made {
+            key: self.key,
+            read: self.read,
+            at,
+            built,
+        }
+    }
+
+    /// The job's build, had its thread ended before it made anything.
+    pub(crate) fn lost(&self) -> Made {
+        Made {
+            key: self.key.clone(),
+            read: self.read,
+            at: 0,
+            built: Err(BuildError::Ended),
+        }
+    }
+
+    /// The job's build failed, however it did, as of event `at`.
+    pub(crate) fn failed(self, at: u64, err: BuildError) -> Made {
+        Made {
+            key: self.key,
+            read: self.read,
+            at,
+            built: Err(err),
+        }
+    }
+}
+
+/// What a build made for an instance, ready for [`Views::offer`].
+pub(crate) struct Made {
+    key: Key,
+    read: u64,
+    at: u64,
+    built: Result<Ready, BuildError>,
+}
+
+impl Made {
+    /// The view the build was of.
+    pub(crate) fn view(&self) -> &'static str {
+        self.key.name
+    }
+}
+
+/// The build by its counts: its body carries what the view shows.
+impl std::fmt::Debug for Made {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Made")
+            .field("key", &self.key)
+            .field("read", &self.read)
+            .field("at", &self.at)
+            .field("size", &self.built.as_ref().map(|body| body.size))
+            .finish_non_exhaustive()
+    }
+}
+
+/// A body built, its size serialized, and its changes from `against`, the body the instance had
+/// as its job was handed out; none for an instance that had none, or a body too large to send.
+struct Ready {
+    body: Arc<ViewBody>,
+    size: usize,
+    against: Option<Arc<ViewBody>>,
+    ops: Option<Vec<ViewOp>>,
 }
 
 /// The open views and the sockets they are sent on.
@@ -53,15 +142,20 @@ struct Hub {
     instances: HashMap<Key, Instance>,
     peers: HashMap<u64, Arc<Peer>>,
     next_peer: u64,
+    /// How many jobs were handed out: each takes the next, so of two builds of an instance, the
+    /// one handed out later read later.
+    reads: u64,
 }
 
 struct Instance {
     spec: &'static Spec,
     args: JsonObject,
     /// The last body sent, none until the first is built.
-    body: Option<ViewBody>,
+    body: Option<Arc<ViewBody>>,
     /// The event the body is as of.
     at: u64,
+    /// The job the body was built for: a build handed out before it read older inputs.
+    read: u64,
     subs: Vec<Subscription>,
 }
 
@@ -72,6 +166,7 @@ impl std::fmt::Debug for Instance {
             .field("name", &self.spec.name)
             .field("built", &self.body.is_some())
             .field("at", &self.at)
+            .field("read", &self.read)
             .field("subs", &self.subs)
             .finish_non_exhaustive()
     }
@@ -86,14 +181,17 @@ struct Subscription {
     generation: u32,
 }
 
-/// A socket the views are sent on: the frames queued for its writer, and whether its `changes`
-/// were dropped, so each of its subscriptions is sent its whole view once it drains.
+/// A socket the views are sent on: the frames queued for its writer, whether its `changes` were
+/// dropped, so each of its subscriptions is sent its whole view once it drains, and whether it
+/// went past its limits, to be closed.
 #[derive(Debug, Default)]
 pub(crate) struct Peer {
     id: u64,
     pub(crate) outbox: Outbox<Frame>,
     stale: AtomicBool,
     drained: Notify,
+    over: AtomicBool,
+    overran: Notify,
 }
 
 impl Peer {
@@ -110,11 +208,33 @@ impl Peer {
         self.drained.notified().await;
     }
 
+    /// Resolves once the socket went past its limits, to be closed.
+    pub(crate) async fn overran(&self) {
+        self.overran.notified().await;
+    }
+
+    /// The socket went past a limit, as `why` says: it is sent nothing more, what it has queued
+    /// is dropped, and it is to be closed.
+    fn overrun(&self, why: &'static str) {
+        if self.over.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let dropped = self.outbox.retain(|_| false);
+        tracing::info!(
+            peer = self.id,
+            dropped,
+            why,
+            "a views socket went past its limits"
+        );
+        self.overran.notify_one();
+    }
+
     /// Queues `frame`; a `changes` frame only while the socket keeps up. One that would take the
-    /// socket past its cap drops every `changes` queued and marks the socket stale.
+    /// socket past its cap drops every `changes` queued and marks the socket stale; any frame
+    /// that would take it past its limit closes it.
     fn send(&self, frame: &ViewServerFrame) {
         let changes = matches!(frame, ViewServerFrame::Changes { .. });
-        if changes && self.stale.load(Ordering::Relaxed) {
+        if self.over.load(Ordering::Relaxed) || changes && self.stale.load(Ordering::Relaxed) {
             return;
         }
         let Ok(text) = serde_json::to_string(frame) else {
@@ -131,6 +251,9 @@ impl Peer {
             );
             self.sent(self.outbox.unsent());
             return;
+        }
+        if self.outbox.unsent().bytes + text.len() > SOCKET_MAX_BYTES {
+            return self.overrun("an app that doesn't read its views");
         }
         self.outbox.send(Frame {
             message: Message::Text(text.into()),
@@ -213,7 +336,8 @@ impl Views {
 
     /// Opens the view `name` with `args` as `sub` on `peer`, for `viewer`, in place of what `sub`
     /// had open: sent the whole view at once if its instance has one, or once it is built. An
-    /// instance new to the hub is returned, to be built at once.
+    /// instance new to the hub is returned, to be built at once. An open that would take `peer`
+    /// past [`SUBS_PER_SOCKET`] closes it.
     pub(crate) fn open(
         &self,
         peer: &Peer,
@@ -224,6 +348,11 @@ impl Views {
     ) -> Option<Job> {
         let mut hub = self.hub();
         hub.unsubscribe(peer.id, sub);
+        let held = hub.instances.values().flat_map(|instance| &instance.subs);
+        if held.filter(|open| open.peer == peer.id).count() >= SUBS_PER_SOCKET {
+            peer.overrun("an app that opens more views than a socket holds");
+            return None;
+        }
         let gone = |reason| {
             peer.send(&ViewServerFrame::Gone {
                 sub,
@@ -244,11 +373,14 @@ impl Views {
             viewer,
         };
         let new = !hub.instances.contains_key(&key);
+        hub.reads += 1;
+        let read = hub.reads;
         let instance = hub.instances.entry(key.clone()).or_insert(Instance {
             spec,
             args: args.clone(),
             body: None,
             at: 0,
+            read: 0,
             subs: Vec::new(),
         });
         let joining = Subscription {
@@ -260,7 +392,13 @@ impl Views {
         if let Some(body) = &instance.body {
             peer.send(&whole(joining, instance.at, body));
         }
-        new.then_some(Job { key, spec, args })
+        new.then_some(Job {
+            key,
+            spec,
+            args,
+            read,
+            had: None,
+        })
     }
 
     /// Closes `sub` on `peer`.
@@ -270,65 +408,82 @@ impl Views {
 
     /// Every instance open, to build.
     pub(crate) fn jobs(&self) -> Vec<Job> {
-        self.hub()
-            .instances
+        let mut hub = self.hub();
+        hub.reads += 1;
+        let read = hub.reads;
+        hub.instances
             .iter()
             .map(|(key, instance)| Job {
                 key: key.clone(),
                 spec: instance.spec,
                 args: instance.args.clone(),
+                read,
+                had: instance.body.clone(),
             })
             .collect()
     }
 
-    /// What was built for the instance `key` as of event `at`: sent whole to each subscription if
-    /// it is the instance's first, otherwise what changed sent to each. One older than the body
-    /// the instance has is dropped. One that failed, or is too large to send, closes the
-    /// instance's subscriptions and the instance.
-    pub(crate) fn offer(&self, key: &Key, at: u64, built: Result<ViewBody, BuildError>) {
+    /// What a build `made`: sent whole to each subscription if it is the instance's first body,
+    /// otherwise what changed sent to each. A build handed out before the one whose body the
+    /// instance has read older inputs, and is dropped. One that failed, or is too large to send,
+    /// closes the instance's subscriptions and the instance.
+    pub(crate) fn offer(&self, made: Made) {
         let mut hub = self.hub();
         let Hub {
             instances, peers, ..
         } = &mut *hub;
+        let key = &made.key;
         let Some(instance) = instances.get_mut(key) else {
             return;
         };
-        if instance.body.is_some() && at < instance.at {
+        if made.read < instance.read {
             return;
         }
-        let body = match built {
-            Ok(body) => body,
+        // Read later but as of an earlier event, as a pass whose transaction began before an
+        // open's: what it missed is a commit, which brings on a later pass. Sent, it would take
+        // the view back to before what the app has.
+        if made.at < instance.at {
+            return;
+        }
+        let built = match made.built {
+            Ok(built) => built,
             Err(err) => {
                 tracing::warn!(view = key.name, args = %key.args, viewer = ?key.viewer, %err, "a view couldn't be built");
                 return close_all(instances, peers, key, GoneReason::Unavailable);
             }
         };
-        let ops = instance.body.as_ref().map(|old| diff(old, &body));
-        if ops.as_ref().is_some_and(Vec::is_empty) {
-            instance.at = at;
-            return;
-        }
-        let size = serde_json::to_vec(&body).map_or(usize::MAX, |bytes| bytes.len());
-        if size > BODY_MAX_BYTES {
+        if built.size > BODY_MAX_BYTES {
+            let size = built.size;
             tracing::warn!(view = key.name, args = %key.args, viewer = ?key.viewer, size, "a view is too large to send");
             return close_all(instances, peers, key, GoneReason::TooLarge);
+        }
+        // Worked out off the lock, unless the body changed since the job was handed out.
+        let ops = instance
+            .body
+            .as_ref()
+            .map(|now| match (&built.against, built.ops) {
+                (Some(had), Some(ops)) if Arc::ptr_eq(had, now) => ops,
+                _ => diff(now, &built.body),
+            });
+        (instance.at, instance.read) = (made.at, made.read);
+        if ops.as_ref().is_some_and(Vec::is_empty) {
+            return;
         }
         for sub in &instance.subs {
             let Some(peer) = peers.get(&sub.peer) else {
                 continue;
             };
             match &ops {
-                None => peer.send(&whole(*sub, at, &body)),
+                None => peer.send(&whole(*sub, made.at, &built.body)),
                 Some(ops) => peer.send(&ViewServerFrame::Changes {
                     sub: sub.sub,
                     generation: sub.generation,
-                    at,
+                    at: made.at,
                     ops: ops.clone(),
                 }),
             }
         }
-        instance.body = Some(body);
-        instance.at = at;
+        instance.body = Some(built.body);
     }
 
     /// Sends each subscription on `peer` its whole view, once `peer` is stale and has drained
@@ -400,10 +555,12 @@ mod tests {
     use bazhen_store::{ViewError, ViewerClass};
     use serde_json::{Value, json};
 
-    use super::{Key, Peer, Views};
+    use futures_util::FutureExt as _;
+
+    use super::{Job, Key, Peer, Views};
     use crate::redaction::hides_the_secret;
     use crate::shells::tests::Said;
-    use crate::views::{BuildError, SOCKET_CAP_BYTES};
+    use crate::views::{BuildError, SOCKET_CAP_BYTES, SOCKET_MAX_BYTES};
 
     fn object(value: Value) -> JsonObject {
         match value {
@@ -451,6 +608,25 @@ mod tests {
             .map(|job| job.key)
     }
 
+    /// The job a pass would be handed for `key` now.
+    fn job(views: &Views, key: &Key) -> Job {
+        views
+            .jobs()
+            .into_iter()
+            .find(|job| job.key == *key)
+            .unwrap()
+    }
+
+    /// What a pass handed `key`'s job now built as of `at`, offered.
+    fn offer(views: &Views, key: &Key, at: u64, built: Result<ViewBody, BuildError>) {
+        views.offer(job(views, key).made(at, built));
+    }
+
+    /// Whether `peer` went past its limits, to be closed.
+    fn overran(peer: &Peer) -> bool {
+        peer.overran().now_or_never().is_some()
+    }
+
     fn failed() -> BuildError {
         BuildError::Store(ViewError::Sqlite(rusqlite::Error::InvalidQuery))
     }
@@ -461,11 +637,11 @@ mod tests {
         let peer = views.join();
         let key = open(&views, &peer, 1, json!({})).unwrap();
         let unbuilt = sent(&peer);
-        views.offer(&key, 3, Ok(body(0, &["a"])));
+        offer(&views, &key, 3, Ok(body(0, &["a"])));
         let first = sent(&peer);
-        views.offer(&key, 4, Ok(body(0, &["a"])));
+        offer(&views, &key, 4, Ok(body(0, &["a"])));
         let unchanged = sent(&peer);
-        views.offer(&key, 5, Ok(body(1, &["a", "b"])));
+        offer(&views, &key, 5, Ok(body(1, &["a", "b"])));
         let changed = sent(&peer);
         assert_eq!(
             [unbuilt, first, unchanged, changed],
@@ -493,7 +669,7 @@ mod tests {
         let views = Views::default();
         let (one, two) = (views.join(), views.join());
         let first = open(&views, &one, 1, json!({}));
-        views.offer(first.as_ref().unwrap(), 3, Ok(body(0, &["a"])));
+        offer(&views, first.as_ref().unwrap(), 3, Ok(body(0, &["a"])));
         sent(&one);
         let alike = open(&views, &two, 1, json!({ "closed": 0 }));
         let joined = sent(&two);
@@ -517,14 +693,82 @@ mod tests {
     }
 
     #[test]
-    fn drops_a_view_built_before_the_one_it_sent() {
+    fn drops_a_view_read_before_the_one_it_sent_though_as_of_one_event() {
         let views = Views::default();
         let peer = views.join();
         let key = open(&views, &peer, 1, json!({})).unwrap();
-        views.offer(&key, 5, Ok(body(0, &["a"])));
+        let (earlier, later) = (job(&views, &key), job(&views, &key));
+        views.offer(later.made(5, Ok(body(0, &["a"]))));
+        let sent_later = sent(&peer).len();
+        views.offer(earlier.made(5, Ok(body(1, &[]))));
+        assert_eq!((sent_later, sent(&peer)), (1, Vec::<Value>::new()));
+    }
+
+    #[test]
+    fn drops_a_view_as_of_an_event_before_the_one_it_sent_though_read_after() {
+        let views = Views::default();
+        let peer = views.join();
+        let key = open(&views, &peer, 1, json!({})).unwrap();
+        let (earlier, later) = (job(&views, &key), job(&views, &key));
+        views.offer(earlier.made(6, Ok(body(0, &["a"]))));
+        let sent_earlier = sent(&peer).len();
+        views.offer(later.made(5, Ok(body(1, &[]))));
+        assert_eq!((sent_earlier, sent(&peer)), (1, Vec::<Value>::new()));
+    }
+
+    #[test]
+    fn sends_what_changed_from_the_body_sent_though_it_changed_since_the_build_began() {
+        let views = Views::default();
+        let peer = views.join();
+        let key = open(&views, &peer, 1, json!({})).unwrap();
+        offer(&views, &key, 1, Ok(body(0, &["a"])));
+        let (one, two) = (job(&views, &key), job(&views, &key));
+        views.offer(one.made(2, Ok(body(1, &["a"]))));
         sent(&peer);
-        views.offer(&key, 4, Ok(body(1, &[])));
-        assert_eq!(sent(&peer), Vec::<Value>::new());
+        views.offer(two.made(2, Ok(body(1, &["a", "b"]))));
+        assert_eq!(
+            sent(&peer),
+            vec![json!({
+                "type": "changes", "sub": 1, "gen": 7, "at": 2,
+                "ops": [{ "op": "put", "list": "open", "row": { "id": "1", "summary": "b" } }],
+            })]
+        );
+    }
+
+    #[test]
+    fn closes_a_socket_that_would_hold_past_4_mib_unsent_and_drops_what_it_held() {
+        let views = Views::default();
+        let peer = views.join();
+        let key = open(&views, &peer, 1, json!({})).unwrap();
+        let row = "x".repeat(SOCKET_MAX_BYTES / 5 + 1024);
+        offer(&views, &key, 1, Ok(body(0, &[&row])));
+        for sub in 2..=4 {
+            open(&views, &peer, sub, json!({}));
+        }
+        let held = (peer.outbox.unsent().frames, overran(&peer));
+        open(&views, &peer, 5, json!({}));
+        let past = (peer.outbox.unsent().frames, overran(&peer));
+        offer(&views, &key, 2, Ok(body(1, &[&row])));
+        assert_eq!(
+            (held, past, peer.outbox.unsent().frames),
+            ((4, false), (0, true), 0)
+        );
+    }
+
+    #[test]
+    fn closes_a_socket_that_opens_more_than_64_views() {
+        let views = Views::default();
+        let peer = views.join();
+        for sub in 0..64 {
+            open(&views, &peer, sub, json!({}));
+        }
+        open(&views, &peer, 0, json!({ "closed": 20 }));
+        let at_64 = overran(&peer);
+        let past = open(&views, &peer, 64, json!({ "closed": 40 }));
+        assert_eq!(
+            (at_64, past, overran(&peer), views.jobs().len()),
+            (false, None, true, 2)
+        );
     }
 
     #[test]
@@ -533,11 +777,11 @@ mod tests {
         let peer = views.join();
         let open_key = open(&views, &peer, 1, json!({})).unwrap();
         let closed_key = open(&views, &peer, 2, json!({ "closed": 20 })).unwrap();
-        views.offer(&open_key, 3, Ok(body(0, &[])));
-        views.offer(&closed_key, 3, Ok(body(0, &[])));
+        offer(&views, &open_key, 3, Ok(body(0, &[])));
+        offer(&views, &closed_key, 3, Ok(body(0, &[])));
         sent(&peer);
-        views.offer(&closed_key, 4, Err(failed()));
-        views.offer(&open_key, 4, Ok(body(1, &[])));
+        offer(&views, &closed_key, 4, Err(failed()));
+        offer(&views, &open_key, 4, Ok(body(1, &[])));
         let frames = sent(&peer);
         assert_eq!(
             (frames, views.jobs().len()),
@@ -560,7 +804,7 @@ mod tests {
         let peer = views.join();
         let key = open(&views, &peer, 1, json!({})).unwrap();
         let large = "x".repeat(1 << 20);
-        views.offer(&key, 3, Ok(body(0, &[&large])));
+        offer(&views, &key, 3, Ok(body(0, &[&large])));
         assert_eq!(
             (sent(&peer), views.jobs().len()),
             (
@@ -622,7 +866,7 @@ mod tests {
         let (slow, quick) = (views.join(), views.join());
         let key = open(&views, &slow, 1, json!({})).unwrap();
         open(&views, &quick, 1, json!({}));
-        views.offer(&key, 1, Ok(body(0, &[])));
+        offer(&views, &key, 1, Ok(body(0, &[])));
         let (_, _) = (sent(&slow), sent(&quick));
         // Each pass puts a row of a quarter of the cap: the slow socket's fourth goes past it.
         let row = "x".repeat(SOCKET_CAP_BYTES / 4);
@@ -631,7 +875,7 @@ mod tests {
         for at in 2..=6 {
             let rows: Vec<String> = (1..at).map(|n| format!("{n}{row}")).collect();
             let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
-            views.offer(&key, at, Ok(body(0, &rows)));
+            offer(&views, &key, at, Ok(body(0, &rows)));
             quick_heard += sent(&quick).len();
             queued.push(slow.outbox.unsent().frames);
         }
@@ -653,8 +897,8 @@ mod tests {
         let views = Views::default();
         let peer = views.join();
         let key = open(&views, &peer, 1, json!({})).unwrap();
-        views.offer(&key, 1, Ok(body(0, &["s3cret"])));
-        views.offer(&key, 2, Ok(body(0, &["s3cret too", "s3cret"])));
+        offer(&views, &key, 1, Ok(body(0, &["s3cret"])));
+        offer(&views, &key, 2, Ok(body(0, &["s3cret too", "s3cret"])));
         hides_the_secret(&peer, &["queued: 2"]);
         hides_the_secret(&views, &["needs_you", "built: true"]);
         let frames = peer.outbox.drain();
@@ -670,18 +914,24 @@ mod tests {
         let key = open(&views, &slow, 1, json!({})).unwrap();
         let failed_key = open(&views, &failing, 1, json!({ "closed": 20 })).unwrap();
         let large_key = open(&views, &failing, 2, json!({ "closed": 40 })).unwrap();
-        views.offer(&key, 1, Ok(body(0, &["s3cret"])));
+        offer(&views, &key, 1, Ok(body(0, &["s3cret"])));
         let row = format!("s3cret{}", "x".repeat(SOCKET_CAP_BYTES / 2));
-        views.offer(&key, 2, Ok(body(0, &[&row, "s3cret"])));
-        views.offer(&key, 3, Ok(body(0, &[&row, &row])));
-        views.offer(
+        offer(&views, &key, 2, Ok(body(0, &[&row, "s3cret"])));
+        offer(&views, &key, 3, Ok(body(0, &[&row, &row])));
+        offer(
+            &views,
             &failed_key,
             3,
             Err(BuildError::Body(
                 bazhen_protocol::views::BodyError::DuplicateId,
             )),
         );
-        views.offer(&large_key, 3, Ok(body(0, &[&"s3cret".repeat(1 << 18)])));
+        offer(
+            &views,
+            &large_key,
+            3,
+            Ok(body(0, &[&"s3cret".repeat(1 << 18)])),
+        );
         let said = said.text();
         assert!(
             said.contains("dropped") && said.contains("too large"),

@@ -9,9 +9,10 @@ use tokio::sync::watch;
 use tokio::time::{Instant, Interval, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 
-use super::hub::{Job, Key};
-use super::{BuildError, Inputs, Nudge, PASS_EVERY, TICK, build};
+use super::hub::{Job, Made};
+use super::{BuildError, Inputs, Nudge, PASS_EVERY, TICK, Views, build};
 use crate::routes::Shared;
+use crate::writer::Writer;
 
 /// Keeps the open views up to date until `stop`.
 pub(crate) async fn follow(shared: Shared, stop: CancellationToken) {
@@ -23,42 +24,64 @@ pub(crate) async fn follow(shared: Shared, stop: CancellationToken) {
     let mut kept: Option<Reader> = None;
     while schedule.next().await {
         let jobs = views.jobs();
-        if jobs.is_empty() {
-            continue;
-        }
-        let (count, started) = (jobs.len(), Instant::now());
-        let (store, inputs) = (store.clone(), Arc::clone(&inputs));
-        let held = kept.take();
-        let passed = tokio::task::spawn_blocking(move || {
-            let reader = match held {
-                Some(reader) => reader,
-                None => store.reader()?,
-            };
-            let built = pass(reader.reads(), &inputs, jobs)?;
-            Ok::<_, rusqlite::Error>((reader, built))
-        })
-        .await;
-        match passed {
-            Ok(Ok((reader, (at, built)))) => {
-                kept = Some(reader);
-                for (key, body) in built {
-                    views.offer(&key, at, body);
-                }
-                tracing::debug!(
-                    views = count,
-                    at,
-                    took_us = started.elapsed().as_micros(),
-                    "views passed"
-                );
-            }
-            Ok(Err(err)) => tracing::warn!(%err, "a views pass couldn't read the store"),
-            Err(err) => tracing::error!(%err, "a views pass ended"),
+        if !jobs.is_empty() {
+            once(&views, jobs, &store, &inputs, &mut kept).await;
         }
     }
 }
 
-/// What a pass built, for each instance.
-pub(super) type Built = Vec<(Key, Result<ViewBody, BuildError>)>;
+/// Builds `jobs` in one pass on a thread of its own, reading through `kept` or a reader of
+/// `store`'s, and offers what each made. A pass whose thread ends closes the views it was
+/// building as unavailable.
+pub(super) async fn once(
+    views: &Views,
+    jobs: Vec<Job>,
+    store: &Writer,
+    inputs: &Arc<Inputs>,
+    kept: &mut Option<Reader>,
+) {
+    let (count, started) = (jobs.len(), Instant::now());
+    let lost: Vec<Made> = jobs.iter().map(Job::lost).collect();
+    let (store, inputs) = (store.clone(), Arc::clone(inputs));
+    let held = kept.take();
+    let passed = tokio::task::spawn_blocking(move || {
+        let reader = match held {
+            Some(reader) => reader,
+            None => store.reader()?,
+        };
+        let (at, built) = pass(reader.reads(), &inputs, jobs)?;
+        let made: Vec<Made> = built
+            .into_iter()
+            .map(|(job, body)| job.made(at, body))
+            .collect();
+        Ok::<_, rusqlite::Error>((reader, at, made))
+    })
+    .await;
+    match passed {
+        Ok(Ok((reader, at, made))) => {
+            *kept = Some(reader);
+            for made in made {
+                views.offer(made);
+            }
+            tracing::debug!(
+                views = count,
+                at,
+                took_us = started.elapsed().as_micros(),
+                "views passed"
+            );
+        }
+        Ok(Err(err)) => tracing::warn!(%err, "a views pass couldn't read the store"),
+        Err(_) => {
+            tracing::error!(views = count, "a views pass ended");
+            for made in lost {
+                views.offer(made);
+            }
+        }
+    }
+}
+
+/// What a pass built, for each job.
+pub(super) type Built = Vec<(Job, Result<ViewBody, BuildError>)>;
 
 /// Builds each of `jobs` through `reads`, in one transaction, as of the event it reads at.
 pub(super) fn pass(
@@ -71,7 +94,7 @@ pub(super) fn pass(
             .into_iter()
             .map(|job| {
                 let body = build(job.spec, reads, inputs, &job.args, job.key.viewer);
-                (job.key, body)
+                (job, body)
             })
             .collect();
         (at, built)
@@ -142,15 +165,63 @@ impl Schedule {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
     use std::time::Duration;
 
+    use bazhen_protocol::views::{JsonObject, ViewBody};
+    use bazhen_store::{Reads, Store, ViewerClass};
     use tokio::sync::watch;
     use tokio::time::Instant;
     use tokio_util::sync::CancellationToken;
 
-    use super::Schedule;
-    use crate::testing::paused;
-    use crate::views::Nudge;
+    use super::{Schedule, once};
+    use crate::attention::Inbox;
+    use crate::testing::{TempDir, paused, runtime};
+    use crate::views::{BuildError, Inputs, Nudge, Spec, Views};
+
+    /// A builder whose thread ends as it builds.
+    fn ends(
+        _: Reads<'_>,
+        _: &Inputs,
+        _: &JsonObject,
+        _: ViewerClass,
+    ) -> Result<ViewBody, BuildError> {
+        panic!("a builder that ends its thread")
+    }
+
+    static ENDS: Spec = Spec {
+        name: "needs_you",
+        args: |_| None,
+        build: ends,
+    };
+
+    #[test]
+    fn closes_as_unavailable_the_views_a_pass_was_building_as_its_thread_ends() {
+        runtime().block_on(async {
+            let dir = TempDir::new("views-pass");
+            let path = dir.path().join("bazhen.db");
+            let (store, thread) = crate::writer::start(Store::open(&path).unwrap(), &path).unwrap();
+            let kinds = store.kinds();
+            let inputs = Arc::new(Inputs {
+                inbox: Inbox(Arc::default(), Arc::clone(&kinds)),
+                kinds,
+            });
+            let views = Views::default();
+            let peer = views.join();
+            let args = JsonObject::new();
+            let mut job = views
+                .open(&peer, ViewerClass::Owner, (1, 7), "needs_you", &args)
+                .unwrap();
+            job.spec = &ENDS;
+            let open = views.jobs().len();
+            once(&views, vec![job], &store, &inputs, &mut None).await;
+            assert_eq!(
+                (open, views.jobs().len(), peer.outbox.unsent().frames),
+                (1, 0, 1)
+            );
+            thread.finish();
+        });
+    }
 
     /// When each of the first `passes` passes starts, in ms from the schedule's making, with
     /// `calls` run alongside to call for them.

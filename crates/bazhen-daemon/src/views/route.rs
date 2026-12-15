@@ -8,9 +8,9 @@ use axum::Extension;
 use axum::body::Bytes;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
-use axum::extract::ws::{Message, WebSocketUpgrade};
+use axum::extract::ws::{Message, WebSocketUpgrade, close_code};
 use axum::extract::{Query, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::views::{
@@ -22,7 +22,7 @@ use serde_json::Value;
 use tokio::time::{Instant, MissedTickBehavior};
 
 use super::hub::{Frame, Job, Peer};
-use super::{BuildError, Inputs, Views, build, spec};
+use super::{BODY_MAX_BYTES, BuildError, Inputs, Views, build, spec};
 use crate::accept::Held;
 use crate::events::Streaming;
 use crate::heartbeat::{Beat, Pulse};
@@ -170,6 +170,10 @@ async fn follow<E>(
                 Beat::Gone => return Ending::Gone,
             },
             () = peer.drained() => watching.views.refresh(peer),
+            () = peer.overran() => {
+                send(closing(close_code::POLICY, "past its limits"));
+                return Ending::Closing;
+            }
         }
     }
 }
@@ -210,25 +214,29 @@ fn said(
     }
 }
 
-/// Builds `job`'s instance on its own, for the open that made it, and offers what it built.
+/// Builds `job`'s instance on its own, for the open that made it, and offers what it made. A
+/// build whose thread ends closes the view as unavailable.
 async fn built_alone(job: Job, store: &Writer, watching: &Watching) {
-    let (key, store, inputs) = (job.key.clone(), store.clone(), Arc::clone(&watching.inputs));
-    let built = tokio::task::spawn_blocking(move || {
-        store.reader()?.reads().as_of(|at, reads| {
-            let body = build(job.spec, reads, &inputs, &job.args, job.key.viewer);
-            (at, body)
-        })
+    let lost = job.lost();
+    let (store, inputs) = (store.clone(), Arc::clone(&watching.inputs));
+    let made = tokio::task::spawn_blocking(move || {
+        let built = store.reader().and_then(|reader| {
+            reader.reads().as_of(|at, reads| {
+                let body = build(job.spec, reads, &inputs, &job.args, job.key.viewer);
+                (at, body)
+            })
+        });
+        match built {
+            Ok((at, body)) => job.made(at, body),
+            Err(err) => job.failed(0, BuildError::from(err)),
+        }
     })
     .await;
-    let (at, body) = match built {
-        Ok(Ok(built)) => built,
-        Ok(Err(err)) => (0, Err(BuildError::from(err))),
-        Err(err) => {
-            tracing::error!(view = key.name, %err, "a view's build ended");
-            (0, Err(BuildError::Shape))
-        }
-    };
-    watching.views.offer(&key, at, body);
+    let made = made.unwrap_or_else(|_| {
+        tracing::error!(view = lost.view(), "a view's build ended");
+        lost
+    });
+    watching.views.offer(made);
 }
 
 /// Query `pairs` as a view's args: each value JSON where it reads as JSON, text where it doesn't.
@@ -274,12 +282,30 @@ pub(crate) async fn one(
     let (store, inputs) = (shared.store.clone(), Inputs::of(&shared));
     let built = tokio::task::spawn_blocking(move || {
         store.reader()?.reads().as_of(|at, reads| {
-            build(spec, reads, &inputs, &args, viewer).map(|body| ViewResponse { at, body })
+            build(spec, reads, &inputs, &args, viewer).and_then(|body| {
+                serde_json::to_vec(&ViewResponse { at, body }).map_err(|_| BuildError::Shape)
+            })
         })
     })
     .await;
     match built {
-        Ok(Ok(Ok(view))) => axum::Json(view).into_response(),
+        Ok(Ok(Ok(view))) if view.len() <= BODY_MAX_BYTES => {
+            ([(header::CONTENT_TYPE, "application/json")], view).into_response()
+        }
+        Ok(Ok(Ok(view))) => {
+            let size = view.len();
+            tracing::warn!(
+                view = spec.name,
+                ?viewer,
+                size,
+                "a view is too large to send"
+            );
+            fail(
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::Unavailable,
+                "the view is too large to send",
+            )
+        }
         Ok(Ok(Err(err))) => {
             tracing::warn!(view = spec.name, ?viewer, %err, "a view couldn't be built");
             fail(
@@ -289,18 +315,21 @@ pub(crate) async fn one(
             )
         }
         Ok(Err(err)) => internal(&err),
-        Err(err) => internal(&err),
+        // A panic's message may carry what the view shows.
+        Err(_) => internal(&"a view's build ended"),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+    use std::time::Duration;
 
     use axum::body::Body;
     use axum::extract::Request;
-    use axum::extract::ws::Message;
-    use bazhen_store::{Store, ViewerClass};
+    use axum::extract::ws::{Message, close_code};
+    use bazhen_protocol::ids::{AgentId, AttentionId, EnvironmentId, Kind as _, kind};
+    use bazhen_store::{AgentChange, AttentionChange, NewEvent, Store, ViewerClass};
     use serde_json::{Value, json};
     use tokio::sync::mpsc;
     use tokio::time::Instant;
@@ -312,8 +341,10 @@ mod tests {
     use crate::events::Streaming;
     use crate::heartbeat::HEARTBEAT;
     use crate::routes::{Shared, Stop, socket_router};
+    use crate::socket::closing;
     use crate::testing::{TempDir, runtime};
-    use crate::views::{Inputs, Views};
+    use crate::views::{BODY_MAX_BYTES, Inputs, Views};
+    use crate::writer::Writer;
 
     fn frame(message: Option<Message>) -> Value {
         match message {
@@ -327,21 +358,25 @@ mod tests {
         runtime().block_on(serves_a_view_on_its_socket());
     }
 
-    async fn serves_a_view_on_its_socket() {
-        let dir = TempDir::new("views-socket");
-        let path = dir.path().join("bazhen.db");
-        let (store, thread) = crate::writer::start(Store::open(&path).unwrap(), &path).unwrap();
-        let views = Arc::new(Views::default());
+    /// A views socket on `store` and `views`, served on channels: the app's end, what it hears,
+    /// and the presence its page reports to.
+    struct App {
+        says: mpsc::UnboundedSender<Message>,
+        gets: mpsc::UnboundedReceiver<Message>,
+        presence: Arc<crate::presence::Presence>,
+    }
+
+    fn serve(store: &Writer, views: &Arc<Views>) -> (impl Future<Output = ()> + use<>, App) {
         let kinds = store.kinds();
         let watching = Watching {
-            views: Arc::clone(&views),
+            views: Arc::clone(views),
             inputs: Arc::new(Inputs {
                 inbox: Inbox(Arc::default(), Arc::clone(&kinds)),
                 kinds,
             }),
             viewer: ViewerClass::Owner,
         };
-        let (to_peer, mut gets) = mpsc::unbounded_channel::<Message>();
+        let (to_peer, gets) = mpsc::unbounded_channel::<Message>();
         let (says, from_peer) = mpsc::unbounded_channel::<Message>();
         let sink = futures_util::sink::unfold(to_peer, |to, message| async move {
             to.send(message).map(|()| to)
@@ -358,8 +393,32 @@ mod tests {
             heartbeat: HEARTBEAT,
             presence: Arc::clone(&presence),
         };
+        let serving = over(sink, heard, how, watching, None);
+        (
+            serving,
+            App {
+                says,
+                gets,
+                presence,
+            },
+        )
+    }
+
+    async fn serves_a_view_on_its_socket() {
+        let dir = TempDir::new("views-socket");
+        let path = dir.path().join("bazhen.db");
+        let (store, thread) = crate::writer::start(Store::open(&path).unwrap(), &path).unwrap();
+        let views = Arc::new(Views::default());
+        let (
+            serving,
+            App {
+                says,
+                mut gets,
+                presence,
+            },
+        ) = serve(&store, &views);
         let tasks = tokio_util::task::TaskTracker::new();
-        let ended = tasks.spawn(over(sink, heard, how, watching, None));
+        let ended = tasks.spawn(serving);
         let say = |frame: Value| says.send(Message::text(frame.to_string())).unwrap();
         say(
             json!({ "type": "open", "sub": 1, "gen": 4, "view": "needs_you", "args": { "closed": 20 } }),
@@ -381,6 +440,108 @@ mod tests {
                 true,
                 1,
                 0
+            )
+        );
+        thread.finish();
+    }
+
+    #[test]
+    fn closes_a_socket_past_its_limits_with_a_policy_close() {
+        runtime().block_on(closes_past_its_limits());
+    }
+
+    async fn closes_past_its_limits() {
+        let dir = TempDir::new("views-limits");
+        let path = dir.path().join("bazhen.db");
+        let (store, thread) = crate::writer::start(Store::open(&path).unwrap(), &path).unwrap();
+        let views = Arc::new(Views::default());
+        let (serving, App { says, mut gets, .. }) = serve(&store, &views);
+        let tasks = tokio_util::task::TaskTracker::new();
+        let ended = tasks.spawn(serving);
+        for sub in 0..=64 {
+            let open = json!({ "type": "open", "sub": sub, "gen": 1, "view": "needs_you" });
+            says.send(Message::text(open.to_string())).unwrap();
+        }
+        // Well inside the 10 s a test gets under a break, so a socket left open fails here.
+        let closed = tokio::time::timeout(Duration::from_secs(5), async {
+            while let Some(message) = gets.recv().await {
+                if let Message::Close(_) = message {
+                    return Some(message);
+                }
+            }
+            None
+        })
+        .await;
+        drop(says);
+        ended.await.unwrap();
+        assert_eq!(
+            (closed.ok().flatten(), views.jobs().len()),
+            (Some(closing(close_code::POLICY, "past its limits")), 0)
+        );
+        thread.finish();
+    }
+
+    #[test]
+    fn answers_a_get_of_a_view_past_1_mib_as_unavailable() {
+        runtime().block_on(answers_a_large_get());
+    }
+
+    async fn answers_a_large_get() {
+        let dir = TempDir::new("views-large");
+        let path = dir.path().join("bazhen.db");
+        let mut opening = Store::open(&path).unwrap();
+        let id = |prefix: &str| format!("{prefix}_01900000000070008000000000000001");
+        let environment = EnvironmentId::parse(&id(kind::Environment::PREFIX)).unwrap();
+        let agent = AgentId::parse(&id(kind::Agent::PREFIX)).unwrap();
+        let launched = json!({
+            "environmentId": environment, "harness": "claude-code", "project": "bazhen",
+            "cwd": "/", "terminalId": id(kind::Terminal::PREFIX), "name": "dev", "runtime": "holder",
+        });
+        let opened = json!({
+            "agentId": id(kind::Agent::PREFIX), "summary": "s".repeat(BODY_MAX_BYTES),
+            "kind": "approval", "toolUseId": "toolu_1", "mainAgent": true,
+            "detail": { "tool": "Bash", "command": "true", "cwd": "/", "path": null, "cut": [] },
+        });
+        opening
+            .write(|w| {
+                w.append(&NewEvent::EnvironmentRegistered {
+                    environment: environment.clone(),
+                    payload: serde_json::from_value(json!({ "kind": "local" })).unwrap(),
+                })?;
+                w.append(&NewEvent::Agent {
+                    agent: agent.clone(),
+                    actor: "system".into(),
+                    change: AgentChange::Launched(serde_json::from_value(launched).unwrap()),
+                })?;
+                w.append(&NewEvent::Attention {
+                    attention: AttentionId::parse(&id(kind::Attention::PREFIX)).unwrap(),
+                    actor: "system".into(),
+                    change: AttentionChange::Opened(Box::new(
+                        serde_json::from_value(opened).unwrap(),
+                    )),
+                })
+            })
+            .unwrap();
+        drop(opening);
+        let (writer, thread) = crate::writer::start(Store::open(&path).unwrap(), &path).unwrap();
+        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer);
+        let router = crate::testing::connected(socket_router(shared));
+        let request = Request::builder()
+            .uri("/v1/views/needs_you")
+            .body(Body::empty())
+            .unwrap();
+        let response = router.oneshot(request).await.unwrap();
+        let status = response.status().as_u16();
+        let bytes = axum::body::to_bytes(response.into_body(), 4 << 20)
+            .await
+            .unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            (status, body["error"].clone(), body["message"].clone()),
+            (
+                503,
+                json!("unavailable"),
+                json!("the view is too large to send")
             )
         );
         thread.finish();
