@@ -75,8 +75,8 @@ own when:
 
 Otherwise it is a module. Each crate costs a public API at its seam (`unreachable_pub` leaves no
 half-way), with `# Errors` docs and a typed error; a manifest the checks read; a fuzz crate if it
-decodes; the orphan rule between it and its neighbours; and link time under `lto` with one codegen
-unit.
+decodes; the orphan rule between it and its neighbours; and link time in every binary that
+builds it.
 
 **What starts on every call stays light.** The CLI and the hook start on every call an agent
 makes, and a crate they share with the daemon passes on whatever it takes. So no member builds a
@@ -297,7 +297,7 @@ runner, which caps what `cargo run` and `cargo bench` start too), `.cargo/mutant
 TOML values (the script by its lines less comments). Each fails when a file differs, so a lint
 level, the toolchain or a gate changes only in a commit that changes the check and this page with
 it. The root manifest holds no other table (a patch, an
-excluded crate, another profile; the one dev override, `bazhen-client` at opt-level 3, is pinned
+excluded crate, a profile § Build profiles doesn't list; the one dev override, `bazhen-client` at opt-level 3, is pinned
 because every daemon start hashes the holder build with it), and a workspace dependency is an
 exact version or a path to
 `crates/<name>`. The checks also fail on anything that would loosen them from beside: cargo config in any
@@ -818,6 +818,23 @@ build doesn't know, opens. The stream sends such an event with its type's name a
 `{}`, its stored payload unread, and goes on past it; the web client reads the state again, as on
 any event. A known type stored about another entity than its own, or a payload that isn't a JSON
 object, still fails the stream with 1011.
+
+## Build profiles
+
+The root `Cargo.toml` holds the profiles, and `ROOT_TABLES` in
+`crates/bazhen-standards/src/manifests.rs` pins them.
+
+- **`release`** is what every build here uses: the Makefile's, CI's, falsify's and the tests'.
+  It uses thin LTO over 16 codegen units, so cross-crate inlining happens with every core at
+  work. Measured on a developer machine, a one-line edit in `bazhen-store` rebuilt the daemon in
+  19 s, against 79 s under full LTO over one codegen unit. The daemon binary grew from 10.3 to
+  13.0 MB.
+- **`release-holder`** is `release` with `panic = "unwind"`, because the holder catches a panic in
+  its engine (§ Panics).
+- **`dist`** is for a binary shipped to users: full LTO over one codegen unit, the smallest
+  build and the fastest to run. Its whole-program link runs on one core and grows with every
+  crate the daemon links. Nothing ships yet, so nothing builds it. It exists so that the setting
+  a release job will want is written down and pinned, not rediscovered.
 
 ## Dependencies
 

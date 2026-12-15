@@ -150,9 +150,12 @@ multiple_unsafe_ops_per_block = "forbid"
 allow_attributes = "forbid"
 allow_attributes_without_reason = "forbid"
 
+# Every build here: the Makefile's, CI's and the tests'. Thin LTO over 16 codegen units uses every
+# core, where full LTO over one did the daemon's whole link on one; docs/standards/rust.md § Build
+# profiles has the numbers.
 [profile.release]
-lto = true
-codegen-units = 1
+lto = "thin"
+codegen-units = 16
 panic = "abort"
 strip = true
 
@@ -161,6 +164,13 @@ strip = true
 [profile.release-holder]
 inherits = "release"
 panic = "unwind"
+
+# A binary shipped to users: full LTO over one codegen unit, the smallest build and the fastest to
+# run, slower to build than anyone should wait for at a desk. Nothing ships yet, so nothing builds it.
+[profile.dist]
+inherits = "release"
+lto = true
+codegen-units = 1
 
 # Every daemon start hashes the whole holder build with bazhen-client's SHA-256, and a debug
 # holder is tens of megabytes: unoptimized, that hash is most of a test daemon's start.
