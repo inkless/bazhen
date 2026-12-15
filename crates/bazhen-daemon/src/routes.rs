@@ -543,11 +543,16 @@ pub(crate) fn upgrading(headers: &HeaderMap) -> bool {
 /// one to a path no route serves is.
 const UPGRADE_ROUTES: [&str; 2] = ["/v1/events", "/v1/terminals/{id}/stream"];
 
-/// A layer's routes, each refusing an upgrade as the core's that serve none do, and a method it
-/// doesn't serve with the protocol's error.
-fn switching_none(layers: Router) -> Router {
+/// A layer's routes, each refusing an upgrade as the core's that serve none do, an agent as the
+/// core's do unless the route is opened to agents, and a method it doesn't serve with the
+/// protocol's error.
+fn switching_none(shared: &Shared, layers: Router) -> Router {
     if layers.has_routes() {
         layers
+            .route_layer(middleware::from_fn_with_state(
+                shared.clone(),
+                callers::opened_routes_only,
+            ))
             .route_layer(middleware::from_fn(upgrade_routes_only))
             .method_not_allowed_fallback(unrouted)
     } else {
@@ -696,11 +701,16 @@ pub(crate) fn socket_router_with(shared: Shared, layers: Routes) -> Router {
         // The user's whole environment: the socket's alone, and never logged.
         .route("/v1/daemon/env", post(crate::doctor::refresh_env))
         .route("/v1/daemon/stop", post(stop))
+        .route_layer(middleware::from_fn_with_state(
+            shared.clone(),
+            callers::opened_routes_only,
+        ))
         .route_layer(middleware::from_fn(upgrade_routes_only))
         .fallback(unrouted)
         .method_not_allowed_fallback(unrouted)
         .with_state(shared.clone())
         .merge(switching_none(
+            &shared,
             Router::new().nest("/v1", layers.both.merge(layers.socket_only)),
         ))
         .layer(Extension(crate::waits::On::Socket))
@@ -772,11 +782,15 @@ pub(crate) fn http_router_with(shared: Shared, gate: Gate, layers: Router) -> Ro
         .route("/shells/{id}/rename", post(shell_routes::rename))
         .route("/shells/{id}/unlink", post(shell_routes::unlink))
         .route("/terminals/{id}/screen", get(terminal_routes::screen))
+        .route_layer(middleware::from_fn_with_state(
+            shared.clone(),
+            callers::opened_routes_only,
+        ))
         .route_layer(middleware::from_fn(upgrade_routes_only))
         .fallback(unrouted)
         .method_not_allowed_fallback(unrouted)
         .with_state(shared.clone())
-        .merge(switching_none(layers))
+        .merge(switching_none(&shared, layers))
         .layer(Extension(crate::waits::On::Http))
         // Past the pairing gate, the caller's process: an agent is refused as on the socket.
         .layer(middleware::from_fn_with_state(
