@@ -1,0 +1,66 @@
+//! The human's views on `/v1/views`, as an app opens them, and `GET /v1/views/{name}`.
+
+use bazhen_protocol::views::{ViewBody, ViewResponse, ViewServerFrame, apply};
+use serde_json::json;
+
+use crate::support::{Daemon, Res, ViewSocket};
+
+/// The list `body` holds as `name`, by each row's summary.
+fn summaries(body: &ViewBody, name: &str) -> Vec<String> {
+    body.lists()
+        .get(name)
+        .into_iter()
+        .flatten()
+        .filter_map(|row| row.get("summary")?.as_str().map(str::to_owned))
+        .collect()
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn sends_an_open_needs_you_view_an_agents_escalation_as_it_changes() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let daemon = Daemon::start()?;
+    let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"])?;
+    let mut views = ViewSocket::open(&daemon.local())?;
+    views.send(&json!({ "type": "open", "sub": 1, "gen": 3, "view": "needs_you" }))?;
+    let ViewServerFrame::View {
+        sub,
+        generation,
+        at,
+        body,
+    } = views.next()?
+    else {
+        return Err("the open wasn't answered with its view".into());
+    };
+    let escalated = daemon.as_agent(&agent, &["inbox", "escalate", "Pin", "24?"])?;
+    assert_eq!(escalated.code, Some(0), "{}", escalated.out());
+    // Read before asserting: a socket that sends no change fails on the assertion below.
+    let next = views.next().map_err(|e| e.to_string());
+    let changed = match &next {
+        Ok(ViewServerFrame::Changes {
+            ops,
+            at: changed_at,
+            ..
+        }) if *changed_at > at => apply(body.clone(), ops).ok(),
+        _ => None,
+    };
+    let read: ViewResponse = daemon
+        .call("GET", "/v1/views/needs_you", None::<&()>)?
+        .json()?;
+    let token = daemon.token_of(&agent)?;
+    let as_agent = [("bazhen-agent-token", token.as_str())];
+    let refused = daemon.call_with("GET", "/v1/views/needs_you", &as_agent, None::<&()>)?;
+    assert_eq!(
+        (sub, generation, summaries(&body, "open")),
+        (1, 3, Vec::<String>::new())
+    );
+    assert_eq!(
+        changed.as_ref().map(|changed| summaries(changed, "open")),
+        Some(vec!["Pin 24?".to_owned()]),
+        "{next:?}"
+    );
+    assert_eq!(Some(read.body), changed);
+    assert_eq!(refused.status, 403, "{}", refused.text());
+    assert!(!refused.text().contains("Pin 24?"), "{}", refused.text());
+    Ok(())
+}

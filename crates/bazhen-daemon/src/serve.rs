@@ -811,6 +811,7 @@ async fn listen(
             token.clone(),
         ));
     }
+    tracker.spawn(crate::views::follow(shared.clone(), token.clone()));
     tracker.spawn(crate::paired::close_lapsed_every_minute(
         shared.clone(),
         token.clone(),

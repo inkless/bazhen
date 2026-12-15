@@ -790,6 +790,21 @@ mod tests {
         );
     }
 
+    /// The views are the human's, so a paired device reads them, and an unpaired browser doesn't.
+    #[test]
+    fn lets_a_paired_device_read_the_human_s_views_and_no_unpaired_browser() {
+        let daemon = over_a_store(true);
+        let (cookie, _) = daemon.paired();
+        let read = |headers: &[(&str, &str)]| {
+            let answer = daemon.get("/v1/views/needs_you", headers);
+            (answer.status, answer.body.get("body").is_some())
+        };
+        assert_eq!(
+            [read(&[("cookie", cookie.as_str())]), read(&[])],
+            [(200, true), (401, false)]
+        );
+    }
+
     /// A caller whose socket no readable process holds, each that may hold it the human's, as a
     /// browser's through `ssh -L` is, is the human only with the cookie of a device paired the
     /// same way: not with none, not with one paired on the host, and not with one whose pairing

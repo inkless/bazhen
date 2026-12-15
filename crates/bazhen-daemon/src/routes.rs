@@ -134,6 +134,8 @@ pub(crate) struct Shared {
     pub(crate) agent_open: crate::layer::AgentOpen,
     /// Which dashboards are in sight, as their event streams say.
     pub(crate) presence: Arc<crate::presence::Presence>,
+    /// The human's views open on `/v1/views`, which a pass keeps up to date.
+    pub(crate) views: Arc<crate::views::Views>,
 }
 
 impl Shared {
@@ -169,6 +171,7 @@ impl Shared {
                 crate::accept::HTTP.connections,
             ),
             presence: Arc::default(),
+            views: Arc::default(),
             layer_waits: crate::layer::WaitKinds::default(),
             agent_open: Arc::from([]),
         }
@@ -542,7 +545,7 @@ pub(crate) fn upgrading(headers: &HeaderMap) -> bool {
 
 /// The routes an upgrade is served on. An upgrade to any other API route is refused 404 alone, as
 /// one to a path no route serves is.
-const UPGRADE_ROUTES: [&str; 2] = ["/v1/events", "/v1/terminals/{id}/stream"];
+const UPGRADE_ROUTES: [&str; 3] = ["/v1/events", "/v1/terminals/{id}/stream", "/v1/views"];
 
 /// A layer's routes, each refusing an upgrade as the core's that serve none do, an agent as the
 /// core's do unless the route is opened to agents, and a method it doesn't serve with the
@@ -682,6 +685,8 @@ fn core_routes(on: On) -> Listed {
         .both("/roles", get(roles))
         .both("/keys", get(keys))
         .both("/events", get(stream))
+        .both("/views", get(crate::views::socket))
+        .both("/views/{name}", get(crate::views::one))
         .both("/terminals/{id}/stream", get(crate::stream::route::stream))
         .both("/tasks", post(create_task))
         .both("/tasks/{id}", get(show_task))
