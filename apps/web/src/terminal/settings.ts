@@ -1,5 +1,7 @@
-import { parseJson, TuiTheme, type KeysResponse } from "@bazhen/protocol/web";
-import { appKeys } from "../app-actions.ts";
+import { parseJson, TuiTheme, type KeysProblem, type KeysResponse } from "@bazhen/protocol/web";
+import { appKeys } from "../app-keys/actions.ts";
+import { keptByBrowser, shadowedByApp } from "../app-keys/conflicts.ts";
+import { DEFAULT_BINDINGS } from "../app-keys/table.ts";
 import type { DeviceStorage } from "../storage.ts";
 import { APPLE_KEY_MAP, DEFAULT_KEY_MAP, parseKeyMap, type KeyMap } from "./keymap.ts";
 
@@ -141,7 +143,7 @@ export function loadSettings(
   const font = storedFontFamily(storage.read(SETTINGS_KEYS.fontFamily));
   const keys = storedKeyMap(storage.read(SETTINGS_KEYS.keyMap), shared);
   const theme = storedTerminalTheme(storage.read(SETTINGS_KEYS.terminalTheme));
-  const file = daemon === null ? null : fileProblem(daemon);
+  const file = daemon === null ? null : fileProblem(daemon, apple);
   const problems = [file, keys.problem, font.problem, theme.problem].filter((p) => p !== null);
   return {
     keyMap: keys.map,
@@ -172,9 +174,24 @@ function overDefaults(defaults: KeyMap, terminal: KeysResponse["terminal"]): Key
   return map;
 }
 
-/** What of keys.toml was not applied, the daemon's word and this app's on its actions, if any. */
-function fileProblem(daemon: KeysResponse): string | null {
-  const skipped = [...daemon.problems, ...appKeys(daemon.app).problems];
-  if (skipped.length === 0) return null;
-  return `Some of keys.toml was not applied: ${skipped.map((p) => `${p.key}: ${p.problem}`).join("; ")}.`;
+const listed = (problems: readonly KeysProblem[]) =>
+  problems.map((p) => `${p.key}: ${p.problem}`).join("; ");
+
+/**
+ * What of keys.toml was not applied, the daemon's word and this app's on its actions, then what
+ * of it applied but never fires: app keys the browser keeps, and terminal keys the app's own keys
+ * take first. Null when all of it works.
+ */
+function fileProblem(daemon: KeysResponse, apple: boolean): string | null {
+  const app = appKeys(daemon.app);
+  const skipped = [...daemon.problems, ...app.problems];
+  const idle = [
+    ...keptByBrowser(app.keys, apple),
+    ...shadowedByApp(daemon.terminal, DEFAULT_BINDINGS, apple),
+  ];
+  const said = [
+    skipped.length === 0 ? null : `Some of keys.toml was not applied: ${listed(skipped)}.`,
+    idle.length === 0 ? null : `Some of keys.toml never fires: ${listed(idle)}.`,
+  ].filter((s) => s !== null);
+  return said.length === 0 ? null : said.join(" ");
 }

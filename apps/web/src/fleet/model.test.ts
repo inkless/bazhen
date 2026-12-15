@@ -4,14 +4,18 @@ import { TONES } from "../ui/tone.ts";
 import {
   STATE_TONE,
   agentActions,
+  agentBack,
   agentLabel,
   agentLabelOf,
   dashboardView,
+  fleetListDrawn,
   defaultNamePreview,
+  fleetOrder,
   groupFleet,
   observedRows,
   pastChoices,
   restartNote,
+  seeAgent,
   themeRespawn,
 } from "./model.ts";
 
@@ -164,6 +168,25 @@ describe("groupFleet", () => {
       [2, 2],
       [4, 0],
     ]);
+  });
+});
+
+describe("fleetOrder", () => {
+  it("lists the agents as the fleet draws them, those that need you first", () => {
+    const [a1, a2, b1] = [agentIn("alpha"), agentIn("alpha"), agentIn("beta")];
+    expect(fleetOrder(groupFleet(snapshot([b1, a1, a2], [a2]), false))).toEqual([
+      a2.id,
+      a1.id,
+      b1.id,
+    ]);
+  });
+});
+
+describe("agentBack", () => {
+  it("goes back to the agent shown before this one, and from a view that is none, to the last", () => {
+    const seen = [null, "a", null, "b", "b"].reduce(seeAgent, { last: null, before: null });
+    expect([agentBack(seen, "b"), agentBack(seen, null)]).toEqual(["a", "b"]);
+    expect(agentBack({ last: null, before: null }, null)).toBeNull();
   });
 });
 
@@ -386,4 +409,16 @@ describe("STATE_TONE", () => {
       expect(TONES).toContain(STATE_TONE[state]);
     },
   );
+});
+
+describe("fleetListDrawn", () => {
+  it("draws the fleet's list beside an item, and on one pane only while no item is shown", () => {
+    const cases = [
+      fleetListDrawn("item", false),
+      fleetListDrawn("fleet", false),
+      fleetListDrawn("fleet", true),
+      fleetListDrawn("item", true),
+    ];
+    expect(cases).toEqual([true, true, true, false]);
+  });
 });

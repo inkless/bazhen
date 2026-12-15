@@ -37,6 +37,6 @@ export function appKeys(served: readonly AppKey[]): { keys: AppKey[]; problems: 
 }
 
 /** A key as keys.toml would write it: bare when TOML takes it bare, as the daemon names keys. */
-function shownKey(name: string): string {
+export function shownKey(name: string): string {
   return /^[A-Za-z0-9_-]+$/.test(name) ? name : JSON.stringify(name);
 }

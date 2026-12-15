@@ -235,6 +235,57 @@ test("sends ESC CR for Shift+Enter, and a plain CR for Enter", async ({ page }) 
   await expect.poll(() => program.received(since)).toBe(hex("\x1b\r\r"));
 });
 
+test("keeps an app key from the program, and sends it a chord the app doesn't bind", async ({
+  page,
+}) => {
+  const program = await launchProbe(page);
+  await drive(page, program);
+  const dock = page.getByRole("region", { name: "shells" });
+  const since = program.mark();
+  // Mod+J, Ctrl+Shift+J here: the dock's key, which leaves focus in the terminal.
+  await page.keyboard.press("Control+Shift+KeyJ");
+  await expect(dock.getByRole("button", { name: "Show shells (0)" })).toBeVisible();
+  // Mod+↑ with one agent steps round to that agent; Mod+← is no app key.
+  await page.keyboard.press("Control+Shift+ArrowUp");
+  await page.keyboard.press("Control+Shift+ArrowLeft");
+  await expect.poll(() => program.received(since)).toBe(hex("\x1b[1;6D"));
+  expect(new URL(page.url()).hash).toBe(`#/agent/${program.agentId}`);
+  await page.keyboard.press("Control+Shift+KeyJ");
+  await expect(dock.getByRole("button", { name: "Hide shells" })).toBeVisible();
+});
+
+test("sends F6 typed into the terminal to the program, with the app's keys listening", async ({
+  page,
+}) => {
+  const program = await launchProbe(page);
+  await drive(page, program);
+  const since = program.mark();
+  await page.keyboard.press("F6");
+  await page.keyboard.press("Alt+F6");
+  await expect.poll(() => program.received(since)).toBe(hex("\x1b[17~\x1b[17;3~"));
+  expect(new URL(page.url()).hash).toBe(`#/agent/${program.agentId}`);
+});
+
+test("goes to Needs you and Tasks by their keys from a terminal, and back to the agent", async ({
+  page,
+}) => {
+  const program = await launchProbe(page);
+  await drive(page, program);
+  // The hash changes as the key is pressed; what a key does next depends on the view drawn for it.
+  await page.keyboard.press("Control+Shift+KeyI");
+  await expect(page.getByRole("region", { name: "inbox" })).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("#/inbox");
+  await page.keyboard.press("Control+Shift+KeyO");
+  await expect(page.getByRole("region", { name: "tasks" })).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("#/tasks");
+  await page.keyboard.press("Control+Shift+Semicolon");
+  await expect.poll(() => new URL(page.url()).hash).toBe(`#/agent/${program.agentId}`);
+  await page.keyboard.press("Control+Shift+KeyE");
+  await expect(
+    page.getByRole("list", { name: "agents" }).locator('button[aria-current="true"]'),
+  ).toBeFocused();
+});
+
 test("sends the wheel as mouse reports to a program that asked for them", async ({ page }) => {
   const program = await launchProbe(page, "--mouse");
   await drive(page, program);

@@ -1,0 +1,96 @@
+import type { AppKey } from "@bazhen/protocol/web";
+import { canonical, chordKeys, type KeyChord } from "../terminal/keymap.ts";
+
+/** A keydown as an app key reads it: its chord, and which key was pressed, by where it sits. */
+export interface AppKeyEvent extends KeyChord {
+  readonly code: string;
+}
+
+const MODIFIERS = ["ctrl", "alt", "shift", "meta"] as const;
+
+const LETTERS = "abcdefghijklmnopqrstuvwxyz".split("");
+const DIGITS = "0123456789".split("");
+
+/**
+ * The key a chord names, by where it sits on a US keyboard, as `KeyboardEvent.code` names it. A
+ * chord with a modifier is matched by this, not by the character the key types: off Apple's
+ * platforms Mod holds Shift, so Ctrl+Shift+/ types "?", and on a Mac Option+K types "˚".
+ */
+const PRESS_CODES: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(LETTERS.map((c) => [c, `Key${c.toUpperCase()}`])),
+  ...Object.fromEntries(DIGITS.map((d) => [d, `Digit${d}`])),
+  "/": "Slash",
+  ";": "Semicolon",
+  "[": "BracketLeft",
+  "]": "BracketRight",
+  ",": "Comma",
+  ".": "Period",
+  "`": "Backquote",
+  "-": "Minus",
+  "=": "Equal",
+  "'": "Quote",
+  "\\": "Backslash",
+};
+
+/**
+ * The action `event` is bound to in `bindings`, or null. `typing` says focus is where a key types
+ * text, a terminal or a field, where a key without Ctrl, Alt or Meta is the text's, never the app's.
+ * F6 is never an app key: it is the terminal's while one has focus (`terminal/f6.ts`), and moves
+ * between landmarks everywhere else. That alone keeps this listener and the terminal's F6 listener,
+ * both in the window's capture, apart, whichever was added first: they never take the same key.
+ */
+export function matchAppKey(
+  event: AppKeyEvent,
+  bindings: readonly AppKey[],
+  apple: boolean,
+  typing: boolean,
+): string | null {
+  if (event.type !== "keydown" || event.isComposing || event.keyCode === 229) return null;
+  if (event.key === "F6") return null;
+  const held = MODIFIERS.filter((m) => event[`${m}Key`]);
+  for (const { action, chords } of bindings) {
+    if (chords.some((chord) => pressed(chord, event, held, apple, typing))) return action;
+  }
+  return null;
+}
+
+function pressed(
+  chord: string,
+  event: AppKeyEvent,
+  held: readonly string[],
+  apple: boolean,
+  typing: boolean,
+): boolean {
+  const taken = canonical(chord, "app");
+  if (taken === null) return false;
+  const modifiers = chordKeys(taken, apple).split("+");
+  const key = modifiers.pop() ?? "";
+  const typed = !modifiers.some((m) => m === "ctrl" || m === "alt" || m === "meta");
+  if (typed) {
+    // A typed key is the character it types, so the Shift that typed it is part of it.
+    if (typing || held.some((m) => m !== "shift")) return false;
+    if (modifiers.includes("shift") && !event.shiftKey) return false;
+    return event.key.toLowerCase() === key;
+  }
+  if (held.join("+") !== modifiers.join("+")) return false;
+  const code = Object.hasOwn(PRESS_CODES, key) ? PRESS_CODES[key] : undefined;
+  return code === undefined ? event.key.toLowerCase() === key : event.code === code;
+}
+
+/** What the page's focused element is, as far as whether a key typed there types text. */
+export interface Focused {
+  matches(selectors: string): boolean;
+  readonly isContentEditable?: boolean;
+}
+
+/**
+ * Whether a key typed at `active` types text: a text field, a select, an editable element or a
+ * terminal, whose xterm.js input is a textarea.
+ */
+export function typesText(active: Focused | null): boolean {
+  if (active === null) return false;
+  const fields =
+    "textarea, select, input:not([type=button], [type=checkbox], [type=radio], [type=reset], " +
+    "[type=submit], [type=range], [type=color], [type=file], [type=image])";
+  return active.matches(fields) || active.isContentEditable === true;
+}

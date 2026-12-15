@@ -9,16 +9,22 @@ import {
   type PastSession,
   type StateSnapshot,
 } from "@bazhen/protocol/web";
+import { useAppKey } from "./app-keys/AppKeys.tsx";
+import { stepThrough } from "./app-keys/step.ts";
 import { daemonKeys, fetchPastSessions, launchAgent, watchState } from "./api.ts";
 import { AgentAttention, Inbox } from "./inbox/Inbox.tsx";
 import { openNotices } from "./inbox/model.ts";
 import { pageNotifier } from "./inbox/notify.ts";
 import { FleetList } from "./fleet/FleetList.tsx";
 import {
+  agentBack,
   dashboardView,
   defaultNamePreview,
+  fleetListDrawn,
+  fleetOrder,
   groupFleet,
   pastChoices,
+  seeAgent,
   type Selection,
 } from "./fleet/model.ts";
 import { ThemeNotice } from "./fleet/ThemeNotice.tsx";
@@ -29,6 +35,7 @@ import { deviceStorage } from "./storage.ts";
 import { watchDaemonKeys } from "./terminal/daemon-keys.ts";
 import { newTerminalTheme } from "./terminal/settings.ts";
 import { Button } from "./ui/Button.tsx";
+import { ONE_PANE, useMediaQuery } from "./shells/layout.ts";
 import { ShellPane } from "./shells/ShellPane.tsx";
 import { ShellsRail } from "./shells/ShellsRail.tsx";
 
@@ -212,6 +219,33 @@ export function Dashboard() {
   const opening = { onOpenTask: openTask, onOpenAgent: select, failed };
   const centre = useRef<HTMLElement>(null);
   useFocusKept(centre, location.hash);
+  const rail = useRef<HTMLElement>(null);
+  const view = dashboardView(selection, state?.agents ?? null);
+  const onePane = useMediaQuery(ONE_PANE);
+  const [seen, setSeen] = useState({ last: selected, before: null as string | null });
+  if (seeAgent(seen, selected) !== seen) setSeen(seeAgent(seen, selected));
+  const order = fleet === null ? [] : fleetOrder(fleet);
+  const step = (by: 1 | -1) => () => {
+    const to = stepThrough(order, selected, by);
+    if (to !== undefined) select(to);
+  };
+  const back = agentBack(seen, selected);
+  useAppKey("needs-you", () => (location.hash = INBOX_HASH));
+  useAppKey("tasks", () => (location.hash = TASKS_HASH));
+  useAppKey("agent.previous", order.length > 0 ? step(-1) : undefined);
+  useAppKey("agent.next", order.length > 0 ? step(1) : undefined);
+  useAppKey("agent.last", back !== null && order.includes(back) ? () => select(back) : undefined);
+  useAppKey(
+    "fleet.focus",
+    order.length > 0 && fleetListDrawn(view, onePane)
+      ? () => {
+          const row =
+            rail.current?.querySelector<HTMLElement>(".fleet .agent[aria-current]") ??
+            rail.current?.querySelector<HTMLElement>(".fleet .agent");
+          row?.focus();
+        }
+      : undefined,
+  );
 
   return (
     <>
@@ -325,8 +359,8 @@ export function Dashboard() {
         {streamError !== null && <p role="status">{streamError}</p>}
         {state !== null && <ThemeNotice agents={state.agents} theme={theme} failed={failed} />}
       </div>
-      <div className="dashboard" data-view={dashboardView(selection, state?.agents ?? null)}>
-        <nav className="rail" aria-label="fleet">
+      <div className="dashboard" data-view={view}>
+        <nav ref={rail} className="rail" aria-label="fleet">
           <div className="rail-links">
             <Button variant="link" onPress={() => select(null)}>
               Fleet
