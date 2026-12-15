@@ -2,20 +2,20 @@
 
 use std::pin::{Pin, pin};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use axum::body::Bytes;
-use axum::extract::ws::{CloseFrame, Message, WebSocket, close_code};
+use axum::extract::ws::{Message, WebSocket, close_code};
 use bazhen_protocol::events::{ClientEventFrame, EventFrame, EventStreamQuery, ResetReason};
 use bazhen_store::{FrameError, Kinds, Page, Reads};
-use futures_util::{Sink, SinkExt, Stream, StreamExt};
-use tokio::sync::{Notify, mpsc};
+use futures_util::{Sink, Stream, StreamExt};
+use tokio::sync::Notify;
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 
 use crate::accept::Held;
 use crate::devices::Cut;
 use crate::heartbeat::{Beat, Heartbeat, Pulse};
+use crate::socket::{Ending, Outbox, Queued, closing, device_close, device_ended, ended};
 use crate::writer::Writer;
 
 /// How many events a page holds.
@@ -125,27 +125,6 @@ pub(crate) struct Streaming {
     pub(crate) presence: Arc<crate::presence::Presence>,
 }
 
-/// Whether the stream is a device's that has been cut or has ended with the daemon.
-fn device_ended(how: &Streaming) -> bool {
-    how.device.as_ref().is_some_and(Cut::has_ended)
-}
-
-/// The close a stream is sent as the daemon stops or its device's stream ends: the device's if it
-/// was cut, though the daemon stops too.
-fn device_close(how: &Streaming) -> u16 {
-    how.device
-        .as_ref()
-        .map_or(close_code::AWAY, Cut::close_code)
-}
-
-/// Resolves once `device` has ended, and never for a stream that isn't a device's.
-async fn ended(device: Option<&Cut>) {
-    match device {
-        Some(device) => device.ended().await,
-        None => std::future::pending().await,
-    }
-}
-
 /// A frame for the writer, and whether it ends a page.
 struct Out {
     message: Message,
@@ -171,13 +150,17 @@ impl std::fmt::Debug for Out {
     }
 }
 
-/// How a stream ended: with a close of the daemon's own queued, with a client's close to answer,
-/// or with no one to say anything to.
-#[derive(Debug, PartialEq, Eq)]
-enum Ending {
-    Closing,
-    Answering,
-    Gone,
+impl Queued for Out {
+    /// Whether the frame sent ended a page.
+    type Sent = bool;
+
+    fn message(&self) -> &Message {
+        &self.message
+    }
+
+    fn into_parts(self) -> (Message, bool) {
+        (self.message, self.ends_page)
+    }
 }
 
 /// Streams the log on `socket` from `cursor` until the client goes, the cursor can't resume, or
@@ -198,102 +181,26 @@ async fn over<E>(
     // First, so however the stream ends, its page stops counting as in sight.
     let view = how.presence.view();
     let _held = held;
-    let (out, queued) = mpsc::unbounded_channel();
-    let unsent = Arc::new(AtomicUsize::new(0));
-    let written = Arc::new(Notify::new());
-    let mut writing = pin!(write(
+    let outbox = Outbox::<Out>::default();
+    let written = Notify::new();
+    let mut writing = pin!(crate::socket::write(
         sink,
-        queued,
-        Arc::clone(&unsent),
-        Arc::clone(&written),
+        &outbox,
         how.device.clone(),
+        |ends_page, _| {
+            if ends_page {
+                written.notify_one();
+            }
+        },
     ));
     let mut heard = pin!(heard);
     let ending = tokio::select! {
-        ending = follow(heard.as_mut(), &out, cursor, &how, &unsent, &written, &view) => ending,
+        ending = follow(heard.as_mut(), &outbox, cursor, &how, &written, &view) => ending,
         () = &mut writing => return,
     };
-    drop(out);
+    outbox.end();
     let by = Instant::now() + how.heartbeat.close_within();
-    match ending {
-        Ending::Closing => close_by(heard, writing, by).await,
-        Ending::Answering => {
-            let _ = tokio::time::timeout_at(by, writing).await;
-        }
-        Ending::Gone => {}
-    }
-}
-
-/// Sends what is queued and the daemon's close, reading what the client still sends meanwhile,
-/// until the client closes too, goes, or `by` comes: dropped at once, unread input would reset the
-/// connection under the close.
-async fn close_by<E>(
-    mut heard: Pin<&mut impl Stream<Item = Result<Message, E>>>,
-    mut writing: Pin<&mut impl Future<Output = ()>>,
-    by: Instant,
-) {
-    let (mut written, mut peer_closed) = (false, false);
-    loop {
-        tokio::select! {
-            biased;
-            () = &mut writing, if !written => {
-                if peer_closed {
-                    return;
-                }
-                written = true;
-            }
-            () = tokio::time::sleep_until(by) => return,
-            // A client that closed first is answered by the writer's flush, so it is heard no more.
-            message = heard.next(), if !peer_closed => match message {
-                None | Some(Err(_)) => return,
-                Some(Ok(Message::Close(_))) if written => return,
-                Some(Ok(Message::Close(_))) => peer_closed = true,
-                Some(Ok(_)) => {}
-            },
-        }
-    }
-}
-
-/// Sends what is queued, in order, saying when each page's last frame is written, then flushes
-/// `sink`, which sends the answer the socket queued to a client's close. Once `device` is cut, it
-/// sends nothing more but the close.
-async fn write(
-    sink: impl Sink<Message>,
-    mut queued: mpsc::UnboundedReceiver<Out>,
-    unsent: Arc<AtomicUsize>,
-    written: Arc<Notify>,
-    device: Option<Cut>,
-) {
-    let mut sink = pin!(sink);
-    while let Some(Out { message, ends_page }) = queued.recv().await {
-        let counted = matches!(message, Message::Text(_));
-        let closing = matches!(message, Message::Close(_));
-        if !closing && device.as_ref().is_some_and(Cut::is_cut) {
-            if counted {
-                unsent.fetch_sub(1, Ordering::Relaxed);
-            }
-            continue;
-        }
-        let sent = sink.send(message).await;
-        if counted {
-            unsent.fetch_sub(1, Ordering::Relaxed);
-        }
-        // Even a send that failed leaves the reply to a client's close queued, for the flush.
-        if sent.is_err() || closing {
-            break;
-        }
-        if ends_page {
-            written.notify_one();
-        }
-    }
-    let _ = sink.flush().await;
-}
-
-fn closing(code: u16, reason: &'static str) -> Message {
-    Message::Close(Some(CloseFrame {
-        code,
-        reason: reason.into(),
-    }))
+    crate::socket::end(ending, heard, writing, by).await;
 }
 
 /// What the client said in `message`: whether its page is in sight. A frame this build doesn't
@@ -310,20 +217,14 @@ fn said(message: &Message, view: &crate::presence::View) {
 /// Feeds the log to the writer and listens to the client, until the stream ends.
 async fn follow<E>(
     mut heard: Pin<&mut impl Stream<Item = Result<Message, E>>>,
-    out: &mpsc::UnboundedSender<Out>,
+    outbox: &Outbox<Out>,
     cursor: Cursor,
     how: &Streaming,
-    unsent: &AtomicUsize,
     written: &Notify,
     view: &crate::presence::View,
 ) -> Ending {
-    let send = |message: Message, ends_page: bool| {
-        if matches!(message, Message::Text(_)) {
-            unsent.fetch_add(1, Ordering::Relaxed);
-        }
-        // The writer ends only once this stream has, so nothing sent here is lost.
-        let _ = out.send(Out { message, ends_page });
-    };
+    // The writer ends only once this stream has, so nothing sent here is lost.
+    let send = |message: Message, ends_page: bool| outbox.send(Out { message, ends_page });
     let failed = |err: &dyn std::fmt::Display| {
         tracing::error!("an event stream failed: {err}");
         send(closing(close_code::ERROR, "internal error"), false);
@@ -361,8 +262,8 @@ async fn follow<E>(
             };
             // A device revoked or lapsed before its stream opened, or while it was read, is
             // sent none of it.
-            if device_ended(how) {
-                send(closing(device_close(how), ""), false);
+            if device_ended(how.device.as_ref()) {
+                send(closing(device_close(how.device.as_ref()), ""), false);
                 return Ending::Closing;
             }
             match next {
@@ -386,11 +287,11 @@ async fn follow<E>(
         }
         tokio::select! {
             () = how.stop.cancelled() => {
-                send(closing(device_close(how), ""), false);
+                send(closing(device_close(how.device.as_ref()), ""), false);
                 return Ending::Closing;
             }
             () = ended(how.device.as_ref()) => {
-                send(closing(device_close(how), ""), false);
+                send(closing(device_close(how.device.as_ref()), ""), false);
                 return Ending::Closing;
             }
             message = heard.next() => match message {
@@ -401,7 +302,7 @@ async fn follow<E>(
                     said(&message, view);
                 }
             },
-            _ = beat.tick() => match pulse.beat(unsent.load(Ordering::Relaxed)) {
+            _ = beat.tick() => match pulse.beat(outbox.unsent().frames) {
                 Beat::Ping => send(Message::Ping(Bytes::new()), false),
                 Beat::Gone => return Ending::Gone,
             },
@@ -434,6 +335,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{TempDir, paused};
+    use tokio::sync::mpsc;
 
     fn pairs(query: &[(&str, &str)]) -> Vec<(String, String)> {
         query
