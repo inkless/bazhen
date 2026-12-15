@@ -12,6 +12,7 @@ import {
 import { useAppKey } from "./app-keys/AppKeys.tsx";
 import { stepThrough } from "./app-keys/step.ts";
 import { chordFor } from "./app-keys/table.ts";
+import { KeyboardShortcuts } from "./app-keys/ShortcutList.tsx";
 import type { AppAction } from "./app-keys/actions.ts";
 import { daemonKeys, fetchPastSessions, launchAgent, watchState } from "./api.ts";
 import { AgentAttention, Inbox } from "./inbox/Inbox.tsx";
@@ -388,6 +389,7 @@ export function Dashboard() {
             >
               {openTasks > 0 ? `Tasks (${openTasks})` : "Tasks"}
             </Button>
+            <KeyboardShortcuts onePane={onePane} />
           </div>
           <span className="visually-hidden" aria-live="polite">
             {open === 1 ? "1 item needs you" : `${open} items need you`}

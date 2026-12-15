@@ -13,7 +13,8 @@ const SURFACES = [
   "color-surface-rail",
 ];
 
-// Every foreground the screens draw over every background it is drawn on (app.css, ui.css).
+// Every foreground the screens draw over every background it is drawn on (app.css, ui.css, and
+// a component's own sheet, such as apps/web/src/app-keys/ShortcutList.css).
 const TEXT_ON = {
   "color-text": [
     "color-bg",

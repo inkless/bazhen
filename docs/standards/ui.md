@@ -325,6 +325,13 @@ One listener, in the window's capture, before xterm.js and React Aria, matches t
 - nothing while an input method composes, and never F6, which is the terminal's or the landmarks'.
 
 A key it matches is kept from the rest of the page, so a terminal's program is sent nothing for it.
+While a modal is open (a dialog, a sheet, a popover or a menu) it matches nothing, and every key
+is the modal's: it reads that from React Aria, which makes the app's root inert behind a modal.
+
+The shortcut list, `apps/web/src/app-keys/ShortcutList.tsx`, draws the table: a sheet opened by
+its key or the rail's Keys button, filtered by an action's label or its keys as drawn, for a Mac
+or Linux. A default something before the page may take on one platform, such as a browser's
+developer tools, is a caveat in the table, which the list marks "Needs testing", with its reason.
 
 A default must reach the page in a browser tab, so none is a chord Chrome or Firefox keeps for its
 tabs and windows (new, close or reopen a tab or window, the next tab, a private window, quit), on
@@ -337,8 +344,8 @@ layout a punctuation key it names may not be the one the app takes.
 
 A browser extension's keys come before the page's too, and the list of them is the user's: 1Password
 fills on ⌘\ on a Mac, which is the new shell's default there, so there that key may never reach
-the page. keys.toml's `[app]` table, which will rebind one, is read and checked but not applied
-yet.
+the page. The shortcut list marks such a default with a caveat. keys.toml's `[app]` table, which
+will rebind one, is read and checked but not applied yet.
 
 Matching by where a key sits means that on Dvorak or Colemak Mod+I is the key where I sits on a US
 keyboard. So a key hint names the key to press by the layout's own label for it,

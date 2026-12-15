@@ -96,6 +96,52 @@ async function launchProbe(page: Page, ...options: string[]): Promise<Probe> {
   };
 }
 
+test("opens the shortcut list by its key and its button, narrows it, and gives focus back", async ({
+  page,
+}) => {
+  const program = await launchProbe(page);
+  await drive(page, program);
+  const list = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  const filter = list.getByRole("searchbox", { name: "Filter shortcuts" });
+  const since = program.mark();
+  // Mod+/, Ctrl+Shift+/ here, from the terminal: the program is sent nothing for it.
+  await page.keyboard.press("Control+Shift+Slash");
+  await expect(filter).toBeFocused();
+  await expect(list.getByText("Needs you", { exact: true })).toBeVisible();
+  await filter.fill("shell");
+  await expect(list.getByText("Next shell", { exact: true })).toBeVisible();
+  await expect(list.getByText("Needs you", { exact: true })).toHaveCount(0);
+  // The first Escape empties the filter, the second closes the list.
+  await page.keyboard.press("Escape");
+  await expect(filter).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "terminal" }).locator(".xterm-helper-textarea"),
+  ).toBeFocused();
+  // The list took focus from the terminal and gave it back, which the program is told; no key.
+  const focusReports = new RegExp(`^(${hex("\x1b[O")}|${hex("\x1b[I")})*$`);
+  expect(program.received(since)).toMatch(focusReports);
+
+  const keys = page
+    .getByRole("navigation", { name: "fleet" })
+    .getByRole("button", { name: /^Keys/ });
+  await keys.click();
+  await expect(filter).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(keys).toBeFocused();
+});
+
+test("sends ? typed in the terminal to the program, not to the shortcut list", async ({ page }) => {
+  const program = await launchProbe(page);
+  await drive(page, program);
+  const since = program.mark();
+  await page.keyboard.press("?");
+  await expect.poll(() => program.received(since)).toBe(hex("?"));
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toHaveCount(0);
+});
+
 /** Opens the page afresh on the same terminal, which gets the lines from its holder's history. */
 async function reopen(page: Page): Promise<void> {
   await page.reload();
@@ -976,15 +1022,17 @@ test("never asks before a close on a Mac, which doesn't lose Ctrl+W", async ({ b
   await page.context().close();
 });
 
-test("hints Inbox's and Tasks' keys on the rail, and drops the hints on a phone", async ({
+test("hints Inbox's, Tasks' and the Keys button's keys on the rail, and drops them on a phone", async ({
   page,
 }) => {
   await page.goto("/");
   const rail = page.getByRole("navigation", { name: "fleet" });
   const hints = rail.locator(".button-kbd");
-  await expect(rail.getByRole("button", { name: /^Inbox/ }).locator(".button-kbd")).toBeVisible();
-  await expect(rail.getByRole("button", { name: /^Tasks/ }).locator(".button-kbd")).toBeVisible();
-  await expect(hints).toHaveCount(2);
+  for (const name of [/^Inbox/, /^Tasks/, /^Keys/]) {
+    await expect(rail.getByRole("button", { name }).locator(".button-kbd")).toBeVisible();
+  }
+  await expect(hints).toHaveCount(3);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(hints).toHaveCount(0);
+  await expect(rail.getByRole("button", { name: /^Keys/ })).toHaveCount(0);
 });

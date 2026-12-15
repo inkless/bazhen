@@ -17,6 +17,14 @@ export interface AppKeyRow {
   readonly repeats?: true;
   /** When its key is bound, as "while …", for one bound only while there is something to act on. */
   readonly boundWhile?: string;
+  /** Why its default may not reach the page on Apple's keyboards or the others', to be tried there. */
+  readonly caveats?: readonly KeyCaveat[];
+}
+
+/** A default key something before the page may take on one platform: a browser or an extension. */
+export interface KeyCaveat {
+  readonly apple: boolean;
+  readonly reason: string;
 }
 
 /**
@@ -24,14 +32,34 @@ export interface AppKeyRow {
  * act on yet, so it is neither bound nor listed.
  */
 export const APP_KEY_TABLE: readonly AppKeyRow[] = [
-  { action: "needs-you", label: "Needs you", group: "Go", chords: ["mod+i"] },
-  { action: "tasks", label: "Tasks", group: "Go", chords: ["mod+o"] },
+  {
+    action: "needs-you",
+    label: "Needs you",
+    group: "Go",
+    chords: ["mod+i"],
+    caveats: [
+      { apple: false, reason: "Chrome and Firefox open their developer tools on Ctrl+Shift+I." },
+    ],
+  },
+  {
+    action: "tasks",
+    label: "Tasks",
+    group: "Go",
+    chords: ["mod+o"],
+    caveats: [
+      {
+        apple: false,
+        reason: "Chrome opens its bookmarks on Ctrl+Shift+O, and Firefox its library.",
+      },
+    ],
+  },
   {
     action: "fleet.focus",
     label: "Move focus to the fleet",
     group: "Go",
     chords: ["mod+e"],
     boundWhile: "while the fleet's list is drawn",
+    caveats: [{ apple: false, reason: "Firefox opens its network monitor on Ctrl+Shift+E." }],
   },
   { action: "shortcuts", label: "Keyboard shortcuts", group: "Go", chords: ["mod+/", "?"] },
   {
@@ -64,6 +92,7 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     chords: ["mod+["],
     repeats: true,
     boundWhile: "while an agent shows more than one shell",
+    caveats: [{ apple: true, reason: "Every browser goes back a page on ⌘[." }],
   },
   {
     action: "shell.next",
@@ -72,6 +101,7 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     chords: ["mod+]"],
     repeats: true,
     boundWhile: "while an agent shows more than one shell",
+    caveats: [{ apple: true, reason: "Every browser goes forward a page on ⌘]." }],
   },
   {
     action: "shell.new",
@@ -79,6 +109,7 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     group: "Shells",
     chords: ["mod+\\"],
     boundWhile: "while the agent shown can open a shell",
+    caveats: [{ apple: true, reason: "1Password fills a form on ⌘\\ while it is installed." }],
   },
   {
     action: "dock.toggle",
@@ -86,6 +117,12 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     group: "Shells",
     chords: ["mod+j"],
     boundWhile: "while an agent's shells sit beside it",
+    caveats: [
+      {
+        apple: false,
+        reason: "Chrome opens its console on Ctrl+Shift+J, and Firefox its browser console.",
+      },
+    ],
   },
 ];
 
