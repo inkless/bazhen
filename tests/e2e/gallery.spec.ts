@@ -7,6 +7,10 @@ import { expect, test } from "./page-base.ts";
 import { refuseOutsideRenderer } from "./renderer.ts";
 import { storyIdsInSource } from "./stories.ts";
 
+// Each test is a group of its own, so e2e's shards can deal the gallery out between them rather than
+// give it whole to one: Playwright deals a group to the shard its first test falls in by count.
+test.describe.configure({ mode: "parallel" });
+
 const SCHEMES = ["light", "dark"] as const;
 const SIZES = [
   { width: 390, height: 844 },
