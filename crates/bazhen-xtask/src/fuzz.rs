@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use crate::affected;
 use crate::cli::Exit;
-use crate::gate::{self, Env, FUZZ_LOCKED, Host, MEMBERS, Places, STALE_LOCK, gate_env};
+use crate::gate::{self, Env, Host, MEMBERS, Places, STALE_LOCK, gate_env};
 
 /// The fuzz crates' toolchain, as `NAME=value` lines: `NIGHTLY`, the nightly libFuzzer's
 /// instrumentation needs, and `CARGO_FUZZ`, cargo-fuzz's version. The workflows' fuzz-setup action
@@ -56,8 +56,8 @@ fn pin(pins: &str, name: &str) -> Result<String, String> {
         .ok_or_else(|| format!("{PINS} pins no {name}"))
 }
 
-/// Builds the fuzz targets of `crates`, each crate's lockfile checked first, as the Fuzz workflow
-/// checks it. A crate that fails doesn't stop the ones after it: the run fails at the end, naming
+/// Builds the fuzz targets of `crates`, each crate's lockfile checked first on the nightly, as the
+/// Fuzz workflow checks it: a lock only the nightly's cargo calls stale would pass on stable. A crate that fails doesn't stop the ones after it: the run fails at the end, naming
 /// each.
 pub(crate) fn run(
     crates: &Crates,
@@ -91,7 +91,16 @@ pub(crate) fn run(
         let manifest = fuzz_dir.join("Cargo.toml");
         let shown = manifest.strip_prefix(&places.root).unwrap_or(&manifest);
         let path = manifest.to_string_lossy();
-        let locked = [FUZZ_LOCKED, &["--manifest-path", &path][..]].concat();
+        let locked = [
+            "cargo",
+            &toolchain,
+            "metadata",
+            "--locked",
+            "--format-version",
+            "1",
+            "--manifest-path",
+            &path,
+        ];
         match host.output_or_stderr(&locked, &env) {
             Ok(Ok(_)) => {}
             Ok(Err(stderr)) if stderr.contains(STALE_LOCK) => {
@@ -277,8 +286,8 @@ mod tests {
                         .strip_prefix("cargo +nightly-2026-11-01 fuzz build --fuzz-dir /r/crates/")?
                         .strip_suffix("/fuzz --target-dir /r/target/fuzz-build")?;
                     let checked = format!(
-                        "cargo metadata --locked --format-version 1 --manifest-path \
-                         /r/crates/{dir}/fuzz/Cargo.toml"
+                        "cargo +nightly-2026-11-01 metadata --locked --format-version 1 \
+                         --manifest-path /r/crates/{dir}/fuzz/Cargo.toml"
                     );
                     Some((dir.to_owned(), self.ran[..i].contains(&checked)))
                 })

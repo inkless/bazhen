@@ -112,7 +112,7 @@ pub(crate) const MEMBERS: &[&str] = &[
     "--locked",
 ];
 const DENY: &[&str] = &["cargo-deny", "deny", "--locked", "check"];
-pub(crate) const FUZZ_LOCKED: &[&str] = &["cargo", "metadata", "--locked", "--format-version", "1"];
+const FUZZ_LOCKED: &[&str] = &["cargo", "metadata", "--locked", "--format-version", "1"];
 /// How cargo says `FUZZ_LOCKED` failed for a lockfile it would have to change, and not for a
 /// network, a manifest or a missing lockfile, each of which it says otherwise.
 pub(crate) const STALE_LOCK: &str = "cannot update the lock file";
@@ -744,7 +744,7 @@ pub(crate) fn config_failures(places: &Places, host: &impl Host) -> Vec<String> 
     failures
 }
 
-/// What to do about a fuzz crate, `manifest`, whose lockfile `FUZZ_LOCKED` found stale.
+/// What to do about a fuzz crate, `manifest`, whose lockfile `cargo metadata --locked` found stale.
 pub(crate) fn stale_lock_advice(manifest: &Path) -> String {
     format!(
         "{}'s Cargo.lock isn't current: `cargo update --workspace --manifest-path {}` brings it \
