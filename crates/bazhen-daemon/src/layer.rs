@@ -69,6 +69,10 @@ pub struct Layer {
     /// the work layer runs those itself. At most one layer gives it, or the daemon refuses to
     /// start; with none, no role is defined and an agent is launched told nothing of Bazhen's.
     pub roles: Option<fn(&Path) -> ReadNow>,
+    /// Given the config folder, what words one agent's message to another, which the core delivers
+    /// as it is given. At most one layer gives it, or the daemon refuses to start; with none, an
+    /// agent is sent the sender's words alone, each line quoted.
+    pub mail: Option<fn(&Path) -> WordMail>,
 }
 
 impl Layer {
@@ -85,6 +89,7 @@ impl Layer {
             routes: |_| Routes::default(),
             start: |_, _, _| {},
             roles: None,
+            mail: None,
         }
     }
 
@@ -96,6 +101,80 @@ impl Layer {
             events: self.events,
             attention: self.attention,
         }
+    }
+}
+
+/// What gives the wording of one agent's message to another in force now. The send stays the
+/// core's route, as the human sends on the same path, so only its wording comes from a layer.
+/// Taking the wording may read files, so the core takes it off the routes' threads and before the
+/// store's write, once per send.
+#[derive(Clone)]
+pub struct WordMail(Arc<dyn Fn() -> MailWording + Send + Sync>);
+
+impl WordMail {
+    pub fn new(now: impl Fn() -> MailWording + Send + Sync + 'static) -> Self {
+        Self(Arc::new(now))
+    }
+
+    /// The wording in force now.
+    #[must_use]
+    pub fn now(&self) -> MailWording {
+        (self.0)()
+    }
+}
+
+impl fmt::Debug for WordMail {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WordMail").finish_non_exhaustive()
+    }
+}
+
+/// What words one agent's message to another from what the core knows of it, as it was when
+/// taken. It reads no file.
+pub struct MailWording(Box<dyn Fn(&PeerMail<'_>) -> String + Send + Sync>);
+
+impl MailWording {
+    pub fn new(word: impl Fn(&PeerMail<'_>) -> String + Send + Sync + 'static) -> Self {
+        Self(Box::new(word))
+    }
+
+    /// What the agent `mail` is to is sent.
+    #[must_use]
+    pub fn word(&self, mail: &PeerMail<'_>) -> String {
+        (self.0)(mail)
+    }
+}
+
+impl fmt::Debug for MailWording {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("MailWording").finish_non_exhaustive()
+    }
+}
+
+/// One agent's message to another: who sent it, whom else it was said to, and its words.
+#[derive(Clone, Copy)]
+pub struct PeerMail<'a> {
+    pub from: &'a AgentId,
+    /// The sender's name; empty for an agent from before agents had names.
+    pub name: &'a str,
+    pub harness: &'a str,
+    /// The folder the sender was started in.
+    pub cwd: &'a str,
+    /// Whom else it was said to, for a message said to several.
+    pub to: Option<&'a str>,
+    pub body: &'a str,
+}
+
+/// Its words are the sender's, and its folder may name what a person typed: it shows the sender
+/// and how long the words are.
+impl fmt::Debug for PeerMail<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PeerMail")
+            .field("from", &self.from)
+            .field("harness", &self.harness)
+            .field("to", &self.to.is_some())
+            .field("body", &self.body.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -791,13 +870,33 @@ pub(crate) fn routes(
 ///
 /// A line naming the first two layers that both give them.
 pub(crate) fn roles(layers: &[Layer], config: &Path) -> Result<Option<ReadNow>, String> {
-    let mut giving = layers.iter().filter(|layer| layer.roles.is_some());
+    given_by_one(layers, "the roles", |layer| layer.roles).map(|read| read.map(|read| read(config)))
+}
+
+/// What words one agent's message to another, from the config folder `config`, for the one of
+/// `layers` that gives it, if one does.
+///
+/// # Errors
+///
+/// A line naming the first two layers that both give it.
+pub(crate) fn mail(layers: &[Layer], config: &Path) -> Result<Option<WordMail>, String> {
+    given_by_one(layers, "the mail's wording", |layer| layer.mail)
+        .map(|word| word.map(|word| word(config)))
+}
+
+/// What `given` reads from the one of `layers` that gives `what`, if one does.
+fn given_by_one<T>(
+    layers: &[Layer],
+    what: &str,
+    given: impl Fn(&Layer) -> Option<T>,
+) -> Result<Option<T>, String> {
+    let mut giving = layers.iter().filter(|layer| given(layer).is_some());
     match (giving.next(), giving.next()) {
         (Some(first), Some(second)) => Err(format!(
-            "layers {} and {} both give the roles, which one layer gives",
+            "layers {} and {} both give {what}, which one layer gives",
             first.name, second.name
         )),
-        (first, _) => Ok(first.and_then(|layer| layer.roles).map(|read| read(config))),
+        (first, _) => Ok(first.and_then(given)),
     }
 }
 
@@ -1181,6 +1280,49 @@ mod tests {
                 Ok(None),
                 Ok(Some("/config".to_owned())),
                 Err("layers a and c both give the roles, which one layer gives".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn words_agents_mail_from_the_config_folder_through_the_one_layer_that_gives_it() {
+        fn giving(config: &Path) -> WordMail {
+            let config = config.display().to_string();
+            WordMail::new(move || {
+                let config = config.clone();
+                MailWording::new(move |mail| format!("{config}: {}", mail.body))
+            })
+        }
+        const fn layer(name: &'static str, gives: bool) -> Layer {
+            Layer {
+                mail: if gives { Some(giving) } else { None },
+                ..Layer::named(name)
+            }
+        }
+        let from = AgentId::parse("agent_0190a1b2c3d47abc8def0123456789a1").unwrap();
+        let said = PeerMail {
+            from: &from,
+            name: "ada",
+            harness: "codex",
+            cwd: "/w",
+            to: None,
+            body: "hi",
+        };
+        let word = |layers: &[Layer]| {
+            mail(layers, Path::new("/config")).map(|word| word.map(|word| word.now().word(&said)))
+        };
+        assert_eq!(
+            [
+                word(&[layer("a", false)]),
+                word(&[layer("a", false), layer("b", true)]),
+                word(&[layer("a", true), layer("b", false), layer("c", true)]),
+            ],
+            [
+                Ok(None),
+                Ok(Some("/config: hi".to_owned())),
+                Err(
+                    "layers a and c both give the mail's wording, which one layer gives".to_owned()
+                ),
             ]
         );
     }

@@ -14,10 +14,12 @@ pub enum Kind {
     Role,
     /// What an agent given a role it wasn't launched in is sent, as a message of its own.
     RoleMail,
+    /// What an agent is sent when another sends it a message: the sender, then its words.
+    AgentMail,
 }
 
 impl Kind {
-    pub const ALL: [Self; 3] = [Self::Fleet, Self::Role, Self::RoleMail];
+    pub const ALL: [Self; 4] = [Self::Fleet, Self::Role, Self::RoleMail, Self::AgentMail];
 
     /// Its file's name in the config folder's `prompts/`, less `.md`.
     #[must_use]
@@ -26,6 +28,7 @@ impl Kind {
             Self::Fleet => "fleet",
             Self::Role => "role",
             Self::RoleMail => "role-mail",
+            Self::AgentMail => "agent-mail",
         }
     }
 
@@ -36,6 +39,17 @@ impl Kind {
             Self::Fleet => &[],
             Self::Role => &["fleet", "title", "prompt"],
             Self::RoleMail => &["task", "title", "prompt"],
+            Self::AgentMail => &["sender", "from", "to", "message"],
+        }
+    }
+
+    /// The placeholders a template of its kind must place: without them what it composes would
+    /// say nothing of what it is for.
+    #[must_use]
+    pub const fn required(self) -> &'static [&'static str] {
+        match self {
+            Self::Fleet | Self::Role | Self::RoleMail => &[],
+            Self::AgentMail => &["sender", "message"],
         }
     }
 
@@ -80,6 +94,8 @@ pub enum Refused {
     Unclosed { line: usize },
     /// A placeholder its kind doesn't fill in.
     Unknown { line: usize },
+    /// No placeholder `name`, which its kind must place.
+    Lacks { name: &'static str },
 }
 
 impl Refused {
@@ -94,6 +110,9 @@ impl Refused {
                 "line {line}: a placeholder this template doesn't take; it takes {}",
                 taken(kind)
             ),
+            Self::Lacks { name } => {
+                format!("it leaves out {{{{{name}}}}}, which this prompt must place")
+            }
         }
     }
 }
@@ -117,7 +136,8 @@ impl Template {
     ///
     /// # Errors
     ///
-    /// The first `{{` that starts no placeholder, or the first placeholder `kind` doesn't fill in.
+    /// The first `{{` that starts no placeholder, or the first placeholder `kind` doesn't fill in,
+    /// or else the first placeholder `kind` must place that it leaves out.
     pub fn parse(kind: Kind, bytes: &[u8]) -> Result<Self, Refused> {
         let text = String::from_utf8_lossy(bytes);
         let mut rest = trim(&text);
@@ -147,7 +167,15 @@ impl Template {
         if !rest.is_empty() {
             parts.push(Part::Text(rest.to_owned()));
         }
-        Ok(Self { kind, parts })
+        let template = Self { kind, parts };
+        match kind
+            .required()
+            .iter()
+            .find(|name| !template.parts.contains(&Part::Name(name)))
+        {
+            Some(name) => Err(Refused::Lacks { name }),
+            None => Ok(template),
+        }
     }
 
     /// A template of `kind` that says nothing.

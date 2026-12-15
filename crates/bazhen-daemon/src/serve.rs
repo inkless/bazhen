@@ -676,12 +676,15 @@ fn layered(startup: &Startup, store: &Writer) -> Result<Layered, Refused> {
         Some(read) => Roles::read_by(read),
         None => Roles::none(),
     };
-    Ok((routes, agents, waits, roles))
+    let mail = layer::mail(startup.layers, config)
+        .map_err(refused)?
+        .unwrap_or_else(crate::mail::unworded);
+    Ok((routes, agents, waits, roles, mail))
 }
 
 /// What the layers bring the daemon's listeners: their routes, the agents they launch through,
-/// the kinds of wait they serve and the roles in force.
-type Layered = (Routes, Launcher, layer::WaitKinds, Roles);
+/// the kinds of wait they serve, the roles in force and what words agents' mail to each other.
+type Layered = (Routes, Launcher, layer::WaitKinds, Roles, layer::WordMail);
 
 /// Serves the socket and loopback HTTP, on `http`, with the layers' `layered` routes, until a stop,
 /// then drains them, and says why it stopped. With `runner`, it runs shells on its terminals, and
@@ -690,7 +693,7 @@ async fn listen(
     startup: &Startup,
     serving: Serving,
     store: Writer,
-    (layered, launcher, waits, roles): Layered,
+    (layered, launcher, waits, roles, mail): Layered,
     runner: Option<Runner>,
     http: TcpListener,
 ) -> Result<Reason, Refused> {
@@ -705,6 +708,7 @@ async fn listen(
     )
     .with_external_origins(startup.external_origins.clone())
     .with_roles(roles)
+    .with_mail(mail)
     .with_keys(Path::new(&startup.paths.config).join(crate::keys::KEYS_FILE))
     .with_waits(serving.socket.connections, serving.http.connections)
     .with_layer_waits(waits);

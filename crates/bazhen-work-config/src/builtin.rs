@@ -17,12 +17,16 @@ const ROLES: [(&str, &str); 4] = [
     ("reviewer", include_str!("../config/roles/reviewer.md")),
 ];
 
-const PROMPTS: [(Kind, &str); 3] = [
+const PROMPTS: [(Kind, &str); 4] = [
     (Kind::Fleet, include_str!("../config/prompts/fleet.md")),
     (Kind::Role, include_str!("../config/prompts/role.md")),
     (
         Kind::RoleMail,
         include_str!("../config/prompts/role-mail.md"),
+    ),
+    (
+        Kind::AgentMail,
+        include_str!("../config/prompts/agent-mail.md"),
     ),
 ];
 

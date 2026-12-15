@@ -105,7 +105,7 @@ impl Config {
         let mut found = Vec::new();
         let book = self.read_roles(state, roles, &mut found);
         let mut notices = Vec::new();
-        let [fleet, role, role_mail] =
+        let [fleet, role, role_mail, agent_mail] =
             Kind::ALL.map(|kind| self.read_prompt(state, kind, prompts, &mut found, &mut notices));
         if let Err(error) = prompts {
             found.push(Found {
@@ -148,6 +148,7 @@ impl Config {
             fleet,
             role,
             role_mail,
+            agent_mail,
         }
     }
 

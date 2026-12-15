@@ -6,12 +6,12 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bazhen_daemon::{ReadNow, RolesNow};
-use bazhen_work_config::{Config, Snapshot};
+use bazhen_work_config::Snapshot;
 
 /// What reads the roles in force from the config folder `config`: read again as its files change,
 /// and composed again only then.
 pub(crate) fn read(config: &Path) -> ReadNow {
-    let config = Config::new(Some(config.to_owned()));
+    let config = crate::config::at(config);
     let last: Mutex<Option<(Arc<Snapshot>, Arc<RolesNow>)>> = Mutex::new(None);
     Arc::new(move || {
         let snapshot = config.current();

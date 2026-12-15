@@ -23,7 +23,7 @@ use bazhen_protocol::mail::{
     AgentMessagesResponse, MailboxState, MessageSender, SendMessageRequest, SendMessageResponse,
 };
 use bazhen_protocol::mail_events::{MailAccepted, MailUndeliverable, UndeliverableReason};
-use bazhen_protocol::text::{literal, quote_note};
+use bazhen_protocol::text::quote_note;
 use bazhen_store::{AppendError, MailChange, NewMail, OnceError, Store, Writer as StoreWriter};
 use serde::Serialize;
 use tokio::sync::mpsc;
@@ -34,6 +34,7 @@ use crate::callers::{Caller, caller_of};
 use crate::channel::reconnect::Channel;
 use crate::channel::rpc::Rpc;
 use crate::channels::follow::Follows;
+use crate::layer::{MailWording, PeerMail, WordMail};
 use crate::routes::{PathId, Shared, fail, internal};
 
 /// A message's limit in the mailbox, once composed, in UTF-16 code units as `body.length` counts
@@ -192,10 +193,11 @@ struct KeptPeerSend<'a> {
     to: Option<&'a str>,
 }
 
-/// What an agent says to another: its words, and for a broadcast whom else it says them to, as
-/// Bazhen names them.
+/// What an agent says to another: who says it, its words, and for a broadcast whom else it says
+/// them to, as Bazhen names them.
 #[derive(Clone, Copy)]
 pub(crate) struct Said<'a> {
+    pub(crate) caller: &'a AgentId,
     pub(crate) body: &'a str,
     pub(crate) to: Option<&'a str>,
 }
@@ -204,6 +206,7 @@ pub(crate) struct Said<'a> {
 impl std::fmt::Debug for Said<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Said")
+            .field("caller", &self.caller)
             .field("body", &self.body.len())
             .field("to", &self.to)
             .finish()
@@ -264,7 +267,7 @@ pub(crate) async fn send(
         let req =
             edge::<SendMessageRequest>(&body).map_err(|refused| Sending::Invalid(refused.0))?;
         let agents = shared.agents.clone().ok_or(Sending::Unavailable)?;
-        let caller = caller_of(caller);
+        let from = worded(&shared.mail, caller_of(caller)).await?;
         shared
             .store
             .run(move |store| {
@@ -273,7 +276,7 @@ pub(crate) async fn send(
                     .resolve_agent(&reference)?
                     .and_then(|agent| AgentId::parse(&agent))
                     .ok_or_else(|| Sending::Unnamed(reference.clone()))?;
-                sent(store, &agents, caller.as_ref(), &agent, &req)
+                sent(store, &agents, from.as_ref(), &agent, &req)
             })
             .await
             .map_err(|err| Sending::Internal(err.to_string()))?
@@ -326,31 +329,59 @@ pub(crate) async fn hand_over(
     }
 }
 
-/// The send, as the human's or as the agent `caller`'s to another.
+/// The agent `caller`, if one is, with the wording of its mail in force now, taken off the route's
+/// thread, as it may read files, and before the store's write, so that write reads none.
+///
+/// # Errors
+///
+/// [`Sending::Internal`] when the wording couldn't be taken.
+pub(crate) async fn worded(
+    mail: &WordMail,
+    caller: Option<AgentId>,
+) -> Result<Option<Wording>, Sending> {
+    let Some(caller) = caller else {
+        return Ok(None);
+    };
+    let mail = mail.clone();
+    let wording = tokio::task::spawn_blocking(move || mail.now())
+        .await
+        .map_err(|err| Sending::Internal(err.to_string()))?;
+    Ok(Some(Wording { caller, wording }))
+}
+
+/// An agent sending as itself, and the wording of its mail it was taken with.
+#[derive(Debug)]
+pub(crate) struct Wording {
+    pub(crate) caller: AgentId,
+    pub(crate) wording: MailWording,
+}
+
+/// The send, as the human's, or as the agent `from`'s to another.
 fn sent(
     store: &mut Store,
     agents: &Agents,
-    caller: Option<&AgentId>,
+    from: Option<&Wording>,
     agent: &AgentId,
     req: &SendMessageRequest,
 ) -> Result<SendMessageResponse, Sending> {
     let harnesses = agents.harnesses();
     let mut fresh = Vec::new();
-    let response = match caller {
+    let response = match from {
         None => {
             let kept = kept(agent, &req.body, None)?;
             store.once(&req.idempotency_key, &kept, |w| {
                 queue_written(w, harnesses, agent, NewMail::human(&req.body), &mut fresh)
             })?
         }
-        Some(caller) => store.write(|w| {
+        Some(from) => store.write(|w| {
             send_in(
                 w,
                 harnesses,
-                caller,
+                &from.wording,
                 agent,
                 &req.idempotency_key,
                 Said {
+                    caller: &from.caller,
                     body: &req.body,
                     to: None,
                 },
@@ -364,9 +395,9 @@ fn sent(
     Ok(response)
 }
 
-/// `caller`'s own message `said` to `agent`, in a write under `key`, as an agent's send is: quoted
-/// under a line naming the sender, and once per key, the queued message under a key of its own
-/// derived from it (`tasks.send`).
+/// An agent's own message `said` to `agent`, in a write under `key`, as an agent's send is: worded
+/// by `wording` from the sender and its words, and once per key, the queued message under a key of
+/// its own derived from it (`tasks.send`).
 ///
 /// It writes nothing before it can't fail for `agent`: each refusal, `queue`'s of mail too long
 /// or of an agent that takes no mail now or is gone among them, comes before the message is
@@ -375,12 +406,13 @@ fn sent(
 pub(crate) fn send_in(
     w: &StoreWriter<'_>,
     harnesses: &Harnesses,
-    caller: &AgentId,
+    wording: &MailWording,
     agent: &AgentId,
     key: &str,
     said: Said<'_>,
     fresh: &mut Vec<Queued>,
 ) -> Result<SendMessageResponse, Sending> {
+    let caller = said.caller;
     let peer_kept = serde_json::to_string(&KeptPeerSend {
         caller: caller.as_str(),
         agent_id: agent.as_str(),
@@ -404,7 +436,14 @@ pub(crate) fn send_in(
     let sender = reads
         .sender(caller.as_str())?
         .ok_or_else(|| Sending::NoAgent(format!("no agent {caller}")))?;
-    let text = peer_mail(caller, &sender, said);
+    let text = wording.word(&PeerMail {
+        from: caller,
+        name: &sender.name,
+        harness: &sender.harness,
+        cwd: &sender.cwd,
+        to: said.to,
+        body: said.body,
+    });
     let sent_key = format!("{key}:sent");
     let kept = kept(agent, &text, Some(caller))?;
     let response = if let Some(prior) = w.replay(&sent_key, &kept)? {
@@ -569,23 +608,10 @@ pub(crate) fn harness_of<'a>(harnesses: &'a Harnesses, harness: &str) -> Option<
     harnesses.get(HarnessId::parse(harness)?)
 }
 
-/// An agent's own message to another, under a line naming the sender, so the reader knows which
-/// peer wrote it, and saying how to reply without asking for a reply. Each line of the message is
-/// quoted, so none of it passes for Bazhen's own: not that line, nor a command to run.
-fn peer_mail(from: &AgentId, sender: &bazhen_store::Sender, said: Said<'_>) -> String {
-    let named = if sender.name.is_empty() {
-        format!("agent {from} (")
-    } else {
-        format!("{} ({from}, ", sender.name)
-    };
-    let to = said.to.map_or_else(String::new, |to| format!(" {to}"));
-    format!(
-        "From {named}{}, {}). If it needs an answer: bazhen agents send {from} \"<answer>\"\n\n\
-         Its message{to}, each line quoted:\n{}",
-        sender.harness,
-        literal(&sender.cwd),
-        quote_note(said.body)
-    )
+/// The wording of a daemon no layer gives one: the sender's words alone, each line quoted, so none
+/// passes for Bazhen's own.
+pub(crate) fn unworded() -> WordMail {
+    WordMail::new(|| MailWording::new(|mail| quote_note(mail.body)))
 }
 
 /// The agents whose queued mail a pusher pushes, each marked once its queue is to be read again.

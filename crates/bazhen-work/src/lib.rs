@@ -4,6 +4,8 @@
 
 #[cfg(test)]
 mod commute;
+mod config;
+mod mail;
 mod migrations;
 mod roles;
 
@@ -15,6 +17,7 @@ pub const fn layer() -> Layer {
     Layer {
         migrations: migrations::MIGRATIONS,
         roles: Some(roles::read),
+        mail: Some(mail::word),
         ..Layer::named("work")
     }
 }
