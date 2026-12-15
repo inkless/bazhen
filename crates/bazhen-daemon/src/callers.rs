@@ -452,8 +452,9 @@ pub(crate) async fn http_guard(
 
 /// Identifies every request under `/v1`, and every upgrade, before any route sees it
 /// (foundation-design §9.1): a credential that doesn't hold refuses every route, an agent is
-/// refused every route but those in `AGENT_OPEN` and those the layers open to agents, and only the human may open a stream. Each route
-/// reads who called from its `Caller`. A caller not read in time is told to try again.
+/// refused every path but those of the shapes in `AGENT_OPEN` and those the layers open to agents,
+/// and held to those routes by `opened_routes_only`, and only the human may open a stream. Each
+/// route reads who called from its `Caller`. A caller not read in time is told to try again.
 pub(crate) async fn guard(State(shared): State<Shared>, request: Request, next: Next) -> Response {
     let upgrade = upgrading(request.headers());
     closed_if_refusing(upgrade, decide(shared, request, next, upgrade).await)
@@ -2180,6 +2181,7 @@ mod tests {
         #[test]
         fn refuses_an_agent_where_no_route_matched_and_on_a_route_matched_under_v1_its_pattern_lacks()
          {
+            use axum::middleware::Next;
             let (_dir, store, thread) = daemon();
             let made = || async { axum::http::StatusCode::CREATED };
             let open = Arc::from([
@@ -2188,10 +2190,9 @@ mod tests {
             ]);
             let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone())
                 .with_agent_open(open);
-            let as_agent = |mut request: axum::extract::Request, next: axum::middleware::Next| async move {
-                request
-                    .extensions_mut()
-                    .insert(super::super::Caller(Some(agent('1'))));
+            let as_agent = |mut request: axum::extract::Request, next: Next| async move {
+                let caller = super::super::Caller(Some(agent('1')));
+                request.extensions_mut().insert(caller);
                 next.run(request).await
             };
             let opened_only = || {

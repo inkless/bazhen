@@ -774,8 +774,8 @@ async runtime (§ Crates). A crate the CLI or the hook shares stays blocking.
   authorizer sees by its old name alone, and a foreign key acting across owners, which no
   authorizer sees. A layer owns no name a core migration makes but a table it lists in `adopts`,
   which the store checks as its own case: no core table may act on a change to its rows, and none
-  that proves or answers a caller may be adopted. The gate holds only while rusqlite is built without `cache`,
-  `functions` and `load_extension`, which `make check` checks in Cargo's resolve.
+  that proves or answers a caller may be adopted. The gate holds only while rusqlite is built
+  without `cache`, `functions` and `load_extension`, which `make check` checks in Cargo's resolve.
 - **Logging:** § Logging, with a span per connection, terminal and agent, and no token, device
   secret or brief in a field.
 - **The daemon serves only what it has.** A `/v1` path it has no route for answers 404: a surface
