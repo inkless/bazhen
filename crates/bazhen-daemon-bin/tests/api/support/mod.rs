@@ -15,6 +15,7 @@ mod screen;
 #[cfg(target_os = "linux")]
 mod shells;
 mod view;
+mod views_socket;
 
 use std::thread;
 use std::time::{Duration, Instant};
@@ -34,6 +35,7 @@ pub(crate) use screen::{Shown, replay};
 #[cfg(target_os = "linux")]
 pub(crate) use shells::{Kind, RcShell};
 pub(crate) use view::{Opening, Seen, Size, View};
+pub(crate) use views_socket::ViewSocket;
 
 pub(crate) type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 

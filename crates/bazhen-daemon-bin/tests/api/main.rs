@@ -48,4 +48,5 @@ mod support;
 mod tasks;
 mod tasks_codex;
 mod teardown;
+mod views;
 mod waits;
