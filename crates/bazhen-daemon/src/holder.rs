@@ -2116,12 +2116,30 @@ mod tests {
                                     }
                                 };
                             panic!(
-                                "kept {:?}, not {line:?}\nthe screen shows:\n{screen}\n{}",
+                                "kept {:?}, not {line:?}\nthe row: {}\nthe screen shows:\n\
+                                 {screen}\n{}",
                                 self.kept(id),
+                                self.row_of(id),
                                 self.said_tail(),
                             );
                         }
                         tokio::time::sleep(Duration::from_millis(50)).await;
+                    }
+                }
+
+                /// The row's line sequence and state, read straight from the store, for a wait
+                /// that timed out to say whether a line was ever kept and the shell still runs.
+                fn row_of(&self, id: &str) -> String {
+                    let read = rusqlite::Connection::open(&self.db).and_then(|db| {
+                        db.query_row(
+                            "SELECT last_command_seq, state FROM terminals WHERE id = ?",
+                            [id],
+                            |row| Ok((row.get::<_, Option<i64>>(0)?, row.get::<_, String>(1)?)),
+                        )
+                    });
+                    match read {
+                        Ok((seq, state)) => format!("last_command_seq {seq:?}, state {state}"),
+                        Err(e) => format!("(unread: {e})"),
                     }
                 }
 
@@ -2182,7 +2200,7 @@ mod tests {
                     let dir = TempDir::new(&format!("{name}-{kind}"));
                     let shell = shell_with_rc(dir.path(), kind, &rc(kind));
                     let said = Said::default();
-                    let _logging = said.logging();
+                    let _logging = said.logging_everything();
                     runtime().block_on(async {
                         let mut daemon = Daemon::start(dir.path(), &shell, &said);
                         test(&mut daemon, kind, &said).await;
