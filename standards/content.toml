@@ -26,7 +26,6 @@
 "crates/bazhen-protocol/src/agents.rs::FleetHeadline.text" = "an agent's headline: a short label Bazhen shows in its lists"
 "crates/bazhen-protocol/src/agents.rs::Headline.text" = "an agent's headline: a short label Bazhen shows in its lists"
 "crates/bazhen-protocol/src/detach_keys.rs::DetachKeys.0" = "the keys a user set to detach: a setting, never what they typed"
-"crates/bazhen-store/src/attention.rs::AttentionKindSpec.summary" = "a layer's fixed text for a kind of item: the daemon's LAYERS is a static, so its layers and their text are built at compile time"
 
 # The crates the rule doesn't read: tools that build, check and test Bazhen, which never run
 # beside a user's terminals or agents. A crate not listed is read.
