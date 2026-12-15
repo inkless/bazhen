@@ -246,6 +246,13 @@ export function dashboardView(
   return s.inbox || s.tasks || s.task !== null || s.shell !== null || agent ? "item" : "fleet";
 }
 
+/**
+ * Whether the fleet's list is drawn: on one pane it gives way to the item shown, as app.css lays
+ * the dashboard out.
+ */
+export const fleetListDrawn = (view: "item" | "fleet", onePane: boolean): boolean =>
+  !(onePane && view === "item");
+
 /** The fleet's agents in the order it draws them: by environment, then project, then row. */
 export const fleetOrder = (fleet: Fleet): string[] =>
   fleet.groups.flatMap((g) => g.projects.flatMap((p) => p.rows.map((r) => r.agent.id)));

@@ -20,6 +20,7 @@ import {
   agentBack,
   dashboardView,
   defaultNamePreview,
+  fleetListDrawn,
   fleetOrder,
   groupFleet,
   pastChoices,
@@ -34,6 +35,7 @@ import { deviceStorage } from "./storage.ts";
 import { watchDaemonKeys } from "./terminal/daemon-keys.ts";
 import { newTerminalTheme } from "./terminal/settings.ts";
 import { Button } from "./ui/Button.tsx";
+import { ONE_PANE, useMediaQuery } from "./shells/layout.ts";
 import { ShellPane } from "./shells/ShellPane.tsx";
 import { ShellsRail } from "./shells/ShellsRail.tsx";
 
@@ -218,6 +220,8 @@ export function Dashboard() {
   const centre = useRef<HTMLElement>(null);
   useFocusKept(centre, location.hash);
   const rail = useRef<HTMLElement>(null);
+  const view = dashboardView(selection, state?.agents ?? null);
+  const onePane = useMediaQuery(ONE_PANE);
   const [seen, setSeen] = useState({ last: selected, before: null as string | null });
   if (seeAgent(seen, selected) !== seen) setSeen(seeAgent(seen, selected));
   const order = fleet === null ? [] : fleetOrder(fleet);
@@ -233,7 +237,7 @@ export function Dashboard() {
   useAppKey("agent.last", back !== null && order.includes(back) ? () => select(back) : undefined);
   useAppKey(
     "fleet.focus",
-    order.length > 0
+    order.length > 0 && fleetListDrawn(view, onePane)
       ? () => {
           const row =
             rail.current?.querySelector<HTMLElement>(".fleet .agent[aria-current]") ??
@@ -355,7 +359,7 @@ export function Dashboard() {
         {streamError !== null && <p role="status">{streamError}</p>}
         {state !== null && <ThemeNotice agents={state.agents} theme={theme} failed={failed} />}
       </div>
-      <div className="dashboard" data-view={dashboardView(selection, state?.agents ?? null)}>
+      <div className="dashboard" data-view={view}>
         <nav ref={rail} className="rail" aria-label="fleet">
           <div className="rail-links">
             <Button variant="link" onPress={() => select(null)}>

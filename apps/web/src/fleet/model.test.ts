@@ -8,6 +8,7 @@ import {
   agentLabel,
   agentLabelOf,
   dashboardView,
+  fleetListDrawn,
   defaultNamePreview,
   fleetOrder,
   groupFleet,
@@ -408,4 +409,16 @@ describe("STATE_TONE", () => {
       expect(TONES).toContain(STATE_TONE[state]);
     },
   );
+});
+
+describe("fleetListDrawn", () => {
+  it("draws the fleet's list beside an item, and on one pane only while no item is shown", () => {
+    const cases = [
+      fleetListDrawn("item", false),
+      fleetListDrawn("fleet", false),
+      fleetListDrawn("fleet", true),
+      fleetListDrawn("item", true),
+    ];
+    expect(cases).toEqual([true, true, true, false]);
+  });
 });
