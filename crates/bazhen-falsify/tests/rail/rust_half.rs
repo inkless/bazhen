@@ -2165,3 +2165,135 @@ fn judges_the_tests_of_a_port_commit_that_changes_product_code_as_any_new_test()
         Ok(())
     })
 }
+
+/// Crate a's integration test target `moved`, whose module `rows` the `Moved:` cases move.
+const MOVED_BEFORE: &str = "mod rows {\n    #[test]\n    fn moved_case() {\n        assert_eq!(1, 1);\n    }\n\n    #[test]\n    fn changed_case() {\n        assert_eq!(2, 2);\n    }\n}\n";
+/// `rows` as crate b's target `rail` has it, in a file of its own.
+const ROWS_AFTER: &str = "#[test]\nfn moved_case() {\n    assert_eq!(1, 1);\n}\n\n#[test]\nfn changed_case() {\n    assert_eq!(2, 2);\n}\n";
+/// The line that moves all of `rows`.
+const MOVED_ROWS: &str = "Moved: a::moved › rows -> b::rail › rows";
+
+/// Gives main `b` and crate a's target `moved`, then commits on the branch, under `message`, the
+/// move of its module `rows` to crate b's target `rail` as `rows`.
+fn move_rows(fx: &mut Fx, rows: &str, message: &str) -> Result<()> {
+    fx.rust_on_main(
+        &["tests::kept"],
+        &[
+            ("crates/a/Cargo.toml", &manifest("a", "")),
+            ("crates/a/tests/moved.rs", MOVED_BEFORE),
+            (
+                "target-tests.txt",
+                "a moved rows::moved_case\na moved rows::changed_case\n",
+            ),
+        ],
+    )?;
+    let linked = fx.linked.clone();
+    fx.git(&linked, &["rm", "--quiet", "crates/a/tests/moved.rs"])?;
+    let files = [
+        ("crates/b/Cargo.toml", manifest("b", "")),
+        ("crates/b/tests/rail/main.rs", "mod rows;\n".to_owned()),
+        ("crates/b/tests/rail/rows.rs", rows.to_owned()),
+        (
+            "target-tests.txt",
+            "b rail rows::moved_case\nb rail rows::changed_case\n".to_owned(),
+        ),
+        (LIB, "// a test\n".to_owned()),
+    ];
+    let mut add = vec!["add"];
+    for (file, text) in &files {
+        write(&linked, file, text)?;
+        add.push(file);
+    }
+    fx.git(&linked, &add)?;
+    fx.commit(&["-m", "test: move rows", "-m", message, "-m", CONTROL])
+}
+
+/// Whether `output` says the test `rows::<name>` of crate b's target `rail` is MOVED.
+fn says_moved(output: &str, name: &str) -> bool {
+    output.lines().any(|l| {
+        l.trim_start().starts_with("MOVED")
+            && l.ends_with(&format!(
+                "b::rail › rows::{name} (moved: was a::moved › rows::{name})"
+            ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn passes_a_branch_whose_new_rust_tests_a_moved_line_shows_are_the_bases_unchanged() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        move_rows(fx, ROWS_AFTER, MOVED_ROWS)?;
+        let result = by_rail(fx)?;
+        let got = (
+            result.status,
+            says_moved(&result.output, "moved_case"),
+            says_moved(&result.output, "changed_case"),
+            result
+                .output
+                .contains(&format!("falsify: {MOVED_ROWS} moves 2 Rust tests")),
+        );
+        let want = (Some(0), true, true, true);
+        assert!(
+            got == want,
+            "status, each MOVED, the count: {got:?}, not {want:?}"
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn judges_as_new_a_moved_test_whose_source_changed() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let changed = ROWS_AFTER.replace("assert_eq!(2, 2);", "assert_eq!(2, 2 + 0);");
+        move_rows(fx, &changed, MOVED_ROWS)?;
+        let result = by_rail(fx)?;
+        let got = (
+            result.status,
+            says_moved(&result.output, "moved_case"),
+            says_moved(&result.output, "changed_case"),
+            result
+                .output
+                .contains(&format!("falsify: {MOVED_ROWS} moves 1 Rust test\n")),
+            result.output.contains(
+                "doesn't apply to b::rail › rows::changed_case (its source isn't the base's \
+                 a::moved › rows::changed_case byte for byte, apart from its indentation), so it \
+                 is judged",
+            ),
+            result.output.contains("Control: rows::changed_case:"),
+            result.output.contains("Control: rows::moved_case:"),
+        );
+        let want = (Some(1), true, false, true, true, true, false);
+        assert!(
+            got == want,
+            "status, each MOVED, the count, the refusal, each control asked: {got:?}, not {want:?}"
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_a_moved_line_that_names_no_test_the_base_has() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        move_rows(fx, ROWS_AFTER, "Moved: a::moved › gone -> b::rail › rows")?;
+        let result = by_rail(fx)?;
+        let got = (
+            result.status,
+            result.output.contains(
+                "falsify: `Moved: a::moved › gone -> b::rail › rows` names no test of the base's: \
+                 a::moved › gone holds none of the tests it would move",
+            ),
+            result.output.contains("MOVED"),
+        );
+        let want = (Some(1), true, false);
+        assert!(
+            got == want,
+            "status, the refusal, any MOVED: {got:?}, not {want:?}"
+        );
+        Ok(())
+    })
+}

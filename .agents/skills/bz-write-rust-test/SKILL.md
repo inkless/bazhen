@@ -49,6 +49,12 @@ runs.
    `Port: <path of the deleted file>` line each: the new tests of the `crates/<crate>/tests/` files
    it adds that pass unmutated are PORTED and need no control, unless the commit also changes
    `crates/<crate>/src/` or a later commit changes those files.
+   A test moved to another crate or module with its source unchanged is named in a commit message
+   instead, by test or by module, as falsify prints a Rust test:
+   `Moved: bazhen-store › store::tests -> bazhen-work › store::tests`. Each test it covers that
+   passes unmutated, its `fn` item the base's byte for byte apart from its own indentation, is
+   MOVED and needs no control; falsify prints why for any other (`docs/standards/testing.md` § Controls for
+   INVALID tests). A renamed test is new.
 
 ## Checklist
 

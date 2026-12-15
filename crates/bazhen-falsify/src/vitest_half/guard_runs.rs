@@ -317,7 +317,11 @@ fn runs_breaks(r: &mut Judged, plans: &[BreakPlan], reached: &Reached) -> bool {
     let kind = match r.outcome {
         Outcome::Survived => BreakKind::Guard,
         Outcome::Invalid => BreakKind::Control,
-        Outcome::Killed | Outcome::Guarded | Outcome::Ported | Outcome::Controlled => return false,
+        Outcome::Killed
+        | Outcome::Guarded
+        | Outcome::Ported
+        | Outcome::Moved
+        | Outcome::Controlled => return false,
     };
     let on: Vec<&BreakPlan> = plans
         .iter()
@@ -558,7 +562,11 @@ fn under_break(
         Outcome::Killed => {
             format!("it fails under the break in {short}, but not on an assertion of its own")
         }
-        Outcome::Invalid | Outcome::Guarded | Outcome::Ported | Outcome::Controlled => {
+        Outcome::Invalid
+        | Outcome::Guarded
+        | Outcome::Ported
+        | Outcome::Moved
+        | Outcome::Controlled => {
             format!("it has no pass or fail under the break in {short} (a timeout, or no result)")
         }
     };
