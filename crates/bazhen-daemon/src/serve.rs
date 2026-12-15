@@ -669,7 +669,7 @@ async fn bind_http(startup: &Startup) -> Result<TcpListener, Refused> {
 fn layered(startup: &Startup, store: &Writer) -> Result<Layered, Refused> {
     let agents = Launcher::default();
     let refused = |clash: String| Refused::Said(format!("bazhen won't start: {clash}"));
-    let routes = layer::routes(store, startup.layers, &agents).map_err(refused)?;
+    let (routes, open) = layer::routes(store, startup.layers, &agents).map_err(refused)?;
     let waits = layer::wait_kinds(store, startup.layers).map_err(refused)?;
     let config = Path::new(&startup.paths.config);
     let roles = match layer::roles(startup.layers, config).map_err(refused)? {
@@ -679,12 +679,20 @@ fn layered(startup: &Startup, store: &Writer) -> Result<Layered, Refused> {
     let mail = layer::mail(startup.layers, config)
         .map_err(refused)?
         .unwrap_or_else(crate::mail::unworded);
-    Ok((routes, agents, waits, roles, mail))
+    Ok((routes, open, agents, waits, roles, mail))
 }
 
-/// What the layers bring the daemon's listeners: their routes, the agents they launch through,
-/// the kinds of wait they serve, the roles in force and what words agents' mail to each other.
-type Layered = (Routes, Launcher, layer::WaitKinds, Roles, layer::WordMail);
+/// What the layers bring the daemon's listeners: their routes and those an agent may call, the
+/// agents they launch through, the kinds of wait they serve, the roles in force and what words
+/// agents' mail to each other.
+type Layered = (
+    Routes,
+    layer::AgentOpen,
+    Launcher,
+    layer::WaitKinds,
+    Roles,
+    layer::WordMail,
+);
 
 /// Serves the socket and loopback HTTP, on `http`, with the layers' `layered` routes, until a stop,
 /// then drains them, and says why it stopped. With `runner`, it runs shells on its terminals, and
@@ -693,7 +701,7 @@ async fn listen(
     startup: &Startup,
     serving: Serving,
     store: Writer,
-    (layered, launcher, waits, roles, mail): Layered,
+    (layered, open, launcher, waits, roles, mail): Layered,
     runner: Option<Runner>,
     http: TcpListener,
 ) -> Result<Reason, Refused> {
@@ -711,7 +719,8 @@ async fn listen(
     .with_mail(mail)
     .with_keys(Path::new(&startup.paths.config).join(crate::keys::KEYS_FILE))
     .with_waits(serving.socket.connections, serving.http.connections)
-    .with_layer_waits(waits);
+    .with_layer_waits(waits)
+    .with_agent_open(open);
     // Made before the shells, whose commands run on it, so the drain waits for them as well.
     let tracker = TaskTracker::new();
     let (mut watching, mut commands) = (None, None);

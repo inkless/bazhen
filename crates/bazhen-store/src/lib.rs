@@ -61,8 +61,8 @@ pub use devices::{
     Revoked, SECURE_IDLE, TOUCH_EVERY, Viewer,
 };
 pub use events::{
-    Actor, AppendError, FrameError, Kinds, LayerEvent, NewEvent, OnceError, Page, Reads,
-    StoredEvent, TerminalChange, Writer, id_shaped,
+    Actor, AppendError, FrameError, Kinds, LayerActor, LayerEvent, NewEvent, OnceError, Page,
+    Reads, StoredEvent, TerminalChange, Writer, id_shaped,
 };
 pub use gate::{CoreReads, Gated, Owner};
 pub use hooks::{AgentBinding, MAX_TRANSCRIPT_PATH};

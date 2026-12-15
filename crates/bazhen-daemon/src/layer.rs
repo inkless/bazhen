@@ -27,7 +27,7 @@ pub use bazhen_protocol::mail::AttentionAction;
 pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName};
 pub use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::waits::{CORE_WAITS, is_wait_kind};
-pub use bazhen_store::{Actor, AppendError, AttentionKindSpec, EventKind, LayerEvent};
+pub use bazhen_store::{AppendError, AttentionKindSpec, EventKind, LayerActor, LayerEvent};
 use bazhen_store::{Gated, Migration, Owner, Segment};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -61,6 +61,10 @@ pub struct Layer {
     pub waits: &'static [WaitKindSpec],
     /// Its routes, given the handle each request's caller acts through.
     pub routes: fn(RouteCore) -> Routes,
+    /// Which of its routes an agent may call, each a method and the path its routes name, as
+    /// `/notes/{id}`; an agent is refused every other. A path it doesn't route on that method, or
+    /// one only the human may use, refuses the daemon's start.
+    pub agent_open: &'static [(&'static str, &'static str)],
     /// Starts what it runs beside the daemon, on `TaskTracker`, which the daemon waits on as it
     /// stops, once the token is cancelled.
     pub start: fn(WorkCore, CancellationToken, &TaskTracker),
@@ -87,6 +91,7 @@ impl Layer {
             attention: &[],
             waits: &[],
             routes: |_| Routes::default(),
+            agent_open: &[],
             start: |_, _, _| {},
             roles: None,
             mail: None,
@@ -278,19 +283,17 @@ impl Refused {
 #[derive(Debug, Clone)]
 pub struct RouteCore(Handle);
 
-/// A handle writing for the human, whose request the caller guard let through.
+/// A handle writing for a request's caller, as the caller guard found it: the human, or an agent
+/// on a route the layer opens to agents, whose writes name it.
 #[derive(Debug, Clone)]
-pub struct ActingCore(Handle);
+pub struct ActingCore {
+    handle: Handle,
+    actor: LayerActor,
+}
 
 /// The handle of what a layer starts beside the daemon, which writes for the system.
 #[derive(Debug, Clone)]
 pub struct WorkCore(Handle);
-
-/// An agent called a layer's route: none may write through one yet, and an event has no actor
-/// to name an agent by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("an agent can't act through a layer's route")]
-pub struct AgentCaller;
 
 /// The daemon's store has closed, as it does when the daemon stops, or a read panicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -300,7 +303,7 @@ pub struct Unavailable;
 impl Handle {
     async fn write<T, E>(
         &self,
-        actor: Actor,
+        actor: LayerActor,
         job: impl FnOnce(&LayerTx<'_>) -> Result<T, E> + Send + 'static,
     ) -> Result<Result<T, E>, Unavailable>
     where
@@ -341,7 +344,7 @@ impl Handle {
 
     async fn launch<T, E>(
         &self,
-        actor: Actor,
+        actor: LayerActor,
         launch: Launch,
         also: impl FnOnce(&LayerTx<'_>, &AgentId) -> Result<T, E> + Send + 'static,
     ) -> Result<(LaunchAgentResponse, Option<T>), LaunchError<E>>
@@ -411,15 +414,16 @@ impl RouteCore {
         })
     }
 
-    /// A handle writing for `caller`, the request's as the caller guard found it: the human.
-    ///
-    /// # Errors
-    ///
-    /// [`AgentCaller`], for an agent's call.
-    pub fn acting_for(&self, caller: &Caller) -> Result<ActingCore, AgentCaller> {
-        match caller.agent() {
-            None => Ok(ActingCore(self.0.clone())),
-            Some(_) => Err(AgentCaller),
+    /// A handle writing for `caller`, the request's as the caller guard found it: the human, or an
+    /// agent, which the guard lets through only to a route its layer opens to agents
+    /// ([`Layer::agent_open`]).
+    #[must_use]
+    pub fn acting_for(&self, caller: &Caller) -> ActingCore {
+        ActingCore {
+            handle: self.0.clone(),
+            actor: caller
+                .agent()
+                .map_or(LayerActor::User, |agent| LayerActor::Agent(agent.clone())),
         }
     }
 
@@ -444,7 +448,7 @@ impl RouteCore {
 
 impl ActingCore {
     /// Runs `job` in one write transaction on the writer's thread, committed only when it answers
-    /// `Ok`. What it appends came from the human.
+    /// `Ok`. What it appends came from the caller.
     ///
     /// # Errors
     ///
@@ -457,11 +461,11 @@ impl ActingCore {
         T: Send + 'static,
         E: From<rusqlite::Error> + Send + 'static,
     {
-        self.0.write(Actor::User, job).await
+        self.handle.write(self.actor.clone(), job).await
     }
 
     /// Launches an agent with `launch`'s prompt, as the human's launch does, and runs `also` in
-    /// the transaction that records it, its writes the human's: a refusal of either records
+    /// the transaction that records it, its writes the caller's: a refusal of either records
     /// nothing. Its answer is the launch's, and what `also` answered, none for a repeat of the
     /// key, which answers what the first launch did without running `also` again.
     ///
@@ -477,7 +481,7 @@ impl ActingCore {
         T: Send + 'static,
         E: Send + 'static,
     {
-        self.0.launch(Actor::User, launch, also).await
+        self.handle.launch(self.actor.clone(), launch, also).await
     }
 
     /// Runs `job` on a read-only connection of its own, off the async threads.
@@ -489,13 +493,13 @@ impl ActingCore {
         &self,
         job: impl FnOnce(&Gated<'_>) -> rusqlite::Result<T> + Send + 'static,
     ) -> Result<rusqlite::Result<T>, Unavailable> {
-        self.0.reading(job).await
+        self.handle.reading(job).await
     }
 
     /// The id of the newest event committed, changing as each commit adds one.
     #[must_use]
     pub fn committed(&self) -> watch::Receiver<u64> {
-        self.0.committed()
+        self.handle.committed()
     }
 }
 
@@ -528,7 +532,7 @@ impl WorkCore {
         T: Send + 'static,
         E: From<rusqlite::Error> + Send + 'static,
     {
-        self.0.write(Actor::System, job).await
+        self.0.write(LayerActor::System, job).await
     }
 
     /// Launches an agent with `launch`'s prompt, as the human's launch does, and runs `also` in
@@ -548,7 +552,7 @@ impl WorkCore {
         T: Send + 'static,
         E: Send + 'static,
     {
-        self.0.launch(Actor::System, launch, also).await
+        self.0.launch(LayerActor::System, launch, also).await
     }
 
     /// Runs `job` on a read-only connection of its own, off the async threads.
@@ -576,19 +580,19 @@ pub struct LayerTx<'a> {
     gated: Gated<'a>,
     writer: &'a bazhen_store::Writer<'a>,
     owner: Owner,
-    actor: Actor,
+    actor: LayerActor,
 }
 
 impl LayerTx<'_> {
-    /// Appends `event`, of a type the layer appends, in this transaction, from the human or the
-    /// system as its handle writes for, answering its id. Once it commits, the event stream sends
+    /// Appends `event`, of a type the layer appends, in this transaction, from the human, the
+    /// system or the agent its handle writes for, answering its id. Once it commits, the event stream sends
     /// it, its payload cut to the keys its type streams.
     ///
     /// # Errors
     ///
     /// [`AppendError`]: refused for a type the layer doesn't append.
     pub fn append(&self, event: &LayerEvent) -> Result<u64, AppendError> {
-        self.writer.append_layer(self.owner, self.actor, event)
+        self.writer.append_layer(self.owner, &self.actor, event)
     }
 
     /// Opens an item for the human of `kind`, one of the layer's kinds, about `agent`, in this
@@ -599,7 +603,7 @@ impl LayerTx<'_> {
     /// [`AppendError`]: refused for a kind the layer doesn't raise.
     pub fn raise(&self, kind: &str, agent: &AgentId) -> Result<AttentionId, AppendError> {
         self.writer
-            .raise_layer_attention(self.owner, self.actor, kind, agent)
+            .raise_layer_attention(self.owner, &self.actor, kind, agent)
     }
 
     /// Withdraws the open item `id`, of one of the layer's kinds, in this transaction: it no
@@ -610,7 +614,7 @@ impl LayerTx<'_> {
     /// [`AppendError`]: refused for an item of a core kind or another layer's, or one not open.
     pub fn withdraw(&self, id: &AttentionId) -> Result<u64, AppendError> {
         self.writer
-            .close_layer_attention(self.owner, self.actor, id)
+            .close_layer_attention(self.owner, &self.actor, id)
     }
 }
 
@@ -829,8 +833,9 @@ pub(crate) fn routes(
     store: &Writer,
     layers: &[Layer],
     agents: &Launcher,
-) -> Result<Routes, String> {
+) -> Result<(Routes, AgentOpen), String> {
     let mut all = Routes::default();
+    let mut open = Vec::new();
     for (layer, owner) in owners(store, layers)? {
         let core = RouteCore::new(store.clone(), owner, layer.name, Arc::clone(agents));
         let own = catch_unwind(AssertUnwindSafe(|| (layer.routes)(core))).map_err(|refusal| {
@@ -846,6 +851,7 @@ pub(crate) fn routes(
                 layer.name
             )
         })?;
+        open.extend(opened(layer, &own)?);
         let joined = catch_unwind(AssertUnwindSafe(|| Routes {
             both: all.both.clone().merge(own.both.clone()),
             socket_only: all.socket_only.clone().merge(own.socket_only.clone()),
@@ -860,7 +866,92 @@ pub(crate) fn routes(
         })?;
         all = joined;
     }
-    Ok(all)
+    Ok((all, open.into()))
+}
+
+/// The routes of the layers an agent may call, each a method and a path pattern under `/v1` as
+/// the caller guard matches one.
+pub(crate) type AgentOpen = Arc<[(String, String)]>;
+
+/// What of `own`, `layer`'s routes, it opens to agents, under `/v1`.
+///
+/// # Errors
+///
+/// A line naming the first it doesn't route on its method, and the first only the human may use.
+fn opened(layer: &Layer, own: &Routes) -> Result<Vec<(String, String)>, String> {
+    if layer.agent_open.is_empty() {
+        return Ok(Vec::new());
+    }
+    let probe = catch_unwind(AssertUnwindSafe(|| {
+        own.both
+            .clone()
+            .merge(own.socket_only.clone())
+            .route_layer(axum::middleware::from_fn(
+                |_: axum::extract::Request, _: axum::middleware::Next| async {
+                    axum::http::StatusCode::IM_A_TEAPOT
+                },
+            ))
+            .method_not_allowed_fallback(|| async { axum::http::StatusCode::METHOD_NOT_ALLOWED })
+    }))
+    .ok();
+    layer
+        .agent_open
+        .iter()
+        .map(|&(method, path)| {
+            let refused = |why: &str| {
+                format!(
+                    "layer {} opens {method} {path} to agents, {why}",
+                    layer.name
+                )
+            };
+            let segments: Option<Vec<(String, &str)>> = path
+                .split('/')
+                .map(|segment| match segment.strip_prefix('{') {
+                    None => Some((segment.to_owned(), segment)),
+                    Some(param) => param
+                        .strip_suffix('}')
+                        .filter(|name| !name.is_empty() && !name.starts_with('*'))
+                        .map(|name| (format!(":{name}"), "x")),
+                })
+                .collect();
+            let Some(segments) = segments.filter(|_| path.starts_with('/')) else {
+                return Err(refused("a path the guard can't match"));
+            };
+            let (pattern, sample): (Vec<String>, Vec<&str>) = segments.into_iter().unzip();
+            let (pattern, sample) = (format!("/v1{}", pattern.join("/")), sample.join("/"));
+            if !probe
+                .as_ref()
+                .is_some_and(|probe| routed(probe, method, &sample))
+            {
+                return Err(refused("which it doesn't route"));
+            }
+            if crate::callers::HUMANS_ONLY
+                .iter()
+                .any(|(human, _)| crate::callers::matches(human, &format!("/v1{sample}")))
+            {
+                return Err(refused("which only the human may use"));
+            }
+            Ok((method.to_owned(), pattern))
+        })
+        .collect()
+}
+
+/// Whether `probe`, a layer's routes each answering a teapot past a method's refusal, routes
+/// `method` on `path`. Its routes answer at once, so one poll answers.
+fn routed(probe: &Router, method: &str, path: &str) -> bool {
+    use std::future::Future as _;
+    use tower::ServiceExt as _;
+    let Ok(request) = axum::http::Request::builder()
+        .method(method)
+        .uri(path)
+        .body(axum::body::Body::empty())
+    else {
+        return false;
+    };
+    let answer = std::pin::pin!(probe.clone().oneshot(request))
+        .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()));
+    matches!(answer, std::task::Poll::Ready(Ok(response))
+        if response.status() == axum::http::StatusCode::IM_A_TEAPOT)
 }
 
 /// What reads the roles from the config folder `config` for the one of `layers` that gives them,
@@ -984,9 +1075,7 @@ mod tests {
         State(core): State<RouteCore>,
         Extension(caller): Extension<Caller>,
     ) -> StatusCode {
-        let Ok(acting) = core.acting_for(&caller) else {
-            return StatusCode::FORBIDDEN;
-        };
+        let acting = core.acting_for(&caller);
         match acting
             .write(|tx| tx.execute("INSERT INTO notes (body) VALUES ('a')", ()))
             .await
@@ -1010,9 +1099,7 @@ mod tests {
         State(core): State<RouteCore>,
         Extension(caller): Extension<Caller>,
     ) -> StatusCode {
-        let Ok(acting) = core.acting_for(&caller) else {
-            return StatusCode::FORBIDDEN;
-        };
+        let acting = core.acting_for(&caller);
         match acting.write(|tx| tx.append(&kept())).await {
             Ok(Ok(_)) => StatusCode::CREATED,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
@@ -1028,9 +1115,7 @@ mod tests {
 
     /// A core table, which the layer doesn't own.
     async fn reach(State(core): State<RouteCore>, Extension(caller): Extension<Caller>) -> String {
-        let Ok(acting) = core.acting_for(&caller) else {
-            return "an agent".to_owned();
-        };
+        let acting = core.acting_for(&caller);
         let wrote = acting
             .write(|tx| tx.execute("DELETE FROM terminals", ()))
             .await;
@@ -1080,8 +1165,9 @@ mod tests {
     /// The socket's router and loopback HTTP's, the human's caller on each, with `LAYER`'s
     /// routes.
     fn routers(writer: &Writer) -> (Router, Router) {
-        let layered = routes(writer, &[LAYER], &Launcher::default()).unwrap();
-        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer.clone());
+        let (layered, open) = routes(writer, &[LAYER], &Launcher::default()).unwrap();
+        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer.clone())
+            .with_agent_open(open);
         let gate = crate::routes::Gate {
             allow: crate::guard::allowlists(7900, None, &[]),
             pairing_required: false,
@@ -1133,8 +1219,7 @@ mod tests {
             "notes",
             Launcher::default(),
         )
-        .acting_for(&Caller(None))
-        .unwrap();
+        .acting_for(&Caller(None));
         let id = runtime()
             .block_on(core.write(|tx| tx.append(&kept())))
             .unwrap()
@@ -1412,8 +1497,8 @@ mod tests {
     }
 
     #[test]
-    fn refuses_an_agent_s_call_to_a_layer_s_route_and_writes_nothing() {
-        let dir = TempDir::new("layer-actor-refused");
+    fn credits_what_a_route_appends_for_an_agent_s_call_to_the_agent() {
+        let dir = TempDir::new("layer-actor-agent");
         let writer = layered_store(&dir);
         let core = RouteCore::new(
             writer.clone(),
@@ -1421,13 +1506,12 @@ mod tests {
             LAYER.name,
             Launcher::default(),
         );
-        let agent = Caller(Some(AgentId::mint(1, [1; 16])));
-        let status = runtime().block_on(keep(State(core.clone()), Extension(agent.clone())));
+        let agent = AgentId::mint(1, [1; 16]);
+        let status = runtime().block_on(keep(State(core), Extension(Caller(Some(agent.clone())))));
         assert_eq!(
-            (status, core.acting_for(&agent).map(|_| ())),
-            (StatusCode::FORBIDDEN, Err(AgentCaller))
+            (status, actors(&writer)),
+            (StatusCode::CREATED, vec![agent.as_str().to_owned()])
         );
-        assert_eq!(actors(&writer), Vec::<String>::new());
     }
 
     const OTHERS: &[Migration] = &[Migration {
@@ -1511,6 +1595,47 @@ mod tests {
                      both have a fallback"
                     .to_owned()),
                 Err("layer ghost isn't one its store opened with".to_owned()),
+            ]
+        );
+    }
+
+    fn opening(_: RouteCore) -> Routes {
+        Routes {
+            both: Router::new().route("/others/{id}", post(made)),
+            socket_only: Router::new().route("/devices/mine/revoke", post(made)),
+        }
+    }
+
+    #[test]
+    fn opens_to_agents_only_a_path_a_layer_routes_on_its_method_that_the_human_doesn_t_keep() {
+        let dir = TempDir::new("layer-agent-open");
+        let writer = two_layered_store(&dir);
+        let opened = |agent_open| {
+            let other = Layer {
+                owns: &["others"],
+                migrations: OTHERS,
+                routes: opening,
+                agent_open,
+                ..Layer::named("other")
+            };
+            routes(&writer, &[LAYER, other], &Launcher::default()).map(|(_, open)| open.to_vec())
+        };
+        let refused =
+            |what: &str, why: &str| Err(format!("layer other opens {what} to agents, {why}"));
+        assert_eq!(
+            [
+                opened(&[("POST", "/others/{id}")]),
+                opened(&[("GET", "/others/{id}")]),
+                opened(&[("POST", "/others")]),
+                opened(&[("POST", "/others/{*rest}")]),
+                opened(&[("POST", "/devices/mine/revoke")]),
+            ],
+            [
+                Ok(vec![("POST".to_owned(), "/v1/others/:id".to_owned())]),
+                refused("GET /others/{id}", "which it doesn't route"),
+                refused("POST /others", "which it doesn't route"),
+                refused("POST /others/{*rest}", "a path the guard can't match"),
+                refused("POST /devices/mine/revoke", "which only the human may use"),
             ]
         );
     }

@@ -129,6 +129,8 @@ pub(crate) struct Shared {
     pub(crate) waits: crate::waits::Waits,
     /// The kinds of wait the layers serve.
     pub(crate) layer_waits: crate::layer::WaitKinds,
+    /// The layers' routes an agent may call.
+    pub(crate) agent_open: crate::layer::AgentOpen,
     /// Which dashboards are in sight, as their event streams say.
     pub(crate) presence: Arc<crate::presence::Presence>,
 }
@@ -167,12 +169,19 @@ impl Shared {
             ),
             presence: Arc::default(),
             layer_waits: crate::layer::WaitKinds::default(),
+            agent_open: Arc::from([]),
         }
     }
 
     /// The same, judging the layers' kinds of wait, `waits`.
     pub(crate) fn with_layer_waits(mut self, waits: crate::layer::WaitKinds) -> Self {
         self.layer_waits = waits;
+        self
+    }
+
+    /// The same, letting an agent call the layers' routes in `open`.
+    pub(crate) fn with_agent_open(mut self, open: crate::layer::AgentOpen) -> Self {
+        self.agent_open = open;
         self
     }
 
