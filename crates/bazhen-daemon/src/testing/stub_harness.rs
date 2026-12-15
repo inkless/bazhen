@@ -194,6 +194,7 @@ pub(crate) fn production_for_test() -> Harnesses {
         now_ms: Box::new(|| 0),
         daemon_socket: "/run/b.sock".to_owned(),
         real_path: Arc::new(|_| None),
+        agent_cli: None,
     })
 }
 

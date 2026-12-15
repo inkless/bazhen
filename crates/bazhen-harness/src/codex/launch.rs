@@ -4,7 +4,9 @@
 
 use super::mail::{message_text, queue_args};
 use super::policy::{self, Admission};
-use super::threads::{Setting, compact_config, read_past_threads, thread_config, toml_string};
+use super::threads::{
+    Setting, compact_config, read_past_threads, thread_config, toml_string, tools_config,
+};
 use super::wire::{field, string};
 use crate::js::Js;
 use crate::{
@@ -12,6 +14,7 @@ use crate::{
     Pushed, RunPort, SessionRef,
 };
 use bazhen_protocol::agents::{ExternalRefKind, PermissionMode};
+use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::shells::TuiTheme;
 use serde_json::{Map, Value, json};
 use std::time::Duration;
@@ -32,7 +35,7 @@ pub(super) fn app_server_address(codex_home: &str) -> String {
 /// What a resume of `thread` asks for, with the config the agent was started with: the server
 /// keeps a thread's config from the client that loaded it.
 pub(super) fn resume_params(
-    socket: Option<&str>,
+    starts: &Starts,
     thread: &str,
     request: &LaunchRequest,
     admission: &Admission,
@@ -40,7 +43,7 @@ pub(super) fn resume_params(
     let mut params = Map::new();
     params.insert("threadId".to_owned(), json!(thread));
     params.insert("excludeTurns".to_owned(), json!(true));
-    config_field(&config(socket, request, admission), &mut params);
+    config_field(&config(starts, request, admission), &mut params);
     Value::Object(params)
 }
 
@@ -59,13 +62,23 @@ pub(super) async fn admission(
 
 /// The first item of every agent's thread. A thread with no history can't be resumed, and a
 /// developer message makes one without a model call.
-fn binding(instructions: Option<&str>) -> Value {
-    let text = "This thread belongs to an agent that Bazhen runs.";
-    developer(&match instructions {
-        Some(instructions) => format!("{text}\n\n{instructions}"),
-        None => text.to_owned(),
-    })
+fn binding(instructions: Option<&str>, served: bool) -> Value {
+    let mut text = "This thread belongs to an agent that Bazhen runs.".to_owned();
+    if served {
+        text.push_str(SERVED);
+    }
+    if let Some(instructions) = instructions {
+        text.push_str("\n\n");
+        text.push_str(instructions);
+    }
+    developer(&text)
 }
+
+/// What a thread given the agent's verbs as tools is told of them: its sandbox may refuse the
+/// command the daemon's socket, and the tools reach it.
+const SERVED: &str = " Its bazhen commands are the tools of the bazhen MCP server here: call \
+    the tool for one rather than run the command, which this thread's sandbox may keep from the \
+    daemon.";
 
 fn developer(text: &str) -> Value {
     json!({
@@ -93,15 +106,20 @@ fn syntax_theme(theme: TuiTheme) -> &'static str {
 }
 
 /// What one start of an agent gives the threads it loads: this daemon's socket, when there is
-/// one, with what keeps it through the user's `include_only`, and the compaction window it asks for.
+/// one, with what keeps it through the user's `include_only`, the agent's verbs as tools, when a
+/// `bazhen` is built to serve them, and the compaction window it asks for.
 fn config(
-    socket: Option<&str>,
+    starts: &Starts,
     request: &LaunchRequest,
     admission: &Admission,
 ) -> Vec<(&'static str, Setting)> {
+    let socket = starts.socket.as_deref();
     let mut config = socket.map_or_else(Vec::new, thread_config);
     if socket.is_some() {
         config.extend(admission.config());
+    }
+    if let Some((socket, cli, agent)) = starts.server(request) {
+        config.extend(tools_config(socket, cli, agent, request.permission_mode));
     }
     config.extend(compact_config(request.compact_window_tokens));
     config.extend(launch_config(request));
@@ -167,7 +185,13 @@ fn config_field(config: &[(&'static str, Setting)], params: &mut Map<String, Val
             let value = match value {
                 Setting::Text(text) => json!(text),
                 Setting::Number(n) => json!(n),
+                Setting::Flag(on) => json!(on),
                 Setting::List(items) => json!(items),
+                Setting::Approved(tools) => tools
+                    .iter()
+                    .map(|&tool| (tool.to_owned(), json!({ "approval_mode": "approve" })))
+                    .collect::<Map<_, _>>()
+                    .into(),
             };
             ((*key).to_owned(), value)
         })
@@ -181,11 +205,20 @@ fn config_flags(config: &[(&'static str, Setting)]) -> impl Iterator<Item = Stri
         let value = match value {
             Setting::Text(text) => toml_string(text),
             Setting::Number(n) => n.to_string(),
+            Setting::Flag(on) => on.to_string(),
             Setting::List(items) => format!(
                 "[{}]",
                 items
                     .iter()
                     .map(|item| toml_string(item))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            Setting::Approved(tools) => format!(
+                "{{{}}}",
+                tools
+                    .iter()
+                    .map(|tool| format!("{tool} = {{ approval_mode = \"approve\" }}"))
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
@@ -212,9 +245,25 @@ pub(super) struct Starts {
     /// The app-server, as `--remote` reaches it.
     pub(super) remote: String,
     pub(super) socket: Option<String>,
+    /// The `bazhen` its threads run as their tool server; none, and they are given none.
+    pub(super) cli: Option<String>,
 }
 
 impl Starts {
+    /// The daemon's socket, the `bazhen` and the agent a thread of `request` serves the agent's
+    /// verbs as tools with; none, and it is given no server.
+    fn server<'a>(&'a self, request: &'a LaunchRequest) -> Option<(&'a str, &'a str, &'a AgentId)> {
+        Some((
+            self.socket.as_deref()?,
+            self.cli.as_deref()?,
+            request.agent.as_ref()?,
+        ))
+    }
+
+    fn serves(&self, request: &LaunchRequest) -> bool {
+        self.server(request).is_some()
+    }
+
     /// A new thread for the agent, with the item that binds it, and the TUI on it.
     pub(super) async fn launch(
         &self,
@@ -222,7 +271,7 @@ impl Starts {
         channel: &dyn ChannelPort,
     ) -> Result<LaunchSpec, LaunchError> {
         let admission = admission(self.socket.as_deref(), &request.cwd, channel).await;
-        let config = config(self.socket.as_deref(), request, &admission);
+        let config = config(self, request, &admission);
         let mut params = Map::new();
         params.insert("cwd".to_owned(), json!(request.cwd));
         config_field(&config, &mut params);
@@ -231,7 +280,10 @@ impl Starts {
             .await?;
         let thread = thread_of(&started)?;
         // The thread keeps the item, so the instructions outlive a resume, as a flag would not.
-        let items = [binding(request.instructions.as_deref())];
+        let items = [binding(
+            request.instructions.as_deref(),
+            self.serves(request),
+        )];
         channel
             .request(
                 "thread/inject_items",
@@ -250,7 +302,7 @@ impl Starts {
         channel: &dyn ChannelPort,
     ) -> Result<LaunchSpec, LaunchError> {
         let admission = admission(self.socket.as_deref(), &request.cwd, channel).await;
-        let config = config(self.socket.as_deref(), request, &admission);
+        let config = config(self, request, &admission);
         let mut params = Map::new();
         params.insert("threadId".to_owned(), json!(session));
         params.insert("cwd".to_owned(), json!(request.cwd));
@@ -265,7 +317,10 @@ impl Starts {
                 "asked to fork thread {session}, the app-server answered with it unforked"
             )));
         }
-        let items = [binding(request.instructions.as_deref())];
+        let items = [binding(
+            request.instructions.as_deref(),
+            self.serves(request),
+        )];
         channel
             .request(
                 "thread/inject_items",
@@ -300,8 +355,8 @@ impl Starts {
         channel: &dyn ChannelPort,
     ) -> Result<LaunchSpec, LaunchError> {
         let admission = admission(self.socket.as_deref(), &request.cwd, channel).await;
-        let config = config(self.socket.as_deref(), request, &admission);
-        let params = resume_params(self.socket.as_deref(), session, request, &admission);
+        let config = config(self, request, &admission);
+        let params = resume_params(self, session, request, &admission);
         let resumed = channel.request("thread/resume", params).await?;
         // The agent stays on its own thread; a server that answered with another would rebind it.
         // The server took the request, so this is no refusal of it, as the TypeScript daemon read it.

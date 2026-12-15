@@ -411,6 +411,7 @@ async fn caller(
         token,
         said: Some(said.to_owned()),
         thread: None,
+        thread_agent: None,
     };
     match identified(shared, read, presented).await {
         Ok(Identity::Agent(agent)) => Ok((agent, peer)),
@@ -543,6 +544,7 @@ async fn acked(
         token,
         said: Some(ack.agent_id.as_str().to_owned()),
         thread: None,
+        thread_agent: None,
     };
     match identified(shared, read, presented).await {
         Ok(Identity::Agent(agent)) => {

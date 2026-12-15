@@ -2,6 +2,7 @@
 
 use crate::{ChannelError, ChannelErrorKind};
 use bazhen_protocol::agents::{ExternalRefKind, HarnessId, PermissionMode};
+use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::ModelName;
 use bazhen_protocol::shells::TuiTheme;
 use std::fmt;
@@ -30,6 +31,9 @@ pub struct LaunchRequest {
     /// What the agent may do unasked, as the launch named it; none, and the user's own setting
     /// stands.
     pub permission_mode: Option<PermissionMode>,
+    /// The agent this start is for, whose verbs a harness may serve it as tools; none, and it is
+    /// served none.
+    pub agent: Option<AgentId>,
 }
 
 /// Instructions are a prompt the agent is told: they show only how long they are.
@@ -45,6 +49,7 @@ impl std::fmt::Debug for LaunchRequest {
             .field("compact_window_tokens", &self.compact_window_tokens)
             .field("model", &self.model)
             .field("permission_mode", &self.permission_mode)
+            .field("agent", &self.agent)
             .finish()
     }
 }

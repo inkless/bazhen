@@ -369,6 +369,30 @@ fn send_reply_sends_then_waits_printing_who_replied_and_its_id_but_not_its_text(
 }
 
 #[test]
+fn send_reply_with_json_prints_the_replys_wait_as_json() -> Res<()> {
+    let s = Scene::new()?;
+    sent(&s)?;
+    let said = format!("worker ({OTHER}) replied");
+    answers(
+        &s,
+        vec![json!({ "verdict": "met", "said": said, "replyId": MSG2 })],
+    )?;
+    let ran = s.bazhen(&["agents", "send", OTHER, "hi", "--reply", "--json"])?;
+    let printed: Option<Value> = serde_json::from_str(&ran.stdout).ok();
+    assert_eq!(
+        (ran.code, printed.map(|p| p["replyId"].clone()), ran.stderr),
+        (
+            0,
+            Some(json!(MSG2)),
+            format!("sent {MSG} to {OTHER}\nwaiting up to 60 s for a reply\n")
+        ),
+        "{}",
+        ran.stdout
+    );
+    Ok(())
+}
+
+#[test]
 fn send_reply_exits_4_when_the_message_bounced_and_5_when_no_reply_came_in_time() -> Res<()> {
     let s = Scene::new()?;
     sent(&s)?;

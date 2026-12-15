@@ -107,6 +107,14 @@ impl Daemon {
         }
     }
 
+    /// The daemon at `socket`, called as `caller` whatever the environment says.
+    pub(crate) fn as_caller(socket: impl Into<PathBuf>, caller: Caller) -> Self {
+        Self {
+            socket: socket.into(),
+            caller,
+        }
+    }
+
     pub(crate) fn socket(&self) -> String {
         self.socket.display().to_string()
     }

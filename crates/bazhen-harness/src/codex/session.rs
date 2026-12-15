@@ -2,7 +2,7 @@
 //! user's Codex home's, every agent's thread picked up again on each connection, and an agent
 //! followed to the thread its terminal's title names (foundation-design §5.8).
 
-use super::launch::{control_socket, resume_params};
+use super::launch::{Starts, control_socket, resume_params};
 use super::policy::{self, Admission};
 use super::signals::{busy, result_activity, result_not_loaded};
 use super::threads::{matching, read_thread_list, title_prefix};
@@ -87,8 +87,8 @@ pub(super) struct Move {
 /// server's notifications.
 pub(super) struct CodexSession {
     home: Home,
-    /// This daemon's socket, which every thread it loads is given.
-    socket: Option<String>,
+    /// What every thread it loads is given: this daemon's socket and the `bazhen` serving tools.
+    starts: Starts,
     threads: Arc<Mutex<Threads>>,
     /// What Codex's policy last said for each bound agent's work directory, kept for a read that
     /// fails, so an agent's commands keep the socket through a server that won't say.
@@ -96,10 +96,10 @@ pub(super) struct CodexSession {
 }
 
 impl CodexSession {
-    pub(super) fn new(home: Home, socket: Option<String>, threads: Arc<Mutex<Threads>>) -> Self {
+    pub(super) fn new(home: Home, starts: Starts, threads: Arc<Mutex<Threads>>) -> Self {
         Self {
             home,
-            socket,
+            starts,
             threads,
             admissions: HashMap::new(),
         }
@@ -113,7 +113,7 @@ impl CodexSession {
         cwd: &str,
         read: &mut HashMap<String, Admission>,
     ) -> Admission {
-        if self.socket.is_none() {
+        if self.starts.socket.is_none() {
             return Admission::OPEN;
         }
         if let Some(admission) = read.get(cwd) {
@@ -148,8 +148,7 @@ impl CodexSession {
                 message: err.to_string(),
             })?;
         let admission = self.admission(channel, &agent.launch.cwd, read).await;
-        let socket = self.socket.as_deref();
-        let params = resume_params(socket, thread, &agent.launch, &admission);
+        let params = resume_params(&self.starts, thread, &agent.launch, &admission);
         let result = channel.request("thread/resume", params).await?;
         Ok(Js::parse(result.to_string().as_bytes()).unwrap_or(Js::Null))
     }

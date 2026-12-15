@@ -50,6 +50,7 @@ fn deps(files: &[(&str, &str)], mode: Option<&str>) -> HarnessDeps {
         now_ms: Box::new(|| 0),
         daemon_socket: "/run/bazhen.sock".to_owned(),
         real_path: std::sync::Arc::new(|_| None),
+        agent_cli: None,
     }
 }
 
@@ -1281,4 +1282,26 @@ fn forks_a_past_session_into_one_it_chose_leaving_the_original_as_it_was() {
         ]
     );
     assert_eq!(spec.session.map(|s| s.id), Some("s-1".to_owned()));
+}
+
+/// A Codex agent's tools are the verbs a Claude Code agent runs unasked, no more and no fewer, so
+/// neither list grows alone.
+#[test]
+fn a_codex_agents_tools_are_the_verbs_a_claude_code_agent_runs_unasked() {
+    use bazhen_protocol::tools::AGENT_TOOLS;
+    let covers = |verb: &str, tool: &str| tool == verb || tool.starts_with(&format!("{verb} "));
+    for tool in &AGENT_TOOLS {
+        assert!(
+            AGENT_VERBS.iter().any(|verb| covers(verb, tool.verb)),
+            "{} runs {}, which a Claude Code agent asks before running",
+            tool.name,
+            tool.verb
+        );
+    }
+    for verb in AGENT_VERBS {
+        assert!(
+            AGENT_TOOLS.iter().any(|tool| covers(verb, tool.verb)),
+            "no tool runs {verb}"
+        );
+    }
 }

@@ -49,6 +49,7 @@ pub struct Caller {
     token: Option<String>,
     device_id: Option<String>,
     codex_thread: Option<String>,
+    thread_agent: Option<String>,
 }
 
 impl Caller {
@@ -62,6 +63,7 @@ impl Caller {
             token: agent_token(),
             device_id: env_text("BAZHEN_DEVICE_ID"),
             codex_thread: env_text("CODEX_THREAD_ID"),
+            thread_agent: None,
         }
     }
 
@@ -70,6 +72,18 @@ impl Caller {
     pub fn with_token(token: Option<String>) -> Self {
         Self {
             token,
+            ..Self::default()
+        }
+    }
+
+    /// A caller that names the Codex thread `thread` and the agent `agent` it must be, as a tool
+    /// call of that thread does through Bazhen's MCP server, which serves that agent only: the
+    /// daemon refuses the call unless the thread is that agent's. It presents no agent id or
+    /// token, as a command in the thread doesn't.
+    pub fn in_codex_thread(thread: String, agent: String) -> Self {
+        Self {
+            codex_thread: Some(thread),
+            thread_agent: Some(agent),
             ..Self::default()
         }
     }
@@ -94,7 +108,8 @@ impl Caller {
             .map(|t| ("Bazhen-Agent-Token", t.to_owned()));
         let device = checked("Bazhen-Device-Id", self.device_id.as_deref())?;
         let thread = checked("Bazhen-Codex-Thread", self.codex_thread.as_deref())?;
-        Ok([agent, token, device, thread]
+        let thread_agent = checked("Bazhen-Thread-Agent", self.thread_agent.as_deref())?;
+        Ok([agent, token, device, thread, thread_agent]
             .into_iter()
             .flatten()
             .collect())
@@ -119,6 +134,7 @@ impl std::fmt::Debug for Caller {
             .field("token", &self.token.as_ref().map(|_| "<redacted>"))
             .field("device_id", &self.device_id)
             .field("codex_thread", &self.codex_thread)
+            .field("thread_agent", &self.thread_agent)
             .finish()
     }
 }
@@ -467,6 +483,7 @@ mod tests {
             token: token.map(str::to_owned),
             device_id: device.map(str::to_owned),
             codex_thread: None,
+            thread_agent: None,
         }
     }
 
@@ -663,6 +680,21 @@ mod tests {
         assert!(head(Some(&token)).contains(&format!("\r\nBazhen-Agent-Token: {token}\r\n")));
         assert_eq!(forged, head(None));
         assert!(!head(None).contains("Bazhen-Agent-Token"));
+    }
+
+    #[test]
+    fn a_codex_threads_caller_names_its_thread_and_its_agent_and_nothing_else() {
+        let caller = Caller::in_codex_thread("01a1e0f0-593e".to_owned(), "agent_x".to_owned());
+        let head = request_head(Method::Get, "/v1/caller", 0, &caller).unwrap();
+        assert!(
+            head.contains(
+                "\r\nBazhen-Codex-Thread: 01a1e0f0-593e\r\nBazhen-Thread-Agent: agent_x\r\n"
+            ),
+            "{head}"
+        );
+        for name in ["Bazhen-Agent-Id", "Bazhen-Agent-Token", "Bazhen-Device-Id"] {
+            assert!(!head.contains(name), "{head}");
+        }
     }
 
     #[test]

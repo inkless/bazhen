@@ -130,6 +130,20 @@ fn error_text(error: &clap::Error) -> String {
 }
 
 impl Parsed {
+    /// The command line `words` and `options` say, given as they are and never parsed, so a word
+    /// that reads like an option stays a word. An option this parser doesn't know is left out.
+    pub(crate) fn given_as(words: Vec<String>, options: Vec<(&str, Option<String>)>) -> Self {
+        let options = options
+            .into_iter()
+            .enumerate()
+            .filter_map(|(at, (name, value))| {
+                let known = VALUED.iter().chain(SWITCHES.iter()).find(|&&n| n == name)?;
+                Some((*known, value, at))
+            })
+            .collect();
+        Self { words, options }
+    }
+
     /// The word at `n`, counting from the verb.
     pub(crate) fn word(&self, n: usize) -> Option<&str> {
         self.words.get(n).map(String::as_str)

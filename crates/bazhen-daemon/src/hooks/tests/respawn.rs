@@ -61,6 +61,7 @@ async fn who(shared: &Shared, agent: &AgentId, generation: u64) -> Identity {
         token: None,
         said: Some(agent.as_str().to_owned()),
         thread: None,
+        thread_agent: None,
     };
     identified(shared, Some(tui_at(generation)), presented)
         .await

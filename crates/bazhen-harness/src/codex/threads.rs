@@ -6,7 +6,10 @@ use crate::js::Js;
 use crate::past::title;
 use crate::text::iso_of_unix_seconds;
 use crate::{PAST_SESSIONS_MAX, PastSession};
+use bazhen_protocol::agents::PermissionMode;
+use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::text::trim;
+use bazhen_protocol::tools::{AGENT_TOOL_TIMEOUT_S, tools_for};
 use std::fmt::Write as _;
 
 /// A started or listed thread's id, when it is one a human could be shown: not one Codex makes to
@@ -114,7 +117,10 @@ pub(super) fn title_prefix(title: &str) -> Option<&str> {
 pub(super) enum Setting {
     Text(String),
     Number(u64),
+    Flag(bool),
     List(Vec<String>),
+    /// Tools a server's thread runs without asking: a table of each one's `approval_mode`.
+    Approved(Vec<&'static str>),
 }
 
 /// What a thread loaded with Bazhen's daemon at `socket` is given. Codex keeps a thread's config
@@ -135,6 +141,64 @@ pub(super) fn thread_config(socket: &str) -> Vec<(&'static str, Setting)> {
         (
             "shell_environment_policy.set.BAZHEN_AGENT_AUTH_FILE",
             Setting::Text(String::new()),
+        ),
+    ]
+}
+
+/// How long Codex waits for a thread's `bazhen mcp` to start: it reads no file and asks the daemon
+/// nothing until its first call.
+const SERVER_START_S: u64 = 30;
+
+/// The MCP server a thread of `agent` runs its verbs through: `cli`, as `bazhen mcp`, reaching the
+/// daemon at `socket`. Codex runs it outside the thread's sandbox, which refuses the socket, and
+/// filters its environment, so the server is given both. The thread is offered the tools `mode`
+/// allows, and runs them without asking, as a Claude Code agent runs these verbs: the daemon
+/// decides what each caller may do with them. A wait runs until the longest a tool may wait, and
+/// a margin for its reply. A server the user's own config names `bazhen` is merged under these,
+/// so each of its settings that could switch the server off, narrow its tools or move it is set
+/// here too; a `url` there can't be, and Codex refuses the thread's config over it.
+pub(super) fn tools_config(
+    socket: &str,
+    cli: &str,
+    agent: &AgentId,
+    mode: Option<PermissionMode>,
+) -> Vec<(&'static str, Setting)> {
+    let tools: Vec<&'static str> = tools_for(mode).map(|tool| tool.name).collect();
+    let mut args = vec!["mcp".to_owned()];
+    if let Some(mode) = mode {
+        args.extend(["--permission-mode".to_owned(), mode.as_str().to_owned()]);
+    }
+    vec![
+        ("mcp_servers.bazhen.command", Setting::Text(cli.to_owned())),
+        ("mcp_servers.bazhen.args", Setting::List(args)),
+        (
+            "mcp_servers.bazhen.env.BAZHEN_SOCKET",
+            Setting::Text(socket.to_owned()),
+        ),
+        (
+            "mcp_servers.bazhen.env.BAZHEN_AGENT_ID",
+            Setting::Text(agent.as_str().to_owned()),
+        ),
+        (
+            "mcp_servers.bazhen.enabled_tools",
+            Setting::List(tools.iter().map(|&tool| tool.to_owned()).collect()),
+        ),
+        ("mcp_servers.bazhen.tools", Setting::Approved(tools)),
+        (
+            "mcp_servers.bazhen.tool_timeout_sec",
+            Setting::Number(AGENT_TOOL_TIMEOUT_S),
+        ),
+        ("mcp_servers.bazhen.enabled", Setting::Flag(true)),
+        ("mcp_servers.bazhen.required", Setting::Flag(false)),
+        (
+            "mcp_servers.bazhen.disabled_tools",
+            Setting::List(Vec::new()),
+        ),
+        ("mcp_servers.bazhen.env_vars", Setting::List(Vec::new())),
+        ("mcp_servers.bazhen.cwd", Setting::Text("/".to_owned())),
+        (
+            "mcp_servers.bazhen.startup_timeout_sec",
+            Setting::Number(SERVER_START_S),
         ),
     ]
 }

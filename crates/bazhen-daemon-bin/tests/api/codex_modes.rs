@@ -1,6 +1,7 @@
 //! Each permission mode on the pinned Codex: the settings it sends are ones that Codex takes,
-//! and how an agent's command reaches the daemon in each: the sandbox refuses the daemon's
-//! socket, so only an escalation the human approves does.
+//! and how an agent reaches the daemon in each: the sandbox refuses the daemon's socket to its
+//! commands, so a command reaches it only by an escalation the human approves, while the tools of
+//! the `bazhen mcp` server each thread is given reach it unasked.
 
 use std::process::Command;
 
@@ -108,5 +109,46 @@ fn a_codex_agent_reaches_the_daemon_only_by_an_approved_escalation_and_in_read_o
         unrefused,
         Vec::<&(&str, &str, bool, bool, String)>::new(),
         "each mode's sandbox refuses the daemon's socket"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_codex_agent_reaches_the_daemon_unasked_through_its_tools_in_every_mode_its_sandbox_still_refusing_the_socket()
+ {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = Daemon::codex_on(&model, "").unwrap();
+    let run = || -> Res<_> {
+        let mut seen = Vec::new();
+        for mode in ["ask", "auto", "readOnly"] {
+            let tag = format!("{mode}-tools");
+            let launched = daemon.launch_codex_in(&tag, mode)?;
+            let (output, asked) = daemon.called(&model, &launched, "agents_whoami")?;
+            let known = output.contains(launched.agent_id.as_str());
+            let (command, _) = daemon.ran_as(
+                &model,
+                &launched,
+                ("../cli/bazhen agents whoami", &tag),
+                false,
+            )?;
+            let refused = command.contains("Operation not permitted");
+            seen.push((mode, asked, known, refused, output));
+        }
+        Ok(seen)
+    };
+    let seen = daemon.explained(run()).unwrap();
+    assert_eq!(
+        seen.iter()
+            .map(|(mode, asked, known, refused, _)| (*mode, *asked, *known, *refused))
+            .collect::<Vec<_>>(),
+        [
+            ("ask", false, true, true),
+            ("auto", false, true, true),
+            ("readOnly", false, true, true),
+        ],
+        "(mode, asked, known to the daemon through the tool, command refused the socket): in \
+         every mode agents_whoami reaches the daemon with no prompt, while the sandbox still \
+         refuses a command the socket: {seen:?}"
     );
 }

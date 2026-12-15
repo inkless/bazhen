@@ -97,8 +97,8 @@ fn delegating_still(harness: HarnessId, name: Option<&str>) -> String {
 }
 
 /// The options `agents send` and `tasks send` take beside their text; `--home` and `--port` are
-/// every verb's.
-const SEND_OPTIONS: [&str; 6] = ["file", "wait", "reply", "timeout", "home", "port"];
+/// every verb's, and `run` refuses `--json` but with `agents send --reply`.
+const SEND_OPTIONS: [&str; 7] = ["file", "wait", "reply", "timeout", "json", "home", "port"];
 const NOTE_OPTIONS: [&str; 3] = ["handoff", "home", "port"];
 const DEFAULT_WAIT_S: u64 = 60;
 

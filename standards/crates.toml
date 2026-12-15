@@ -259,11 +259,17 @@ codex.why = "the doctor reply's field for one harness's block"
 "crates/bazhen-client/src/lib.rs".names = [
   "\"codex_thread",
   "codex_thread",
+  "in_codex_thread",
   "\"CODEX_THREAD_ID",
   "\"Bazhen-Codex-Thread",
 ]
 "crates/bazhen-client/src/lib.rs".why = """\
-  the Codex thread header a call presents, read from the agent's environment"""
+  the Codex thread header a call presents, read from the agent's environment, or given by the MCP \
+  server that serves a Codex thread"""
+"crates/bazhen/src/mcp.rs".names = ["\"Codex", "in_codex_thread"]
+"crates/bazhen/src/mcp.rs".why = """\
+  the MCP server Bazhen gives each Codex thread, whose sandbox refuses the daemon's socket: it \
+  calls as the thread a tool call names, as a command in that thread does"""
 "crates/bazhen-daemon/src/task_mail.rs".names = ["\"claude-code", "\"codex"]
 "crates/bazhen-daemon/src/task_mail.rs".why = """\
   the task brief, verbatim as the TypeScript daemon gave it: its delegate line names the harnesses \

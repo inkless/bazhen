@@ -59,6 +59,9 @@ fn over_socket(socket: &Path, path: &str) -> Res<(u16, Value)> {
     under_codex(&json!({ "socketPath": socket, "path": path }))
 }
 
+/// Why a call naming a Codex thread from no Codex command is refused.
+const NO_COMMAND: &str = "a call naming a Codex thread runs under no Codex app-server and no thread marks it, so it is no command of that thread's";
+
 /// `under_codex` over the daemon's loopback HTTP, at `url`.
 fn over_http(url: &str, path: &str) -> Res<(u16, Value)> {
     let (host, port) = url
@@ -70,7 +73,8 @@ fn over_http(url: &str, path: &str) -> Res<(u16, Value)> {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn takes_a_caller_no_agent_vouches_for_as_the_human_and_refuses_one_under_a_codex_app_server() {
+fn takes_a_caller_no_agent_vouches_for_as_the_human_and_refuses_one_under_a_codex_app_server_or_naming_a_thread()
+ {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
     let run = || -> Res<_> {
@@ -81,7 +85,9 @@ fn takes_a_caller_no_agent_vouches_for_as_the_human_and_refuses_one_under_a_code
             &[("bazhen-codex-thread", "t-1")][..],
         ] {
             let reply = daemon.call_with("GET", "/v1/caller", headers, None::<&()>)?;
-            answers.push((reply.status, reply.json::<Value>()?));
+            // Read whatever the status, a refusal's body as well as an answer's.
+            let body: Value = serde_json::from_slice(&reply.body)?;
+            answers.push((reply.status, body));
         }
         Ok((
             answers,
@@ -94,11 +100,16 @@ fn takes_a_caller_no_agent_vouches_for_as_the_human_and_refuses_one_under_a_code
     assert_eq!(
         daemon.explained(run()).unwrap(),
         (
-            vec![human.clone(), human.clone(), human],
+            vec![
+                human.clone(),
+                human,
+                (403, json!({ "error": "forbidden", "message": NO_COMMAND }))
+            ],
             refused.clone(),
             refused
         ),
-        "the human with no agent id, an empty one or a Codex thread alone; refused under a Codex \
-         app-server naming no thread on a route the human may use, over the socket and HTTP"
+        "the human with no agent id or an empty one, refused naming a Codex thread alone; refused \
+         under a Codex app-server naming no thread on a route the human may use, over the socket \
+         and HTTP"
     );
 }

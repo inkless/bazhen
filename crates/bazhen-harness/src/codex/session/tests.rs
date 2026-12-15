@@ -106,6 +106,7 @@ fn served(links: &'static [(&'static str, &'static str)]) -> Codex {
     let starts = launch::Starts {
         remote: launch::app_server_address(HOME),
         socket: Some(SOCKET.to_owned()),
+        cli: None,
     };
     let real_path: Arc<Lookup> = Arc::new(|path| {
         links

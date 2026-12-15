@@ -94,12 +94,14 @@ impl Credentials for Stored<'_> {
     }
 }
 
-/// What a caller presents: an agent token, an agent id, and the Codex thread it runs in.
+/// What a caller presents: an agent token, an agent id, the Codex thread it runs in, and the agent
+/// that thread must be, which Bazhen's MCP server names beside its thread.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Presented {
     pub(crate) token: Option<String>,
     pub(crate) said: Option<String>,
     pub(crate) thread: Option<String>,
+    pub(crate) thread_agent: Option<String>,
 }
 
 /// What a request presents, by its headers. An empty agent id is none: a Codex thread sets
@@ -109,18 +111,51 @@ pub(crate) fn presented_by(headers: &HeaderMap) -> Presented {
         token: header(headers, "bazhen-agent-token"),
         said: header(headers, "bazhen-agent-id").filter(|said| !said.is_empty()),
         thread: header(headers, "bazhen-codex-thread"),
+        thread_agent: header(headers, "bazhen-thread-agent"),
     }
 }
 
-/// Who a caller is (foundation-design §9.1), from what it presents and, with `reading`, whose
-/// process made the call. A token names its agent, and an id beside it must be that agent's; an id
-/// alone counts only for an agent from before agents had tokens; a caller presenting neither is
-/// the human. A Codex tool call is the live agent bound to the thread it names, else refused.
+/// Who a caller is, by [`identify_by`], held to the agent its Codex thread must be where it names
+/// one: a call of Bazhen's MCP server is refused unless its thread is the agent that server serves,
+/// so a server whose thread has passed to another agent, or whose process has left the app-server,
+/// can't act as anyone else.
 ///
 /// # Errors
 ///
 /// The store's, reading a credential.
 pub(crate) fn identify(
+    credentials: &mut impl Credentials,
+    presented: &Presented,
+    reading: Option<&Reading>,
+) -> rusqlite::Result<Identity> {
+    let identity = identify_by(credentials, presented, reading)?;
+    let Some(must_be) = &presented.thread_agent else {
+        return Ok(identity);
+    };
+    let thread = presented.thread.as_deref().unwrap_or_default();
+    Ok(match identity {
+        Identity::Agent(agent) if agent.as_str() == must_be => Identity::Agent(agent),
+        refusal @ Identity::Refused { .. } => refusal,
+        Identity::Agent(agent) => refused(format!(
+            "Codex thread {thread} is agent {}'s, not agent {must_be}'s",
+            agent.as_str()
+        )),
+        Identity::Human | Identity::Unheld => refused(format!(
+            "Codex thread {thread} is no agent's, not agent {must_be}'s"
+        )),
+    })
+}
+
+/// Who a caller is (foundation-design §9.1), from what it presents and, with `reading`, whose
+/// process made the call. A token names its agent, and an id beside it must be that agent's; an id
+/// alone counts only for an agent from before agents had tokens; a caller presenting neither is
+/// the human. A Codex tool call is the live agent bound to the thread it names, else refused; a
+/// call that names a thread and no agent, from no Codex command, is refused, never the human's.
+///
+/// # Errors
+///
+/// The store's, reading a credential.
+fn identify_by(
     credentials: &mut impl Credentials,
     presented: &Presented,
     reading: Option<&Reading>,
@@ -175,7 +210,15 @@ pub(crate) fn identify(
         return Ok(Identity::Agent(agent));
     }
     let Some(said) = &presented.said else {
-        return Ok(Identity::Human);
+        let outside = matches!(reading, Some(Reading::Outside) | None);
+        return Ok(if outside && presented.thread.is_some() {
+            refused(
+                "a call naming a Codex thread runs under no Codex app-server and no thread marks \
+                 it, so it is no command of that thread's",
+            )
+        } else {
+            Identity::Human
+        });
     };
     let Some(agent) = AgentId::parse(said) else {
         return Ok(refused(format!("not an agent id: {said}")));
@@ -591,6 +634,7 @@ mod tests {
             token: token.map(str::to_owned),
             said: said.map(str::to_owned),
             thread: thread.map(str::to_owned),
+            thread_agent: None,
         }
     }
 
@@ -847,16 +891,92 @@ mod tests {
                     &presents(Some(TOKEN), Some(tokened.as_str()), Some(THREAD)),
                     Some(&SERVER)
                 ),
-                id(&named, Some(&Reading::Outside)),
                 id(&named, Some(&under(other()))),
             ],
             [
                 Identity::Agent(tokened.clone()),
                 Identity::Agent(tokened.clone()),
                 Identity::Agent(tokened),
-                Identity::Human,
                 Identity::Agent(other()),
             ]
+        );
+    }
+
+    const NO_COMMAND: &str = "a call naming a Codex thread runs under no Codex app-server and no thread marks it, so it is no command of that thread's";
+
+    #[test]
+    fn never_takes_a_call_that_names_a_codex_thread_for_the_human() {
+        let unbound = "01a1e0f0-0000-7000-8000-0";
+        let mut cases = vec![
+            presents(None, None, Some(THREAD)),
+            presents(None, None, Some(unbound)),
+            presents(None, None, Some("")),
+        ];
+        cases.push(Presented {
+            thread_agent: Some(tokened().as_str().to_owned()),
+            ..cases[0].clone()
+        });
+        let mut refusals = Vec::new();
+        for presented in &cases {
+            for reading in [Some(&Reading::Outside), None] {
+                refusals.push(id(presented, reading));
+            }
+        }
+        assert_eq!(refusals, vec![refusal(NO_COMMAND); cases.len() * 2]);
+        // A call that names no thread is still the human's.
+        assert_eq!(
+            [
+                id(&Presented::default(), Some(&Reading::Outside)),
+                id(&Presented::default(), None),
+            ],
+            [Identity::Human, Identity::Human]
+        );
+    }
+
+    #[test]
+    fn takes_a_servers_call_only_as_the_agent_its_thread_must_be() {
+        let tokened = tokened();
+        let must_be = |agent: &AgentId, thread: Option<&str>| Presented {
+            thread_agent: Some(agent.as_str().to_owned()),
+            ..presents(None, None, thread)
+        };
+        assert_eq!(
+            [
+                id(&must_be(&tokened, Some(THREAD)), Some(&SERVER)),
+                id(&must_be(&tokened, Some(THREAD)), Some(&MARKED_ONLY)),
+                id(&must_be(&coder(), Some(THREAD)), Some(&SERVER)),
+                id(&must_be(&tokened, Some(THREAD)), Some(&under(other()))),
+                id(&must_be(&tokened, None), Some(&SERVER)),
+            ],
+            [
+                Identity::Agent(tokened.clone()),
+                Identity::Agent(tokened.clone()),
+                refusal(&format!(
+                    "Codex thread {THREAD} is agent {}'s, not agent {}'s",
+                    tokened.as_str(),
+                    coder().as_str()
+                )),
+                refusal(&format!(
+                    "Codex thread {THREAD} is agent {}'s, not agent {}'s",
+                    other().as_str(),
+                    tokened.as_str()
+                )),
+                refusal("a Codex tool call names no thread"),
+            ]
+        );
+        // A thread no live agent holds now, as one whose agent has closed, is refused as ever.
+        let mut unthreaded = Fake {
+            threads: HashMap::new(),
+        };
+        let identity = identify(
+            &mut unthreaded,
+            &must_be(&tokened, Some(THREAD)),
+            Some(&SERVER),
+        )
+        .unwrap();
+        assert_eq!(
+            identity,
+            refusal(&format!("Codex thread {THREAD} is no live agent's"))
         );
     }
 
@@ -1063,8 +1183,12 @@ mod tests {
                 ("bazhen-agent-token", TOKEN),
                 ("bazhen-agent-id", tokened.as_str()),
                 ("bazhen-codex-thread", THREAD),
+                ("bazhen-thread-agent", tokened.as_str()),
             ])),
-            presents(Some(TOKEN), Some(tokened.as_str()), Some(THREAD))
+            Presented {
+                thread_agent: Some(tokened.as_str().to_owned()),
+                ..presents(Some(TOKEN), Some(tokened.as_str()), Some(THREAD))
+            }
         );
         let empty = presented_by(&headers(&[("bazhen-agent-id", "")]));
         assert_eq!(

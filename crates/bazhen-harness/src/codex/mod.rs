@@ -171,6 +171,7 @@ impl Codex {
         let starts = launch::Starts {
             remote: launch::app_server_address(&codex_home),
             socket: Some(deps.daemon_socket.clone()),
+            cli: deps.agent_cli.clone(),
         };
         Self::on(starts, Home::new(codex_home, Arc::clone(&deps.real_path)))
     }
@@ -564,7 +565,7 @@ impl Harness for Codex {
     fn session(&self) -> Option<Box<dyn Session>> {
         Some(Box::new(CodexSession::new(
             self.home.clone(),
-            self.starts.socket.clone(),
+            self.starts.clone(),
             Arc::clone(&self.threads),
         )))
     }
