@@ -1,8 +1,9 @@
 //! The fixtures the Rust crates write for other speakers of their protocols, into
 //! `packages/protocol/fixtures/`: what the API's messages and checks read as, from
 //! bazhen-protocol, its examples held to cover each message's schema (`coverage`); the holder
-//! protocol's current version, from bazhen-holder-proto; and what a role file reads as, from
-//! bazhen-work-config. Each crate's example prints its files, and this writes them, or with `--check`
+//! protocol's current version, from bazhen-holder-proto; what a role file reads as, from
+//! bazhen-work-config; and what a view's applier makes of its ops, from bazhen-protocol. Each
+//! crate's example prints its files, and this writes them, or with `--check`
 //! holds the committed files to them. An older holder
 //! version's fixtures are never written: they are what its peers really sent, so each is pinned by
 //! its hash in `FROZEN_HOLDER_FIXTURES`, and both modes fail when one changes.
@@ -21,6 +22,9 @@ const HOLDER: &str = "packages/protocol/fixtures/holder";
 
 /// What a role file reads as.
 const ROLES: &str = "packages/protocol/fixtures/roles";
+
+/// What a view's applier makes of its ops.
+const VIEWS: &str = "packages/protocol/fixtures/views";
 
 /// The example that prints the API's fixtures, as cargo runs it.
 pub(super) const EMIT_API: &[&str] = &[
@@ -58,6 +62,18 @@ pub(super) const EMIT_ROLES: &[&str] = &[
     "emit_role_fixtures",
 ];
 
+/// The example that prints the view applier's fixtures, as cargo runs it.
+pub(super) const EMIT_VIEWS: &[&str] = &[
+    "cargo",
+    "run",
+    "--quiet",
+    "--locked",
+    "-p",
+    "bazhen-protocol",
+    "--example",
+    "emit_view_fixtures",
+];
+
 /// The fixtures git tracks, which are the ones that count as committed: one left unstaged would
 /// pass here and fail in CI.
 pub(super) const TRACKED: &[&str] = &[
@@ -67,6 +83,7 @@ pub(super) const TRACKED: &[&str] = &[
     ":(glob)packages/protocol/fixtures/api/*.json",
     ":(glob)packages/protocol/fixtures/holder/**/*.json",
     ":(glob)packages/protocol/fixtures/roles/*.json",
+    ":(glob)packages/protocol/fixtures/views/*.json",
 ];
 
 /// The hash of each older holder version's fixtures, once the protocol has moved past it. Pin a
@@ -113,7 +130,7 @@ struct Set {
     depth: usize,
 }
 
-const SETS: [Set; 3] = [
+const SETS: [Set; 4] = [
     Set {
         emit: EMIT_API,
         dir: API,
@@ -127,6 +144,11 @@ const SETS: [Set; 3] = [
     Set {
         emit: EMIT_ROLES,
         dir: ROLES,
+        depth: 0,
+    },
+    Set {
+        emit: EMIT_VIEWS,
+        dir: VIEWS,
         depth: 0,
     },
 ];
@@ -397,27 +419,35 @@ mod tests {
         (files, vec![("1.0", hash)])
     }
 
-    /// A host whose examples print the API's files, a version 1.1 of the holder's and the roles'
-    /// files, whose tree holds them and a frozen 1.0, and whose git tracks them all.
+    /// A host whose examples print the API's files, a version 1.1 of the holder's, the roles' and the
+    /// views' files, whose tree holds them and a frozen 1.0, and whose git tracks them all.
     fn fake() -> Fake {
         let mut host = Fake::default();
         let api = json!({ "Thing.json": "[4]\n", "checks.json": "{}\n" });
         let holder = json!({ "1.1/frames.json": "[2]\n", "1.1/constants.json": "{}\n" });
         let roles = json!({ "cases.json": "[]\n", "builtins.json": "[3]\n" });
+        let views = json!({ "apply.json": "[5]\n" });
         host.printed
             .insert(EMIT_API.join(" "), Some(api.to_string()));
         host.printed
             .insert(EMIT_HOLDER.join(" "), Some(holder.to_string()));
         host.printed
             .insert(EMIT_ROLES.join(" "), Some(roles.to_string()));
-        let mut tree: Vec<(String, String)> = [(API, &api), (HOLDER, &holder), (ROLES, &roles)]
-            .into_iter()
-            .flat_map(|(dir, files)| {
-                files.as_object().unwrap().iter().map(move |(name, text)| {
-                    (format!("{dir}/{name}"), text.as_str().unwrap().to_owned())
-                })
+        host.printed
+            .insert(EMIT_VIEWS.join(" "), Some(views.to_string()));
+        let mut tree: Vec<(String, String)> = [
+            (API, &api),
+            (HOLDER, &holder),
+            (ROLES, &roles),
+            (VIEWS, &views),
+        ]
+        .into_iter()
+        .flat_map(|(dir, files)| {
+            files.as_object().unwrap().iter().map(move |(name, text)| {
+                (format!("{dir}/{name}"), text.as_str().unwrap().to_owned())
             })
-            .collect();
+        })
+        .collect();
         let (frozen, _) = older();
         tree.extend(
             frozen
@@ -598,7 +628,7 @@ mod tests {
 
     #[test]
     fn fails_when_an_example_fails_or_prints_no_map_of_files() {
-        for emit in [EMIT_HOLDER, EMIT_ROLES] {
+        for emit in [EMIT_HOLDER, EMIT_ROLES, EMIT_VIEWS] {
             for printed in [None, Some("[]".to_owned()), Some("{}".to_owned())] {
                 let mut host = fake();
                 host.printed.insert(emit.join(" "), printed.clone());

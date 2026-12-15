@@ -1,0 +1,119 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "type": "open",
+      "sub": 1,
+      "gen": 7,
+      "view": "needs_you",
+      "args": {
+        "closed": 20
+      }
+    },
+    "parsed": {
+      "type": "open",
+      "sub": 1,
+      "gen": 7,
+      "view": "needs_you",
+      "args": {
+        "closed": 20
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "type": "open",
+      "sub": 2,
+      "gen": 0,
+      "view": "work.tasks"
+    },
+    "parsed": {
+      "type": "open",
+      "sub": 2,
+      "gen": 0,
+      "view": "work.tasks",
+      "args": {}
+    }
+  },
+  {
+    "name": "example 3",
+    "wire": {
+      "type": "close",
+      "sub": 1
+    },
+    "parsed": {
+      "type": "close",
+      "sub": 1
+    }
+  },
+  {
+    "name": "example 4",
+    "wire": {
+      "type": "visibility",
+      "visible": true
+    },
+    "parsed": {
+      "type": "visibility",
+      "visible": true
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "open",
+      "sub": 1,
+      "gen": 7,
+      "view": "needs_you",
+      "args": {
+        "closed": 20
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "open",
+      "sub": 1,
+      "gen": 7,
+      "view": "needs_you",
+      "args": {
+        "closed": 20
+      }
+    }
+  },
+  {
+    "name": "example 3, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "close",
+      "sub": 1,
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "close",
+      "sub": 1
+    }
+  },
+  {
+    "name": "example 4, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "visibility",
+      "visible": true,
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "visibility",
+      "visible": true
+    }
+  }
+]

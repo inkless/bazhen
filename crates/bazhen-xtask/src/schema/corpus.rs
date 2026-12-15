@@ -582,10 +582,47 @@ fn object_checks() -> Vec<(&'static str, Vec<ObjectCase>)> {
     ]
 }
 
+/// Each object-level check over what its fields hold, not which of them it holds, with cases it
+/// takes and cases that break it.
+fn object_value_checks() -> Vec<(&'static str, Vec<ObjectCase>)> {
+    let lists = |lists: Value| vec![("lists", Some(lists))];
+    vec![(
+        "viewBodyRows",
+        vec![
+            (
+                "uniqueIds",
+                lists(json!({ "open": [{ "id": "a" }, { "id": "b" }] })),
+                true,
+            ),
+            (
+                "oneIdInTwoLists",
+                lists(json!({ "open": [{ "id": "a" }], "closed": [{ "id": "a" }] })),
+                true,
+            ),
+            (
+                "rowWithoutId",
+                lists(json!({ "open": [{ "id": "a" }, { "v": 1 }] })),
+                false,
+            ),
+            (
+                "idNotAString",
+                lists(json!({ "open": [{ "id": 7 }] })),
+                false,
+            ),
+            (
+                "duplicateId",
+                lists(json!({ "open": [{ "id": "a" }, { "id": "a", "v": 1 }] })),
+                false,
+            ),
+        ],
+    )]
+}
+
 /// The cases `check` is broken by, if it is an object-level check.
 fn object_cases(check: &str) -> Option<Vec<ObjectCase>> {
     object_checks()
         .into_iter()
+        .chain(object_value_checks())
         .find(|(name, _)| *name == check)
         .map(|(_, cases)| cases)
 }
@@ -623,6 +660,16 @@ fn tie_takes(check: &str, object: &Map<String, Value>) -> Option<bool> {
                 _ => true,
             })
         }
+        "viewBodyRows" => Some(object.get("lists").and_then(Value::as_object).is_none_or(
+            |lists| {
+                lists.values().filter_map(Value::as_array).all(|rows| {
+                    let ids: Vec<Option<&str>> =
+                        rows.iter().map(|row| row["id"].as_str()).collect();
+                    let held: BTreeSet<&str> = ids.iter().flatten().copied().collect();
+                    ids.iter().all(Option::is_some) && held.len() == ids.len()
+                })
+            },
+        )),
         _ => None,
     }
 }
@@ -1475,6 +1522,16 @@ impl<'a> Walk<'a> {
                     ),
                 }
             }
+            (Some(pattern), Some(_)) if reserved(pattern).is_some() => {
+                for name in reserved(pattern).unwrap_or_default() {
+                    self.plant(
+                        path,
+                        &format!("reserved/{name}"),
+                        Edit::Put(json!(name)),
+                        false,
+                    );
+                }
+            }
             (Some(pattern), _) => {
                 self.problem(path, &format!("the corpus plants no case for `{pattern}`"));
             }
@@ -1764,7 +1821,8 @@ fn replaced_at(held: &str, at: usize) -> String {
         .collect()
 }
 
-/// The names a key pattern written `^(?!(?:a|b)$)` reserves, or `None` for any other pattern.
+/// The names a pattern written `^(?!(?:a|b)$)` reserves, as a key or a string, or `None` for any
+/// other pattern.
 fn reserved(pattern: &str) -> Option<Vec<&str>> {
     let names = pattern.strip_prefix("^(?!(?:")?.strip_suffix(")$)")?;
     let word = |name: &str| {
@@ -2783,6 +2841,24 @@ mod tests {
         assert!(
             cases.iter().any(|c| c.body == own && !c.accept),
             "{cases:?}"
+        );
+    }
+
+    #[test]
+    fn plants_each_name_a_string_s_pattern_reserves_as_a_string_refused() {
+        let name = json!({ "type": "string", "pattern": "^(?!(?:__proto__|constructor)$)" });
+        let cases = planted_in(&name, None, &json!("open")).unwrap();
+        let reserved = cases
+            .iter()
+            .filter(|c| c.kind.starts_with("reserved/"))
+            .map(|c| (c.kind.as_str(), c.accept, c.body.as_str()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            reserved,
+            vec![
+                ("reserved/__proto__", false, r#""__proto__""#),
+                ("reserved/constructor", false, r#""constructor""#),
+            ]
         );
     }
 

@@ -9,3 +9,17 @@ export { chordCases, type ChordCase } from "./chords.ts";
 export { nameBase } from "./agent-name.ts";
 export { withoutEventReports } from "./input.ts";
 export { parseJson } from "./json.ts";
+export {
+  ViewApplyError,
+  ViewBodyError,
+  agentLabelCases,
+  applyView,
+  readViewBody,
+  viewApplyCases,
+  viewReadCases,
+  type AgentLabelCase,
+  type ViewApplyCase,
+  type ViewApplyRule,
+  type ViewBodyRule,
+  type ViewReadCases,
+} from "./views.ts";

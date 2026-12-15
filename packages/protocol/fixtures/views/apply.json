@@ -1,0 +1,1169 @@
+[
+  {
+    "name": "nothing changes",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [],
+    "after": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a field changes",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "closedCount",
+        "value": 1
+      }
+    ],
+    "after": {
+      "fields": {
+        "closedCount": 1
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a field goes",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unset",
+        "field": "closedCount"
+      }
+    ],
+    "after": {
+      "fields": {},
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a field comes",
+    "before": {
+      "fields": {},
+      "lists": {
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "closedCount",
+        "value": 3
+      }
+    ],
+    "after": {
+      "fields": {
+        "closedCount": 3
+      },
+      "lists": {
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a list goes, rows and all",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unlist",
+        "list": "open"
+      }
+    ],
+    "after": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": []
+      }
+    }
+  },
+  {
+    "name": "a list comes empty",
+    "before": {
+      "fields": {},
+      "lists": {
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "list",
+        "list": "closed"
+      }
+    ],
+    "after": {
+      "fields": {},
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a list comes with rows",
+    "before": {
+      "fields": {},
+      "lists": {}
+    },
+    "ops": [
+      {
+        "op": "list",
+        "list": "open"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "b",
+          "summary": "Reply"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "a",
+          "summary": "Allow Bash"
+        }
+      }
+    ],
+    "after": {
+      "fields": {},
+      "lists": {
+        "open": [
+          {
+            "id": "b",
+            "summary": "Reply"
+          },
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a new row at the end needs no order",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c",
+          "summary": "Resend"
+        }
+      }
+    ],
+    "after": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          },
+          {
+            "id": "c",
+            "summary": "Resend"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a new row at the head is put then ordered",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c",
+          "summary": "Resend"
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "c",
+          "a",
+          "b"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "c",
+            "summary": "Resend"
+          },
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a row changes in place",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "b",
+          "summary": "Reply, edited"
+        }
+      }
+    ],
+    "after": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply, edited"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a row closes, leaving open for the head of closed",
+    "before": {
+      "fields": {
+        "closedCount": 1
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "c",
+            "summary": "Resend"
+          }
+        ],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "closedCount",
+        "value": 2
+      },
+      {
+        "op": "put",
+        "list": "closed",
+        "row": {
+          "id": "a",
+          "summary": "Allow Bash"
+        }
+      },
+      {
+        "op": "order",
+        "list": "closed",
+        "ids": [
+          "a",
+          "c"
+        ]
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "a"
+      }
+    ],
+    "after": {
+      "fields": {
+        "closedCount": 2
+      },
+      "lists": {
+        "closed": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "c",
+            "summary": "Resend"
+          }
+        ],
+        "open": [
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a list is reordered",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "b",
+          "a"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "b",
+            "summary": "Reply"
+          },
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "every row goes",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "a"
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "b"
+      }
+    ],
+    "after": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": []
+      }
+    }
+  },
+  {
+    "name": "ids in NFC and NFD are two rows, and an astral one is a row too",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "é",
+            "summary": "NFC"
+          },
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "a"
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "𝒜😀",
+          "summary": "astral"
+        }
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "é",
+          "summary": "NFD"
+        }
+      },
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "𝒜😀",
+          "é",
+          "é"
+        ]
+      }
+    ],
+    "after": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "𝒜😀",
+            "summary": "astral"
+          },
+          {
+            "id": "é",
+            "summary": "NFD"
+          },
+          {
+            "id": "é",
+            "summary": "NFC"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a number past 2^53, which a JavaScript app reads rounded",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "closedCount",
+        "value": 9007199254740993
+      }
+    ],
+    "after": {
+      "fields": {
+        "closedCount": 9007199254740993
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "an unset of a field the body doesn't hold",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unset",
+        "field": "gone"
+      }
+    ],
+    "error": "unsetOfUnheld"
+  },
+  {
+    "name": "a list the body holds already",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "list",
+        "list": "open"
+      }
+    ],
+    "error": "listHeld"
+  },
+  {
+    "name": "an unlist of a list the body doesn't hold",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "unlist",
+        "list": "gone"
+      }
+    ],
+    "error": "listNotHeld"
+  },
+  {
+    "name": "a drop from a list the body doesn't hold",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "drop",
+        "list": "gone",
+        "id": "a"
+      }
+    ],
+    "error": "listNotHeld"
+  },
+  {
+    "name": "a put into a list the body doesn't hold",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "put",
+        "list": "gone",
+        "row": {
+          "id": "a"
+        }
+      }
+    ],
+    "error": "listNotHeld"
+  },
+  {
+    "name": "an order of a list the body doesn't hold",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "order",
+        "list": "gone",
+        "ids": []
+      }
+    ],
+    "error": "listNotHeld"
+  },
+  {
+    "name": "a drop of a row the list doesn't hold",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "c"
+      }
+    ],
+    "error": "dropOfUnheld"
+  },
+  {
+    "name": "a put of a row with no id",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "summary": "x"
+        }
+      }
+    ],
+    "error": "putWithoutId"
+  },
+  {
+    "name": "a put of a row whose id isn't a string",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": 7
+        }
+      }
+    ],
+    "error": "putWithoutId"
+  },
+  {
+    "name": "an order that leaves out a held row",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "a"
+        ]
+      }
+    ],
+    "error": "orderNotHeld"
+  },
+  {
+    "name": "an order that names a row twice",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "a",
+          "a"
+        ]
+      }
+    ],
+    "error": "orderNotHeld"
+  },
+  {
+    "name": "an order that names a row the list doesn't hold",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "a",
+          "c"
+        ]
+      }
+    ],
+    "error": "orderNotHeld"
+  },
+  {
+    "name": "an order before the put of the row it names",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "order",
+        "list": "open",
+        "ids": [
+          "c",
+          "a",
+          "b"
+        ]
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c"
+        }
+      }
+    ],
+    "error": "orderNotHeld"
+  },
+  {
+    "name": "a refusal after ops the body took",
+    "before": {
+      "fields": {
+        "closedCount": 0
+      },
+      "lists": {
+        "closed": [],
+        "open": [
+          {
+            "id": "a",
+            "summary": "Allow Bash"
+          },
+          {
+            "id": "b",
+            "summary": "Reply"
+          }
+        ]
+      }
+    },
+    "ops": [
+      {
+        "op": "set",
+        "field": "closedCount",
+        "value": 4
+      },
+      {
+        "op": "put",
+        "list": "open",
+        "row": {
+          "id": "c"
+        }
+      },
+      {
+        "op": "drop",
+        "list": "open",
+        "id": "d"
+      }
+    ],
+    "error": "dropOfUnheld"
+  }
+]

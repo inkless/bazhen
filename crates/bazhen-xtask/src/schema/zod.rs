@@ -644,7 +644,7 @@ impl Writer {
         let properties = schema.get("properties");
         let extra = schema.get("additionalProperties");
         match (properties, extra) {
-            (None, Some(values)) if values.is_object() => {
+            (None, Some(values)) if values.is_object() || *values == Value::Bool(true) => {
                 self.only(
                     schema,
                     at,
@@ -924,6 +924,10 @@ mod tests {
             (
                 json!({ "type": "object", "additionalProperties": { "type": "integer" } }),
                 "z.record(z.string(), z.number().int())",
+            ),
+            (
+                json!({ "type": "object", "additionalProperties": true }),
+                "z.record(z.string(), z.unknown())",
             ),
             (
                 json!({

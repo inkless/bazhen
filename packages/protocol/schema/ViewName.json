@@ -1,0 +1,6 @@
+{
+  "$id": "ViewName",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "pattern": "^[a-z][a-z_]*(\\.[a-z][a-z_]*)?$",
+  "type": "string"
+}

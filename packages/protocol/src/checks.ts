@@ -10,6 +10,7 @@ import type { z } from "zod";
 import { hasControl, hasLoneSurrogate } from "./holder.ts";
 import { COMMAND_LINE_MAX_BYTES } from "./shells.ts";
 import { TASK_NOTE_MAX_BYTES, titleSafe } from "./tasks.ts";
+import { viewRowsRule } from "./view-rows.ts";
 import { BRIEF_TEXT_RULE, INVISIBLE, MESSAGE_TEXT_RULE, noteSafe, showable } from "./text.ts";
 
 const encoder = new TextEncoder();
@@ -60,6 +61,19 @@ export function refusingOwnProto(value: unknown, ctx: z.core.$RefinementCtx) {
   }
   return value;
 }
+
+/** A list's size an app asks of a view: a step of 20, so a few instances of a view serve all. */
+export const listStep = check(
+  "a list's size goes in steps of 20",
+  (size: number) => size % 20 === 0,
+);
+
+/** A view body's rows each have a string id, none two in one list: what `ViewBody::new` holds. */
+export const viewBodyRows = check(
+  "each row has a string id, unique in its list",
+  (body: { lists: Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>> }) =>
+    viewRowsRule(body.lists) === undefined,
+);
 
 /** A title a request gives a task, once trimmed: `NewTaskTitle`'s rule. */
 export const newTaskTitle = check(

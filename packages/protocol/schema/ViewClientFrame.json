@@ -1,0 +1,82 @@
+{
+  "$id": "ViewClientFrame",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "properties": {
+        "args": {
+          "additionalProperties": true,
+          "default": {},
+          "propertyNames": {
+            "pattern": "^(?!(?:__proto__)$)",
+            "type": "string"
+          },
+          "type": "object",
+          "x-bazhen-transform": "refusingOwnProto"
+        },
+        "gen": {
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sub": {
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "open",
+          "type": "string"
+        },
+        "view": {
+          "pattern": "^[a-z][a-z_]*(\\.[a-z][a-z_]*)?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "sub",
+        "gen",
+        "view"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "sub": {
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "close",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "sub"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "visibility",
+          "type": "string"
+        },
+        "visible": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "visible"
+      ],
+      "type": "object"
+    }
+  ]
+}

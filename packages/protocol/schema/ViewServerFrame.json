@@ -1,0 +1,313 @@
+{
+  "$id": "ViewServerFrame",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "body": {
+          "properties": {
+            "fields": {
+              "additionalProperties": true,
+              "propertyNames": {
+                "pattern": "^(?!(?:__proto__)$)",
+                "type": "string"
+              },
+              "type": "object",
+              "x-bazhen-transform": "refusingOwnProto"
+            },
+            "lists": {
+              "additionalProperties": {
+                "items": {
+                  "additionalProperties": true,
+                  "propertyNames": {
+                    "pattern": "^(?!(?:__proto__)$)",
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "x-bazhen-transform": "refusingOwnProto"
+                },
+                "type": "array"
+              },
+              "propertyNames": {
+                "pattern": "^(?!(?:__proto__)$)",
+                "type": "string"
+              },
+              "type": "object",
+              "x-bazhen-transform": "refusingOwnProto"
+            }
+          },
+          "required": [
+            "fields",
+            "lists"
+          ],
+          "type": "object",
+          "x-bazhen-check": "viewBodyRows"
+        },
+        "gen": {
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sub": {
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "view",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "sub",
+        "gen",
+        "at",
+        "body"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "gen": {
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ops": {
+          "items": {
+            "oneOf": [
+              {
+                "properties": {
+                  "field": {
+                    "pattern": "^(?!(?:__proto__)$)",
+                    "type": "string"
+                  },
+                  "op": {
+                    "const": "set",
+                    "type": "string"
+                  },
+                  "value": true
+                },
+                "required": [
+                  "op",
+                  "field",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "field": {
+                    "pattern": "^(?!(?:__proto__)$)",
+                    "type": "string"
+                  },
+                  "op": {
+                    "const": "unset",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "op",
+                  "field"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "list": {
+                    "pattern": "^(?!(?:__proto__)$)",
+                    "type": "string"
+                  },
+                  "op": {
+                    "const": "list",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "op",
+                  "list"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "list": {
+                    "pattern": "^(?!(?:__proto__)$)",
+                    "type": "string"
+                  },
+                  "op": {
+                    "const": "unlist",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "op",
+                  "list"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "list": {
+                    "pattern": "^(?!(?:__proto__)$)",
+                    "type": "string"
+                  },
+                  "op": {
+                    "const": "drop",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "op",
+                  "list",
+                  "id"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "list": {
+                    "pattern": "^(?!(?:__proto__)$)",
+                    "type": "string"
+                  },
+                  "op": {
+                    "const": "put",
+                    "type": "string"
+                  },
+                  "row": {
+                    "additionalProperties": true,
+                    "propertyNames": {
+                      "pattern": "^(?!(?:__proto__)$)",
+                      "type": "string"
+                    },
+                    "type": "object",
+                    "x-bazhen-transform": "refusingOwnProto"
+                  }
+                },
+                "required": [
+                  "op",
+                  "list",
+                  "row"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "ids": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "list": {
+                    "pattern": "^(?!(?:__proto__)$)",
+                    "type": "string"
+                  },
+                  "op": {
+                    "const": "order",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "op",
+                  "list",
+                  "ids"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "sub": {
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "changes",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "sub",
+        "gen",
+        "at",
+        "ops"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "gen": {
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reason": {
+          "oneOf": [
+            {
+              "const": "unknown_view",
+              "type": "string"
+            },
+            {
+              "const": "bad_args",
+              "type": "string"
+            },
+            {
+              "const": "not_found",
+              "type": "string"
+            },
+            {
+              "const": "unavailable",
+              "type": "string"
+            },
+            {
+              "const": "too_large",
+              "type": "string"
+            }
+          ]
+        },
+        "sub": {
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "gone",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "sub",
+        "gen",
+        "reason"
+      ],
+      "type": "object"
+    }
+  ]
+}

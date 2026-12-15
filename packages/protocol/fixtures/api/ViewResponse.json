@@ -1,0 +1,86 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "at": 42,
+      "body": {
+        "fields": {
+          "closedCount": 3
+        },
+        "lists": {
+          "open": [
+            {
+              "id": "attn_01900000000070008000000000000001",
+              "summary": "Allow Bash"
+            }
+          ],
+          "closed": []
+        }
+      }
+    },
+    "parsed": {
+      "at": 42,
+      "body": {
+        "fields": {
+          "closedCount": 3
+        },
+        "lists": {
+          "closed": [],
+          "open": [
+            {
+              "id": "attn_01900000000070008000000000000001",
+              "summary": "Allow Bash"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "at": 42,
+      "body": {
+        "fields": {
+          "closedCount": 3
+        },
+        "lists": {
+          "open": [
+            {
+              "id": "attn_01900000000070008000000000000001",
+              "summary": "Allow Bash"
+            }
+          ],
+          "closed": []
+        },
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "at": 42,
+      "body": {
+        "fields": {
+          "closedCount": 3
+        },
+        "lists": {
+          "closed": [],
+          "open": [
+            {
+              "id": "attn_01900000000070008000000000000001",
+              "summary": "Allow Bash"
+            }
+          ]
+        }
+      }
+    }
+  }
+]
