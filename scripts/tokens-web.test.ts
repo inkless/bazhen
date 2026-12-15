@@ -462,6 +462,13 @@ describe("fontFaces", () => {
     expect(faces.match(/font-family: "Face";/g)).toHaveLength(2);
   });
 
+  it("gives a variable face its range of weights", () => {
+    const variable = fontFaces([
+      { ...FACE, faces: [{ url: "../fonts/Face-Variable.woff2", weight: [100, 900] }] },
+    ]);
+    expect(variable).toContain("  font-weight: 100 900;");
+  });
+
   it("draws the fallback from Arial or its metric twins, fitted to the 400 face", () => {
     expect(faces).toContain(
       [

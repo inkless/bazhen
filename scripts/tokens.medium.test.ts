@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { drift } from "./protocol-schema.ts";
-import { load } from "./token-source.ts";
+import { covers, load } from "./token-source.ts";
 import { RUST_OUT } from "./tokens-rust.ts";
 import {
   fontFolders,
@@ -106,9 +106,9 @@ describe("the committed fonts", () => {
     expect(() =>
       outputs(
         source,
-        withGeist({ "Geist-Regular.woff2": flipped(geistFile("Geist-Regular.woff2")) }),
+        withGeist({ "Geist-Variable.woff2": flipped(geistFile("Geist-Variable.woff2")) }),
       ),
-    ).toThrow(`${GEIST}/Geist-Regular.woff2: sha256 `);
+    ).toThrow(`${GEIST}/Geist-Variable.woff2: sha256 `);
   });
 
   it("fail it without the licence, or with a font file the pin doesn't record", () => {
@@ -116,12 +116,15 @@ describe("the committed fonts", () => {
       `${GEIST}/OFL.txt: missing`,
     );
     expect(() =>
-      outputs(source, withGeist({ "Geist-Thin.woff2": geistFile("Geist-Regular.woff2") })),
+      outputs(source, withGeist({ "Geist-Thin.woff2": geistFile("Geist-Variable.woff2") })),
     ).toThrow(`${GEIST}/Geist-Thin.woff2: font.json doesn't record it`);
   });
 
-  it("pin the four weights of the type scale", () => {
-    expect(pinOf(geistFolder()).faces.map((f) => f.weight)).toEqual([400, 500, 600, 700]);
+  it("pin one variable face that draws every weight of the type scale", () => {
+    const faces = pinOf(geistFolder()).faces;
+    for (const weight of [400, 650, 750]) {
+      expect(faces.filter((f) => covers(f.weight, weight))).toHaveLength(1);
+    }
   });
 });
 
