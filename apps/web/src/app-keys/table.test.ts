@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { canonical, chordKeys } from "../terminal/keymap.ts";
+import { browserKeeps } from "./conflicts.ts";
 import { APP_KEY_TABLE, chordFor, DEFAULT_BINDINGS } from "./table.ts";
 
 const chords = APP_KEY_TABLE.flatMap((row) => row.chords.map((chord) => ({ row, chord })));
+
+const kept = (apple: boolean) =>
+  chords.filter(({ chord }) => browserKeeps(chord, apple)).map(({ chord }) => chord);
 
 describe("the app keys table", () => {
   it("writes every default as an app's key map takes it, so none is Mod with Shift", () => {
@@ -16,6 +20,10 @@ describe("the app keys table", () => {
       return keys.filter((k, i) => keys.indexOf(k) !== i);
     };
     expect([twice(true), twice(false)]).toEqual([[], []]);
+  });
+
+  it("binds no default to a chord a browser keeps for its tabs, on a Mac or elsewhere", () => {
+    expect([kept(true), kept(false)]).toEqual([[], []]);
   });
 
   it("shows an action's first key on its button, and none for an action without one", () => {

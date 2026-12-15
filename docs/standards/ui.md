@@ -317,6 +317,16 @@ One listener, in the window's capture, before xterm.js and React Aria, matches t
 
 A key it matches is kept from the rest of the page, so a terminal's program is sent nothing for it.
 
+A default must reach the page in a browser tab, so none is a chord the browser keeps for its tabs
+and windows (new, close or reopen a tab, the next tab, a new window, quit), on a Mac or elsewhere:
+`apps/web/src/app-keys/conflicts.ts` lists them and the table's tests hold the defaults to it. keys.toml's app
+keys among them, and its terminal keys an app key takes first, are named in the settings'
+problem, as keys that never fire.
+
+Matching by where a key sits means that on Dvorak or Colemak Mod+I is the key where I sits on a US
+keyboard. So a key hint names the key to press by the layout's own label for it,
+`navigator.keyboard.getLayoutMap()` where the browser has it, and by the US label elsewhere.
+
 ## The gallery
 
 `/gallery.html` on the dev server (`make dev`) shows every component on its own, in stories. It is

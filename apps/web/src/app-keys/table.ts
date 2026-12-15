@@ -49,7 +49,12 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     repeats: true,
   },
   { action: "shell.next", label: "Next shell", group: "Shells", chords: ["mod+]"], repeats: true },
-  { action: "shell.new", label: "New shell beside this agent", group: "Shells", chords: ["mod+t"] },
+  {
+    action: "shell.new",
+    label: "New shell beside this agent",
+    group: "Shells",
+    chords: ["mod+\\"],
+  },
   { action: "dock.toggle", label: "Show or hide the shells", group: "Shells", chords: ["mod+j"] },
 ];
 
