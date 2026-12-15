@@ -824,17 +824,20 @@ object, still fails the stream with 1011.
 The root `Cargo.toml` holds the profiles, and `ROOT_TABLES` in
 `crates/bazhen-standards/src/manifests.rs` pins them.
 
-- **`release`** is what every build here uses: the Makefile's, CI's, falsify's and the tests'.
-  It uses thin LTO over 16 codegen units, so cross-crate inlining happens with every core at
-  work. Measured on a developer machine, a one-line edit in `bazhen-store` rebuilt the daemon in
-  19 s, against 79 s under full LTO over one codegen unit. The daemon binary grew from 10.3 to
-  13.0 MB.
+- **`release`** builds the binaries `make build-*` builds: the ones `make dev` runs, and the ones
+  the api, e2e, test-real and falsify suites run. nextest's own test binaries build the `dev`
+  profile. `release` uses thin LTO over 16 codegen units, so cross-crate inlining happens with
+  every core at work. Measured on a developer machine, a one-line edit in `bazhen-store` rebuilt
+  the daemon in 19 s, against 79 s under full LTO over one codegen unit. The daemon binary is
+  about a quarter larger than under full LTO.
 - **`release-holder`** is `release` with `panic = "unwind"`, because the holder catches a panic in
   its engine (§ Panics).
 - **`dist`** is for a binary shipped to users: full LTO over one codegen unit, the smallest
   build and the fastest to run. Its whole-program link runs on one core and grows with every
   crate the daemon links. Nothing ships yet, so nothing builds it. It exists so that the setting
-  a release job will want is written down and pinned, not rediscovered.
+  a release job will want is written down and pinned, not rediscovered. It aborts on a panic, as
+  `release` does, so the holder never ships from it: the holder always ships from
+  `release-holder`. A holder built to abort only warns at start that a panic will end it.
 
 ## Dependencies
 

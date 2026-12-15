@@ -150,7 +150,8 @@ multiple_unsafe_ops_per_block = "forbid"
 allow_attributes = "forbid"
 allow_attributes_without_reason = "forbid"
 
-# Every build here: the Makefile's, CI's and the tests'. Thin LTO over 16 codegen units uses every
+# The binaries `make build-*` builds, which `make dev` runs and the api, e2e, test-real and falsify
+# suites run; nextest's own test binaries build `dev`. Thin LTO over 16 codegen units uses every
 # core, where full LTO over one did the daemon's whole link on one; docs/standards/rust.md § Build
 # profiles has the numbers.
 [profile.release]
@@ -166,7 +167,9 @@ inherits = "release"
 panic = "unwind"
 
 # A binary shipped to users: full LTO over one codegen unit, the smallest build and the fastest to
-# run, slower to build than anyone should wait for at a desk. Nothing ships yet, so nothing builds it.
+# run, slower to build than anyone should wait for at a desk. It aborts on a panic, as `release`
+# does, so the holder never ships from it: the holder always ships from `release-holder`. Nothing
+# ships yet, so nothing builds it.
 [profile.dist]
 inherits = "release"
 lto = true
