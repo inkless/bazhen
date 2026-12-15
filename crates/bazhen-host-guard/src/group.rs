@@ -377,8 +377,9 @@ mod tests {
     /// Started by a parent that ignored SIGCHLD, as a daemon can be, the kernel would reap the
     /// leader itself; given its default first, the leader is held, and its group still reached.
     /// The test runs itself again under such a parent.
-    /// On macOS tokio's first spawn sets a SIGCHLD handler of its own, which holds the leader as
-    /// well, so only Linux's run shows the default is what holds it.
+    /// On macOS the leader is held anyway, so only Linux's run shows the default is what holds
+    /// it. The run inherits its ignore across perl's exec, which clears the flag that kernel
+    /// reaps by, and tokio's first spawn then sets a SIGCHLD handler of its own.
     #[test]
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn kills_a_member_after_its_leader_exits_once_an_ignored_sigchld_is_given_its_default() {
@@ -402,9 +403,10 @@ mod tests {
 
     /// The control: left ignored, the kernel reaps the leader as it exits, and its group, whose
     /// number may be another's, is refused. The member ends by itself soon after. Linux's alone:
-    /// tokio waits on a child there through a pidfd, and leaves SIGCHLD ignored, where on macOS
-    /// its first spawn sets a handler of its own, with no `SA_NOCLDWAIT`, and the kernel then
-    /// keeps the leader. The test runs itself again under a parent that ignored SIGCHLD.
+    /// tokio waits on a child there through a pidfd, and leaves SIGCHLD ignored. On macOS the
+    /// kernel keeps the leader, since an ignore inherited across exec reaps no child there, and
+    /// tokio's first spawn sets a handler of its own besides, with no `SA_NOCLDWAIT`. The test
+    /// runs itself again under a parent that ignored SIGCHLD.
     #[test]
     #[cfg(target_os = "linux")]
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]

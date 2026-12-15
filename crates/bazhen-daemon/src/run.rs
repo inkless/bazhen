@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use bazhen_client::paths::Inputs;
+use bazhen_host_guard::Kept;
 
 use crate::config::{InvalidConfig, OriginsFrom, Settings, load_settings};
 use crate::detach::{Detach, SESSION_ARG, WAITS, detach};
@@ -117,7 +118,7 @@ fn start(settings: &Settings, uid: u32, err: &mut dyn Write) -> ExitCode {
     // So the kernel keeps the daemon once it exits, for the wait on it to see why the start failed.
     let ready = bazhen_host_guard::keep_exited_children()
         .map_err(|e| format!("bazhen can't keep its exited children: {e}"))
-        .and_then(|()| {
+        .and_then(|_: Kept| {
             std::fs::create_dir_all(&paths.state)
                 .map_err(|e| format!("bazhen can't make {}: {e}", paths.state))
         })

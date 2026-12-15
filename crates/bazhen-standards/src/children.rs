@@ -1,11 +1,12 @@
 //! A `Child`'s own kill needs no chokepoint while its child is unreaped and reaped only through
-//! that `Child` (docs/standards/rust.md § Signals). A process inherits an ignored SIGCHLD, or one
-//! set with `SA_NOCLDWAIT`, across `exec`, and either has the kernel reap each child as it exits,
-//! behind its `Child`, whose kill then reaches whatever takes the pid. So every binary that can
-//! run a `Child`'s kill from its product code calls `keep_exited_children` in its `main`. A
-//! binary, or an example, runs its own files, the rest of its crate's `src`, and the crates it
-//! depends on. Cargo's own targets are at its default places (`metadata`); a fuzz target, built
-//! only by cargo-fuzz in a workspace of its own, isn't read.
+//! that `Child` (docs/standards/rust.md § Signals). A process inherits an ignored SIGCHLD across
+//! `exec`, and on Linux that has the kernel reap each child as it exits, behind its `Child`, whose
+//! kill then reaches whatever takes the pid; `SA_NOCLDWAIT` does the same once a process sets it.
+//! macOS reaps so only for what the process set itself, but the rule holds there too. So every
+//! binary that can run a `Child`'s kill from its product code calls `keep_exited_children` in its
+//! `main`. A binary, or an example, runs its own files, the rest of its crate's `src`, and the
+//! crates it depends on. Cargo's own targets are at its default places (`metadata`); a fuzz
+//! target, built only by cargo-fuzz in a workspace of its own, isn't read.
 
 use std::collections::BTreeSet;
 
@@ -70,9 +71,10 @@ pub fn failures(
                     "signal-chokepoints.child-unkept",
                     file,
                     format!(
-                        "kills a `Child` ({call}), which {main} runs without calling {KEEP}: an \
-                         ignored SIGCHLD it inherits reaps the child behind the `Child`, whose \
-                         kill then reaches whatever takes the pid. Call {KEEP} first in main \
+                        "kills a `Child` ({call}), which {main} runs without calling {KEEP}: on \
+                         Linux an ignored SIGCHLD it inherits reaps the child behind the \
+                         `Child`, whose kill then reaches whatever takes the pid. Call {KEEP} \
+                         first in main \
                          (docs/standards/rust.md § Signals)."
                     ),
                 )
