@@ -8,10 +8,12 @@ const keys = (chords: readonly string[]): ReadonlySet<string> =>
 
 /**
  * The chords a browser keeps for its tabs and windows while the app is in a tab, so the page never
- * sees them: Chromium's reserved commands (`IsReservedCommandOrKey`, in
- * chrome/browser/ui/browser_command_controller.cc), new tab and window, a private window, close
- * tab and window, reopen the closed tab, the next and previous tab, and quit, with the keys
- * Chrome binds them to on a Mac and elsewhere. Firefox keeps the same.
+ * sees them, as Chrome and Firefox bind them on a Mac and elsewhere. Chrome's are Chromium's
+ * reserved commands (`IsReservedCommandOrKey`, in chrome/browser/ui/browser_command_controller.cc):
+ * new tab and window, a private window, close tab and window, reopen the closed tab, the next and
+ * previous tab, and quit. Firefox's are its keys marked `reserved` (browser/base/content/
+ * browser-sets.inc): the same, with its private window on Shift+P, reopen the closed window on
+ * Shift+N, and quit on Ctrl+Q off a Mac.
  */
 const KEPT = {
   apple: keys([
@@ -22,6 +24,7 @@ const KEPT = {
     "meta+shift+t",
     "meta+shift+n",
     "meta+shift+w",
+    "meta+shift+p",
     "meta+shift+[",
     "meta+shift+]",
     "meta+alt+arrowleft",
@@ -41,6 +44,8 @@ const KEPT = {
     "ctrl+shift+n",
     "ctrl+shift+w",
     "ctrl+shift+q",
+    "ctrl+shift+p",
+    "ctrl+q",
     "ctrl+tab",
     "ctrl+shift+tab",
     "ctrl+pageup",
@@ -107,8 +112,9 @@ export function keptByBrowser(served: readonly AppKey[], apple: boolean): KeysPr
 
 /**
  * keys.toml's terminal keys that an app key in `bindings` takes first, in the window's capture,
- * before xterm.js: the terminal never sees them. A typed key, such as `?`, is never the app's in a
- * terminal, so it takes none.
+ * before xterm.js, so the terminal doesn't see them: never, for a key the app always answers, and
+ * at times, for one bound only while there is something to act on. A typed key, such as `?`, is
+ * never the app's in a terminal, so it takes none.
  */
 export function shadowedByApp(
   terminal: KeysResponse["terminal"],
@@ -125,12 +131,12 @@ export function shadowedByApp(
   return terminal.flatMap(({ chord, text }) => {
     const action = text === null ? undefined : taken.get(chord);
     if (action === undefined) return [];
-    const label = APP_KEY_TABLE.find((row) => row.action === action)?.label ?? action;
-    return [
-      {
-        key: `terminal.${shownKey(chord)}`,
-        problem: `the app's ${label} key takes it first, so the terminal never sees it`,
-      },
-    ];
+    const row = APP_KEY_TABLE.find((r) => r.action === action);
+    const label = row?.label ?? action;
+    const problem =
+      row?.boundWhile === undefined
+        ? `the app's ${label} key takes it first, so the terminal never sees it`
+        : `the app's ${label} key takes it first ${row.boundWhile}, so the terminal may not see it`;
+    return [{ key: `terminal.${shownKey(chord)}`, problem }];
   });
 }

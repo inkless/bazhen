@@ -15,6 +15,8 @@ export interface AppKeyRow {
   readonly chords: readonly string[];
   /** Whether a held key does it again, as a step through a list does; a toggle does it once. */
   readonly repeats?: true;
+  /** When its key is bound, as "while …", for one bound only while there is something to act on. */
+  readonly boundWhile?: string;
 }
 
 /**
@@ -24,7 +26,13 @@ export interface AppKeyRow {
 export const APP_KEY_TABLE: readonly AppKeyRow[] = [
   { action: "needs-you", label: "Needs you", group: "Go", chords: ["mod+i"] },
   { action: "tasks", label: "Tasks", group: "Go", chords: ["mod+o"] },
-  { action: "fleet.focus", label: "Move focus to the fleet", group: "Go", chords: ["mod+e"] },
+  {
+    action: "fleet.focus",
+    label: "Move focus to the fleet",
+    group: "Go",
+    chords: ["mod+e"],
+    boundWhile: "while the fleet's list is drawn",
+  },
   { action: "shortcuts", label: "Keyboard shortcuts", group: "Go", chords: ["mod+/", "?"] },
   {
     action: "agent.previous",
@@ -32,6 +40,7 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     group: "Agent",
     chords: ["mod+arrowup"],
     repeats: true,
+    boundWhile: "while agents are listed",
   },
   {
     action: "agent.next",
@@ -39,23 +48,45 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     group: "Agent",
     chords: ["mod+arrowdown"],
     repeats: true,
+    boundWhile: "while agents are listed",
   },
-  { action: "agent.last", label: "Back to the last agent", group: "Agent", chords: ["mod+;"] },
+  {
+    action: "agent.last",
+    label: "Back to the last agent",
+    group: "Agent",
+    chords: ["mod+;"],
+    boundWhile: "once another agent has been shown",
+  },
   {
     action: "shell.previous",
     label: "Previous shell",
     group: "Shells",
     chords: ["mod+["],
     repeats: true,
+    boundWhile: "while an agent shows more than one shell",
   },
-  { action: "shell.next", label: "Next shell", group: "Shells", chords: ["mod+]"], repeats: true },
+  {
+    action: "shell.next",
+    label: "Next shell",
+    group: "Shells",
+    chords: ["mod+]"],
+    repeats: true,
+    boundWhile: "while an agent shows more than one shell",
+  },
   {
     action: "shell.new",
     label: "New shell beside this agent",
     group: "Shells",
     chords: ["mod+\\"],
+    boundWhile: "while the agent shown can open a shell",
   },
-  { action: "dock.toggle", label: "Show or hide the shells", group: "Shells", chords: ["mod+j"] },
+  {
+    action: "dock.toggle",
+    label: "Show or hide the shells",
+    group: "Shells",
+    chords: ["mod+j"],
+    boundWhile: "while an agent's shells sit beside it",
+  },
 ];
 
 /** The table's keys, as the daemon serves keys.toml's, so its keys can be laid over them. */
