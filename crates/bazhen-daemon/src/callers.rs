@@ -2177,6 +2177,80 @@ mod tests {
             thread.finish();
         }
 
+        #[test]
+        fn refuses_an_agent_where_no_route_matched_and_on_a_route_matched_under_v1_its_pattern_lacks()
+         {
+            let (_dir, store, thread) = daemon();
+            let made = || async { axum::http::StatusCode::CREATED };
+            let open = Arc::from([
+                ("GET".to_owned(), "/v1/x".to_owned()),
+                ("GET".to_owned(), "/notes/:id".to_owned()),
+            ]);
+            let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone())
+                .with_agent_open(open);
+            let as_agent = |mut request: axum::extract::Request, next: axum::middleware::Next| async move {
+                request
+                    .extensions_mut()
+                    .insert(super::super::Caller(Some(agent('1'))));
+                next.run(request).await
+            };
+            let opened_only = || {
+                axum::middleware::from_fn_with_state(
+                    shared.clone(),
+                    super::super::opened_routes_only,
+                )
+            };
+            let unmatched = Router::new()
+                .fallback(made)
+                .layer(opened_only())
+                .layer(axum::middleware::from_fn(as_agent));
+            let nested = Router::new()
+                .nest(
+                    "/v1",
+                    Router::new()
+                        .route("/notes/{id}", axum::routing::get(made))
+                        .route_layer(opened_only()),
+                )
+                .layer(axum::middleware::from_fn(as_agent));
+            shared.peers = reading(Ok(peer(150, &[100, 10, 1], None)));
+            let gate = crate::routes::Gate {
+                allow: crate::guard::allowlists(7900, None, &[]),
+                pairing_required: false,
+            };
+            let http = http_router(shared, gate);
+            let forbidden =
+                |path: &str| refused("forbidden", &format!("an agent can't use GET {path}"));
+            assert_eq!(
+                [
+                    ask(unmatched, "GET", "/v1/x", &[], None, false),
+                    ask(nested, "GET", "/v1/notes/n1", &[], None, false),
+                    ask(http, "GET", "/v1/daemon/doctor", &[HOST], None, true),
+                ],
+                [
+                    forbidden("/v1/x"),
+                    forbidden("/v1/notes/n1"),
+                    (404, json!("404 Not Found")),
+                ]
+            );
+            thread.finish();
+        }
+
+        #[test]
+        fn names_a_route_by_its_whole_pattern_a_parameter_where_it_has_one() {
+            assert_eq!(
+                [
+                    super::super::same_route("/v1/x/:id", "/v1/x/{id}"),
+                    super::super::same_route("/x/:id", "/v1/x/{id}"),
+                    super::super::same_route("/v1/x/:id", "/x/{id}"),
+                    super::super::same_route("/v1/x/:id", "/v1/x/{*rest}"),
+                    super::super::same_route("/v1/x/:id", "/v1/x/y"),
+                    super::super::same_route("/v1/x/y", "/v1/x/{id}"),
+                    super::super::same_route("/v1/x", "/v1/x/{id}"),
+                ],
+                [true, false, false, false, false, false, false]
+            );
+        }
+
         /// A terminal's text in keys.toml is the human's writing: an agent is refused the bindings'
         /// route, on the socket and over HTTP.
         #[test]

@@ -1820,6 +1820,27 @@ mod tests {
         );
     }
 
+    #[test]
+    fn opens_a_path_to_agents_for_one_layer_alone() {
+        let dir = TempDir::new("layer-agent-open-twice");
+        let writer = two_layered_store(&dir);
+        let notes = Layer {
+            agent_open: &[("POST", "/notes")],
+            ..LAYER
+        };
+        let other = Layer {
+            owns: &["others"],
+            migrations: OTHERS,
+            routes: opening,
+            agent_open: &[("POST", "/notes")],
+            ..Layer::named("other")
+        };
+        assert_eq!(
+            routes(&writer, &[notes, other], &Launcher::default()).map(drop),
+            Err("layer other opens POST /notes to agents, which it doesn't route".to_owned())
+        );
+    }
+
     fn unrooted(_: RouteCore) -> Routes {
         Routes::default().both("notes", get(made))
     }
