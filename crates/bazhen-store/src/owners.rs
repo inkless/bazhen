@@ -128,11 +128,27 @@ pub(crate) fn clashes(core: &[Migration], layers: &[Segment]) -> rusqlite::Resul
         }
     }
     attention_clashes(layers, &mut out);
+    ownership_clashes(core, layers, &mut out)?;
+    Ok(out)
+}
+
+/// What `layers` own that they mayn't, each said in a line into `out`: a name the store keeps, one
+/// a core migration makes that they don't adopt, or one another layer owns, and a table adopted
+/// against [`clashes`]' rules.
+///
+/// # Errors
+///
+/// `SQLite`'s, running the core's migrations in memory to learn what they make.
+fn ownership_clashes(
+    core: &[Migration],
+    layers: &[Segment],
+    out: &mut Vec<String>,
+) -> rusqlite::Result<()> {
     if layers
         .iter()
         .all(|l| l.owns.is_empty() && l.adopts.is_empty())
     {
-        return Ok(out);
+        return Ok(());
     }
     let db = core_db(core)?;
     let made = names(&db)?;
@@ -180,7 +196,7 @@ pub(crate) fn clashes(core: &[Migration], layers: &[Segment]) -> rusqlite::Resul
             }
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 /// What `layers`' kinds of item claim that they mayn't, each said in a line into `out`: no name,

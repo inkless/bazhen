@@ -694,6 +694,30 @@ type Layered = (
     layer::WordMail,
 );
 
+/// What every route of the daemon shares, with what the layers bring it: the routes an agent may
+/// call, the kinds of wait they serve, the roles in force and what words agents' mail to each
+/// other.
+fn shared(
+    startup: &Startup,
+    serving: &Serving,
+    store: &Writer,
+    stop: &Stop,
+    (open, waits, roles, mail): (layer::AgentOpen, layer::WaitKinds, Roles, layer::WordMail),
+) -> Shared {
+    Shared::new(
+        bazhen_protocol::id::PROTOCOL_ID,
+        stop.clone(),
+        store.clone(),
+    )
+    .with_external_origins(startup.external_origins.clone())
+    .with_roles(roles)
+    .with_mail(mail)
+    .with_keys(Path::new(&startup.paths.config).join(crate::keys::KEYS_FILE))
+    .with_waits(serving.socket.connections, serving.http.connections)
+    .with_layer_waits(waits)
+    .with_agent_open(open)
+}
+
 /// Serves the socket and loopback HTTP, on `http`, with the layers' `layered` routes, until a stop,
 /// then drains them, and says why it stopped. With `runner`, it runs shells on its terminals, and
 /// ends the runtime's watches at the drain, and the layers launch agents on them.
@@ -709,18 +733,7 @@ async fn listen(
     let hurry = CancellationToken::new();
     let hearing = TaskTracker::new();
     hear_signals(&hearing, &stop, &hurry)?;
-    let mut shared = Shared::new(
-        bazhen_protocol::id::PROTOCOL_ID,
-        stop.clone(),
-        store.clone(),
-    )
-    .with_external_origins(startup.external_origins.clone())
-    .with_roles(roles)
-    .with_mail(mail)
-    .with_keys(Path::new(&startup.paths.config).join(crate::keys::KEYS_FILE))
-    .with_waits(serving.socket.connections, serving.http.connections)
-    .with_layer_waits(waits)
-    .with_agent_open(open);
+    let mut shared = shared(startup, &serving, &store, &stop, (open, waits, roles, mail));
     // Made before the shells, whose commands run on it, so the drain waits for them as well.
     let tracker = TaskTracker::new();
     let (mut watching, mut commands) = (None, None);
