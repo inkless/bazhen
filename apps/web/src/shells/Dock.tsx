@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
 import type { Agent, Shell } from "@bazhen/protocol/web";
 import { closeShell, openShell } from "../api.ts";
+import { useAppKey } from "../app-keys/AppKeys.tsx";
+import { stepThrough } from "../app-keys/step.ts";
 import { deviceStorage } from "../storage.ts";
 import { newTerminalTheme } from "../terminal/settings.ts";
 import { Button } from "../ui/Button.tsx";
@@ -51,6 +53,21 @@ export function Dock({
   const alone = agentView !== undefined && mine.length === 0;
   // Hiding is for a dock beside the TUI; where the TUI is a tab here, there is nothing to hide.
   const showing = agentView !== undefined || !hidden;
+  const newShell = () =>
+    act(
+      () => openShell({ linkedAgentId: agent.id }, newTerminalTheme(deviceStorage)),
+      (r) => setPicked(r.terminalId),
+    );
+  const toggle = () => layout.write({ position: layout.read().position, hidden: !hidden });
+  const tabIds = showing && !alone ? tabs.map((t) => t.id) : [];
+  const step = (by: 1 | -1) => () => {
+    const to = stepThrough(tabIds, shown?.id ?? AGENT_TAB, by);
+    if (to !== undefined) setPicked(to);
+  };
+  useAppKey("shell.previous", tabIds.length > 1 ? step(-1) : undefined);
+  useAppKey("shell.next", tabIds.length > 1 ? step(1) : undefined);
+  useAppKey("shell.new", agent.canOpenShell && !pending ? newShell : undefined);
+  useAppKey("dock.toggle", agentView === undefined ? toggle : undefined);
 
   return (
     <section
@@ -60,15 +77,7 @@ export function Dock({
       <header className="dock-head">
         <h3>Shells</h3>
         {agent.canOpenShell && (
-          <Button
-            isDisabled={pending}
-            onPress={() =>
-              act(
-                () => openShell({ linkedAgentId: agent.id }, newTerminalTheme(deviceStorage)),
-                (r) => setPicked(r.terminalId),
-              )
-            }
-          >
+          <Button isDisabled={pending} onPress={newShell}>
             + Shell here
           </Button>
         )}
@@ -91,11 +100,7 @@ export function Dock({
                 Dock right
               </Button>
             )}
-            <Button
-              variant="quiet"
-              aria-expanded={!hidden}
-              onPress={() => layout.write({ position: layout.read().position, hidden: !hidden })}
-            >
+            <Button variant="quiet" aria-expanded={!hidden} onPress={toggle}>
               {hidden ? `Show shells (${mine.length})` : "Hide shells"}
             </Button>
           </>

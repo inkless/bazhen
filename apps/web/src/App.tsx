@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { HealthResponse } from "@bazhen/protocol/web";
 import { PAGE_PROTOCOL, noticeUnpaired, onAnotherBuild, onUnpaired } from "./api.ts";
 import { RUNTIME_TONE, isAnotherBuild } from "./build.ts";
+import { AppKeysProvider } from "./app-keys/AppKeys.tsx";
 import { Dashboard } from "./Dashboard.tsx";
 import { Pairing } from "./Pairing.tsx";
 import { inTerminal } from "./terminal/focus.ts";
@@ -88,7 +89,11 @@ export function App() {
           <ThemeSwitch />
         </header>
         {status.kind === "unpaired" && <Pairing onPaired={probe} />}
-        {status.kind === "ok" && <Dashboard />}
+        {status.kind === "ok" && (
+          <AppKeysProvider>
+            <Dashboard />
+          </AppKeysProvider>
+        )}
       </main>
       {status.kind === "ok" && <KeyBar />}
     </div>

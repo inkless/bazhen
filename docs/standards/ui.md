@@ -298,6 +298,25 @@ Not everything needs one. A list that navigates, like the fleet, stays a native 
 buttons: React Aria's `GridList` is a selection widget, with `role="grid"`. Native inputs and
 `<details>` stay native too, since React Aria adds nothing to them.
 
+## App keys
+
+What the app does from a key is one table, `apps/web/src/app-keys/table.ts`: each action's label,
+its group and its default chords, as key maps write them (`mod+i`, `?`). What shows a key reads
+it there, never from a literal, so nothing can show a key the app doesn't answer. A part of the
+app that can do an action binds it with `useAppKey(action, handler)`, and passes `undefined` while
+it has nothing to act on, which leaves the key to the page. Nothing else listens for keydown to do
+an app action.
+
+One listener, in the window's capture, before xterm.js and React Aria, matches them:
+
+- a chord with Ctrl, Alt or Meta by where its key sits (`event.code`), so a keyboard layout,
+  Option, or the Shift that Mod holds off a Mac doesn't change it;
+- a typed key, such as `?`, by the character it types, and never while focus is where a key types
+  text: a field or a terminal;
+- nothing while an input method composes, and never F6, which is the terminal's or the landmarks'.
+
+A key it matches is kept from the rest of the page, so a terminal's program is sent nothing for it.
+
 ## The gallery
 
 `/gallery.html` on the dev server (`make dev`) shows every component on its own, in stories. It is

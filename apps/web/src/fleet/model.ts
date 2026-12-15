@@ -245,3 +245,23 @@ export function dashboardView(
   const agent = s.selected !== null && (agents?.some((a) => a.id === s.selected) ?? true);
   return s.inbox || s.tasks || s.task !== null || s.shell !== null || agent ? "item" : "fleet";
 }
+
+/** The fleet's agents in the order it draws them: by environment, then project, then row. */
+export const fleetOrder = (fleet: Fleet): string[] =>
+  fleet.groups.flatMap((g) => g.projects.flatMap((p) => p.rows.map((r) => r.agent.id)));
+
+/** The agent shown last, and the one shown before it, for the key that goes back to it. */
+export interface AgentsSeen {
+  readonly last: string | null;
+  readonly before: string | null;
+}
+
+/** `seen` once `selected` is shown; a view that is no agent, as the inbox, leaves it as it was. */
+export function seeAgent(seen: AgentsSeen, selected: string | null): AgentsSeen {
+  if (selected === null || selected === seen.last) return seen;
+  return { last: selected, before: seen.last };
+}
+
+/** The agent to go back to: the last one shown, or the one before it while that one is shown. */
+export const agentBack = (seen: AgentsSeen, selected: string | null): string | null =>
+  selected !== null && selected === seen.last ? seen.before : seen.last;
