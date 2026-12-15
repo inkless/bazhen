@@ -1023,15 +1023,24 @@ What differs:
   them, one mutant at a time, in a throwaway worktree. A test that passes unmutated, fails
   twice under one mutant by panicking in test code, and passes again once the mutant is undone,
   is KILLED, and the mutant is printed beside it as its control. In test code means every place
-  the failure names is an item under a bare `#[cfg(test)]`, a file of a module declared by a
-  bare `#[cfg(test)] mod name;`, directly on the declaration, with no other attribute (and of
-  the modules inside it, which inherit its cfg), or a file in the crate's `tests/`, and isn't a
+  the failure names from its first panic report on (from the first `panicked`, wherever it
+  starts: the default hook's `thread '…' panicked at`, or a product binary's `panicked at` on
+  its stderr or `panicked location=` in its log; its site, its message and all that follows)
+  is an item under a bare
+  `#[cfg(test)]`, a file of a module declared by a bare `#[cfg(test)] mod name;`, directly on
+  the declaration, with no other attribute (and of the modules inside it, which inherit its
+  cfg), or a file in the crate's `tests/`, and isn't a
   line that calls a product `#[track_caller]` function: the test's assertion, or an `unwrap` in
   it, but not a crash, a timeout, a panic in product code, the standard library or a dependency,
   or a failure on state an earlier run left. A panic in a test-support module compiled only under
   test is the test's own, as one in a helper inside a test module is, and so is a line calling
   that module's own `#[track_caller]` helper; a failure that also names a line of product code
-  still isn't. Keep test
+  still isn't, nor is a test that caught a product panic, or ran a binary that panicked, and
+  then asserted, since that panic was reported first. What the test printed before its first
+  report isn't read: it tells of the test's progress, as falsify's own lines do in a test that
+  judges a branch in its process, not of where it failed. So a test that asserts on falsify's
+  own output names no place in its failure message: `assert!` with a fixed message, not
+  `assert_eq!` on text that names a mutant's place. Keep test
   modules at the top level of the file, as rustfmt lays them out: falsify ends a test item at the
   next line that starts at column 0. Each new test may run 120 s unmutated, and under a mutant
   four times as long as it took unmutated, from 10 s to 120 s, so a mutant that hangs it ends it

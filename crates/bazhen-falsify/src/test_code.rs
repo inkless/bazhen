@@ -317,17 +317,33 @@ fn places(stdout: &str) -> Vec<(&str, usize)> {
     found
 }
 
+/// A test's output from its first panic report on, when it has one. Every panic hook a test meets
+/// writes `panicked` where its report starts: the default hook's `thread '<name>' (<id>) panicked
+/// at <place>:`, and `bazhen_panic::log_panics`'s `panicked at <place>: <message>` on a product
+/// binary's stderr and `panicked location="<place>"` in its log. So reading starts at the first
+/// `panicked`, wherever it is: after half a line a test or a child left unterminated too. Starting
+/// earlier only reads more places, so a `panicked` that starts no report can only refuse.
+fn from_first_panic_report(output: &str) -> Option<&str> {
+    let failure = output.get(output.find("panicked")?..)?;
+    (failure.contains("panicked at ") || failure.contains("panicked location=")).then_some(failure)
+}
+
 /// Whether a result is a failure on the test's own assertion: it failed, it panicked, and every
-/// place its output names is test code. That rules out a crash, a timeout, and a panic raised
-/// anywhere else: in product code, in the standard library or in a dependency.
+/// place named from its first panic report on is test code: the panic's site, its message, and
+/// anything after it, later reports included. That rules out a crash, a timeout, a panic raised
+/// anywhere else (in product code, in a product binary the test ran, in the standard library or
+/// in a dependency), one the test caught before it asserted, and one the test raised again with
+/// the place it came from in its message. What the test printed before its first report tells of
+/// its progress, not of where it failed: a test that judges a branch in its own process prints
+/// falsify's lines, which name the mutants' places.
 pub fn failed_on_assertion(result: &TestEvent, is_test: impl Fn(&str, usize) -> bool) -> bool {
-    if result.event != "failed"
-        || result.timed_out()
-        || word_starts(&result.stdout, "panicked at ").next().is_none()
-    {
+    if result.event != "failed" || result.timed_out() {
         return false;
     }
-    let places = places(&result.stdout);
+    let Some(failure) = from_first_panic_report(&result.stdout) else {
+        return false;
+    };
+    let places = places(failure);
     !places.is_empty() && places.iter().all(|(file, line)| is_test(file, *line))
 }
 
@@ -481,6 +497,186 @@ mod tests {
             [
                 true, false, false, false, false, false, false, false, false, false
             ]
+        );
+    }
+
+    /// Whether a failure with `output` counts as the test's own, `SOURCE` unmutated.
+    fn own(output: &str) -> bool {
+        let code = TestCode::new(&sources(&[(LIB, SOURCE)]));
+        let unchanged = unmutate("", "");
+        failed_on_assertion(&failed(output), |f, l| code.holds(&unchanged, f, l))
+    }
+
+    /// The line falsify says as a mutant runs, which names the mutant's place.
+    fn progress() -> String {
+        format!(
+            "falsify: mutant 1 of at most 3 (1 listed), against 1 test, killed 0 in 2 s: \
+             {LIB}:11:5: replace never with ()\n"
+        )
+    }
+
+    /// Where a test asserts, in `SOURCE`, and the default hook's report of it failing there.
+    fn assertion() -> String {
+        panic_at(&format!("{LIB}:20:9"), "assertion failed")
+    }
+
+    #[test]
+    fn ignores_the_places_a_test_printed_before_its_first_panic_report() {
+        assert!(own(&format!("{}{}", progress(), assertion())));
+    }
+
+    #[test]
+    fn refuses_a_panic_raised_in_product_code_after_the_test_printed_its_progress() {
+        assert_eq!(
+            [
+                own(&format!(
+                    "{}{}",
+                    progress(),
+                    panic_at(&format!("{LIB}:11:5"), "never")
+                )),
+                own(&format!(
+                    "{}{}",
+                    progress(),
+                    panic_at(
+                        "/rustc/4d91de4e/library/core/src/num/mod.rs:1456:23",
+                        "overflow"
+                    )
+                )),
+            ],
+            [false, false]
+        );
+    }
+
+    #[test]
+    fn refuses_a_test_code_panic_whose_message_names_a_place_in_product_code() {
+        let raised_again = panic_at(
+            &format!("{LIB}:20:9"),
+            &format!("Test failed: never at {LIB}:11:5."),
+        );
+        assert!(!own(&format!("{}{raised_again}", progress())));
+    }
+
+    #[test]
+    fn refuses_a_failure_whose_later_panic_report_names_product_code() {
+        let output = format!(
+            "{}{}\nthread '<unnamed>' (3) panicked at {LIB}:11:5:\nnever\n",
+            progress(),
+            assertion()
+        );
+        assert!(!own(&output));
+    }
+
+    /// A test that catches a panic of product code, with `catch_unwind` or a thread's `join`, and
+    /// then asserts, failed because the product panicked: the hook reported that panic first.
+    #[test]
+    fn refuses_a_test_that_caught_a_product_panic_and_then_asserted() {
+        let output = format!(
+            "{}{}",
+            panic_at(&format!("{LIB}:11:5"), "never"),
+            assertion()
+        );
+        assert!(!own(&output));
+    }
+
+    /// Without a panic report nothing says the test failed where it asserts, whatever places it
+    /// printed; and a `panicked` that names no place starts no report.
+    #[test]
+    fn refuses_a_failure_with_no_panic_report() {
+        assert_eq!(
+            [
+                own(&progress()),
+                own(&format!("assertion failed at {LIB}:20:9\n")),
+                own(&format!(
+                    "the child panicked\nassertion failed at {LIB}:20:9\n"
+                )),
+            ],
+            [false, false, false]
+        );
+    }
+
+    /// A product binary installs `bazhen_panic::log_panics`, whose report on stderr names no
+    /// thread: `panicked at <place>: <message>`.
+    #[test]
+    fn reads_a_report_as_a_product_binary_writes_it_to_stderr() {
+        assert_eq!(
+            [
+                own(&format!("panicked at {LIB}:20:9: assertion failed\n")),
+                own(&format!("{}panicked at {LIB}:11:5: never\n", progress())),
+            ],
+            [true, false]
+        );
+    }
+
+    /// A test that runs a product binary with its stderr inherited and asserts on how the binary
+    /// ended failed because the binary panicked, as its stderr or its log told first.
+    #[test]
+    fn refuses_a_test_that_asserted_after_a_binary_it_ran_panicked_in_product_code() {
+        let logged = format!(
+            "2026-12-14T00:00:00.000000Z ERROR bazhen_panic: panicked location=\"{LIB}:11:5\" \
+             message=never\n"
+        );
+        assert_eq!(
+            [
+                own(&format!(
+                    "{}panicked at {LIB}:11:5: never\n{}",
+                    progress(),
+                    assertion()
+                )),
+                own(&format!("{}{logged}{}", progress(), assertion())),
+            ],
+            [false, false]
+        );
+    }
+
+    /// A test or a binary it ran can leave half a line, `eprint!("checking ...")`, before a panic:
+    /// the report starts where `panicked` does, not where its line does.
+    #[test]
+    fn reads_a_report_that_starts_after_half_a_line() {
+        assert_eq!(
+            [
+                own(&format!(
+                    "checking ...thread 'tests::t' (1) panicked at {LIB}:20:9:\nassertion failed\n"
+                )),
+                own(&format!(
+                    "checking ...panicked at {LIB}:11:5: never\n{}",
+                    assertion()
+                )),
+            ],
+            [true, false]
+        );
+    }
+
+    /// Output as nextest's libtest-json-plus gives it for a failed test, the paths those of
+    /// `SOURCE`: the hook starts each report on a line of its own, even after a test printed half
+    /// a line, and libtest's own lines come after it.
+    #[test]
+    fn reads_the_reports_in_the_output_nextest_gives_of_a_failed_test() {
+        let note =
+            "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n";
+        let asserted = format!(
+            "\nthread 'tests::doubles' (3738064) panicked at {LIB}:20:9:\nassertion `left == right` \
+             failed\n  left: 2\n right: 3\n{note}"
+        );
+        let after_half_a_line = format!(
+            "err half\nthread 'tests::doubles' (3738063) panicked at {LIB}:20:9:\nboom\n{note}half a \
+             linetest tests::doubles ... FAILED\n\nfailures:\n\nfailures:\n    tests::doubles\n\ntest \
+             result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in \
+             0.00s\n\n"
+        );
+        let in_product =
+            format!("\nthread 'tests::doubles' (3738061) panicked at {LIB}:11:5:\nnever\n{note}");
+        let caught = format!(
+            "{in_product}\nthread 'tests::doubles' (3738062) panicked at {LIB}:20:9:\nassertion \
+             failed: r.is_ok()\n"
+        );
+        assert_eq!(
+            [
+                own(&asserted),
+                own(&after_half_a_line),
+                own(&in_product),
+                own(&caught),
+            ],
+            [true, true, false, false]
         );
     }
 
