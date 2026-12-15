@@ -22,7 +22,7 @@ export const Labelled = () =>
 /** On the selected row's fill, the darkest surface a lamp sits on. */
 export const OnSelectedRow = () => (
   <div
-    style={{ display: "grid", gap: "var(--space-2)", background: "var(--color-surface-selected)" }}
+    style={{ display: "grid", gap: "var(--space-8)", background: "var(--color-surface-selected)" }}
   >
     {LAMP_STATES.map((state) => (
       <Case key={state} label={state}>

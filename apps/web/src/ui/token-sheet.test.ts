@@ -9,6 +9,7 @@ const SURFACES = [
   "color-surface",
   "color-surface-hover",
   "color-surface-selected",
+  "color-surface-selected-hover",
   "color-surface-raised",
   "color-surface-rail",
 ];
@@ -16,22 +17,9 @@ const SURFACES = [
 // Every foreground the screens draw over every background it is drawn on (app.css, ui.css, and
 // a component's own sheet, such as apps/web/src/app-keys/ShortcutList.css).
 const TEXT_ON = {
-  "color-text": [
-    "color-bg",
-    "color-surface",
-    "color-surface-hover",
-    "color-surface-selected",
-    "color-surface-raised",
-    "color-surface-rail",
-  ],
-  "color-text-muted": [
-    "color-bg",
-    "color-surface",
-    "color-surface-hover",
-    "color-surface-selected",
-    "color-surface-raised",
-    "color-surface-rail",
-  ],
+  "color-text": SURFACES,
+  "color-text-muted": SURFACES,
+  "color-text-secondary": SURFACES,
   "color-link": ["color-bg", "color-surface", "color-surface-raised", "color-surface-rail"],
   "color-on-accent": ["color-accent", "color-accent-hover"],
 };
@@ -60,6 +48,7 @@ const SEEN_ON = {
     "color-surface",
     "color-surface-hover",
     "color-surface-selected",
+    "color-surface-selected-hover",
     "color-surface-raised",
   ],
 };
@@ -168,8 +157,8 @@ describe("contrast", () => {
 
   test("refuses a translucent colour, whose contrast depends on what is under it", () => {
     const scrim = themeColours("light", false).get("color-backdrop");
-    expect(scrim?.alpha).toBe(0.3);
-    expect(() => contrast({ l: 1, c: 0, h: 0 }, { l: 0, c: 0, h: 0, alpha: 0.3 })).toThrow(
+    expect(scrim?.alpha).toBe(0.32);
+    expect(() => contrast({ l: 1, c: 0, h: 0 }, { l: 0, c: 0, h: 0, alpha: 0.32 })).toThrow(
       /opaque/,
     );
   });

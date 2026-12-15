@@ -3,8 +3,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: var(--space-3);
-  margin-block-end: var(--space-4);
+  gap: var(--space-12);
+  margin-block-end: var(--space-16);
 }
 
 .shortcut-controls .search-field {
@@ -12,7 +12,7 @@
 }
 
 .shortcut-group h3 {
-  margin: var(--space-4) 0 var(--space-2);
+  margin: var(--space-16) 0 var(--space-8);
   font: var(--typography-label);
   letter-spacing: var(--typography-label-letter-spacing);
   color: var(--color-text-muted);
@@ -25,8 +25,8 @@
 .shortcut-row {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: var(--space-1) var(--space-3);
-  padding-block: var(--space-2);
+  gap: var(--space-4) var(--space-12);
+  padding-block: var(--space-8);
   border-block-end: 1px solid var(--color-border);
 }
 
@@ -39,7 +39,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: end;
-  gap: var(--space-1);
+  gap: var(--space-4);
 }
 
 /* The caveat takes the row's width under the action and its keys. */

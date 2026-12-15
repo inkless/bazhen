@@ -25,9 +25,9 @@ input {
 }
 
 input {
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-8);
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-xs);
   background: var(--color-bg);
   color: inherit;
 }
@@ -75,9 +75,9 @@ pre {
 
 /* The wrappers in this directory, on React Aria's data-* states. */
 .button {
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-12);
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-xs);
   background: var(--color-surface);
   color: var(--color-text);
   cursor: pointer;
@@ -90,7 +90,7 @@ pre {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-1);
+  gap: var(--space-4);
 }
 
 /* Its icon is centred by the rule above, as a button with an icon. */
@@ -128,7 +128,7 @@ pre {
 /* A key hint follows the label, a little further off than an icon precedes it. */
 .button-kbd {
   display: inline-flex;
-  margin-inline-start: var(--space-1);
+  margin-inline-start: var(--space-4);
 }
 
 /* Muted text and a faint border vanish on a solid fill, so there the hint takes the label's colour. */
@@ -194,7 +194,7 @@ pre {
 .search-field {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-4);
 }
 
 .search-label {
@@ -205,10 +205,10 @@ pre {
 .search-box {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
-  padding-inline: var(--space-2) 0;
+  gap: var(--space-4);
+  padding-inline: var(--space-8) 0;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-xs);
   background: var(--color-bg);
   color: var(--color-text-muted);
 }
@@ -265,15 +265,15 @@ pre {
   display: inline-flex;
   width: fit-content;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-xs);
 }
 
 .segment {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-4);
   min-height: var(--size-control);
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-12);
   border: 0;
   background: none;
   color: var(--color-text-muted);
@@ -310,7 +310,7 @@ pre {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
-  padding: var(--space-4);
+  padding: var(--space-16);
   background: var(--color-backdrop);
 }
 
@@ -338,7 +338,7 @@ pre {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  padding: var(--space-4);
+  padding: var(--space-16);
   outline: none;
 }
 
@@ -348,7 +348,7 @@ pre {
 }
 
 .dialog-title {
-  margin: 0 0 var(--space-2);
+  margin: 0 0 var(--space-8);
   font: var(--typography-title);
   letter-spacing: var(--typography-title-letter-spacing);
 }
@@ -357,8 +357,8 @@ pre {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--space-2);
-  margin-top: var(--space-4);
+  gap: var(--space-8);
+  margin-top: var(--space-16);
 }
 
 .sheet-overlay {
@@ -385,7 +385,7 @@ pre {
 
 .sheet[data-position="bottom"] {
   width: 100%;
-  max-height: calc(100% - var(--space-5));
+  max-height: calc(100% - var(--space-24));
   border-radius: var(--radius-m) var(--radius-m) 0 0;
 }
 
@@ -402,8 +402,8 @@ pre {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16);
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -414,24 +414,24 @@ pre {
 .sheet-body {
   flex: 1;
   min-height: 0;
-  padding: var(--space-4);
+  padding: var(--space-16);
   overflow: auto;
 }
 
 .tab-list {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
+  gap: var(--space-4);
   border-bottom: 1px solid var(--color-border-strong);
 }
 
 .tab {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-4);
   min-height: var(--size-hit-min);
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-s) var(--radius-s) 0 0;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
   color: var(--color-text-muted);
   font: var(--typography-label);
   letter-spacing: var(--typography-label-letter-spacing);
@@ -499,15 +499,15 @@ pre {
 
 .toolbar {
   display: flex;
-  gap: var(--space-1);
+  gap: var(--space-4);
 }
 
 /* The border is decoration: the glyphs say what it is, so it needs no contrast of its own. */
 .kbd {
   display: inline-block;
-  padding: 0 var(--space-1);
+  padding: 0 var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-xs);
   color: var(--color-text-muted);
   font: var(--typography-code);
   letter-spacing: var(--typography-code-letter-spacing);
@@ -516,9 +516,9 @@ pre {
 
 .tooltip {
   max-width: 20rem;
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-4) var(--space-8);
   border: 1px solid var(--elevation-2-border);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-xs);
   background: var(--elevation-2-surface);
   box-shadow: var(--elevation-2-shadow);
   color: var(--color-text);
@@ -544,7 +544,7 @@ pre {
 /* Popovers and menus are raised a level: every elevation.2 token, never a mix. */
 .popover {
   min-width: 12rem;
-  max-width: min(24rem, calc(100vw - 2 * var(--space-3)));
+  max-width: min(24rem, calc(100vw - 2 * var(--space-12)));
   border: 1px solid var(--elevation-2-border);
   border-radius: var(--radius-m);
   background: var(--elevation-2-surface);
@@ -563,28 +563,28 @@ pre {
 }
 
 .popover-dialog {
-  padding: var(--space-3);
+  padding: var(--space-12);
   outline: none;
 }
 
 .popover-title {
-  margin: 0 0 var(--space-2);
+  margin: 0 0 var(--space-8);
   font: var(--typography-label);
   letter-spacing: var(--typography-label-letter-spacing);
 }
 
 .menu {
-  padding: var(--space-1);
+  padding: var(--space-4);
   outline: none;
 }
 
 .menu-item {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-8);
   min-height: var(--size-control);
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-s);
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-xs);
   color: var(--color-text);
   cursor: default;
   outline: none;
@@ -630,7 +630,7 @@ pre {
 
 .menu-separator {
   height: 1px;
-  margin: var(--space-1) 0;
+  margin: var(--space-4) 0;
   background: var(--color-border);
 }
 
@@ -743,7 +743,7 @@ pre {
 .lamp-label {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-8);
   color: var(--tone-fg);
 }
 
@@ -751,8 +751,8 @@ pre {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: var(--space-1);
-  padding: 0 var(--space-2);
+  gap: var(--space-4);
+  padding: 0 var(--space-8);
   border-radius: var(--radius-pill);
   background: var(--tone-subtle);
   color: var(--tone-fg);
@@ -806,12 +806,12 @@ pre {
  */
 .toasts {
   position: fixed;
-  inset-block-end: var(--space-4);
-  inset-inline: var(--space-4);
+  inset-block-end: var(--space-16);
+  inset-inline: var(--space-16);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-8);
   z-index: var(--z-toast);
 }
 
@@ -825,9 +825,9 @@ pre {
 .toast {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-8);
   max-width: 28rem;
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12);
   border: 1px solid var(--elevation-3-border);
   border-radius: var(--radius-m);
   background: var(--elevation-3-surface);
@@ -839,7 +839,7 @@ pre {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-8);
   min-width: 0;
 }
 

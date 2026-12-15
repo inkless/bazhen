@@ -6,19 +6,22 @@
     },
     "surface": {
       "$root": {
-        "$value": "{color.neutral-dark.3}"
+        "$value": { "colorSpace": "oklch", "components": [0.207, 0.008, 248.2], "hex": "#15181b" }
       },
       "hover": {
         "$value": "{color.neutral-dark.4}"
       },
       "selected": {
-        "$value": "{color.neutral-dark.5}"
+        "$value": { "colorSpace": "oklch", "components": [0.286, 0.054, 266.8], "hex": "#1e2945" }
       },
       "raised": {
         "$value": "{color.neutral-dark.3}"
       },
       "rail": {
         "$value": "{color.neutral-dark.2}"
+      },
+      "selected-hover": {
+        "$value": { "colorSpace": "oklch", "components": [0.316, 0.053, 265.8], "hex": "#25314d" }
       }
     },
     "border": {
@@ -35,6 +38,9 @@
       },
       "muted": {
         "$value": "{color.neutral-dark.11}"
+      },
+      "secondary": {
+        "$value": { "colorSpace": "oklch", "components": [0.844, 0.008, 139.4], "hex": "#c9cdc8" }
       }
     },
     "accent": {
@@ -42,17 +48,17 @@
         "$value": "{color.blue-dark.9}"
       },
       "hover": {
-        "$value": "{color.blue-dark.10}"
+        "$value": { "colorSpace": "oklch", "components": [0.789, 0.106, 269.7], "hex": "#9fb7ff" }
       }
     },
     "on-accent": {
       "$value": "{color.neutral-dark.1}"
     },
     "backdrop": {
-      "$value": "{color.black.a8}"
+      "$value": { "colorSpace": "oklch", "components": [0, 0, 0], "alpha": 0.5, "hex": "#000000" }
     },
     "link": {
-      "$value": "{color.blue-dark.11}"
+      "$value": "{color.blue-dark.9}"
     },
     "focus-ring": {
       "$value": "{color.blue-dark.9}"
@@ -77,7 +83,7 @@
       },
       "accent": {
         "fg": {
-          "$value": "{color.blue-dark.11}"
+          "$value": "{color.blue-dark.9}"
         },
         "subtle": {
           "$value": "{color.blue-dark.3}"
@@ -94,7 +100,7 @@
       },
       "positive": {
         "fg": {
-          "$value": "{color.green-dark.11}"
+          "$value": "{color.green-dark.9}"
         },
         "subtle": {
           "$value": "{color.green-dark.3}"
@@ -111,7 +117,7 @@
       },
       "caution": {
         "fg": {
-          "$value": "{color.amber-dark.11}"
+          "$value": "{color.amber-dark.9}"
         },
         "subtle": {
           "$value": "{color.amber-dark.3}"
@@ -128,7 +134,7 @@
       },
       "attention": {
         "fg": {
-          "$value": "{color.red-dark.11}"
+          "$value": "{color.red-dark.9}"
         },
         "subtle": {
           "$value": "{color.red-dark.3}"
@@ -140,12 +146,12 @@
           "$value": "{color.red-dark.10}"
         },
         "on-solid": {
-          "$value": "{color.neutral-dark.1}"
+          "$value": { "colorSpace": "oklch", "components": [0.168, 0.031, 41.1], "hex": "#1a0a05" }
         }
       },
       "danger": {
         "fg": {
-          "$value": "{color.red-dark.11}"
+          "$value": "{color.red-dark.9}"
         },
         "subtle": {
           "$value": "{color.red-dark.3}"
@@ -157,7 +163,7 @@
           "$value": "{color.red-dark.10}"
         },
         "on-solid": {
-          "$value": "{color.neutral-dark.1}"
+          "$value": { "colorSpace": "oklch", "components": [0.168, 0.031, 41.1], "hex": "#1a0a05" }
         }
       }
     }

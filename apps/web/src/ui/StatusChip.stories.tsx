@@ -22,7 +22,7 @@ export const Solid = () =>
 /** On the selected row's fill, where a neutral chip's tint would vanish but its outline stays. */
 export const OnSelectedRow = () => (
   <div
-    style={{ display: "grid", gap: "var(--space-2)", background: "var(--color-surface-selected)" }}
+    style={{ display: "grid", gap: "var(--space-8)", background: "var(--color-surface-selected)" }}
   >
     {TONES.map((tone) => (
       <Case key={tone} label={tone}>
