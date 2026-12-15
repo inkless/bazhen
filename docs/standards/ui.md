@@ -257,6 +257,9 @@ tap on a phone.
   As `mode="tabs"` it switches panels and is a tab list, drawing only the selected panel; as
   `mode="radio"` it picks a value or filters a list and is a radio group.
 - `ThemeSwitch`, the header's System / Light / Dark choice, a `SegmentedControl`.
+- `SearchField` for a field that narrows a list as it is typed in, its label required (drawn, or
+  only read out where a heading beside it already says it). Escape clears it, and an Escape in it
+  empty goes on to what holds it, such as a sheet that closes.
 - `ToggleButton` for a button that stays pressed until pressed again, such as the key bar's
   sticky Ctrl.
 - `Kbd` for a key or chord, written as key maps write them (`mod+k`): glyphs on Apple's

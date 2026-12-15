@@ -620,6 +620,32 @@ test("Tab pressed as a sheet slides leaves it neither off the window nor on it o
   }
 });
 
+test("a search field's clear button and Escape empty it, and an Escape in it empty goes on", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=search-field--states&scheme=light");
+  const field = page.getByRole("searchbox", { name: "Filter agents" });
+  const clear = page
+    .locator(".search-field", { has: field })
+    .getByRole("button", { name: "Clear" });
+  await expect(field).toHaveValue("shell");
+  await clear.click();
+  await expect(field).toHaveValue("");
+  await expect(clear).toBeHidden();
+  // Counts the Escapes that reach the window, past the field.
+  await page.evaluate(`document.body.dataset.escapes = "0";
+    addEventListener("keydown", (event) => {
+      if (event.key === "Escape") document.body.dataset.escapes = String(+document.body.dataset.escapes + 1);
+    });`);
+  await field.fill("dock");
+  await field.press("Escape");
+  await expect(field).toHaveValue("");
+  await expect(page.locator("body")).toHaveAttribute("data-escapes", "0");
+  await field.press("Escape");
+  await expect(page.locator("body")).toHaveAttribute("data-escapes", "1");
+  await expect(page.getByRole("searchbox", { name: "Filter tasks" })).toBeVisible();
+});
+
 test("the theme switch's story leaves the frame's scheme and the device's theme alone", async ({
   page,
 }) => {
