@@ -49,9 +49,10 @@ pub const LICENSE: &str = "MIT OR Apache-2.0";
 
 /// The root manifest's other tables, exactly: one workspace over crates/, nothing excluded, the
 /// licence every member takes (MIT OR Apache-2.0, as LICENSE-MIT and LICENSE-APACHE say), the
-/// profile the hook's release build uses, and the holder's, which must unwind: the holder catches a
-/// panic in its terminal engine and replaces the engine, and under `abort` the panic would end the
-/// holder and hang its terminal up. bazhen-client is optimized in `dev`, which `test` inherits:
+/// profile every build here uses, thin LTO over all cores; the holder's, which must unwind: the
+/// holder catches a panic in its terminal engine and replaces the engine, and under `abort` the
+/// panic would end the holder and hang its terminal up; and `dist`, full LTO over one codegen unit,
+/// for a binary shipped to users. bazhen-client is optimized in `dev`, which `test` inherits:
 /// every daemon start hashes the whole holder build with bazhen-client's SHA-256, and a debug
 /// holder is tens of megabytes, so unoptimized that hash is most of a test daemon's start. Any
 /// other table (a patch, a test profile) is refused.
@@ -67,14 +68,19 @@ publish = false
 license = "MIT OR Apache-2.0"
 
 [profile.release]
-lto = true
-codegen-units = 1
+lto = "thin"
+codegen-units = 16
 panic = "abort"
 strip = true
 
 [profile.release-holder]
 inherits = "release"
 panic = "unwind"
+
+[profile.dist]
+inherits = "release"
+lto = true
+codegen-units = 1
 
 [profile.dev.package.bazhen-client]
 opt-level = 3
@@ -669,7 +675,11 @@ mod tests {
                 "root-manifest.extra Cargo.toml",
             ),
             (
-                root.replace("lto = true\n", ""),
+                root.replace("lto = \"thin\"\n", ""),
+                "root-manifest.differs Cargo.toml",
+            ),
+            (
+                root.replace("codegen-units = 1\n", "codegen-units = 16\n"),
                 "root-manifest.differs Cargo.toml",
             ),
             (no_release, "root-manifest.missing Cargo.toml"),
