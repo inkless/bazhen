@@ -34,8 +34,8 @@ use serde::Serialize;
 
 use crate::callers::{Caller, caller_of};
 use crate::mail::{
-    CLOSED_CALLER, GONE, Queued, Said, Sending, bazhen, queue, refusal, send_in, send_under,
-    send_written_under, within_limit,
+    CLOSED_CALLER, GONE, Queued, Said, Sending, Wording, bazhen, queue, refusal, send_in,
+    send_under, send_written_under, within_limit, worded,
 };
 use crate::roles::RolesNow;
 use crate::routes::{PathId, Shared, fail, internal};
@@ -325,18 +325,18 @@ pub(crate) async fn broadcast(
             .map_err(|refused| Sending::Invalid(refused.0))?;
         let run = shared.agents.clone().ok_or(Sending::Unavailable)?;
         let task = TaskId::parse(&id).ok_or_else(|| Granting::NoTask(id.clone()))?;
-        let caller = caller_of(caller);
+        let from = worded(&shared.mail, caller_of(caller)).await?;
         shared
             .store
             .run(move |store| {
                 let kept = serde_json::to_string(&KeptBroadcast {
-                    caller: caller.as_ref().map(AgentId::as_str),
+                    caller: from.as_ref().map(|from| from.caller.as_str()),
                     task_id: task.as_str(),
                     body: &req.body,
                 })?;
                 let mut fresh = Vec::new();
                 let response = store.once(&req.idempotency_key, &kept, |w| {
-                    broadcast_in(w, run.harnesses(), caller.as_ref(), &task, &req, &mut fresh)
+                    broadcast_in(w, run.harnesses(), from.as_ref(), &task, &req, &mut fresh)
                 })?;
                 // Committed: handed over here, so a caller gone before the answer leaves none
                 // of its mail behind.
@@ -352,15 +352,16 @@ pub(crate) async fn broadcast(
     }
 }
 
-/// The broadcast `req` on `task` from `caller`, in its write.
+/// The broadcast `req` on `task` from the human, or from the agent `from`, in its write.
 fn broadcast_in(
     w: &StoreWriter<'_>,
     harnesses: &Harnesses,
-    caller: Option<&AgentId>,
+    from: Option<&Wording>,
     task: &TaskId,
     req: &BroadcastMessageRequest,
     fresh: &mut Vec<Queued>,
 ) -> Result<BroadcastMessageResponse, Granting> {
+    let caller = from.map(|from| &from.caller);
     let reads = w.reads();
     check_caller(reads, caller)?;
     let no_task = || Granting::NoTask(task.as_str().to_owned());
@@ -386,10 +387,6 @@ fn broadcast_in(
         named.id, req.body
     );
     let everyone = format!("to everyone on task {} ({title})", named.id);
-    let said = Said {
-        body: &req.body,
-        to: Some(&everyone),
-    };
     let mut answer = BroadcastMessageResponse {
         sent: Vec::new(),
         skipped: Vec::new(),
@@ -397,9 +394,16 @@ fn broadcast_in(
     };
     for agent in to {
         let key = format!("{}:{agent}", req.idempotency_key);
-        let sent = match caller {
+        let sent = match from {
             None => send_written_under(w, harnesses, &agent, &key, (&told, &req.body), fresh),
-            Some(caller) => send_in(w, harnesses, caller, &agent, &key, said, fresh),
+            Some(from) => {
+                let said = Said {
+                    caller: &from.caller,
+                    body: &req.body,
+                    to: Some(&everyone),
+                };
+                send_in(w, harnesses, &from.wording, &agent, &key, said, fresh)
+            }
         };
         match sent {
             Ok(sent) => {

@@ -415,3 +415,39 @@ fn hands_over_the_mail_of_a_broadcast_whose_caller_left_before_it_committed() {
     let queued = bodies(&f).len() - before;
     assert_eq!((answered, queued, f.hand_over().len()), (false, 2, 2));
 }
+
+#[test]
+fn takes_the_mail_s_wording_once_per_agent_s_send_off_the_route_s_thread_and_the_store_s() {
+    let mut f = fixture(pull());
+    let task = task_with(&f, &[&f.to, &f.peer, &third(&f)]);
+    let taken: Arc<std::sync::Mutex<Vec<std::thread::Thread>>> = Arc::default();
+    let shipped = crate::testing::mail();
+    f.shared.mail = crate::layer::WordMail::new({
+        let taken = Arc::clone(&taken);
+        move || {
+            taken.lock().unwrap().push(std::thread::current());
+            shipped.now()
+        }
+    });
+    let statuses = [
+        broadcast_as(&f, Some(&f.peer), &task, "p", "hi").0,
+        broadcast_as(&f, None, &task, "h", "hi").0,
+        f.send(Some(&f.peer), &f.to, "s", "hi").0,
+        f.send(None, &f.to, "n", "hi").0,
+    ];
+    let route = std::thread::current().id();
+    let taken: Vec<(bool, Option<String>)> = taken
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|thread| (thread.id() == route, thread.name().map(str::to_owned)))
+        .collect();
+    assert_eq!(statuses, [200; 4]);
+    assert_eq!(taken.len(), 2, "{taken:?}");
+    assert!(
+        taken
+            .iter()
+            .all(|(on_route, name)| !on_route && name.as_deref() != Some("store-writer")),
+        "{taken:?}"
+    );
+}

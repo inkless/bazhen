@@ -116,6 +116,8 @@ pub(crate) struct Shared {
     pub(crate) streams: Option<crate::stream::route::Streams>,
     /// The roles in force: the built-ins, and the user's files once a config directory is given.
     pub(crate) roles: Arc<Roles>,
+    /// What words one agent's message to another, as the layer that gives it words it.
+    pub(crate) mail: crate::layer::WordMail,
     /// The user's key bindings, once a config directory is given.
     pub(crate) keys: Arc<Keys>,
     /// What the agents' hooks keep between requests.
@@ -155,6 +157,7 @@ impl Shared {
             web: None,
             streams: None,
             roles: Arc::new(Roles::none()),
+            mail: crate::mail::unworded(),
             keys: Arc::new(Keys::new(None)),
             hooks: Arc::new(crate::hooks::Hooks::default()),
             push: None,
@@ -183,6 +186,12 @@ impl Shared {
     /// The same, reading the roles in force from `roles`.
     pub(crate) fn with_roles(mut self, roles: Roles) -> Self {
         self.roles = Arc::new(roles);
+        self
+    }
+
+    /// The same, wording one agent's message to another by `mail`.
+    pub(crate) fn with_mail(mut self, mail: crate::layer::WordMail) -> Self {
+        self.mail = mail;
         self
     }
 
