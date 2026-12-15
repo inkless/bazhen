@@ -1046,7 +1046,11 @@ What differs:
   report isn't read: it tells of the test's progress, as falsify's own lines do in a test that
   judges a branch in its process, not of where it failed. So a test that asserts on falsify's
   own output names no place in its failure message: `assert!` with a fixed message, not
-  `assert_eq!` on text that names a mutant's place. Keep test
+  `assert_eq!` on text that names a mutant's place. A `panicked` in an inner run's output
+  starts a report too, of either shape, and so does falsify's indented quote of it (after "the
+  end of what it printed"): reading starts at that `panicked`, so a case whose inner run
+  printed one before the case asserted is refused, as what follows names the fixture's places.
+  Keep test
   modules at the top level of the file, as rustfmt lays them out: falsify ends a test item at the
   next line that starts at column 0. Each new test may run 120 s unmutated, and under a mutant
   four times as long as it took unmutated, from 10 s to 120 s, so a mutant that hangs it ends it

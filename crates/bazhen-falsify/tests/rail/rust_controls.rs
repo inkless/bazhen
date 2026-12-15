@@ -3,6 +3,7 @@
 //! Rust half checks each break before any test runs, then runs it at HEAD: the test must fail
 //! under it twice on an assertion of its own, and pass again once it is undone.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use bazhen_falsify::ledger::{self, Half, Ledger};
@@ -670,69 +671,120 @@ fn by_test(judgement: &Judgement) -> Vec<(String, Outcome, String)> {
     all
 }
 
-/// The tests of `judgement` another shard judges, by path.
-fn elsewhere(judgement: &Judgement) -> Vec<String> {
-    let mut all: Vec<String> = judgement.elsewhere.iter().map(|t| t.path.clone()).collect();
+/// The new tests another shard judges, of `tests`.
+fn elsewhere_of(judgement: &Judgement, tests: &[&str]) -> Vec<String> {
+    let mut all: Vec<String> = (judgement.elsewhere.iter())
+        .map(|t| t.path.clone())
+        .filter(|path| tests.contains(&path.as_str()))
+        .collect();
     all.sort();
     all
 }
 
+/// What the run came to for each new test, by path, without the notes.
+fn outcomes(judgement: &Judgement) -> Vec<(String, Outcome)> {
+    by_test(judgement)
+        .into_iter()
+        .map(|(path, outcome, _)| (path, outcome))
+        .collect()
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn the_shards_of_a_run_judge_each_new_rust_test_once_as_the_run_without_shards_does() -> Result<()>
-{
+fn the_shards_of_a_run_with_controls_and_mutants_judge_each_new_rust_test_as_the_run_without_shards_does()
+-> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     with_fixture(|fx| {
-        // No mutant: falsify's progress lines name the mutant's place, and this run's output is
-        // the test's own, so a failure here would name a place outside test code.
-        let (t1, t2) = ("tests::t1", "tests::t2");
+        // t1 and t2 each held by a break of its own, so a shard each; t3 the mutant's to kill.
+        let (t1, t2, t3) = ("tests::t1", "tests::t2", "tests::t3");
         let kills = [
             format!("BROKEN|{t1}|{ASSERTION}"),
             format!("BROKEN|{t2}|{ASSERTION}"),
+            format!("MUTATED|{t3}|{ASSERTION}"),
         ];
         let kills: Vec<&str> = kills.iter().map(String::as_str).collect();
-        fx.mutated_branch(&[t1, t2], &[], &kills, &[])?;
-        // t1 and t2 each held by a break of its own, so a shard each.
+        fx.mutated_branch(&[t1, t2, t3], &[mutant_of_b("ZERO")], &kills, &[])?;
         let first = control(fx, &[breaks_b()], &[t1])?;
         let second = control(fx, &[breaks_b()], &[t2])?;
         let whole = fx.judge_shard(None, 3)?;
         let named = ["1/2", "2/2"].map(Shard::parse);
         let shards = [fx.judge_shard(named[0], 3)?, fx.judge_shard(named[1], 3)?];
-        // Each shard assigned the tests from a listing of its own, and their ledgers gather clean.
-        assert_eq!(whole.assignment, None);
         let assigned = shards.each_ref().map(|s| s.assignment.clone());
+        assert_eq!(whole.assignment, None);
         assert!(assigned[0].is_some(), "{}", fx.stub_log());
         assert_eq!(assigned[0], assigned[1]);
-        let ledgers = named
+        let ledgers: BTreeMap<_, _> = named
             .iter()
-            .zip(&assigned)
-            .filter_map(|(shard, assignment)| {
-                let ledger = Ledger::of((*shard)?, ("c", "c"), "b", 0, assignment.as_ref()?);
+            .zip(shards.iter())
+            .filter_map(|(shard, judged)| {
+                let ledger = Ledger {
+                    mutants: judged.mutants.clone(),
+                    ..Ledger::of((*shard)?, ("c", "c"), "b", 0, judged.assignment.as_ref()?)
+                };
                 Some((format!("falsify-ledger-head-{}", ledger.shard), ledger))
             })
             .collect();
-        assert_eq!(ledger::gather(Half::Head, &ledgers).code, 0);
+        let gathered = ledger::gather(Half::Head, &ledgers);
+        // The controls' verdicts, each told by the one shard that judged it, as the run without
+        // shards told them.
         let mut together: Vec<_> = shards.iter().flat_map(by_test).collect();
         together.sort_by(|a, b| a.0.cmp(&b.0));
-        assert_eq!(together, by_test(&whole));
+        let controlled: Vec<_> = (by_test(&whole).into_iter())
+            .filter(|(_, outcome, _)| *outcome == Outcome::Controlled)
+            .collect();
+        let told = vec![
+            (
+                t1.to_owned(),
+                Outcome::Controlled,
+                format!(" (by the break in {first})"),
+            ),
+            (
+                t2.to_owned(),
+                Outcome::Controlled,
+                format!(" (by the break in {second})"),
+            ),
+        ];
         assert_eq!(
-            by_test(&whole),
-            [
-                (
-                    t1.to_owned(),
-                    Outcome::Controlled,
-                    format!(" (by the break in {first})")
-                ),
-                (
-                    t2.to_owned(),
-                    Outcome::Controlled,
-                    format!(" (by the break in {second})")
-                ),
-            ]
+            (together, controlled, outcomes(&whole)),
+            (
+                told.clone(),
+                told,
+                vec![
+                    (t1.to_owned(), Outcome::Controlled),
+                    (t2.to_owned(), Outcome::Controlled),
+                    (t3.to_owned(), Outcome::Killed),
+                ]
+            )
         );
+        // One control a shard, each the other shard's elsewhere.
+        let judged = shards.each_ref().map(|s| {
+            by_test(s)
+                .into_iter()
+                .map(|(path, _, _)| path)
+                .collect::<Vec<_>>()
+        });
         assert_eq!(
-            shards.each_ref().map(|s| (by_test(s).len(), elsewhere(s))),
-            [(1, vec![t2.to_owned()]), (1, vec![t1.to_owned()])]
+            shards.each_ref().map(|s| elsewhere_of(s, &[t1, t2])),
+            [judged[1].clone(), judged[0].clone()]
+        );
+        assert_eq!(judged.each_ref().map(Vec::len), [1, 1]);
+        // The mutant's, which gather merges from every shard. Its line names the mutant's place,
+        // so the comparison says only whether it held: a place in this case's failure would be
+        // one outside test code.
+        let alone: Vec<String> = whole
+            .verdicts
+            .iter()
+            .filter(|v| v.outcome == Outcome::Killed)
+            .map(|v| format!("  {:<8} {}{}", "KILLED", v.test.key(), v.note))
+            .collect();
+        let by_shards = gathered.said.get(2..).unwrap_or_default();
+        assert!(
+            gathered.code == 0 && by_shards == alone,
+            "gather exited {} and said {} lines of the mutant's verdicts, for the run without \
+             shards' {}",
+            gathered.code,
+            by_shards.len(),
+            alone.len()
         );
         Ok(())
     })
