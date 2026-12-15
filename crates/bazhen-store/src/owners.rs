@@ -20,9 +20,8 @@ fn kept_by_the_store(name: &str) -> bool {
     name == "migrations" || name == "schema_version" || name.starts_with("sqlite_")
 }
 
-/// Every name the core's migrations make, in lower case: its tables, views, triggers and indexes,
-/// read from an empty database in memory that has run them.
-pub(crate) fn core_names(core: &[Migration]) -> rusqlite::Result<BTreeSet<String>> {
+/// An empty database in memory that has run the core's migrations.
+fn core_db(core: &[Migration]) -> rusqlite::Result<Connection> {
     let mut db = Connection::open_in_memory()?;
     for m in core {
         let tx = db.transaction()?;
@@ -32,14 +31,44 @@ pub(crate) fn core_names(core: &[Migration]) -> rusqlite::Result<BTreeSet<String
         }
         tx.commit()?;
     }
+    Ok(db)
+}
+
+/// Every name `db`'s schema has, in lower case: its tables, views, triggers and indexes, which
+/// for the core's are what its migrations make.
+fn names(db: &Connection) -> rusqlite::Result<BTreeSet<String>> {
     db.prepare("SELECT lower(name) FROM sqlite_master")?
         .query_map((), |row| row.get(0))?
         .collect()
 }
 
+/// The core's tables of `db` keyed to `table` that act on a change to its rows, each with what
+/// it does and on what.
+fn acting_on(db: &Connection, table: &str) -> rusqlite::Result<Vec<(String, String, String)>> {
+    db.prepare(
+        "SELECT m.name, f.on_update, f.on_delete
+         FROM sqlite_master m, pragma_foreign_key_list(m.name) f
+         WHERE m.type = 'table' AND f.\"table\" = ?1 COLLATE NOCASE ORDER BY m.name, f.id",
+    )?
+    .query_map([table], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+    .collect::<rusqlite::Result<Vec<(String, String, String)>>>()
+    .map(|keys| {
+        keys.into_iter()
+            .flat_map(|(from, on_update, on_delete)| {
+                [("update", on_update), ("delete", on_delete)]
+                    .into_iter()
+                    .filter(|(_, action)| action != "NO ACTION" && action != "RESTRICT")
+                    .map(move |(on, action)| (from.clone(), action, on.to_owned()))
+            })
+            .collect()
+    })
+}
+
 /// What `layers` claim that they mayn't, each said in a line: a name the core or another layer
-/// has, or one with a `:`, which splits a layer's name from its keys, a migration another segment names too or that runs code, and a table, view or trigger the
-/// store or the core keeps or another layer owns.
+/// has, or one with a `:`, which splits a layer's name from its keys, a migration another segment
+/// names too or that runs code, a table, view or trigger the store or the core keeps, but a core
+/// table it adopts, or another layer owns, and a table it adopts but doesn't own, that no core
+/// migration makes, that proves or answers a caller, or that a core table acts on a change to.
 ///
 /// # Errors
 ///
@@ -99,12 +128,33 @@ pub(crate) fn clashes(core: &[Migration], layers: &[Segment]) -> rusqlite::Resul
         }
     }
     attention_clashes(layers, &mut out);
-    if layers.iter().all(|l| l.owns.is_empty()) {
-        return Ok(out);
+    ownership_clashes(core, layers, &mut out)?;
+    Ok(out)
+}
+
+/// What `layers` own that they mayn't, each said in a line into `out`: a name the store keeps, one
+/// a core migration makes that they don't adopt, or one another layer owns, and a table adopted
+/// against [`clashes`]' rules.
+///
+/// # Errors
+///
+/// `SQLite`'s, running the core's migrations in memory to learn what they make.
+fn ownership_clashes(
+    core: &[Migration],
+    layers: &[Segment],
+    out: &mut Vec<String>,
+) -> rusqlite::Result<()> {
+    if layers
+        .iter()
+        .all(|l| l.owns.is_empty() && l.adopts.is_empty())
+    {
+        return Ok(());
     }
-    let made = core_names(core)?;
+    let db = core_db(core)?;
+    let made = names(&db)?;
     let mut owners: BTreeMap<String, &str> = BTreeMap::new();
     for layer in layers {
+        let adopts = |name: &str| layer.adopts.iter().any(|a| a.eq_ignore_ascii_case(name));
         for name in layer.owns {
             let lower = name.to_ascii_lowercase();
             if kept_by_the_store(&lower) {
@@ -112,7 +162,7 @@ pub(crate) fn clashes(core: &[Migration], layers: &[Segment]) -> rusqlite::Resul
                     "{} owns {name}, which only the store keeps",
                     layer.name
                 ));
-            } else if made.contains(&lower) {
+            } else if made.contains(&lower) && !adopts(name) {
                 out.push(format!(
                     "{} owns {name}, which a core migration makes",
                     layer.name
@@ -121,8 +171,32 @@ pub(crate) fn clashes(core: &[Migration], layers: &[Segment]) -> rusqlite::Resul
                 out.push(format!("{} owns {name}, which {first} owns", layer.name));
             }
         }
+        for name in layer.adopts {
+            if !layer.owns.iter().any(|o| o.eq_ignore_ascii_case(name)) {
+                out.push(format!(
+                    "{} adopts {name}, which it doesn't own",
+                    layer.name
+                ));
+            } else if !made.contains(&name.to_ascii_lowercase()) {
+                out.push(format!(
+                    "{} adopts {name}, which no core migration makes",
+                    layer.name
+                ));
+            } else if crate::gate::holds_secrets(name) {
+                out.push(format!(
+                    "{} adopts {name}, which proves or answers a caller",
+                    layer.name
+                ));
+            }
+            for (from, action, on) in acting_on(&db, name)? {
+                out.push(format!(
+                    "{} adopts {name}, which the core's {from} is keyed to, doing {action} on {on}",
+                    layer.name
+                ));
+            }
+        }
     }
-    Ok(out)
+    Ok(())
 }
 
 /// What `layers`' kinds of item claim that they mayn't, each said in a line into `out`: no name,
@@ -274,6 +348,7 @@ mod tests {
             Segment {
                 name: "notes",
                 owns: &["notes", "recent"],
+                adopts: &[],
                 migrations: &[NOTES],
                 events: &[],
                 attention: &[],
@@ -281,12 +356,64 @@ mod tests {
             Segment {
                 name: "pins",
                 owns: &["pins"],
+                adopts: &[],
                 migrations: &[],
                 events: &[],
                 attention: &[],
             },
         ];
         assert_eq!(clashes(MIGRATIONS, &layers).unwrap(), Vec::<String>::new());
+    }
+
+    const BOARDS: &[Migration] = &[migration(
+        "2026-12-14-boards",
+        "CREATE TABLE boards (id INTEGER PRIMARY KEY) STRICT;
+         CREATE TABLE pins (id INTEGER PRIMARY KEY,
+           board INTEGER REFERENCES boards (id) ON DELETE CASCADE) STRICT;
+         CREATE TABLE lists (id INTEGER PRIMARY KEY) STRICT;
+         CREATE TABLE devices (id INTEGER PRIMARY KEY) STRICT;",
+    )];
+
+    const fn adopting(
+        name: &'static str,
+        owns: &'static [&'static str],
+        adopts: &'static [&'static str],
+    ) -> Segment {
+        Segment {
+            name,
+            owns,
+            adopts,
+            migrations: &[],
+            events: &[],
+            attention: &[],
+        }
+    }
+
+    #[test]
+    fn passes_a_layer_adopting_a_core_table_it_owns_that_no_core_table_acts_on() {
+        let layers = [adopting("lists", &["lists", "cards"], &["lists"])];
+        assert_eq!(clashes(BOARDS, &layers).unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn names_each_core_table_a_layer_mayn_t_adopt_and_one_it_owns_unadopted() {
+        let layers = [
+            adopting("a", &["lists"], &[]),
+            adopting("b", &[], &["lists"]),
+            adopting("c", &["cards"], &["cards"]),
+            adopting("d", &["devices"], &["devices"]),
+            adopting("e", &["boards"], &["boards"]),
+        ];
+        assert_eq!(
+            clashes(BOARDS, &layers).unwrap(),
+            [
+                "a owns lists, which a core migration makes",
+                "b adopts lists, which it doesn't own",
+                "c adopts cards, which no core migration makes",
+                "d adopts devices, which proves or answers a caller",
+                "e adopts boards, which the core's pins is keyed to, doing CASCADE on delete",
+            ]
+        );
     }
 
     #[test]
@@ -306,6 +433,7 @@ mod tests {
                     "migrations",
                     "sqlite_sequence",
                 ],
+                adopts: &[],
                 migrations: &[NOTES, CODE],
                 events: &[],
                 attention: &[],
@@ -313,6 +441,7 @@ mod tests {
             Segment {
                 name: "notes",
                 owns: &["NOTES", "schema_version"],
+                adopts: &[],
                 migrations: &[NOTES, CORE_NAMED],
                 events: &[],
                 attention: &[],
@@ -320,6 +449,7 @@ mod tests {
             Segment {
                 name: "core",
                 owns: &[],
+                adopts: &[],
                 migrations: &[],
                 events: &[],
                 attention: &[],
@@ -348,6 +478,7 @@ mod tests {
         let named = |name: &'static str| Segment {
             name,
             owns: &[],
+            adopts: &[],
             migrations: &[],
             events: &[],
             attention: &[],
@@ -395,6 +526,7 @@ mod tests {
         let layer = |name: &'static str, attention: &'static [AttentionKindSpec]| Segment {
             name,
             owns: &[],
+            adopts: &[],
             migrations: &[],
             events: &[],
             attention,
@@ -432,6 +564,7 @@ mod tests {
             Segment {
                 name: "notes",
                 owns: &[],
+                adopts: &[],
                 migrations: &[],
                 events: &[KEPT, CREATED, RENAMED],
                 attention: &[],
@@ -439,6 +572,7 @@ mod tests {
             Segment {
                 name: "pins",
                 owns: &[],
+                adopts: &[],
                 migrations: &[],
                 events: &[KEPT],
                 attention: &[],

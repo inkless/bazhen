@@ -352,7 +352,7 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
 pub(crate) const SELF_IDENTIFIED: &[&str] = &["/v1/hooks", "/v1/hooks/ack"];
 
 /// Whether `path` is one `pattern` names, as Hono matches it: each `:name` one segment, not empty.
-fn matches(pattern: &str, path: &str) -> bool {
+pub(crate) fn matches(pattern: &str, path: &str) -> bool {
     let mut path = path.split('/');
     let mut pattern = pattern.split('/');
     loop {
@@ -452,8 +452,9 @@ pub(crate) async fn http_guard(
 
 /// Identifies every request under `/v1`, and every upgrade, before any route sees it
 /// (foundation-design §9.1): a credential that doesn't hold refuses every route, an agent is
-/// refused every route but those in `AGENT_OPEN`, and only the human may open a stream. Each route
-/// reads who called from its `Caller`. A caller not read in time is told to try again.
+/// refused every path but those of the shapes in `AGENT_OPEN` and those the layers open to agents,
+/// and held to those routes by `opened_routes_only`, and only the human may open a stream. Each
+/// route reads who called from its `Caller`. A caller not read in time is told to try again.
 pub(crate) async fn guard(State(shared): State<Shared>, request: Request, next: Next) -> Response {
     let upgrade = upgrading(request.headers());
     closed_if_refusing(upgrade, decide(shared, request, next, upgrade).await)
@@ -533,7 +534,14 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
     let method = request.method().as_str().to_owned();
     let open = AGENT_OPEN
         .iter()
-        .any(|(m, pattern)| *m == method && matches(pattern, &path));
+        .copied()
+        .chain(
+            shared
+                .agent_open
+                .iter()
+                .map(|(m, p)| (m.as_str(), p.as_str())),
+        )
+        .any(|(m, pattern)| m == method && matches(pattern, &path));
     let caller = caller.unwrap_or(None);
     if caller.is_some() && !open {
         let why = because(how.as_ref());
@@ -541,6 +549,59 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
     }
     request.extensions_mut().insert(Caller(caller));
     next.run(request).await
+}
+
+/// Holds an agent the guard let through, by its path's shape, to the routes opened to agents: the
+/// core's in `AGENT_OPEN` and those the layers open. Layered on the routes, so it reads the route
+/// that serves the request, never the path alone: a pattern a layer opens can't reach a core
+/// route, or another layer's, that a path of its shape lands on.
+pub(crate) async fn opened_routes_only(
+    State(shared): State<Shared>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let Some(Caller(Some(_))) = request.extensions().get::<Caller>() else {
+        return next.run(request).await;
+    };
+    let method = request.method().as_str();
+    let open = request
+        .extensions()
+        .get::<axum::extract::MatchedPath>()
+        .is_some_and(|route| {
+            AGENT_OPEN
+                .iter()
+                .copied()
+                .chain(
+                    shared
+                        .agent_open
+                        .iter()
+                        .map(|(m, p)| (m.as_str(), p.as_str())),
+                )
+                .any(|(m, pattern)| m == method && same_route(pattern, route.as_str()))
+        });
+    if open {
+        return next.run(request).await;
+    }
+    let path = request
+        .extensions()
+        .get::<OriginalUri>()
+        .map_or_else(|| request.uri().path(), |original| original.path());
+    forbidden(&format!("an agent can't use {method} {path}"))
+}
+
+/// Whether `pattern`, as the guard matches one, names the route axum matched as `route`: the same
+/// segments, a parameter where the route has one.
+fn same_route(pattern: &str, route: &str) -> bool {
+    let (mut pattern, mut route) = (pattern.split('/'), route.split('/'));
+    loop {
+        match (pattern.next(), route.next()) {
+            (None, None) => return true,
+            (Some(p), Some(r))
+                if p.starts_with(':') && r.starts_with('{') && !r.starts_with("{*") => {}
+            (Some(p), Some(r)) if p == r && !p.starts_with(':') && !r.starts_with('{') => {}
+            _ => return false,
+        }
+    }
 }
 
 /// The caller as the route reads it: the human where no guard named one.
@@ -1999,10 +2060,9 @@ mod tests {
         fn refuses_an_agent_a_layer_s_routes_on_the_socket_and_over_http() {
             let (_dir, store, thread) = daemon();
             let made = || async { axum::http::StatusCode::CREATED };
-            let layered = crate::layer::Routes {
-                both: Router::new().route("/notes", axum::routing::post(made)),
-                socket_only: Router::new().route("/notes/socket", axum::routing::post(made)),
-            };
+            let layered = crate::layer::Routes::default()
+                .both("/notes", axum::routing::post(made))
+                .socket_only("/notes/socket", axum::routing::post(made));
             let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone());
             shared.peers = reading(Ok(peer(150, &[100, 10, 1], None)));
             let gate = crate::routes::Gate {
@@ -2034,6 +2094,162 @@ mod tests {
                 ]
             );
             thread.finish();
+        }
+
+        #[test]
+        fn lets_an_agent_call_a_layer_s_route_only_on_the_method_and_path_the_layer_opens() {
+            let (_dir, store, thread) = daemon();
+            let made = || async { axum::http::StatusCode::CREATED };
+            let layered = crate::layer::Routes::default()
+                .both("/notes/{id}", axum::routing::post(made).get(made));
+            let open = std::sync::Arc::from([("POST".to_owned(), "/v1/notes/:id".to_owned())]);
+            let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone())
+                .with_agent_open(open);
+            shared.peers = reading(Ok(peer(150, &[100, 10, 1], None)));
+            let socket = socket_router_with(shared, layered);
+            let forbidden = |method: &str, path: &str| {
+                refused(
+                    "forbidden",
+                    &format!(
+                        "an agent can't use {method} {path}: the caller, pid 150, was started \
+                         from {}'s terminal",
+                        agent('1').as_str()
+                    ),
+                )
+            };
+            assert_eq!(
+                [
+                    ask(socket.clone(), "POST", "/v1/notes/n1", &[], None, true),
+                    ask(socket.clone(), "GET", "/v1/notes/n1", &[], None, true),
+                    ask(socket, "POST", "/v1/notes/n1/x", &[], None, true),
+                ],
+                [
+                    (201, json!("")),
+                    forbidden("GET", "/v1/notes/n1"),
+                    forbidden("POST", "/v1/notes/n1/x"),
+                ]
+            );
+            thread.finish();
+        }
+
+        #[test]
+        fn lets_an_agent_through_only_to_the_route_opened_to_it_never_one_its_path_s_shape_lands_on()
+         {
+            let (_dir, store, thread) = daemon();
+            let made = || async { axum::http::StatusCode::CREATED };
+            let both = || {
+                Router::new()
+                    .route("/agents/{id}/{what}", axum::routing::get(made))
+                    .route("/tasks/archive", axum::routing::get(made))
+            };
+            let layered = crate::layer::Routes::default()
+                .both("/agents/{id}/{what}", axum::routing::get(made))
+                .both("/tasks/archive", axum::routing::get(made));
+            let open =
+                std::sync::Arc::from([("GET".to_owned(), "/v1/agents/:id/:what".to_owned())]);
+            let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone())
+                .with_agent_open(open);
+            shared.peers = reading(Ok(peer(150, &[100, 10, 1], None)));
+            let gate = crate::routes::Gate {
+                allow: crate::guard::allowlists(7900, None, &[]),
+                pairing_required: false,
+            };
+            let http = http_router_with(shared.clone(), gate, both());
+            let socket = socket_router_with(shared, layered);
+            let other = format!("/v1/agents/{}/messages", agent('2').as_str());
+            let forbidden =
+                |path: &str| refused("forbidden", &format!("an agent can't use GET {path}"));
+            assert_eq!(
+                [
+                    ask(socket.clone(), "GET", &other, &[], None, true),
+                    ask(http.clone(), "GET", &other, &[HOST], None, true),
+                    ask(socket.clone(), "GET", "/v1/tasks/archive", &[], None, true),
+                    ask(socket, "GET", "/v1/agents/a1/notes", &[], None, true),
+                    ask(http, "GET", "/v1/agents/a1/notes", &[HOST], None, true),
+                ],
+                [
+                    forbidden(&other),
+                    forbidden(&other),
+                    forbidden("/v1/tasks/archive"),
+                    (201, json!("")),
+                    (201, json!("")),
+                ]
+            );
+            thread.finish();
+        }
+
+        #[test]
+        fn refuses_an_agent_where_no_route_matched_and_on_a_route_matched_under_v1_its_pattern_lacks()
+         {
+            use axum::middleware::Next;
+            let (_dir, store, thread) = daemon();
+            let made = || async { axum::http::StatusCode::CREATED };
+            let open = Arc::from([
+                ("GET".to_owned(), "/v1/x".to_owned()),
+                ("GET".to_owned(), "/notes/:id".to_owned()),
+            ]);
+            let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone())
+                .with_agent_open(open);
+            let as_agent = |mut request: axum::extract::Request, next: Next| async move {
+                let caller = super::super::Caller(Some(agent('1')));
+                request.extensions_mut().insert(caller);
+                next.run(request).await
+            };
+            let opened_only = || {
+                axum::middleware::from_fn_with_state(
+                    shared.clone(),
+                    super::super::opened_routes_only,
+                )
+            };
+            let unmatched = Router::new()
+                .fallback(made)
+                .layer(opened_only())
+                .layer(axum::middleware::from_fn(as_agent));
+            let nested = Router::new()
+                .nest(
+                    "/v1",
+                    Router::new()
+                        .route("/notes/{id}", axum::routing::get(made))
+                        .route_layer(opened_only()),
+                )
+                .layer(axum::middleware::from_fn(as_agent));
+            shared.peers = reading(Ok(peer(150, &[100, 10, 1], None)));
+            let gate = crate::routes::Gate {
+                allow: crate::guard::allowlists(7900, None, &[]),
+                pairing_required: false,
+            };
+            let http = http_router(shared, gate);
+            let forbidden =
+                |path: &str| refused("forbidden", &format!("an agent can't use GET {path}"));
+            assert_eq!(
+                [
+                    ask(unmatched, "GET", "/v1/x", &[], None, false),
+                    ask(nested, "GET", "/v1/notes/n1", &[], None, false),
+                    ask(http, "GET", "/v1/daemon/doctor", &[HOST], None, true),
+                ],
+                [
+                    forbidden("/v1/x"),
+                    forbidden("/v1/notes/n1"),
+                    (404, json!("404 Not Found")),
+                ]
+            );
+            thread.finish();
+        }
+
+        #[test]
+        fn names_a_route_by_its_whole_pattern_a_parameter_where_it_has_one() {
+            assert_eq!(
+                [
+                    super::super::same_route("/v1/x/:id", "/v1/x/{id}"),
+                    super::super::same_route("/x/:id", "/v1/x/{id}"),
+                    super::super::same_route("/v1/x/:id", "/x/{id}"),
+                    super::super::same_route("/v1/x/:id", "/v1/x/{*rest}"),
+                    super::super::same_route("/v1/x/:id", "/v1/x/y"),
+                    super::super::same_route("/v1/x/y", "/v1/x/{id}"),
+                    super::super::same_route("/v1/x", "/v1/x/{id}"),
+                ],
+                [true, false, false, false, false, false, false]
+            );
         }
 
         /// A terminal's text in keys.toml is the human's writing: an agent is refused the bindings'

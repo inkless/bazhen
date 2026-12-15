@@ -19,6 +19,7 @@ use std::sync::{Arc, OnceLock};
 
 use axum::Router;
 use axum::response::Response;
+use axum::routing::MethodRouter;
 use bazhen_protocol::agents::LaunchAgentRequest;
 pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode};
 use bazhen_protocol::edge::is_key_length;
@@ -27,8 +28,12 @@ pub use bazhen_protocol::mail::AttentionAction;
 pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName};
 pub use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::waits::{CORE_WAITS, is_wait_kind};
-pub use bazhen_store::{Actor, AppendError, AttentionKindSpec, EventKind, LayerEvent};
+pub use bazhen_store::{
+    AppendError, AttentionKindSpec, EventKind, LayerActor, LayerEvent, OnceError,
+};
 use bazhen_store::{Gated, Migration, Owner, Segment};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -47,6 +52,10 @@ pub struct Layer {
     pub name: &'static str,
     /// The tables, views and triggers it made or adopted: its SQL may touch these alone.
     pub owns: &'static [&'static str],
+    /// The core's tables it takes over, each in `owns`: a core migration made it, no core table
+    /// acts on a change to its rows, and none proves or answers a caller, or the daemon refuses to
+    /// start. Its first migration rebuilds each without foreign keys into the core's tables.
+    pub adopts: &'static [&'static str],
     /// Its migrations, run after the core's in their order. A shipped one never changes.
     pub migrations: &'static [Migration],
     /// The event types it appends, through [`LayerTx::append`]: named as no core type and no other
@@ -61,6 +70,10 @@ pub struct Layer {
     pub waits: &'static [WaitKindSpec],
     /// Its routes, given the handle each request's caller acts through.
     pub routes: fn(RouteCore) -> Routes,
+    /// Which of its routes an agent may call, each a method and the path its routes name, as
+    /// `/notes/{id}`; an agent is refused every other. A path it doesn't route on that method, or
+    /// one only the human may use, refuses the daemon's start.
+    pub agent_open: &'static [(&'static str, &'static str)],
     /// Starts what it runs beside the daemon, on `TaskTracker`, which the daemon waits on as it
     /// stops, once the token is cancelled.
     pub start: fn(WorkCore, CancellationToken, &TaskTracker),
@@ -82,11 +95,13 @@ impl Layer {
         Self {
             name,
             owns: &[],
+            adopts: &[],
             migrations: &[],
             events: &[],
             attention: &[],
             waits: &[],
             routes: |_| Routes::default(),
+            agent_open: &[],
             start: |_, _, _| {},
             roles: None,
             mail: None,
@@ -97,6 +112,7 @@ impl Layer {
         Segment {
             name: self.name,
             owns: self.owns,
+            adopts: self.adopts,
             migrations: self.migrations,
             events: self.events,
             attention: self.attention,
@@ -179,12 +195,40 @@ impl fmt::Debug for PeerMail<'_> {
 }
 
 /// A layer's routes, their paths under `/v1`: those on the socket and loopback HTTP alike, and
-/// those on the socket alone. The core's caller guard is on each, so an agent reaches none of them,
-/// and a caller is the human's or refused.
+/// those on the socket alone. The core's caller guard is on each, so an agent reaches only those
+/// the layer opens to agents, and a caller is the human's or refused. Built a route at a time, so
+/// the core knows each one's path, which axum doesn't tell.
 #[derive(Debug, Default, Clone)]
 pub struct Routes {
-    pub both: Router,
-    pub socket_only: Router,
+    pub(crate) both: Router,
+    pub(crate) socket_only: Router,
+    paths: Vec<String>,
+}
+
+impl Routes {
+    /// These routes, and `route` on `path`, under `/v1`, on the socket and loopback HTTP alike.
+    ///
+    /// # Panics
+    ///
+    /// Where axum's `Router::route` does, which refuses the daemon's start naming the layer.
+    #[must_use]
+    pub fn both(mut self, path: &str, route: MethodRouter) -> Self {
+        self.both = self.both.route(path, route);
+        self.paths.push(format!("/v1{path}"));
+        self
+    }
+
+    /// These routes, and `route` on `path`, under `/v1`, on the socket alone.
+    ///
+    /// # Panics
+    ///
+    /// Where axum's `Router::route` does, which refuses the daemon's start naming the layer.
+    #[must_use]
+    pub fn socket_only(mut self, path: &str, route: MethodRouter) -> Self {
+        self.socket_only = self.socket_only.route(path, route);
+        self.paths.push(format!("/v1{path}"));
+        self
+    }
 }
 
 /// What every handle of a layer's holds: the store, what the layer owns there, and the agents
@@ -243,8 +287,10 @@ impl fmt::Debug for Launch {
     }
 }
 
-/// The rule a layer's own key holds to, as a refusal of its launch names it.
-pub const LAYER_KEY_RULE: &str = "a layer's idempotencyKey is 1 to 200 characters";
+/// The rule a layer's own key holds to, as a refusal of its launch names it. A launch's key is
+/// kept beside the layer's once keys, which start with `once:`.
+pub const LAYER_KEY_RULE: &str =
+    "a layer's idempotencyKey is 1 to 200 characters, and a launch's doesn't start with once:";
 
 /// Why a layer's launch launched nothing.
 #[derive(Debug, thiserror::Error)]
@@ -278,19 +324,17 @@ impl Refused {
 #[derive(Debug, Clone)]
 pub struct RouteCore(Handle);
 
-/// A handle writing for the human, whose request the caller guard let through.
+/// A handle writing for a request's caller, as the caller guard found it: the human, or an agent
+/// on a route the layer opens to agents, whose writes name it.
 #[derive(Debug, Clone)]
-pub struct ActingCore(Handle);
+pub struct ActingCore {
+    handle: Handle,
+    actor: LayerActor,
+}
 
 /// The handle of what a layer starts beside the daemon, which writes for the system.
 #[derive(Debug, Clone)]
 pub struct WorkCore(Handle);
-
-/// An agent called a layer's route: none may write through one yet, and an event has no actor
-/// to name an agent by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("an agent can't act through a layer's route")]
-pub struct AgentCaller;
 
 /// The daemon's store has closed, as it does when the daemon stops, or a read panicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -300,14 +344,14 @@ pub struct Unavailable;
 impl Handle {
     async fn write<T, E>(
         &self,
-        actor: Actor,
+        actor: LayerActor,
         job: impl FnOnce(&LayerTx<'_>) -> Result<T, E> + Send + 'static,
     ) -> Result<Result<T, E>, Unavailable>
     where
         T: Send + 'static,
         E: From<rusqlite::Error> + Send + 'static,
     {
-        let owner = self.owner;
+        let (owner, layer) = (self.owner, self.layer);
         self.store
             .run(move |store| {
                 store.write(|w| {
@@ -315,6 +359,7 @@ impl Handle {
                         gated: w.gated(owner),
                         writer: w,
                         owner,
+                        layer,
                         actor,
                     })
                 })
@@ -341,7 +386,7 @@ impl Handle {
 
     async fn launch<T, E>(
         &self,
-        actor: Actor,
+        actor: LayerActor,
         launch: Launch,
         also: impl FnOnce(&LayerTx<'_>, &AgentId) -> Result<T, E> + Send + 'static,
     ) -> Result<(LaunchAgentResponse, Option<T>), LaunchError<E>>
@@ -349,7 +394,8 @@ impl Handle {
         T: Send + 'static,
         E: Send + 'static,
     {
-        if !is_key_length(&launch.idempotency_key) {
+        let key = &launch.idempotency_key;
+        if !is_key_length(key) || key.starts_with("once:") {
             let rule = LAYER_KEY_RULE.to_owned();
             return Err(LaunchError::Refused(Refused(AgentError::Invalid(rule))));
         }
@@ -367,7 +413,7 @@ impl Handle {
             permission_mode: launch.permission_mode,
             session: None,
         };
-        let owner = self.owner;
+        let (owner, layer) = (self.owner, self.layer);
         let given = Given {
             prompt: launch.prompt,
             labels: launch.labels,
@@ -378,6 +424,7 @@ impl Handle {
                     gated: w.gated(owner),
                     writer: w,
                     owner,
+                    layer,
                     actor,
                 },
                 agent,
@@ -411,15 +458,16 @@ impl RouteCore {
         })
     }
 
-    /// A handle writing for `caller`, the request's as the caller guard found it: the human.
-    ///
-    /// # Errors
-    ///
-    /// [`AgentCaller`], for an agent's call.
-    pub fn acting_for(&self, caller: &Caller) -> Result<ActingCore, AgentCaller> {
-        match caller.agent() {
-            None => Ok(ActingCore(self.0.clone())),
-            Some(_) => Err(AgentCaller),
+    /// A handle writing for `caller`, the request's as the caller guard found it: the human, or an
+    /// agent, which the guard lets through only to a route its layer opens to agents
+    /// ([`Layer::agent_open`]).
+    #[must_use]
+    pub fn acting_for(&self, caller: &Caller) -> ActingCore {
+        ActingCore {
+            handle: self.0.clone(),
+            actor: caller
+                .agent()
+                .map_or(LayerActor::User, |agent| LayerActor::Agent(agent.clone())),
         }
     }
 
@@ -444,7 +492,7 @@ impl RouteCore {
 
 impl ActingCore {
     /// Runs `job` in one write transaction on the writer's thread, committed only when it answers
-    /// `Ok`. What it appends came from the human.
+    /// `Ok`. What it appends came from the caller.
     ///
     /// # Errors
     ///
@@ -457,11 +505,40 @@ impl ActingCore {
         T: Send + 'static,
         E: From<rusqlite::Error> + Send + 'static,
     {
-        self.0.write(Actor::User, job).await
+        self.handle.write(self.actor.clone(), job).await
+    }
+
+    /// Runs `job` as [`ActingCore::write`] does, once per the layer's idempotency `key`: a repeat
+    /// of the same `request`, the request's JSON text, is answered what the first was without
+    /// running `job`, and the same key for another request is refused.
+    ///
+    /// # Errors
+    ///
+    /// [`Unavailable`]; otherwise what `job` answered, or [`OnceError`] as `E`.
+    pub async fn once<R, E>(
+        &self,
+        key: &str,
+        request: &str,
+        job: impl FnOnce(&LayerTx<'_>) -> Result<R, E> + Send + 'static,
+    ) -> Result<Result<R, E>, Unavailable>
+    where
+        R: Serialize + DeserializeOwned + Send + 'static,
+        E: From<OnceError> + From<rusqlite::Error> + Send + 'static,
+    {
+        let (key, request) = (key.to_owned(), request.to_owned());
+        self.write(move |tx| {
+            if let Some(prior) = tx.replay(&key, &request)? {
+                return Ok(prior);
+            }
+            let response = job(tx)?;
+            tx.answered(&key, &request, &response)?;
+            Ok(response)
+        })
+        .await
     }
 
     /// Launches an agent with `launch`'s prompt, as the human's launch does, and runs `also` in
-    /// the transaction that records it, its writes the human's: a refusal of either records
+    /// the transaction that records it, its writes the caller's: a refusal of either records
     /// nothing. Its answer is the launch's, and what `also` answered, none for a repeat of the
     /// key, which answers what the first launch did without running `also` again.
     ///
@@ -477,7 +554,7 @@ impl ActingCore {
         T: Send + 'static,
         E: Send + 'static,
     {
-        self.0.launch(Actor::User, launch, also).await
+        self.handle.launch(self.actor.clone(), launch, also).await
     }
 
     /// Runs `job` on a read-only connection of its own, off the async threads.
@@ -489,13 +566,13 @@ impl ActingCore {
         &self,
         job: impl FnOnce(&Gated<'_>) -> rusqlite::Result<T> + Send + 'static,
     ) -> Result<rusqlite::Result<T>, Unavailable> {
-        self.0.reading(job).await
+        self.handle.reading(job).await
     }
 
     /// The id of the newest event committed, changing as each commit adds one.
     #[must_use]
     pub fn committed(&self) -> watch::Receiver<u64> {
-        self.0.committed()
+        self.handle.committed()
     }
 }
 
@@ -528,7 +605,7 @@ impl WorkCore {
         T: Send + 'static,
         E: From<rusqlite::Error> + Send + 'static,
     {
-        self.0.write(Actor::System, job).await
+        self.0.write(LayerActor::System, job).await
     }
 
     /// Launches an agent with `launch`'s prompt, as the human's launch does, and runs `also` in
@@ -548,7 +625,7 @@ impl WorkCore {
         T: Send + 'static,
         E: Send + 'static,
     {
-        self.0.launch(Actor::System, launch, also).await
+        self.0.launch(LayerActor::System, launch, also).await
     }
 
     /// Runs `job` on a read-only connection of its own, off the async threads.
@@ -576,19 +653,20 @@ pub struct LayerTx<'a> {
     gated: Gated<'a>,
     writer: &'a bazhen_store::Writer<'a>,
     owner: Owner,
-    actor: Actor,
+    layer: &'static str,
+    actor: LayerActor,
 }
 
 impl LayerTx<'_> {
-    /// Appends `event`, of a type the layer appends, in this transaction, from the human or the
-    /// system as its handle writes for, answering its id. Once it commits, the event stream sends
-    /// it, its payload cut to the keys its type streams.
+    /// Appends `event`, of a type the layer appends, in this transaction, from the human, the
+    /// system or the agent its handle writes for, answering its id. Once it commits, the event
+    /// stream sends it, its payload cut to the keys its type streams.
     ///
     /// # Errors
     ///
     /// [`AppendError`]: refused for a type the layer doesn't append.
     pub fn append(&self, event: &LayerEvent) -> Result<u64, AppendError> {
-        self.writer.append_layer(self.owner, self.actor, event)
+        self.writer.append_layer(self.owner, &self.actor, event)
     }
 
     /// Opens an item for the human of `kind`, one of the layer's kinds, about `agent`, in this
@@ -599,7 +677,43 @@ impl LayerTx<'_> {
     /// [`AppendError`]: refused for a kind the layer doesn't raise.
     pub fn raise(&self, kind: &str, agent: &AgentId) -> Result<AttentionId, AppendError> {
         self.writer
-            .raise_layer_attention(self.owner, self.actor, kind, agent)
+            .raise_layer_attention(self.owner, &self.actor, kind, agent)
+    }
+
+    /// The answer first given to the layer's idempotency `key`, if it was given for `request`,
+    /// for a request whose answer comes after work it does outside the transaction. A layer's keys
+    /// are its own: no other layer's, none of its launches' and none of the core's meet them.
+    ///
+    /// # Errors
+    ///
+    /// [`OnceError::Conflict`] when the key was first used for another request.
+    pub fn replay<R: DeserializeOwned>(
+        &self,
+        key: &str,
+        request: &str,
+    ) -> Result<Option<R>, OnceError> {
+        self.writer.replay(&self.keyed(key), request)
+    }
+
+    /// Records `response` as the answer to the layer's idempotency `key` for `request`, in this
+    /// transaction, for [`LayerTx::replay`].
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, or `serde_json`'s writing the answer.
+    pub fn answered<R: Serialize>(
+        &self,
+        key: &str,
+        request: &str,
+        response: &R,
+    ) -> Result<(), OnceError> {
+        self.writer.answered(&self.keyed(key), request, response)
+    }
+
+    /// The layer's `key` as the store keeps it, under the layer's name, which holds no `:`, apart
+    /// from the keys of the layer's launches.
+    fn keyed(&self, key: &str) -> String {
+        format!("layer:{}:once:{key}", self.layer)
     }
 
     /// Withdraws the open item `id`, of one of the layer's kinds, in this transaction: it no
@@ -610,7 +724,7 @@ impl LayerTx<'_> {
     /// [`AppendError`]: refused for an item of a core kind or another layer's, or one not open.
     pub fn withdraw(&self, id: &AttentionId) -> Result<u64, AppendError> {
         self.writer
-            .close_layer_attention(self.owner, self.actor, id)
+            .close_layer_attention(self.owner, &self.actor, id)
     }
 }
 
@@ -802,9 +916,9 @@ fn said(refusal: &(dyn Any + Send)) -> &str {
         .unwrap_or("routes that overlap")
 }
 
-/// Whether `routes` join both of the core's routers. axum panics at a path served twice and at a
-/// second fallback; its panic is caught here, said in the line it returns, so a layer's routes
-/// refuse the daemon's start instead of ending it.
+/// Whether `routes` join both of the core's routers. axum panics at a path served twice; its
+/// panic is caught here, said in the line it returns, so a layer's routes refuse the daemon's
+/// start instead of ending it.
 fn joining(store: &Writer, routes: &Routes) -> Result<(), String> {
     let shared = Shared::new("", Stop::default(), store.clone());
     let gate = Gate {
@@ -824,13 +938,14 @@ fn joining(store: &Writer, routes: &Routes) -> Result<(), String> {
 /// # Errors
 ///
 /// A line naming the first layer the store didn't open with, or whose routes take a path the core
-/// or an earlier layer serves, or bring a fallback of their own.
+/// or an earlier layer serves.
 pub(crate) fn routes(
     store: &Writer,
     layers: &[Layer],
     agents: &Launcher,
-) -> Result<Routes, String> {
+) -> Result<(Routes, AgentOpen), String> {
     let mut all = Routes::default();
+    let mut built = Vec::new();
     for (layer, owner) in owners(store, layers)? {
         let core = RouteCore::new(store.clone(), owner, layer.name, Arc::clone(agents));
         let own = catch_unwind(AssertUnwindSafe(|| (layer.routes)(core))).map_err(|refusal| {
@@ -849,6 +964,7 @@ pub(crate) fn routes(
         let joined = catch_unwind(AssertUnwindSafe(|| Routes {
             both: all.both.clone().merge(own.both.clone()),
             socket_only: all.socket_only.clone().merge(own.socket_only.clone()),
+            paths: [all.paths.clone(), own.paths.clone()].concat(),
         }))
         .map_err(|refusal| said(refusal.as_ref()).to_owned())
         .and_then(|joined| joining(store, &joined).map(|()| joined))
@@ -859,8 +975,131 @@ pub(crate) fn routes(
             )
         })?;
         all = joined;
+        built.push((layer, own));
     }
-    Ok(all)
+    let served = [crate::routes::core_paths(), all.paths.clone()].concat();
+    let mut open = Vec::new();
+    for (layer, own) in &built {
+        open.extend(opened(layer, own, &served)?);
+    }
+    Ok((all, open.into()))
+}
+
+/// The routes of the layers an agent may call, each a method and a path pattern under `/v1` as
+/// the caller guard matches one.
+pub(crate) type AgentOpen = Arc<[(String, String)]>;
+
+/// What of `own`, `layer`'s routes, it opens to agents, under `/v1`, given the path of every route
+/// the daemon `served`.
+///
+/// # Errors
+///
+/// A line naming the first it doesn't route on its method, the first only the human may use, and
+/// the first some of whose paths another route serves, which refuses an agent.
+fn opened(layer: &Layer, own: &Routes, served: &[String]) -> Result<Vec<(String, String)>, String> {
+    if layer.agent_open.is_empty() {
+        return Ok(Vec::new());
+    }
+    let probe = catch_unwind(AssertUnwindSafe(|| {
+        own.both
+            .clone()
+            .merge(own.socket_only.clone())
+            .route_layer(axum::middleware::from_fn(
+                |_: axum::extract::Request, _: axum::middleware::Next| async {
+                    axum::http::StatusCode::IM_A_TEAPOT
+                },
+            ))
+            .method_not_allowed_fallback(|| async { axum::http::StatusCode::METHOD_NOT_ALLOWED })
+    }))
+    .ok();
+    layer
+        .agent_open
+        .iter()
+        .map(|&(method, path)| {
+            let refused = |why: &str| {
+                format!(
+                    "layer {} opens {method} {path} to agents, {why}",
+                    layer.name
+                )
+            };
+            let segments: Option<Vec<(String, &str)>> = path
+                .split('/')
+                .map(|segment| match segment.strip_prefix('{') {
+                    None => Some((segment.to_owned(), segment)),
+                    Some(param) => param
+                        .strip_suffix('}')
+                        .filter(|name| !name.is_empty() && !name.starts_with('*'))
+                        .map(|name| (format!(":{name}"), "x")),
+                })
+                .collect();
+            let Some(segments) = segments.filter(|_| path.starts_with('/')) else {
+                return Err(refused("a path the guard can't match"));
+            };
+            let (pattern, sample): (Vec<String>, Vec<&str>) = segments.into_iter().unzip();
+            let (pattern, sample) = (format!("/v1{}", pattern.join("/")), sample.join("/"));
+            if !probe
+                .as_ref()
+                .is_some_and(|probe| routed(probe, method, &sample))
+            {
+                return Err(refused("which it doesn't route"));
+            }
+            if crate::callers::HUMANS_ONLY
+                .iter()
+                .any(|(human, _)| crate::callers::matches(human, &format!("/v1{sample}")))
+            {
+                return Err(refused("which only the human may use"));
+            }
+            if let Some(route) = served.iter().find(|route| lands_elsewhere(&pattern, route)) {
+                return Err(refused(&format!("where {route} serves some of its paths")));
+            }
+            Ok((method.to_owned(), pattern))
+        })
+        .collect()
+}
+
+/// Whether some path `pattern` admits, as the guard matches one, lands on `route` instead, as axum
+/// routes a path: a segment it names where the pattern takes any, before any the pattern names
+/// where it takes any, which axum prefers. A catch-all is taken last.
+fn lands_elsewhere(pattern: &str, route: &str) -> bool {
+    let pattern: Vec<&str> = pattern.split('/').collect();
+    let mut steals = None;
+    for (at, segment) in route.split('/').enumerate() {
+        if segment.starts_with("{*") {
+            return at < pattern.len() && steals == Some(true);
+        }
+        let Some(admitted) = pattern.get(at) else {
+            return false;
+        };
+        match (admitted.starts_with(':'), segment.starts_with('{')) {
+            (false, false) if admitted != &segment => return false,
+            (true, false) => {
+                steals.get_or_insert(true);
+            }
+            (false, true) => {
+                steals.get_or_insert(false);
+            }
+            _ => {}
+        }
+    }
+    route.split('/').count() == pattern.len() && steals == Some(true)
+}
+
+/// Whether `probe`, a layer's routes each answering a teapot past a method's refusal, routes
+/// `method` on `path`. Its routes answer at once, so one poll answers.
+fn routed(probe: &Router, method: &str, path: &str) -> bool {
+    use std::future::Future as _;
+    use tower::ServiceExt as _;
+    let Ok(request) = axum::http::Request::builder()
+        .method(method)
+        .uri(path)
+        .body(axum::body::Body::empty())
+    else {
+        return false;
+    };
+    let answer = std::pin::pin!(probe.clone().oneshot(request))
+        .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()));
+    matches!(answer, std::task::Poll::Ready(Ok(response))
+        if response.status() == axum::http::StatusCode::IM_A_TEAPOT)
 }
 
 /// What reads the roles from the config folder `config` for the one of `layers` that gives them,
@@ -969,24 +1208,17 @@ mod tests {
     };
 
     fn notes(core: RouteCore) -> Routes {
-        Routes {
-            both: Router::new()
-                .route("/notes", get(count).post(add))
-                .route("/notes/kept", post(keep))
-                .with_state(core.clone()),
-            socket_only: Router::new()
-                .route("/notes/terminals", post(reach))
-                .with_state(core),
-        }
+        Routes::default()
+            .both("/notes", get(count).post(add).with_state(core.clone()))
+            .both("/notes/kept", post(keep).with_state(core.clone()))
+            .socket_only("/notes/terminals", post(reach).with_state(core))
     }
 
     async fn add(
         State(core): State<RouteCore>,
         Extension(caller): Extension<Caller>,
     ) -> StatusCode {
-        let Ok(acting) = core.acting_for(&caller) else {
-            return StatusCode::FORBIDDEN;
-        };
+        let acting = core.acting_for(&caller);
         match acting
             .write(|tx| tx.execute("INSERT INTO notes (body) VALUES ('a')", ()))
             .await
@@ -1010,9 +1242,7 @@ mod tests {
         State(core): State<RouteCore>,
         Extension(caller): Extension<Caller>,
     ) -> StatusCode {
-        let Ok(acting) = core.acting_for(&caller) else {
-            return StatusCode::FORBIDDEN;
-        };
+        let acting = core.acting_for(&caller);
         match acting.write(|tx| tx.append(&kept())).await {
             Ok(Ok(_)) => StatusCode::CREATED,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
@@ -1028,9 +1258,7 @@ mod tests {
 
     /// A core table, which the layer doesn't own.
     async fn reach(State(core): State<RouteCore>, Extension(caller): Extension<Caller>) -> String {
-        let Ok(acting) = core.acting_for(&caller) else {
-            return "an agent".to_owned();
-        };
+        let acting = core.acting_for(&caller);
         let wrote = acting
             .write(|tx| tx.execute("DELETE FROM terminals", ()))
             .await;
@@ -1080,8 +1308,9 @@ mod tests {
     /// The socket's router and loopback HTTP's, the human's caller on each, with `LAYER`'s
     /// routes.
     fn routers(writer: &Writer) -> (Router, Router) {
-        let layered = routes(writer, &[LAYER], &Launcher::default()).unwrap();
-        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer.clone());
+        let (layered, open) = routes(writer, &[LAYER], &Launcher::default()).unwrap();
+        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer.clone())
+            .with_agent_open(open);
         let gate = crate::routes::Gate {
             allow: crate::guard::allowlists(7900, None, &[]),
             pairing_required: false,
@@ -1133,8 +1362,7 @@ mod tests {
             "notes",
             Launcher::default(),
         )
-        .acting_for(&Caller(None))
-        .unwrap();
+        .acting_for(&Caller(None));
         let id = runtime()
             .block_on(core.write(|tx| tx.append(&kept())))
             .unwrap()
@@ -1412,8 +1640,53 @@ mod tests {
     }
 
     #[test]
-    fn refuses_an_agent_s_call_to_a_layer_s_route_and_writes_nothing() {
-        let dir = TempDir::new("layer-actor-refused");
+    fn answers_a_repeat_of_a_layer_s_key_as_first_refuses_it_for_another_request_and_keeps_it_apart_from_the_core_s()
+     {
+        let dir = TempDir::new("layer-once");
+        let writer = layered_store(&dir);
+        let acting = RouteCore::new(
+            writer.clone(),
+            writer.owner(LAYER.name).unwrap(),
+            LAYER.name,
+            Launcher::default(),
+        )
+        .acting_for(&Caller(None));
+        let note = |request: &'static str| {
+            let noting = acting.once("k", request, |tx| {
+                tx.execute("INSERT INTO notes (body) VALUES ('a')", ())?;
+                Ok::<_, OnceError>(
+                    tx.query_row("SELECT count(*) FROM notes", (), |row| row.get::<_, i64>(0))?,
+                )
+            });
+            runtime()
+                .block_on(noting)
+                .unwrap()
+                .map_err(|e| e.to_string())
+        };
+        let noted = [note("{}"), note("{}"), note("{\"b\":1}")];
+        let core = runtime()
+            .block_on(writer.run(|store| store.once::<i64, OnceError>("k", "{}", |_| Ok(7))))
+            .unwrap()
+            .map_err(|e| e.to_string());
+        assert_eq!(
+            (noted, core),
+            (
+                [
+                    Ok(1),
+                    Ok(1),
+                    Err(
+                        "idempotency key \"layer:notes:once:k\" was already used for another request"
+                            .to_owned()
+                    )
+                ],
+                Ok(7)
+            )
+        );
+    }
+
+    #[test]
+    fn credits_what_a_route_appends_for_an_agent_s_call_to_the_agent() {
+        let dir = TempDir::new("layer-actor-agent");
         let writer = layered_store(&dir);
         let core = RouteCore::new(
             writer.clone(),
@@ -1421,13 +1694,12 @@ mod tests {
             LAYER.name,
             Launcher::default(),
         );
-        let agent = Caller(Some(AgentId::mint(1, [1; 16])));
-        let status = runtime().block_on(keep(State(core.clone()), Extension(agent.clone())));
+        let agent = AgentId::mint(1, [1; 16]);
+        let status = runtime().block_on(keep(State(core), Extension(Caller(Some(agent.clone())))));
         assert_eq!(
-            (status, core.acting_for(&agent).map(|_| ())),
-            (StatusCode::FORBIDDEN, Err(AgentCaller))
+            (status, actors(&writer)),
+            (StatusCode::CREATED, vec![agent.as_str().to_owned()])
         );
-        assert_eq!(actors(&writer), Vec::<String>::new());
     }
 
     const OTHERS: &[Migration] = &[Migration {
@@ -1442,6 +1714,7 @@ mod tests {
         let other = Segment {
             name: "other",
             owns: &["others"],
+            adopts: &[],
             migrations: OTHERS,
             events: &[],
             attention: &[],
@@ -1455,24 +1728,11 @@ mod tests {
     }
 
     fn on_health(_: RouteCore) -> Routes {
-        Routes {
-            both: Router::new().route("/health", get(made)),
-            socket_only: Router::new(),
-        }
+        Routes::default().both("/health", get(made))
     }
 
     fn on_notes(_: RouteCore) -> Routes {
-        Routes {
-            both: Router::new(),
-            socket_only: Router::new().route("/notes", post(made)),
-        }
-    }
-
-    fn falling_back(_: RouteCore) -> Routes {
-        Routes {
-            both: Router::new().route("/others", get(made)).fallback(made),
-            socket_only: Router::new(),
-        }
+        Routes::default().socket_only("/notes", post(made))
     }
 
     #[test]
@@ -1488,7 +1748,6 @@ mod tests {
         let refusals = [
             routes(&writer, &[LAYER, other(on_health)], &Launcher::default()).map(drop),
             routes(&writer, &[LAYER, other(on_notes)], &Launcher::default()).map(drop),
-            routes(&writer, &[LAYER, other(falling_back)], &Launcher::default()).map(drop),
             routes(
                 &writer,
                 &[LAYER, Layer::named("ghost")],
@@ -1507,28 +1766,93 @@ mod tests {
                      Handler for `POST /notes` already exists"
                         .to_owned()
                 ),
-                Err("layer other's routes clash with the core's: Cannot merge two `Router`s that \
-                     both have a fallback"
-                    .to_owned()),
                 Err("layer ghost isn't one its store opened with".to_owned()),
             ]
         );
     }
 
+    fn opening(_: RouteCore) -> Routes {
+        Routes::default()
+            .both("/others/{id}", post(made))
+            .both("/agents/{id}/{what}", get(made))
+            .both("/notes/{id}", get(made))
+            .socket_only("/devices/mine/revoke", post(made))
+    }
+
+    #[test]
+    fn opens_to_agents_only_a_path_a_layer_routes_on_its_method_that_no_other_route_takes_or_the_human_keeps()
+     {
+        let dir = TempDir::new("layer-agent-open");
+        let writer = two_layered_store(&dir);
+        let opened = |agent_open| {
+            let other = Layer {
+                owns: &["others"],
+                migrations: OTHERS,
+                routes: opening,
+                agent_open,
+                ..Layer::named("other")
+            };
+            routes(&writer, &[LAYER, other], &Launcher::default()).map(|(_, open)| open.to_vec())
+        };
+        let refused =
+            |what: &str, why: &str| Err(format!("layer other opens {what} to agents, {why}"));
+        assert_eq!(
+            [
+                opened(&[("POST", "/others/{id}")]),
+                opened(&[("GET", "/others/{id}")]),
+                opened(&[("POST", "/others")]),
+                opened(&[("POST", "/others/{*rest}")]),
+                opened(&[("POST", "/devices/mine/revoke")]),
+                opened(&[("GET", "/agents/{id}/{what}")]),
+                opened(&[("GET", "/notes/{id}")]),
+            ],
+            [
+                Ok(vec![("POST".to_owned(), "/v1/others/:id".to_owned())]),
+                refused("GET /others/{id}", "which it doesn't route"),
+                refused("POST /others", "which it doesn't route"),
+                refused("POST /others/{*rest}", "a path the guard can't match"),
+                refused("POST /devices/mine/revoke", "which only the human may use"),
+                refused(
+                    "GET /agents/{id}/{what}",
+                    "where /v1/agents/{id}/rename serves some of its paths",
+                ),
+                refused(
+                    "GET /notes/{id}",
+                    "where /v1/notes/kept serves some of its paths",
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn opens_a_path_to_agents_for_one_layer_alone() {
+        let dir = TempDir::new("layer-agent-open-twice");
+        let writer = two_layered_store(&dir);
+        let notes = Layer {
+            agent_open: &[("POST", "/notes")],
+            ..LAYER
+        };
+        let other = Layer {
+            owns: &["others"],
+            migrations: OTHERS,
+            routes: opening,
+            agent_open: &[("POST", "/notes")],
+            ..Layer::named("other")
+        };
+        assert_eq!(
+            routes(&writer, &[notes, other], &Launcher::default()).map(drop),
+            Err("layer other opens POST /notes to agents, which it doesn't route".to_owned())
+        );
+    }
+
     fn unrooted(_: RouteCore) -> Routes {
-        Routes {
-            both: Router::new().route("notes", get(made)),
-            socket_only: Router::new(),
-        }
+        Routes::default().both("notes", get(made))
     }
 
     fn twice(_: RouteCore) -> Routes {
-        Routes {
-            both: Router::new()
-                .route("/others", get(made))
-                .route("/others", get(made)),
-            socket_only: Router::new(),
-        }
+        Routes::default()
+            .both("/others", get(made))
+            .both("/others", get(made))
     }
 
     #[test]
@@ -1573,6 +1897,29 @@ mod tests {
         let owner = f.store.owner(LAYER.name).unwrap();
         let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
         (f, core)
+    }
+
+    #[test]
+    fn keeps_a_layer_s_once_keys_apart_from_its_launches() {
+        let stub = StubHarness::new(pull());
+        let f = setup_with(Setup {
+            harnesses: stub.served_as(HarnessId::ClaudeCode),
+            layers: SEGMENTS,
+            ..Setup::default()
+        });
+        let agents = Launcher::default();
+        agents.get_or_init(|| Arc::clone(&f.agents));
+        let owner = f.store.owner(LAYER.name).unwrap();
+        let acting =
+            RouteCore::new(f.store.clone(), owner, LAYER.name, agents).acting_for(&Caller(None));
+        runtime()
+            .block_on(acting.launch(launch("k-1"), |_, _| Ok::<_, OnceError>(())))
+            .unwrap();
+        let once = runtime()
+            .block_on(acting.once("k-1", "{}", |_| Ok::<_, OnceError>(5)))
+            .unwrap()
+            .map_err(|e| e.to_string());
+        assert_eq!(once, Ok(5));
     }
 
     fn launch(key: &str) -> Launch {
@@ -1822,6 +2169,23 @@ mod tests {
                 notes_of(&f)
             ),
             (Err(StatusCode::CONFLICT), first, 1, 1)
+        );
+    }
+
+    #[test]
+    fn refuses_a_launch_whose_own_key_starts_as_the_layer_s_once_keys_do() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let said = ["once:k-1", "once", "k-1:once:"].map(|key| {
+            match runtime().block_on(core.launch(launch(key), keeping)) {
+                Ok(_) => Ok(()),
+                Err(LaunchError::Refused(refused)) => Err(refused.to_string()),
+                Err(other) => panic!("{other:?}"),
+            }
+        });
+        assert_eq!(
+            (said, stub.launches.lock().unwrap().len(), notes_of(&f)),
+            ([Err(LAYER_KEY_RULE.to_owned()), Ok(()), Ok(())], 2, 2)
         );
     }
 

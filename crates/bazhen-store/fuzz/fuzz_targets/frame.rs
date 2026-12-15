@@ -27,6 +27,7 @@ const KEPT: EventKind = EventKind {
 const NOTES: Segment = Segment {
     name: "notes",
     owns: &[],
+    adopts: &[],
     migrations: &[],
     events: &[KEPT],
     attention: &[],

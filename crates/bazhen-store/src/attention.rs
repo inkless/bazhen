@@ -188,7 +188,7 @@ impl Writer<'_> {
     pub fn raise_layer_attention(
         &self,
         owner: crate::Owner,
-        actor: crate::Actor,
+        actor: &crate::LayerActor,
         kind: &str,
         agent: &AgentId,
     ) -> Result<AttentionId, AppendError> {
@@ -228,7 +228,7 @@ impl Writer<'_> {
     pub fn close_layer_attention(
         &self,
         owner: crate::Owner,
-        actor: crate::Actor,
+        actor: &crate::LayerActor,
         id: &AttentionId,
     ) -> Result<u64, AppendError> {
         let item = self.reads().attention_item(id.as_str())?;
@@ -944,6 +944,7 @@ mod tests {
         crate::Segment {
             name,
             owns: &[],
+            adopts: &[],
             migrations: &[],
             events: &[],
             attention,
@@ -965,7 +966,9 @@ mod tests {
         let mut store = layered(&dir, "running", &[NOTES, OTHER]);
         let (notes, other) = (store.owner("notes").unwrap(), store.owner("other").unwrap());
         let raise = |store: &mut Store, owner, kind| {
-            store.write(|w| w.raise_layer_attention(owner, crate::Actor::System, kind, &agent()))
+            store.write(|w| {
+                w.raise_layer_attention(owner, &crate::LayerActor::System, kind, &agent())
+            })
         };
         let stale = raise(&mut store, notes, "note.stale").unwrap();
         let theirs = raise(&mut store, other, "other.stale").unwrap();
@@ -978,14 +981,15 @@ mod tests {
             );
         }
         for id in [&theirs, &core] {
-            let refused = store.write(|w| w.close_layer_attention(notes, crate::Actor::System, id));
+            let refused =
+                store.write(|w| w.close_layer_attention(notes, &crate::LayerActor::System, id));
             assert!(
                 matches!(refused, Err(crate::AppendError::Refused { .. })),
                 "{refused:?}"
             );
         }
         store
-            .write(|w| w.close_layer_attention(notes, crate::Actor::System, &stale))
+            .write(|w| w.close_layer_attention(notes, &crate::LayerActor::System, &stale))
             .unwrap();
         assert_eq!(
             items(&store),
@@ -1013,7 +1017,9 @@ mod tests {
         let notes = store.owner("notes").unwrap();
         for kind in ["note.stale", "note.kept"] {
             store
-                .write(|w| w.raise_layer_attention(notes, crate::Actor::System, kind, &agent()))
+                .write(|w| {
+                    w.raise_layer_attention(notes, &crate::LayerActor::System, kind, &agent())
+                })
                 .unwrap();
         }
         store

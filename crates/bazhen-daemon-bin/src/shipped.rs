@@ -37,6 +37,7 @@ fn holds_the_shipped_layers_to_the_golden() {
         .map(|layer| Segment {
             name: layer.name,
             owns: layer.owns,
+            adopts: layer.adopts,
             migrations: layer.migrations,
             events: layer.events,
             attention: &[],

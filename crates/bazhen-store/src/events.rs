@@ -123,6 +123,26 @@ pub enum NewEvent {
     },
 }
 
+/// Who a layer's write came from: the human, the daemon's own work, or an agent by its id, as
+/// the core's events about tasks name an agent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LayerActor {
+    User,
+    System,
+    Agent(AgentId),
+}
+
+impl LayerActor {
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::User => "user",
+            Self::System => "system",
+            Self::Agent(agent) => agent.as_str(),
+        }
+    }
+}
+
 /// Who a terminal's change came from: the human's command, or the daemon's own finding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Actor {
@@ -379,7 +399,7 @@ impl Writer<'_> {
     pub fn append_layer(
         &self,
         owner: crate::Owner,
-        actor: Actor,
+        actor: &LayerActor,
         event: &LayerEvent,
     ) -> Result<u64, AppendError> {
         let host = self.host.ok_or(AppendError::NoHost)?;
@@ -1823,6 +1843,7 @@ mod tests {
     const NOTES: crate::Segment = crate::Segment {
         name: "notes",
         owns: &[],
+        adopts: &[],
         migrations: &[],
         events: &[KEPT],
         attention: &[],
@@ -1845,7 +1866,7 @@ mod tests {
         let mut store = Store::open_layered(&dir.db("a.db"), &[NOTES]).unwrap();
         let owner = store.owner("notes").unwrap();
         let id = store
-            .write(|w| w.append_layer(owner, Actor::User, &kept("note.kept")))
+            .write(|w| w.append_layer(owner, &LayerActor::User, &kept("note.kept")))
             .unwrap();
         let event = store.reads().events(id - 1, 1).unwrap().remove(0);
         let frame: serde_json::Value =
@@ -1873,7 +1894,7 @@ mod tests {
         let owner = store.owner("notes").unwrap();
         let before = store.reads().latest_event_id().unwrap();
         for kind in ["task.created", "note.lost"] {
-            let refused = store.write(|w| w.append_layer(owner, Actor::User, &kept(kind)));
+            let refused = store.write(|w| w.append_layer(owner, &LayerActor::User, &kept(kind)));
             assert!(
                 matches!(refused, Err(AppendError::Refused { event, .. }) if event == kind),
                 "{refused:?}"
@@ -1900,7 +1921,7 @@ mod tests {
                 entity_id: entity_id.to_owned(),
                 ..kept("note.kept")
             };
-            let refused = store.write(|w| w.append_layer(owner, Actor::User, &event));
+            let refused = store.write(|w| w.append_layer(owner, &LayerActor::User, &event));
             assert!(
                 matches!(&refused, Err(AppendError::Refused { reason, .. }) if reason.contains("id")),
                 "{entity_id:?}: {refused:?}"

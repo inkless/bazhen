@@ -18,7 +18,7 @@ use axum::extract::{Query, Request, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get, post};
+use axum::routing::{MethodRouter, any, get, post};
 use axum::{Extension, Router};
 use bazhen_protocol::agents::StateSnapshot;
 use bazhen_protocol::daemon::{
@@ -129,6 +129,8 @@ pub(crate) struct Shared {
     pub(crate) waits: crate::waits::Waits,
     /// The kinds of wait the layers serve.
     pub(crate) layer_waits: crate::layer::WaitKinds,
+    /// The layers' routes an agent may call.
+    pub(crate) agent_open: crate::layer::AgentOpen,
     /// Which dashboards are in sight, as their event streams say.
     pub(crate) presence: Arc<crate::presence::Presence>,
 }
@@ -167,12 +169,19 @@ impl Shared {
             ),
             presence: Arc::default(),
             layer_waits: crate::layer::WaitKinds::default(),
+            agent_open: Arc::from([]),
         }
     }
 
     /// The same, judging the layers' kinds of wait, `waits`.
     pub(crate) fn with_layer_waits(mut self, waits: crate::layer::WaitKinds) -> Self {
         self.layer_waits = waits;
+        self
+    }
+
+    /// The same, letting an agent call the layers' routes in `open`.
+    pub(crate) fn with_agent_open(mut self, open: crate::layer::AgentOpen) -> Self {
+        self.agent_open = open;
         self
     }
 
@@ -534,11 +543,16 @@ pub(crate) fn upgrading(headers: &HeaderMap) -> bool {
 /// one to a path no route serves is.
 const UPGRADE_ROUTES: [&str; 2] = ["/v1/events", "/v1/terminals/{id}/stream"];
 
-/// A layer's routes, each refusing an upgrade as the core's that serve none do, and a method it
-/// doesn't serve with the protocol's error.
-fn switching_none(layers: Router) -> Router {
+/// A layer's routes, each refusing an upgrade as the core's that serve none do, an agent as the
+/// core's do unless the route is opened to agents, and a method it doesn't serve with the
+/// protocol's error.
+fn switching_none(shared: &Shared, layers: Router) -> Router {
     if layers.has_routes() {
         layers
+            .route_layer(middleware::from_fn_with_state(
+                shared.clone(),
+                callers::opened_routes_only,
+            ))
             .route_layer(middleware::from_fn(upgrade_routes_only))
             .method_not_allowed_fallback(unrouted)
     } else {
@@ -593,16 +607,41 @@ pub(crate) fn refuse_upgrade(status: StatusCode) -> Response {
     (status, [(axum::http::header::CONNECTION, "close")]).into_response()
 }
 
-/// The socket's routes. Stop is here only: over HTTP, anything able to send a request could end
-/// the daemon.
-#[cfg(test)]
-pub(crate) fn socket_router(shared: Shared) -> Router {
-    socket_router_with(shared, Routes::default())
+/// The core's routes as they are added, with each one's path, which axum doesn't tell.
+struct Listed {
+    router: Router<Shared>,
+    paths: Vec<&'static str>,
 }
 
-/// The socket's routes and the layers', theirs under `/v1`, every route behind the same guards.
-pub(crate) fn socket_router_with(shared: Shared, layers: Routes) -> Router {
-    Router::new()
+impl Listed {
+    fn new() -> Self {
+        Self {
+            router: Router::new(),
+            paths: Vec::new(),
+        }
+    }
+
+    fn route(mut self, path: &'static str, route: MethodRouter<Shared>) -> Self {
+        self.router = self.router.route(path, route);
+        self.paths.push(path);
+        self
+    }
+}
+
+/// The path of every route the core serves, on the socket or over HTTP, under `/v1`.
+pub(crate) fn core_paths() -> Vec<String> {
+    let socket = socket_routes().paths.into_iter().map(str::to_owned);
+    let http = http_routes()
+        .paths
+        .into_iter()
+        .map(|path| format!("/v1{path}"));
+    socket.chain(http).collect()
+}
+
+/// The socket's own routes, each path as listed. Stop is here only: over HTTP, anything able to
+/// send a request could end the daemon.
+fn socket_routes() -> Listed {
+    Listed::new()
         .route("/v1/health", get(health))
         .route("/v1/caller", get(callers::caller))
         .route("/v1/state", get(state))
@@ -687,37 +726,11 @@ pub(crate) fn socket_router_with(shared: Shared, layers: Routes) -> Router {
         // The user's whole environment: the socket's alone, and never logged.
         .route("/v1/daemon/env", post(crate::doctor::refresh_env))
         .route("/v1/daemon/stop", post(stop))
-        .route_layer(middleware::from_fn(upgrade_routes_only))
-        .fallback(unrouted)
-        .method_not_allowed_fallback(unrouted)
-        .with_state(shared.clone())
-        .merge(switching_none(
-            Router::new().nest("/v1", layers.both.merge(layers.socket_only)),
-        ))
-        .layer(Extension(crate::waits::On::Socket))
-        .layer(middleware::from_fn_with_state(shared, callers::guard))
 }
 
-/// The loopback HTTP listener's routes, behind the guard. The API is a router nested at `/v1`,
-/// and the pairing gate is on it, then the caller guard, so whatever axum routes there, its
-/// fallback included, is gated and its caller identified: no test of the path's text can miss
-/// one. Every other path is the web client's, served to a
-/// browser yet to pair so it can.
-#[cfg(test)]
-pub(crate) fn http_router(shared: Shared, gate: Gate) -> Router {
-    http_router_with(shared, gate, Router::new())
-}
-
-/// The loopback HTTP listener's routes with `layers`', their paths under `/v1`, behind the same
-/// gates.
-pub(crate) fn http_router_with(shared: Shared, gate: Gate, layers: Router) -> Router {
-    let web = shared.web.clone();
-    let gate = Arc::new(gate);
-    let gated = Gated {
-        gate: Arc::clone(&gate),
-        shared: shared.clone(),
-    };
-    let api = Router::new()
+/// The loopback HTTP listener's own routes, their paths under `/v1`, each as listed.
+fn http_routes() -> Listed {
+    Listed::new()
         .route("/health", get(health))
         .route("/caller", get(callers::caller))
         .route("/state", get(state))
@@ -763,11 +776,65 @@ pub(crate) fn http_router_with(shared: Shared, gate: Gate, layers: Router) -> Ro
         .route("/shells/{id}/rename", post(shell_routes::rename))
         .route("/shells/{id}/unlink", post(shell_routes::unlink))
         .route("/terminals/{id}/screen", get(terminal_routes::screen))
+}
+
+/// The socket's routes. Stop is here only: over HTTP, anything able to send a request could end
+/// the daemon.
+#[cfg(test)]
+pub(crate) fn socket_router(shared: Shared) -> Router {
+    socket_router_with(shared, Routes::default())
+}
+
+/// The socket's routes and the layers', theirs under `/v1`, every route behind the same guards.
+pub(crate) fn socket_router_with(shared: Shared, layers: Routes) -> Router {
+    socket_routes()
+        .router
+        .route_layer(middleware::from_fn_with_state(
+            shared.clone(),
+            callers::opened_routes_only,
+        ))
         .route_layer(middleware::from_fn(upgrade_routes_only))
         .fallback(unrouted)
         .method_not_allowed_fallback(unrouted)
         .with_state(shared.clone())
-        .merge(switching_none(layers))
+        .merge(switching_none(
+            &shared,
+            Router::new().nest("/v1", layers.both.merge(layers.socket_only)),
+        ))
+        .layer(Extension(crate::waits::On::Socket))
+        .layer(middleware::from_fn_with_state(shared, callers::guard))
+}
+
+/// The loopback HTTP listener's routes, behind the guard. The API is a router nested at `/v1`,
+/// and the pairing gate is on it, then the caller guard, so whatever axum routes there, its
+/// fallback included, is gated and its caller identified: no test of the path's text can miss
+/// one. Every other path is the web client's, served to a
+/// browser yet to pair so it can.
+#[cfg(test)]
+pub(crate) fn http_router(shared: Shared, gate: Gate) -> Router {
+    http_router_with(shared, gate, Router::new())
+}
+
+/// The loopback HTTP listener's routes with `layers`', their paths under `/v1`, behind the same
+/// gates.
+pub(crate) fn http_router_with(shared: Shared, gate: Gate, layers: Router) -> Router {
+    let web = shared.web.clone();
+    let gate = Arc::new(gate);
+    let gated = Gated {
+        gate: Arc::clone(&gate),
+        shared: shared.clone(),
+    };
+    let api = http_routes()
+        .router
+        .route_layer(middleware::from_fn_with_state(
+            shared.clone(),
+            callers::opened_routes_only,
+        ))
+        .route_layer(middleware::from_fn(upgrade_routes_only))
+        .fallback(unrouted)
+        .method_not_allowed_fallback(unrouted)
+        .with_state(shared.clone())
+        .merge(switching_none(&shared, layers))
         .layer(Extension(crate::waits::On::Http))
         // Past the pairing gate, the caller's process: an agent is refused as on the socket.
         .layer(middleware::from_fn_with_state(

@@ -168,6 +168,7 @@ mod tests {
         Segment {
             name,
             owns: &[],
+            adopts: &[],
             migrations,
             events,
             attention: &[],

@@ -408,6 +408,7 @@ fn answers_a_question_whose_id_is_named_like_serde_json_raw_value() {
 const NOTES: bazhen_store::Segment = bazhen_store::Segment {
     name: "notes",
     owns: &[],
+    adopts: &[],
     migrations: &[],
     events: &[],
     attention: &[
@@ -433,7 +434,7 @@ fn raised_by_notes(f: &Fixture, kind: &'static str) -> String {
         .block_on(f.shared.store.run(move |store| {
             let notes = store.owner("notes").unwrap();
             store.write(|w| {
-                w.raise_layer_attention(notes, bazhen_store::Actor::System, kind, &agent)
+                w.raise_layer_attention(notes, &bazhen_store::LayerActor::System, kind, &agent)
             })
         }))
         .unwrap()
