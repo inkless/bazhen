@@ -172,7 +172,7 @@ key's name, not by the key pressed: Shift with a digit or a symbol, or Option wi
 Mac, can be one press under two names, and that isn't caught.
 
 The file's `[app]` table, for the app's own shortcuts, is read and checked but not applied yet:
-the web app has no shortcuts to rebind. A terminal's text is at most 256 bytes and the file at most 64 KiB. A file Bazhen can't read,
+the web app keeps its default keys, which its shortcut list shows. A terminal's text is at most 256 bytes and the file at most 64 KiB. A file Bazhen can't read,
 or an entry it can't use, never stops the daemon: it is skipped, and the page shows what was and
 why, above the terminal. A device's own `bazhen.keyMap` (below) applies over the file, chord by
 chord. To make a key map you set in one browser follow you, copy its entries into `[terminal]`,

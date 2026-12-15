@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appKeyHandlers, listenForAppKeys } from "./listen.ts";
+import { appKeyHandlers, behindModal, listenForAppKeys } from "./listen.ts";
 import type { Focused } from "./match.ts";
 import { DEFAULT_BINDINGS } from "./table.ts";
 
@@ -31,7 +31,7 @@ const field: Focused = { matches: () => true };
 const button: Focused = { matches: () => false };
 
 /** The page's window, its focus, and what each action did. */
-function page(focused: Focused | null = null) {
+function page(focused: Focused | null = null, modal = { open: false }) {
   const window = new EventTarget();
   const done: string[] = [];
   const handlers = appKeyHandlers(() => {});
@@ -39,7 +39,7 @@ function page(focused: Focused | null = null) {
     handlers.register(action, () => done.push(action));
   }
   const stop = listenForAppKeys(
-    { window, activeElement: () => focused },
+    { window, activeElement: () => focused, modalOpen: () => modal.open },
     handlers,
     () => DEFAULT_BINDINGS,
     false,
@@ -104,6 +104,34 @@ describe("listenForAppKeys", () => {
     stop();
     window.dispatchEvent(MOD_I());
     expect(done).toEqual([]);
+  });
+});
+
+describe("listenForAppKeys under a modal", () => {
+  it("does nothing behind an open modal and leaves the key to it, then answers once it closes", () => {
+    const modal = { open: true };
+    const { window, done } = page(null, modal);
+    const held = MOD_I();
+    window.dispatchEvent(held);
+    expect([done, held.defaultPrevented]).toEqual([[], false]);
+    modal.open = false;
+    window.dispatchEvent(MOD_I());
+    expect(done).toEqual(["needs-you"]);
+  });
+});
+
+/** The app's root, inert or not, with its aria-hidden. */
+const root = (inert: boolean, hidden: string | null) => ({ inert, getAttribute: () => hidden });
+
+describe("behindModal", () => {
+  it("reads a modal open from a root made inert, or hidden where inert isn't", () => {
+    expect([
+      behindModal(root(true, null)),
+      behindModal(root(false, "true")),
+      behindModal(root(false, null)),
+      behindModal(root(false, "false")),
+      behindModal(null),
+    ]).toEqual([true, true, false, false, false]);
   });
 });
 

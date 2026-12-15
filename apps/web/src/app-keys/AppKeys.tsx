@@ -9,7 +9,7 @@ import {
 } from "react";
 import { isApple } from "../terminal/keymap.ts";
 import type { AppAction } from "./actions.ts";
-import { type AppKeyHandlers, appKeyHandlers, listenForAppKeys } from "./listen.ts";
+import { type AppKeyHandlers, appKeyHandlers, behindModal, listenForAppKeys } from "./listen.ts";
 import { DEFAULT_BINDINGS } from "./table.ts";
 
 const Handlers = createContext<AppKeyHandlers | null>(null);
@@ -20,7 +20,11 @@ export function AppKeysProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       listenForAppKeys(
-        { window, activeElement: () => document.activeElement },
+        {
+          window,
+          activeElement: () => document.activeElement,
+          modalOpen: () => behindModal(document.getElementById("root")),
+        },
         handlers,
         () => DEFAULT_BINDINGS,
         isApple(navigator.userAgent),

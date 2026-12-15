@@ -11,6 +11,9 @@ import {
 } from "@bazhen/protocol/web";
 import { useAppKey } from "./app-keys/AppKeys.tsx";
 import { stepThrough } from "./app-keys/step.ts";
+import { chordFor } from "./app-keys/table.ts";
+import { KeyboardShortcuts } from "./app-keys/ShortcutList.tsx";
+import type { AppAction } from "./app-keys/actions.ts";
 import { daemonKeys, fetchPastSessions, launchAgent, watchState } from "./api.ts";
 import { AgentAttention, Inbox } from "./inbox/Inbox.tsx";
 import { openNotices } from "./inbox/model.ts";
@@ -222,6 +225,11 @@ export function Dashboard() {
   const rail = useRef<HTMLElement>(null);
   const view = dashboardView(selection, state?.agents ?? null);
   const onePane = useMediaQuery(ONE_PANE);
+  // A phone's screen has no keyboard to hint at; its keys still work for one that has.
+  const hint = (action: AppAction) => {
+    const chord = onePane ? undefined : chordFor(action);
+    return chord === undefined ? {} : { kbd: chord };
+  };
   const [seen, setSeen] = useState({ last: selected, before: null as string | null });
   if (seeAgent(seen, selected) !== seen) setSeen(seeAgent(seen, selected));
   const order = fleet === null ? [] : fleetOrder(fleet);
@@ -362,23 +370,26 @@ export function Dashboard() {
       <div className="dashboard" data-view={view}>
         <nav ref={rail} className="rail" aria-label="fleet">
           <div className="rail-links">
-            <Button variant="link" onPress={() => select(null)}>
+            <Button variant="quiet" onPress={() => select(null)}>
               Fleet
             </Button>
             <Button
-              variant="link"
+              variant="quiet"
+              {...hint("needs-you")}
               {...(inbox && { "aria-current": "page" as const })}
               onPress={() => (location.hash = INBOX_HASH)}
             >
               {open > 0 ? `Inbox (${open})` : "Inbox"}
             </Button>
             <Button
-              variant="link"
+              variant="quiet"
+              {...hint("tasks")}
               {...((tasks || task !== null) && { "aria-current": "page" as const })}
               onPress={() => (location.hash = TASKS_HASH)}
             >
               {openTasks > 0 ? `Tasks (${openTasks})` : "Tasks"}
             </Button>
+            <KeyboardShortcuts onePane={onePane} />
           </div>
           <span className="visually-hidden" aria-live="polite">
             {open === 1 ? "1 item needs you" : `${open} items need you`}

@@ -257,6 +257,9 @@ tap on a phone.
   As `mode="tabs"` it switches panels and is a tab list, drawing only the selected panel; as
   `mode="radio"` it picks a value or filters a list and is a radio group.
 - `ThemeSwitch`, the header's System / Light / Dark choice, a `SegmentedControl`.
+- `SearchField` for a field that narrows a list as it is typed in, its label required (drawn, or
+  only read out where a heading beside it already says it). Escape clears it, and an Escape in it
+  empty goes on to what holds it, such as a sheet that closes.
 - `ToggleButton` for a button that stays pressed until pressed again, such as the key bar's
   sticky Ctrl.
 - `Kbd` for a key or chord, written as key maps write them (`mod+k`): glyphs on Apple's
@@ -322,12 +325,27 @@ One listener, in the window's capture, before xterm.js and React Aria, matches t
 - nothing while an input method composes, and never F6, which is the terminal's or the landmarks'.
 
 A key it matches is kept from the rest of the page, so a terminal's program is sent nothing for it.
+While a modal is open (a dialog, a sheet, a popover or a menu) it matches nothing, and every key
+is the modal's: it reads that from React Aria, which makes the app's root inert behind a modal.
 
-A default must reach the page in a browser tab, so none is a chord the browser keeps for its tabs
-and windows (new, close or reopen a tab, the next tab, a new window, quit), on a Mac or elsewhere:
-`apps/web/src/app-keys/conflicts.ts` lists them and the table's tests hold the defaults to it. keys.toml's app
-keys among them, and its terminal keys an app key takes first, are named in the settings'
-problem, as keys that never fire.
+The shortcut list, `apps/web/src/app-keys/ShortcutList.tsx`, draws the table: a sheet opened by
+its key or the rail's Keys button, filtered by an action's label or its keys as drawn, for a Mac
+or Linux. A default something before the page may take on one platform, such as a browser's
+developer tools, is a caveat in the table, which the list marks "Needs testing", with its reason.
+
+A default must reach the page in a browser tab, so none is a chord Chrome or Firefox keeps for its
+tabs and windows (new, close or reopen a tab or window, the next tab, a private window, quit), on
+a Mac or elsewhere: `apps/web/src/app-keys/conflicts.ts` lists them, with where each browser keeps
+them, and the table's tests hold the defaults to it. The settings' problem names keys.toml's keys
+that won't always fire: an app key the browser keeps, and a terminal key an app key takes first,
+always or, for an action bound only while it has something to act on, at those times. It reads a
+terminal key as a US layout types it, as the terminal's own chords are written, so on another
+layout a punctuation key it names may not be the one the app takes.
+
+A browser extension's keys come before the page's too, and the list of them is the user's: 1Password
+fills on ⌘\ on a Mac, which is the new shell's default there, so there that key may never reach
+the page. The shortcut list marks such a default with a caveat. keys.toml's `[app]` table, which
+will rebind one, is read and checked but not applied yet.
 
 Matching by where a key sits means that on Dvorak or Colemak Mod+I is the key where I sits on a US
 keyboard. So a key hint names the key to press by the layout's own label for it,

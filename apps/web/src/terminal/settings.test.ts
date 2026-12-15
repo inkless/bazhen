@@ -84,7 +84,7 @@ describe("keys.toml under a device's own key map", () => {
   it("says which of keys.toml's app keys the browser keeps for its tabs, as this platform has them", () => {
     const keys = daemon([], [], [{ action: "shell.new", chords: ["mod+t", "mod+\\"] }]);
     const said =
-      'Some of keys.toml never fires: app."shell.new": the browser keeps mod+t for its tabs, so the page never sees it.';
+      'Some of keys.toml won\'t always fire: app."shell.new": the browser keeps mod+t for its tabs, so the page never sees it.';
     expect([
       loadSettings(storage({}), false, keys).problem,
       loadSettings(storage({}), true, keys).problem,
@@ -93,7 +93,7 @@ describe("keys.toml under a device's own key map", () => {
     expect(loadSettings(storage({}), false, macOnly).problem).toBeNull();
   });
 
-  it("says which of keys.toml's terminal keys an app key takes first, so the terminal never sees them", () => {
+  it("says which of keys.toml's terminal keys an app key takes first, always or at times", () => {
     const keys = daemon([
       { chord: "ctrl+shift+i", text: "a" },
       { chord: "ctrl+shift+:", text: "b" },
@@ -102,7 +102,7 @@ describe("keys.toml under a device's own key map", () => {
       { chord: "ctrl+shift+o", text: null },
     ]);
     expect(loadSettings(storage({}), false, keys).problem).toBe(
-      'Some of keys.toml never fires: terminal."ctrl+shift+i": the app\'s Needs you key takes it first, so the terminal never sees it; terminal."ctrl+shift+:": the app\'s Back to the last agent key takes it first, so the terminal never sees it.',
+      'Some of keys.toml won\'t always fire: terminal."ctrl+shift+i": the app\'s Needs you key takes it first, so the terminal never sees it; terminal."ctrl+shift+:": the app\'s Back to the last agent key takes it first once another agent has been shown, so the terminal may not see it.',
     );
     expect(loadSettings(storage({}), true, keys).problem).toBeNull();
   });

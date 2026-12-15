@@ -179,8 +179,8 @@ const listed = (problems: readonly KeysProblem[]) =>
 
 /**
  * What of keys.toml was not applied, the daemon's word and this app's on its actions, then what
- * of it applied but never fires: app keys the browser keeps, and terminal keys the app's own keys
- * take first. Null when all of it works.
+ * of it applied but won't always fire: app keys the browser keeps, and terminal keys the app's own
+ * keys take first, always or at times. Null when all of it works.
  */
 function fileProblem(daemon: KeysResponse, apple: boolean): string | null {
   const app = appKeys(daemon.app);
@@ -191,7 +191,7 @@ function fileProblem(daemon: KeysResponse, apple: boolean): string | null {
   ];
   const said = [
     skipped.length === 0 ? null : `Some of keys.toml was not applied: ${listed(skipped)}.`,
-    idle.length === 0 ? null : `Some of keys.toml never fires: ${listed(idle)}.`,
+    idle.length === 0 ? null : `Some of keys.toml won't always fire: ${listed(idle)}.`,
   ].filter((s) => s !== null);
   return said.length === 0 ? null : said.join(" ");
 }
