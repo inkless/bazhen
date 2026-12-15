@@ -106,7 +106,7 @@ test("shows the fleet under its host, and closes an agent from its workspace", a
 
   await workspace(page).getByRole("button", { name: "Close agent…" }).click();
   // Closing ends the agent, so its confirm is drawn in the danger tone.
-  const close = page.getByRole("dialog").getByRole("button", { name: "Close agent" });
+  const close = page.getByRole("alertdialog").getByRole("button", { name: "Close agent" });
   await expect(close).toHaveClass(/\bbutton-danger\b/);
   await close.click();
   await expect(stateOf(page, "closed")).toBeVisible({ timeout: 10_000 });
@@ -271,10 +271,10 @@ test("offers a forced close only once a close comes back unconfirmed, and sends 
   await expect(force).toHaveCount(0);
 
   await workspace(page).getByRole("button", { name: "Close agent…" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Close agent" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Close agent" }).click();
   await expect(force).toBeVisible();
 
-  const confirm = page.getByRole("dialog", { name: "Force close agent" });
+  const confirm = page.getByRole("alertdialog", { name: "Force close agent" });
   await force.click();
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(confirm).toHaveCount(0);
@@ -286,13 +286,13 @@ test("offers a forced close only once a close comes back unconfirmed, and sends 
   expect(forced[0]).toMatchObject({ force: true });
 });
 
-test("the close confirm is a modal: Escape, Cancel and a tap outside each leave the agent alone", async ({
+test("the close confirm is a modal: Escape and Cancel close it, a tap outside leaves it open, and none touches the agent", async ({
   page,
 }) => {
   const agentId = await launch(page);
   const closes = closeRequests(page, agentId);
   const trigger = workspace(page).getByRole("button", { name: "Close agent…" });
-  const dialog = page.getByRole("dialog", { name: "Close agent" });
+  const dialog = page.getByRole("alertdialog", { name: "Close agent" });
 
   await trigger.click();
   await expect(dialog).toBeVisible();
@@ -309,6 +309,8 @@ test("the close confirm is a modal: Escape, Cancel and a tap outside each leave 
   await trigger.click();
   await expect(dialog).toBeVisible();
   await page.mouse.click(2, 2);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 
   await expect(stateOf(page, "running")).toBeVisible({ timeout: 20_000 });
@@ -319,7 +321,7 @@ test("sends a close once however fast its confirm is tapped twice", async ({ pag
   const agentId = await launch(page);
   const closes = closeRequests(page, agentId);
   await workspace(page).getByRole("button", { name: "Close agent…" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Close agent" }).dblclick();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Close agent" }).dblclick();
   await expect(stateOf(page, "closed")).toBeVisible({ timeout: 10_000 });
   expect(closes).toHaveLength(1);
 });

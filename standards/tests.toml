@@ -55,6 +55,9 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/ui/Tooltip.tsx" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/ui/ThemeSwitch.tsx" = "tests/e2e/health.spec.ts"
 "apps/web/src/ui/SegmentedControl.tsx" = "tests/e2e/gallery.spec.ts"
+"apps/web/src/ui/Dialog.tsx" = "tests/e2e/gallery.spec.ts"
+"apps/web/src/ui/Sheet.tsx" = "tests/e2e/gallery.spec.ts"
+"apps/web/src/ui/scroll-focus.ts" = "tests/e2e/gallery.spec.ts"
 
 # Files only ever appended to: each must start, byte for byte, with its copy at the merge base with
 # main, and an entry listed there stays listed. Each entry says why its file is append-only.

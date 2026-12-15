@@ -86,7 +86,7 @@ test("opens a shell beside an agent, runs a command in it, and closes it, asking
   await typeLine(page, "sleep 300");
   await expect(dock(page).getByRole("tab")).toContainText("sleep", { timeout: 15_000 });
   await pane(page).getByRole("button", { name: "Close…" }).click();
-  const confirm = page.getByRole("dialog", { name: "Close shell" });
+  const confirm = page.getByRole("alertdialog", { name: "Close shell" });
   await expect(confirm).toContainText("sleep is running");
   await confirm.getByRole("button", { name: "Close anyway" }).click();
   await expect(dock(page).getByRole("tab")).toHaveCount(0);
@@ -100,7 +100,7 @@ test("closes an agent with its shells, but for the one kept, which goes on stand
   const closing = await openBeside(page);
   const kept = await openBeside(page);
   await workspace(page).getByRole("button", { name: "Close agent…" }).click();
-  const confirm = page.getByRole("dialog", { name: "Close agent" });
+  const confirm = page.getByRole("alertdialog", { name: "Close agent" });
   const keep = confirm.getByRole("checkbox");
   await expect(keep).toHaveCount(2);
   await keep.last().check();
@@ -127,7 +127,7 @@ test("refuses an agent close that would end a program started after its dialog o
   const agentId = await launch(page);
   const shellId = await openBeside(page);
   await workspace(page).getByRole("button", { name: "Close agent…" }).click();
-  const confirm = page.getByRole("dialog", { name: "Close agent" });
+  const confirm = page.getByRole("alertdialog", { name: "Close agent" });
   await expect(confirm).not.toContainText("is running");
 
   // Another device starts a program in the shell while this one's dialog is open.
@@ -151,7 +151,7 @@ test("forgets the shells ticked to keep when its close dialog is cancelled", asy
   await launch(page);
   await openBeside(page);
   const trigger = workspace(page).getByRole("button", { name: "Close agent…" });
-  const confirm = page.getByRole("dialog", { name: "Close agent" });
+  const confirm = page.getByRole("alertdialog", { name: "Close agent" });
   await trigger.click();
   await confirm.getByRole("checkbox").check();
   await confirm.getByRole("button", { name: "Cancel" }).click();
@@ -189,7 +189,7 @@ test("keeps a shell kept from a closing agent in the rail, and opens it there", 
   const rows = page.getByRole("region", { name: "standalone shells" }).locator("button.agent");
   const before = await rows.count();
   await workspace(page).getByRole("button", { name: "Close agent…" }).click();
-  const confirm = page.getByRole("dialog", { name: "Close agent" });
+  const confirm = page.getByRole("alertdialog", { name: "Close agent" });
   await confirm.getByRole("checkbox").check();
   const answer = page.waitForResponse((r) => r.url().endsWith(`/v1/agents/${agentId}/close`));
   await confirm.getByRole("button", { name: "Close agent" }).click();

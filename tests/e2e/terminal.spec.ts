@@ -118,7 +118,7 @@ test("draws an agent's terminal in the theme it started in, and respawns it in t
   await expect(respawn).toBeEnabled({ timeout: 10_000 });
   await respawn.click();
   const respawned = page.waitForRequest(isRespawn);
-  await page.getByRole("dialog").getByRole("button", { name: "Respawn in light" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Respawn in light" }).click();
   expect((await respawned).postDataJSON()).toMatchObject({ theme: "light" });
   // Its new incarnation is drawn light. (The conversation it was given is no real one, so what it
   // draws here says nothing; the launch test covers that.)

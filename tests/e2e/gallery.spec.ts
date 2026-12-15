@@ -419,6 +419,207 @@ test("a segmented control's arrows skip a disabled radio", async ({ page }) => {
   await expect(radio("Waiting")).not.toBeChecked();
 });
 
+test("a dialog takes focus, closes on Escape, and gives focus back to its trigger; an alert waits", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=dialog--form&scheme=light");
+  const form = page.getByRole("dialog", { name: "Start an agent" });
+  await expect(form).toBeVisible();
+  // React Aria moves focus in as it opens; read the focused element's dialog, with no waiting.
+  await expect
+    .poll(() =>
+      read(
+        page,
+        "document.activeElement?.closest('[role=dialog]')?.getAttribute('aria-labelledby') ?? null",
+      ),
+    )
+    .not.toBeNull();
+  await page.keyboard.press("Escape");
+  await expect(form).toHaveCount(0);
+
+  await page.goto("/gallery.html?frame=dialog--alert&scheme=light");
+  const alert = page.getByRole("alertdialog", { name: "Close this agent?" });
+  // An alert dialog is described by what it asks about, and waits for an answer: a press outside
+  // it leaves it open.
+  await expect(alert).toBeVisible();
+  await expect(alert).toHaveAccessibleDescription(
+    "Its terminal ends, and what it was doing stops.",
+  );
+  await page.mouse.click(2, 2);
+  await expect(alert).toBeVisible();
+  await alert.getByRole("button", { name: "Close" }).click();
+  await expect(alert).toHaveCount(0);
+
+  // Pressed beside it as it opens, it keeps focus, so Escape at once still reaches it.
+  await page.goto("/gallery.html?frame=confirm-dialog--message&scheme=light");
+  const ask = page.getByRole("button", { name: "Close agent" }).first();
+  await ask.click();
+  const confirm = page.getByRole("alertdialog", { name: "Close this agent?" });
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toHaveAccessibleDescription(
+    "Its terminal ends, and what it was doing stops.",
+  );
+  // A press on the bare page, where one lands before the overlay can be hit, moves no focus. A
+  // real one there can't be timed, so its mousedown is sent, and its default is what is read.
+  expect(
+    await read(
+      page,
+      "[document.body, document.documentElement].map((e) => e.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })))",
+    ),
+  ).toEqual([false, false]);
+  await page.mouse.click(2, 2);
+  await page.keyboard.press("Escape");
+  await expect(confirm).toHaveCount(0);
+  await expect(ask).toBeFocused();
+
+  await page.goto("/gallery.html?frame=dialog--trigger&scheme=light");
+  const trigger = page.getByRole("button", { name: "Agent" });
+  await trigger.click();
+  await expect(page.getByRole("dialog", { name: "Start an agent" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test("a field in a popover opened from a dialog takes focus, and its text a selection", async ({
+  page,
+}) => {
+  // The dialog keeps focus from a press where nothing can take it; a popover of its own is not
+  // such a place.
+  await page.goto("/gallery.html?frame=dialog--with-overlays&scheme=light");
+  const dialog = page.getByRole("dialog", { name: "Arrange the fleet" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Filter" }).click();
+  const field = page
+    .getByRole("dialog", { name: "Filter the fleet" })
+    .getByRole("textbox", { name: "Name" });
+  await field.click();
+  await expect(field).toBeFocused();
+  await field.dblclick();
+  expect(
+    await read(
+      page,
+      "(() => { const e = document.activeElement; return e instanceof HTMLInputElement ? e.value.slice(e.selectionStart ?? 0, e.selectionEnd ?? 0) : null; })()",
+    ),
+  ).toBe("reviewer");
+});
+
+test("a dialog's long body scrolls inside it, and the page doesn't", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/gallery.html?frame=dialog--long-body&scheme=light");
+  const dialog = page.getByRole("dialog", { name: "What this changes" });
+  await expect(dialog.getByRole("button", { name: "Done" })).toBeInViewport();
+  const box = await dialog.boundingBox();
+  expect(box === null ? Infinity : box.y + box.height).toBeLessThanOrEqual(844);
+  expect(await read(page, "document.scrollingElement.scrollHeight")).toBeLessThanOrEqual(844);
+  // Nothing in it takes focus, so the body does, and the keyboard scrolls it.
+  const body = dialog.locator(".dialog-body");
+  await expect(body).toHaveAttribute("tabindex", "0");
+  await body.focus();
+  await page.keyboard.press("End");
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+
+  // A body that fits is no tab stop.
+  await page.goto("/gallery.html?frame=dialog--form&scheme=light");
+  await expect(page.getByRole("dialog").locator(".dialog-body")).not.toHaveAttribute("tabindex");
+});
+
+test("a sheet is named by its heading, and its close button and Escape close it", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=sheet--end&scheme=light");
+  const sheet = page.getByRole("dialog", { name: "Details" });
+  await expect(sheet).toBeVisible();
+  // Where motion is on it slides in. Playwright clicks a moving button by scrolling it into view
+  // at forced alignments, which in the sheet's scroller, twice the window's width, can scroll the
+  // sheet to where it closes. A person presses the button where it is, so it waits for that.
+  const size = page.viewportSize() ?? { width: 0, height: 0 };
+  await expect
+    .poll(async () => offEdge(await sheet.boundingBox(), "right", size))
+    .toBeLessThanOrEqual(1);
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toHaveCount(0);
+
+  await page.goto("/gallery.html?frame=sheet--start&scheme=light");
+  await expect(page.getByRole("dialog", { name: "Fleet" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Fleet" })).toHaveCount(0);
+});
+
+/**
+ * How far a sheet's box is from the window's edge it rests at. A sheet at rest may be a fraction
+ * of a pixel short of it, so callers allow 1.
+ */
+function offEdge(
+  box: { x: number; y: number; width: number; height: number } | null,
+  edge: "left" | "right" | "bottom",
+  size: { width: number; height: number },
+): number {
+  if (box === null) return Infinity;
+  const at = { right: box.x + box.width, left: box.x, bottom: box.y + box.height }[edge];
+  return Math.abs(at - { right: size.width, left: 0, bottom: size.height }[edge]);
+}
+
+const sheetEdges = [
+  ["sheet--end", "right"],
+  ["sheet--start", "left"],
+  ["sheet--bottom", "bottom"],
+] as const;
+
+test("under reduced motion a sheet is at its edge as it opens, with no slide", async ({ page }) => {
+  const size = { width: 1280, height: 800 };
+  await page.setViewportSize(size);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const [id, edge] of sheetEdges) {
+    await page.goto(`/gallery.html?frame=${id}&scheme=light`);
+    await expect(page.locator("html"), id).toHaveAttribute("data-story", "ready");
+    // Read once, with no waiting: a sheet still sliding in is off its edge here.
+    const box = await page.getByRole("dialog").boundingBox();
+    expect(offEdge(box, edge, size), `${id}: its ${edge} edge`).toBeLessThanOrEqual(1);
+  }
+});
+
+test("Tab pressed as a sheet slides leaves it neither off the window nor on it once closed", async ({
+  page,
+}) => {
+  const size = { width: 1280, height: 800 };
+  await page.setViewportSize(size);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  for (const [id, edge] of sheetEdges) {
+    await page.goto(`/gallery.html?frame=${id}&scheme=light`);
+    const sheet = page.getByRole("dialog");
+    await expect(sheet, id).toHaveCount(1);
+    // A keyboard opens it and tabs on at once: the key lands while it is still off its edge.
+    expect(offEdge(await sheet.boundingBox(), edge, size), `${id}: still sliding`).toBeGreaterThan(
+      1,
+    );
+    await page.keyboard.press("Tab");
+    await expect
+      .poll(
+        async () => offEdge(await sheet.boundingBox(), edge, size),
+        `${id}: at its ${edge} edge`,
+      )
+      .toBeLessThanOrEqual(1);
+    // The Tab was kept, not dropped: focus is in the sheet, on it or on its button.
+    await expect
+      .poll(
+        () =>
+          read(
+            page,
+            "document.activeElement?.closest('[role=dialog]')?.getAttribute('aria-labelledby') ?? null",
+          ),
+        id,
+      )
+      .not.toBeNull();
+
+    await page.keyboard.press("Tab");
+    await expect(sheet.getByRole("button", { name: "Close" }), id).toBeFocused();
+    await page.keyboard.press("Enter");
+    for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
+    await expect(sheet, `${id}: closed`).toHaveCount(0);
+  }
+});
+
 test("the theme switch's story leaves the frame's scheme and the device's theme alone", async ({
   page,
 }) => {
