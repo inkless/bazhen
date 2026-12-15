@@ -47,13 +47,28 @@ const isPress = (event: Event): event is PressEvent => "key" in event && "code" 
 export interface AppKeyPage {
   readonly window: EventTarget;
   activeElement(): Focused | null;
+  /** Whether a modal (a dialog, a sheet, a confirm) holds the page, so the app behind it waits. */
+  modalOpen(): boolean;
 }
+
+/** The part of the app's root a modal marks: React Aria makes it inert, or hidden where inert isn't. */
+export interface AppRoot {
+  readonly inert: boolean;
+  getAttribute(name: string): string | null;
+}
+
+/**
+ * Whether a modal holds the page: React Aria hides everything outside an open modal from the
+ * keyboard and screen readers, and the app's root is outside it, as a modal is drawn beside it.
+ */
+export const behindModal = (root: AppRoot | null): boolean =>
+  root !== null && (root.inert || root.getAttribute("aria-hidden") === "true");
 
 /**
  * Does what a key pressed anywhere on the page is bound to, and returns the stop. It listens in
  * the window's capture, before xterm.js or React Aria, so a terminal's program is sent nothing for
  * a key the app took; a key the app has no handler for now goes on as if unbound. A key another
- * listener has already taken is left to it.
+ * listener has already taken is left to it, and while a modal is open every key is the modal's.
  */
 export function listenForAppKeys(
   page: AppKeyPage,
@@ -62,7 +77,7 @@ export function listenForAppKeys(
   apple: boolean,
 ): () => void {
   const key = (event: Event) => {
-    if (!isPress(event) || event.defaultPrevented) return;
+    if (!isPress(event) || event.defaultPrevented || page.modalOpen()) return;
     const typing = typesText(page.activeElement());
     const action = matchAppKey(event, bindings(), apple, typing);
     const handler = action === null ? undefined : handlers.handler(action);

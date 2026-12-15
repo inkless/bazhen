@@ -286,6 +286,24 @@ test("goes to Needs you and Tasks by their keys from a terminal, and back to the
   ).toBeFocused();
 });
 
+test("leaves an app key to an open dialog, doing nothing behind it", async ({ page }) => {
+  const program = await launchProbe(page);
+  await drive(page, program);
+  await page
+    .getByRole("article", { name: "agent" })
+    .getByRole("button", { name: "Close agent…" })
+    .click();
+  const dialog = page.getByRole("alertdialog", { name: "Close agent" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Control+Shift+KeyI");
+  await page.keyboard.press("Control+Shift+KeyO");
+  // Escape is the dialog's, so it closing shows the keys before it reached the dialog too.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(new URL(page.url()).hash).toBe(`#/agent/${program.agentId}`);
+  await expect(page.getByRole("region", { name: "inbox" })).toHaveCount(0);
+});
+
 test("sends the wheel as mouse reports to a program that asked for them", async ({ page }) => {
   const program = await launchProbe(page, "--mouse");
   await drive(page, program);
