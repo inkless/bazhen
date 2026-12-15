@@ -287,8 +287,10 @@ impl fmt::Debug for Launch {
     }
 }
 
-/// The rule a layer's own key holds to, as a refusal of its launch names it.
-pub const LAYER_KEY_RULE: &str = "a layer's idempotencyKey is 1 to 200 characters";
+/// The rule a layer's own key holds to, as a refusal of its launch names it. A launch's key is
+/// kept beside the layer's once keys, which start with `once:`.
+pub const LAYER_KEY_RULE: &str =
+    "a layer's idempotencyKey is 1 to 200 characters, and a launch's doesn't start with once:";
 
 /// Why a layer's launch launched nothing.
 #[derive(Debug, thiserror::Error)]
@@ -392,7 +394,8 @@ impl Handle {
         T: Send + 'static,
         E: Send + 'static,
     {
-        if !is_key_length(&launch.idempotency_key) {
+        let key = &launch.idempotency_key;
+        if !is_key_length(key) || key.starts_with("once:") {
             let rule = LAYER_KEY_RULE.to_owned();
             return Err(LaunchError::Refused(Refused(AgentError::Invalid(rule))));
         }
@@ -913,9 +916,9 @@ fn said(refusal: &(dyn Any + Send)) -> &str {
         .unwrap_or("routes that overlap")
 }
 
-/// Whether `routes` join both of the core's routers. axum panics at a path served twice and at a
-/// second fallback; its panic is caught here, said in the line it returns, so a layer's routes
-/// refuse the daemon's start instead of ending it.
+/// Whether `routes` join both of the core's routers. axum panics at a path served twice; its
+/// panic is caught here, said in the line it returns, so a layer's routes refuse the daemon's
+/// start instead of ending it.
 fn joining(store: &Writer, routes: &Routes) -> Result<(), String> {
     let shared = Shared::new("", Stop::default(), store.clone());
     let gate = Gate {
@@ -2166,6 +2169,23 @@ mod tests {
                 notes_of(&f)
             ),
             (Err(StatusCode::CONFLICT), first, 1, 1)
+        );
+    }
+
+    #[test]
+    fn refuses_a_launch_whose_own_key_starts_as_the_layer_s_once_keys_do() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let said = ["once:k-1", "once", "k-1:once:"].map(|key| {
+            match runtime().block_on(core.launch(launch(key), keeping)) {
+                Ok(_) => Ok(()),
+                Err(LaunchError::Refused(refused)) => Err(refused.to_string()),
+                Err(other) => panic!("{other:?}"),
+            }
+        });
+        assert_eq!(
+            (said, stub.launches.lock().unwrap().len(), notes_of(&f)),
+            ([Err(LAYER_KEY_RULE.to_owned()), Ok(()), Ok(())], 2, 2)
         );
     }
 
