@@ -38,7 +38,7 @@ const TEXT_ON = {
 const TONE_TEXT_ON = Object.fromEntries(
   TONES.flatMap((tone) => [
     [`color-tone-${tone}-fg`, [`color-tone-${tone}-subtle`, ...SURFACES]],
-    [`color-tone-${tone}-on-solid`, [`color-tone-${tone}-solid`]],
+    [`color-tone-${tone}-on-solid`, [`color-tone-${tone}-solid`, `color-tone-${tone}-solid-hover`]],
   ]),
 );
 // A lamp's shape is the only mark of its colour, so its solid must be seen on any row.

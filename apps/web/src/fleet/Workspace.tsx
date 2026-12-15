@@ -183,6 +183,7 @@ export function Workspace({
                 />
               }
               confirm={removing ? "Remove" : "Close agent"}
+              destructive
               onOpen={opened}
               onConfirm={() =>
                 run((id, generation) =>
@@ -204,6 +205,7 @@ export function Workspace({
                 "it is recorded closed, and the holder may still be running it."
               }
               confirm="Force close"
+              destructive
               onConfirm={() => run(forceCloseAgent)}
             />
           )}

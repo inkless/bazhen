@@ -68,6 +68,9 @@
         "solid": {
           "$value": "{color.neutral-dark.9}"
         },
+        "solid-hover": {
+          "$value": "{color.neutral-dark.10}"
+        },
         "on-solid": {
           "$value": "{color.neutral-dark.1}"
         }
@@ -81,6 +84,9 @@
         },
         "solid": {
           "$value": "{color.blue-dark.9}"
+        },
+        "solid-hover": {
+          "$value": "{color.blue-dark.10}"
         },
         "on-solid": {
           "$value": "{color.neutral-dark.1}"
@@ -96,6 +102,9 @@
         "solid": {
           "$value": "{color.green-dark.9}"
         },
+        "solid-hover": {
+          "$value": "{color.green-dark.10}"
+        },
         "on-solid": {
           "$value": "{color.neutral-dark.1}"
         }
@@ -109,6 +118,9 @@
         },
         "solid": {
           "$value": "{color.amber-dark.9}"
+        },
+        "solid-hover": {
+          "$value": "{color.amber-dark.10}"
         },
         "on-solid": {
           "$value": "{color.neutral-dark.1}"
@@ -124,6 +136,9 @@
         "solid": {
           "$value": "{color.red-dark.9}"
         },
+        "solid-hover": {
+          "$value": "{color.red-dark.10}"
+        },
         "on-solid": {
           "$value": "{color.neutral-dark.1}"
         }
@@ -137,6 +152,9 @@
         },
         "solid": {
           "$value": "{color.red-dark.9}"
+        },
+        "solid-hover": {
+          "$value": "{color.red-dark.10}"
         },
         "on-solid": {
           "$value": "{color.neutral-dark.1}"

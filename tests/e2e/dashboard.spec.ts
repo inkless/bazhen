@@ -105,7 +105,10 @@ test("shows the fleet under its host, and closes an agent from its workspace", a
   );
 
   await workspace(page).getByRole("button", { name: "Close agent…" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Close agent" }).click();
+  // Closing ends the agent, so its confirm is drawn in the danger tone.
+  const close = page.getByRole("dialog").getByRole("button", { name: "Close agent" });
+  await expect(close).toHaveClass(/\bbutton-danger\b/);
+  await close.click();
   await expect(stateOf(page, "closed")).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole("region", { name: "terminal" })).toHaveCount(0);
   await expect(

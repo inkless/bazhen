@@ -8,7 +8,11 @@ type Shared = Omit<AriaButtonProps, "className" | "style" | "children"> & {
 };
 
 export type ButtonProps = Shared & {
-  variant?: "primary" | "secondary" | "quiet" | "link";
+  /**
+   * `attention` is the attention tone's fill, for what waits on the user; `danger` the danger
+   * tone's, for the confirm of an action that ends or discards something.
+   */
+  variant?: "primary" | "secondary" | "quiet" | "attention" | "danger" | "link";
   /** Drawn before the label, which names the button: the icon says nothing of its own. */
   icon?: IconName;
   children: ReactNode;

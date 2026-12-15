@@ -15,6 +15,7 @@ export const Message = () => (
         message="Its terminal ends, and what it was doing stops."
         confirm="Close"
         onConfirm={ignore}
+        destructive
         isDisabled={false}
       />
     </Case>
@@ -25,6 +26,7 @@ export const Message = () => (
         message="Its terminal ends, and what it was doing stops."
         confirm="Close"
         onConfirm={ignore}
+        destructive
         isDisabled
       />
     </Case>
@@ -45,5 +47,6 @@ export const ListBody = () => (
     confirm="Close all"
     onConfirm={ignore}
     isDisabled={false}
+    destructive
   />
 );

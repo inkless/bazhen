@@ -8,6 +8,8 @@ const VARIANTS: readonly NonNullable<ButtonProps["variant"]>[] = [
   "primary",
   "secondary",
   "quiet",
+  "attention",
+  "danger",
   "link",
 ];
 

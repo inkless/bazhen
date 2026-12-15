@@ -41,7 +41,10 @@ colour's `hex` isn't its components'.
 - **Tones**, `color.tone.<tone>.*`: what a status means. `neutral` is idle, unknown or ended;
   `accent` finished or selected; `positive` working or passed; `caution` a gate or a hold an
   agent waits on; `attention` needs you; `danger` failed, or destructive. Each has `fg` (text and
-  icons), `subtle` (a tint behind them), `solid` (a fill) and `on-solid` (text on the fill).
+  icons), `subtle` (a tint behind them), `solid` (a fill), `solid-hover` (the fill hovered or
+  pressed, one step on) and `on-solid` (text on either fill). Button's `attention` variant (what
+  waits on the user) and `danger` variant (the confirm of an action that ends or discards
+  something; ConfirmDialog's `destructive`) are drawn in those tones' fills.
   `attention` and `danger` share a hue, and stay two names so one can move without the other. A
   screen draws a status only through `Lamp` (a state as a shape: every state has its own, so it
   reads in forced colours and with no motion) or `StatusChip` (a status in words), and picks the
@@ -230,13 +233,16 @@ in `ui.css`, styled on React Aria's `data-*` states (`data-hovered`, `data-press
 `data-focus-visible`, `data-selected`) rather than `:hover` and `:focus`, which stick after a
 tap on a phone.
 
-- `Button` for every action, with a `variant`: `primary`, `secondary`, `quiet`, `link`, and an
-  optional leading `icon`, which the label names.
+- `Button` for every action, with a `variant`: `primary`, `secondary`, `quiet`, `attention` (what
+  waits on the user), `danger` (the confirm of an action that ends or discards something), `link`,
+  and an optional leading `icon`, which the label names.
 - `IconButton` for an action that is an icon alone, square at a control's height. Its
   `aria-label` is required, as nothing on screen names it.
 - `ConfirmDialog` for a button that asks first: a modal that traps focus, returns it to the
   trigger, and closes on Escape or a tap outside. Its confirm acts once per opening; the screen's
-  own command should still refuse a second send while the first is in flight.
+  own command should still refuse a second send while the first is in flight. `destructive`
+  draws the confirm as `danger`, for an action that ends or discards something: closing, removing
+  or cancelling, not one that starts it again.
 - `Tabs` for a list shown one panel at a time, such as an agent's shells in a tabbed dock: arrow
   keys move between tabs, and only the selected tab's panel is drawn, so a hidden terminal never
   streams.
