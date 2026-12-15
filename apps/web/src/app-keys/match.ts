@@ -36,7 +36,8 @@ const PRESS_CODES: Readonly<Record<string, string>> = {
  * The action `event` is bound to in `bindings`, or null. `typing` says focus is where a key types
  * text, a terminal or a field, where a key without Ctrl, Alt or Meta is the text's, never the app's.
  * F6 is never an app key: it is the terminal's while one has focus (`terminal/f6.ts`), and moves
- * between landmarks everywhere else.
+ * between landmarks everywhere else. That alone keeps this listener and the terminal's F6 listener,
+ * both in the window's capture, apart, whichever was added first: they never take the same key.
  */
 export function matchAppKey(
   event: AppKeyEvent,
