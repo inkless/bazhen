@@ -57,7 +57,7 @@ export default defineConfig<object, DaemonOptions>({
   // ~1 minute of setup and ~4.5 of builds, so 10 leaves teardown 1.5 minutes. A normal run takes 5.
   globalTimeout: 10 * 60_000,
   // `list` streams each test as it starts and ends; the report and traces are what CI uploads.
-  reporter: [["list"], ["html", { open: "never" }]],
+  reporter: [["list"], ["html", { open: "never" }], ["./support/shard-reporter.ts"]],
   globalSetup: "./global-setup.ts",
   globalTeardown: "./global-teardown.ts",
   // Each project is named for its runtime, which is how a spec finds its daemon.

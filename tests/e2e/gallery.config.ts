@@ -11,6 +11,9 @@ const port = 7951;
 export default defineConfig({
   testDir: ".",
   testMatch: "gallery.spec.ts",
+  // The spec is in parallel mode for e2e's shards; here it runs on one worker, one browser in the
+  // run's memory cap.
+  workers: 1,
   reporter: [["list"], ["html", { open: "never" }]],
   // One renderer draws every baseline, so a name needs no platform or project, and a pixel that
   // differs is a change. A missing baseline fails: only --update writes them.

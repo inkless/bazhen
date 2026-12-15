@@ -1,7 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "rootDir": "..",
+    "rootDir": "../..",
     "outDir": "dist",
     "emitDeclarationOnly": true
   },
@@ -11,6 +11,7 @@
     "../support/agent-env.ts",
     "../support/transcript.ts",
     "../support/programs.ts",
-    "../support/key-*.ts"
+    "../support/key-*.ts",
+    "../../scripts/e2e-shards.ts"
   ]
 }

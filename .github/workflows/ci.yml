@@ -437,8 +437,8 @@ jobs:
 
   # The browser suite in two shards side by side, each building what it runs: its tests took
   # 4.6 minutes on one worker after 3.5 of builds, the longest job but the Rust legs. Playwright
-  # deals the spec files out, so between them the shards run each test once. Each shard starts
-  # its own daemons.
+  # deals the spec files out, so between them the shards run each test once, and a shard dealt
+  # none fails. Each shard starts its own daemons.
   e2e-shard:
     name: e2e (${{ matrix.shard }}/2)
     needs: select
