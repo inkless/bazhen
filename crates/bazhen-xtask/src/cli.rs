@@ -5,6 +5,7 @@ use clap::error::ErrorKind;
 use clap::{Arg, ArgAction, Command, value_parser};
 
 use crate::affected;
+use crate::fuzz;
 use crate::gate::{self, Env, Host, Places, Slice};
 use crate::schema;
 
@@ -84,6 +85,16 @@ fn command() -> Command {
                 .arg(Arg::new("runs").long("runs").required(true)),
         )
         .subcommand(
+            Command::new("fuzz-build")
+                .about(
+                    "Build the fuzz targets of the crates --crates names, comma-separated, or of \
+                     every crate with all, on the toolchain .github/fuzz.env pins, each crate's \
+                     fuzz lockfile checked first",
+                )
+                .disable_help_flag(true)
+                .arg(Arg::new("crates").long("crates").required(true)),
+        )
+        .subcommand(
             Command::new("schema")
                 .about(
                     "Write the protocol's JSON Schema and corpus into target/protocol-shadow, \
@@ -140,6 +151,18 @@ pub(crate) fn run<H: Host>(
         Some(("job-passed", matches)) => {
             let given = |flag: &str| matches.get_one::<String>(flag).map_or("", String::as_str);
             return affected::run_job_passed(given("job"), given("select"), given("runs"), err);
+        }
+        Some(("fuzz-build", matches)) => {
+            let given = matches
+                .get_one::<String>("crates")
+                .map_or("", String::as_str);
+            return match fuzz::crates(given) {
+                Ok(crates) => fuzz::run(&crates, world.env, &world.places, world.host, err),
+                Err(why) => {
+                    let _ = writeln!(err, "{why}");
+                    Exit::Usage
+                }
+            };
         }
         Some(("schema", matches)) => {
             let check = matches.get_flag("check");
