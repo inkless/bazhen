@@ -2,6 +2,7 @@
 
 mod affected;
 mod cli;
+mod fuzz;
 mod gate;
 mod schema;
 mod tools;

@@ -2,9 +2,10 @@ use std::ffi::OsString;
 use std::io::Write;
 
 use clap::error::ErrorKind;
-use clap::{Arg, ArgAction, Command, value_parser};
+use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::affected;
+use crate::fuzz;
 use crate::gate::{self, Env, Host, Places, Slice};
 use crate::schema;
 
@@ -84,6 +85,16 @@ fn command() -> Command {
                 .arg(Arg::new("runs").long("runs").required(true)),
         )
         .subcommand(
+            Command::new("fuzz-build")
+                .about(
+                    "Build the fuzz targets of the crates --crates names, comma-separated, or of \
+                     every crate with all, on the toolchain .github/fuzz.env pins, each crate's \
+                     fuzz lockfile checked first",
+                )
+                .disable_help_flag(true)
+                .arg(Arg::new("crates").long("crates").required(true)),
+        )
+        .subcommand(
             Command::new("schema")
                 .about(
                     "Write the protocol's JSON Schema and corpus into target/protocol-shadow, \
@@ -102,6 +113,19 @@ pub(crate) struct World<'a, H: Host> {
     pub(crate) env: Env,
     pub(crate) places: Places,
     pub(crate) host: &'a mut H,
+}
+
+fn fuzz_build<H: Host>(matches: &ArgMatches, world: World<'_, H>, err: &mut impl Write) -> Exit {
+    let given = matches
+        .get_one::<String>("crates")
+        .map_or("", String::as_str);
+    match fuzz::crates(given) {
+        Ok(crates) => fuzz::run(&crates, world.env, &world.places, world.host, err),
+        Err(why) => {
+            let _ = writeln!(err, "{why}");
+            Exit::Usage
+        }
+    }
 }
 
 /// Runs the command `args` name. A closed stdout or stderr is no reason to fail, so what can't be
@@ -141,6 +165,7 @@ pub(crate) fn run<H: Host>(
             let given = |flag: &str| matches.get_one::<String>(flag).map_or("", String::as_str);
             return affected::run_job_passed(given("job"), given("select"), given("runs"), err);
         }
+        Some(("fuzz-build", matches)) => return fuzz_build(matches, world, err),
         Some(("schema", matches)) => {
             let check = matches.get_flag("check");
             return schema::run(
@@ -288,6 +313,9 @@ mod tests {
             "GATES: ${{ needs.rust-linux-gates.result }}",
             "SELECT: ${{ needs.select.result }}",
             "GATED: ${{ needs.select.outputs.gates }}",
+            "FUZZ: ${{ needs.rust-linux-fuzz.result }}",
+            "FUZZED: ${{ needs.select.outputs.fuzz != 'none' }}",
+            "EVENT: ${{ github.event_name }}",
         ] {
             assert!(env.iter().any(|l| l == given), "{given}: {env:?}");
         }
@@ -317,12 +345,15 @@ mod tests {
             assert_eq!(exit == Exit::Done, expected, "{called:?}: {err}");
         }
         // The step under the shell CI runs it with, its make answering as the verdict would.
-        let passes = |make: u8, tests: &str| {
+        // Off a pull request the fuzz build must have been skipped, as `select` was.
+        let passes = |make: u8, tests: &str, event: &str, fuzz: &str| {
             std::process::Command::new("bash")
                 .args(["--noprofile", "--norc", "-eo", "pipefail", "-c"])
                 .arg(format!("make() {{ return {make}; }}\n{script}"))
                 .env("TESTS", tests)
                 .env("SELECTED", "success:bazhen-leaf")
+                .env("EVENT", event)
+                .env("FUZZ", fuzz)
                 .stdout(std::process::Stdio::null())
                 .status()
                 .unwrap()
@@ -330,11 +361,13 @@ mod tests {
         };
         assert_eq!(
             [
-                passes(0, "success"),
-                passes(1, "success"),
-                passes(0, "failure")
+                passes(0, "success", "pull_request", "success"),
+                passes(1, "success", "pull_request", "success"),
+                passes(0, "failure", "pull_request", "success"),
+                passes(0, "success", "push", "skipped"),
+                passes(0, "success", "push", "success"),
             ],
-            [true, false, false]
+            [true, false, false, true, false]
         );
     }
 

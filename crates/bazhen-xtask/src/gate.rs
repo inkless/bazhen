@@ -115,7 +115,7 @@ const DENY: &[&str] = &["cargo-deny", "deny", "--locked", "check"];
 const FUZZ_LOCKED: &[&str] = &["cargo", "metadata", "--locked", "--format-version", "1"];
 /// How cargo says `FUZZ_LOCKED` failed for a lockfile it would have to change, and not for a
 /// network, a manifest or a missing lockfile, each of which it says otherwise.
-const STALE_LOCK: &str = "cannot update the lock file";
+pub(crate) const STALE_LOCK: &str = "cannot update the lock file";
 const TEST: &[&str] = &[
     "cargo-nextest",
     "nextest",
@@ -729,15 +729,29 @@ fn check_fuzz_lockfiles(
         );
     }
     for manifest in &stale {
-        let _ = writeln!(
-            err,
-            "{}'s Cargo.lock isn't current: `cargo update --workspace --manifest-path {}` \
-             brings it up to date, changing nothing it needn't.",
-            manifest.parent().unwrap_or(manifest).display(),
-            manifest.display()
-        );
+        let _ = writeln!(err, "{}", stale_lock_advice(manifest));
     }
     Exit::Failed
+}
+
+/// What makes a run refuse to start: a cargo config outside the repository's own that a cargo it
+/// starts would read, or one that shadows the repository's.
+pub(crate) fn config_failures(places: &Places, host: &impl Host) -> Vec<String> {
+    let configs = cargo_config::outside_configs(&places.root, &places.cargo_home);
+    let read: Read<'_> = &|path| host.read(path);
+    let mut failures = cargo_config::config_failures(&configs, read);
+    failures.extend(cargo_config::shadow_failure(&places.root, read));
+    failures
+}
+
+/// What to do about a fuzz crate, `manifest`, whose lockfile `cargo metadata --locked` found stale.
+pub(crate) fn stale_lock_advice(manifest: &Path) -> String {
+    format!(
+        "{}'s Cargo.lock isn't current: `cargo update --workspace --manifest-path {}` brings it \
+         up to date, changing nothing it needn't.",
+        manifest.parent().unwrap_or(manifest).display(),
+        manifest.display()
+    )
 }
 
 /// Where a run looks for cargo configs: the repository, and the cargo home.
@@ -764,10 +778,7 @@ pub(crate) fn run(
     let env = gate_env(env);
     // Every gate, fmt and deny too: a config's [env] could put another cargo-fmt or cargo-deny first
     // on PATH for a cargo that starts them.
-    let configs = cargo_config::outside_configs(&places.root, &places.cargo_home);
-    let read: Read<'_> = &|path| host.read(path);
-    let mut failures = cargo_config::config_failures(&configs, read);
-    failures.extend(cargo_config::shadow_failure(&places.root, read));
+    let failures = config_failures(places, host);
     if !failures.is_empty() {
         let _ = writeln!(err, "{}", failures.join("\n"));
         return Exit::Failed;

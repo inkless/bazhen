@@ -10,9 +10,12 @@
 //! the web client or the design runs e2e, and of Rust only the tests that read it: `READERS`,
 //! and those `WEB_READ_BY` names. api runs too when it changes what `make dev` starts;
 //! the gallery job, which draws the client's stories, runs for a change to the client or the design.
+//! A crate's fuzz crate is built when a member its manifest names by path is one whose build
+//! changes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
+use std::path::Path;
 
 use serde_json::Value;
 
@@ -274,14 +277,16 @@ fn is_typescript(path: &str) -> bool {
 }
 
 /// A workspace member: its folder from the repository's root, ending `/`, the members it builds
-/// on (normal and build dependencies), those only its tests use (dev-dependencies), and its
-/// binaries' names.
+/// on (normal and build dependencies), those only its tests use (dev-dependencies), its
+/// binaries' names, and, when it has a fuzz crate (`<dir>fuzz/`), the members that crate builds
+/// on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Member {
     pub(crate) dir: String,
     pub(crate) links: BTreeSet<String>,
     pub(crate) dev: BTreeSet<String>,
     pub(crate) bins: Vec<String>,
+    pub(crate) fuzz: Option<BTreeSet<String>>,
 }
 
 /// The workspace's members, by name.
@@ -335,6 +340,7 @@ pub(crate) fn graph(json: &str) -> Result<Graph, String> {
                 links,
                 dev,
                 bins,
+                fuzz: None,
             },
         );
     }
@@ -349,12 +355,23 @@ pub(crate) fn graph(json: &str) -> Result<Graph, String> {
     Ok(members)
 }
 
-/// The Rust tests a run takes.
+/// The Rust tests a run takes, or the fuzz crates it builds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Rust {
     All,
-    /// These crates', and these test binaries' (`<crate>::<binary>`); none when empty.
+    /// These crates', and of tests these test binaries' (`<crate>::<binary>`); none when empty.
     Only(BTreeSet<String>),
+}
+
+impl Rust {
+    /// As a step's output: `all`, `none`, or the names joined by `,`.
+    fn line(&self) -> String {
+        match self {
+            Self::All => "all".to_owned(),
+            Self::Only(items) if items.is_empty() => "none".to_owned(),
+            Self::Only(items) => items.iter().cloned().collect::<Vec<_>>().join(","),
+        }
+    }
 }
 
 /// What a change runs, and why.
@@ -369,6 +386,9 @@ pub(crate) struct Selection {
     /// Whether the Rust gates (clippy, cargo-deny, the schema, the holder's mutants and the
     /// namespace tests) run: only for what they read, a crate or what runs everything.
     pub(crate) gates: bool,
+    /// The crates whose fuzz crate builds on a member the change rebuilds, named as members:
+    /// a fuzz crate is a workspace of its own, which no other job builds.
+    pub(crate) fuzz: Rust,
     pub(crate) why: String,
 }
 
@@ -380,20 +400,21 @@ impl Selection {
             e2e: true,
             gallery: true,
             gates: true,
+            fuzz: Rust::All,
             why,
         }
     }
 
     /// The selection as the `name=value` lines a step writes to `$GITHUB_OUTPUT`.
     pub(crate) fn lines(&self) -> String {
-        let rust = match &self.rust {
-            Rust::All => "all".to_owned(),
-            Rust::Only(items) if items.is_empty() => "none".to_owned(),
-            Rust::Only(items) => items.iter().cloned().collect::<Vec<_>>().join(","),
-        };
         format!(
-            "rust={rust}\napi={}\ne2e={}\ngallery={}\ngates={}\n",
-            self.api, self.e2e, self.gallery, self.gates
+            "rust={}\napi={}\ne2e={}\ngallery={}\ngates={}\nfuzz={}\n",
+            self.rust.line(),
+            self.api,
+            self.e2e,
+            self.gallery,
+            self.gates,
+            self.fuzz.line()
         )
     }
 }
@@ -525,6 +546,15 @@ pub(crate) fn select(event: &str, changed: &[String], graph: &Graph) -> Selectio
             rust.insert(reader.binary.to_owned());
         }
     }
+    let fuzz = graph
+        .iter()
+        .filter(|(_, m)| {
+            m.fuzz
+                .as_ref()
+                .is_some_and(|links| links.iter().any(|l| built.contains(l)))
+        })
+        .map(|(name, _)| name.clone())
+        .collect();
     let meets = |roots: &[&str]| roots.iter().any(|r| built.contains(*r));
     let why = if crates.is_empty() {
         "no crate changed".to_owned()
@@ -540,6 +570,7 @@ pub(crate) fn select(event: &str, changed: &[String], graph: &Graph) -> Selectio
         e2e: web || meets(&E2E_ROOTS),
         gallery: web,
         gates: !crates.is_empty(),
+        fuzz: Rust::Only(fuzz),
         why,
     }
 }
@@ -551,6 +582,77 @@ const METADATA: [&str; 5] = [
     "--format-version=1",
     "--locked",
 ];
+
+/// `cargo metadata` of one fuzz crate, given its manifest by `--manifest-path`.
+const FUZZ_METADATA: [&str; 4] = ["cargo", "metadata", "--no-deps", "--format-version=1"];
+
+/// Gives each member of `graph` that has a fuzz crate the members it builds on. A fuzz crate is a
+/// workspace of its own, so the workspace's metadata, printed as `json`, doesn't name it: its
+/// manifest is looked for in each member's folder, and its own metadata read.
+fn read_fuzz_crates(
+    json: &str,
+    graph: &mut Graph,
+    env: &Env,
+    host: &mut impl Host,
+) -> Result<(), String> {
+    let metadata: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    let root = metadata
+        .get("workspace_root")
+        .and_then(Value::as_str)
+        .ok_or("no workspace_root")?;
+    let dirs: BTreeMap<String, String> = graph
+        .iter()
+        .map(|(name, m)| {
+            (
+                format!("{root}/{}", m.dir.trim_end_matches('/')),
+                name.clone(),
+            )
+        })
+        .collect();
+    for member in graph.values_mut() {
+        let manifest = format!("{root}/{}fuzz/Cargo.toml", member.dir);
+        if host.read(Path::new(&manifest))?.is_none() {
+            continue;
+        }
+        let argv = [&FUZZ_METADATA[..], &["--manifest-path", &manifest]].concat();
+        let json = host
+            .output(&argv, env)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| format!("cargo metadata of {manifest} failed"))?;
+        let links = fuzz_links(&json, &dirs).map_err(|why| format!("{manifest}: {why}"))?;
+        member.fuzz = Some(links);
+    }
+    Ok(())
+}
+
+/// The members the fuzz crate `cargo metadata --no-deps` printed as `json` builds on: its path
+/// dependencies, by `dirs`, the members' folders. A path dependency that is no member is an
+/// error, not passed over, since no change to it would then build the fuzz crate.
+fn fuzz_links(json: &str, dirs: &BTreeMap<String, String>) -> Result<BTreeSet<String>, String> {
+    let metadata: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    let deps = metadata
+        .get("packages")
+        .and_then(Value::as_array)
+        .and_then(|packages| match packages.as_slice() {
+            [package] => package.get("dependencies").and_then(Value::as_array),
+            _ => None,
+        })
+        .ok_or("not one package with a `dependencies` list")?;
+    let mut links = BTreeSet::new();
+    for path in deps
+        .iter()
+        .filter_map(|d| d.get("path").and_then(Value::as_str))
+    {
+        let member = dirs
+            .get(path.trim_end_matches('/'))
+            .ok_or_else(|| format!("{path} is no member of the workspace"))?;
+        links.insert(member.clone());
+    }
+    if links.is_empty() {
+        return Err("it builds on no member of the workspace".to_owned());
+    }
+    Ok(links)
+}
 
 /// Whether a check that stands for a job `select` may skip passes on the job's result, `job`: it
 /// passed, or it was skipped when `select`, the select job's result, succeeded and its output for
@@ -591,7 +693,9 @@ pub(crate) fn run(
                 .output(&METADATA, env)
                 .map_err(|e| e.to_string())?
                 .ok_or("cargo metadata failed")?;
-            Ok(select(event, &changed, &graph(&json)?))
+            let mut graph = graph(&json)?;
+            read_fuzz_crates(&json, &mut graph, env, host)?;
+            Ok(select(event, &changed, &graph))
         }) {
             Ok(selection) => selection,
             Err(why) => {
@@ -657,13 +761,15 @@ mod tests {
                 links: names(links),
                 dev: names(dev),
                 bins: bins.iter().map(|b| (*b).to_owned()).collect(),
+                fuzz: None,
             },
         )
     }
 
     /// Every crate the tables name, depending on nothing but the daemon on the protocol and its
     /// binary on the daemon, and a leaf with one crate that builds on it and one whose tests use
-    /// it.
+    /// it. The leaf, its user and its tester have fuzz crates on themselves, and the hook one on
+    /// itself and the leaf.
     fn graph_of_names() -> Graph {
         let named = API_ROOTS
             .iter()
@@ -681,6 +787,14 @@ mod tests {
             tester("bazhen-leaf-tester", &[], &["bazhen-leaf-user"], &[]),
             tester("bazhen-hook-tester", &[], &["bazhen-hook"], &[]),
         ]);
+        for (name, links) in [
+            ("bazhen-leaf", &["bazhen-leaf"][..]),
+            ("bazhen-leaf-user", &["bazhen-leaf-user"]),
+            ("bazhen-leaf-tester", &["bazhen-leaf-tester"]),
+            ("bazhen-hook", &["bazhen-hook", "bazhen-leaf"]),
+        ] {
+            graph.get_mut(name).unwrap().fuzz = Some(names(links));
+        }
         graph
     }
 
@@ -1057,11 +1171,12 @@ mod tests {
             on_pr(&["crates/bazhen-leaf/src/lib.rs"]).lines(),
             "rust=bazhen-leaf,bazhen-leaf-tester,bazhen-leaf-user,bazhen-xtask::bin/bazhen-xtask,\
              bazhen-xtask::pins\n\
-             api=false\ne2e=false\ngallery=false\ngates=true\n"
+             api=false\ne2e=false\ngallery=false\ngates=true\n\
+             fuzz=bazhen-hook,bazhen-leaf,bazhen-leaf-user\n"
         );
         assert_eq!(
             on_pr(&["Makefile"]).lines(),
-            "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\n"
+            "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\nfuzz=all\n"
         );
         let none = Selection {
             rust: only(&[]),
@@ -1069,11 +1184,12 @@ mod tests {
             e2e: false,
             gallery: false,
             gates: false,
+            fuzz: only(&[]),
             why: String::new(),
         };
         assert_eq!(
             none.lines(),
-            "rust=none\napi=false\ne2e=false\ngallery=false\ngates=false\n"
+            "rust=none\napi=false\ne2e=false\ngallery=false\ngates=false\nfuzz=none\n"
         );
         // CI reads each key by name, and a key missing reads as empty.
         for paths in [
@@ -1090,15 +1206,111 @@ mod tests {
                 .collect();
             assert_eq!(
                 keys,
-                ["rust", "api", "e2e", "gallery", "gates"],
+                ["rust", "api", "e2e", "gallery", "gates", "fuzz"],
                 "{paths:?}"
             );
         }
         let pushed = select("push", &[], &Graph::new()).lines();
         assert_eq!(
             pushed,
-            "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\n"
+            "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\nfuzz=all\n"
         );
+    }
+
+    #[test]
+    fn builds_the_fuzz_crates_that_build_on_what_the_change_rebuilds() {
+        // The leaf's own, its user's, which builds on it, and the hook's, whose manifest names the
+        // leaf beside the hook; not its tester's, whose tests alone use the leaf's user.
+        assert_eq!(
+            on_pr(&["crates/bazhen-leaf/src/lib.rs"]).fuzz,
+            only(&["bazhen-hook", "bazhen-leaf", "bazhen-leaf-user"])
+        );
+        assert_eq!(
+            on_pr(&["crates/bazhen-leaf-user/src/lib.rs"]).fuzz,
+            only(&["bazhen-leaf-user"])
+        );
+        assert_eq!(
+            on_pr(&["crates/bazhen-hook/src/lib.rs"]).fuzz,
+            only(&["bazhen-hook"])
+        );
+        for paths in [
+            &[][..],
+            &["docs/a.md"],
+            &["apps/web/src/a.tsx"],
+            &["crates/bazhen-daemon/src/lib.rs"],
+        ] {
+            assert_eq!(on_pr(paths).fuzz, only(&[]), "{paths:?}");
+        }
+        for paths in [
+            &["Makefile"][..],
+            &["crates/bazhen-leaf/fuzz/fuzz_targets/a.rs"],
+            &[".github/workflows/ci.yml"],
+        ] {
+            assert_eq!(on_pr(paths).fuzz, Rust::All, "{paths:?}");
+        }
+        assert_eq!(select("push", &[], &Graph::new()).fuzz, Rust::All);
+    }
+
+    #[test]
+    fn reads_what_a_fuzz_crate_builds_on_from_its_path_dependencies() {
+        let dirs: BTreeMap<String, String> = [("/r/crates/a", "a"), ("/r/crates/b", "b")]
+            .map(|(dir, name)| (dir.to_owned(), name.to_owned()))
+            .into();
+        let of = |deps: &str| {
+            fuzz_links(
+                &format!(r#"{{"packages": [{{"name": "a-fuzz", "dependencies": [{deps}]}}]}}"#),
+                &dirs,
+            )
+        };
+        assert_eq!(
+            of(
+                r#"{"name": "a", "path": "/r/crates/a"}, {"name": "b", "path": "/r/crates/b/"},
+                  {"name": "libfuzzer-sys", "path": null}"#
+            ),
+            Ok(names(&["a", "b"]))
+        );
+        assert_eq!(
+            of(r#"{"name": "a", "path": "/r/crates/a"}, {"name": "libfuzzer-sys"}"#),
+            Ok(names(&["a"]))
+        );
+        let outside = of(r#"{"name": "a", "path": "/r/crates/a"}, {"name": "x", "path": "/r/x"}"#);
+        assert!(outside.unwrap_err().contains("/r/x"));
+        assert!(of(r#"{"name": "libfuzzer-sys", "path": null}"#).is_err());
+        assert!(fuzz_links(r#"{"packages": []}"#, &dirs).is_err());
+    }
+
+    #[test]
+    fn reads_the_fuzz_crate_of_each_member_that_has_one() {
+        let json = r#"{"workspace_root": "/r", "packages": [
+            {"name": "a", "manifest_path": "/r/crates/a/Cargo.toml", "dependencies": [],
+             "targets": []},
+            {"name": "b", "manifest_path": "/r/crates/b/Cargo.toml", "dependencies": [],
+             "targets": []}]}"#;
+        let fuzz_metadata = "cargo metadata --no-deps --format-version=1 \
+                             --manifest-path /r/crates/a/fuzz/Cargo.toml";
+        let mut graph = graph(json).unwrap();
+        let mut host = Answers(
+            vec![
+                ("read /r/crates/a/fuzz/Cargo.toml", Some("[package]")),
+                (
+                    fuzz_metadata,
+                    Some(
+                        r#"{"packages": [{"name": "a-fuzz", "dependencies": [
+                            {"name": "a", "path": "/r/crates/a"},
+                            {"name": "b", "path": "/r/crates/b"}]}]}"#,
+                    ),
+                ),
+            ],
+            Vec::new(),
+        );
+        read_fuzz_crates(json, &mut graph, &Env::new(), &mut host).unwrap();
+        assert_eq!(graph["a"].fuzz, Some(names(&["a", "b"])));
+        assert_eq!(graph["b"].fuzz, None);
+        assert_eq!(host.1, [fuzz_metadata]);
+        // A fuzz crate whose metadata fails fails the selection, and CI then runs everything.
+        host.0.pop();
+        let failed = read_fuzz_crates(json, &mut graph, &Env::new(), &mut host).unwrap_err();
+        assert!(failed.contains("/r/crates/a/fuzz/Cargo.toml"), "{failed}");
     }
 
     #[test]
@@ -1698,6 +1910,12 @@ mod tests {
 
     /// The workspace, as cargo shows it.
     fn workspace() -> (PathBuf, Graph) {
+        let (root, json) = workspace_metadata();
+        (root, graph(&json).unwrap())
+    }
+
+    /// The repository's root, and what `METADATA` prints there.
+    fn workspace_metadata() -> (PathBuf, String) {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let out = Command::new(env!("CARGO"))
             .args(&METADATA[1..])
@@ -1710,10 +1928,77 @@ mod tests {
             "{}",
             String::from_utf8_lossy(&out.stderr)
         );
-        (
-            root,
-            graph(&String::from_utf8(out.stdout).unwrap()).unwrap(),
-        )
+        (root, String::from_utf8(out.stdout).unwrap())
+    }
+
+    /// A host that reads files from disk and runs cargo, offline, in `self.0`.
+    struct Disk(PathBuf);
+
+    impl Host for Disk {
+        fn sandboxed(&self) -> bool {
+            false
+        }
+        fn read(&self, path: &Path) -> Result<Option<String>, String> {
+            match fs::read_to_string(path) {
+                Ok(text) => Ok(Some(text)),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+                Err(error) => Err(error.to_string()),
+            }
+        }
+        fn run(&mut self, _: &[&str], _: &Env, _: bool) -> io::Result<Status> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+        fn output(&mut self, argv: &[&str], _: &Env) -> io::Result<Option<String>> {
+            assert_eq!(argv[0], "cargo");
+            let out = Command::new(env!("CARGO"))
+                .args(&argv[1..])
+                .arg("--offline")
+                .current_dir(&self.0)
+                .output()?;
+            Ok(out
+                .status
+                .success()
+                .then(|| String::from_utf8_lossy(&out.stdout).into_owned()))
+        }
+        fn write(&mut self, _: &Path, _: &str) -> io::Result<()> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+        fn remove(&mut self, _: &Path) -> io::Result<()> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+    }
+
+    #[test]
+    fn finds_every_fuzz_crate_of_this_repository_and_what_each_builds_on() {
+        let (root, json) = workspace_metadata();
+        let mut graph = graph(&json).unwrap();
+        read_fuzz_crates(&json, &mut graph, &Env::new(), &mut Disk(root.clone())).unwrap();
+        let read: BTreeSet<&str> = graph
+            .values()
+            .filter(|m| m.fuzz.is_some())
+            .map(|m| m.dir.as_str())
+            .collect();
+        let on_disk: BTreeSet<String> = fs::read_dir(root.join("crates"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| {
+                root.join("crates")
+                    .join(name)
+                    .join("fuzz/Cargo.toml")
+                    .exists()
+            })
+            .map(|name| format!("crates/{name}/"))
+            .collect();
+        assert!(!on_disk.is_empty());
+        assert_eq!(read, on_disk.iter().map(String::as_str).collect());
+        for (name, member) in &graph {
+            if let Some(links) = &member.fuzz {
+                assert!(links.contains(name), "{name}'s fuzz crate: {links:?}");
+            }
+        }
+        // The host guard's fuzz crate names the cgroup crate beside it.
+        let guard = graph["bazhen-host-guard"].fuzz.as_ref().unwrap();
+        assert!(guard.contains("bazhen-cgroup"), "{guard:?}");
     }
 
     #[test]
@@ -1938,8 +2223,11 @@ mod tests {
         fn sandboxed(&self) -> bool {
             false
         }
-        fn read(&self, _: &Path) -> Result<Option<String>, String> {
-            Err("unread".to_owned())
+        /// The text `answers` holds for `read <path>`, and none for a path it doesn't name.
+        fn read(&self, path: &Path) -> Result<Option<String>, String> {
+            let line = format!("read {}", path.display());
+            let answer = self.0.iter().find(|(start, _)| line == *start);
+            Ok(answer.and_then(|(_, text)| text.map(str::to_owned)))
         }
         fn run(&mut self, _: &[&str], _: &Env, _: bool) -> io::Result<Status> {
             Ok(exited(1))
@@ -1984,7 +2272,7 @@ mod tests {
             (exit, out.as_str()),
             (
                 Exit::Done,
-                "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\n"
+                "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\nfuzz=all\n"
             )
         );
         // The tables name crates this one-crate workspace lacks.
@@ -2019,7 +2307,7 @@ mod tests {
             (exit, out.as_str()),
             (
                 Exit::Done,
-                "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\n"
+                "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\nfuzz=all\n"
             )
         );
         assert_eq!(host.1, Vec::<String>::new());

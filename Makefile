@@ -182,6 +182,10 @@ lint-rust: ## clippy's gate over the workspace and each crate alone
 deny: ## cargo-deny's gate, and every fuzz crate's Cargo.lock current
 	exec scripts/xtask.sh xtask gate deny $(value ARGS)
 
+.PHONY: fuzz-build
+fuzz-build: ## Build the fuzz targets of the crates named, as Fuzz builds them: ARGS="--crates <crate,…|all>"
+	exec scripts/xtask.sh capped --memory 4G --time 30m -- scripts/xtask.sh xtask fuzz-build $(value ARGS)
+
 .PHONY: test-rust
 test-rust: ## The Rust tests, less those that signal processes
 	$(MAKE) install

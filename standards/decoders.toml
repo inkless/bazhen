@@ -979,8 +979,18 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   drives it with any text"""
 "crates/bazhen-rails/src/cargo_config.rs::shadow_failure" = """\
   asks only whether the repository's .cargo/config is there, never what it says"""
-"crates/bazhen-xtask/src/gate.rs::run" = """\
-  hands cargo configs' text to config_failures; parses nothing itself"""
+"crates/bazhen-xtask/src/gate.rs::config_failures" = """\
+  hands cargo configs' text to cargo_config::config_failures, which a property drives with any \
+  text; parses nothing itself"""
+"crates/bazhen-xtask/src/affected.rs::read_fuzz_crates" = """\
+  reads the JSON cargo metadata prints of the repository's own fuzz manifests, through serde_json, \
+  and asks only whether each fuzz manifest is there; reads nothing from outside the repository"""
+"crates/bazhen-xtask/src/fuzz.rs::toolchain" = """\
+  reads the repository's own .github/fuzz.env for two pins, and compares what cargo fuzz --version \
+  prints with one of them, as text; reads nothing from outside the repository"""
+"crates/bazhen-xtask/src/fuzz.rs::fuzz_crates" = """\
+  hands the JSON the workspace's own cargo metadata prints to affected::graph, through serde_json, \
+  and asks only whether each fuzz manifest is there, never what it says"""
 "crates/bazhen-xtask/src/gate.rs::check_fuzz_lockfiles" = """\
   hands the JSON the workspace's own cargo metadata prints to fuzz_manifests, through serde_json, \
   and asks only whether each fuzz manifest is there, never what it says"""

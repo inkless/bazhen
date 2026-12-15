@@ -70,12 +70,12 @@ jobs:
         run: make lint-shell
 
   # Which of the test jobs a pull request's change can affect (`make affected`,
-  # crates/bazhen-xtask/src/affected.rs): the Rust tests of the crates that can see it, and whether
-  # api and e2e build anything it changed. Pull requests alone: every other run runs everything.
-  # The jobs it narrows run everything when it didn't succeed, as a skipped check passes: their
-  # condition starts with the event, not `!cancelled()`, so rerun-unacquired doesn't take them for
-  # checks that only report others. The merge base needs the history, and `-s` keeps make's echo
-  # of the command out of the outputs.
+  # crates/bazhen-xtask/src/affected.rs): the Rust tests of the crates that can see it, the fuzz
+  # crates that build on them, and whether api and e2e build anything it changed. Pull requests
+  # alone: every other run runs everything. The jobs it narrows run everything when it didn't
+  # succeed, as a skipped check passes: their condition starts with the event, not `!cancelled()`,
+  # so rerun-unacquired doesn't take them for checks that only report others. The merge base needs
+  # the history, and `-s` keeps make's echo of the command out of the outputs.
   select:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -86,6 +86,7 @@ jobs:
       e2e: ${{ steps.affected.outputs.e2e }}
       gallery: ${{ steps.affected.outputs.gallery }}
       gates: ${{ steps.affected.outputs.gates }}
+      fuzz: ${{ steps.affected.outputs.fuzz }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -170,6 +171,31 @@ jobs:
         env:
           BZ_CAPPED_TEST_UNSHARE: ${{ runner.temp }}/bz-unshare
         run: make test-capped-namespace
+
+  # The fuzz targets of the crates `select` names, every crate's when `select` failed, built and not
+  # run (`make fuzz-build`): a fuzz crate is a workspace of its own, which no other job builds, so
+  # a change that broke a target would first show as main's red Fuzz run. This is a compile and
+  # link check: every crate builds into one shared target directory, where same-named targets
+  # overwrite each other, so none of these binaries is run. The per-crate builds that run them are
+  # .github/workflows/fuzz.yml's, on every push to main that changes a crate and nightly, so this
+  # runs on pull requests alone.
+  rust-linux-fuzz:
+    name: rust (linux, fuzz)
+    needs: select
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.select.result != 'success' || needs.select.outputs.fuzz != 'none') }}
+    runs-on: ubuntu-latest
+    # Every fuzz crate's targets build in about 11 minutes from cold, under `make fuzz-build`'s
+    # own 30-minute cap.
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      # The capped rail, which caps the build, is built on the pinned toolchain.
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: ./.github/actions/fuzz-setup
+      - env:
+          FUZZ: ${{ needs.select.result == 'success' && needs.select.outputs.fuzz || 'all' }}
+        run: make fuzz-build ARGS="--crates $FUZZ"
 
   # The test legs, each a slice of the tests `select` names: on a pull request that names a crate
   # or test binary, `--select` narrows the run to them before it is sliced.
@@ -330,7 +356,7 @@ jobs:
   # check never satisfies branch protection.
   rust-linux-passed:
     name: rust (linux)
-    needs: [select, rust-linux-gates, rust-linux]
+    needs: [select, rust-linux-gates, rust-linux, rust-linux-fuzz]
     if: ${{ !cancelled() && github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -340,18 +366,27 @@ jobs:
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
       # The test legs may be skipped only when `select` named no Rust test, the gates only when
-      # it named no gate.
+      # it named no gate, and on a pull request the fuzz build only when it named no fuzz crate.
+      # Off a pull request the fuzz build doesn't run, as `select` doesn't.
       - name: Every leg passed
         env:
           GATES: ${{ needs.rust-linux-gates.result }}
           TESTS: ${{ needs.rust-linux.result }}
+          FUZZ: ${{ needs.rust-linux-fuzz.result }}
           SELECT: ${{ needs.select.result }}
           SELECTED: ${{ needs.select.result }}:${{ needs.select.outputs.rust }}
           GATED: ${{ needs.select.outputs.gates }}
+          FUZZED: ${{ needs.select.outputs.fuzz != 'none' }}
+          EVENT: ${{ github.event_name }}
         run: |
-          echo "rust (linux, gates): $GATES; (linux, tests 1/3), (linux, tests 2/3) and (linux, tests 3/3): $TESTS; select: $SELECTED, gates $GATED"
+          echo "rust (linux, gates): $GATES; (linux, tests 1/3), (linux, tests 2/3) and (linux, tests 3/3): $TESTS; (linux, fuzz): $FUZZ; select: $SELECTED, gates $GATED, fuzz $FUZZED"
           make -s job-passed ARGS="--job=$GATES --select=$SELECT --runs=$GATED" || exit 1
           test "$TESTS" = success || { test "$TESTS" = skipped && test "$SELECTED" = success:none; } || exit 1
+          if [ "$EVENT" = pull_request ]; then
+            make -s job-passed ARGS="--job=$FUZZ --select=$SELECT --runs=$FUZZED" || exit 1
+          else
+            test "$FUZZ" = skipped || exit 1
+          fi
 
   rust-macos-passed:
     name: rust (macos)
