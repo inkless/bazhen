@@ -46,7 +46,8 @@ Engineering at Google_.
 | medium | `crates/bazhen-host-guard/tests/containment.rs` | holders in real systemd scopes         | `make test-containment`, CI's containment job only |
 | large  | `crates/bazhen-daemon-bin/tests/make_dev.rs`    | `make dev`'s daemon and vite, a pty    | `make test-real ARGS=api`                          |
 | large  | `crates/bazhen-daemon-bin/tests/api`            | the daemon as a process, holders, CLI  | `make test-real ARGS=rust`                         |
-| large  | `tests/e2e/*.spec.ts`                           | a daemon on holders, web, browser      | `make test-real ARGS=e2e`                          |
+| large  | `tests/e2e/*.spec.ts` but the gallery's         | a daemon on holders, web, browser      | `make test-real ARGS=e2e`                          |
+| large  | `tests/e2e/gallery.spec.ts`                     | web, a browser in the renderer         | `make test-real ARGS=gallery`                      |
 | large  | `bazhen-soak smoke` (`crates/bazhen-soak`)      | a daemon on holders, for minutes       | `make test-real ARGS=soak`                         |
 
 Rust tests take their size from the same rule, in the places `rust.md` § Tests names: a
@@ -104,11 +105,12 @@ Every apt call in it reads Debian as it stood at one moment, the snapshot the Do
 the gallery's renderer draws the same. Move that moment, and the node image's digest with it when
 it moves, in one change that also redraws the gallery's baselines. The build refuses a moment
 earlier than the node image's own Debian, and a node image that doesn't record one.
-`make test-real ARGS=gallery` runs the gallery's screenshot tests (`make test-gallery`) in the
-image's renderer, the one their baselines are made in; a run that doesn't name it doesn't run them.
-Those tests are tagged `@renderer`, which e2e's config leaves out, and each refuses to run where the
-renderer's marker is missing; a baseline is compared to the pixel, by any amount of colour, and a
-missing one fails rather than being written. `make test-real ARGS='gallery --update'` has them write
+`make test-real ARGS=gallery` runs the gallery's tests (`make test-gallery`), its screenshots,
+axe and the stories' behaviour, in the image's renderer, the one the baselines are made in; a run
+that doesn't name it doesn't run them, and e2e's config leaves the file out. The screenshot tests
+are tagged `@renderer`, and each refuses to run where the renderer's marker is missing; a
+baseline is compared to the pixel, by any amount of colour, and a missing one fails rather than
+being written. `make test-real ARGS='gallery --update'` has them write
 every baseline afresh, keeps the suite's container once it exits, and once the suite passes copies
 the baselines, the `-snapshots` folder beside `tests/e2e/gallery.spec.ts`, out of it into the
 worktree in place of those there, so a story that is gone takes its baseline with it. It is the one

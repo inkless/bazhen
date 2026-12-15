@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 import { agentHomes, loginEnv } from "../support/agent-env.ts";
 import { programsOnPath } from "../support/programs.ts";
-import { callerPath, chooseRun, workDir } from "./env.ts";
+import { callerPath, chooseRun, chooseTimeLimit, workDir } from "./env.ts";
 import { requireDisposableHost, runCommand } from "./support/testkit.ts";
 import { e2eDaemons, portVariable, RUNTIMES, webOrigin, type E2eDaemon } from "./daemons.ts";
 import type { DaemonOptions } from "./page.ts";
@@ -50,12 +50,13 @@ const daemons = e2eDaemons();
 export default defineConfig<object, DaemonOptions>({
   testDir: ".",
   testMatch: "*.spec.ts",
-  // A screenshot is compared only in the renderer that drew its baseline: gallery.config.ts.
-  grepInvert: /@renderer/,
+  // The gallery's stories need no daemon, and gallery.config.ts runs every test of theirs in the
+  // renderer their screenshots are compared in.
+  testIgnore: "gallery.spec.ts",
   workers: 1,
-  // Ends a hung run with a report before the CI step's 17-minute cap: the clock starts after the
-  // ~1 minute of setup and ~4.5 of builds, so 10 leaves teardown 1.5 minutes. A normal run takes 5.
-  globalTimeout: 10 * 60_000,
+  // Ends a hung run with a report before the CI step's own limit ends the job: what the step's
+  // deadline leaves once the builds are done, less the teardown's reserve.
+  globalTimeout: chooseTimeLimit(),
   // `list` streams each test as it starts and ends; the report and traces are what CI uploads.
   reporter: [["list"], ["html", { open: "never" }], ["./support/shard-reporter.ts"]],
   globalSetup: "./global-setup.ts",
