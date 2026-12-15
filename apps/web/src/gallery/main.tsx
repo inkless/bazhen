@@ -6,7 +6,7 @@ import "../ui/tokens.generated.css";
 import "../ui/ui.css";
 import "./gallery.css";
 import { Failed, StoryCanvas } from "./Frame.tsx";
-import { Gallery } from "./Gallery.tsx";
+import { GalleryPage } from "./GalleryPage.tsx";
 import { coarseDeclarations, parseView, storyIndex, type Story } from "./gallery.ts";
 
 /**
@@ -24,7 +24,7 @@ function page(): ReactNode {
   if (view.kind === "refused") return <Failed>{view.reason}</Failed>;
   const coarse = coarseDeclarations(tokens);
   if (view.kind === "index") {
-    return <Gallery stories={stories} chosen={view.story} input={view.input} coarse={coarse} />;
+    return <GalleryPage stories={stories} chosen={view.story} input={view.input} coarse={coarse} />;
   }
   const root = document.documentElement;
   applyTheme(view.scheme, root);

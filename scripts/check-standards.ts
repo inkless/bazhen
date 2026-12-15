@@ -366,6 +366,50 @@ export function signalChokepointFailures(
 
 const readRepoFile = (p: string) => readFileSync(join(root, p), "utf8");
 
+/** The TypeScript and JavaScript sources, each compiled to outputs named by its stem alone. */
+const COMPILED_SOURCE = /\.[cm]?[jt]sx?$/;
+
+/**
+ * Each pair of `files` that a case-insensitive filesystem, such as the macOS and Windows defaults,
+ * can't hold apart: paths equal once lower-cased, or TypeScript and JavaScript sources whose stems
+ * are, since each compiles to `<stem>.js` and `<stem>.d.ts` beside the other's. The second also
+ * catches `a.ts` beside `a.tsx`, which share their outputs on every filesystem.
+ */
+export function caseClashFailures(files: readonly string[]): string[] {
+  const paths = new Map<string, string>();
+  const stems = new Map<string, string>();
+  const out: string[] = [];
+  for (const file of files.toSorted()) {
+    const lower = file.toLowerCase();
+    const samePath = paths.get(lower);
+    if (samePath !== undefined) {
+      out.push(
+        `${samePath} and ${file} differ only in case, which a case-insensitive filesystem, such ` +
+          "as the macOS and Windows defaults, can't tell apart; rename one.",
+      );
+      continue;
+    }
+    paths.set(lower, file);
+    if (!COMPILED_SOURCE.test(file)) continue;
+    const stem = lower.replace(COMPILED_SOURCE, "");
+    const sameStem = stems.get(stem);
+    if (sameStem === undefined) {
+      stems.set(stem, file);
+      continue;
+    }
+    out.push(
+      `${sameStem} and ${file} compile to the same outputs, ${sameStem.replace(COMPILED_SOURCE, "")}` +
+        ".js and .d.ts, once case is ignored, as a case-insensitive filesystem, such as the macOS " +
+        "and Windows defaults, ignores it; rename one.",
+    );
+  }
+  return out;
+}
+
+function checkCaseClashes(): void {
+  failures.push(...caseClashFailures(repoFiles()));
+}
+
 function checkSignalChokepoints(): void {
   failures.push(...signalChokepointFailures(repoFiles(), readRepoFile));
 }
@@ -630,6 +674,7 @@ export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkStories,
   checkSignalChokepoints,
   checkSuppressions,
+  checkCaseClashes,
 ];
 
 if (isMain(import.meta)) {
