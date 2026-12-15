@@ -17,7 +17,9 @@ export type TooltipProps = {
 
 /**
  * A control's name, shown on pointer hover and on keyboard focus, after React Aria's delay. It is
- * never the only name: a screen reader reads the control's own, and touch has no hover.
+ * never the only name: a screen reader reads the control's own, and touch has no hover. A Button
+ * that draws a key hint in one reports it, and is still drawn: its label is on screen, so the
+ * tooltip would only repeat it, and the hint's description replaces the tooltip's.
  */
 export function Tooltip({ text, children, placement = "top", defaultOpen = false }: TooltipProps) {
   return (
