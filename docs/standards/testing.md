@@ -771,6 +771,11 @@ of its own, and a runaway dies alone.
   out. The test container can't make one: it may not mount a `/proc`.
 - **A cap is a ceiling, not a budget.** A script's cap is about twice its measured peak, and at
   least 4 GiB. A test that needs more than that is the bug, not the cap.
+- **A build's job count is bounded, not left to the core count.** cargo builds a job per core, and
+  a rustc runs an LLVM codegen unit per job it holds, so the peak of a build grows with the machine
+  while its cap stays put. A test gate builds on at most `MAX_BUILD_JOBS` jobs unless its caller sets
+  `CARGO_BUILD_JOBS` or a cargo config sets `build.jobs` (`crates/bazhen-xtask/src/gate.rs`, which
+  keeps the measured peaks). Raise the bound only on a new measurement under the cap.
 - **A control that tests a cap runs under one,** like any other test.
 
 ## Hermeticity

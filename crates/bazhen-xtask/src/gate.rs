@@ -229,6 +229,30 @@ const HOLDER_FILTER: [&str; 2] = [
     "package(bazhen-holder) | package(bazhen-stand-in-daemon)",
 ];
 
+/// The variable cargo reads its job count from.
+const BUILD_JOBS: &str = "CARGO_BUILD_JOBS";
+
+/// The most jobs a test gate builds with when its caller names none. Every test gate runs under the
+/// Makefile's 6G cap, but cargo's default is a job per core, and bazhen-daemon's unit-test rustc
+/// runs an LLVM codegen unit per job it holds. It reaches its codegen late in the build, when it
+/// gets most of them, so the build's peak follows the job count. Measured in test-real's container:
+///
+/// | jobs | build's peak | that rustc  |
+/// |------|--------------|-------------|
+/// | 16   | 8.0 GiB      | 6.8 GiB     |
+/// | 8    | 3.9-4.6 GiB  | 3.3-3.7 GiB |
+/// | 4    | 3.6 GiB      | 2.6 GiB     |
+///
+/// 8 leaves the build's worst peak at about 77% of the cap, not the half that a cap of twice the
+/// peak would (docs/standards/testing.md): 4 jobs peaked at most a GiB lower and built slower,
+/// 115 s against 59-104, and the whole gate's peak, 5.2-5.3 GiB, is its test run's, not its
+/// build's.
+///
+/// An incremental build splits each crate into 256 codegen units, not 16: without it, 16 jobs
+/// peaked at 5.0 GiB, but 8 no lower than with it. An 8-job peak above 5 GiB is a crate grown, to
+/// look into, not a job to drop.
+const MAX_BUILD_JOBS: usize = 8;
+
 const INSTALL_TOOLCHAIN: &str = "The Rust gates need cargo, rustfmt and clippy: install rustup, \
                                  which installs the toolchain rust-toolchain.toml pins.";
 
@@ -783,6 +807,8 @@ pub(crate) fn run(
         let _ = writeln!(err, "{}", failures.join("\n"));
         return Exit::Failed;
     }
+    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    let env = with_build_jobs(gate, env, cores, config_sets_jobs(places, host));
     let probe = gate.probe();
     match host.run(probe, &env, true) {
         Ok(status) if status.success() => {}
@@ -837,6 +863,25 @@ pub(crate) fn run(
         return check_fuzz_lockfiles(places, &env, host, err);
     }
     Exit::Done
+}
+
+/// Whether a cargo config the run reads sets its job count: one outside the repository, or the
+/// repository's own.
+fn config_sets_jobs(places: &Places, host: &impl Host) -> bool {
+    let mut configs = cargo_config::outside_configs(&places.root, &places.cargo_home);
+    configs.push(places.root.join(".cargo").join("config.toml"));
+    cargo_config::sets_build_jobs(&configs, &|path| host.read(path))
+}
+
+/// `env` with cargo's job count set to the lesser of `cores` and [`MAX_BUILD_JOBS`] for a gate that
+/// builds tests, unless the caller set one, in the environment (CI's small macOS runners set
+/// fewer) or in a cargo config, which the variable would silently override.
+fn with_build_jobs(gate: Gate, mut env: Env, cores: usize, config_sets_jobs: bool) -> Env {
+    if gate.takes_tests() && !config_sets_jobs {
+        env.entry(BUILD_JOBS.into())
+            .or_insert_with(|| cores.clamp(1, MAX_BUILD_JOBS).to_string().into());
+    }
+    env
 }
 
 /// How a command that did not exit 0 ends the gate, `None` when it did. One that exited says why
@@ -1012,6 +1057,8 @@ mod tests {
         /// A fuzz manifest whose resolution fails, and the stderr it fails with.
         failing: Option<(&'static str, &'static str)>,
         runs: Vec<Vec<String>>,
+        /// The environment each of `runs` that `run` made was given.
+        envs: Vec<Env>,
     }
 
     impl Fake {
@@ -1028,6 +1075,7 @@ mod tests {
                 fuzz: &[],
                 failing: None,
                 runs: Vec::new(),
+                envs: Vec::new(),
             }
         }
     }
@@ -1050,9 +1098,10 @@ mod tests {
             let home = path.starts_with("/home/u/.cargo");
             Ok(self.config.filter(|_| home).map(str::to_owned))
         }
-        fn run(&mut self, argv: &[&str], _: &Env, quiet: bool) -> std::io::Result<Status> {
+        fn run(&mut self, argv: &[&str], env: &Env, quiet: bool) -> std::io::Result<Status> {
             self.runs
                 .push(argv.iter().map(|a| (*a).to_owned()).collect());
+            self.envs.push(env.clone());
             Ok(if quiet { self.probe } else { self.status })
         }
         fn output(&mut self, argv: &[&str], _: &Env) -> std::io::Result<Option<String>> {
@@ -1130,6 +1179,65 @@ mod tests {
             .rfind(|r| r.get(2).is_none_or(|a| a != "report"))
             .unwrap();
         nextest.last().unwrap() == "a_test" && nextest[nextest.len() - 2] == NO_FAIL_FAST
+    }
+
+    fn jobs(env: &Env) -> Option<&str> {
+        env.get(OsStr::new(BUILD_JOBS))
+            .and_then(|jobs| jobs.to_str())
+    }
+
+    #[test]
+    fn builds_a_test_gate_on_a_job_per_core_up_to_its_bound() {
+        let max = MAX_BUILD_JOBS.to_string();
+        for (cores, want) in [(1, "1"), (2, "2"), (MAX_BUILD_JOBS, &*max), (64, &*max)] {
+            let env = with_build_jobs(Gate::TestAll, Env::new(), cores, false);
+            assert_eq!(jobs(&env), Some(want), "{cores} cores");
+        }
+    }
+
+    #[test]
+    fn keeps_the_jobs_a_caller_set_even_above_the_bound() {
+        let above = (MAX_BUILD_JOBS + 1).to_string();
+        for set in ["2", &*above] {
+            let env: Env = [(OsString::from(BUILD_JOBS), OsString::from(set))].into();
+            let env = with_build_jobs(Gate::Test, env, 64, false);
+            assert_eq!(jobs(&env), Some(set));
+        }
+    }
+
+    #[test]
+    fn bounds_only_the_gates_that_build_tests_under_a_cap() {
+        for gate in NAMES.iter().filter_map(|name| Gate::named(name)) {
+            let env = with_build_jobs(gate, Env::new(), 64, false);
+            assert_eq!(jobs(&env).is_some(), gate.takes_tests(), "{gate:?}");
+        }
+    }
+
+    #[test]
+    fn leaves_the_jobs_to_a_cargo_config_that_sets_them() {
+        let env = with_build_jobs(Gate::TestAll, Env::new(), 64, true);
+        assert_eq!(jobs(&env), None);
+        let mut host = Fake::new(true);
+        host.config = Some("[build]\njobs = 2\n");
+        let (exit, _, err) = ran(&mut host, "test-all", &[]);
+        assert_eq!(exit, Exit::Done, "{err}");
+        assert_eq!(host.envs.len(), 2);
+        assert!(host.envs.iter().all(|env| jobs(env).is_none()));
+    }
+
+    #[test]
+    fn gives_every_command_of_a_test_gate_the_bounded_jobs() {
+        let mut host = Fake::new(true);
+        ran(&mut host, "test-all", &[]);
+        assert_eq!(host.envs.len(), 2, "nextest's probe and the tests' run");
+        for env in &host.envs {
+            let jobs: usize = jobs(env).unwrap().parse().unwrap();
+            assert!((1..=MAX_BUILD_JOBS).contains(&jobs), "{jobs}");
+        }
+        let mut host = Fake::new(true);
+        let set: Env = [(OsString::from(BUILD_JOBS), OsString::from("2"))].into();
+        ran_in(&mut host, "test-all", &[], set);
+        assert!(host.envs.iter().all(|env| jobs(env) == Some("2")));
     }
 
     #[test]
