@@ -1,0 +1,42 @@
+name: Set up the fuzz toolchain
+description: >-
+  Reads the fuzz crates' toolchain that .github/fuzz.env pins, NIGHTLY and CARGO_FUZZ, into the
+  job's environment, and installs it: the nightly, and cargo-fuzz, restored from the cache when
+  saved there. The Fuzz workflow fuzzes on it, and CI's `rust (linux, fuzz)` builds on it, so
+  neither can build on another.
+inputs:
+  install:
+    description: Whether to install the toolchain, or only read its pins into the environment.
+    default: "true"
+  save:
+    description: >-
+      Whether to save cargo-fuzz to the cache when it was built here. Only a run on main that waits
+      its turn saves, so that no two save beside each other.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Read the fuzz toolchain's pins
+      shell: bash
+      run: grep -E '^[A-Z_]+=' .github/fuzz.env >> "$GITHUB_ENV"
+    - if: inputs.install == 'true'
+      name: Install nightly
+      shell: bash
+      run: rustup toolchain install "$NIGHTLY" --profile minimal
+    - if: inputs.install == 'true'
+      uses: actions/cache/restore@v6
+      id: cargo-fuzz
+      with:
+        path: ~/.cargo/bin/cargo-fuzz
+        key: cargo-fuzz-${{ env.CARGO_FUZZ }}-${{ runner.os }}
+    - if: inputs.install == 'true'
+      name: Install cargo-fuzz
+      shell: bash
+      run: command -v cargo-fuzz || cargo "+$NIGHTLY" install --locked "cargo-fuzz@$CARGO_FUZZ"
+    - if: >-
+        inputs.install == 'true' && inputs.save == 'true' &&
+        steps.cargo-fuzz.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.cargo/bin/cargo-fuzz
+        key: ${{ steps.cargo-fuzz.outputs.cache-primary-key }}

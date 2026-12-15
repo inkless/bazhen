@@ -980,7 +980,11 @@ What differs:
     library, as `crates/bazhen-hook/src/main.rs` is.
   - `.github/workflows/fuzz.yml` runs every target nightly, and for a minute on a push to main that
     changes the Rust, side by side, each crate with its own build cache. It doesn't run on a pull
-    request: a broken target shows as main's red run. A push fuzzes every crate, not only those its
+    request. A pull request builds, and doesn't run, the targets of the crates its change can
+    break: `make affected` names each crate whose fuzz crate builds on a crate the change rebuilds,
+    by the path dependencies of its fuzz manifest, and CI's `rust (linux, fuzz)` builds them with
+    `make fuzz-build`, which checks each fuzz lockfile first and goes on past a crate that fails;
+    `rust (linux)` fails with it. A push fuzzes every crate, not only those its
     change reaches (its `paths` filter decides whether the workflow runs at all), in a few jobs of
     several crates each, `PUSH_JOBS` in the workflow, balanced by their measured minutes, and saves
     neither builds nor corpora. Nightly, ten minutes a target, a crate's targets are split across
@@ -988,9 +992,11 @@ What differs:
     job builds each crate once, before its target jobs restore it. On main, a `corpus` job saves
     each crate's corpus once its target jobs have all passed. It fails, rather than saving nothing,
     when every target job passed but a crate's marks are missing, so a lost mark is seen. The `fuzz`
-    check passes when every fuzz job did. The fuzz jobs alone build on nightly, pinned there as
-    `NIGHTLY`, because libFuzzer's instrumentation needs it; everything else builds on the pinned
-    toolchain. Its `properties` job runs the property tests (above), not the targets. To run a
+    check passes when every fuzz job did. The fuzz jobs alone build on nightly, because libFuzzer's
+    instrumentation needs it, pinned with cargo-fuzz's version in `.github/fuzz.env`, which the
+    `fuzz-setup` action installs and `make fuzz-build` reads; everything else builds on the pinned
+    toolchain. Its `properties` job runs the property tests (above), not the targets. To build a
+    crate's targets as a pull request does, `make fuzz-build ARGS="--crates <crate>"`. To run a
     target locally, install that nightly and `cargo install --locked cargo-fuzz@0.13.2` once, then
     run, from the crate's directory as the `fuzz` workflow does, `../../scripts/xtask.sh capped
     --memory 4G --time 30m -- cargo +nightly-2026-11-01 fuzz run <target> -- -rss_limit_mb=2048

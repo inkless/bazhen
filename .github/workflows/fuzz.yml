@@ -2,9 +2,10 @@ name: Fuzz
 
 # Runs the cargo-fuzz targets in crates/*/fuzz (docs/standards/rust.md § Tests) side by side:
 # nightly for long, building on the corpus earlier runs kept; on a push to main that changes the
-# Rust, briefly, so a broken target or a decoder it breaks shows as main's red run. Not on a pull
-# request: GitHub runs 20 of a repository's jobs at once, and a pull request's fuzz jobs held the
-# others' runs behind them, though no required check waits on fuzz. A push fuzzes its crates in a
+# Rust, briefly, so a decoder a change breaks shows as main's red run. Not on a pull request:
+# GitHub runs 20 of a repository's jobs at once, and a pull request's fuzz jobs held the others' runs
+# behind them; a pull request builds the targets of the crates it changes, in one job, without
+# running them (CI's `rust (linux, fuzz)`). A push fuzzes its crates in a
 # few jobs of several crates each (`PUSH_JOBS` below). Nightly, a crate's targets are split across
 # jobs of at most `TARGETS_PER_JOB`, so that none outlasts its timeout, and each crate is built
 # once, before them. Which pushes run it is the `paths` filter below, not a choice of crates: every
@@ -23,6 +24,8 @@ on:
       - ".cargo/**"
       - ".github/workflows/fuzz.yml"
       - ".github/actions/fuzz-restore/**"
+      - ".github/actions/fuzz-setup/**"
+      - ".github/fuzz.env"
       - ".nvmrc"
       # The capped rail, which builds bazhen-capped (under crates/) on the pinned toolchain.
       - "scripts/xtask.sh"
@@ -40,10 +43,9 @@ concurrency:
 permissions:
   contents: read
 
+# The nightly libFuzzer's instrumentation needs and cargo-fuzz's version, NIGHTLY and CARGO_FUZZ, are
+# pinned in .github/fuzz.env, which the fuzz-setup action reads into each job's environment.
 env:
-  # libFuzzer's instrumentation needs nightly; these jobs alone use it, pinned to one date.
-  NIGHTLY: nightly-2026-11-01
-  CARGO_FUZZ: 0.13.2
   SECONDS_PER_TARGET: ${{ github.event_name == 'push' && '60' || '600' }}
   # The most targets one nightly job runs. Each target runs 10 minutes, capped at 15, so 3 of them
   # are 45 of a job's 60, with room for a build the job couldn't restore.
@@ -157,6 +159,10 @@ jobs:
       CRATE: crates/${{ matrix.crate }}
     steps:
       - uses: actions/checkout@v7
+      # The pins alone, which the key below names.
+      - uses: ./.github/actions/fuzz-setup
+        with:
+          install: false
       # Looked up first, so that a crate whose build is saved installs nothing.
       - uses: actions/cache/restore@v6
         id: target
@@ -168,26 +174,12 @@ jobs:
       - if: steps.target.outputs.cache-hit != 'true'
         name: Install the pinned Rust toolchain
         run: rustup toolchain install
-      - if: steps.target.outputs.cache-hit != 'true'
-        name: Install nightly
-        run: rustup toolchain install "$NIGHTLY" --profile minimal
       # cargo-fuzz itself: restored on every run, saved on main alone, not by a push, as the build
-      # and the corpus are.
+      # and the corpus are. This job runs on main alone, not on a push.
       - if: steps.target.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@v6
-        id: cargo-fuzz
+        uses: ./.github/actions/fuzz-setup
         with:
-          path: ~/.cargo/bin/cargo-fuzz
-          key: cargo-fuzz-${{ env.CARGO_FUZZ }}-${{ runner.os }}
-      - if: steps.target.outputs.cache-hit != 'true'
-        name: Install cargo-fuzz
-        run: command -v cargo-fuzz || cargo "+$NIGHTLY" install --locked "cargo-fuzz@$CARGO_FUZZ"
-      - if: >-
-          steps.target.outputs.cache-hit != 'true' && steps.cargo-fuzz.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cargo/bin/cargo-fuzz
-          key: ${{ steps.cargo-fuzz.outputs.cache-primary-key }}
+          save: true
       - if: steps.target.outputs.cache-hit != 'true'
         name: Build the crate's targets
         run: |
@@ -226,24 +218,11 @@ jobs:
       # The capped rail caps each target's memory and time, built on the pinned toolchain.
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
-      - name: Install nightly
-        run: rustup toolchain install "$NIGHTLY" --profile minimal
       # cargo-fuzz itself: restored on every run, saved on main alone, not by a push, as the build
       # and the corpus are.
-      - uses: actions/cache/restore@v6
-        id: cargo-fuzz
+      - uses: ./.github/actions/fuzz-setup
         with:
-          path: ~/.cargo/bin/cargo-fuzz
-          key: cargo-fuzz-${{ env.CARGO_FUZZ }}-${{ runner.os }}
-      - name: Install cargo-fuzz
-        run: command -v cargo-fuzz || cargo "+$NIGHTLY" install --locked "cargo-fuzz@$CARGO_FUZZ"
-      - if: >-
-          github.event_name != 'push' && github.ref == 'refs/heads/main' &&
-          steps.cargo-fuzz.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cargo/bin/cargo-fuzz
-          key: ${{ steps.cargo-fuzz.outputs.cache-primary-key }}
+          save: ${{ github.event_name != 'push' && github.ref == 'refs/heads/main' }}
       # Each crate's build and corpus, one step a crate, up to MAX_CRATES in the `crates` job. A push
       # restores them but saves none: it holds several crates in a job, and only a run that waits
       # its turn on main saves, so that no two save beside each other.
