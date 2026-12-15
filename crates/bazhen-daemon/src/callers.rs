@@ -346,6 +346,7 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
     ("/v1/shells/:id/rename", "rename a shell"),
     ("/v1/shells/:id/unlink", "unlink a shell"),
     ("/v1/terminals/:id/screen", "read a terminal's screen"),
+    ("/v1/views/:name", "read the human's views"),
 ];
 
 /// Routes the guard doesn't identify a caller for: the hooks identify their agent themselves.
@@ -2054,6 +2055,58 @@ mod tests {
                 pairing_required,
             };
             http_router(shared, gate)
+        }
+
+        /// Every agent, by its process, its token or the Codex thread it names, is refused the
+        /// views, on the socket's upgrade and on a read, on the socket and over HTTP; the human
+        /// is let through.
+        #[test]
+        fn refuses_views_to_every_agent_caller() {
+            let (_dir, store, thread) = daemon();
+            let one = agent('1');
+            let under_server = || peer(950, &[900, 1], Some(900));
+            let agents = [
+                (peer(150, &[100, 10, 1], None), vec![]),
+                (peer(500, &[1], None), vec![("bazhen-agent-token", TOKEN)]),
+                (under_server(), vec![("bazhen-codex-thread", THREAD)]),
+                (
+                    under_server(),
+                    vec![
+                        ("bazhen-codex-thread", THREAD),
+                        ("bazhen-thread-agent", one.as_str()),
+                    ],
+                ),
+            ];
+            let asked = |(caller, presents): &(Peer, Vec<(&str, &str)>), http_too, upgrade| {
+                let mut headers = presents.clone();
+                if upgrade {
+                    headers.extend([UPGRADE, CONNECTION]);
+                }
+                let router = if http_too {
+                    headers.push(HOST);
+                    http(&store, reading(Ok(caller.clone())), false)
+                } else {
+                    router(&store, Some(reading(Ok(caller.clone()))))
+                };
+                let path = if upgrade {
+                    "/v1/views"
+                } else {
+                    "/v1/views/needs_you"
+                };
+                ask(router, "GET", path, &headers, None, true).0
+            };
+            let mut agents_asked = Vec::new();
+            for caller in &agents {
+                for http_too in [false, true] {
+                    for upgrade in [false, true] {
+                        agents_asked.push(asked(caller, http_too, upgrade));
+                    }
+                }
+            }
+            let human = (peer(500, &[1], None), vec![]);
+            let human_asked = [false, true].map(|http_too| asked(&human, http_too, false));
+            assert_eq!((agents_asked, human_asked), (vec![403; 16], [200, 200]));
+            thread.finish();
         }
 
         #[test]

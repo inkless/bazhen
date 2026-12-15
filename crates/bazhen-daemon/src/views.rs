@@ -1,0 +1,225 @@
+//! The human's views on `/v1/views`: each a body a builder reads from the store, sent whole when
+//! an app opens it, then kept up to date by a pass that rebuilds every open view and sends each
+//! subscription only what changed.
+//!
+//! A view's body carries what the human reads: agents' names, summaries, folders. None of it goes
+//! anywhere but the human's app: not to a log line, an error's text or anything an agent reads.
+//! What the views log is a view's name, its args key, the viewer's class, counts, sizes and an
+//! error's kind.
+
+mod hub;
+mod pass;
+mod route;
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use bazhen_protocol::views::{BodyError, JsonObject, NEEDS_YOU, NeedsYouArgs, ViewBody};
+use bazhen_store::{Kinds, Reads, ViewError, ViewerClass};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use tokio::sync::Notify;
+
+pub(crate) use hub::Views;
+pub(crate) use pass::follow;
+pub(crate) use route::{one, socket};
+
+use crate::attention::Inbox;
+use crate::routes::Shared;
+
+/// A body larger than this, serialized, is not sent: its subscriptions are closed as too large.
+const BODY_MAX_BYTES: usize = 1 << 20;
+
+/// What a socket may hold written and not yet sent before its `changes` are dropped: each of its
+/// subscriptions is sent the whole view again once it drains under half of it.
+const SOCKET_CAP_BYTES: usize = 256 << 10;
+
+/// The least time from one pass's start to the next's.
+const PASS_EVERY: Duration = Duration::from_millis(50);
+
+/// How often a pass runs with nothing else to start it, for what is read from files.
+const TICK: Duration = Duration::from_secs(30);
+
+/// A view the daemon serves: its name, how it reads its args, and its builder.
+#[derive(Debug)]
+pub(crate) struct Spec {
+    pub(crate) name: &'static str,
+    /// The args as the view reads them, each it takes named, so two that read alike are one
+    /// instance; none for args it doesn't take.
+    args: fn(&JsonObject) -> Option<JsonObject>,
+    build: fn(Reads<'_>, &Inputs, &JsonObject, ViewerClass) -> Result<ViewBody, BuildError>,
+}
+
+/// The core's views.
+const CORE: &[Spec] = &[Spec {
+    name: NEEDS_YOU,
+    args: canonical::<NeedsYouArgs>,
+    build: needs_you,
+}];
+
+/// The view named `name`, if this daemon serves one.
+pub(crate) fn spec(name: &str) -> Option<&'static Spec> {
+    CORE.iter().find(|spec| spec.name == name)
+}
+
+/// What a builder reads besides the store: what the hooks hold for each open item, and the event
+/// types the store's events may have.
+pub(crate) struct Inputs {
+    inbox: Inbox,
+    kinds: Arc<Kinds>,
+}
+
+/// The inputs by what they are, not what they hold.
+impl std::fmt::Debug for Inputs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Inputs").finish_non_exhaustive()
+    }
+}
+
+impl Inputs {
+    pub(crate) fn of(shared: &Shared) -> Self {
+        let kinds = shared.store.kinds();
+        Self {
+            inbox: Inbox(Arc::clone(&shared.hooks.approvals), Arc::clone(&kinds)),
+            kinds,
+        }
+    }
+}
+
+/// Why a view couldn't be built, by its kind: never a row's content.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum BuildError {
+    #[error(transparent)]
+    Store(#[from] ViewError),
+    #[error("the view isn't a body: {0}")]
+    Body(BodyError),
+    #[error("the view doesn't serialize as fields and lists")]
+    Shape,
+    #[error("the args don't read as the view's")]
+    Args,
+}
+
+impl From<rusqlite::Error> for BuildError {
+    fn from(err: rusqlite::Error) -> Self {
+        Self::Store(err.into())
+    }
+}
+
+/// `spec`'s body with `args`, for `viewer`, read through `reads`.
+fn build(
+    spec: &Spec,
+    reads: Reads<'_>,
+    inputs: &Inputs,
+    args: &JsonObject,
+    viewer: ViewerClass,
+) -> Result<ViewBody, BuildError> {
+    (spec.build)(reads, inputs, args, viewer)
+}
+
+/// `args` as `A` reads them and writes them back, every field named; none for args it refuses or
+/// one it doesn't take.
+fn canonical<A: DeserializeOwned + Serialize>(args: &JsonObject) -> Option<JsonObject> {
+    let read = serde_json::from_value::<A>(Value::Object(args.clone())).ok()?;
+    let Ok(Value::Object(canonical)) = serde_json::to_value(read) else {
+        return None;
+    };
+    args.keys()
+        .all(|name| canonical.contains_key(name))
+        .then_some(canonical)
+}
+
+/// `view`, a view's typed body, as the body the frames carry.
+fn body_of(view: &impl Serialize) -> Result<ViewBody, BuildError> {
+    let Ok(Value::Object(mut whole)) = serde_json::to_value(view) else {
+        return Err(BuildError::Shape);
+    };
+    let (Some(Value::Object(fields)), Some(Value::Object(lists))) =
+        (whole.remove("fields"), whole.remove("lists"))
+    else {
+        return Err(BuildError::Shape);
+    };
+    let lists = lists
+        .into_iter()
+        .map(|(name, rows)| {
+            let Value::Array(rows) = rows else {
+                return Err(BuildError::Shape);
+            };
+            let rows = rows.into_iter().map(|row| match row {
+                Value::Object(row) => Ok(row),
+                _ => Err(BuildError::Shape),
+            });
+            Ok((name, rows.collect::<Result<Vec<_>, _>>()?))
+        })
+        .collect::<Result<BTreeMap<_, _>, _>>()?;
+    ViewBody::new(fields, lists).map_err(BuildError::Body)
+}
+
+fn needs_you(
+    reads: Reads<'_>,
+    inputs: &Inputs,
+    args: &JsonObject,
+    viewer: ViewerClass,
+) -> Result<ViewBody, BuildError> {
+    let args = serde_json::from_value::<NeedsYouArgs>(Value::Object(args.clone()))
+        .map_err(|_| BuildError::Args)?;
+    body_of(&reads.needs_you(viewer, args, &inputs.kinds, &inputs.inbox)?)
+}
+
+/// What starts a pass when state a view shows changes with no event: one the pass waits on, which
+/// anything may nudge. Nudges while a pass runs fold into one more after it.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Nudge(Arc<Notify>);
+
+impl Nudge {
+    pub(crate) fn nudge(&self) {
+        self.0.notify_one();
+    }
+
+    pub(crate) async fn nudged(&self) {
+        self.0.notified().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bazhen_protocol::views::JsonObject;
+    use serde_json::json;
+
+    use super::canonical;
+
+    fn object(value: serde_json::Value) -> JsonObject {
+        match value {
+            serde_json::Value::Object(object) => object,
+            _ => JsonObject::new(),
+        }
+    }
+
+    #[test]
+    fn reads_two_args_alike_as_one_and_refuses_args_a_view_doesnt_take() {
+        let read = [
+            json!({}),
+            json!({ "closed": 0 }),
+            json!({ "closed": 20 }),
+            json!({ "closed": 10 }),
+            json!({ "closed": 20, "open": 1 }),
+            json!({ "closed": "20" }),
+        ]
+        .map(|args| {
+            canonical::<bazhen_protocol::views::NeedsYouArgs>(&object(args))
+                .map(serde_json::Value::Object)
+        });
+        assert_eq!(
+            read,
+            [
+                Some(json!({ "closed": 0 })),
+                Some(json!({ "closed": 0 })),
+                Some(json!({ "closed": 20 })),
+                None,
+                None,
+                None,
+            ]
+        );
+    }
+}

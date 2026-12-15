@@ -127,6 +127,14 @@ impl<Q: Queued> Outbox<Q> {
         self.queue().unsent
     }
 
+    /// Every frame queued, as though the writer sent them all.
+    #[cfg(test)]
+    pub(crate) fn drain(&self) -> Vec<Q> {
+        let mut queue = self.queue();
+        queue.unsent = Unsent::default();
+        queue.frames.drain(..).collect()
+    }
+
     /// The stream has ended: the writer ends once what is queued is sent.
     pub(crate) fn end(&self) {
         self.queue().ended = true;

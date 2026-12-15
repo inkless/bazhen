@@ -107,6 +107,9 @@ struct Registry {
 #[derive(Debug, Default)]
 pub(crate) struct Approvals {
     registry: StdMutex<Registry>,
+    /// Nudged as an item opens, is held or let go, or goes: what the human can do about it
+    /// changes with no event of its own.
+    pub(crate) nudge: crate::views::Nudge,
 }
 
 impl Approvals {
@@ -155,6 +158,7 @@ impl Approvals {
 
     pub(crate) fn opened(&self, id: AttentionId, entry: Entry) {
         self.registry().open.insert(id, entry);
+        self.nudge.nudge();
     }
 
     /// Holds `responder` for the open item `id`; false when it isn't open.
@@ -163,6 +167,7 @@ impl Approvals {
         match self.registry().open.get_mut(id) {
             Some(entry) => {
                 entry.responder = Some(responder);
+                self.nudge.nudge();
                 true
             }
             None => false,
@@ -216,6 +221,7 @@ impl Approvals {
         });
         let (responder, holding) = hold.take().map(|hold| self.holder(id, hold)).unzip();
         entry.responder = responder;
+        self.nudge.nudge();
         Some((id.clone(), holding.flatten()))
     }
 
@@ -228,15 +234,19 @@ impl Approvals {
                 entry.responder = None;
             }
         }
+        self.nudge.nudge();
     }
 
     /// Drops what the open item `id` holds for its answer; whether it is open.
     fn unhold_item(&self, id: &AttentionId) -> bool {
-        self.registry()
+        let unheld = self
+            .registry()
             .open
             .get_mut(id)
             .map(|entry| entry.responder = None)
-            .is_some()
+            .is_some();
+        self.nudge.nudge();
+        unheld
     }
 
     /// The open items `harness`'s server asked under `key`, whichever agent each is of.
@@ -256,6 +266,8 @@ impl Approvals {
                 served.asked_since = false;
             }
         }
+        // Its requests are no longer reachable: what they held can't be answered from the inbox.
+        self.nudge.nudge();
     }
 
     /// The open items `harness`'s server asked and hasn't asked again since its last connection
@@ -283,12 +295,15 @@ impl Approvals {
 
     /// Takes the item `id`'s entry, which only one path ending it can.
     pub(crate) fn claim(&self, id: &AttentionId) -> Option<Entry> {
-        self.registry().open.remove(id)
+        let claimed = self.registry().open.remove(id);
+        self.nudge.nudge();
+        claimed
     }
 
     /// Puts back an entry claimed for a close that didn't commit.
     pub(crate) fn put_back(&self, id: AttentionId, entry: Entry) {
         self.registry().open.insert(id, entry);
+        self.nudge.nudge();
     }
 
     /// The open items of `agent` that `settles` picks.
@@ -480,5 +495,79 @@ impl Drop for Guard {
         if queued.is_err() {
             tracing::warn!("bazhen: an approval whose hook went stays open: the store has closed");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::pin::pin;
+    use std::task::{Context, Waker};
+
+    use bazhen_harness::{HarnessId, ToolKey};
+    use bazhen_protocol::ids::{AgentId, AttentionId};
+
+    use super::{Approvals, Entry, Served};
+
+    /// Whether `approvals` nudged the views since this last asked.
+    fn nudged(approvals: &Approvals) -> bool {
+        let mut nudged = pin!(approvals.nudge.nudged());
+        nudged
+            .as_mut()
+            .poll(&mut Context::from_waker(Waker::noop()))
+            .is_ready()
+    }
+
+    fn entry(key: &ToolKey) -> Entry {
+        Entry {
+            agent: AgentId::parse("agent_0190a1b2c3d47abc8def0123456789ab").unwrap(),
+            key: key.clone(),
+            session: None,
+            use_id: None,
+            responder: None,
+            served: Some(Served {
+                harness: HarnessId::Codex,
+                asked_since: true,
+            }),
+        }
+    }
+
+    #[test]
+    fn nudges_the_views_as_an_item_opens_is_let_go_and_goes() {
+        let approvals = Approvals::default();
+        let id = AttentionId::parse("attn_0190a1b2c3d47abc8def0123456789ab").unwrap();
+        let key = ToolKey {
+            key: "call".to_owned(),
+            caller: None,
+            prompt_id: None,
+        };
+        let unasked = nudged(&approvals);
+        approvals.opened(id.clone(), entry(&key));
+        let opened = nudged(&approvals);
+        let once = nudged(&approvals);
+        approvals.unhold(HarnessId::Codex, &key);
+        let unheld = nudged(&approvals);
+        approvals.disconnected(HarnessId::Codex);
+        let disconnected = nudged(&approvals);
+        let claimed = approvals.claim(&id);
+        let claim = nudged(&approvals);
+        if let Some(entry) = claimed {
+            approvals.put_back(id.clone(), entry);
+        }
+        let put_back = nudged(&approvals);
+        approvals.unhold_item(&id);
+        let unheld_item = nudged(&approvals);
+        assert_eq!(
+            [
+                unasked,
+                opened,
+                once,
+                unheld,
+                disconnected,
+                claim,
+                put_back,
+                unheld_item
+            ],
+            [false, true, false, true, true, true, true, true]
+        );
     }
 }

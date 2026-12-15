@@ -5,12 +5,28 @@ pub(crate) mod needs_you;
 
 /// Who a view is built for, which decides what of it they are shown. A view is for the human
 /// only: no agent is served one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ViewerClass {
     /// The owner, on this machine.
     Owner,
     /// A paired device, which can only look at what is the owner's to do.
     Device,
+}
+
+impl crate::Reads<'_> {
+    /// `read`, in one transaction, given the id of the latest event as of it: every view `read`
+    /// builds is as of that event, and their lists agree.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, beginning or ending the transaction or reading the latest event.
+    pub fn as_of<T>(self, read: impl FnOnce(u64, crate::Reads<'_>) -> T) -> rusqlite::Result<T> {
+        let tx = self.0.unchecked_transaction()?;
+        let reads = crate::Reads(&tx);
+        let read = read(reads.latest_event_id()?, reads);
+        tx.finish()?;
+        Ok(read)
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
