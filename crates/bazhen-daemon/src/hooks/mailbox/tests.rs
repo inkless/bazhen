@@ -99,6 +99,7 @@ fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture
         login_shell: None,
         hooks: Arc::clone(&hooks),
         handing,
+        on_close: crate::layer::OnCloses::default(),
         launch_limits: crate::config::LaunchLimits::default(),
     }));
     let launched = runtime

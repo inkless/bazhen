@@ -24,14 +24,12 @@ const HARNESS_HELD: [AttentionKind; 2] = [AttentionKind::Approval, AttentionKind
 const HUMAN_HELD: [AttentionKind; 2] = [AttentionKind::Escalation, AttentionKind::TaskDone];
 
 /// A kind of item a layer raises for the human, declared with the layer and named as no core kind
-/// and no other layer's is. Every caller sees an item of it, an agent too, so all it shows beside
-/// its agent is what the layer was built with: its name, its summary and its actions.
+/// and no other layer's is. Every caller sees an item of it, an agent too: its name and actions are
+/// what the layer was built with, and its summary is what the layer raised it saying.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AttentionKindSpec {
     /// The kind's name on the wire.
     pub name: &'static str,
-    /// What an item of it says, the same for every item, so none holds text a person wrote.
-    pub summary: &'static str,
     /// What a screen calls the kind, as it names a core kind: "Approval", "Task done".
     pub label: &'static str,
     /// How a screen draws the kind.
@@ -185,7 +183,7 @@ impl Writer<'_> {
     }
 
     /// Opens an item of the kind `kind` that `owner` raises, about `agent`, from `actor`, saying
-    /// the kind's summary; answers its id. A layer raises only its own kinds.
+    /// `summary`; answers its id. A layer raises only its own kinds.
     ///
     /// # Errors
     ///
@@ -196,6 +194,7 @@ impl Writer<'_> {
         actor: &crate::LayerActor,
         kind: &str,
         agent: &AgentId,
+        summary: &str,
     ) -> Result<AttentionId, AppendError> {
         let spec = owner
             .attention
@@ -212,7 +211,7 @@ impl Writer<'_> {
         let opened = raised(
             agent,
             AttentionKind::Unknown(spec.name.to_owned()),
-            spec.summary,
+            summary,
             None,
         );
         self.append(&NewEvent::Attention {
@@ -936,7 +935,6 @@ mod tests {
     const fn layer_kind(name: &'static str, held: bool) -> super::AttentionKindSpec {
         super::AttentionKindSpec {
             name,
-            summary: "A note went stale",
             label: "Stale note",
             tone: bazhen_protocol::views::Tone::Caution,
             actions: &[AttentionAction::Reply, AttentionAction::Dismiss],
@@ -968,13 +966,19 @@ mod tests {
     const OTHER: crate::Segment = segment("other", &[layer_kind("other.stale", false)]);
 
     #[test]
-    fn a_layer_raises_and_closes_only_its_own_kinds_of_item_saying_the_kind_s_summary() {
+    fn a_layer_raises_and_closes_only_its_own_kinds_of_item_saying_what_it_raised_it_with() {
         let dir = TempDir::new("layer-kinds");
         let mut store = layered(&dir, "running", &[NOTES, OTHER]);
         let (notes, other) = (store.owner("notes").unwrap(), store.owner("other").unwrap());
         let raise = |store: &mut Store, owner, kind| {
             store.write(|w| {
-                w.raise_layer_attention(owner, &crate::LayerActor::System, kind, &agent())
+                w.raise_layer_attention(
+                    owner,
+                    &crate::LayerActor::System,
+                    kind,
+                    &agent(),
+                    "Note 4 went stale",
+                )
             })
         };
         let stale = raise(&mut store, notes, "note.stale").unwrap();
@@ -1014,7 +1018,7 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(summary, "A note went stale");
+        assert_eq!(summary, "Note 4 went stale");
     }
 
     #[test]
@@ -1025,7 +1029,7 @@ mod tests {
         for kind in ["note.stale", "note.kept"] {
             store
                 .write(|w| {
-                    w.raise_layer_attention(notes, &crate::LayerActor::System, kind, &agent())
+                    w.raise_layer_attention(notes, &crate::LayerActor::System, kind, &agent(), "s")
                 })
                 .unwrap();
         }

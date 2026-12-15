@@ -8,7 +8,6 @@ use crate::{
 
 const NOTES: &[AttentionKindSpec] = &[AttentionKindSpec {
     name: "note.stale",
-    summary: "A note went stale",
     label: "Stale note",
     tone: Tone::Caution,
     actions: &[AttentionAction::Reply, AttentionAction::Dismiss],

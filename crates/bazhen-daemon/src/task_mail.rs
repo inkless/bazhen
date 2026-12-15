@@ -4,13 +4,11 @@
 use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::tasks::{Task, TaskDetail, TaskOutcome};
-use bazhen_protocol::text::{literal, note_escaped, quote_note, trim};
+use bazhen_protocol::text::{literal, note_escaped, quote_note};
 
-use crate::devices::{control_or_format, whole};
+use crate::attention::printable;
+use crate::devices::whole;
 use crate::mail::{MAIL_LIMIT, length};
-
-/// The most UTF-16 units an item a verb raises for the human sums its news in.
-const SUMMARY_MAX: usize = 500;
 
 /// The most UTF-16 units a task's title takes in such an item, its quotes included. [`literal`]
 /// writes a title up to twice as long as it is, escaping each `"` and `\`, and [`printable`]
@@ -361,31 +359,6 @@ pub(crate) fn summary_title(title: &str) -> String {
     let quoted = literal(&kept);
     let open = quoted.strip_suffix('"').unwrap_or(&quoted);
     format!("{open}…\"")
-}
-
-/// `text` as one line the inbox can show: each run of control and format characters, and of the
-/// line and paragraph separators, a space, trimmed, and cut short with an ellipsis past
-/// [`SUMMARY_MAX`]. TypeScript's `printable` kept the separators.
-pub(crate) fn printable(text: &str) -> String {
-    let mut clean = String::with_capacity(text.len());
-    let mut run = false;
-    for c in text.chars() {
-        if control_or_format(c) || matches!(c, '\u{2028}' | '\u{2029}') {
-            if !run {
-                clean.push(' ');
-            }
-            run = true;
-        } else {
-            clean.push(c);
-            run = false;
-        }
-    }
-    let clean = trim(&clean);
-    if length(clean) > SUMMARY_MAX {
-        format!("{}…", whole(clean, SUMMARY_MAX - 1))
-    } else {
-        clean.to_owned()
-    }
 }
 
 /// The escalation raised on the agent a subtask was delegated by, when it falls to the human.

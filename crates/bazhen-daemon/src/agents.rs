@@ -361,6 +361,8 @@ pub(crate) struct AgentsDeps {
     pub(crate) hooks: Arc<crate::hooks::Hooks>,
     /// Where a write that queued mail hands it for delivery once it commits.
     pub(crate) handing: crate::mail::Handing,
+    /// What the layers do in the write that records an agent closed.
+    pub(crate) on_close: crate::layer::OnCloses,
     /// How many agents an agent may have launched open at once, and how far down a chain of
     /// launches one may still launch.
     pub(crate) launch_limits: LaunchLimits,
@@ -616,6 +618,7 @@ impl Agents {
             turns: Arc::default(),
             hooks: Arc::clone(&deps.hooks),
             handing: deps.handing.clone(),
+            on_close: deps.on_close.clone(),
             launch_limits: deps.launch_limits,
         }))
     }
@@ -1424,6 +1427,8 @@ pub(crate) mod tests {
         pub(crate) launch_limits: LaunchLimits,
         /// The layers its store opens with.
         pub(crate) layers: &'static [bazhen_store::Segment],
+        /// The layers whose hooks run as an agent closes, each among `layers`.
+        pub(crate) closing: &'static [crate::layer::Layer],
     }
 
     impl Default for Setup {
@@ -1435,6 +1440,7 @@ pub(crate) mod tests {
                 login_shell: None,
                 launch_limits: LaunchLimits::default(),
                 layers: &[],
+                closing: &[],
             }
         }
     }
@@ -1473,6 +1479,7 @@ pub(crate) mod tests {
             turns: Arc::default(),
             hooks: Arc::clone(&hooks),
             handing,
+            on_close: crate::layer::OnCloses::of(&store, setup.closing).unwrap(),
             launch_limits: setup.launch_limits,
         });
         Fixture {

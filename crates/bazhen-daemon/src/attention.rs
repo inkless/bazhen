@@ -27,6 +27,7 @@ use bazhen_protocol::mail::{
     ReplyAttentionResponse, ResendAttentionRequest, ResendAttentionResponse,
 };
 use bazhen_protocol::mail_events::{ApprovalDecision, AttentionClosedReason};
+use bazhen_protocol::text::trim;
 use bazhen_store::{
     AppendError, AttentionItem, AttentionView, Kinds, NewMail, OnceError, OpenAttention,
     Writer as StoreWriter,
@@ -34,8 +35,9 @@ use bazhen_store::{
 
 use crate::agents::Agents;
 use crate::callers::{Caller, caller_of};
+use crate::devices::{control_or_format, whole};
 use crate::hooks::approvals::{Approvals, Entry, Responder, ServerHold};
-use crate::mail::{Queued, Sending, queue_written, refusal};
+use crate::mail::{Queued, Sending, length, queue_written, refusal};
 use crate::routes::{PathId, Shared, fail, internal};
 
 /// Agents gone for good: mail can't reach them, so a reply can't either.
@@ -570,6 +572,34 @@ fn respond<T: serde::Serialize>(answer: Result<T, Refusal>) -> Response {
             "this daemon runs no terminals",
         ),
         Err(Refusal::Internal(err)) => internal(&err),
+    }
+}
+
+/// The most UTF-16 units an item for the human sums its news in.
+const SUMMARY_MAX: usize = 500;
+
+/// `text` as one line the inbox can show: each run of control and format characters, and of the
+/// line and paragraph separators, a space, trimmed, and cut short with an ellipsis past
+/// [`SUMMARY_MAX`]. TypeScript's `printable` kept the separators.
+pub(crate) fn printable(text: &str) -> String {
+    let mut clean = String::with_capacity(text.len());
+    let mut run = false;
+    for c in text.chars() {
+        if control_or_format(c) || matches!(c, '\u{2028}' | '\u{2029}') {
+            if !run {
+                clean.push(' ');
+            }
+            run = true;
+        } else {
+            clean.push(c);
+            run = false;
+        }
+    }
+    let clean = trim(&clean);
+    if length(clean) > SUMMARY_MAX {
+        format!("{}…", whole(clean, SUMMARY_MAX - 1))
+    } else {
+        clean.to_owned()
     }
 }
 

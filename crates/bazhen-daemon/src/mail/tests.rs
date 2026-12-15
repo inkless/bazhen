@@ -132,6 +132,7 @@ fn built(
         login_shell: None,
         hooks: Arc::default(),
         handing,
+        on_close: crate::layer::OnCloses::default(),
         launch_limits: limits,
     }));
     let runtime = paused();

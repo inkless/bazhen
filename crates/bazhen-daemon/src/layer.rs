@@ -10,6 +10,7 @@
 //! connection.
 
 use std::any::Any;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::Deref;
@@ -20,11 +21,12 @@ use std::sync::{Arc, OnceLock};
 use axum::Router;
 use axum::response::Response;
 use axum::routing::MethodRouter;
+use bazhen_harness::Harnesses;
 use bazhen_protocol::agents::LaunchAgentRequest;
 pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode};
 use bazhen_protocol::edge::is_key_length;
 pub use bazhen_protocol::ids::{AgentId, AttentionId};
-pub use bazhen_protocol::mail::AttentionAction;
+pub use bazhen_protocol::mail::{AttentionAction, SendMessageResponse};
 pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName};
 pub use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::waits::{CORE_WAITS, is_wait_kind};
@@ -40,6 +42,7 @@ use tokio_util::task::TaskTracker;
 
 use crate::agents::{AgentError, Agents, Given, Refusal};
 pub use crate::callers::Caller;
+use crate::mail::{Queued, Sending};
 use crate::roles::ReadNow;
 pub use crate::routes::fail;
 pub use crate::routes::path_id::PathId;
@@ -86,7 +89,24 @@ pub struct Layer {
     /// as it is given. At most one layer gives it, or the daemon refuses to start; with none, an
     /// agent is sent the sender's words alone, each line quoted.
     pub mail: Option<fn(&Path) -> WordMail>,
+    /// Run in the write that records an agent closed, whoever closed it, its writes the system's;
+    /// answers the ids of the events it appended, which join the close's. Where it fails, what it
+    /// wrote is undone and said in the daemon's log, and the close goes ahead.
+    pub on_close: Option<CloseHook>,
+    /// Run once as the daemon starts, in a write of its own, its writes the system's: after the
+    /// agents it finds running are read and before `start`. Where it fails, nothing it wrote is
+    /// kept, the daemon's log says so, and the start goes on.
+    pub at_start: Option<StartHook>,
 }
+
+/// Why a layer's hook on the core's own writes failed, which the daemon's log says.
+pub type HookError = Box<dyn std::error::Error + Send + Sync>;
+
+/// A layer's hook on an agent's close ([`Layer::on_close`]).
+pub type CloseHook = fn(&LayerTx<'_>, &AgentId) -> Result<Vec<u64>, HookError>;
+
+/// A layer's hook on the daemon's start ([`Layer::at_start`]).
+pub type StartHook = fn(&LayerTx<'_>) -> Result<(), HookError>;
 
 impl Layer {
     /// A layer named `name` that brings nothing yet.
@@ -105,6 +125,8 @@ impl Layer {
             start: |_, _, _| {},
             roles: None,
             mail: None,
+            on_close: None,
+            at_start: None,
         }
     }
 
@@ -289,8 +311,8 @@ impl fmt::Debug for Launch {
 
 /// The rule a layer's own key holds to, as a refusal of its launch names it. A launch's key is
 /// kept beside the layer's once keys, which start with `once:`.
-pub const LAYER_KEY_RULE: &str =
-    "a layer's idempotencyKey is 1 to 200 characters, and a launch's doesn't start with once:";
+pub const LAYER_KEY_RULE: &str = "a layer's idempotencyKey is 1 to 200 characters, and a launch's doesn't start with once: or \
+     deliver:";
 
 /// Why a layer's launch launched nothing.
 #[derive(Debug, thiserror::Error)]
@@ -316,6 +338,19 @@ impl Refused {
     #[must_use]
     pub fn response(&self) -> Response {
         crate::agent_routes::refusal(&self.0)
+    }
+}
+
+/// Why a layer's mail queued nothing, which a route answers as the core's send does.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct Undelivered(Sending);
+
+impl Undelivered {
+    /// The response the core's send gives for this refusal.
+    #[must_use]
+    pub fn response(&self) -> Response {
+        crate::mail::refusal(&self.0)
     }
 }
 
@@ -352,20 +387,33 @@ impl Handle {
         E: From<rusqlite::Error> + Send + 'static,
     {
         let (owner, layer) = (self.owner, self.layer);
-        self.store
+        let agents = self.agents.get().cloned();
+        let mailer = agents.clone();
+        let written = self
+            .store
             .run(move |store| {
-                store.write(|w| {
+                let queued = RefCell::new(Vec::new());
+                let out = store.write(|w| {
                     job(&LayerTx {
                         gated: w.gated(owner),
                         writer: w,
                         owner,
                         layer,
                         actor,
+                        harnesses: mailer.as_deref().map(Agents::harnesses),
+                        queued: &queued,
                     })
-                })
+                });
+                out.map(|out| (out, queued.into_inner()))
             })
             .await
-            .map_err(|_| Unavailable)
+            .map_err(|_| Unavailable)?;
+        Ok(written.map(|(out, queued)| {
+            if let Some(agents) = agents {
+                agents.hand(queued);
+            }
+            out
+        }))
     }
 
     /// Named so as not to be `read`, which the decoder rule takes, given no closure, for a read of
@@ -395,7 +443,7 @@ impl Handle {
         E: Send + 'static,
     {
         let key = &launch.idempotency_key;
-        if !is_key_length(key) || key.starts_with("once:") {
+        if !is_key_length(key) || key.starts_with("once:") || key.starts_with("deliver:") {
             let rule = LAYER_KEY_RULE.to_owned();
             return Err(LaunchError::Refused(Refused(AgentError::Invalid(rule))));
         }
@@ -418,17 +466,22 @@ impl Handle {
             prompt: launch.prompt,
             labels: launch.labels,
         };
+        let mailer = Arc::clone(&agents);
         let also = move |w: &bazhen_store::Writer<'_>, agent: &AgentId| {
-            also(
+            let queued = RefCell::new(Vec::new());
+            let out = also(
                 &LayerTx {
                     gated: w.gated(owner),
                     writer: w,
                     owner,
                     layer,
                     actor,
+                    harnesses: Some(mailer.harnesses()),
+                    queued: &queued,
                 },
                 agent,
-            )
+            )?;
+            Ok((out, queued.into_inner()))
         };
         let launched = agents
             .completing(
@@ -436,7 +489,13 @@ impl Handle {
             )
             .await;
         match launched {
-            Ok(Ok(launched)) => Ok(launched),
+            Ok(Ok((answer, wrote))) => Ok((
+                answer,
+                wrote.map(|(out, queued)| {
+                    agents.hand(queued);
+                    out
+                }),
+            )),
             Ok(Err(Refusal::Also(err))) => Err(LaunchError::Also(err)),
             Ok(Err(Refusal::Agent(err))) | Err(err) => Err(LaunchError::Refused(Refused(err))),
         }
@@ -655,6 +714,11 @@ pub struct LayerTx<'a> {
     owner: Owner,
     layer: &'static str,
     actor: LayerActor,
+    /// The harnesses the daemon's agents run, none on a daemon that runs no terminals or before
+    /// it runs them.
+    harnesses: Option<&'a Harnesses>,
+    /// The mail this transaction queued, handed over once it commits and dropped if it doesn't.
+    queued: &'a RefCell<Vec<Queued>>,
 }
 
 impl LayerTx<'_> {
@@ -670,14 +734,32 @@ impl LayerTx<'_> {
     }
 
     /// Opens an item for the human of `kind`, one of the layer's kinds, about `agent`, in this
-    /// transaction; answers its id. It says the kind's summary and offers the kind's actions.
+    /// transaction; answers its id. It says `summary` on one line, cut short as the core's items
+    /// are, and offers the kind's actions.
+    ///
+    /// The human and agents reading items see `summary`, so it is in Bazhen's own words: never
+    /// words a person typed, nor a caller's. A title it names is quoted as `summary_title` quotes
+    /// one.
     ///
     /// # Errors
     ///
-    /// [`AppendError`]: refused for a kind the layer doesn't raise.
-    pub fn raise(&self, kind: &str, agent: &AgentId) -> Result<AttentionId, AppendError> {
+    /// [`AppendError`]: refused for a kind the layer doesn't raise, or a summary with nothing
+    /// printable.
+    pub fn raise(
+        &self,
+        kind: &str,
+        agent: &AgentId,
+        summary: &str,
+    ) -> Result<AttentionId, AppendError> {
+        let summary = crate::attention::printable(summary);
+        if summary.is_empty() {
+            return Err(AppendError::Refused {
+                event: "attention.opened",
+                reason: "the summary has nothing printable".to_owned(),
+            });
+        }
         self.writer
-            .raise_layer_attention(self.owner, &self.actor, kind, agent)
+            .raise_layer_attention(self.owner, &self.actor, kind, agent, &summary)
     }
 
     /// The answer first given to the layer's idempotency `key`, if it was given for `request`,
@@ -711,9 +793,45 @@ impl LayerTx<'_> {
     }
 
     /// The layer's `key` as the store keeps it, under the layer's name, which holds no `:`, apart
-    /// from the keys of the layer's launches.
+    /// from the keys of the layer's launches and its mail.
     fn keyed(&self, key: &str) -> String {
         format!("layer:{}:once:{key}", self.layer)
+    }
+
+    /// The key of the layer's mail as the store keeps it, apart from its other keys.
+    fn delivered(&self, key: &str) -> String {
+        format!("layer:{}:deliver:{key}", self.layer)
+    }
+
+    /// Queues `text` for `agent` in this transaction, as Bazhen's mail, once for the layer's
+    /// idempotency `key`: a repeat of the key queues nothing and answers what the first did. Once
+    /// the transaction commits, the mail goes to the agent as the core's does; if it rolls back,
+    /// none goes.
+    ///
+    /// `text` is in Bazhen's own words: never words a person typed, nor a caller's. A title it
+    /// names is quoted as `summary_title` quotes one.
+    ///
+    /// # Errors
+    ///
+    /// [`Undelivered`]: refused for mail past the mailbox's limit, an agent that takes none now
+    /// or is gone, a key first used for another request, or a daemon that runs no agents.
+    pub fn deliver(
+        &self,
+        agent: &AgentId,
+        key: &str,
+        text: &str,
+    ) -> Result<SendMessageResponse, Undelivered> {
+        let harnesses = self.harnesses.ok_or(Undelivered(Sending::Unavailable))?;
+        let mut queued = self.queued.borrow_mut();
+        crate::mail::send_under(
+            self.writer,
+            harnesses,
+            agent,
+            &self.delivered(key),
+            text,
+            &mut queued,
+        )
+        .map_err(Undelivered)
     }
 
     /// Withdraws the open item `id`, of one of the layer's kinds, in this transaction: it no
@@ -1145,6 +1263,139 @@ fn given_by_one<T>(
 ///
 /// As [`owners`], before any layer's work starts. The layers' handles launch on `ran`, the
 /// daemon's agents, from here on, and on none when the daemon runs no terminals.
+/// The layers' hooks on an agent's close, each with the owner its writes are checked as.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct OnCloses(Arc<[OnClose]>);
+
+#[derive(Debug, Clone, Copy)]
+struct OnClose {
+    owner: Owner,
+    layer: &'static str,
+    run: CloseHook,
+}
+
+impl OnCloses {
+    /// The hooks of `layers` that have one, in their order.
+    ///
+    /// # Errors
+    ///
+    /// A layer the store didn't open with.
+    pub(crate) fn of(store: &Writer, layers: &[Layer]) -> Result<Self, String> {
+        let hooks = owners(store, layers)?
+            .into_iter()
+            .filter_map(|(layer, owner)| {
+                layer.on_close.map(|run| OnClose {
+                    owner,
+                    layer: layer.name,
+                    run,
+                })
+            })
+            .collect();
+        Ok(Self(hooks))
+    }
+
+    /// Runs each hook on `agent`'s close, in the close's write, adding the mail it queued to
+    /// `queued`; answers the ids of the events they appended. One that fails is undone alone.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, in undoing a hook: the close's write can't be trusted then.
+    pub(crate) fn run(
+        &self,
+        w: &bazhen_store::Writer<'_>,
+        harnesses: &Harnesses,
+        agent: &AgentId,
+        queued: &mut Vec<Queued>,
+    ) -> rusqlite::Result<Vec<u64>> {
+        let mut ids = Vec::new();
+        for hook in self.0.iter() {
+            let mine = RefCell::new(Vec::new());
+            let ran = w.undoable(|w| {
+                (hook.run)(
+                    &LayerTx {
+                        gated: w.gated(hook.owner),
+                        writer: w,
+                        owner: hook.owner,
+                        layer: hook.layer,
+                        actor: LayerActor::System,
+                        harnesses: Some(harnesses),
+                        queued: &mine,
+                    },
+                    agent,
+                )
+            })?;
+            match ran {
+                Ok(appended) => {
+                    ids.extend(appended);
+                    queued.extend(mine.into_inner());
+                }
+                Err(_) => hook_failed(hook.layer, Hooked::Close(agent)),
+            }
+        }
+        Ok(ids)
+    }
+}
+
+/// What a layer's hook ran in.
+#[derive(Clone, Copy)]
+enum Hooked<'a> {
+    Close(&'a AgentId),
+    Start,
+}
+
+/// Logs that `layer` kept nothing of what its hook did in `hooked`, as the hook failed. It takes
+/// no text, so the hook's error, whose words may be a person's, can't reach the log.
+fn hook_failed(layer: &'static str, hooked: Hooked<'_>) {
+    match hooked {
+        Hooked::Close(agent) => tracing::warn!(
+            "bazhen: layer {layer} kept nothing of what it did as agent {agent} closed: its hook \
+             failed"
+        ),
+        Hooked::Start => {
+            tracing::warn!("bazhen: layer {layer} kept nothing of its start: its hook failed");
+        }
+    }
+}
+
+/// Runs each layer's hook at start, in `layers`' order, each in a write of its own whose mail
+/// `agents` are handed once it commits.
+///
+/// # Errors
+///
+/// A layer the store didn't open with.
+pub(crate) async fn at_start(
+    store: &Writer,
+    layers: &[Layer],
+    agents: Option<&Arc<Agents>>,
+) -> Result<(), String> {
+    let launcher = Launcher::default();
+    if let Some(agents) = agents {
+        launcher.get_or_init(|| Arc::clone(agents));
+    }
+    for (layer, owner) in owners(store, layers)? {
+        let Some(hook) = layer.at_start else {
+            continue;
+        };
+        let handle = Handle {
+            store: store.clone(),
+            owner,
+            layer: layer.name,
+            agents: Arc::clone(&launcher),
+        };
+        match handle.write(LayerActor::System, hook).await {
+            Ok(Ok(())) => {}
+            Ok(Err(_)) => hook_failed(layer.name, Hooked::Start),
+            Err(Unavailable) => {
+                tracing::warn!(
+                    "bazhen: layer {} didn't start: its store is gone",
+                    layer.name
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn start(
     store: &Writer,
     layers: &[Layer],
@@ -1170,6 +1421,9 @@ mod tests {
     use axum::extract::{Request, State};
     use axum::http::StatusCode;
     use axum::routing::{get, post};
+    use std::sync::OnceLock;
+
+    use bazhen_protocol::agents::CloseAgentRequest;
     use bazhen_protocol::ids::AgentId;
     use tower::ServiceExt as _;
 
@@ -1199,7 +1453,6 @@ mod tests {
         events: &[KEPT],
         attention: &[AttentionKindSpec {
             name: "note.stale",
-            summary: "A note went stale",
             label: "Stale note",
             tone: bazhen_protocol::views::Tone::Caution,
             actions: &[AttentionAction::Reply, AttentionAction::Dismiss],
@@ -1940,6 +2193,251 @@ mod tests {
         }
     }
 
+    /// `LAYER` with a hook on an agent's close and one on the daemon's start.
+    const HOOKED: Layer = Layer {
+        on_close: Some(noting_close),
+        at_start: Some(noting_start),
+        ..LAYER
+    };
+
+    const HOOKED_LAYERS: &[Layer] = &[HOOKED];
+
+    /// The agent `noting_close` tells of each close.
+    static CLOSE_TOLD: OnceLock<AgentId> = OnceLock::new();
+
+    /// The agent `noting_start` tells of each start.
+    static START_TOLD: OnceLock<AgentId> = OnceLock::new();
+
+    /// Adds a note, tells `CLOSE_TOLD` that `agent` closed, and appends `note.kept`.
+    fn noting_close(tx: &LayerTx<'_>, agent: &AgentId) -> Result<Vec<u64>, HookError> {
+        tx.execute("INSERT INTO notes (body) VALUES ('closed')", ())?;
+        let to = CLOSE_TOLD.get().ok_or("no agent to tell")?;
+        tx.deliver(to, &format!("closed:{agent}"), "An agent closed.")?;
+        Ok(vec![tx.append(&kept())?])
+    }
+
+    /// Adds a note and tells `START_TOLD` the daemon started, then fails on any start after the
+    /// first.
+    fn noting_start(tx: &LayerTx<'_>) -> Result<(), HookError> {
+        let before: i64 = tx.query_row(
+            "SELECT count(*) FROM notes WHERE body = 'started'",
+            (),
+            |row| row.get(0),
+        )?;
+        tx.execute("INSERT INTO notes (body) VALUES ('started')", ())?;
+        let to = START_TOLD.get().ok_or("no agent to tell")?;
+        tx.deliver(to, &format!("started:{before}"), "The daemon started.")?;
+        if before > 0 {
+            return Err("started before".into());
+        }
+        Ok(())
+    }
+
+    fn closing(key: &str) -> CloseAgentRequest {
+        CloseAgentRequest {
+            idempotency_key: key.to_owned(),
+            generation: 0,
+            force: None,
+            keep_shells: None,
+            confirm_busy: None,
+            confirmed_busy: None,
+        }
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn runs_a_layer_s_hook_in_a_close_s_write_keeping_its_events_and_mail_or_none_of_it_where_it_fails()
+     {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let stub = StubHarness::new(pull());
+        let f = setup_with(Setup {
+            harnesses: stub.served_as(HarnessId::ClaudeCode),
+            layers: SEGMENTS,
+            closing: HOOKED_LAYERS,
+            ..Setup::default()
+        });
+        let agents = Launcher::default();
+        agents.get_or_init(|| Arc::clone(&f.agents));
+        let owner = f.store.owner(LAYER.name).unwrap();
+        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let [first, told] = ["k-1", "k-2"].map(|key| {
+            runtime()
+                .block_on(core.launch(launch(key), keeping))
+                .unwrap()
+                .0
+                .agent_id
+        });
+        CLOSE_TOLD.set(told.clone()).unwrap();
+        f.handed();
+        let close = |agent: &AgentId| {
+            runtime()
+                .block_on(
+                    f.agents
+                        .close(agent.as_str(), &closing(&format!("c-{agent}"))),
+                )
+                .unwrap()
+        };
+        let closed = close(&first);
+        let kept_id = f
+            .store
+            .reader()
+            .unwrap()
+            .reads()
+            .last_event_id(&kept().entity_id, "note.kept")
+            .unwrap();
+        let after_first = (
+            closed.event_ids.last().copied() == kept_id,
+            notes_of(&f),
+            f.handed(),
+        );
+        // Its hook tells the agent closing, which takes no mail, so the hook fails.
+        let closed = close(&told);
+        let after_told = (closed.agent_id == told, notes_of(&f), f.handed());
+        assert_eq!(
+            (after_first, after_told),
+            ((true, 3, vec![told.clone()]), (true, 3, vec![]))
+        );
+    }
+
+    #[test]
+    fn runs_a_layer_s_hook_at_start_in_a_write_of_its_own_keeping_none_of_it_where_it_fails() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let (launched, _) = runtime()
+            .block_on(core.launch(launch("k-1"), keeping))
+            .unwrap();
+        START_TOLD.set(launched.agent_id.clone()).unwrap();
+        f.handed();
+        let start = || {
+            runtime()
+                .block_on(at_start(&f.store, HOOKED_LAYERS, Some(&f.agents)))
+                .map(|()| (notes_of(&f), f.handed()))
+        };
+        let [first, again] = [start(), start()];
+        assert_eq!(
+            (first, again),
+            (Ok((2, vec![launched.agent_id])), Ok((2, vec![])))
+        );
+    }
+
+    /// `LAYER` with a hook at start that fails, saying words a person might have typed.
+    const FAILING_AT_START: Layer = Layer {
+        at_start: Some(failing_start),
+        ..LAYER
+    };
+
+    fn failing_start(_: &LayerTx<'_>) -> Result<(), HookError> {
+        Err("no task \"Fix the build\"".into())
+    }
+
+    #[test]
+    fn logs_a_failed_start_hook_by_its_layer_s_name_and_never_its_error_s_words() {
+        let stub = StubHarness::new(pull());
+        let (f, _) = launching(&stub);
+        let said = crate::shells::tests::Said::default();
+        let logging = said.logging();
+        let started = runtime().block_on(at_start(&f.store, &[FAILING_AT_START], None));
+        drop(logging);
+        let text = said.text();
+        assert_eq!(
+            (
+                started,
+                text.contains("layer notes kept nothing of its start"),
+                text.contains("Fix the build")
+            ),
+            (Ok(()), true, false)
+        );
+    }
+
+    /// How a test's write of a layer's mail ended, when it didn't commit.
+    #[derive(Debug, PartialEq, Eq)]
+    enum Mailing {
+        Undelivered(String),
+        Sql,
+        RolledBack,
+    }
+
+    impl From<rusqlite::Error> for Mailing {
+        fn from(_: rusqlite::Error) -> Self {
+            Self::Sql
+        }
+    }
+
+    #[test]
+    fn hands_a_layer_s_mail_over_once_its_write_or_launch_commits_and_none_of_one_that_rolls_back()
+    {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let (launched, _) = runtime()
+            .block_on(core.launch(launch("k-1"), keeping))
+            .unwrap();
+        let agent = launched.agent_id;
+        f.handed();
+        let sent = |core: &WorkCore, key: &'static str, text: &'static str, keep: bool| {
+            let agent = agent.clone();
+            runtime()
+                .block_on(core.write(move |tx| {
+                    let sent = tx
+                        .deliver(&agent, key, text)
+                        .map_err(|e| Mailing::Undelivered(e.to_string()))?;
+                    if keep {
+                        Ok(sent.message_id)
+                    } else {
+                        Err(Mailing::RolledBack)
+                    }
+                }))
+                .unwrap()
+        };
+        let first = sent(&core, "m-1", "Pick up the notes.", true);
+        let again = sent(&core, "m-1", "Pick up the notes.", true);
+        let after_first = f.handed();
+        let back = sent(&core, "m-2", "Gone with its write.", false);
+        let after_back = f.handed();
+        let kept = sent(&core, "m-2", "Kept this time.", true);
+        let after_kept = f.handed();
+        let launched_with = |key: &'static str, keep: bool| {
+            let to = agent.clone();
+            let also = move |tx: &LayerTx<'_>, _: &AgentId| {
+                tx.deliver(&to, key, "Another agent started.")
+                    .map_err(|e| e.to_string())?;
+                if keep {
+                    Ok(())
+                } else {
+                    Err("rolled back".to_owned())
+                }
+            };
+            let launched = runtime().block_on(core.launch(launch(key), also));
+            (launched.is_ok(), f.handed())
+        };
+        let by_launch = [launched_with("k-2", true), launched_with("k-3", false)];
+        let owner = f.store.owner(LAYER.name).unwrap();
+        let idle = WorkCore::new(f.store.clone(), owner, LAYER.name, Launcher::default());
+        let unrun = sent(&idle, "m-3", "No agents run here.", true);
+        assert_eq!(
+            (
+                (again == first, first.is_ok(), kept.is_ok() && kept != first),
+                (after_first, back, after_back, after_kept),
+                by_launch,
+                unrun
+            ),
+            (
+                (true, true, true),
+                (
+                    vec![agent.clone()],
+                    Err(Mailing::RolledBack),
+                    vec![],
+                    vec![agent.clone()]
+                ),
+                [(true, vec![agent.clone()]), (false, vec![])],
+                Err(Mailing::Undelivered(
+                    "this daemon runs no terminals".to_owned()
+                ))
+            ),
+            "a write's mail handed once, a repeat of its key queuing none, a rolled-back write's \
+             none and its key free again; a launch's mail as its write's; no agents, no mail"
+        );
+    }
+
     /// Adds a note and appends `note.kept`, answering the event's id.
     fn keeping(tx: &LayerTx<'_>, _: &AgentId) -> Result<u64, AppendError> {
         tx.execute("INSERT INTO notes (body) VALUES ('kept')", ())
@@ -1953,8 +2451,8 @@ mod tests {
         let (f, core) = launching(&stub);
         let (launched, raised) = runtime()
             .block_on(core.launch(launch("k-1"), |tx, agent| {
-                let refused = tx.raise("escalation", agent).is_err();
-                tx.raise("note.stale", agent).map(|id| (id, refused))
+                let refused = tx.raise("escalation", agent, "s").is_err();
+                tx.raise("note.stale", agent, "s").map(|id| (id, refused))
             }))
             .unwrap();
         let (id, refused_core_kind) = raised.unwrap();
@@ -1995,6 +2493,34 @@ mod tests {
         assert_eq!(
             (refused_core_kind, closes, open),
             (true, true, vec!["escalation".to_owned()])
+        );
+    }
+
+    #[test]
+    fn raises_an_item_saying_its_summary_on_one_line_and_none_saying_nothing_printable() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let (_, raised) = runtime()
+            .block_on(core.launch(launch("k-1"), |tx, agent| {
+                let blank = tx.raise("note.stale", agent, " \u{200b}\n").is_err();
+                tx.raise("note.stale", agent, "Note 4\nwent\u{7f}stale ")
+                    .map(|_| blank)
+            }))
+            .unwrap();
+        let reader = f.store.reader().unwrap();
+        let said: Vec<serde_json::Value> = reader
+            .reads()
+            .events(0, 100)
+            .unwrap()
+            .into_iter()
+            .filter(|e| e.kind == "attention.opened")
+            .map(|e| {
+                serde_json::from_str::<serde_json::Value>(&e.payload).unwrap()["summary"].clone()
+            })
+            .collect();
+        assert_eq!(
+            (raised.unwrap(), said),
+            (true, vec![serde_json::json!("Note 4 went stale")])
         );
     }
 
@@ -2178,16 +2704,17 @@ mod tests {
     fn refuses_a_launch_whose_own_key_starts_as_the_layer_s_once_keys_do() {
         let stub = StubHarness::new(pull());
         let (f, core) = launching(&stub);
-        let said = ["once:k-1", "once", "k-1:once:"].map(|key| {
+        let said = ["once:k-1", "deliver:k-1", "once", "k-1:once:"].map(|key| {
             match runtime().block_on(core.launch(launch(key), keeping)) {
                 Ok(_) => Ok(()),
                 Err(LaunchError::Refused(refused)) => Err(refused.to_string()),
                 Err(other) => panic!("{other:?}"),
             }
         });
+        let refused = Err(LAYER_KEY_RULE.to_owned());
         assert_eq!(
             (said, stub.launches.lock().unwrap().len(), notes_of(&f)),
-            ([Err(LAYER_KEY_RULE.to_owned()), Ok(()), Ok(())], 2, 2)
+            ([refused.clone(), refused, Ok(()), Ok(())], 2, 2)
         );
     }
 

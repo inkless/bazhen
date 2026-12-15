@@ -85,6 +85,7 @@ fn unlaunched(start_wait: Duration, fake: Fake) -> (Shared, Arc<Agents>, TempDir
         login_shell: None,
         hooks: Arc::clone(&hooks),
         handing: tokio::sync::mpsc::unbounded_channel().0,
+        on_close: crate::layer::OnCloses::default(),
         launch_limits: crate::config::LaunchLimits::default(),
     }));
     let shared = Shared::new(&"f".repeat(64), Stop::default(), store)
