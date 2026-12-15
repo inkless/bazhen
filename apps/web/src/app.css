@@ -435,7 +435,7 @@ body {
 }
 
 /* The rail's links stand alone, so they keep a finger-sized target. */
-:is(.rail-links, .rail-lists) > .button-link {
+:is(.rail-links, .rail-lists) > :is(.button-link, .button-quiet) {
   align-self: flex-start;
   min-height: var(--size-hit-min);
 }

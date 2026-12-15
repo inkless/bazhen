@@ -957,3 +957,16 @@ test("never asks before a close on a Mac, which doesn't lose Ctrl+W", async ({ b
   expect(dialogs).toEqual([]);
   await page.context().close();
 });
+
+test("hints Inbox's and Tasks' keys on the rail, and drops the hints on a phone", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const rail = page.getByRole("navigation", { name: "fleet" });
+  const hints = rail.locator(".button-kbd");
+  await expect(rail.getByRole("button", { name: /^Inbox/ }).locator(".button-kbd")).toBeVisible();
+  await expect(rail.getByRole("button", { name: /^Tasks/ }).locator(".button-kbd")).toBeVisible();
+  await expect(hints).toHaveCount(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(hints).toHaveCount(0);
+});
