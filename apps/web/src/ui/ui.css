@@ -8,6 +8,15 @@ body {
   letter-spacing: var(--typography-body-letter-spacing);
 }
 
+/* The browser's `bolder` lands on 700 or 900, off the scale's 400, 650 and 750. */
+b,
+strong,
+h1,
+h2,
+h3 {
+  font-weight: var(--font-weight-bold);
+}
+
 :focus-visible {
   outline: var(--focus-ring-width) solid var(--color-focus-ring);
   outline-offset: var(--focus-ring-offset);

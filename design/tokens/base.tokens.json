@@ -372,7 +372,7 @@
         "fontSize": "{font.size.2xs}",
         "fontWeight": "{font.weight.bold}",
         "letterSpacing": { "value": 0.44, "unit": "px" },
-        "lineHeight": 1.4545
+        "lineHeight": 1.4545454545454546
       }
     },
     "kbd": {
@@ -381,7 +381,7 @@
         "fontSize": "{font.size.2xs}",
         "fontWeight": "{font.weight.semibold}",
         "letterSpacing": { "value": 0, "unit": "px" },
-        "lineHeight": 1.4545
+        "lineHeight": 1.4545454545454546
       }
     },
     "caption": {
@@ -390,7 +390,7 @@
         "fontSize": "{font.size.xs}",
         "fontWeight": "{font.weight.regular}",
         "letterSpacing": { "value": 0, "unit": "px" },
-        "lineHeight": 1.3333
+        "lineHeight": 1.3333333333333333
       }
     },
     "label-sm": {
@@ -399,7 +399,7 @@
         "fontSize": "{font.size.xs}",
         "fontWeight": "{font.weight.semibold}",
         "letterSpacing": { "value": 0, "unit": "px" },
-        "lineHeight": 1.3333
+        "lineHeight": 1.3333333333333333
       }
     },
     "label": {
@@ -408,7 +408,7 @@
         "fontSize": "{font.size.sm}",
         "fontWeight": "{font.weight.semibold}",
         "letterSpacing": { "value": 0, "unit": "px" },
-        "lineHeight": 1.3846
+        "lineHeight": 1.3846153846153846
       }
     },
     "code": {
@@ -417,7 +417,7 @@
         "fontSize": "{font.size.sm}",
         "fontWeight": "{font.weight.regular}",
         "letterSpacing": { "value": 0, "unit": "px" },
-        "lineHeight": 1.3846
+        "lineHeight": 1.3846153846153846
       }
     },
     "body": {
@@ -426,7 +426,7 @@
         "fontSize": "{font.size.md}",
         "fontWeight": "{font.weight.regular}",
         "letterSpacing": { "value": 0, "unit": "px" },
-        "lineHeight": 1.4286
+        "lineHeight": 1.4285714285714286
       }
     },
     "body-prose": {
@@ -444,7 +444,7 @@
         "fontSize": "{font.size.md}",
         "fontWeight": "{font.weight.semibold}",
         "letterSpacing": { "value": 0, "unit": "px" },
-        "lineHeight": 1.4286
+        "lineHeight": 1.4285714285714286
       }
     },
     "title": {
@@ -462,7 +462,7 @@
         "fontSize": "{font.size.xl}",
         "fontWeight": "{font.weight.bold}",
         "letterSpacing": { "value": -0.18, "unit": "px" },
-        "lineHeight": 1.3333
+        "lineHeight": 1.3333333333333333
       }
     },
     "display": {
@@ -471,7 +471,7 @@
         "fontSize": "{font.size.2xl}",
         "fontWeight": "{font.weight.bold}",
         "letterSpacing": { "value": -0.22, "unit": "px" },
-        "lineHeight": 1.2727
+        "lineHeight": 1.2727272727272727
       }
     },
     "display-compact": {
@@ -480,7 +480,7 @@
         "fontSize": "{font.size.3xl}",
         "fontWeight": "{font.weight.bold}",
         "letterSpacing": { "value": -0.26, "unit": "px" },
-        "lineHeight": 1.2308
+        "lineHeight": 1.2307692307692308
       }
     }
   },
