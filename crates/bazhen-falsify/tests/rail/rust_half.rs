@@ -1256,8 +1256,36 @@ fn installs_the_node_dependencies_where_the_rust_tests_run_before_it_first_runs_
                 true,
                 vec![],
             ),
-            "{}",
-            result.output
+            "{}\nThe stub log:\n{}",
+            result.output,
+            fx.stub_log()
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn says_how_the_unmutated_run_ended_and_what_it_said_when_it_gave_no_test_result() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[&killing], &[])?;
+        let result = fx.against_base(&[("STUB_RUN_FAILS", "1")])?;
+        assert_eq!(
+            (
+                result.status,
+                result
+                    .output
+                    .contains("gave no test result: it exited 1, and the end of what it said was:"),
+                result
+                    .output
+                    .contains("\n  stub nextest: couldn't start the run\n"),
+            ),
+            (Some(1), true, true),
+            "{}\nThe stub log:\n{}",
+            result.output,
+            fx.stub_log()
         );
         Ok(())
     })
@@ -1292,8 +1320,9 @@ fn installs_where_the_rust_tests_run_from_the_network_when_it_cant_offline() -> 
                     true
                 ),
             ),
-            "{}",
-            result.output
+            "{}\nThe stub log:\n{}",
+            result.output,
+            fx.stub_log()
         );
         Ok(())
     })
@@ -1319,8 +1348,9 @@ fn installs_nothing_where_the_rust_tests_run_in_a_tree_with_no_node_lockfile() -
                 before_the_first_run(&steps_where_the_rust_tests_ran(&fx.stub_log())),
             ),
             (Some(0), (vec![], true)),
-            "{}",
-            result.output
+            "{}\nThe stub log:\n{}",
+            result.output,
+            fx.stub_log()
         );
         Ok(())
     })
