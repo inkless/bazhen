@@ -11,7 +11,11 @@ const port = 7951;
 export default defineConfig({
   testDir: ".",
   testMatch: "gallery.spec.ts",
-  reporter: [["list"], ["html", { open: "never" }]],
+  // Each test is a group of its own, so CI's legs can deal the one spec out between them by
+  // --shard; each leg runs one worker, one browser in the run's memory cap.
+  fullyParallel: true,
+  workers: 1,
+  reporter: [["list"], ["html", { open: "never" }], ["./support/shard-reporter.ts"]],
   // One renderer draws every baseline, so a name needs no platform or project, and a pixel that
   // differs is a change. A missing baseline fails: only --update writes them.
   snapshotPathTemplate: "{snapshotDir}/{testFileDir}/{testFileName}-snapshots/{arg}{ext}",
