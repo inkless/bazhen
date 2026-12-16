@@ -47,8 +47,9 @@ permissions:
 # pinned in .github/fuzz.env, which the fuzz-setup action reads into each job's environment.
 env:
   SECONDS_PER_TARGET: ${{ github.event_name == 'push' && '60' || '600' }}
-  # The most targets one nightly job runs. Each target runs 10 minutes, capped at 15, so 3 of them
-  # are 45 of a job's 60, with room for a build the job couldn't restore.
+  # The most targets one nightly job runs. Each target runs 10 minutes, capped at 15, and its corpus
+  # is minimised after, capped at 3, so 3 of them are 54 of a job's 70, with room for a build the
+  # job couldn't restore.
   TARGETS_PER_JOB: 3
 
 jobs:
@@ -203,9 +204,10 @@ jobs:
     if: ${{ !cancelled() && needs.crates.result == 'success' }}
     name: fuzz ${{ matrix.job.name }}
     runs-on: ubuntu-latest
-    # Nightly, a job runs at most 3 targets of 10 minutes each (TARGETS_PER_JOB). On a push, a
-    # job's crates take no longer than bazhen-daemon's 13 minutes (PUSH_JOBS).
-    timeout-minutes: 60
+    # Nightly, a job runs at most 3 targets of 10 minutes each, each corpus minimised after
+    # (TARGETS_PER_JOB). On a push, a job's crates take no longer than bazhen-daemon's 13 minutes
+    # (PUSH_JOBS).
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
@@ -328,12 +330,18 @@ jobs:
       # On main, not on a push, when every target ran clean, the job hands its targets' corpora
       # to its crate's `corpus` job, with a mark for each target that ran, since a corpus can be
       # empty. Not on a push, a job holds one crate's targets, so its artifact is named by that
-      # crate, and each `corpus` job downloads its own crate's alone.
+      # crate, and each `corpus` job downloads its own crate's alone. Each corpus is minimised
+      # into what is handed on: libFuzzer adds a file for each input it finds new but deletes none,
+      # so a corpus kept night after night grows without end (one held 122,550 files, of which
+      # libFuzzer kept 10,041). And the corpora go as one tar: upload-artifact lists a directory's
+      # files in one spread call, which overflows the stack past about 123,000 of them.
       - name: Collect the job's corpora
         id: collect
         if: >-
           github.event_name != 'push' && github.ref == 'refs/heads/main' &&
           steps.run.outcome == 'success'
+        env:
+          JOB: ${{ matrix.job.id }}
         run: |
           set -euo pipefail
           if [ "$(jq length <<< "$CRATES")" -ne 1 ]; then
@@ -343,16 +351,35 @@ jobs:
           read -r crate crate_targets < <(jq -r '.[0] | "\(.crate) \(.targets)"' <<< "$CRATES")
           mkdir -p "corpus-out/$crate/corpus" "corpus-out/$crate/ran"
           for target in $crate_targets; do
-            cp -R "crates/$crate/fuzz/corpus/$target" "corpus-out/$crate/corpus/"
+            max_len=()
+            if [ -f "crates/$crate/fuzz/max_len/$target" ]; then
+              max_len=("-max_len=$(cat "crates/$crate/fuzz/max_len/$target")")
+            fi
+            # libFuzzer's merge, run straight, not by `cargo fuzz cmin`, which says a merge failed
+            # but exits 0, and would leave the whole corpus to be saved without a word.
+            mkdir "corpus-out/$crate/corpus/$target"
+            (cd "crates/$crate" && ../../scripts/xtask.sh capped --memory 4G --time 3m -- \
+              cargo "+$NIGHTLY" fuzz run "$target" \
+              "../../corpus-out/$crate/corpus/$target" "fuzz/corpus/$target" -- \
+              -merge=1 -rss_limit_mb=2048 "${max_len[@]}") < /dev/null
+            echo "$target: $(find "crates/$crate/fuzz/corpus/$target" -type f | wc -l) files," \
+              "$(find "corpus-out/$crate/corpus/$target" -type f | wc -l) kept"
+            # The merge goes on past an input that crashes, leaving it in the target's artifacts
+            # and out of the corpus: one that crashed here and not as it ran fails the job.
+            if [ -n "$(ls -A "crates/$crate/fuzz/artifacts/$target" 2>/dev/null)" ]; then
+              echo "::error::$crate: $target crashed as its corpus was minimised"
+              exit 1
+            fi
             touch "corpus-out/$crate/ran/$target"
           done
+          tar -C corpus-out -cf "corpus.$crate.$JOB.tar" "$crate"
           echo "crate=$crate" >> "$GITHUB_OUTPUT"
       - if: steps.collect.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           # The job's number too, since a crate's targets can be split across jobs.
           name: fuzz-corpus.${{ steps.collect.outputs.crate }}.${{ matrix.job.id }}
-          path: corpus-out/
+          path: corpus.${{ steps.collect.outputs.crate }}.${{ matrix.job.id }}.tar
           retention-days: 1
           if-no-files-found: error
       - name: Keep what crashed
@@ -382,8 +409,9 @@ jobs:
       ALL_TARGETS: ${{ fromJSON(needs.crates.outputs.targets)[matrix.crate] }}
     steps:
       # This crate's corpora alone: the action extracts every artifact the pattern matches at once,
-      # and every crate's together, hundreds of thousands of small files, run it out of open files
-      # and past its retries. Names separate the crate with `.`, so `bazhen.*` matches no other.
+      # and every crate's together ran it out of open files and past its retries. Names separate
+      # the crate with `.`, so `bazhen.*` matches no other. Each is one tar of its job's corpora,
+      # under names of their own, which the next step extracts.
       - uses: actions/download-artifact@v8
         with:
           pattern: fuzz-corpus.${{ matrix.crate }}.*
@@ -398,6 +426,10 @@ jobs:
           TARGETS_RESULT: ${{ needs.targets.result }}
         run: |
           set -euo pipefail
+          shopt -s nullglob
+          for archive in corpus-in/corpus.*.tar; do
+            tar -xf "$archive" -C corpus-in
+          done
           missing=""
           for target in $ALL_TARGETS; do
             [ -f "corpus-in/$CRATE/ran/$target" ] || missing="$missing $target"

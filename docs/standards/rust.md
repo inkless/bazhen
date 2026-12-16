@@ -1014,7 +1014,8 @@ What differs:
     neither builds nor corpora. Nightly, ten minutes a target, a crate's targets are split across
     jobs of at most `TARGETS_PER_JOB` (3), so that none outlasts its timeout, and on main a `build`
     job builds each crate once, before its target jobs restore it. On main, a `corpus` job saves
-    each crate's corpus once its target jobs have all passed. It fails, rather than saving nothing,
+    each crate's corpus once its target jobs have all passed, each target's minimised first by
+    libFuzzer's merge, since libFuzzer deletes no file it added. It fails, rather than saving nothing,
     when every target job passed but a crate's marks are missing, so a lost mark is seen. The `fuzz`
     check passes when every fuzz job did. The fuzz jobs alone build on nightly, because libFuzzer's
     instrumentation needs it, pinned with cargo-fuzz's version in `.github/fuzz.env`, which the
