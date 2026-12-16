@@ -310,7 +310,7 @@ fn hostname() -> String {
 
 /// Why the store can't be read, as an agent is told it: why exactly names the store's files, and
 /// goes to the human's clients alone.
-pub(crate) const UNREADABLE: &str = "a connection of its own can't be opened";
+pub(crate) const UNREADABLE: &str = "a connection of its own can't read it";
 
 /// The daemon's health, with its runtime's read as it is asked, and why the store can't be opened
 /// where it can't.

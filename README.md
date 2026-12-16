@@ -329,7 +329,9 @@ If the store's files are removed from under a running daemon, as a cleanup of an
 `/tmp` can, the daemon still tells agents from you through the connection it already holds:
 `status` and `doctor` say `store: can't be read` and exit 1, and `stop` still stops it. What the
 store held is gone, though: the next `start` makes a new, empty store, which knows none of the
-holders still running. A store that even that connection can't read, as a corrupt one, leaves the
+holders still running. A new store made at its path while the daemon runs, by a second daemon or a
+reinstall, doesn't fool it: an agent's calls are still told from yours by the store it opened, and `status` says the
+store can't be read, as the file at its path isn't that store. A store that even that connection can't read, as a corrupt one, leaves the
 daemon unable to tell you from an agent, so it refuses every call, `stop` included, with a 503
 saying so, until its process is ended.
 

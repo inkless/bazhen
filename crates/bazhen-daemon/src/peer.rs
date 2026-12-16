@@ -1089,7 +1089,7 @@ impl Warned {
             Kind::Unopened,
             &format!(
                 "a caller was identified through the store's writing connection, as a new one \
-                 can't be opened: {why}; if this persists, restart the daemon to open the store \
+                 can't be used: {why}; if this persists, restart the daemon to open the store \
                  again"
             ),
         );

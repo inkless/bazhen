@@ -2,6 +2,7 @@
 //! answer, and every commit that adds an event wakes whoever waits for new ones. Reads open
 //! connections of their own, so none waits behind a write.
 
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
@@ -29,6 +30,9 @@ pub(crate) struct Writer {
     work: mpsc::Sender<Work>,
     committed: watch::Receiver<u64>,
     path: PathBuf,
+    /// The file the store's connection opened at `path`, which it holds open whatever comes to be
+    /// at `path` after; none for a writer that never opened one.
+    file: Option<FileId>,
     /// What each layer the store opened with owns, by the layer's name.
     owners: Arc<[(&'static str, Owner)]>,
     /// The event types the store's events may have, the core's and its layers'.
@@ -36,6 +40,23 @@ pub(crate) struct Writer {
     /// The jobs sent so far, for tests that pin how many a step costs.
     #[cfg(test)]
     sent: std::sync::Arc<std::sync::atomic::AtomicU64>,
+}
+
+/// A file, by the device it is on and its inode there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FileId {
+    dev: u64,
+    ino: u64,
+}
+
+impl FileId {
+    fn at(path: &Path) -> std::io::Result<Self> {
+        let metadata = std::fs::metadata(path)?;
+        Ok(Self {
+            dev: metadata.dev(),
+            ino: metadata.ino(),
+        })
+    }
 }
 
 /// The writer thread, joined once the daemon has stopped serving.
@@ -64,6 +85,7 @@ pub(crate) fn start(store: Store, path: &Path) -> std::io::Result<(Writer, Threa
         .reads()
         .latest_event_id()
         .map_err(std::io::Error::other)?;
+    let file = Some(FileId::at(path)?);
     let owners = store.owners().collect();
     let kinds = store.kinds();
     let (committed_tx, committed) = watch::channel(newest);
@@ -76,6 +98,7 @@ pub(crate) fn start(store: Store, path: &Path) -> std::io::Result<(Writer, Threa
             work: work.clone(),
             committed,
             path: path.to_owned(),
+            file,
             owners,
             kinds,
             #[cfg(test)]
@@ -163,12 +186,75 @@ impl Writer {
     }
 
     /// Why a connection of its own can't be opened and read, as when the store's files were
-    /// removed from under the daemon; none when one can. It blocks on the open.
+    /// removed from under the daemon, or reads a file that isn't the store's, as when a new store
+    /// was made at its path since; none when one can. It blocks on the open.
     pub(crate) fn unreadable(&self) -> Option<String> {
-        self.reader()
-            .and_then(|reader| reader.reads().latest_event_id())
-            .err()
-            .map(|err| err.to_string())
+        self.reader_of_its_store().err()
+    }
+
+    /// A reader connection of its own that reads the store itself, before any of its rows are
+    /// read: the file at the store's path is the one the writer opened ([`Writer::holds_its_path`]),
+    /// and it holds every event the writer has said it committed. A file can be taken for the
+    /// writer's and still read older than the store: one put at the path as the daemon starts,
+    /// after the store opened and before the writer recorded which file is at the path, as an older
+    /// copy restored then. Terminals are written only with the events they project, so a file
+    /// holding every committed event holds every terminal the guard matches a caller against; a
+    /// write that adds no event, as an agent's token noted, isn't caught, and reads as no agent's
+    /// or the agent's, never the human's. The writer's newest commit is read before the reader
+    /// opens, so a commit made meanwhile can't make a reader that holds the store read as older.
+    ///
+    /// The store's write-ahead log and its index removed under the daemon don't make a reader read
+    /// older: the daemon's readers share the writer's index of the log, so one opened since fails.
+    ///
+    /// # Errors
+    ///
+    /// Why no such reader opens, as `SQLite` says where it can't open one at all.
+    pub(crate) fn reader_of_its_store(&self) -> Result<Reader, String> {
+        let committed = *self.committed.borrow();
+        let reader = self.reader().map_err(|err| err.to_string())?;
+        self.holds_its_path()?;
+        let newest = reader
+            .reads()
+            .latest_event_id()
+            .map_err(|err| err.to_string())?;
+        if newest < committed {
+            return Err(format!(
+                "the file at the store's path reads older than the store: its newest event is \
+                 {newest}, yet the store committed {committed}, as when an older copy was put at \
+                 the path"
+            ));
+        }
+        Ok(reader)
+    }
+
+    /// Whether the file at the store's path is still the one the store's connection opened, as a
+    /// reader opened at the path since must have read for its rows to be the store's. Removed and
+    /// made again, by a second daemon, a reinstall or a user, the path holds a new store, which
+    /// opens and reads without error, and knows none of the live terminals.
+    ///
+    /// The file is told by its device and inode. A reader of the store reads it once it has opened
+    /// and before its reads ([`Writer::reader_of_its_store`]), and the guard again after them, so
+    /// a file swapped in during them is refused too. Sound, since the writer holds its file open
+    /// even once it is unlinked, so its inode can't be given to a new file on the same device. A
+    /// file swapped in before a reader opens and back before the first check gets through; doing
+    /// so takes write access to the store's directory, which already lets anyone rewrite the store
+    /// itself.
+    ///
+    /// # Errors
+    ///
+    /// Why the file at the path isn't the store's, or can't be told to be.
+    pub(crate) fn holds_its_path(&self) -> Result<(), String> {
+        let at = FileId::at(&self.path)
+            .map_err(|err| format!("the store's path can't be read: {err}"))?;
+        if self.file == Some(at) {
+            Ok(())
+        } else {
+            Err(
+                "the file at the store's path isn't the one the daemon opened, as when the store \
+                 was removed and made again"
+                    .to_owned(),
+            )
+        }
     }
 
     /// The event types the store's events may have, the core's and its layers'.
@@ -194,6 +280,7 @@ impl Writer {
             work,
             committed: watch::channel(0).1,
             path: PathBuf::from("/nonexistent/bazhen.db"),
+            file: None,
             owners: Arc::new([]),
             kinds: Arc::new(Kinds::core()),
             sent: std::sync::Arc::default(),

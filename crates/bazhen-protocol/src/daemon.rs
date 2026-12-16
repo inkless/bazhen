@@ -60,8 +60,9 @@ pub struct HealthResponse {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "StoreHealth")]
 pub struct StoreHealth {
-    /// Why a new connection to it can't be opened, as `SQLite` says, to the human's clients; an
-    /// agent is told only that one can't, as `SQLite`'s words name the store's files.
+    /// Why a new connection can't read it, as `SQLite` says or as the file at its path isn't the
+    /// store's, to the human's clients; an agent is told only that one can't, as `SQLite`'s words
+    /// name the store's files.
     pub unreadable: String,
 }
 
