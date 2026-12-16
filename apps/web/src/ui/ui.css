@@ -27,8 +27,9 @@ input {
   font: inherit;
 }
 
-/* A link-styled button inside a sentence keeps the line's height (WCAG 2.5.8's inline exception). */
-button:not(.button-link),
+/* A link-styled button inside a sentence keeps the line's height (WCAG 2.5.8's inline exception).
+   Without specificity, so a wrapper's own height wins. */
+:where(button:not(.button-link)),
 input {
   min-height: var(--size-hit-min);
 }
@@ -85,24 +86,37 @@ pre {
   }
 }
 
-/* The wrappers in this directory, on React Aria's data-* states. */
+/* The wrappers in this directory, on React Aria's data-* states. A border.strong edge is a toggle's
+   and a field's: a button's label already says it is one. */
 .button {
+  min-height: var(--size-control);
   padding: 0 var(--space-12);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-xs);
-  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: none;
   color: var(--color-text);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--easing-standard);
 }
 
+.button-sm {
+  min-height: var(--size-control-sm);
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-s);
+  font: var(--typography-label-sm);
+  letter-spacing: var(--typography-label-sm-letter-spacing);
+}
+
 /* Centred as a button's text is, where a layout stretches the button. */
 .button:has(> .icon),
-.button:has(> .button-kbd) {
+.button:has(> .button-kbd),
+.button:has(> .button-busy) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-4);
+  gap: var(--space-6);
 }
 
 /* Its icon is centred by the rule above, as a button with an icon. */
@@ -116,8 +130,41 @@ pre {
   background: var(--color-surface-hover);
 }
 
+/* Pressing moves a button and adds no colour, so a held button keeps its hover's. */
 .button[data-pressed] {
-  background: var(--color-surface-selected);
+  transform: translateY(1px);
+}
+
+/* The spinner comes after the label, so the name ends with it, and is drawn first. */
+.button-busy {
+  display: inline-flex;
+  order: -1;
+}
+
+.button-busy .icon {
+  animation: button-spin var(--duration-pulse) linear infinite;
+}
+
+/* With no icon to replace, it covers the label, which stays in the name but not on screen. */
+.button[data-pending]:has(> .button-busy-over) {
+  position: relative;
+}
+
+.button-busy-over {
+  position: absolute;
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.button[data-pending]:has(> .button-busy-over) > :is(.button-label, .button-kbd) {
+  opacity: 0;
+}
+
+@keyframes button-spin {
+  to {
+    rotate: 1turn;
+  }
 }
 
 .button[data-focus-visible],
@@ -127,14 +174,14 @@ pre {
 }
 
 .button-primary {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  border-color: var(--color-inverse);
+  background: var(--color-inverse);
+  color: var(--color-on-inverse);
 }
 
-.button-primary[data-hovered],
-.button-primary[data-pressed] {
-  background: var(--color-accent-hover);
+.button-primary[data-hovered] {
+  border-color: var(--color-inverse-hover);
+  background: var(--color-inverse-hover);
 }
 
 /* A key hint follows the label, a little further off than an icon precedes it. */
@@ -162,8 +209,7 @@ pre {
   color: var(--color-tone-attention-on-solid);
 }
 
-.button-attention[data-hovered],
-.button-attention[data-pressed] {
+.button-attention[data-hovered] {
   border-color: var(--color-tone-attention-solid-hover);
   background: var(--color-tone-attention-solid-hover);
 }
@@ -174,32 +220,30 @@ pre {
   color: var(--color-tone-danger-on-solid);
 }
 
-.button-danger[data-hovered],
-.button-danger[data-pressed] {
+.button-danger[data-hovered] {
   border-color: var(--color-tone-danger-solid-hover);
   background: var(--color-tone-danger-solid-hover);
 }
 
+/* Words in a line: the line's height and font, which a press doesn't move. */
 .button-link,
 .button-link[data-hovered],
 .button-link[data-pressed] {
+  min-height: 0;
   padding: 0;
   border: 0;
   background: none;
   color: var(--color-link);
+  font: inherit;
+  letter-spacing: inherit;
   text-decoration: underline;
+  transform: none;
 }
 
-/* After the variants, which it must win over: any disabled button is muted text on surface. */
+/* Every variant, faded as one: React Aria gives a disabled button no hover or press. */
 .button[data-disabled] {
-  border-color: var(--color-border-strong);
-  background: var(--color-surface);
-  color: var(--color-text-muted);
+  opacity: 0.45;
   cursor: default;
-}
-
-.button-link[data-disabled] {
-  background: none;
 }
 
 /* A search field: its icon and clear button sit inside the box, which takes the input's border. */
@@ -494,6 +538,10 @@ pre {
   .tab[data-selected] {
     outline: 2px solid Highlight;
   }
+}
+
+.toggle-button {
+  border-color: var(--color-border-strong);
 }
 
 /* Pressed and held, as a sticky modifier: the accent fill, outlined for forced colours. */

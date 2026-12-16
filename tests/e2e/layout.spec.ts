@@ -610,9 +610,11 @@ const sorted = (values: readonly string[]) => values.toSorted((a, b) => a.locale
 test("draws each terminal at its pane's size until the daemon answers, and asks it for none", async ({
   browser,
 }) => {
+  // Tall enough that the dock's shell, under its header's controls, has rows above its floor to
+  // lose; short enough, under 40rem, that the dock still sits beside the TUI.
   const page = await open(
     browser,
-    { viewport: { width: 1280, height: 560 } },
+    { viewport: { width: 1280, height: 620 } },
     `#/agent/${agentId}`,
     holdStreams,
   );
@@ -622,7 +624,7 @@ test("draws each terminal at its pane's size until the daemon answers, and asks 
     .toEqual([true, true]);
   const before = await grids(page);
   // Still too short to stack them, so each pane only loses rows.
-  await page.setViewportSize({ width: 1280, height: 520 });
+  await page.setViewportSize({ width: 1280, height: 580 });
   await expect
     .poll(async () => (await grids(page)).every((grid, i) => grid !== before[i]))
     .toBe(true);
