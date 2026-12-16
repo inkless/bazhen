@@ -929,12 +929,17 @@ pub enum WaitRefused {
 pub(crate) const LAYER_JUDGES: usize = 4;
 
 /// The kinds of wait the layers serve, each with the layer's owner, which its judge reads under;
-/// the lane their judgements take turns on; and the kinds a judge was logged slow for, each once.
+/// the lane their judgements take turns on; the readers the judgements read through; and the kinds
+/// a judge was logged slow for, each once.
 #[derive(Debug, Clone)]
 pub(crate) struct WaitKinds {
     kinds: Arc<[(WaitKindSpec, Owner)]>,
     lane: Arc<tokio::sync::Semaphore>,
+    readers: Arc<std::sync::Mutex<Vec<bazhen_store::Reader>>>,
     slow: Arc<std::sync::Mutex<std::collections::HashSet<&'static str>>>,
+    /// How many readers the judgements have opened.
+    #[cfg(test)]
+    pub(crate) opened: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl Default for WaitKinds {
@@ -942,7 +947,10 @@ impl Default for WaitKinds {
         Self {
             kinds: Arc::new([]),
             lane: Arc::new(tokio::sync::Semaphore::new(LAYER_JUDGES)),
+            readers: Arc::default(),
             slow: Arc::default(),
+            #[cfg(test)]
+            opened: Arc::default(),
         }
     }
 }
@@ -951,6 +959,44 @@ impl WaitKinds {
     /// A turn on the layers' lane, held while one judgement runs.
     pub(crate) async fn turn(&self) -> Option<tokio::sync::OwnedSemaphorePermit> {
         Arc::clone(&self.lane).acquire_owned().await.ok()
+    }
+
+    /// A reader for one judgement: one an earlier judgement gave back, else one of `store`'s
+    /// opened for it. Each open wait on a layer's kind is judged once a commit, so a reader opened
+    /// for each would be opened that many times a commit; kept, as many are opened as judgements
+    /// run at once on the lane. A reader kept reads each commit as it lands, from the file it
+    /// opened, which [`Writer::reader`] let open as the store's.
+    ///
+    /// # Errors
+    ///
+    /// [`Writer::reader`]'s.
+    pub(crate) fn reader(&self, store: &Writer) -> rusqlite::Result<bazhen_store::Reader> {
+        let kept = self
+            .readers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .pop();
+        if let Some(kept) = kept {
+            return Ok(kept);
+        }
+        let opened = store.reader();
+        #[cfg(test)]
+        if opened.is_ok() {
+            self.opened
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        opened
+    }
+
+    /// Gives back `reader`, which a judgement read through without failing, for the next.
+    pub(crate) fn give_back(&self, reader: bazhen_store::Reader) {
+        let mut readers = self
+            .readers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if readers.len() < LAYER_JUDGES {
+            readers.push(reader);
+        }
     }
 
     /// The kind named `on`, if a layer serves it.
