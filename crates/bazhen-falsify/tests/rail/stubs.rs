@@ -230,6 +230,8 @@ fi
 if [ -f crates/x/src/lib.rs ] && grep -Fq "harnesses, // broken" crates/x/src/lib.rs; then exit 1; fi
 if [ "$2" = run ]; then
   [ "${NEXTEST_EXPERIMENTAL_LIBTEST_JSON:-}" = 1 ] || exit 101
+  # A run that ends before any test starts, saying why on stderr, as a rail or capped that stops.
+  if [ "${STUB_RUN_FAILS:-}" = 1 ]; then echo "stub nextest: couldn't start the run" >&2; exit 1; fi
   # As a build of only some crates fails where the workspace's, unifying more features, builds.
   case "$*" in *--package*) [ "${STUB_NARROW_BUILD_FAILS:-}" = 1 ] && exit 101 ;; esac
   echo "RUN IN: $(pwd)" >> "$STUB_LOG"

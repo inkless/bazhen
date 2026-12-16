@@ -36,6 +36,8 @@ pub(crate) struct Ran {
     /// The code nextest itself exited with: capped's own when it passed nextest's on, and 0 when
     /// capped failed a run nextest passed. `None` when a signal ended it.
     pub(crate) exit: Option<i32>,
+    /// What the run said on stderr: nextest's, capped's, and the rail's that starts capped.
+    pub(crate) err: String,
 }
 
 /// What capped said its command exited with, from capped's `status` and what it printed in
@@ -352,6 +354,7 @@ impl Runner {
                 .any(|l| l.starts_with("capped: stopped at the ") && l.ends_with(" time cap")),
             memory_killed: kills.exists(),
             left: left_running(&err),
+            err,
         })
     }
 

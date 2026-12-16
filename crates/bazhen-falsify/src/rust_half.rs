@@ -1315,6 +1315,13 @@ impl Unmutated {
                 passing
             ));
         }
+        let had = RunHad {
+            judging,
+            narrowed: self.passed_wide.is_some(),
+        };
+        if let Some(why) = unreached(&self.ran, &self.events, had) {
+            say(&why);
+        }
         // Nothing else keeps a run's output, so a test that fails without a mutant says why here.
         for t in runnable.iter().filter(|t| !(self.alone)(t)) {
             let printed = self
@@ -1334,6 +1341,40 @@ impl Unmutated {
             }
         }
     }
+}
+
+/// How the unmutated run was had: whether it judged the tests at all, and whether the run its
+/// result came from built only the crates they need, though a run with the whole workspace
+/// followed it.
+#[derive(Clone, Copy)]
+struct RunHad {
+    judging: bool,
+    narrowed: bool,
+}
+
+/// What to say of the unmutated run when it ended non-zero with no test result: how it ended, and
+/// the end of what it said on stderr, where capped and the rail that starts it say why they
+/// stopped. A test that never ran is judged INVALID like one that failed, and nothing else tells
+/// the two apart. `None` when there was no run, for a run that passed or gave a result, whose
+/// output is told of its test, and for one stopped at its time cap, which its verdict says.
+fn unreached(ran: &Ran, events: &[TestEvent], had: RunHad) -> Option<String> {
+    if !had.judging || ran.exit == Some(0) || ran.timed_out || !events.is_empty() {
+        return None;
+    }
+    let how = ran.exit.map_or_else(
+        || "was ended by a signal".to_owned(),
+        |code| format!("exited {code}"),
+    );
+    let which = if had.narrowed {
+        ", built with only the crates they need,"
+    } else {
+        ""
+    };
+    Some(format!(
+        "falsify: the unmutated run of the new Rust tests{which} gave no test result: it {how}, \
+         and the end of what it said was:\n{}",
+        indented_tail(&without_capped_report(&ran.err))
+    ))
 }
 
 /// Runs `runnable` without a mutant, in `scope` or, when a test passes only built with the whole
@@ -1972,6 +2013,70 @@ fn mutate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn says_how_an_unmutated_run_that_gave_no_test_result_ended_and_the_end_of_what_it_said() {
+        let ran = |exit, err: &str| Ran {
+            exit,
+            err: err.to_owned(),
+            ..Ran::default()
+        };
+        let err = "capped: peak 1 MiB of 6.0 GiB\nscripts/xtask.sh: couldn't make /t/lock\n";
+        let judged = RunHad {
+            judging: true,
+            narrowed: false,
+        };
+        let said = |which: &str, how: &str, tail: &str| {
+            Some(format!(
+                "falsify: the unmutated run of the new Rust tests{which} gave no test result: it \
+                 {how}, and the end of what it said was:\n{tail}"
+            ))
+        };
+        let narrowed = RunHad {
+            narrowed: true,
+            ..judged
+        };
+        assert_eq!(
+            [
+                unreached(&ran(Some(1), err), &[], judged),
+                unreached(&ran(None, ""), &[], judged),
+                unreached(&ran(Some(101), err), &[], narrowed),
+            ],
+            [
+                said("", "exited 1", "  scripts/xtask.sh: couldn't make /t/lock"),
+                said("", "was ended by a signal", "  (nothing)"),
+                said(
+                    ", built with only the crates they need,",
+                    "exited 101",
+                    "  scripts/xtask.sh: couldn't make /t/lock"
+                ),
+            ]
+        );
+        // No run, a run that passed or gave a result, whose output is told of its test, and one
+        // stopped at its time cap, which its verdict says, say nothing of the kind.
+        let targets = BTreeMap::from([("bazhen-x::bazhen_x".to_owned(), "bazhen-x".to_owned())]);
+        let started = test_events(
+            r#"{"type":"test","event":"started","name":"bazhen-x::bazhen_x$tests::t"}"#,
+            &targets,
+        );
+        let unjudged = RunHad {
+            judging: false,
+            ..judged
+        };
+        let capped = Ran {
+            timed_out: true,
+            ..ran(None, err)
+        };
+        assert_eq!(
+            [
+                unreached(&Ran::default(), &[], unjudged),
+                unreached(&ran(Some(0), err), &[], judged),
+                unreached(&ran(Some(100), err), &started, judged),
+                unreached(&capped, &[], judged),
+            ],
+            [None, None, None, None]
+        );
+    }
 
     #[test]
     fn reads_what_capped_says_its_command_left_running() {
