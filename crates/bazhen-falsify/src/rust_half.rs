@@ -97,10 +97,6 @@ pub(crate) const INSTALL_ARGS: [&str; 3] = ["install", "--frozen-lockfile", "--i
 pub(crate) const INSTALL_MODES: [&str; 2] = ["--offline", "--prefer-offline"];
 /// The limit on each pnpm command of the install.
 pub(crate) const INSTALL_TIME: &str = "120s";
-/// The most lines of a command's output falsify says.
-const TAIL_LINES: usize = 20;
-/// The most characters of a line falsify says.
-const LINE_MAX: usize = 300;
 
 /// What a test's judging came to: a mutant killed it, every break of its controls held, or
 /// neither.
@@ -363,43 +359,10 @@ fn install_command(top: &Path, tool: &str) -> String {
     )
 }
 
-/// The last lines of a command's output, printable, clipped and indented, or a note that it
-/// printed nothing.
+/// The last lines of a command's output, as [`crate::text::indented_tail`] gives them, or why it
+/// couldn't, should a pattern of falsify's not build.
 pub(crate) fn indented_tail(text: &str) -> String {
-    let mut printable = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '\u{1b}' && chars.peek() == Some(&'[') {
-            // A terminal's control sequence: `ESC [`, its parameters, and a final letter.
-            chars.next();
-            while chars.next().is_some_and(|c| !('@'..='~').contains(&c)) {}
-        } else if c == '\n' || !c.is_control() {
-            printable.push(c);
-        } else {
-            printable.push(' ');
-        }
-    }
-    let lines: Vec<&str> = printable
-        .lines()
-        .map(str::trim_end)
-        .filter(|line| !line.is_empty())
-        .collect();
-    if lines.is_empty() {
-        return "  (nothing)".to_owned();
-    }
-    lines
-        .iter()
-        .skip(lines.len().saturating_sub(TAIL_LINES))
-        .map(|line| {
-            if line.chars().count() > LINE_MAX {
-                let kept: String = line.chars().take(LINE_MAX - 1).collect();
-                format!("  {kept}…")
-            } else {
-                format!("  {line}")
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    crate::text::indented_tail(text).unwrap_or_else(|bad| format!("  ({bad})"))
 }
 
 /// A capped command's output less the lines of capped's report that say how much memory it used,
@@ -2013,6 +1976,7 @@ fn mutate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::text::PRINTED_LINE_MAX;
 
     #[test]
     fn says_how_an_unmutated_run_that_gave_no_test_result_ended_and_the_end_of_what_it_said() {
@@ -2162,13 +2126,13 @@ mod tests {
             .map(|i| format!("line {i}"))
             .collect::<Vec<_>>()
             .join("\n");
-        let long = "x".repeat(LINE_MAX + 1);
+        let long = "x".repeat(PRINTED_LINE_MAX + 1);
         assert_eq!(
             [
                 indented_tail(&many),
                 indented_tail("\u{1b}[31mred\u{1b}[39m\tand\r\n\n  \nplain  \n"),
                 indented_tail(&long),
-                indented_tail(&"x".repeat(LINE_MAX)),
+                indented_tail(&"x".repeat(PRINTED_LINE_MAX)),
                 indented_tail(" \n\u{1b}[0m\n"),
             ],
             [
@@ -2177,10 +2141,18 @@ mod tests {
                     .collect::<Vec<_>>()
                     .join("\n"),
                 "  red and\n  plain".to_owned(),
-                format!("  {}…", "x".repeat(LINE_MAX - 1)),
-                format!("  {}", "x".repeat(LINE_MAX)),
+                format!("  {}…", "x".repeat(PRINTED_LINE_MAX - 1)),
+                format!("  {}", "x".repeat(PRINTED_LINE_MAX)),
                 "  (nothing)".to_owned(),
             ]
+        );
+    }
+
+    #[test]
+    fn ends_an_escape_nothing_terminates_rather_than_swallow_the_lines_after_it() {
+        assert_eq!(
+            indented_tail("A\u{1b}[\nnext\nB\u{1b}(x\nlast\u{1b}"),
+            "  A [\n  next\n  B (x\n  last"
         );
     }
 

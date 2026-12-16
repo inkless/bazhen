@@ -35,9 +35,25 @@ fn without_escapes(text: &str) -> Result<String, BadPattern> {
     Ok(kept)
 }
 
+/// Unicode's bidirectional formatting characters, which have a log show the text around them in an
+/// order unlike the order it was written in.
+const BIDI_MARKS: [char; 12] = [
+    '\u{61c}', '\u{200e}', '\u{200f}', '\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}', '\u{202e}',
+    '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
+];
+
+/// Whether `c` is left out of a line falsify prints: a control character, an `ESC` no escape ends
+/// among them; a bidirectional mark; or Unicode's line and paragraph separators, which a log
+/// viewer breaks the line at, so the text after one would read as a line of falsify's own.
+fn unprintable(c: char) -> bool {
+    c.is_control() || BIDI_MARKS.contains(&c) || matches!(c, '\u{2028}' | '\u{2029}')
+}
+
 /// The lines of what a test or a command said, safe to print: terminal escapes dropped, and each
-/// other control character a space, since one left in, a lone `\r` above all, could overwrite the
-/// line in a terminal. Lines end at `\n` alone, as falsify's TypeScript splits them.
+/// other `unprintable` character a space, since one left in, a lone `\r` above all, could
+/// overwrite the line in a terminal, start one the Actions runner reads, or show it out of order.
+/// A workflow command it holds is escaped (`defused`). Lines end at `\n` alone, as falsify's
+/// TypeScript splits them.
 ///
 /// # Errors
 ///
@@ -46,15 +62,68 @@ pub fn printable_lines(text: &str) -> Result<Vec<String>, BadPattern> {
     Ok(without_escapes(text)?
         .split('\n')
         .map(|line| {
-            line.chars()
-                .map(|c| if c.is_control() { ' ' } else { c })
-                .collect()
+            defused(
+                &line
+                    .chars()
+                    .map(|c| if unprintable(c) { ' ' } else { c })
+                    .collect::<String>(),
+            )
         })
         .collect())
 }
 
+/// `line` with each GitHub Actions workflow command it holds escaped with a `\`: a `::` the line
+/// starts with after any spaces, as the runner reads that form, and the older `##[` wherever it
+/// is, as the runner reads that one. Printed in a job's log, either would be acted on, as an
+/// error to show or a setting to change, rather than shown.
+fn defused(line: &str) -> String {
+    let line = line.replace("##[", "#\\#[");
+    let command = line.trim_start();
+    if !command.starts_with("::") {
+        return line;
+    }
+    let indent = line.get(..line.len() - command.len()).unwrap_or_default();
+    format!("{indent}\\{command}")
+}
+
+/// `text` as [`printable_lines`] gives it, its lines joined again, or why it couldn't, should a
+/// pattern of falsify's not build: for what a child said that falsify prints within a line of its
+/// own.
+#[must_use]
+pub(crate) fn printable(text: &str) -> String {
+    printable_lines(text).map_or_else(|bad| format!("({bad})"), |lines| lines.join("\n"))
+}
+
 /// The most of a line falsify prints, in characters as a reader sees them.
-const PRINTED_LINE_MAX: usize = 300;
+pub(crate) const PRINTED_LINE_MAX: usize = 300;
+
+/// The most lines of a command's output falsify prints.
+const TAIL_LINES: usize = 20;
+
+/// The last lines of a command's output, printable, clipped and indented, or a note that it
+/// printed nothing.
+///
+/// # Errors
+///
+/// A pattern didn't build.
+pub fn indented_tail(text: &str) -> Result<String, BadPattern> {
+    let lines: Vec<String> = printable_lines(text)?
+        .iter()
+        .map(|line| line.trim_end())
+        .filter(|line| !line.is_empty())
+        .map(clipped)
+        .collect();
+    if lines.is_empty() {
+        return Ok("  (nothing)".to_owned());
+    }
+    let from = lines.len().saturating_sub(TAIL_LINES);
+    Ok(lines
+        .iter()
+        .skip(from)
+        .map(|line| format!("  {line}"))
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
 
 /// The line cut short between graphemes, so a character is never cut in two.
 #[must_use]
@@ -92,6 +161,38 @@ mod tests {
                 vec!["Anterminated B".to_owned()],
                 vec!["ABC [\u{664}m".to_owned()],
             ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn escapes_a_leading_workflow_command_and_the_older_form_anywhere() -> Result<(), BadPattern> {
+        assert_eq!(
+            printable_lines(
+                "::error file=a.rs::forged\n  ::add-mask::x\n\u{200e}\r::warning::x\n\
+                 a ::warning::x\n\t##[group]x ##[error]y ###[z\n:one\n#[x"
+            )?,
+            [
+                "\\::error file=a.rs::forged",
+                "  \\::add-mask::x",
+                "  \\::warning::x",
+                "a ::warning::x",
+                " #\\#[group]x #\\#[error]y ##\\#[z",
+                ":one",
+                "#[x"
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn makes_each_bidirectional_mark_and_unicode_line_break_a_space() -> Result<(), BadPattern> {
+        assert_eq!(
+            printable_lines(
+                "ok\u{61c}x\u{200e}x\u{200f}x\u{202a}x\u{202b}x\u{202c}x\u{202d}x\u{202e}x\
+                 \u{2066}x\u{2067}x\u{2068}x\u{2069}x\u{2028}x\u{2029}x\u{200b}"
+            )?,
+            [format!("ok{}\u{200b}", " x".repeat(14))]
         );
         Ok(())
     }

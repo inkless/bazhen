@@ -46,7 +46,8 @@ use crate::rust_half::{
 use crate::served::{ANSWER_WAIT, Served};
 use crate::shard::{Assignment, Shard};
 use crate::spread::MutantShare;
-use crate::text::{BadPattern, clipped, printable_lines};
+pub use crate::text::indented_tail;
+use crate::text::printable;
 use crate::verdicts::{ByName, Found, Judged, MovedCase, strays_error, told};
 use crate::worktrees::{Worktree, sweep_stale};
 
@@ -69,7 +70,6 @@ const SHADOW_STEP: [&str; 2] = ["make", "rust-schema-check"];
 const RUN_MEMORY: &str = "8G";
 /// Offline first: in the test container, the store the image fetched is all there is.
 const INSTALL_MODES: [&str; 2] = ["--offline", "--prefer-offline"];
-const TAIL_LINES: usize = 20;
 /// The reading server's time cap: the whole run's, as `make test-falsify` caps it.
 const SERVE_TIME: &str = "120m";
 const USAGE: &str = "usage: scripts/xtask.sh falsify [--base <ref>] [--shard <k>/<n> [--ledger \
@@ -135,31 +135,6 @@ pub fn judge_args(args: &[OsString]) -> Result<Judging, String> {
         return Err(USAGE.to_owned());
     }
     Ok(judging)
-}
-
-/// The last lines of a command's output, printable and indented, or a note that it printed
-/// nothing.
-///
-/// # Errors
-///
-/// A pattern didn't build.
-pub fn indented_tail(text: &str) -> Result<String, BadPattern> {
-    let lines: Vec<String> = printable_lines(text)?
-        .iter()
-        .map(|line| line.trim_end())
-        .filter(|line| !line.is_empty())
-        .map(clipped)
-        .collect();
-    if lines.is_empty() {
-        return Ok("  (nothing)".to_owned());
-    }
-    let from = lines.len().saturating_sub(TAIL_LINES);
-    Ok(lines
-        .iter()
-        .skip(from)
-        .map(|line| format!("  {line}"))
-        .collect::<Vec<_>>()
-        .join("\n"))
 }
 
 /// capped's own report at the end of what a step said: from the last line that opens one, so a
@@ -1545,7 +1520,7 @@ fn build_profile(
 /// Why a cargo build `ran` failed, in one line: its time cap, its memory cap, or the first error
 /// cargo named and how many more it did.
 fn build_cause(ran: &Cargo) -> String {
-    let errors = cargo_errors(&ran.said);
+    let errors: Vec<String> = cargo_errors(&ran.said).into_iter().map(printable).collect();
     match errors.split_first() {
         Some((first, rest)) if !ran.timed_out && ran.memory_cap.is_none() => {
             if rest.is_empty() {
@@ -1560,7 +1535,7 @@ fn build_cause(ran: &Cargo) -> String {
 
 /// Why a cargo build `ran` failed: its time cap, its memory cap, or the errors cargo named.
 fn build_failure(ran: &Cargo) -> String {
-    let errors = cargo_errors(&ran.said);
+    let errors: Vec<String> = cargo_errors(&ran.said).into_iter().map(printable).collect();
     if ran.timed_out {
         format!("it timed out after {} s", CARGO_TIMEOUT_MS / 1000)
     } else if let Some(line) = &ran.memory_cap {
@@ -2007,6 +1982,7 @@ fn workspace_packages(top: &Path) -> BTreeMap<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::text::BadPattern;
 
     #[test]
     fn takes_no_arguments_or_a_base_and_refuses_anything_else() {
@@ -2141,6 +2117,27 @@ mod tests {
                 "its memory cap ended it (capped: stopped the run at the 8.0 GiB memory cap)"
                     .to_owned(),
                 "cargo said:\n  error: could not compile `bazhen` (bin \"bazhen\")".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn says_the_errors_cargo_named_made_printable() {
+        let said =
+            "error: x\r::error::forged ##[error]y\u{202e}z\nerror[E0425]: \u{1b}[1mw\u{1b}[0m";
+        let ran = Cargo {
+            ok: false,
+            timed_out: false,
+            memory_cap: None,
+            out: String::new(),
+            said: said.to_owned(),
+        };
+        assert_eq!(
+            [build_cause(&ran), build_failure(&ran)],
+            [
+                "cargo said: error: x ::error::forged #\\#[error]y z, and 1 more".to_owned(),
+                "cargo said:\n  error: x ::error::forged #\\#[error]y z\n  error[E0425]: w"
+                    .to_owned()
             ]
         );
     }

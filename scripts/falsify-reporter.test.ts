@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classify, failureLine, partialReport } from "./falsify-reporter.ts";
+import { classify, failureLine, firstLine, partialReport } from "./falsify-reporter.ts";
 
 const FILE = "packages/core/src/x.test.ts";
 const PATH = `/tmp/wt/${FILE}`;
@@ -86,5 +86,15 @@ describe("partialReport", () => {
       result("1", "failed", ["boom"]),
     );
     expect(verdicts(text, "t")).toEqual(["KILLED"]);
+  });
+});
+
+describe("firstLine", () => {
+  it("escapes the workflow commands a message holds and makes bidi marks and line breaks spaces", () => {
+    expect([
+      firstLine("  ::add-mask::x"),
+      firstLine("a\r::error::forged ##[error]y\u202ez\u2028w"),
+      firstLine("\u200e::warning::x"),
+    ]).toEqual(["\\::add-mask::x", "a ::error::forged #\\#[error]y z w", "\\::warning::x"]);
   });
 });
