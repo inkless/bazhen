@@ -135,7 +135,8 @@ a border or outline (`ui.css`).
 A new theme is a new context and its file of overrides; it never touches a screen.
 
 To see every semantic colour in both schemes, open the gallery's _Colour tokens_ story
-(`/gallery.html` on the dev server, under [The gallery](#the-gallery)).
+(`/gallery.html` on the dev server, under [The gallery](#the-gallery)), and every other token,
+one story a category, in its _Tokens_ stories, which read the list from the generated stylesheet.
 
 ## Adding a colour
 

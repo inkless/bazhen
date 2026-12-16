@@ -91,8 +91,17 @@ export type TerminalToken = keyof (typeof import(
   { with: { type: "json" } }
 ))["terminal"]["dark"];
 
-/** A semantic colour as a CSS value, for code that draws every colour by its name: the swatches. */
-export const tokenVar = (name: ThemeToken | TerminalToken) => `var(--${name})`;
+/**
+ * A token's name as read from the generated stylesheet by the gallery's `sheetTokens`, so it names
+ * one that exists.
+ */
+export type SheetToken = string & { readonly brand: "SheetToken" };
+
+/**
+ * A token as a CSS value, for code that draws every token by its name: the swatches and the token
+ * stories.
+ */
+export const tokenVar = (name: ThemeToken | TerminalToken | SheetToken) => `var(--${name})`;
 
 /** An opaque colour as `#rrggbb`, for what takes no CSS colour function, as xterm.js's theme. */
 export const toHex = (colour: Oklch) => `#${linearSrgb(colour).map(hexChannel).join("")}`;
