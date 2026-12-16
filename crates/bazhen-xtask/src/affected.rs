@@ -11,7 +11,10 @@
 //! and those `WEB_READ_BY` names. api runs too when it changes what `make dev` starts;
 //! the gallery job, which draws the client's stories, runs for a change to the client or the design.
 //! A crate's fuzz crate is built when a member its manifest names by path is one whose build
-//! changes.
+//! changes. A script under `scripts/` runs only what `SCRIPTS` says reaches it, beside the jobs
+//! every pull request runs; one it doesn't place runs everything. A change to the Makefile runs
+//! no job `select` gates when each target it changes is one of `CHECK_ONLY_TARGETS`, and
+//! everything when it changes any other target, or anything outside a target.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -22,14 +25,14 @@ use serde_json::Value;
 use crate::cli::Exit;
 use crate::gate::{Env, Host};
 
-/// Files whose change runs everything: each is read by every build, or by CI itself.
-const FULL_FILES: [&str; 11] = [
+/// Files whose change runs everything: each is read by every build, or by CI itself. The
+/// Makefile is too, but a change to it is told by the targets it changes (`CHECK_ONLY_TARGETS`).
+const FULL_FILES: [&str; 10] = [
     "Cargo.lock",
     "Cargo.toml",
     "rust-toolchain.toml",
     "clippy.toml",
     "deny.toml",
-    "Makefile",
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
@@ -37,12 +40,12 @@ const FULL_FILES: [&str; 11] = [
     ".npmrc",
 ];
 
-/// Folders whose change runs everything. xtask is a crate, but it builds and runs every gate.
-const FULL_DIRS: [&str; 6] = [
+/// Folders whose change runs everything. xtask is a crate, but it builds and runs every gate. A
+/// script is placed by `SCRIPTS` instead.
+const FULL_DIRS: [&str; 5] = [
     ".cargo/",
     ".config/",
     ".github/",
-    "scripts/",
     "standards/",
     "crates/bazhen-xtask/",
 ];
@@ -84,6 +87,271 @@ fn starts_dev_server(path: &str) -> bool {
         .is_some_and(|rest| !rest.starts_with("src/") || rest.starts_with("src/dev/"))
 }
 
+/// What a script reaches beyond the jobs every pull request runs, `check` and falsify, and the
+/// readers of `READERS`: the crates whose tests run or read it, and whether e2e does, and with it
+/// the gallery, whose stories run in e2e's folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Reach {
+    pub(crate) crates: &'static [&'static str],
+    pub(crate) e2e: bool,
+}
+
+/// Run only by what `check` runs: its vitest suites, its standards, lints and generated files,
+/// or by nothing CI runs on a pull request.
+const CHECK: Reach = Reach {
+    crates: &[],
+    e2e: false,
+};
+/// Run or read by falsify's own tests, or imported by a script they read, as well as by `check`.
+const FALSIFY: Reach = Reach {
+    crates: &["bazhen-falsify"],
+    e2e: false,
+};
+/// Imported by the browser suite, in `tests/e2e`.
+const E2E: Reach = Reach {
+    crates: &[],
+    e2e: true,
+};
+
+/// `(path, reach)`: each script under `scripts/` that runs less than everything, by its path, or
+/// a folder's, ending `/`. One not here runs everything, as `xtask.sh` and `capped-runner.sh`
+/// do, which every job runs through; but a test of vitest's in `scripts/` itself
+/// (`vitest_test`), which only `check` runs, reaches `CHECK` unless it is here. The token
+/// scripts are of `WEB_PATHS`. Kept so by `places_each_script_by_what_reads_it`.
+pub(crate) const SCRIPTS: [(&str, Reach); 33] = [
+    ("scripts/check-standards.ts", FALSIFY),
+    ("scripts/check.sh", CHECK),
+    ("scripts/child-process.ts", FALSIFY),
+    ("scripts/e2e-job-limits.ts", CHECK),
+    ("scripts/e2e-shards.ts", E2E),
+    ("scripts/e2e-time-limit.ts", E2E),
+    ("scripts/engine-snapshot.medium.test.ts", CHECK),
+    (
+        "scripts/engine-snapshot/",
+        Reach {
+            crates: &["bazhen-tools"],
+            e2e: false,
+        },
+    ),
+    ("scripts/falsify-read.ts", FALSIFY),
+    ("scripts/falsify-reporter.fixtures/", CHECK),
+    ("scripts/falsify-reporter.ts", FALSIFY),
+    ("scripts/falsify-serve.ts", FALSIFY),
+    ("scripts/fonts.ts", CHECK),
+    ("scripts/icons.ts", CHECK),
+    ("scripts/is-main.ts", FALSIFY),
+    ("scripts/lint-config.medium.test.ts", FALSIFY),
+    ("scripts/lint-config.ts", FALSIFY),
+    ("scripts/lint-plugin.ts", FALSIFY),
+    ("scripts/lint-shell.sh", CHECK),
+    ("scripts/number-fixtures.test.ts", FALSIFY),
+    ("scripts/number-fixtures.ts", FALSIFY),
+    ("scripts/protocol-schema.ts", FALSIFY),
+    ("scripts/rerun-unacquired.ts", CHECK),
+    ("scripts/signal-paths.ts", FALSIFY),
+    ("scripts/site-check.ts", CHECK),
+    ("scripts/standards-corpus-cases.ts", FALSIFY),
+    ("scripts/standards-corpus.test.ts", FALSIFY),
+    ("scripts/standards-corpus.ts", FALSIFY),
+    ("scripts/standards-lists.ts", FALSIFY),
+    ("scripts/standards-walk.ts", CHECK),
+    ("scripts/standards.ts", FALSIFY),
+    ("scripts/terminal-font.ts", CHECK),
+    ("scripts/test-calls.ts", FALSIFY),
+];
+
+/// Whether `path` is a test vitest's projects take from `scripts/` itself, not a folder in it:
+/// `scripts/*.test.ts`, the medium ones among them.
+fn vitest_test(path: &str) -> bool {
+    path.strip_prefix("scripts/")
+        .is_some_and(|name| !name.contains('/') && name.ends_with(".test.ts"))
+}
+
+/// What the script at `path` reaches, `None` when `SCRIPTS` doesn't place it and it is no test
+/// of vitest's.
+fn script(path: &str) -> Option<Reach> {
+    let listed = SCRIPTS.iter().find(|(at, _)| {
+        if at.ends_with('/') {
+            path.starts_with(at)
+        } else {
+            path == *at
+        }
+    });
+    match listed {
+        Some((_, reach)) => Some(*reach),
+        None => vitest_test(path).then_some(CHECK),
+    }
+}
+
+/// The Makefile's targets no job `select` gates runs, through `$(MAKE)`, a prerequisite or
+/// `scripts/check.sh`, and that no crate, test suite, action or script names to make: a change to
+/// them alone needs only the jobs every pull request runs. Kept so by
+/// `holds_each_check_only_target_out_of_every_gated_job`.
+pub(crate) const CHECK_ONLY_TARGETS: [&str; 26] = [
+    "check-ts",
+    "coverage-rust",
+    "coverage-ts",
+    "font-terminal",
+    "fonts",
+    "fonts-verify",
+    "format",
+    "format-check",
+    "format-rust",
+    "gallery-preview",
+    "gate-fmt",
+    "help",
+    "icons",
+    "icons-check",
+    "icons-verify",
+    "lint",
+    "lint-config",
+    "lint-config-check",
+    "lint-shell",
+    "rust-schema",
+    "schema",
+    "schema-check",
+    "standards",
+    "test-medium",
+    "tokens-check",
+    "web-preview",
+];
+
+/// What a change to the Makefile changed: the targets whose lines it changed, added or removed,
+/// or why it can't be told.
+pub(crate) type MakefileChange = Result<BTreeSet<String>, String>;
+
+/// A Makefile's lines outside any target, and each target's lines by its name.
+type Blocks = (Vec<String>, BTreeMap<String, Vec<String>>);
+
+/// The Makefile `text` read as make reads it, a line continued with `\` joined to the next: its
+/// lines outside any target, in order, and each target's own lines, its `.PHONY` line, rule and
+/// recipe, by its name. make passes over comments and blank lines, so they are left out.
+///
+/// # Errors
+///
+/// A conditional or a `define`, which can hide a rule or a recipe line from a reading line by
+/// line, a rule naming more than one target or a pattern, or a recipe line before any rule.
+fn makefile_blocks(text: &str) -> Result<Blocks, String> {
+    let mut joined: Vec<String> = Vec::new();
+    let mut open = false;
+    for line in text.lines() {
+        if open {
+            if let Some(last) = joined.last_mut() {
+                last.push('\n');
+                last.push_str(line);
+            }
+        } else {
+            joined.push(line.to_owned());
+        }
+        // make continues a line that ends in an odd count of backslashes: an even count is
+        // backslashes escaped.
+        open = line.chars().rev().take_while(|c| *c == '\\').count() % 2 == 1;
+    }
+    let (mut outside, mut targets) = (Vec::new(), BTreeMap::<String, Vec<String>>::new());
+    let mut current: Option<String> = None;
+    for line in joined {
+        if line.starts_with('\t') {
+            let Some(name) = &current else {
+                return Err("has a recipe line before any rule".to_owned());
+            };
+            targets.entry(name.clone()).or_default().push(line);
+            continue;
+        }
+        let bare = line.trim_start();
+        if bare.is_empty() || bare.starts_with('#') {
+            continue;
+        }
+        let word = bare.split_whitespace().next().unwrap_or_default();
+        if matches!(
+            word,
+            "define" | "endef" | "ifeq" | "ifneq" | "ifdef" | "ifndef" | "else" | "endif"
+        ) {
+            return Err(format!("has `{word}`, which this reading can't follow"));
+        }
+        let rule = line
+            .split_once(':')
+            .filter(|(_, rest)| !rest.starts_with('=') && !rest.starts_with(":="))
+            .map(|(names, _)| names.trim());
+        match rule {
+            Some(".PHONY") => {
+                let named = line.split_once(':').map_or("", |(_, rest)| rest.trim());
+                if named.split_whitespace().count() == 1 {
+                    targets
+                        .entry(named.to_owned())
+                        .or_default()
+                        .push(line.clone());
+                    current = None;
+                } else {
+                    outside.push(line);
+                    current = None;
+                }
+            }
+            Some(names) if !names.contains('=') => {
+                if names.starts_with('.') {
+                    outside.push(line);
+                    current = None;
+                    continue;
+                }
+                if names.contains(char::is_whitespace) || names.contains(['%', '$']) {
+                    return Err(format!(
+                        "has a rule for `{names}`, which this reading can't place"
+                    ));
+                }
+                targets
+                    .entry(names.to_owned())
+                    .or_default()
+                    .push(line.clone());
+                current = Some(names.to_owned());
+            }
+            _ => {
+                outside.push(line);
+                current = None;
+            }
+        }
+    }
+    Ok((outside, targets))
+}
+
+/// The targets whose lines differ between the Makefile at the merge base, `base`, and at HEAD,
+/// `head`, a target only one has among them.
+///
+/// # Errors
+///
+/// Either can't be read as `makefile_blocks` reads one, they differ outside any target, or a
+/// target they change has a `$` outside its recipe.
+pub(crate) fn makefile_change(base: &str, head: &str) -> MakefileChange {
+    let (base_outside, base_targets) =
+        makefile_blocks(base).map_err(|why| format!("at the base {why}"))?;
+    let (head_outside, head_targets) = makefile_blocks(head)?;
+    if base_outside != head_outside {
+        return Err("changes a line outside any target".to_owned());
+    }
+    let changed: BTreeSet<String> = base_targets
+        .keys()
+        .chain(head_targets.keys())
+        .filter(|name| base_targets.get(*name) != head_targets.get(*name))
+        .cloned()
+        .collect();
+    // make expands a rule line as it reads the Makefile, for whatever target it then makes: an
+    // `$(eval)` or `$(shell)` there reaches past the target it is written on.
+    for name in &changed {
+        let lines = base_targets
+            .get(name)
+            .into_iter()
+            .chain(head_targets.get(name))
+            .flatten();
+        if lines
+            .filter(|line| !line.starts_with('\t'))
+            .any(|line| line.contains('$'))
+        {
+            return Err(format!(
+                "changes a rule line of {name}, which make expands as it reads"
+            ));
+        }
+    }
+    Ok(changed)
+}
+
 /// A test binary that reads files across the repository, outside its crate's folder.
 pub(crate) struct Reader {
     /// `<crate>::<binary>`: the test binary of `crates/<crate>/tests/<binary>.rs`, which lists
@@ -106,11 +374,17 @@ pub(crate) const READERS: [Reader; 3] = [
         binary: "bazhen-falsify::census",
         reads: is_typescript,
     },
-    // Every crate's Rust source, for what the tables here say the crates read and run: the
+    // Every crate's Rust source, for what the tables here say the crates read and run, and the
+    // Makefile, the scripts but the web's and the e2e suite, for what they make and import: the
     // guards that hold them so are this crate's unit tests, which a test binary can't reach.
     Reader {
         binary: "bazhen-xtask::bin/bazhen-xtask",
-        reads: |path| path.starts_with("crates/") && extension(path) == "rs",
+        reads: |path| {
+            (path.starts_with("crates/") && extension(path) == "rs")
+                || path == "Makefile"
+                || (path.starts_with("scripts/") && !in_web(path))
+                || path.starts_with("tests/e2e/")
+        },
     },
 ];
 
@@ -426,6 +700,7 @@ enum Place<'g> {
     Everything(&'static str),
     Docs,
     Web,
+    Script(Reach),
     Crate(&'g str),
 }
 
@@ -435,6 +710,12 @@ fn place<'g>(path: &str, graph: &'g Graph) -> Place<'g> {
     }
     if in_web(path) {
         return Place::Web;
+    }
+    if path.starts_with("scripts/") {
+        return script(path).map_or(
+            Place::Everything("a script nothing here places"),
+            Place::Script,
+        );
     }
     if FULL_FILES.contains(&path) || FULL_DIRS.iter().any(|d| path.starts_with(d)) {
         return Place::Everything("what every job builds or runs with");
@@ -481,27 +762,58 @@ fn rebuilt(graph: &Graph, changed: &BTreeSet<&str>) -> BTreeSet<String> {
     }
 }
 
-/// What a change of `changed` on an `event` runs.
-pub(crate) fn select(event: &str, changed: &[String], graph: &Graph) -> Selection {
-    if event != "pull_request" {
-        return Selection::full(format!("everything runs on a {event}"));
-    }
-    let named = API_ROOTS
+/// A crate the tables here name that is no member of `graph`.
+fn unmembered(graph: &Graph) -> Option<&'static str> {
+    API_ROOTS
         .iter()
         .chain(&E2E_ROOTS)
         .chain(RUNS.iter().chain(&TESTED_WITH).flat_map(|(a, b)| [a, b]))
         .chain(READERS.iter().map(|r| &r.binary))
         .chain(WEB_READ_BY.iter().map(|(_, c)| c))
+        .chain(SCRIPTS.iter().flat_map(|(_, r)| r.crates))
         .map(|name| name.split("::").next().unwrap_or(name))
-        .find(|name| !graph.contains_key(*name));
-    if let Some(name) = named {
+        .find(|name| !graph.contains_key(*name))
+}
+
+/// Why a change to the Makefile runs everything: it wasn't read, can't be told, or changes a
+/// target not in `CHECK_ONLY_TARGETS`. `None` when it changes only those.
+fn makefile_unplaced(makefile: Option<&MakefileChange>) -> Option<String> {
+    match makefile {
+        None => Some("Makefile is changed in a way not read".to_owned()),
+        Some(Err(why)) => Some(format!("Makefile {why}")),
+        Some(Ok(targets)) => targets
+            .iter()
+            .find(|t| !CHECK_ONLY_TARGETS.contains(&t.as_str()))
+            .map(|t| format!("Makefile changes {t}, which a gated job may run")),
+    }
+}
+
+/// What a change of `changed` on an `event` runs, with what it changed of the Makefile, when it
+/// changed the Makefile and that was read.
+pub(crate) fn select(
+    event: &str,
+    changed: &[String],
+    graph: &Graph,
+    makefile: Option<&MakefileChange>,
+) -> Selection {
+    if event != "pull_request" {
+        return Selection::full(format!("everything runs on a {event}"));
+    }
+    if let Some(name) = unmembered(graph) {
         return Selection::full(format!(
             "{name} is named here but is no crate of the workspace"
         ));
     }
     let mut crates: BTreeSet<&str> = BTreeSet::new();
     let (mut web, mut dev_server) = (false, false);
+    let mut reached: Vec<Reach> = Vec::new();
     for path in changed {
+        if path == "Makefile" {
+            if let Some(why) = makefile_unplaced(makefile) {
+                return Selection::full(why);
+            }
+            continue;
+        }
         match place(path, graph) {
             Place::Everything(what) => {
                 return Selection::full(format!("{path} is {what}"));
@@ -511,11 +823,13 @@ pub(crate) fn select(event: &str, changed: &[String], graph: &Graph) -> Selectio
                 web = true;
                 dev_server |= starts_dev_server(path);
             }
+            Place::Script(reach) => reached.push(reach),
             Place::Crate(name) => {
                 crates.insert(name);
             }
         }
     }
+    let e2e_script = reached.iter().any(|r| r.e2e);
     let built = rebuilt(graph, &crates);
     let mut rust = built.clone();
     rust.extend(
@@ -535,6 +849,12 @@ pub(crate) fn select(event: &str, changed: &[String], graph: &Graph) -> Selectio
             .iter()
             .filter(|(read, _)| changed.iter().any(|p| p == read || p.starts_with(read)))
             .map(|(_, krate)| (*krate).to_owned()),
+    );
+    rust.extend(
+        reached
+            .iter()
+            .flat_map(|r| r.crates)
+            .map(|krate| (*krate).to_owned()),
     );
     for reader in READERS {
         let in_crate = reader
@@ -567,8 +887,8 @@ pub(crate) fn select(event: &str, changed: &[String], graph: &Graph) -> Selectio
     Selection {
         rust: Rust::Only(rust),
         api: dev_server || meets(&API_ROOTS),
-        e2e: web || meets(&E2E_ROOTS),
-        gallery: web,
+        e2e: web || e2e_script || meets(&E2E_ROOTS),
+        gallery: web || e2e_script,
         gates: !crates.is_empty(),
         fuzz: Rust::Only(fuzz),
         why,
@@ -688,14 +1008,18 @@ pub(crate) fn run(
             let _ = writeln!(err, "affected: a pull request's change needs --base <ref>");
             return Exit::Usage;
         };
-        match changed(base, env, host).and_then(|changed| {
+        match changed(base, env, host).and_then(|(merge_base, changed)| {
+            let makefile = changed
+                .iter()
+                .any(|p| p == "Makefile")
+                .then(|| makefile_at(&merge_base, env, host));
             let json = host
                 .output(&METADATA, env)
                 .map_err(|e| e.to_string())?
                 .ok_or("cargo metadata failed")?;
             let mut graph = graph(&json)?;
             read_fuzz_crates(&json, &mut graph, env, host)?;
-            Ok(select(event, &changed, &graph))
+            Ok(select(event, &changed, &graph, makefile.as_ref()))
         }) {
             Ok(selection) => selection,
             Err(why) => {
@@ -704,35 +1028,51 @@ pub(crate) fn run(
             }
         }
     } else {
-        select(event, &[], &Graph::new())
+        select(event, &[], &Graph::new(), None)
     };
     let _ = writeln!(err, "affected: {}", selection.why);
     let _ = write!(out, "{}", selection.lines());
     Exit::Done
 }
 
-/// The paths changed from the merge base of `base` and HEAD to HEAD, a rename as both its paths.
-fn changed(base: &str, env: &Env, host: &mut impl Host) -> Result<Vec<String>, String> {
+/// What a change to the Makefile from `merge_base` to HEAD changed: a Makefile missing from
+/// either, or one git can't show, can't be told.
+fn makefile_at(merge_base: &str, env: &Env, host: &mut impl Host) -> MakefileChange {
+    let mut show = |at: &str| {
+        let spec = format!("{at}:Makefile");
+        host.output(&["git", "show", &spec], env)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| format!("can't be shown at {at}"))
+    };
+    let base = show(merge_base)?;
+    let head = show("HEAD")?;
+    makefile_change(&base, &head)
+}
+
+/// The merge base of `base` and HEAD, and the paths changed from it to HEAD, a rename as both its
+/// paths.
+fn changed(base: &str, env: &Env, host: &mut impl Host) -> Result<(String, Vec<String>), String> {
     let mut git = |argv: &[&str]| {
         host.output(argv, env)
             .map_err(|e| e.to_string())?
             .ok_or_else(|| format!("{} failed", argv.join(" ")))
     };
-    let merge_base = git(&["git", "merge-base", base, "HEAD"])?;
+    let merge_base = git(&["git", "merge-base", base, "HEAD"])?.trim().to_owned();
     let diff = git(&[
         "git",
         "diff",
         "--name-only",
         "--no-renames",
         "-z",
-        merge_base.trim(),
+        &merge_base,
         "HEAD",
     ])?;
-    Ok(diff
+    let paths = diff
         .split('\0')
         .filter(|p| !p.is_empty())
         .map(str::to_owned)
-        .collect())
+        .collect();
+    Ok((merge_base, paths))
 }
 
 #[cfg(test)]
@@ -777,6 +1117,7 @@ mod tests {
             .chain(RUNS.iter().chain(&TESTED_WITH).flat_map(|(a, b)| [a, b]))
             .chain(READERS.iter().map(|r| &r.binary))
             .chain(WEB_READ_BY.iter().map(|(_, c)| c))
+            .chain(SCRIPTS.iter().flat_map(|(_, r)| r.crates))
             .map(|n| n.split("::").next().unwrap());
         let mut graph: Graph = named.map(|n| member(n, &[], &[])).collect();
         graph.extend([
@@ -800,7 +1141,7 @@ mod tests {
 
     fn on_pr(paths: &[&str]) -> Selection {
         let paths: Vec<String> = paths.iter().map(|p| (*p).to_owned()).collect();
-        select("pull_request", &paths, &graph_of_names())
+        select("pull_request", &paths, &graph_of_names(), None)
     }
 
     fn only(items: &[&str]) -> Rust {
@@ -812,7 +1153,7 @@ mod tests {
         for event in ["push", "merge_group", "workflow_dispatch", "schedule"] {
             let paths = ["docs/a.md".to_owned()];
             assert_eq!(
-                select(event, &paths, &graph_of_names()).rust,
+                select(event, &paths, &graph_of_names(), None).rust,
                 Rust::All,
                 "{event}"
             );
@@ -1015,7 +1356,7 @@ mod tests {
         ] {
             assert!(on_pr(&[path]).gallery, "{path}");
         }
-        assert!(select("push", &[], &Graph::new()).gallery);
+        assert!(select("push", &[], &Graph::new(), None).gallery);
         // Control: what draws nothing of the client doesn't run it.
         for path in ["crates/bazhen-daemon/src/lib.rs", "docs/a.md"] {
             assert!(!on_pr(&[path]).gallery, "{path}");
@@ -1156,7 +1497,7 @@ mod tests {
         let mut graph = graph_of_names();
         graph.remove("bazhen-testkit");
         let paths = ["docs/a.md".to_owned()];
-        let selection = select("pull_request", &paths, &graph);
+        let selection = select("pull_request", &paths, &graph, None);
         assert_eq!(selection.rust, Rust::All);
         assert!(
             selection.why.contains("bazhen-testkit"),
@@ -1210,7 +1551,7 @@ mod tests {
                 "{paths:?}"
             );
         }
-        let pushed = select("push", &[], &Graph::new()).lines();
+        let pushed = select("push", &[], &Graph::new(), None).lines();
         assert_eq!(
             pushed,
             "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\nfuzz=all\n"
@@ -1248,7 +1589,7 @@ mod tests {
         ] {
             assert_eq!(on_pr(paths).fuzz, Rust::All, "{paths:?}");
         }
-        assert_eq!(select("push", &[], &Graph::new()).fuzz, Rust::All);
+        assert_eq!(select("push", &[], &Graph::new(), None).fuzz, Rust::All);
     }
 
     #[test]
@@ -2005,7 +2346,7 @@ mod tests {
     fn keeps_a_change_to_the_daemon_alone_from_running_falsifys_tests() {
         let (_, graph) = workspace();
         let changed = ["crates/bazhen-daemon/src/lib.rs".to_owned()];
-        let daemon = select("pull_request", &changed, &graph);
+        let daemon = select("pull_request", &changed, &graph, None);
         let Rust::Only(rust) = &daemon.rust else {
             panic!("narrows: {}", daemon.why);
         };
@@ -2016,15 +2357,19 @@ mod tests {
             "pull_request",
             &["crates/bazhen/src/main.rs".to_owned()],
             &graph,
+            None,
         );
         let Rust::Only(rust) = &cli.rust else {
             panic!("narrows: {}", cli.why);
         };
         assert!(rust.contains("bazhen-daemon") && cli.api, "{rust:?}");
-        let docs = select("pull_request", &["docs/a.md".to_owned()], &graph);
+        let docs = select("pull_request", &["docs/a.md".to_owned()], &graph, None);
         assert_eq!(docs.rust, only(&["bazhen-xtask::pins"]));
         let manifest = ["crates/bazhen-daemon/Cargo.toml".to_owned()];
-        assert_eq!(select("pull_request", &manifest, &graph).rust, Rust::All);
+        assert_eq!(
+            select("pull_request", &manifest, &graph, None).rust,
+            Rust::All
+        );
     }
 
     /// Where a member's sources name another's: its own code, or only its tests.
@@ -2284,6 +2629,12 @@ mod tests {
                 "git diff --name-only --no-renames -z abc HEAD"
             ]
         );
+        // The Makefile didn't change, so git shows it nowhere.
+        assert!(
+            !host.1.iter().any(|line| line.starts_with("git show")),
+            "{:?}",
+            host.1
+        );
     }
 
     #[test]
@@ -2311,5 +2662,874 @@ mod tests {
             )
         );
         assert_eq!(host.1, Vec::<String>::new());
+    }
+
+    #[test]
+    fn places_a_script_by_its_row_and_a_test_of_vitests_in_scripts_by_default() {
+        let tools = Reach {
+            crates: &["bazhen-tools"],
+            e2e: false,
+        };
+        for (path, reach) in [
+            ("scripts/falsify-read.ts", Some(FALSIFY)),
+            ("scripts/e2e-shards.ts", Some(E2E)),
+            ("scripts/fonts.ts", Some(CHECK)),
+            ("scripts/engine-snapshot/a/b.ts", Some(tools)),
+            ("scripts/a.test.ts", Some(CHECK)),
+            ("scripts/a.medium.test.ts", Some(CHECK)),
+            // Controls: a file's row holds its path alone, a folder's what is under it, and the
+            // default the tests in scripts/ itself.
+            ("scripts/falsify-read.tsx", None),
+            ("scripts/engine-snapshot.ts", None),
+            ("scripts/a/b.test.ts", None),
+            ("scripts/a.test.tsx", None),
+            ("scripts/xtask.sh", None),
+        ] {
+            assert_eq!(script(path), reach, "{path}");
+        }
+    }
+
+    #[test]
+    fn runs_for_a_script_only_what_reaches_it_and_everything_for_one_it_cant_place() {
+        let readers = ["bazhen-xtask::bin/bazhen-xtask", "bazhen-xtask::pins"];
+        let with = |more: &[&str]| -> Rust {
+            let mut all: Vec<&str> = readers.to_vec();
+            all.extend(more);
+            only(&all)
+        };
+        for (paths, rust, e2e) in [
+            (&["scripts/lint-shell.sh"][..], with(&[]), false),
+            (
+                &["scripts/fonts.ts"],
+                with(&["bazhen-falsify::census"]),
+                false,
+            ),
+            (
+                &["scripts/falsify-read.ts", "scripts/fonts.ts"],
+                with(&["bazhen-falsify"]),
+                false,
+            ),
+            (
+                &["scripts/engine-snapshot/a.ts"],
+                with(&["bazhen-falsify::census", "bazhen-tools"]),
+                false,
+            ),
+            (
+                &["scripts/e2e-shards.ts"],
+                with(&["bazhen-falsify::census"]),
+                true,
+            ),
+        ] {
+            let selection = on_pr(paths);
+            assert_eq!(
+                (
+                    selection.rust,
+                    selection.api,
+                    selection.e2e,
+                    selection.gallery,
+                    selection.gates
+                ),
+                (rust, false, e2e, e2e, false),
+                "{paths:?}"
+            );
+        }
+        let unplaced = on_pr(&["scripts/fonts.ts", "scripts/new.ts"]);
+        assert_eq!(unplaced.rust, Rust::All);
+        assert_eq!(
+            unplaced.why,
+            "scripts/new.ts is a script nothing here places"
+        );
+    }
+
+    /// A Makefile of two targets, `lint` and `test-e2e`, and a variable.
+    const MAKEFILE: &str = "\
+SHELL := /bin/sh
+
+# The lints.
+.PHONY: lint
+lint: ## Lint
+\texec oxlint \\
+\t  --deny-warnings
+
+test-e2e: lint
+\texec playwright test
+";
+
+    #[test]
+    fn tells_the_targets_a_change_to_the_makefile_changes() {
+        for (head, changed) in [
+            (MAKEFILE.to_owned(), Ok(names(&[]))),
+            (MAKEFILE.replace("# The lints.", "# Lints."), Ok(names(&[]))),
+            (MAKEFILE.replace("\n\n", "\n\n\n"), Ok(names(&[]))),
+            (
+                MAKEFILE.replace("--deny-warnings", "--quiet"),
+                Ok(names(&["lint"])),
+            ),
+            (
+                MAKEFILE.replace("## Lint", "## Lints"),
+                Ok(names(&["lint"])),
+            ),
+            (MAKEFILE.replace(".PHONY: lint\n", ""), Ok(names(&["lint"]))),
+            (
+                MAKEFILE.replace("test-e2e: lint", "test-e2e:"),
+                Ok(names(&["test-e2e"])),
+            ),
+            (
+                format!("{MAKEFILE}\nfonts:\n\texec node fonts.ts\n"),
+                Ok(names(&["fonts"])),
+            ),
+            (
+                MAKEFILE.replace("test-e2e: lint\n\texec playwright test\n", ""),
+                Ok(names(&["test-e2e"])),
+            ),
+            (
+                MAKEFILE.replace("--deny-warnings", "--quiet\n\texec tsc"),
+                Ok(names(&["lint"])),
+            ),
+        ] {
+            assert_eq!(makefile_change(MAKEFILE, &head), changed, "{head}");
+        }
+    }
+
+    #[test]
+    fn cant_tell_a_change_to_the_makefile_outside_a_target_or_one_it_cant_read_by_line() {
+        // Each row's change, and whether the change back is refused for the base.
+        let outside = Err("changes a line outside any target".to_owned());
+        for (head, why, at_base) in [
+            (
+                MAKEFILE.replace("/bin/sh", "/bin/bash"),
+                outside.clone(),
+                false,
+            ),
+            (format!("export A = 1\n{MAKEFILE}"), outside.clone(), false),
+            (
+                MAKEFILE.replace(".PHONY: lint", ".PHONY: lint test-e2e"),
+                outside.clone(),
+                false,
+            ),
+            // Two backslashes end the line: the next is a variable, outside the recipe.
+            (
+                MAKEFILE.replace("--deny-warnings", "--deny-warnings \\\\\nA = 1"),
+                outside,
+                false,
+            ),
+            (
+                format!("{MAKEFILE}ifeq ($(A),1)\nB := 2\nendif\n"),
+                Err("has `ifeq`, which this reading can't follow".to_owned()),
+                true,
+            ),
+            (
+                format!("{MAKEFILE}define RUN\n\techo\nendef\n"),
+                Err("has `define`, which this reading can't follow".to_owned()),
+                true,
+            ),
+            (
+                format!("\techo\n{MAKEFILE}"),
+                Err("has a recipe line before any rule".to_owned()),
+                true,
+            ),
+            (
+                format!("{MAKEFILE}a b:\n\techo\n"),
+                Err("has a rule for `a b`, which this reading can't place".to_owned()),
+                true,
+            ),
+            (
+                format!("{MAKEFILE}%.o:\n\techo\n"),
+                Err("has a rule for `%.o`, which this reading can't place".to_owned()),
+                true,
+            ),
+            (
+                format!("{MAKEFILE}$(A):\n\techo\n"),
+                Err("has a rule for `$(A)`, which this reading can't place".to_owned()),
+                true,
+            ),
+        ] {
+            assert_eq!(makefile_change(MAKEFILE, &head), why, "{head}");
+            assert_eq!(
+                makefile_change(&head, MAKEFILE).map_err(|e| e.starts_with("at the base ")),
+                Err(at_base),
+                "{head}"
+            );
+        }
+        // make expands a rule line as it reads the Makefile, so a `$` on one is refused either way.
+        let expanded = MAKEFILE.replace("lint: ## Lint", "lint: $(eval A := 1) ## Lint");
+        for (base, head) in [(MAKEFILE, expanded.as_str()), (expanded.as_str(), MAKEFILE)] {
+            assert_eq!(
+                makefile_change(base, head),
+                Err("changes a rule line of lint, which make expands as it reads".to_owned()),
+                "{head}"
+            );
+        }
+        // Control: a `$` in the recipe, which make expands only as it runs it.
+        let recipe = MAKEFILE.replace("--deny-warnings", "$(ARGS)");
+        assert_eq!(makefile_change(MAKEFILE, &recipe), Ok(names(&["lint"])));
+    }
+
+    #[test]
+    fn runs_for_the_makefile_only_what_every_pull_request_runs_when_it_changes_check_only_targets()
+    {
+        let paths = ["Makefile".to_owned()];
+        let at = |makefile: &MakefileChange| {
+            select("pull_request", &paths, &graph_of_names(), Some(makefile))
+        };
+        // What changes beside it runs as it would alone.
+        let beside = ["Makefile".to_owned(), "scripts/falsify-read.ts".to_owned()];
+        let with_script = select(
+            "pull_request",
+            &beside,
+            &graph_of_names(),
+            Some(&Ok(names(&["lint"]))),
+        );
+        assert_eq!(with_script, on_pr(&["scripts/falsify-read.ts"]));
+        for narrow in [Ok(names(&[])), Ok(names(&["lint", "check-ts"]))] {
+            let selection = at(&narrow);
+            assert_eq!(
+                (
+                    selection.rust,
+                    selection.api,
+                    selection.e2e,
+                    selection.gallery,
+                    selection.gates
+                ),
+                (
+                    only(&["bazhen-xtask::bin/bazhen-xtask", "bazhen-xtask::pins"]),
+                    false,
+                    false,
+                    false,
+                    false
+                ),
+                "{narrow:?}"
+            );
+        }
+        for (makefile, why) in [
+            (
+                Ok(names(&["lint", "test-e2e"])),
+                "Makefile changes test-e2e, which a gated job may run",
+            ),
+            (
+                Err("changes a line outside any target".to_owned()),
+                "Makefile changes a line outside any target",
+            ),
+        ] {
+            let selection = at(&makefile);
+            assert_eq!((selection.rust, selection.why.as_str()), (Rust::All, why));
+        }
+        let unread = select("pull_request", &paths, &graph_of_names(), None);
+        assert_eq!(
+            (unread.rust, unread.why.as_str()),
+            (Rust::All, "Makefile is changed in a way not read")
+        );
+    }
+
+    /// Metadata of a workspace of every crate `graph_of_names` has, none with a fuzz crate.
+    fn metadata_of_names() -> &'static str {
+        let packages: Vec<String> = graph_of_names()
+            .keys()
+            .map(|name| {
+                format!(
+                    r#"{{"name": "{name}", "manifest_path": "/r/crates/{name}/Cargo.toml",
+                       "dependencies": [], "targets": []}}"#
+                )
+            })
+            .collect();
+        format!(
+            r#"{{"workspace_root": "/r", "packages": [{}]}}"#,
+            packages.join(",")
+        )
+        .leak()
+    }
+
+    #[test]
+    fn reads_the_makefile_at_the_merge_base_and_at_head_when_it_changed() {
+        let lint: &'static str = MAKEFILE.replace("--deny-warnings", "--quiet").leak();
+        let e2e: &'static str = MAKEFILE
+            .replace("playwright test", "playwright test -x")
+            .leak();
+        let answers = |head: &'static str, shown: &[&str]| {
+            let mut answers = vec![
+                ("git merge-base", Some("abc\n")),
+                ("git diff", Some("Makefile\0")),
+                ("cargo metadata", Some(metadata_of_names())),
+            ];
+            answers.extend(
+                [
+                    ("git show abc:Makefile", Some(MAKEFILE)),
+                    ("git show HEAD:Makefile", Some(head)),
+                ]
+                .into_iter()
+                .filter(|(at, _)| shown.contains(at)),
+            );
+            Answers(answers, Vec::new())
+        };
+        let both = ["git show abc:Makefile", "git show HEAD:Makefile"];
+        let mut host = answers(lint, &both);
+        let (exit, out, _) = ran("pull_request", Some("main"), &mut host);
+        assert_eq!(
+            (exit, out.as_str()),
+            (
+                Exit::Done,
+                "rust=bazhen-xtask::bin/bazhen-xtask,bazhen-xtask::pins\napi=false\ne2e=false\n\
+                 gallery=false\ngates=false\nfuzz=none\n"
+            )
+        );
+        assert_eq!(host.1[2..4], both);
+        // Controls: a change to a target a gated job makes, and a Makefile git can't show at
+        // either, run everything.
+        let (_, out, err) = ran("pull_request", Some("main"), &mut answers(e2e, &both));
+        assert_eq!(
+            out,
+            "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\nfuzz=all\n"
+        );
+        assert!(err.contains("Makefile changes test-e2e"), "{err}");
+        for (shown, at) in [(&both[1..], "abc"), (&both[..1], "HEAD")] {
+            let mut host = answers(lint, shown);
+            let (exit, out, err) = ran("pull_request", Some("main"), &mut host);
+            assert_eq!(
+                (exit, out.as_str()),
+                (
+                    Exit::Done,
+                    "rust=all\napi=true\ne2e=true\ngallery=true\ngates=true\nfuzz=all\n"
+                ),
+                "{at}"
+            );
+            assert!(
+                err.contains(&format!("Makefile can't be shown at {at}")),
+                "{err}"
+            );
+        }
+    }
+
+    /// The repository's root.
+    fn root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    /// The tracked files under `dirs`, by their paths from the root.
+    fn tracked(dirs: &[&str]) -> Vec<String> {
+        let out = Command::new("git")
+            .arg("ls-files")
+            .arg("--")
+            .args(dirs)
+            .current_dir(root())
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Whether `line` is only a comment, in Rust, TypeScript, shell, TOML or YAML.
+    fn commented(line: &str) -> bool {
+        let bare = line.trim_start();
+        let starred = bare == "*" || bare.starts_with("* ") || bare.starts_with("*/");
+        starred || ["//", "#", "/*"].iter().any(|c| bare.starts_with(c))
+    }
+
+    /// The targets `line` names to make, as `make <target>` or `"make", "<target>"`, its flags and
+    /// variables passed over: a word that can't be a target's name is given as `?<word>`. A
+    /// `make` right after a backtick quotes the command to a person, and runs nothing.
+    fn made(line: &str) -> Vec<String> {
+        // The flags of make's that take the next word as their argument.
+        const VALUED: [&str; 6] = ["-C", "-f", "-I", "-j", "-l", "-o"];
+        let mut out = Vec::new();
+        for command in line
+            .split("&&")
+            .flat_map(|c| c.split("||"))
+            .flat_map(|c| c.split('|'))
+        {
+            let first = command.split_whitespace().next().unwrap_or_default();
+            if first == "echo" || first == "printf" {
+                continue;
+            }
+            let words: Vec<&str> = command
+                .split(|c: char| c.is_whitespace() || matches!(c, ',' | '[' | '(' | ')' | ';'))
+                .filter(|w| !w.is_empty())
+                .collect();
+            for (at, word) in words.iter().enumerate() {
+                if word.trim_matches('"') != "make" || word.starts_with('`') {
+                    continue;
+                }
+                let mut rest = words[at + 1..]
+                    .iter()
+                    .map(|w| w.trim_matches(|c| matches!(c, '"' | '\'' | ')' | ']' | ';')));
+                let mut next = None;
+                while let Some(word) = rest.next() {
+                    if VALUED.contains(&word) {
+                        rest.next();
+                    } else if !word.starts_with('-') && !word.contains('=') {
+                        next = Some(word.trim_end_matches(['.', ':']));
+                        break;
+                    }
+                }
+                let Some(next) = next else { continue };
+                let named = next.starts_with(|c: char| c.is_ascii_lowercase())
+                    && next
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+                out.push(if named {
+                    next.to_owned()
+                } else {
+                    format!("?{next}")
+                });
+            }
+        }
+        out
+    }
+
+    /// The jobs of the workflow `text` that `select` gates, each with its lines: those whose `if`
+    /// reads one of its outputs.
+    fn gated_jobs(text: &str) -> Vec<(String, Vec<String>)> {
+        let jobs = text.split_once("\njobs:\n").map_or("", |(_, jobs)| jobs);
+        let mut out: Vec<(String, Vec<String>)> = Vec::new();
+        for line in jobs.lines() {
+            let name = line
+                .strip_prefix("  ")
+                .filter(|rest| !rest.starts_with(' ') && !rest.starts_with('#'))
+                .and_then(|rest| rest.strip_suffix(':'));
+            match name {
+                Some(name) => out.push((name.to_owned(), Vec::new())),
+                None => {
+                    if let Some((_, lines)) = out.last_mut() {
+                        lines.push(line.to_owned());
+                    }
+                }
+            }
+        }
+        out.retain(|(_, lines)| {
+            lines
+                .iter()
+                .any(|l| l.trim_start().starts_with("if:") && l.contains("needs.select.outputs."))
+        });
+        out
+    }
+
+    /// What each target of the Makefile `text` makes first: its prerequisites, each target a
+    /// `$(MAKE)` line of its recipe names, and each step it passes `scripts/check.sh`.
+    fn makes_first(text: &str) -> BTreeMap<String, BTreeSet<String>> {
+        let (_, targets) = makefile_blocks(text).unwrap();
+        targets
+            .iter()
+            .map(|(name, lines)| {
+                let mut deps = BTreeSet::new();
+                for line in lines {
+                    if let Some(recipe) = line.strip_prefix('\t') {
+                        if let Some((_, steps)) = recipe.split_once("scripts/check.sh ") {
+                            let steps = steps.split(" -- ").next().unwrap_or_default();
+                            deps.extend(steps.split_whitespace().map(str::to_owned));
+                        }
+                        for (at, _) in recipe.match_indices("$(MAKE)") {
+                            let rest = recipe.get(at + "$(MAKE)".len()..).unwrap_or_default();
+                            let words = rest.split([';', '&', '|']).next();
+                            deps.extend(
+                                words
+                                    .unwrap_or_default()
+                                    .split_whitespace()
+                                    .filter(|w| !w.starts_with('-') && !w.contains('='))
+                                    .map(str::to_owned),
+                            );
+                        }
+                    } else if !line.starts_with(".PHONY") {
+                        let after = line.split_once(':').map_or("", |(_, rest)| rest);
+                        let after = after.split_once("##").map_or(after, |(deps, _)| deps);
+                        let after = after.split_once(';').map_or(after, |(deps, _)| deps);
+                        deps.extend(after.split_whitespace().map(str::to_owned));
+                    }
+                }
+                (name.clone(), deps)
+            })
+            .collect()
+    }
+
+    /// Every target `roots` make, themselves among them, by `makes`.
+    fn reached(
+        roots: &BTreeSet<String>,
+        makes: &BTreeMap<String, BTreeSet<String>>,
+    ) -> BTreeSet<String> {
+        let mut found = roots.clone();
+        let mut queue: Vec<String> = roots.iter().cloned().collect();
+        while let Some(next) = queue.pop() {
+            for dep in makes.get(&next).into_iter().flatten() {
+                if found.insert(dep.clone()) {
+                    queue.push(dep.clone());
+                }
+            }
+        }
+        found
+    }
+
+    /// Whether `word`, given by `made`, is a target worked out as the program runs, which the
+    /// scan can't read.
+    fn worked_out(word: &str) -> bool {
+        word.strip_prefix('?')
+            .is_some_and(|w| w.starts_with(['$', '{', '<']))
+    }
+
+    /// The files the scan passes over, as text other code checks, which start no process: each
+    /// Rust file here names no `Command`, which the test checks, and a `.toml` is data.
+    const MAKE_AS_TEXT: [&str; 6] = [
+        "crates/bazhen-standards/src/configs.rs",
+        "crates/bazhen-standards/src/decoders_cases.toml",
+        "crates/bazhen-standards/src/make.rs",
+        "crates/bazhen-standards/src/names.rs",
+        "crates/bazhen-standards/src/signalling_closure_cases.toml",
+        "crates/bazhen-standards/src/workflows.rs",
+    ];
+
+    /// The files where the scan reads `make` before a word worked out as the program runs, each
+    /// with why that makes no target the scan misses.
+    const MAKE_UNREAD: [(&str, &str); 7] = [
+        (
+            "crates/bazhen-daemon/src/run.rs",
+            "says it can't make a directory",
+        ),
+        (
+            "crates/bazhen-holder-proto/examples/emit_fixtures.rs",
+            "calls a closure named make",
+        ),
+        (
+            "crates/bazhen-xtask/src/affected.rs",
+            "says a gated job may make a target",
+        ),
+        (
+            "crates/bazhen-xtask/src/cli.rs",
+            "stubs make in a shell to test a step",
+        ),
+        (
+            "scripts/token-source.ts",
+            "says what a token's components make",
+        ),
+        ("scripts/xtask.sh", "says it can't make a link or a lock"),
+        ("tests/e2e/gallery.spec.ts", "names what the stories make"),
+    ];
+
+    /// The files that make a target they work out as they run, from the targets they quote outside
+    /// their tests, each with why.
+    const MAKE_QUOTED: [(&str, &str); 1] = [(
+        "crates/bazhen-test-real/src/args.rs",
+        "makes each suite's target, which it quotes",
+    )];
+
+    /// Every target of the Makefile `text` that a gated job could make: those its steps name,
+    /// those any tracked file names to make, and what each of them makes in turn. A file in
+    /// `MAKE_QUOTED` counts as making each target it quotes outside its tests; one that makes a target it works out
+    /// and is in neither that nor `MAKE_UNREAD` fails the test. A script `SCRIPTS` places for the
+    /// check job alone is passed over, as `places_each_script_by_what_reads_it` holds no gated job
+    /// runs one.
+    fn gated_reach(text: &str) -> BTreeSet<String> {
+        let root = root();
+        let makes = makes_first(text);
+        let ci = fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
+        let mut roots = BTreeSet::new();
+        for (job, lines) in gated_jobs(&ci) {
+            let steps = lines.iter().filter(|line| {
+                let bare = line.trim_start().trim_start_matches("- ");
+                !commented(line) && !bare.starts_with("name:")
+            });
+            for target in steps.flat_map(|line| made(line)) {
+                assert!(
+                    makes.contains_key(&target),
+                    "job {job} makes {target}, which no target of the Makefile is"
+                );
+                roots.insert(target);
+            }
+        }
+        for file in tracked(&["."]) {
+            let skipped = file == "Makefile"
+                || MAKE_AS_TEXT.contains(&file.as_str())
+                || script(&file) == Some(CHECK)
+                || extension(&file) == "md"
+                || file.starts_with("docs/")
+                || file.starts_with(".github/workflows/");
+            let Ok(text) = fs::read_to_string(root.join(&file)) else {
+                continue;
+            };
+            if skipped {
+                if extension(&file) == "rs" && MAKE_AS_TEXT.contains(&file.as_str()) {
+                    assert!(!text.contains("Command"), "{file} may start a process");
+                }
+                continue;
+            }
+            let named: Vec<String> = text
+                .lines()
+                .filter(|line| !commented(line))
+                .flat_map(made)
+                .collect();
+            let quoted = MAKE_QUOTED.iter().any(|(path, _)| *path == file);
+            if named.iter().any(|word| worked_out(word)) {
+                assert!(
+                    quoted || MAKE_UNREAD.iter().any(|(path, _)| *path == file),
+                    "{file} makes a target it works out, which neither MAKE_UNREAD nor \
+                     MAKE_QUOTED lists"
+                );
+            }
+            if quoted {
+                let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+                roots.extend(
+                    makes
+                        .keys()
+                        .filter(|target| {
+                            ['"', '\'', '`']
+                                .iter()
+                                .any(|q| code.contains(&format!("{q}{target}{q}")))
+                        })
+                        .cloned(),
+                );
+            }
+            roots.extend(named.into_iter().filter(|target| {
+                let said = MAKE_SAID
+                    .iter()
+                    .any(|(at, t, _)| *at == file && t == target);
+                makes.contains_key(target) && !said
+            }));
+        }
+        reached(&roots, &makes)
+    }
+
+    #[test]
+    fn holds_each_check_only_target_out_of_every_gated_job() {
+        let makefile = fs::read_to_string(root().join("Makefile")).unwrap();
+        let targets = makes_first(&makefile);
+        let gated = gated_reach(&makefile);
+        // Only ci.yml's gated steps make these, so a scan that read none of them fails.
+        assert!(gated.contains("check-mutants-holder") && gated.contains("fuzz-build"));
+        for target in CHECK_ONLY_TARGETS {
+            assert!(
+                targets.contains_key(target),
+                "{target} is no target of the Makefile"
+            );
+            assert!(!gated.contains(target), "a gated job may make {target}");
+        }
+    }
+
+    /// `(crate, script, why)`: a crate whose source names a script `SCRIPTS` places for less than
+    /// the crate's tests, each with why its tests don't run or read it.
+    const NAMED_NOT_READ: [(&str, &str, &str); 4] = [
+        (
+            "bazhen-falsify",
+            "scripts/engine-snapshot.medium.test.ts",
+            "its census lists it among the tests that run binaries, and runs for every \
+             TypeScript file, as `READERS` says",
+        ),
+        (
+            "bazhen-standards",
+            "scripts/check-standards.test.ts",
+            "its names rule passes over it in the tree the standards check reads",
+        ),
+        (
+            "bazhen-standards",
+            "scripts/check-standards.ts",
+            "its names rule passes over it in the tree the standards check reads",
+        ),
+        (
+            "bazhen-standards",
+            "scripts/check.sh",
+            "it holds the Makefile's check line to run it, and its tests name it in trees of \
+             their own",
+        ),
+    ];
+
+    /// `(file, target, why)`: a file that names a target to make in what it tells a person, which
+    /// runs nothing.
+    const MAKE_SAID: [(&str, &str, &str); 1] = [(
+        "scripts/lint-plugin.ts",
+        "icons",
+        "tells a person to add an icon with it",
+    )];
+
+    /// Whether `text`, of the file at `from`, names the script at `path`: by its path, or by the
+    /// path an import from a sibling under `scripts/` gives it.
+    fn names_script(text: &str, from: &str, path: &str) -> bool {
+        if text.contains(path) {
+            return true;
+        }
+        let Some(name) = path
+            .strip_prefix("scripts/")
+            .filter(|_| from.starts_with("scripts/"))
+        else {
+            return false;
+        };
+        let stem = name.strip_suffix(".ts").unwrap_or(name);
+        [name, stem].iter().any(|n| {
+            ['"', '\'']
+                .iter()
+                .any(|q| text.contains(&format!("{q}./{n}{q}")))
+        })
+    }
+
+    /// What reads the file at `file` when it names a script.
+    enum ScriptReader {
+        /// People, other workflows than the one `select` gates, `check`'s standards or its tools.
+        Unread,
+        /// Something `Reach` can't say.
+        Unknown,
+        /// The tests of these crates, and e2e if it is true.
+        By(Vec<String>, bool),
+    }
+
+    fn script_reader(file: &str) -> ScriptReader {
+        // Prose, CI, the standards' lists and the root's configs are read by people, by other
+        // workflows than the one `select` gates, by `check`'s standards, or by its tools; the
+        // Makefile's recipes are held by `run_by_gated_jobs`.
+        let unread = extension(file) == "md"
+            || [".agents/", ".github/", "docs/", "site/", "standards/"]
+                .iter()
+                .any(|dir| file.starts_with(dir))
+            || !file.contains('/');
+        // This file's tables and guards read every script, as xtask's reader in `READERS` says.
+        // The web client and the design are read by vite, which `make dev` and e2e run, and
+        // `Reach` can't say api: a script they name runs everything.
+        if unread {
+            ScriptReader::Unread
+        } else if file == "crates/bazhen-xtask/src/affected.rs" {
+            ScriptReader::By(Vec::new(), false)
+        } else if let Some(rest) = file.strip_prefix("crates/") {
+            ScriptReader::By(
+                vec![rest.split('/').next().unwrap_or_default().to_owned()],
+                false,
+            )
+        } else if file.starts_with("apps/") || file.starts_with("design/") {
+            ScriptReader::Unknown
+        } else if file.starts_with("tests/e2e/") {
+            ScriptReader::By(Vec::new(), true)
+        } else if in_web(file) {
+            let crates = WEB_READ_BY
+                .iter()
+                .filter(|(at, _)| file.starts_with(at))
+                .map(|(_, krate)| (*krate).to_owned())
+                .collect();
+            ScriptReader::By(crates, false)
+        } else if let Some(reach) = script(file) {
+            ScriptReader::By(
+                reach.crates.iter().map(|k| (*k).to_owned()).collect(),
+                reach.e2e,
+            )
+        } else {
+            ScriptReader::Unknown
+        }
+    }
+
+    /// Each script of `placed` the file at `file`, of `text`, names that what reads the file
+    /// doesn't reach: a crate's tests, the e2e suite, or a script that imports it, which reaches
+    /// what reads that script.
+    fn misread(file: &str, text: &str, placed: &[(&String, Reach)]) -> Vec<String> {
+        let text: String = text
+            .lines()
+            .filter(|line| !commented(line))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let reader = script_reader(file);
+        let mut wrong = Vec::new();
+        for (path, reach) in placed {
+            let folder = SCRIPTS
+                .iter()
+                .map(|(at, _)| *at)
+                .find(|at| at.ends_with('/') && path.starts_with(at))
+                .map(|at| at.trim_end_matches('/'));
+            let by_folder = folder.is_some_and(|folder| {
+                ['"', '\'', '`', '/']
+                    .iter()
+                    .any(|q| text.contains(&format!("{folder}{q}")))
+            });
+            if path.as_str() == file || !(by_folder || names_script(&text, file, path)) {
+                continue;
+            }
+            match &reader {
+                ScriptReader::Unread => {}
+                ScriptReader::Unknown => {
+                    wrong.push(format!(
+                        "{file} names {path}, and SCRIPTS can't say what runs it"
+                    ));
+                }
+                ScriptReader::By(crates, e2e) => {
+                    for krate in crates {
+                        let excused = NAMED_NOT_READ
+                            .iter()
+                            .any(|(k, p, _)| k == krate && p == path);
+                        if !reach.crates.contains(&krate.as_str()) && !excused {
+                            wrong.push(format!("{file} names {path}, which {krate} doesn't reach"));
+                        }
+                    }
+                    if *e2e && !reach.e2e {
+                        wrong.push(format!("{file} names {path}, which e2e doesn't reach"));
+                    }
+                }
+            }
+        }
+        wrong
+    }
+
+    /// Each script of `placed` a gated job runs, from its steps, an action's or a target's.
+    fn run_by_gated_jobs(files: &[String], placed: &[(&String, Reach)]) -> Vec<String> {
+        let root = root();
+        let makefile = fs::read_to_string(root.join("Makefile")).unwrap();
+        let gated = gated_reach(&makefile);
+        let (_, targets) = makefile_blocks(&makefile).unwrap();
+        let ci = fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
+        // The actions run in gated jobs as their steps do.
+        let actions = files
+            .iter()
+            .filter(|f| f.starts_with(".github/actions/"))
+            .map(|file| {
+                let text = fs::read_to_string(root.join(file)).unwrap_or_default();
+                (
+                    format!("action {file}"),
+                    text.lines().map(str::to_owned).collect::<Vec<_>>(),
+                )
+            });
+        let runs = gated_jobs(&ci)
+            .into_iter()
+            .map(|(job, lines)| (format!("job {job}"), lines))
+            .chain(actions)
+            .chain(
+                targets
+                    .into_iter()
+                    .filter(|(target, _)| gated.contains(target))
+                    .map(|(target, lines)| (format!("target {target}"), lines)),
+            );
+        let mut wrong = Vec::new();
+        for (by, lines) in runs {
+            for line in lines.iter().filter(|line| !commented(line)) {
+                for (path, reach) in placed {
+                    if line.contains(path.as_str()) {
+                        wrong.push(format!("{by} runs {path} ({reach:?})"));
+                    }
+                }
+            }
+        }
+        wrong
+    }
+
+    #[test]
+    fn places_each_script_by_what_reads_it() {
+        let root = root();
+        let files = tracked(&["."]);
+        let scripts: Vec<&String> = files.iter().filter(|f| f.starts_with("scripts/")).collect();
+        let mut wrong = Vec::new();
+        let entries: Vec<&str> = SCRIPTS.iter().map(|(at, _)| *at).collect();
+        assert!(entries.is_sorted(), "SCRIPTS is out of order");
+        for at in entries {
+            let held = scripts
+                .iter()
+                .any(|f| *f == at || (at.ends_with('/') && f.starts_with(at)));
+            if !held || in_web(at) {
+                wrong.push(format!("{at} is no script SCRIPTS can place"));
+            }
+        }
+        let placed: Vec<(&String, Reach)> = scripts
+            .iter()
+            .filter(|f| !in_web(f))
+            .filter_map(|f| script(f).map(|reach| (*f, reach)))
+            .collect();
+        for file in &files {
+            let Ok(text) = fs::read_to_string(root.join(file)) else {
+                continue;
+            };
+            wrong.extend(misread(file, &text, &placed));
+        }
+        wrong.extend(run_by_gated_jobs(&files, &placed));
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }
