@@ -3,8 +3,6 @@ body {
   background: var(--color-bg);
   color: var(--color-text);
   font: var(--typography-body);
-  font-size: 1rem;
-  line-height: 1.4;
   letter-spacing: var(--typography-body-letter-spacing);
 }
 
