@@ -1097,6 +1097,42 @@ mod tests {
         );
     }
 
+    /// A new store made at the store's path, by a second daemon, a reinstall or a user, knows none
+    /// of the shells: the state is refused, not read from it as though none ran.
+    #[test]
+    fn refuses_the_state_once_a_new_store_is_made_at_the_stores_path() {
+        let h = crate::shells::tests::setup(100);
+        let running = crate::testing::runtime()
+            .block_on(h.open("k-running"))
+            .unwrap();
+        let shells = || {
+            let (status, body) = send(
+                state_router(h.store.clone(), None),
+                request("GET", "/v1/state", &[]),
+            );
+            let ids = body["shells"].as_array().map(|shells| {
+                shells
+                    .iter()
+                    .map(|shell| shell["id"].clone())
+                    .collect::<Vec<_>>()
+            });
+            (status, ids)
+        };
+        let before = shells();
+        let path = h.dir.path().join("bazhen.db");
+        for file in ["bazhen.db", "bazhen.db-wal", "bazhen.db-shm"] {
+            match std::fs::remove_file(h.dir.path().join(file)) {
+                Err(err) if err.kind() != std::io::ErrorKind::NotFound => panic!("{err}"),
+                _ => {}
+            }
+        }
+        drop(bazhen_store::Store::open(&path).unwrap());
+        assert_eq!(
+            (before, shells()),
+            ((200, Some(vec![json!(running)])), (500, None))
+        );
+    }
+
     #[test]
     fn offers_an_agent_in_the_state_the_commands_its_state_takes() {
         use crate::testing::stub_harness::{StubHarness, pull};

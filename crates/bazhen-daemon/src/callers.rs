@@ -70,7 +70,7 @@ trait Rows: Credentials {
 }
 
 /// The store's rows, read through a reader connection of its own, opened only once one is asked,
-/// and only one that reads the store itself ([`Writer::reader_of_its_store`]).
+/// and only one that reads the store itself ([`Writer::reader`]).
 struct Stored<'a> {
     store: &'a Writer,
     reader: Option<bazhen_store::Reader>,
@@ -91,8 +91,8 @@ impl<'a> Stored<'a> {
         let opened = if let Some(opened) = self.reader.take() {
             opened
         } else {
-            self.store.reader_of_its_store().map_err(|why| {
-                self.unopened = Some(why);
+            self.store.reader().map_err(|err| {
+                self.unopened = Some(err.to_string());
                 rusqlite::Error::InvalidQuery
             })?
         };

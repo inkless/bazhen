@@ -330,10 +330,15 @@ If the store's files are removed from under a running daemon, as a cleanup of an
 `status` and `doctor` say `store: can't be read` and exit 1, and `stop` still stops it. What the
 store held is gone, though: the next `start` makes a new, empty store, which knows none of the
 holders still running. A new store made at its path while the daemon runs, by a second daemon or a
-reinstall, doesn't fool it: an agent's calls are still told from yours by the store it opened, and `status` says the
-store can't be read, as the file at its path isn't that store. A store that even that connection can't read, as a corrupt one, leaves the
-daemon unable to tell you from an agent, so it refuses every call, `stop` included, with a 503
-saying so, until its process is ended.
+reinstall, or an older copy put back there, doesn't fool it: an agent's calls are still told from
+yours by the store it opened, and `status` says the store can't be read, as the file at its path
+isn't that store. Nothing is read from that file: routes that would read it, such as the state and
+the paired devices, fail with an internal error, and a new stream is closed, rather than answer
+from a store that knows none of your terminals or still holds a device you revoked. A restart opens
+whatever is at the path, so put the store back there first, or after restarting on an older copy,
+revoke again each device you revoked since. A store that even that connection can't read, as a
+corrupt one, leaves the daemon unable to tell you from an agent, so it refuses every call, `stop`
+included, with a 503 saying so, until its process is ended.
 
 ## Tasks
 

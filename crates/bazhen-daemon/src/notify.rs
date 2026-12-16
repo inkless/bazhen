@@ -212,6 +212,16 @@ type Page = Vec<(u64, Option<Opened>)>;
 
 /// The events after `cursor`, a page of them, each with what it opened, read on `reader`, a
 /// read-only connection, never the writer; the reader is handed back with them.
+/// A reader of `store`'s, opened off the runtime, as opening checks the file is the store's by
+/// reading it.
+async fn open_reader(store: &Writer) -> Result<bazhen_store::Reader, String> {
+    let store = store.clone();
+    tokio::task::spawn_blocking(move || store.reader().map_err(|err| err.to_string()))
+        .await
+        .map_err(|err| err.to_string())
+        .and_then(|open| open)
+}
+
 async fn page(
     reader: bazhen_store::Reader,
     cursor: u64,
@@ -297,19 +307,27 @@ pub(crate) async fn watch(
             tracing::warn!("bazhen: what opened can't be read to notify of: {err}");
         }
     };
-    // One read-only connection for the watch, as a stream keeps one.
-    let mut reader = match store.reader() {
-        Ok(reader) => reader,
-        Err(err) => return ended(format!("the log can't be read: {err}")),
-    };
+    // One read-only connection for the watch, as a stream keeps one, opened again on the next
+    // commit where it can't be, as a read that fails is tried again.
+    let mut reader = None;
     loop {
         loop {
             if stop.is_cancelled() {
                 return;
             }
-            let read = match page(reader, cursor).await {
+            let open = match reader.take() {
+                Some(open) => open,
+                None => match open_reader(&store).await {
+                    Ok(open) => open,
+                    Err(err) => {
+                        unread(err);
+                        break;
+                    }
+                },
+            };
+            let read = match page(open, cursor).await {
                 Ok((kept, read)) => {
-                    reader = kept;
+                    reader = Some(kept);
                     read
                 }
                 Err(lost) => return ended(format!("the log's read was lost: {lost}")),

@@ -457,9 +457,17 @@ async fn close_lapsed(shared: &Shared) {
     }
     let store = shared.store.clone();
     let read = tokio::task::spawn_blocking(move || store.reader()?.reads().devices()).await;
-    let Ok(Ok(live)) = read else {
-        tracing::warn!("bazhen: can't read the paired devices to close their lapsed streams");
-        return;
+    // A reader refused, as when the file at the store's path isn't the store, leaves the writer's
+    // own connection, which still reads the store, so a lapsed device's streams still end.
+    let live = if let Ok(Ok(live)) = read {
+        live
+    } else {
+        let held = shared.store.run(|store| store.reads().devices()).await;
+        let Ok(Ok(live)) = held else {
+            tracing::warn!("bazhen: can't read the paired devices to close their lapsed streams");
+            return;
+        };
+        live
     };
     let now = now_ms();
     for id in holding {
@@ -1125,6 +1133,41 @@ mod tests {
         );
     }
 
+    /// A copy of the store put at its path, as one restored from before a device was revoked,
+    /// holds the device unrevoked: its cookie is still refused, as the gate reads no file but the
+    /// store's. Health reads none of the store's rows past the gate, so only the gate refuses it.
+    #[test]
+    fn refuses_a_revoked_devices_cookie_once_an_older_copy_of_the_store_is_put_at_its_path() {
+        let daemon = over_a_store(true);
+        let (cookie, device) = daemon.paired();
+        let elsewhere = crate::testing::TempDir::new("paired-copy");
+        let copy = elsewhere.path().join("copy.db");
+        rusqlite::Connection::open(&daemon.path)
+            .unwrap()
+            .execute("VACUUM INTO ?1", [copy.to_str().unwrap()])
+            .unwrap();
+        let revoked = send(
+            &daemon.socket,
+            "POST",
+            &format!("/v1/devices/{device}/revoke"),
+            &[],
+            None,
+        );
+        let dir = daemon.path.parent().unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::copy(&copy, &daemon.path).unwrap();
+        let cookie = [("cookie", cookie.as_str())];
+        assert_eq!(
+            (
+                revoked.status,
+                daemon.get("/v1/health", &cookie).status,
+                daemon.get("/v1/state", &cookie).status
+            ),
+            (200, 500, 500)
+        );
+    }
+
     #[test]
     fn tells_a_client_past_its_attempts_when_to_try_again() {
         let daemon = over_a_store(true);
@@ -1400,6 +1443,26 @@ mod tests {
                 closed_with(&mut kept, QUIET)
             ),
             (None, Some(1008), None)
+        );
+    }
+
+    /// A new store made at the store's path knows no device, so a reader of it is refused: the
+    /// writer's own connection still reads the store, and a lapsed device's streams still end.
+    #[test]
+    fn ends_a_lapsed_devices_streams_once_a_new_store_is_made_at_its_path() {
+        let daemon = over_a_store(true);
+        let (_, device) = daemon.paired();
+        lapse(&daemon, &device);
+        let streams = CancellationToken::new();
+        let hold = daemon.shared.pairing.holds.hold(&device, &streams, true);
+        let dir = daemon.path.parent().unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        std::fs::create_dir_all(dir).unwrap();
+        drop(bazhen_store::Store::open(&daemon.path).unwrap());
+        crate::testing::runtime().block_on(close_lapsed(&daemon.shared));
+        assert!(
+            hold.cut().has_ended(),
+            "the lapsed device's streams were kept"
         );
     }
 

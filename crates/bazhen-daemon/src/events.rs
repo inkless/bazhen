@@ -230,9 +230,12 @@ async fn follow<E>(
         send(closing(close_code::ERROR, "internal error"), false);
         Ending::Closing
     };
-    let mut reader = match how.store.reader() {
-        Ok(reader) => reader,
-        Err(err) => return failed(&err),
+    // Opening checks the file is the store's, which reads it, so off the runtime too.
+    let store = how.store.clone();
+    let mut reader = match tokio::task::spawn_blocking(move || store.reader()).await {
+        Ok(Ok(reader)) => reader,
+        Ok(Err(err)) => return failed(&err),
+        Err(lost) => return failed(&lost),
     };
     let mut feed = Feed::new(cursor, PAGE, how.store.kinds());
     let mut committed = how.store.committed();
