@@ -80,7 +80,11 @@ layout, not to the look. Breakpoints are `size-class.medium`, `expanded` and `la
   a sheet), `drawer`, `popover`, `modal`, `toast`. A layer takes its place in that order; it doesn't
   write a number.
 - **Focus**: the ring is `focus.ring.width` and `focus.ring.offset` in `color.focus-ring`, drawn
-  as an outline on keyboard focus only.
+  as an outline on keyboard focus only. Under forced colours, an outline in `Highlight`, on a
+  focused or a selected control, takes the same width.
+- **Strokes**: `stroke.hairline` (1px) is every border and divider, and `stroke.selection` (3px)
+  the bar on the start edge of a selected tab, fleet row or gallery entry. A lamp's rings and
+  corners are its own geometry, not strokes, and stay numbers.
 - **Motion**: `duration.instant` to `duration.slow`, `duration.pulse` for a repeating pulse, and
   `easing.standard`, `easing.enter` (coming in) and `easing.exit` (going out). Under reduced
   motion every duration is 0, so motion drawn with them stops by itself.

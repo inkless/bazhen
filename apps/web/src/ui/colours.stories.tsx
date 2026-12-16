@@ -22,7 +22,7 @@ export const Semantic = () => {
                   display: "inline-block",
                   width: "var(--space-24)",
                   height: "var(--space-16)",
-                  border: "1px solid var(--color-border-strong)",
+                  border: "var(--stroke-hairline) solid var(--color-border-strong)",
                   background: tokenVar(name),
                 }}
               />

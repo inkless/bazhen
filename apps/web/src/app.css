@@ -337,11 +337,12 @@ body {
   }
 }
 
-/* Selected: the fill and a 3px accent bar on the start edge, so it differs from a hover by shape
-   too. The bar takes its width from the padding, so the row's text stays put. */
+/* Selected: the fill and an accent bar, `stroke.selection` wide, on the start edge, so it differs
+   from a hover by shape too. The bar takes its width from the padding, so the row's text stays
+   put. */
 .fleet .agent[aria-current="true"] {
-  padding-inline-start: calc(var(--space-8) - 3px);
-  border-inline-start: 3px solid var(--color-accent);
+  padding-inline-start: calc(var(--space-8) - var(--stroke-selection));
+  border-inline-start: var(--stroke-selection) solid var(--color-accent);
   background: var(--color-surface-selected);
 }
 
@@ -413,7 +414,7 @@ body {
 
 .inbox-item {
   padding: var(--space-8) 0;
-  border-bottom: 1px solid var(--color-border-strong);
+  border-bottom: var(--stroke-hairline) solid var(--color-border-strong);
 }
 
 .inbox-item p {
@@ -742,7 +743,7 @@ body {
   display: grid;
   gap: var(--space-4);
   margin: var(--space-12) 0 0;
-  border: 1px solid var(--color-border-strong);
+  border: var(--stroke-hairline) solid var(--color-border-strong);
   border-radius: var(--radius-xs);
 }
 
@@ -775,7 +776,7 @@ body {
   padding: var(--space-4) max(var(--space-4), env(safe-area-inset-right))
     max(var(--space-4), env(safe-area-inset-bottom)) max(var(--space-4), env(safe-area-inset-left));
   overflow-x: auto;
-  border-top: 1px solid var(--color-border-strong);
+  border-top: var(--stroke-hairline) solid var(--color-border-strong);
   background: var(--color-bg);
 }
 

@@ -53,7 +53,7 @@ function Swatches({ set }: { set: TuiTheme }) {
                     display: "inline-block",
                     width: "var(--space-24)",
                     height: "var(--space-16)",
-                    border: "1px solid var(--color-terminal-text)",
+                    border: "var(--stroke-hairline) solid var(--color-terminal-text)",
                     background: tokenVar(name),
                   }}
                 />
