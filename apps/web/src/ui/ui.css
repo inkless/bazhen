@@ -315,11 +315,14 @@ pre {
   visibility: hidden;
 }
 
+/* The mockup's track: the rail's colour, with the chosen segment a raised thumb on it, not a bar. */
 .segmented {
   display: inline-flex;
+  gap: var(--space-4);
   width: fit-content;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-xs);
+  padding: var(--space-4);
+  border-radius: var(--radius-l);
+  background: var(--color-surface-rail);
 }
 
 .segment {
@@ -329,8 +332,9 @@ pre {
   min-height: var(--size-control);
   padding: 0 var(--space-12);
   border: 0;
+  border-radius: var(--radius-m);
   background: none;
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font: var(--typography-label);
   letter-spacing: var(--typography-label-letter-spacing);
   cursor: pointer;
@@ -341,13 +345,14 @@ pre {
 }
 
 .segment[data-selected] {
-  background: var(--color-surface-selected);
+  background: var(--color-surface-raised);
+  box-shadow: var(--elevation-1-shadow);
   color: var(--color-text);
 }
 
-/* Fainter than an unchosen segment's muted text; a disabled control is exempt from contrast. */
+/* As every disabled control; a disabled control is exempt from contrast. */
 .segment[data-disabled] {
-  color: var(--color-border-strong);
+  opacity: 0.45;
   cursor: default;
 }
 
@@ -510,9 +515,16 @@ pre {
   background: var(--color-surface-hover);
 }
 
+/* The selected row's fill and start-edge bar, as everywhere a selection is drawn. */
 .tab[data-selected] {
+  padding-inline-start: calc(var(--space-8) - 3px);
+  border-inline-start: 3px solid var(--color-accent);
   background: var(--color-surface-selected);
   color: var(--color-text);
+}
+
+.tab[data-selected][data-hovered] {
+  background: var(--color-surface-selected-hover);
 }
 
 .tab[data-focus-visible] {
@@ -547,7 +559,7 @@ pre {
   }
 
   .tab[data-selected] {
-    outline: 2px solid Highlight;
+    border-inline-start-color: Highlight;
   }
 }
 
@@ -794,7 +806,8 @@ pre {
   [data-state="idle"],
   [data-state="starting"],
   [data-state="not-answering"],
-  [data-state="failed-to-start"]
+  [data-state="failed-to-start"],
+  [data-state="closing"]
 ) {
   border-width: 2px;
 }
@@ -810,6 +823,20 @@ pre {
 
 .lamp:is([data-state="failing"], [data-state="failed-to-start"]) {
   border-radius: 1px;
+}
+
+/* Dotted where starting is dashed: at a lamp's size two dots a side still read as dots. */
+.lamp[data-state="closing"] {
+  border-style: dotted;
+}
+
+/* A triangle pointing up: the bottom border is the lamp's whole height, and the sides, each half
+   its width, are transparent. Forced colours keep those sides transparent, as not-answering's
+   quarter, since this rule outranks the forced border colour. */
+.lamp[data-state="lost"] {
+  border-width: 0 calc(var(--size-lamp) / 2) var(--size-lamp);
+  border-inline-color: transparent;
+  border-radius: 0;
 }
 
 .lamp-label {
@@ -838,6 +865,12 @@ pre {
   box-shadow: inset 0 0 0 1px var(--color-border-strong);
 }
 
+/* Accent's tint is close to the selected fill, so on a selected row its outline keeps the pill. */
+:is([aria-current="true"], [aria-current="page"], [data-selected])
+  .status-chip[data-tone="accent"][data-variant="subtle"] {
+  box-shadow: inset 0 0 0 1px var(--tone-fg);
+}
+
 .status-chip[data-variant="solid"] {
   background: var(--tone-solid);
   color: var(--tone-on-solid);
@@ -850,8 +883,9 @@ pre {
 }
 
 /* Forced colours drop the chip's tint, so a border keeps it a pill. They would also paint the
-   not-answering ring's transparent quarter, closing it into idle's ring, so a lamp keeps its own
-   colours: CanvasText, with that quarter left transparent over whatever it sits on. Where
+   not-answering ring's transparent quarter, closing it into idle's ring, and lost's transparent
+   sides, squaring its triangle, so a lamp keeps its own colours: CanvasText, with those borders
+   left transparent over whatever it sits on. Where
    preserve-parent-color is supported it takes its parent's forced text colour instead (ButtonText
    in a button); under none, currentColor would be the page's own text colour, not the forced one. */
 @media (forced-colors: active) {

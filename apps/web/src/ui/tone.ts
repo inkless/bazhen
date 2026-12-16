@@ -16,6 +16,8 @@ export const LAMP_STATES = [
   "starting",
   "not-answering",
   "failed-to-start",
+  "closing",
+  "lost",
 ] as const;
 
 export type LampState = (typeof LAMP_STATES)[number];
@@ -30,4 +32,6 @@ export const LAMP_TONES: Readonly<Record<LampState, Tone>> = {
   starting: "neutral",
   "not-answering": "caution",
   "failed-to-start": "danger",
+  closing: "neutral",
+  lost: "caution",
 };
