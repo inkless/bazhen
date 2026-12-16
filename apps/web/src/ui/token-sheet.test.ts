@@ -37,8 +37,15 @@ const TONE_TEXT_ON = Object.fromEntries(
 const TONE_SEEN_ON = Object.fromEntries(
   TONES.map((tone) => [`color-tone-${tone}-solid`, SURFACES]),
 );
-// Non-text that must be seen (WCAG 1.4.11): the focus ring and input borders.
+// Non-text that must be seen (WCAG 1.4.11): the focus ring, input borders, and the selected bar.
 const SEEN_ON = {
+  // A selected row's or tab's bar, on its own fill and on what the row sits on.
+  "color-accent": [
+    "color-bg",
+    "color-surface-selected",
+    "color-surface-selected-hover",
+    "color-surface-rail",
+  ],
   "color-focus-ring": [
     "color-bg",
     "color-surface",

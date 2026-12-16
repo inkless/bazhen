@@ -337,8 +337,18 @@ body {
   }
 }
 
+/* Selected: the fill and a 3px accent bar on the start edge, so it differs from a hover by shape
+   too. The bar takes its width from the padding, so the row's text stays put. */
 .fleet .agent[aria-current="true"] {
+  padding-inline-start: calc(var(--space-8) - 3px);
+  border-inline-start: 3px solid var(--color-accent);
   background: var(--color-surface-selected);
+}
+
+@media (hover: hover) {
+  .fleet .agent[aria-current="true"]:hover {
+    background: var(--color-surface-selected-hover);
+  }
 }
 
 .fleet.compact .agent {
@@ -586,11 +596,11 @@ body {
   background: var(--color-surface);
 }
 
-/* Forced colours drop backgrounds: the selected row gets a bar, which an outline would make
-   look like focus. */
+/* Forced colours drop backgrounds and keep the bar, in Highlight; an outline would look like
+   focus. */
 @media (forced-colors: active) {
   .fleet .agent[aria-current="true"] {
-    border-inline-start: 4px solid Highlight;
+    border-inline-start-color: Highlight;
   }
 }
 

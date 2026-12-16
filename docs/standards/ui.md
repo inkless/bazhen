@@ -247,7 +247,9 @@ Behaviour comes from [React Aria Components](https://react-spectrum.adobe.com/re
 import it. Each widget is a wrapper in `apps/web/src/ui/` that fixes its props and owns its CSS
 in `ui.css`, styled on React Aria's `data-*` states (`data-hovered`, `data-pressed`,
 `data-focus-visible`, `data-selected`) rather than `:hover` and `:focus`, which stick after a
-tap on a phone.
+tap on a phone. A selected row or tab is `surface.selected` with a 3px `accent` bar on its start
+edge, so it differs from a hover by shape, and `surface.selected-hover` under the pointer. A
+segmented control's choice is a raised thumb on a `surface.rail` track instead.
 
 - `Button` for every action, with a `variant`: `primary`, `secondary`, `quiet`, `attention` (what
   waits on the user), `danger` (the confirm of an action that ends or discards something), `link`,
