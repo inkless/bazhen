@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, launch, patchState, screen, status, test } from "./page.ts";
+import { expect, launch, patchState, screen, status, test, workspaceState } from "./page.ts";
 import { workDir } from "./env.ts";
 
 const workspace = (page: Page) => page.getByRole("article", { name: "agent" });
@@ -186,7 +186,13 @@ test("keeps a shell kept from a closing agent in the rail, and opens it there", 
 }) => {
   const agentId = await launch(page);
   const kept = await openBeside(page);
-  const rows = page.getByRole("region", { name: "standalone shells" }).locator("button.agent");
+  // The rail groups shells by directory, in the directories' order: the kept shell is in the
+  // work directory's group.
+  const rows = page
+    .getByRole("region", { name: "standalone shells" })
+    .locator(":scope > div")
+    .filter({ has: page.getByRole("heading", { level: 3, name: workDir(), exact: true }) })
+    .locator("button.agent");
   const before = await rows.count();
   await workspace(page).getByRole("button", { name: "Close agent…" }).click();
   const confirm = page.getByRole("alertdialog", { name: "Close agent" });
@@ -194,10 +200,16 @@ test("keeps a shell kept from a closing agent in the rail, and opens it there", 
   const answer = page.waitForResponse((r) => r.url().endsWith(`/v1/agents/${agentId}/close`));
   await confirm.getByRole("button", { name: "Close agent" }).click();
   expect((await answer).status()).toBe(200);
-  // Standalone now, so listed in the rail, newest last, once the next state read shows it.
+  // Standalone now, so listed in the rail, newest last, once a state read shows it: while the
+  // agent may still be closing. An agent that ends leaves the fleet, and the shells under it move
+  // up a row, so the click waits for this agent to read closed and for no agent to be closing.
+  await expect(workspaceState(page, "closed")).toBeVisible({ timeout: 10_000 });
+  await expect(
+    page.getByRole("list", { name: "agents" }).getByText("closing", { exact: true }),
+  ).toHaveCount(0, { timeout: 10_000 });
   await expect(rows).toHaveCount(before + 1);
   await rows.last().click();
-  expect(new URL(page.url()).hash).toBe(`#/shell/${kept}`);
+  await expect.poll(() => new URL(page.url()).hash).toBe(`#/shell/${kept}`);
   await expect(page.getByRole("article", { name: /^shell / })).toBeVisible();
 });
 

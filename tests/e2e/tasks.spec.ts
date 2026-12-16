@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, launch, test, uniqueName } from "./page.ts";
+import { expect, launch, test, uniqueName, workspaceState } from "./page.ts";
 
 test("gives an agent a task from the page, shows it on the agent, unassigns it, and marks it done", async ({
   page,
@@ -55,9 +55,7 @@ test("offers a task only to agents not ended, each by its name", async ({ page }
   await page.goBack();
   await workspace.getByRole("button", { name: "Close agent…" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Close agent" }).click();
-  await expect(
-    workspace.locator(".workspace-head").getByText("closed", { exact: true }),
-  ).toBeVisible({ timeout: 10_000 });
+  await expect(workspaceState(page, "closed")).toBeVisible({ timeout: 10_000 });
   await page.getByRole("button", { name: "Tasks" }).click();
   await expect(agentField.getByRole("option", { name: new RegExp(name) })).toHaveCount(0);
 });
