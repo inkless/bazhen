@@ -23,6 +23,8 @@ const TEXT_ON = {
   "color-link": ["color-bg", "color-surface", "color-surface-raised", "color-surface-rail"],
   "color-on-accent": ["color-accent", "color-accent-hover"],
   "color-on-inverse": ["color-inverse", "color-inverse-hover"],
+  // A failed toast's words: on its ink, never on a hovered button's fill.
+  "color-tone-danger-on-inverse": ["color-inverse"],
 };
 // A tone's text: a lamp's label and a chip's on any row, a chip's on its own fill, and on a solid fill.
 const TONE_TEXT_ON = Object.fromEntries(
@@ -44,6 +46,8 @@ const SEEN_ON = {
     "color-surface-raised",
     "color-surface-rail",
   ],
+  // A toast's buttons are focused on its ink.
+  "color-focus-ring-on-inverse": ["color-inverse"],
   "color-border-strong": [
     "color-bg",
     "color-surface",

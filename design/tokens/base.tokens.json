@@ -78,7 +78,13 @@
       "$value": "{color.blue.9}"
     },
     "focus-ring": {
-      "$value": "{color.blue.9}"
+      "$description": "The keyboard focus ring. `on-inverse` is the ring on a `color.inverse` fill, such as a toast's buttons: the other scheme's ring.",
+      "$root": {
+        "$value": "{color.blue.9}"
+      },
+      "on-inverse": {
+        "$value": "{color.blue-dark.9}"
+      }
     },
     "tone": {
       "neutral": {
@@ -197,6 +203,10 @@
         },
         "on-solid": {
           "$value": "{color.neutral.1}"
+        },
+        "on-inverse": {
+          "$description": "Danger's words and icon on a `color.inverse` fill, such as a failed toast's: the other scheme's fg. Never drawn on `color.inverse.hover`, where it is under 4.5:1.",
+          "$value": "{color.red-dark.9}"
         }
       }
     }

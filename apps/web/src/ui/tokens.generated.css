@@ -39,6 +39,7 @@
   --color-backdrop: light-dark(oklch(0.199 0.005 248.1 / 0.32), oklch(0 0 0 / 0.5));
   --color-link: light-dark(oklch(0.464 0.167 265.2), oklch(0.753 0.126 272.1));
   --color-focus-ring: light-dark(oklch(0.464 0.167 265.2), oklch(0.753 0.126 272.1));
+  --color-focus-ring-on-inverse: light-dark(oklch(0.753 0.126 272.1), oklch(0.464 0.167 265.2));
   --color-tone-neutral-fg: light-dark(oklch(0.491 0.013 256.7), oklch(0.699 0.01 150.6));
   --color-tone-neutral-subtle: light-dark(oklch(0.959 0.005 117.9), oklch(0.241 0.01 248.2));
   --color-tone-neutral-solid: light-dark(oklch(0.491 0.013 256.7), oklch(0.699 0.01 150.6));
@@ -69,6 +70,7 @@
   --color-tone-danger-solid: light-dark(oklch(0.534 0.181 32.8), oklch(0.719 0.177 35));
   --color-tone-danger-solid-hover: light-dark(oklch(0.564 0.192 32.7), oklch(0.733 0.167 36.4));
   --color-tone-danger-on-solid: light-dark(oklch(0.991 0.003 106.4), oklch(0.168 0.031 41.1));
+  --color-tone-danger-on-inverse: light-dark(oklch(0.719 0.177 35), oklch(0.534 0.181 32.8));
   --space-2: 2px;
   --space-4: 4px;
   --space-6: 6px;

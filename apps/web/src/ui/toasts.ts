@@ -3,6 +3,8 @@ import { ToastQueue } from "react-stately";
 /** What a toast says, and the one thing it lets the person do about it. */
 export interface ToastContent {
   readonly message: string;
+  /** Said after the message, which leads in bold on a failure. An empty one is none. */
+  readonly detail?: string | undefined;
   readonly action?: { readonly label: string; readonly onAction: () => void } | undefined;
   /** It reports something that failed: it says so in its message too, and stays until closed. */
   readonly failure?: boolean | undefined;
@@ -26,11 +28,12 @@ export const toasts = toastQueue();
  */
 export function toast(
   message: string,
-  { action, failure }: Omit<ToastContent, "message"> = {},
+  { detail, action, failure }: Omit<ToastContent, "message"> = {},
   queue: ToastQueue<ToastContent> = toasts,
 ): string {
   const stays = action !== undefined || failure === true;
-  return queue.add({ message, action, failure }, stays ? {} : { timeout: TOAST_TIMEOUT });
+  const content = { message, detail: detail === "" ? undefined : detail, action, failure };
+  return queue.add(content, stays ? {} : { timeout: TOAST_TIMEOUT });
 }
 
 /** What holding the toasts needs of the page: whether it is hidden, and word when that changes. */

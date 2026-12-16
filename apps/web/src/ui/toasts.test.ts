@@ -28,6 +28,25 @@ describe("toast", () => {
   it("keeps a failure until it is closed", () => {
     expect(timeouts((q) => toast("Couldn't copy", { failure: true }, q))).toEqual([undefined]);
   });
+
+  it("carries a detail after its message", () => {
+    const queue = toastQueue();
+    toast("Couldn't start reviewer", { detail: "The daemon refused it.", failure: true }, queue);
+    expect(queue.visibleToasts.map((t) => t.content)).toEqual([
+      {
+        message: "Couldn't start reviewer",
+        detail: "The daemon refused it.",
+        action: undefined,
+        failure: true,
+      },
+    ]);
+  });
+
+  it("takes an empty detail for none", () => {
+    const queue = toastQueue();
+    toast("Copied", { detail: "" }, queue);
+    expect(queue.visibleToasts.map((t) => t.content.detail)).toEqual([undefined]);
+  });
 });
 
 /** A page whose visibility the test sets, telling whoever listens. */

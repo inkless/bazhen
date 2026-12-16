@@ -3,8 +3,6 @@ body {
   background: var(--color-bg);
   color: var(--color-text);
   font: var(--typography-body);
-  font-size: 1rem;
-  line-height: 1.4;
   letter-spacing: var(--typography-body-letter-spacing);
 }
 
@@ -417,19 +415,21 @@ pre {
   margin-top: var(--space-16);
 }
 
+/* The scrim and the sheet are one fixed layer, so the layer takes the sheet's place, `z.drawer`:
+   over the key bar and under the popovers opened from inside it. */
 .sheet-overlay {
-  z-index: var(--z-modal);
+  z-index: var(--z-drawer);
 }
 
 .sheet-backdrop {
   background: var(--color-backdrop);
 }
 
+/* The page's surface, set off by its shadow toward what it covers and a border on its open edge. */
 .sheet {
   display: flex;
-  border: 1px solid var(--elevation-3-border);
-  background: var(--elevation-3-surface);
-  box-shadow: var(--elevation-3-shadow);
+  border: 0 solid var(--color-border);
+  background: var(--elevation-0-surface);
 }
 
 /* Layout widths, not tokens: a side sheet is about as wide as Details beside the terminal. */
@@ -439,9 +439,20 @@ pre {
   height: 100%;
 }
 
+.sheet[data-position="left"] {
+  border-inline-end-width: 1px;
+  box-shadow: var(--elevation-drawer-shadow-left);
+}
+
+.sheet[data-position="right"] {
+  border-inline-start-width: 1px;
+  box-shadow: var(--elevation-drawer-shadow-right);
+}
+
 .sheet[data-position="bottom"] {
   width: 100%;
   max-height: calc(100% - var(--space-24));
+  border-top-width: 1px;
   border-radius: var(--radius-m) var(--radius-m) 0 0;
 }
 
@@ -569,9 +580,9 @@ pre {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xs);
   color: var(--color-text-muted);
-  font: var(--typography-code);
+  font: var(--typography-kbd);
   font-variant-ligatures: none;
-  letter-spacing: var(--typography-code-letter-spacing);
+  letter-spacing: var(--typography-kbd-letter-spacing);
   white-space: nowrap;
 }
 
@@ -867,8 +878,8 @@ pre {
  */
 .toasts {
   position: fixed;
-  inset-block-end: var(--space-16);
-  inset-inline: var(--space-16);
+  inset-block-end: var(--space-12);
+  inset-inline: var(--space-12);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -878,40 +889,64 @@ pre {
 
 @media (width >= 700px) {
   .toasts {
-    inset-inline-start: auto;
+    inset-block-end: var(--space-20);
+    inset-inline: auto var(--space-20);
     align-items: flex-end;
   }
 }
 
+/* The ink, as the primary button's. Its width is the mockup's, not a token, the same however short
+   the message, and no wider than the window allows. The border is the ink too, so forced colours
+   have one to draw. */
 .toast {
   display: flex;
   align-items: center;
-  gap: var(--space-8);
-  max-width: 28rem;
-  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12);
-  border: 1px solid var(--elevation-3-border);
-  border-radius: var(--radius-m);
-  background: var(--elevation-3-surface);
-  box-shadow: var(--elevation-3-shadow);
-  color: var(--color-text);
+  gap: var(--space-10);
+  box-sizing: border-box;
+  inline-size: 440px;
+  max-inline-size: 100%;
+  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-14);
+  border: 1px solid var(--color-inverse);
+  border-radius: var(--radius-l);
+  background: var(--color-inverse);
+  box-shadow: var(--elevation-2-shadow);
+  color: var(--color-on-inverse);
 }
 
 .toast-content {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: var(--space-8);
+  gap: var(--space-10);
   min-width: 0;
 }
 
-/* A failure's icon and words are in the danger tone; its close button stays the toast's. */
-.toast-failure .toast-content {
-  color: var(--color-tone-danger-fg);
+/* A failure's icon and its message say so; its detail and buttons stay the toast's colour. */
+.toast-failure .toast-content > .icon,
+.toast-failed {
+  color: var(--color-tone-danger-on-inverse);
 }
 
 .toast-message {
   font: var(--typography-body);
   letter-spacing: var(--typography-body-letter-spacing);
+}
+
+/* Buttons on the ink: its label, its hover, its ring. A press adds no colour, as everywhere. */
+.toast .button {
+  color: var(--color-on-inverse);
+}
+
+.toast .button-secondary {
+  border-color: var(--color-inverse-hover);
+}
+
+.toast .button[data-hovered] {
+  background: var(--color-inverse-hover);
+}
+
+.toast .button[data-focus-visible] {
+  outline-color: var(--color-focus-ring-on-inverse);
 }
 
 @media (forced-colors: active) {
