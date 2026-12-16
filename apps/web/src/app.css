@@ -435,9 +435,13 @@ body {
   margin-top: 0;
 }
 
-/* The rail's links stand alone, so they keep a finger-sized target. */
-:is(.rail-links, .rail-lists) > .button-link {
+/* The rail's links and buttons sit at its start edge, as wide as their labels. */
+:is(.rail-links, .rail-lists) > :is(.button-link, .button-quiet) {
   align-self: flex-start;
+}
+
+/* The links stand alone, so they keep a finger-sized target. */
+:is(.rail-links, .rail-lists) > .button-link {
   min-height: var(--size-hit-min);
 }
 

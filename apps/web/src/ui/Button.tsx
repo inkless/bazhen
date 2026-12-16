@@ -118,7 +118,7 @@ function Busy({ inPlaceOfIcon }: { inPlaceOfIcon: boolean }) {
   );
 }
 
-export type IconButtonProps = Omit<Shared, "aria-label"> & {
+export type IconButtonProps = Omit<Shared, "aria-label" | "isPending"> & {
   variant?: "secondary" | "quiet";
   icon: IconName;
   /** Its only name: nothing on screen says what it does. */
