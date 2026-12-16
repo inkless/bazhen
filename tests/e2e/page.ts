@@ -255,6 +255,13 @@ export async function givePageAgentTranscript(page: Page, agentId: string): Prom
 export const status = (within: Page | Locator) =>
   within.locator('section[aria-label="terminal"] > p[aria-hidden="true"]');
 
+/** The agent's workspace naming `state` in its head: running, closing, closed, exited. */
+export const workspaceState = (page: Page, state: string) =>
+  page
+    .getByRole("article", { name: "agent" })
+    .locator(".workspace-head")
+    .getByText(state, { exact: true });
+
 /** Shows the page the daemon's own state with `patch` applied, as if the daemon had reported it. */
 export async function patchState(page: Page, patch: (state: object) => object): Promise<void> {
   await page.route("**/v1/state", (route) => answerPatched(route, patch));

@@ -12,6 +12,7 @@ import {
   screen,
   test,
   uniqueName,
+  workspaceState,
 } from "./page.ts";
 import { workDir } from "./env.ts";
 
@@ -84,9 +85,6 @@ function closeRequests(page: Page, agentId: string): string[] {
   return closes;
 }
 
-const stateOf = (page: Page, state: string) =>
-  workspace(page).locator(".workspace-head").getByText(state, { exact: true });
-
 test("shows the fleet under its host, and closes an agent from its workspace", async ({ page }) => {
   const agentId = await launch(page);
   const agents = page.getByRole("list", { name: "agents" });
@@ -109,7 +107,7 @@ test("shows the fleet under its host, and closes an agent from its workspace", a
   const close = page.getByRole("alertdialog").getByRole("button", { name: "Close agent" });
   await expect(close).toHaveClass(/\bbutton-danger\b/);
   await close.click();
-  await expect(stateOf(page, "closed")).toBeVisible({ timeout: 10_000 });
+  await expect(workspaceState(page, "closed")).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole("region", { name: "terminal" })).toHaveCount(0);
   await expect(
     workspace(page).getByRole("button", { name: /Close agent|Respawn|Rename/ }),
@@ -220,7 +218,7 @@ test("respawns an agent whose process ended, onto a fresh terminal", async ({ pa
   const agentId = await launch(page);
   const killed = await kill(page, agentId);
   expect(killed).toBe(200);
-  await expect(stateOf(page, "exited")).toBeVisible({ timeout: 10_000 });
+  await expect(workspaceState(page, "exited")).toBeVisible({ timeout: 10_000 });
   // It never reached a model; given a conversation, its session can be resumed.
   await givePageAgentTranscript(page, agentId);
 
@@ -313,7 +311,7 @@ test("the close confirm is a modal: Escape and Cancel close it, a tap outside le
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 
-  await expect(stateOf(page, "running")).toBeVisible({ timeout: 20_000 });
+  await expect(workspaceState(page, "running")).toBeVisible({ timeout: 20_000 });
   expect(closes).toEqual([]);
 });
 
@@ -322,6 +320,6 @@ test("sends a close once however fast its confirm is tapped twice", async ({ pag
   const closes = closeRequests(page, agentId);
   await workspace(page).getByRole("button", { name: "Close agent…" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Close agent" }).dblclick();
-  await expect(stateOf(page, "closed")).toBeVisible({ timeout: 10_000 });
+  await expect(workspaceState(page, "closed")).toBeVisible({ timeout: 10_000 });
   expect(closes).toHaveLength(1);
 });
