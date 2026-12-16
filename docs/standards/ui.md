@@ -37,18 +37,18 @@ colour's `hex` isn't its components'.
   other tokens alias them (`{color.neutral.12}`); the generated CSS inlines them, so no screen
   can name one.
 - **Semantic tokens**, `base.tokens.json`: what a colour is for (`color.text`,
-  `color.surface.hover`, `color.inverse` for the ink fill of the primary button and the toast),
-  each an alias of a primitive, or the mockup's colour itself where it falls between two steps. Screens and components use these and
-  nothing else.
+  `color.surface.hover`, `color.inverse` for the ink fill of the primary button and the toast), each
+  an alias of a primitive, or the mockup's colour itself where it falls between two steps. Screens
+  and components use these and nothing else.
 - **Tones**, `color.tone.<tone>.*`: what a status means. `neutral` is idle, unknown or ended;
-  `accent` finished or selected; `positive` working or passed; `caution` a gate or a hold an
-  agent waits on; `attention` needs you; `danger` failed, or destructive. Each has `fg` (text and
-  icons), `subtle` (a tint behind them), `solid` (a fill), `solid-hover` (the fill hovered or
-  pressed: its sRGB channels ×1.08, the mockup's `brightness(1.08)`) and `on-solid` (text on either fill). Button's `attention` variant (what
-  waits on the user) and `danger` variant (the confirm of an action that ends or discards
-  something; ConfirmDialog's `destructive`) are drawn in those tones' fills.
-  `attention` and `danger` share a hue, and stay two names so one can move without the other. A
-  screen draws a status only through `Lamp` (a state as a shape: every state has its own, so it
+  `accent` finished or selected; `positive` working or passed; `caution` a gate or a hold an agent
+  waits on; `attention` needs you; `danger` failed, or destructive. Each has `fg` (text and icons),
+  `subtle` (a tint behind them), `solid` (a fill), `solid-hover` (the fill hovered or pressed: its
+  sRGB channels ×1.08, the mockup's `brightness(1.08)`) and `on-solid` (text on either fill).
+  Button's `attention` variant (what waits on the user) and `danger` variant (the confirm of an
+  action that ends or discards something; ConfirmDialog's `destructive`) are drawn in those tones'
+  fills. `attention` and `danger` share a hue, and stay two names so one can move without the other.
+  A screen draws a status only through `Lamp` (a state as a shape: every state has its own, so it
   reads in forced colours and with no motion) or `StatusChip` (a status in words), and picks the
   tone, never a colour; so will configuration, when it names a status.
 
@@ -60,27 +60,29 @@ layout, not to the look. Breakpoints are `size-class.medium`, `expanded` and `la
 
 - **Type**: screens use a role, never a step of `font.size` or `font.weight`. A role
   (`typography.tag`, `kbd`, `caption`, `label-sm`, `label`, `code`, `code-block`, `body`,
-  `body-prose`, `body-strong`, `field`, `title`, `heading`, `display`, `display-compact`) is a DTCG `typography` that
-  aliases a family, a size and a weight, so a family changes in one place. Its line height is a
-  whole number of px, held as the exact ratio to its size. On
-  the web it is two properties, because the `font` shorthand has no letter spacing: set both,
-  `font: var(--typography-label)` and `letter-spacing: var(--typography-label-letter-spacing)`.
-  A role's letter spacing is px, the mockup's em times the role's size, and its `$description`
-  names the em. Tabular figures are the component's own `font-variant-numeric`, not a token.
+  `body-prose`, `body-strong`, `field`, `title`, `heading`, `display`, `display-compact`) is a DTCG
+  `typography` that aliases a family, a size and a weight, so a family changes in one place. Its
+  line height is a whole number of px, held as the exact ratio to its size. On the web it is two
+  properties, because the `font` shorthand has no letter spacing: set both,
+  `font: var(--typography-label)` and `letter-spacing: var(--typography-label-letter-spacing)`. A
+  role's letter spacing is px, the mockup's em times the role's size, and its `$description` names
+  the em. Tabular figures are the component's own `font-variant-numeric`, not a token.
 - **Elevation**: `elevation.0` to `elevation.3` are the page, the rail and panels, popovers and
   toasts, and dialogs. Each is a `surface` and, from 1 up, a `border` and a `shadow`. Something
   raised takes all of its level's tokens, not a surface from one level and a shadow from
   another. A drawer or a side sheet is level 0 with `elevation.drawer.shadow-left` or
   `shadow-right`, its shadow toward what it covers.
-- **Stacking**: `z.*`, web only, in one order: `base`, `dock`, `key-bar`, `scrim` (under a
-  drawer or a sheet), `drawer`, `popover`, `modal`, `toast`. A layer takes its place in that order; it doesn't write a number.
+- **Stacking**: `z.*`, web only, in one order: `base`, `dock`, `key-bar`, `scrim` (under a drawer or
+  a sheet), `drawer`, `popover`, `modal`, `toast`. A layer takes its place in that order; it doesn't
+  write a number.
 - **Focus**: the ring is `focus.ring.width` and `focus.ring.offset` in `color.focus-ring`, drawn
   as an outline on keyboard focus only.
 - **Motion**: `duration.instant` to `duration.slow`, `duration.pulse` for a repeating pulse, and
   `easing.standard`, `easing.enter` (coming in) and `easing.exit` (going out). Under reduced
   motion every duration is 0, so motion drawn with them stops by itself.
 - **Density**: `size.hit-min`, `size.control`, `size.control-sm`, `size.row`, `size.icon.*` and
-  `typography.field` (16px, so iOS doesn't zoom a field) change with the pointer (`input: coarse` is `@media (pointer: coarse)`), not with a user setting.
+  `typography.field` (16px, so iOS doesn't zoom a field) change with the pointer (`input: coarse` is
+  `@media (pointer: coarse)`), not with a user setting.
 
 A token's CSS name is its path with hyphens for dots, less `$root`: `color.text.muted` is
 `--color-text-muted`, and `color.surface.$root` is `--color-surface`. Dimensions are px in the
@@ -99,7 +101,8 @@ A theme is a mode: a file that overrides some semantic tokens, picked by a modif
   different steps in light and dark (`design/tokens/modes/more-contrast-light.tokens.json`,
   `design/tokens/modes/more-contrast-dark.tokens.json`). Splitting it would need the dark override chosen by
   the scheme, which the format can't say.
-- `input`: `fine` or `coarse`, the hit sizes and field text for a finger (`design/tokens/modes/coarse.tokens.json`).
+- `input`: `fine` or `coarse`, the hit sizes and field text for a finger
+  (`design/tokens/modes/coarse.tokens.json`).
 - `motion`: `full` or `reduced`, which sets the durations to zero.
 - `terminal`: the terminal's own colour set (`design/tokens/terminal/light.tokens.json`, `design/tokens/terminal/dark.tokens.json`).
   It is apart from `theme` in the source. The stylesheet writes each set under its own
