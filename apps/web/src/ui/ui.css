@@ -417,19 +417,21 @@ pre {
   margin-top: var(--space-16);
 }
 
+/* The scrim and the sheet are one fixed layer, so the layer takes the sheet's place, `z.drawer`:
+   over the key bar and under the popovers opened from inside it. */
 .sheet-overlay {
-  z-index: var(--z-modal);
+  z-index: var(--z-drawer);
 }
 
 .sheet-backdrop {
   background: var(--color-backdrop);
 }
 
+/* The page's surface, set off by its shadow toward what it covers and a border on its open edge. */
 .sheet {
   display: flex;
-  border: 1px solid var(--elevation-3-border);
-  background: var(--elevation-3-surface);
-  box-shadow: var(--elevation-3-shadow);
+  border: 0 solid var(--color-border);
+  background: var(--elevation-0-surface);
 }
 
 /* Layout widths, not tokens: a side sheet is about as wide as Details beside the terminal. */
@@ -439,9 +441,20 @@ pre {
   height: 100%;
 }
 
+.sheet[data-position="left"] {
+  border-inline-end-width: 1px;
+  box-shadow: var(--elevation-drawer-shadow-left);
+}
+
+.sheet[data-position="right"] {
+  border-inline-start-width: 1px;
+  box-shadow: var(--elevation-drawer-shadow-right);
+}
+
 .sheet[data-position="bottom"] {
   width: 100%;
   max-height: calc(100% - var(--space-24));
+  border-top-width: 1px;
   border-radius: var(--radius-m) var(--radius-m) 0 0;
 }
 
@@ -569,9 +582,9 @@ pre {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xs);
   color: var(--color-text-muted);
-  font: var(--typography-code);
+  font: var(--typography-kbd);
   font-variant-ligatures: none;
-  letter-spacing: var(--typography-code-letter-spacing);
+  letter-spacing: var(--typography-kbd-letter-spacing);
   white-space: nowrap;
 }
 
