@@ -22,6 +22,7 @@ const TEXT_ON = {
   "color-text-secondary": SURFACES,
   "color-link": ["color-bg", "color-surface", "color-surface-raised", "color-surface-rail"],
   "color-on-accent": ["color-accent", "color-accent-hover"],
+  "color-on-inverse": ["color-inverse", "color-inverse-hover"],
 };
 // A tone's text: a lamp's label and a chip's on any row, a chip's on its own fill, and on a solid fill.
 const TONE_TEXT_ON = Object.fromEntries(
@@ -52,9 +53,23 @@ const SEEN_ON = {
     "color-surface-raised",
   ],
 };
+const CHROME = ["color-terminal-bg", "color-terminal-head"];
+// The chrome's text: its header, footer, tabs and banners. Dim text is never drawn on a raised tab.
 const TERMINAL_TEXT_ON = {
-  "color-terminal-text": ["color-terminal-bg"],
+  "color-terminal-text": [...CHROME, "color-terminal-raised", "color-terminal-hover"],
   "color-terminal-selection-text": ["color-terminal-selection"],
+  "color-terminal-bright": [...CHROME, "color-terminal-raised"],
+  "color-terminal-muted": [...CHROME, "color-terminal-raised"],
+  "color-terminal-dim": CHROME,
+  "color-terminal-me": CHROME,
+  "color-terminal-tone-positive": CHROME,
+  "color-terminal-tone-caution": CHROME,
+  "color-terminal-tone-danger": CHROME,
+  "color-terminal-tone-accent": CHROME,
+  "color-terminal-banner-caution-text": ["color-terminal-banner-caution-bg"],
+  "color-terminal-banner-caution-on-text": ["color-terminal-banner-caution-text"],
+  "color-terminal-banner-danger-text": ["color-terminal-banner-danger-bg"],
+  "color-terminal-banner-positive-text": ["color-terminal-banner-positive-bg"],
 };
 const TERMINAL_SEEN_ON = {
   "color-terminal-cursor": ["color-terminal-bg"],

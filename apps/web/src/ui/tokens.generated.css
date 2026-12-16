@@ -33,39 +33,42 @@
   --color-accent: light-dark(oklch(0.464 0.167 265.2), oklch(0.753 0.126 272.1));
   --color-accent-hover: light-dark(oklch(0.488 0.178 265.2), oklch(0.789 0.106 269.7));
   --color-on-accent: light-dark(oklch(0.991 0.003 106.4), oklch(0.185 0.005 248.1));
+  --color-inverse: light-dark(oklch(0.204 0.007 258.4), oklch(0.946 0.006 128.5));
+  --color-inverse-hover: light-dark(oklch(0.334 0.009 248.1), oklch(0.844 0.008 139.4));
+  --color-on-inverse: light-dark(oklch(0.991 0.003 106.4), oklch(0.185 0.005 248.1));
   --color-backdrop: light-dark(oklch(0.199 0.005 248.1 / 0.32), oklch(0 0 0 / 0.5));
   --color-link: light-dark(oklch(0.464 0.167 265.2), oklch(0.753 0.126 272.1));
   --color-focus-ring: light-dark(oklch(0.464 0.167 265.2), oklch(0.753 0.126 272.1));
   --color-tone-neutral-fg: light-dark(oklch(0.491 0.013 256.7), oklch(0.699 0.01 150.6));
   --color-tone-neutral-subtle: light-dark(oklch(0.959 0.005 117.9), oklch(0.241 0.01 248.2));
-  --color-tone-neutral-solid: light-dark(oklch(0.531 0.011 253.3), oklch(0.616 0.008 166.2));
-  --color-tone-neutral-solid-hover: light-dark(oklch(0.491 0.013 256.7), oklch(0.649 0.009 159.2));
+  --color-tone-neutral-solid: light-dark(oklch(0.491 0.013 256.7), oklch(0.699 0.01 150.6));
+  --color-tone-neutral-solid-hover: light-dark(oklch(0.518 0.013 252.2), oklch(0.74 0.012 149.8));
   --color-tone-neutral-on-solid: light-dark(oklch(0.991 0.003 106.4), oklch(0.185 0.005 248.1));
   --color-tone-accent-fg: light-dark(oklch(0.464 0.167 265.2), oklch(0.753 0.126 272.1));
   --color-tone-accent-subtle: light-dark(oklch(0.94 0.021 268.4), oklch(0.268 0.056 269.4));
   --color-tone-accent-solid: light-dark(oklch(0.464 0.167 265.2), oklch(0.753 0.126 272.1));
-  --color-tone-accent-solid-hover: light-dark(oklch(0.435 0.157 265.2), oklch(0.786 0.108 272.1));
+  --color-tone-accent-solid-hover: light-dark(oklch(0.488 0.178 265.2), oklch(0.789 0.106 269.7));
   --color-tone-accent-on-solid: light-dark(oklch(0.991 0.003 106.4), oklch(0.185 0.005 248.1));
   --color-tone-positive-fg: light-dark(oklch(0.484 0.103 160.1), oklch(0.756 0.142 159.9));
   --color-tone-positive-subtle: light-dark(oklch(0.942 0.023 161.7), oklch(0.28 0.049 157.1));
   --color-tone-positive-solid: light-dark(oklch(0.484 0.103 160.1), oklch(0.756 0.142 159.9));
-  --color-tone-positive-solid-hover: light-dark(oklch(0.453 0.096 160.1), oklch(0.788 0.133 159.9));
+  --color-tone-positive-solid-hover: light-dark(oklch(0.5109 0.1096 160), oklch(0.8003 0.1505 160.05));
   --color-tone-positive-on-solid: light-dark(oklch(0.991 0.003 106.4), oklch(0.185 0.005 248.1));
   --color-tone-caution-fg: light-dark(oklch(0.486 0.107 67.3), oklch(0.807 0.137 78.2));
   --color-tone-caution-subtle: light-dark(oklch(0.952 0.034 84.6), oklch(0.278 0.041 80));
   --color-tone-caution-solid: light-dark(oklch(0.486 0.107 67.3), oklch(0.807 0.137 78.2));
-  --color-tone-caution-solid-hover: light-dark(oklch(0.455 0.099 66.8), oklch(0.831 0.129 78.2));
+  --color-tone-caution-solid-hover: light-dark(oklch(0.51261 0.11415 65.964), oklch(0.84962 0.14387 79.67));
   --color-tone-caution-on-solid: light-dark(oklch(0.991 0.003 106.4), oklch(0.185 0.005 248.1));
   --color-tone-attention-fg: light-dark(oklch(0.534 0.181 32.8), oklch(0.719 0.177 35));
   --color-tone-attention-subtle: light-dark(oklch(0.94 0.025 39.4), oklch(0.27 0.049 35.8));
   --color-tone-attention-solid: light-dark(oklch(0.534 0.181 32.8), oklch(0.719 0.177 35));
-  --color-tone-attention-solid-hover: light-dark(oklch(0.506 0.183 32.9), oklch(0.758 0.146 35));
-  --color-tone-attention-on-solid: light-dark(oklch(1 0 0), oklch(0.168 0.031 41.1));
+  --color-tone-attention-solid-hover: light-dark(oklch(0.564 0.192 32.7), oklch(0.733 0.167 36.4));
+  --color-tone-attention-on-solid: light-dark(oklch(0.991 0.003 106.4), oklch(0.168 0.031 41.1));
   --color-tone-danger-fg: light-dark(oklch(0.534 0.181 32.8), oklch(0.719 0.177 35));
   --color-tone-danger-subtle: light-dark(oklch(0.94 0.025 39.4), oklch(0.27 0.049 35.8));
   --color-tone-danger-solid: light-dark(oklch(0.534 0.181 32.8), oklch(0.719 0.177 35));
-  --color-tone-danger-solid-hover: light-dark(oklch(0.506 0.183 32.9), oklch(0.758 0.146 35));
-  --color-tone-danger-on-solid: light-dark(oklch(1 0 0), oklch(0.168 0.031 41.1));
+  --color-tone-danger-solid-hover: light-dark(oklch(0.564 0.192 32.7), oklch(0.733 0.167 36.4));
+  --color-tone-danger-on-solid: light-dark(oklch(0.991 0.003 106.4), oklch(0.168 0.031 41.1));
   --space-2: 2px;
   --space-4: 4px;
   --space-6: 6px;
@@ -100,13 +103,14 @@
   --font-size-2xl: 1.375rem;
   --font-size-3xl: 1.625rem;
   --font-family-sans: Geist, "Geist Fallback", system-ui, sans-serif;
-  --font-family-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-family-mono: "JetBrainsMono NFM", "JetBrainsMono NFM Symbols", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-weight-regular: 400;
   --font-weight-semibold: 650;
   --font-weight-bold: 750;
   --z-base: 0;
   --z-dock: 2;
-  --z-key-bar: 5;
+  --z-key-bar: 4;
+  --z-scrim: 5;
   --z-drawer: 6;
   --z-popover: 8;
   --z-modal: 20;
@@ -121,7 +125,7 @@
   --easing-exit: cubic-bezier(0.3, 0, 1, 1);
   --typography-tag: 750 0.6875rem/1.4545454545454546 Geist, "Geist Fallback", system-ui, sans-serif;
   --typography-tag-letter-spacing: 0.44px;
-  --typography-kbd: 650 0.6875rem/1.4545454545454546 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --typography-kbd: 400 0.6875rem/1.4545454545454546 "JetBrainsMono NFM", "JetBrainsMono NFM Symbols", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --typography-kbd-letter-spacing: 0px;
   --typography-caption: 400 0.75rem/1.3333333333333333 Geist, "Geist Fallback", system-ui, sans-serif;
   --typography-caption-letter-spacing: 0px;
@@ -129,22 +133,26 @@
   --typography-label-sm-letter-spacing: 0px;
   --typography-label: 650 0.8125rem/1.3846153846153846 Geist, "Geist Fallback", system-ui, sans-serif;
   --typography-label-letter-spacing: 0px;
-  --typography-code: 400 0.8125rem/1.3846153846153846 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --typography-code: 400 0.8125rem/1.3846153846153846 "JetBrainsMono NFM", "JetBrainsMono NFM Symbols", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --typography-code-letter-spacing: 0px;
+  --typography-code-block: 400 0.8125rem/1.5384615384615385 "JetBrainsMono NFM", "JetBrainsMono NFM Symbols", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --typography-code-block-letter-spacing: 0px;
   --typography-body: 400 0.875rem/1.4285714285714286 Geist, "Geist Fallback", system-ui, sans-serif;
   --typography-body-letter-spacing: 0px;
   --typography-body-prose: 400 0.875rem/1.5 Geist, "Geist Fallback", system-ui, sans-serif;
   --typography-body-prose-letter-spacing: 0px;
   --typography-body-strong: 650 0.875rem/1.4285714285714286 Geist, "Geist Fallback", system-ui, sans-serif;
   --typography-body-strong-letter-spacing: 0px;
+  --typography-field: 400 0.875rem/1.4285714285714286 Geist, "Geist Fallback", system-ui, sans-serif;
+  --typography-field-letter-spacing: 0px;
   --typography-title: 750 1rem/1.375 Geist, "Geist Fallback", system-ui, sans-serif;
   --typography-title-letter-spacing: -0.08px;
   --typography-heading: 750 1.125rem/1.3333333333333333 Geist, "Geist Fallback", system-ui, sans-serif;
   --typography-heading-letter-spacing: -0.18px;
   --typography-display: 750 1.375rem/1.2727272727272727 Geist, "Geist Fallback", system-ui, sans-serif;
-  --typography-display-letter-spacing: -0.22px;
+  --typography-display-letter-spacing: -0.44px;
   --typography-display-compact: 750 1.625rem/1.2307692307692308 Geist, "Geist Fallback", system-ui, sans-serif;
-  --typography-display-compact-letter-spacing: -0.26px;
+  --typography-display-compact-letter-spacing: -0.52px;
   --elevation-0-surface: light-dark(oklch(0.991 0.003 106.4), oklch(0.185 0.005 248.1));
   --elevation-1-surface: light-dark(oklch(0.959 0.005 117.9), oklch(0.216 0.007 248.2));
   --elevation-1-border: light-dark(oklch(0.897 0.01 119.6), oklch(0.31 0.01 242));
@@ -155,8 +163,13 @@
   --elevation-3-surface: light-dark(oklch(1 0 0), oklch(0.241 0.01 248.2));
   --elevation-3-border: light-dark(oklch(0.897 0.01 119.6), oklch(0.31 0.01 242));
   --elevation-3-shadow: 0px 24px 60px 0px oklch(0 0 0 / 0.3);
+  --elevation-drawer-shadow-left: 16px 0px 40px 0px oklch(0 0 0 / 0.2);
+  --elevation-drawer-shadow-right: -16px 0px 40px 0px oklch(0 0 0 / 0.2);
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
+  --size-class-medium: 600px;
+  --size-class-expanded: 840px;
+  --size-class-large: 1200px;
 }
 
 :root[data-theme="light"] {
@@ -169,8 +182,12 @@
 
 @media (prefers-contrast: more) {
   :root {
+    --color-border: light-dark(oklch(0.571 0.009 248.4), oklch(0.616 0.008 166.2));
     --color-text-muted: light-dark(oklch(0.204 0.007 258.4), oklch(0.946 0.006 128.5));
     --color-link: light-dark(oklch(0.25 0.077 265.2), oklch(0.95 0.022 272.1));
+    --elevation-1-border: light-dark(oklch(0.571 0.009 248.4), oklch(0.616 0.008 166.2));
+    --elevation-2-border: light-dark(oklch(0.571 0.009 248.4), oklch(0.616 0.008 166.2));
+    --elevation-3-border: light-dark(oklch(0.571 0.009 248.4), oklch(0.616 0.008 166.2));
   }
 }
 
@@ -182,6 +199,7 @@
     --size-control: 44px;
     --size-row: 44px;
     --size-control-sm: 44px;
+    --typography-field: 400 1rem/1.375 Geist, "Geist Fallback", system-ui, sans-serif;
   }
 }
 
@@ -198,6 +216,28 @@
   color-scheme: light;
   --color-terminal-bg: oklch(0.991 0.003 106.4);
   --color-terminal-text: oklch(0.204 0.007 258.4);
+  --color-terminal-head: oklch(0.978 0.004 113);
+  --color-terminal-line: oklch(0.897 0.01 119.6);
+  --color-terminal-line-strong: oklch(0.772 0.005 155);
+  --color-terminal-raised: oklch(0.959 0.005 117.9);
+  --color-terminal-hover: oklch(0.931 0.008 121.6);
+  --color-terminal-bright: oklch(0.204 0.007 258.4);
+  --color-terminal-muted: oklch(0.491 0.013 256.7);
+  --color-terminal-dim: oklch(0.531 0.011 253.3);
+  --color-terminal-tone-positive: oklch(0.484 0.103 160.1);
+  --color-terminal-tone-caution: oklch(0.486 0.107 67.3);
+  --color-terminal-tone-danger: oklch(0.534 0.181 32.8);
+  --color-terminal-tone-accent: oklch(0.464 0.167 265.2);
+  --color-terminal-me: oklch(0.423 0.091 66.8);
+  --color-terminal-banner-caution-bg: oklch(0.952 0.034 84.6);
+  --color-terminal-banner-caution-text: oklch(0.423 0.091 66.8);
+  --color-terminal-banner-caution-line: oklch(0.808 0.075 79.1);
+  --color-terminal-banner-caution-on-text: oklch(0.991 0.003 106.4);
+  --color-terminal-banner-danger-bg: oklch(0.94 0.025 39.4);
+  --color-terminal-banner-danger-text: oklch(0.467 0.156 32.9);
+  --color-terminal-banner-positive-bg: oklch(0.942 0.023 161.7);
+  --color-terminal-banner-positive-text: oklch(0.421 0.088 160.1);
+  --color-terminal-banner-positive-line: oklch(0.801 0.054 161.2);
   --color-terminal-cursor: oklch(0.204 0.007 258.4);
   --color-terminal-selection: oklch(0.464 0.167 265.2);
   --color-terminal-selection-text: oklch(0.991 0.003 106.4);
@@ -216,13 +256,35 @@
   --color-terminal-ansi-bright-blue: oklch(0.464 0.167 265.2);
   --color-terminal-ansi-bright-magenta: oklch(0.464 0.167 305);
   --color-terminal-ansi-bright-cyan: oklch(0.464 0.079 205);
-  --color-terminal-ansi-bright-white: oklch(0.531 0.011 253.3);
+  --color-terminal-ansi-bright-white: oklch(0.491 0.013 256.7);
 }
 
 [data-terminal="dark"] {
   color-scheme: dark;
   --color-terminal-bg: oklch(0.173 0.007 178.7);
   --color-terminal-text: oklch(0.896 0.011 158.8);
+  --color-terminal-head: oklch(0.215 0.01 173.2);
+  --color-terminal-line: oklch(0.279 0.014 173.1);
+  --color-terminal-line-strong: oklch(0.361 0.02 171.4);
+  --color-terminal-raised: oklch(0.263 0.014 172.9);
+  --color-terminal-hover: oklch(0.317 0.016 171.2);
+  --color-terminal-bright: oklch(0.969 0.006 153.8);
+  --color-terminal-muted: oklch(0.727 0.015 162.3);
+  --color-terminal-dim: oklch(0.628 0.018 166.4);
+  --color-terminal-tone-positive: oklch(0.785 0.135 159.5);
+  --color-terminal-tone-caution: oklch(0.821 0.126 74.9);
+  --color-terminal-tone-danger: oklch(0.732 0.165 28.7);
+  --color-terminal-tone-accent: oklch(0.772 0.115 263.8);
+  --color-terminal-me: oklch(0.906 0.076 73.7);
+  --color-terminal-banner-caution-bg: oklch(0.298 0.042 73.8);
+  --color-terminal-banner-caution-text: oklch(0.895 0.07 83.1);
+  --color-terminal-banner-caution-line: oklch(0.463 0.061 79.4);
+  --color-terminal-banner-caution-on-text: oklch(0.195 0.021 79.8);
+  --color-terminal-banner-danger-bg: oklch(0.263 0.051 24.8);
+  --color-terminal-banner-danger-text: oklch(0.858 0.059 26.1);
+  --color-terminal-banner-positive-bg: oklch(0.322 0.041 162);
+  --color-terminal-banner-positive-text: oklch(0.85 0.102 160.9);
+  --color-terminal-banner-positive-line: oklch(0.479 0.079 160.2);
   --color-terminal-cursor: oklch(0.969 0.006 153.8);
   --color-terminal-selection: oklch(0.753 0.126 272.1);
   --color-terminal-selection-text: oklch(0.173 0.007 178.7);
