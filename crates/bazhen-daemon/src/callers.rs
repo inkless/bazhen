@@ -10,6 +10,7 @@ use axum::response::{IntoResponse, Response};
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::ids::AgentId;
+use bazhen_store::LiveTerminal;
 
 use crate::paired::{ThroughForwarder, Viewer};
 use crate::peer::{self, PeerRead, PeerSocket, Reading, Via};
@@ -62,31 +63,116 @@ pub(crate) trait Credentials {
     fn codex_agent(&mut self, thread: &str) -> rusqlite::Result<Option<AgentId>>;
 }
 
-/// The store's rows a caller is identified by, read through one connection.
-enum Stored<'a> {
-    /// A reader connection of its own, opened only once one is asked.
-    Fresh {
-        store: &'a Writer,
-        reader: Option<bazhen_store::Reader>,
-    },
-    /// The writer's own connection, opened at start: it reads the same rows where a new one can't
-    /// be opened, as when the store's files were removed from under the daemon, since it holds
-    /// them open.
-    Writers(&'a bazhen_store::Store),
+/// The store's rows a caller is identified by: its credentials, and the live terminals its
+/// process is matched against.
+trait Rows: Credentials {
+    fn live_terminals(&mut self) -> rusqlite::Result<Vec<LiveTerminal>>;
+}
+
+/// The store's rows, read through a reader connection of its own, opened only once one is asked.
+struct Stored<'a> {
+    store: &'a Writer,
+    reader: Option<bazhen_store::Reader>,
 }
 
 impl Stored<'_> {
     fn reads(&mut self) -> rusqlite::Result<bazhen_store::Reads<'_>> {
-        match self {
-            Self::Fresh { store, reader } => {
-                let opened = match reader.take() {
-                    Some(opened) => opened,
-                    None => store.reader()?,
-                };
-                Ok(reader.insert(opened).reads())
-            }
-            Self::Writers(store) => Ok(store.reads()),
+        let opened = match self.reader.take() {
+            Some(opened) => opened,
+            None => self.store.reader()?,
+        };
+        Ok(self.reader.insert(opened).reads())
+    }
+}
+
+impl Rows for Stored<'_> {
+    fn live_terminals(&mut self) -> rusqlite::Result<Vec<LiveTerminal>> {
+        self.reads()?.live_terminals()
+    }
+}
+
+/// The rows a caller is identified by, read up front through the writer's own connection, opened
+/// at start: it reads the same rows where a new one can't be opened, as when the store's files
+/// were removed from under the daemon, since it holds them open. Only the rows are read there,
+/// each credential by the key the caller presents, so nothing of the caller's process is probed
+/// on the writer, whose one thread every write waits on.
+struct Held {
+    presented: Presented,
+    terminals: Option<Vec<LiveTerminal>>,
+    token: Option<AgentId>,
+    untokened: bool,
+    on_thread: Option<AgentId>,
+}
+
+impl Held {
+    /// The rows `presented` names, and with `peered` the live terminals, from `reads`.
+    fn read(
+        reads: bazhen_store::Reads<'_>,
+        presented: Presented,
+        peered: bool,
+    ) -> rusqlite::Result<Self> {
+        let token = match &presented.token {
+            Some(token) => crate::tokens::agent_of(reads, token)?,
+            None => None,
+        };
+        let untokened = match &presented.said {
+            Some(said) => reads.agent_untokened(said)?,
+            None => false,
+        };
+        let on_thread = match &presented.thread {
+            Some(thread) => reads
+                .served_on(HarnessId::Codex, thread)?
+                .as_deref()
+                .and_then(AgentId::parse),
+            None => None,
+        };
+        let terminals = if peered {
+            Some(reads.live_terminals()?)
+        } else {
+            None
+        };
+        Ok(Self {
+            presented,
+            terminals,
+            token,
+            untokened,
+            on_thread,
+        })
+    }
+
+    /// `found` where `key` is the one the caller presented, which alone was read.
+    fn by<T: Clone>(presented: Option<&String>, key: &str, found: &T) -> rusqlite::Result<T> {
+        if presented.is_some_and(|presented| presented == key) {
+            Ok(found.clone())
+        } else {
+            Err(rusqlite::Error::InvalidParameterName(format!(
+                "{key}, which the caller didn't present, so it wasn't read"
+            )))
         }
+    }
+}
+
+impl Credentials for Held {
+    fn agent_of(&mut self, token: &str) -> rusqlite::Result<Option<AgentId>> {
+        Self::by(self.presented.token.as_ref(), token, &self.token)
+    }
+
+    fn untokened(&mut self, agent_id: &str) -> rusqlite::Result<bool> {
+        Self::by(self.presented.said.as_ref(), agent_id, &self.untokened)
+    }
+
+    fn codex_agent(&mut self, thread: &str) -> rusqlite::Result<Option<AgentId>> {
+        Self::by(self.presented.thread.as_ref(), thread, &self.on_thread)
+    }
+}
+
+impl Rows for Held {
+    fn live_terminals(&mut self) -> rusqlite::Result<Vec<LiveTerminal>> {
+        self.terminals.take().ok_or_else(|| {
+            rusqlite::Error::InvalidParameterName(
+                "the live terminals, read only for a caller on a socket".to_owned(),
+            )
+        })
     }
 }
 
@@ -404,8 +490,9 @@ pub(crate) async fn identified(
 
 /// `identified`, with how the caller's process is the agent it reads as, where it is one's. The
 /// store's rows are read through a reader of its own, and where that can't open or read them,
-/// through the writer's connection, which reads the same rows: never without them. Where neither
-/// can, the caller is no one, and the error says why each failed.
+/// through the writer's connection, which reads the same rows: never without them. Either way the
+/// caller's process is read off the runtime and off the writer. Where neither connection can read
+/// the rows, the caller is no one, and the error says why each failed.
 async fn identified_how(
     shared: &Shared,
     read: Option<PeerRead>,
@@ -421,7 +508,7 @@ async fn identified_how(
             presented.clone(),
         );
         tokio::task::spawn_blocking(move || {
-            let mut stored = Stored::Fresh {
+            let mut stored = Stored {
                 store: &store,
                 reader: None,
             };
@@ -434,34 +521,34 @@ async fn identified_how(
         Ok(found) => return Ok(found),
         Err(err) => err.to_string(),
     };
-    let warned_again = Arc::clone(&warned);
-    let held = shared
+    let (keys, peered) = (presented.clone(), read.is_some());
+    let mut held = match shared
         .store
-        .run(move |store| {
-            identify_from(
-                &mut Stored::Writers(store),
-                read,
-                &presented,
-                &warned_again,
-                probes,
-            )
-        })
-        .await;
-    match held {
-        Ok(Ok(found)) => {
-            warned.store_unopened(&unopened);
-            Ok(found)
+        .run(move |store| Held::read(store.reads(), keys, peered))
+        .await
+    {
+        Ok(Ok(held)) => held,
+        Ok(Err(err)) => {
+            return Err(format!(
+                "{unopened}, nor can the writer's connection read it: {err}"
+            ));
         }
-        Ok(Err(err)) => Err(format!(
-            "{unopened}, nor can the writer's connection read it: {err}"
-        )),
-        Err(closed) => Err(format!("{unopened}, and {closed}")),
-    }
+        Err(closed) => return Err(format!("{unopened}, and {closed}")),
+    };
+    let warned_again = Arc::clone(&warned);
+    let found = tokio::task::spawn_blocking(move || {
+        identify_from(&mut held, read, &presented, &warned_again, probes)
+    })
+    .await
+    .map_err(|err| format!("{unopened}, and placing the caller failed: {err}"))?
+    .map_err(|err| format!("{unopened}, and the writer's rows don't place the caller: {err}"))?;
+    warned.store_unopened(&unopened);
+    Ok(found)
 }
 
 /// Who called, by `read` and what it `presented`, from the rows `stored` reads.
 fn identify_from(
-    stored: &mut Stored<'_>,
+    stored: &mut impl Rows,
     read: Option<PeerRead>,
     presented: &Presented,
     warned: &peer::Warned,
@@ -470,7 +557,7 @@ fn identify_from(
     let reading = read
         .map(|read| {
             peer::reading(read, warned, probes, || {
-                Ok::<_, rusqlite::Error>(peer::terminal_pids(&stored.reads()?.live_terminals()?))
+                Ok::<_, rusqlite::Error>(peer::terminal_pids(&stored.live_terminals()?))
             })
         })
         .transpose()?;
@@ -486,18 +573,20 @@ fn forbidden(message: &str) -> Response {
     fail(StatusCode::FORBIDDEN, ErrorCode::Forbidden, message)
 }
 
+/// What every caller is told while the store can't be read through any connection.
+const UNPLACED: &str =
+    "the store can't be read, so the caller can't be told apart from an agent; restart the daemon";
+
 /// The answer to every caller while the store can't be read through any connection: with no
 /// terminal's processes to match it against, nobody can be told from an agent, the human
 /// included. Trying again won't help until the daemon is restarted, so it carries no retry-after.
+/// Why goes to the log alone, as the caller may be an agent, and it names the store's files.
 fn unplaced(why: &str) -> Response {
     tracing::error!("bazhen: refused a caller: the store can't be read: {why}");
     fail(
         StatusCode::SERVICE_UNAVAILABLE,
         ErrorCode::Unavailable,
-        &format!(
-            "the store can't be read, so the caller can't be told from an agent: {why}; restart \
-             the daemon"
-        ),
+        UNPLACED,
     )
 }
 
@@ -838,7 +927,7 @@ mod tests {
             .unwrap();
         let (writer, thread) =
             crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
-        let mut stored = Stored::Fresh {
+        let mut stored = Stored {
             store: &writer,
             reader: None,
         };
@@ -1663,13 +1752,82 @@ mod tests {
             thread.finish();
         }
 
+        /// Placing a caller through the writer's connection reads only the rows there: a probe of
+        /// the caller's process that panics, as one of a process a caller controls might, fails
+        /// that caller alone, and the writer goes on serving everyone after it.
+        #[test]
+        fn a_probe_that_panics_placing_a_caller_through_the_writers_connection_leaves_the_writer_serving()
+         {
+            const PANICKING: crate::peer::Probes<'static> = crate::peer::Probes {
+                served: &|_| panic!("a probe of the caller's process panicked"),
+                daemon_line: &|| Ok(Vec::new()),
+            };
+            let (dir, store, thread) = daemon();
+            std::fs::remove_dir_all(dir.path()).unwrap();
+            // In agent 1's terminal's session, yet not under it: whether an app-server runs there
+            // is probed.
+            let orphan = Peer {
+                session: Some(pid(100)),
+                ..peer(5000, &[1], None)
+            };
+            let probed = ask(
+                router(&store, Some(reading(Ok(orphan)).with_probes(PANICKING))),
+                "GET",
+                "/v1/caller",
+                &[],
+                None,
+                true,
+            );
+            let humans = || Some(reading(Ok(peer(5000, &[1], None))));
+            let after = ask(
+                router(&store, humans()),
+                "GET",
+                "/v1/caller",
+                &[],
+                None,
+                true,
+            );
+            assert_eq!((probed.0, after), (503, (200, json!({ "agentId": null }))));
+            thread.finish();
+        }
+
+        /// Health tells the human's clients why the store can't be opened, as `SQLite` says it,
+        /// naming the store's files, and an agent only that it can't.
+        #[test]
+        fn tells_an_agent_in_health_only_that_the_store_cant_be_opened() {
+            let (dir, store, thread) = daemon();
+            std::fs::remove_dir_all(dir.path()).unwrap();
+            let unreadable = |line: &[i32]| {
+                let peers = Some(reading(Ok(peer(5000, line, None))));
+                let (status, body) =
+                    ask(router(&store, peers), "GET", "/v1/health", &[], None, true);
+                (
+                    status,
+                    body["store"]["unreadable"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned(),
+                )
+            };
+            let path = dir.path().join("bazhen.db");
+            assert_eq!(
+                (unreadable(&[100, 10, 1]), unreadable(&[1])),
+                (
+                    (200, crate::routes::UNREADABLE.to_owned()),
+                    (
+                        200,
+                        format!("unable to open database file: {}", path.display())
+                    )
+                )
+            );
+            thread.finish();
+        }
+
         /// A store neither a reader nor the writer's connection can read places nobody: every
         /// caller is told so, the human asking to stop included, and none is let through as the
         /// human, whether the writer has closed or reads the store and fails.
         #[test]
         fn places_nobody_while_no_connection_can_read_the_store_the_humans_stop_included() {
-            const SAYS: &str =
-                "the store can't be read, so the caller can't be told from an agent: ";
             let (dir, failing, thread) = daemon();
             rusqlite::Connection::open(dir.path().join("bazhen.db"))
                 .unwrap()
@@ -1682,14 +1840,8 @@ mod tests {
                 placed(store)
                     .into_iter()
                     .map(|(status, body)| {
-                        let message = body["message"].as_str().unwrap_or_default();
-                        let says = message.starts_with(SAYS);
                         let error = body["error"].as_str().unwrap_or_default().to_owned();
-                        (
-                            status,
-                            error,
-                            says && message.ends_with("; restart the daemon"),
-                        )
+                        (status, error, body["message"] == crate::callers::UNPLACED)
                     })
                     .collect()
             };

@@ -308,16 +308,30 @@ fn hostname() -> String {
         .into_owned()
 }
 
+/// Why the store can't be read, as an agent is told it: why exactly names the store's files, and
+/// goes to the human's clients alone.
+pub(crate) const UNREADABLE: &str = "a connection of its own can't be opened";
+
 /// The daemon's health, with its runtime's read as it is asked, and why the store can't be opened
 /// where it can't.
-async fn health(State(shared): State<Shared>) -> Response {
+async fn health(
+    State(shared): State<Shared>,
+    caller: Option<Extension<callers::Caller>>,
+) -> Response {
     let mut health = HealthResponse::clone(&shared.health);
     if let Some(shells) = &shared.shells {
         health.runtimes = vec![shells.terminals().health().await];
     }
     let store = shared.store.clone();
+    let agent = callers::caller_of(caller).is_some();
     health.store = match tokio::task::spawn_blocking(move || store.unreadable()).await {
-        Ok(unreadable) => unreadable.map(|unreadable| StoreHealth { unreadable }),
+        Ok(unreadable) => unreadable.map(|unreadable| StoreHealth {
+            unreadable: if agent {
+                UNREADABLE.to_owned()
+            } else {
+                unreadable
+            },
+        }),
         Err(err) => return internal(&err),
     };
     axum::Json(health).into_response()
