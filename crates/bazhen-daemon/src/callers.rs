@@ -69,17 +69,32 @@ trait Rows: Credentials {
     fn live_terminals(&mut self) -> rusqlite::Result<Vec<LiveTerminal>>;
 }
 
-/// The store's rows, read through a reader connection of its own, opened only once one is asked.
+/// The store's rows, read through a reader connection of its own, opened only once one is asked,
+/// and only one that reads the store itself ([`Writer::reader_of_its_store`]).
 struct Stored<'a> {
     store: &'a Writer,
     reader: Option<bazhen_store::Reader>,
+    /// Why no reader was used: none opened, or the one that did doesn't read the store itself.
+    unopened: Option<String>,
 }
 
-impl Stored<'_> {
+impl<'a> Stored<'a> {
+    fn new(store: &'a Writer) -> Self {
+        Self {
+            store,
+            reader: None,
+            unopened: None,
+        }
+    }
+
     fn reads(&mut self) -> rusqlite::Result<bazhen_store::Reads<'_>> {
-        let opened = match self.reader.take() {
-            Some(opened) => opened,
-            None => self.store.reader()?,
+        let opened = if let Some(opened) = self.reader.take() {
+            opened
+        } else {
+            self.store.reader_of_its_store().map_err(|why| {
+                self.unopened = Some(why);
+                rusqlite::Error::InvalidQuery
+            })?
         };
         Ok(self.reader.insert(opened).reads())
     }
@@ -489,8 +504,9 @@ pub(crate) async fn identified(
 }
 
 /// `identified`, with how the caller's process is the agent it reads as, where it is one's. The
-/// store's rows are read through a reader of its own, and where that can't open or read them,
-/// through the writer's connection, which reads the same rows: never without them. Either way the
+/// store's rows are read through a reader of its own, and where that can't open or read them, or
+/// reads a file at the store's path that isn't the writer's, through the writer's connection,
+/// which reads the store's own rows: never without them. Either way the
 /// caller's process is read off the runtime and off the writer. Where neither connection can read
 /// the rows, the caller is no one, and the error says why each failed.
 async fn identified_how(
@@ -508,18 +524,29 @@ async fn identified_how(
             presented.clone(),
         );
         tokio::task::spawn_blocking(move || {
-            let mut stored = Stored {
-                store: &store,
-                reader: None,
-            };
-            identify_from(&mut stored, read, &presented, &warned, probes)
+            let mut stored = Stored::new(&store);
+            // Rows read from a file that isn't the writer's, or reads older than the store, aren't
+            // the store's: a new store made at its path knows none of the live terminals, so
+            // every agent would read as the human. The writer's connection reads the store's own.
+            // Checked as the reader opens, so none are taken from such a file, nor its callers'
+            // processes read against it, and the file again after the reads, so one swapped in
+            // during them is refused too.
+            let found = identify_from(&mut stored, read, &presented, &warned, probes);
+            if let Some(unopened) = stored.unopened.take() {
+                return Err(unopened);
+            }
+            let found = found.map_err(|err| err.to_string())?;
+            if stored.reader.is_some() {
+                store.holds_its_path()?;
+            }
+            Ok::<_, String>(found)
         })
         .await
         .map_err(|err| err.to_string())?
     };
     let unopened = match fresh {
         Ok(found) => return Ok(found),
-        Err(err) => err.to_string(),
+        Err(err) => err,
     };
     let (keys, peered) = (presented.clone(), read.is_some());
     let mut held = match shared
@@ -927,10 +954,7 @@ mod tests {
             .unwrap();
         let (writer, thread) =
             crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
-        let mut stored = Stored {
-            store: &writer,
-            reader: None,
-        };
+        let mut stored = Stored::new(&writer);
         let answers = threads.map(|thread| {
             identify(
                 &mut stored,
@@ -1437,6 +1461,104 @@ mod tests {
         }
     }
 
+    /// A store whose agent 1 runs on `TOKEN`, bound to `THREAD`, in one terminal, and whose
+    /// agent 3 runs from before agents had tokens: the rows `Held` reads, and the directory it
+    /// lives in.
+    fn held_store() -> (crate::testing::TempDir, bazhen_store::Store) {
+        let dir = crate::testing::TempDir::new("held");
+        let path = dir.path().join("bazhen.db");
+        drop(bazhen_store::Store::open(&path).unwrap());
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch(&format!(
+                "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+                   SELECT id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{{}}' FROM host;
+                 INSERT INTO environments (id, kind, created_event_id) VALUES ('env_local', 'local', 1);
+                 INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+                   token_hash, external_ref, created_event_id, updated_event_id) VALUES
+                   ('{one}', 'env_local', 'codex', 'p', '/', 'running', '{token}',
+                    '{{\"kind\":\"codex-thread\",\"id\":\"{THREAD}\"}}', 1, 1);
+                 INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+                   untokened, created_event_id, updated_event_id) VALUES
+                   ('{three}', 'env_local', 'claude-code', 'p', '/', 'running', 1, 1, 1);
+                 INSERT INTO terminals (id, host_id, state, generation, locator, kind,
+                   agent_session_id, created_event_id, updated_event_id)
+                   SELECT 'term_1', id, 'running', 0, '{{\"childPid\":\"100\",\"holderPid\":\"10\"}}',
+                     'agent', '{one}', 1, 1 FROM host;",
+                one = tokened().as_str(),
+                three = agent('3').as_str(),
+                token = crate::tokens::hash_of(TOKEN),
+            ))
+            .unwrap();
+        let store = bazhen_store::Store::open(&path).unwrap();
+        (dir, store)
+    }
+
+    /// The rows read through the writer's connection are only those the caller presented the
+    /// keys of: each answers as the store does, and a key it didn't present fails rather than
+    /// reading as no agent's.
+    #[test]
+    fn held_answers_only_the_keys_the_caller_presented_and_fails_any_other() {
+        let (_dir, store) = held_store();
+        let presented = Presented {
+            token: Some(TOKEN.to_owned()),
+            said: Some(agent('3').as_str().to_owned()),
+            thread: Some(THREAD.to_owned()),
+            thread_agent: None,
+        };
+        let mut held = Held::read(store.reads(), presented, false).unwrap();
+        let other = "an-agent-not-presented";
+        assert_eq!(
+            (
+                held.agent_of(TOKEN).ok(),
+                held.untokened(agent('3').as_str()).ok(),
+                held.codex_agent(THREAD).ok(),
+                held.agent_of(STALE).is_err(),
+                held.untokened(other).is_err(),
+                held.codex_agent(other).is_err(),
+            ),
+            (
+                Some(Some(tokened())),
+                Some(true),
+                Some(Some(tokened())),
+                true,
+                true,
+                true
+            )
+        );
+        let mut presenting_nothing =
+            Held::read(store.reads(), Presented::default(), false).unwrap();
+        assert_eq!(
+            (
+                presenting_nothing.agent_of(TOKEN).is_err(),
+                presenting_nothing.untokened(tokened().as_str()).is_err(),
+                presenting_nothing.codex_agent(THREAD).is_err(),
+            ),
+            (true, true, true),
+            "a caller presenting nothing"
+        );
+    }
+
+    /// The live terminals read through the writer's connection are read for a caller on a socket
+    /// and given once: asked again, or for a caller on none, they fail rather than read as none.
+    #[test]
+    fn held_gives_the_live_terminals_once_and_only_for_a_caller_on_a_socket() {
+        let (_dir, store) = held_store();
+        let mut peered = Held::read(store.reads(), Presented::default(), true).unwrap();
+        let mut unpeered = Held::read(store.reads(), Presented::default(), false).unwrap();
+        assert_eq!(
+            (
+                peered
+                    .live_terminals()
+                    .ok()
+                    .map(|terminals| terminals.len()),
+                peered.live_terminals().is_err(),
+                unpeered.live_terminals().is_err(),
+            ),
+            (Some(1), true, true)
+        );
+    }
+
     mod guarded {
         use std::os::fd::AsFd as _;
         use std::os::unix::net::UnixStream;
@@ -1463,6 +1585,14 @@ mod tests {
         /// A store where agent 1 runs on `TOKEN`, bound to `THREAD`, its child pid 100 under a
         /// holder of pid 10, and agent 2 is closing on `CLOSING_TOKEN`.
         fn daemon() -> (TempDir, Writer, Thread) {
+            let (dir, path) = stocked();
+            let (store, thread) =
+                writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+            (dir, store, thread)
+        }
+
+        /// The store `daemon` serves, not yet opened, and its path.
+        fn stocked() -> (TempDir, std::path::PathBuf) {
             let dir = TempDir::new("guarded");
             let path = dir.path().join("bazhen.db");
             drop(bazhen_store::Store::open(&path).unwrap());
@@ -1487,9 +1617,7 @@ mod tests {
                     closing = crate::tokens::hash_of(CLOSING_TOKEN),
                 ))
                 .unwrap();
-            let (store, thread) =
-                writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
-            (dir, store, thread)
+            (dir, path)
         }
 
         fn pid(raw: i32) -> Pid {
@@ -1819,6 +1947,202 @@ mod tests {
                         format!("unable to open database file: {}", path.display())
                     )
                 )
+            );
+            thread.finish();
+        }
+
+        /// The answers `placed` gives but health's.
+        fn but_health(answers: &[(u16, Value)]) -> Vec<(u16, Value)> {
+            answers
+                .iter()
+                .enumerate()
+                .filter(|(at, _)| *at != 3)
+                .map(|(_, answer)| answer.clone())
+                .collect()
+        }
+
+        /// Whether `store` says, in health, that the file at its path isn't its own.
+        fn says_replaced(store: &Writer, answers: &[(u16, Value)]) -> (bool, bool) {
+            (
+                store
+                    .unreadable()
+                    .is_some_and(|why| why.contains("isn't the one the daemon opened")),
+                answers[3].1["store"].is_object(),
+            )
+        }
+
+        /// A new store made at the store's path, as a second daemon or a reinstall makes one,
+        /// opens and reads without error, and knows no live terminal: each caller is still placed
+        /// as before, from the store the writer opened, so an agent is still refused the human's
+        /// stop, and health says the file at the path isn't the store. Until then each was placed
+        /// through a reader of its own, not the writer's connection.
+        #[test]
+        fn places_each_caller_as_before_once_a_new_store_is_made_at_its_path() {
+            const FELL_BACK: &str = "identified through the store's writing connection";
+            let (dir, store, thread) = daemon();
+            let said = crate::shells::tests::Said::default();
+            let _logging = said.logging();
+            let before = placed(&store);
+            let fell_back_before = said.times(FELL_BACK);
+            std::fs::remove_dir_all(dir.path()).unwrap();
+            std::fs::create_dir_all(dir.path()).unwrap();
+            drop(bazhen_store::Store::open(&dir.path().join("bazhen.db")).unwrap());
+            let after = placed(&store);
+            assert_eq!(
+                (
+                    fell_back_before,
+                    said.times(FELL_BACK) > 0,
+                    says_replaced(&store, &after),
+                    but_health(&after)
+                ),
+                (0, true, (true, true), but_health(&before)),
+                "before: {before:#?}"
+            );
+            thread.finish();
+        }
+
+        /// A copy of the store put at its path, as one restored from before agent 1's terminal was
+        /// recorded, is the same store by its rows, yet not the file the writer opened: each
+        /// caller is still placed from the writer's rows, which know the terminal.
+        #[test]
+        fn places_each_caller_as_before_once_an_older_copy_of_the_store_is_put_at_its_path() {
+            let (dir, store, thread) = daemon();
+            let before = placed(&store);
+            let path = dir.path().join("bazhen.db");
+            let elsewhere = TempDir::new("guarded-copy");
+            let copy = elsewhere.path().join("copy.db");
+            rusqlite::Connection::open(&path)
+                .unwrap()
+                .execute("VACUUM INTO ?1", [copy.to_str().unwrap()])
+                .unwrap();
+            rusqlite::Connection::open(&copy)
+                .unwrap()
+                .execute_batch("DELETE FROM terminals")
+                .unwrap();
+            std::fs::remove_dir_all(dir.path()).unwrap();
+            std::fs::create_dir_all(dir.path()).unwrap();
+            std::fs::copy(&copy, &path).unwrap();
+            let after = placed(&store);
+            assert_eq!(
+                (says_replaced(&store, &after), but_health(&after)),
+                ((true, true), but_health(&before)),
+                "before: {before:#?}"
+            );
+            thread.finish();
+        }
+
+        /// Commits an event through `store`'s writer, which says the store committed it.
+        fn commit_one(store: &Writer) {
+            let created = bazhen_store::NewEvent::TaskCreated {
+                task: bazhen_protocol::ids::TaskId::mint(1, [3; 16]),
+                actor: "human".to_owned(),
+                payload: bazhen_protocol::events::TaskCreated {
+                    title: "Ship".to_owned(),
+                    brief: "b".to_owned(),
+                    owner_agent_id: None,
+                    parent_task_id: None,
+                    delegated_from: bazhen_protocol::nullable::Nullable::Null,
+                },
+            };
+            runtime()
+                .block_on(store.run(move |store| store.write(|w| w.append(&created))))
+                .unwrap()
+                .unwrap();
+        }
+
+        /// A file put at the store's path as the daemon starts, after its store opened and before
+        /// the writer read which file is at the path, is taken for the writer's own, yet holds
+        /// less than the store has committed, as an older copy of it does: each caller is placed
+        /// from the writer's rows, and health says the file reads older than the store.
+        #[test]
+        fn places_each_caller_as_before_from_a_file_at_its_path_older_than_the_store() {
+            let (dir, path) = stocked();
+            let older = dir.path().join("older.db");
+            rusqlite::Connection::open(&path)
+                .unwrap()
+                .execute("VACUUM INTO ?1", [older.to_str().unwrap()])
+                .unwrap();
+            rusqlite::Connection::open(&older)
+                .unwrap()
+                .execute_batch("DELETE FROM terminals")
+                .unwrap();
+            let (store, thread) =
+                writer::start(bazhen_store::Store::open(&path).unwrap(), &older).unwrap();
+            // What the same store answers, served as the daemon serves it.
+            let (_whole_dir, whole, whole_thread) = daemon();
+            let before = placed(&whole);
+            whole_thread.finish();
+            commit_one(&store);
+            let after = placed(&store);
+            assert_eq!(
+                (
+                    store
+                        .unreadable()
+                        .is_some_and(|why| why.contains("reads older than the store")),
+                    but_health(&after)
+                ),
+                (true, but_health(&before)),
+                "before: {before:#?}"
+            );
+            thread.finish();
+        }
+
+        /// The store's write-ahead log and its index removed under a running daemon, as a cleaner
+        /// taking them for junk might, leave the file at its path the writer's, holding only what
+        /// was checkpointed into it. The daemon's own readers share the writer's index of the log,
+        /// so a reader opened since fails rather than reading the file alone: an agent whose
+        /// terminal was recorded after is still refused the human's stop, placed from the
+        /// writer's rows, and health says the store can't be read. It pins that fallback; a file
+        /// reading older than the store is pinned by
+        /// `places_each_caller_as_before_from_a_file_at_its_path_older_than_the_store`.
+        #[test]
+        fn refuses_an_agent_the_stop_once_the_stores_write_ahead_log_is_removed() {
+            let (dir, store, thread) = daemon();
+            let three = agent('3');
+            // Agent 3 and its terminal, recorded once the store had opened, so in its log alone;
+            // then an event through the writer, which says the store committed it.
+            rusqlite::Connection::open(dir.path().join("bazhen.db"))
+                .unwrap()
+                .execute_batch(&format!(
+                    "INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+                       created_event_id, updated_event_id) VALUES
+                       ('{three}', 'env_local', 'claude-code', 'p', '/', 'running', 1, 1);
+                     INSERT INTO terminals (id, host_id, state, generation, locator, kind,
+                       agent_session_id, created_event_id, updated_event_id)
+                       SELECT 'term_3', id, 'running', 0,
+                         '{{\"childPid\":\"300\",\"holderPid\":\"30\"}}', 'agent', '{three}', 1, 1
+                       FROM host;",
+                    three = three.as_str(),
+                ))
+                .unwrap();
+            commit_one(&store);
+            let stop = || {
+                let agents = Some(reading(Ok(peer(5000, &[300, 30, 1], None))));
+                ask(
+                    router(&store, agents),
+                    "POST",
+                    "/v1/daemon/stop",
+                    &[],
+                    None,
+                    true,
+                )
+            };
+            let before = stop();
+            for file in ["bazhen.db-wal", "bazhen.db-shm"] {
+                std::fs::remove_file(dir.path().join(file)).unwrap();
+            }
+            let after = stop();
+            let agents = refused(
+                "forbidden",
+                &format!(
+                    "an agent can't stop the daemon: the caller, pid 5000, was started from {}'s \
+                     terminal",
+                    three.as_str()
+                ),
+            );
+            assert_eq!(
+                (before, after, store.unreadable().is_some()),
+                (agents.clone(), agents, true)
             );
             thread.finish();
         }
