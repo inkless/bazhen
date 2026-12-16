@@ -16,10 +16,6 @@ pub const GUARD_FORM: &str = "Guard: <file> › <title>: <what the break does>";
 /// Why falsify matches a `Control:` line naming a test by the name alone, and runs no break of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ByName {
-    /// Written with `.each` or `.for`, whose cases vitest titles from its title, filling in any
-    /// placeholder, so no result may have the title as written. Only HEAD's run tells, and a test
-    /// it has a result of is judged as any other.
-    Formatted,
     /// The base's corpus can't be read, so HEAD's new cases count as one test whose title isn't
     /// known.
     UnreadCorpus,
@@ -30,34 +26,13 @@ impl ByName {
     #[must_use]
     pub fn why(&self) -> String {
         match self {
-            Self::Formatted => "vitest titles each case from its title".to_owned(),
             Self::UnreadCorpus => "the base's corpus can't be read".to_owned(),
         }
-    }
-
-    /// Whether falsify knows before any test runs that a control of such a test is matched by
-    /// name: for all but a `Formatted` one, which HEAD's run decides.
-    #[must_use]
-    pub fn before_runs(&self) -> bool {
-        !matches!(self, Self::Formatted)
     }
 
     /// What the advice to such tests that no line names starts with, before the lines to add.
     fn advice(&self) -> &'static str {
         match self {
-            Self::Formatted => {
-                "These are written with .each or .for, so vitest titles each case from the \
-                 test's title, filling in its placeholders (%s, $name), and falsify may find no \
-                 result under the title to run a break of. Each needs a control of its own: a \
-                 commit on the branch whose message holds a ```diff block breaking the source the \
-                 test imports, and a line naming the test by its file and its title as written, \
-                 placeholders and all, not by one case's title. The names of the describe blocks \
-                 around it may stand between, as written too, leaving out any with a colon in it, \
-                 and one line controls every case. \
-                 Falsify runs the break if HEAD's run has a result under that title, and takes the \
-                 line alone if it has none, so break the code by hand first and confirm every case \
-                 fails on an assertion of its own:"
-            }
             Self::UnreadCorpus => {
                 "Falsify couldn't read the base's corpus, so it can't tell which cases are new, \
                  or run a break of them. Break the code by hand, confirm the new cases fail on \
@@ -305,8 +280,6 @@ fn verdict_lines(found: &Found<'_>) -> Vec<String> {
     for r in found.results {
         let by_name = match &r.by_name {
             Some(by_name) if r.outcome == Outcome::Invalid => {
-                // Before HEAD's run, falsify doesn't know a `Formatted` one's line would be taken
-                // by name: one HEAD has a result of gets its break run.
                 let state = if named_by_controls.contains(&r.test) {
                     "controlled by name"
                 } else {
@@ -515,7 +488,9 @@ fn controls_needed(found: &Found<'_>) -> Vec<String> {
             "Each needs a control of its own: a commit on the branch whose message holds a \
              ```diff block breaking the source the test imports, and a line naming the test by \
              its file and title. Falsify applies the break, and the test must pass at HEAD and \
-             fail under it on an assertion of its own:\n{}",
+             fail under it on an assertion of its own. A test written with .each or .for is \
+             named by its title as written, placeholders and all, not by one case's title, and \
+             every case must pass at HEAD and fail under the break:\n{}",
             indented(&lines(&breakable))
         ));
     }
@@ -537,16 +512,14 @@ fn controls_needed(found: &Found<'_>) -> Vec<String> {
             indented(&files)
         ));
     }
-    for kind in [ByName::Formatted, ByName::UnreadCorpus] {
-        let of_kind: Vec<&Judged> = by_name
-            .iter()
-            .filter(|r| r.by_name.as_ref() == Some(&kind))
-            .copied()
-            .collect();
-        let tests = unmoved(&of_kind);
-        if !tests.is_empty() {
-            err.push(format!("{}\n{}", kind.advice(), indented(&lines(&tests))));
-        }
+    // The base's unread corpus is the one way a test comes to be matched by name.
+    let corpus = unmoved(&by_name);
+    if !corpus.is_empty() {
+        err.push(format!(
+            "{}\n{}",
+            ByName::UnreadCorpus.advice(),
+            indented(&lines(&corpus))
+        ));
     }
     err.extend(renames_hint(&uncontrolled, found.renames));
     err
@@ -663,22 +636,21 @@ mod tests {
             failure: Some("expected 1".to_owned()),
             ..Judged::new(t("a.test.ts", "kills"), Outcome::Killed)
         });
-        // Each is written with .each, and HEAD's run had no result under its title, so a line naming
-        // it controls it.
+        // Each is matched by name, so a line naming it controls it.
         results.push(Judged {
             no_report: Some("the unit run: it exited with code 1".to_owned()),
-            by_name: Some(ByName::Formatted),
+            by_name: Some(ByName::UnreadCorpus),
             ..Judged::new(t("a.test.ts", "stopped"), Outcome::Invalid)
         });
         results.push(Judged {
             unrelated: true,
-            by_name: Some(ByName::Formatted),
+            by_name: Some(ByName::UnreadCorpus),
             ..Judged::new(t("b.test.ts", "other"), Outcome::Invalid)
         });
         results.push(Judged {
             unbuilt: vec!["release/bazhen-new".to_owned(), "debug/x".to_owned()],
             failure: Some("spawn ENOENT".to_owned()),
-            by_name: Some(ByName::Formatted),
+            by_name: Some(ByName::UnreadCorpus),
             ..Judged::new(t("c.test.ts", "runs"), Outcome::Invalid)
         });
         let moved = [MovedCase {
@@ -701,9 +673,9 @@ mod tests {
                     "  CONTROLLED bazhen-x › m::tests::t (by the break in 0123456789ab)",
                     "  KILLED   a.test.ts › kills",
                     "           failed: expected 1",
-                    "  INVALID  a.test.ts › stopped (no report from the unit run: it exited with code 1) (controlled by name: vitest titles each case from its title)",
-                    "  INVALID  b.test.ts › other (passed; unrelated to the source change) (controlled by name: vitest titles each case from its title)",
-                    "  INVALID  c.test.ts › runs (failed; the base builds no target/release/bazhen-new, target/debug/x) (controlled by name: vitest titles each case from its title)",
+                    "  INVALID  a.test.ts › stopped (no report from the unit run: it exited with code 1) (controlled by name: the base's corpus can't be read)",
+                    "  INVALID  b.test.ts › other (passed; unrelated to the source change) (controlled by name: the base's corpus can't be read)",
+                    "  INVALID  c.test.ts › runs (failed; the base builds no target/release/bazhen-new, target/debug/x) (controlled by name: the base's corpus can't be read)",
                     "           failed: spawn ENOENT",
                     "  SKIPPED  bazhen-x › m::left_out (Rust: nextest's default filter leaves it out, so falsify doesn't run it)",
                     "  MOVED    scripts/standards-corpus.test.ts › case (from scripts/x.test.ts › old; the base passes it)",
@@ -853,8 +825,10 @@ mod tests {
                     "Each needs a control of its own: a commit on the branch whose message holds a \
                      ```diff block breaking the source the test imports, and a line naming the \
                      test by its file and title. Falsify applies the break, and the test must pass \
-                     at HEAD and fail under it on an assertion of its own:\n  Control: a.test.ts › \
-                     new: <what you broke> -> <how it failed>"
+                     at HEAD and fail under it on an assertion of its own. A test written with \
+                     .each or .for is named by its title as written, placeholders and all, not by \
+                     one case's title, and every case must pass at HEAD and fail under the \
+                     break:\n  Control: a.test.ts › new: <what you broke> -> <how it failed>"
                         .to_owned(),
                     "These run a Rust binary. Each needs a control of its own: a commit on the \
                      branch whose message holds a ```diff block breaking the source the test \
@@ -878,23 +852,10 @@ mod tests {
     }
 
     #[test]
-    fn leaves_only_a_test_vitest_may_title_from_each_case_to_head_s_run_to_match_by_name() {
-        let kinds = [ByName::Formatted, ByName::UnreadCorpus];
-        assert_eq!(kinds.map(|k| k.before_runs()), [false, true]);
-    }
-
-    #[test]
-    fn asks_a_line_alone_of_a_test_matched_by_name_and_says_why_a_line_controls_it() {
+    fn asks_a_break_of_a_test_written_with_each_and_a_line_alone_of_the_corpus_it_can_t_read() {
         let unread = unparsed_in("scripts/standards-corpus.test.ts");
         let results = [
-            Judged {
-                by_name: Some(ByName::Formatted),
-                ..Judged::new(t("a.test.ts", "each %s"), Outcome::Invalid)
-            },
-            Judged {
-                by_name: Some(ByName::Formatted),
-                ..Judged::new(t("a.test.ts", "named %s"), Outcome::Invalid)
-            },
+            Judged::new(t("a.test.ts", "each %s"), Outcome::Invalid),
             Judged {
                 by_name: Some(ByName::UnreadCorpus),
                 ..Judged::new(
@@ -903,27 +864,23 @@ mod tests {
                 )
             },
             Judged {
-                by_name: Some(ByName::Formatted),
-                ..Judged::new(t("a.test.ts", "killed %s"), Outcome::Killed)
+                by_name: Some(ByName::UnreadCorpus),
+                ..Judged::new(t("a.test.ts", "killed"), Outcome::Killed)
             },
         ];
         let rust = Judgement::default();
         let renames = BTreeMap::new();
-        let messages = "Control: a.test.ts › named %s: x -> y\n";
-        let told = told(&found(&results, &rust, &renames, messages));
+        let told = told(&found(&results, &rust, &renames, ""));
         assert_eq!(
             (told.out, told.err, told.code),
             (
                 [
                     "falsify: new tests run against the source at 0123456789ab",
-                    "  INVALID  a.test.ts › each %s (needs a control: vitest titles each case \
-                     from its title)",
-                    "  INVALID  a.test.ts › named %s (controlled by name: vitest titles each case \
-                     from its title)",
+                    "  INVALID  a.test.ts › each %s",
                     "  INVALID  scripts/standards-corpus.test.ts › <unparsed test in \
                      scripts/standards-corpus.test.ts> (needs a control: the base's corpus \
                      can't be read)",
-                    "  KILLED   a.test.ts › killed %s",
+                    "  KILLED   a.test.ts › killed",
                 ]
                 .map(str::to_owned)
                 .to_vec(),
@@ -932,17 +889,13 @@ mod tests {
                      the source change, binaries the base doesn't build, unparsed titles, load \
                      errors, timeouts, or runs that left no report)."
                         .to_owned(),
-                    "These are written with .each or .for, so vitest titles each case from the \
-                     test's title, filling in its placeholders (%s, $name), and falsify may find \
-                     no result under the title to run a break of. Each needs a control of its \
-                     own: a commit on the branch whose message holds a ```diff block breaking the \
-                     source the test imports, and a line naming the test by its file and its \
-                     title as written, placeholders and all, not by one case's title. The names \
-                     of the describe blocks around it may stand between, as written too, leaving \
-                     out any with a colon in it, and one line controls every case. Falsify runs the break if HEAD's run has a result \
-                     under that title, and takes the line alone if it has none, so break the code \
-                     by hand first and confirm every case fails on an assertion of its own:\n  \
-                     Control: a.test.ts › each %s: <what you broke> -> <how it failed>"
+                    "Each needs a control of its own: a commit on the branch whose message holds a \
+                     ```diff block breaking the source the test imports, and a line naming the \
+                     test by its file and title. Falsify applies the break, and the test must \
+                     pass at HEAD and fail under it on an assertion of its own. A test written \
+                     with .each or .for is named by its title as written, placeholders and all, \
+                     not by one case's title, and every case must pass at HEAD and fail under the \
+                     break:\n  Control: a.test.ts › each %s: <what you broke> -> <how it failed>"
                         .to_owned(),
                     "Falsify couldn't read the base's corpus, so it can't tell which cases are \
                      new, or run a break of them. Break the code by hand, confirm the new cases \

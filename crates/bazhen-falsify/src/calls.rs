@@ -46,14 +46,12 @@ pub struct TestLiterals {
     pub all: Vec<Literal>,
 }
 
-/// A test file's new tests: each title, `None` for those whose titles can't be read, those a new
-/// call titles each case from, as vitest's `.each` and `.for` do, and each title with the lines of
-/// every call at HEAD that has it.
+/// A test file's new tests: each title, `None` for those whose titles can't be read, and each
+/// title with the lines of every call at HEAD that has it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NewTests {
     pub titles: Vec<Option<String>>,
-    pub formatted: Vec<String>,
     pub lines: Vec<(String, Vec<Span>)>,
 }
 
@@ -540,16 +538,13 @@ mod tests {
                     fails_test_request("s", "t"),
                     changes_code_request("a", "b"),
                 ],
-                new_tests_answer(
-                    r#"{"ok":{"titles":["a",null],"formatted":["a"],"lines":[["a",[[1,3]]]]}}"#,
-                )
-                .ok(),
+                new_tests_answer(r#"{"ok":{"titles":["a",null],"lines":[["a",[[1,3]]]]}}"#).ok(),
                 new_tests_answer(r#"{"unreadable":"HEAD's copy has x"}"#).ok(),
                 [
-                    r#"{"ok":{"titles":[1],"formatted":[],"lines":[]}}"#,
-                    r#"{"ok":{"titles":[],"formatted":[]}}"#,
-                    r#"{"ok":{"titles":[],"formatted":[null],"lines":[]}}"#,
-                    r#"{"ok":{"titles":[],"formatted":[],"lines":[["a",[[1]]]]}}"#,
+                    r#"{"ok":{"titles":[1],"lines":[]}}"#,
+                    r#"{"ok":{"titles":[]}}"#,
+                    r#"{"ok":{"titles":[],"formatted":[],"lines":[]}}"#,
+                    r#"{"ok":{"titles":[],"lines":[["a",[[1]]]]}}"#,
                 ]
                 .map(|line| new_tests_answer(line).is_err()),
                 [
@@ -569,7 +564,6 @@ mod tests {
                 ],
                 Some(Ok(NewTests {
                     titles: vec![Some("a".to_owned()), None],
-                    formatted: vec!["a".to_owned()],
                     lines: vec![("a".to_owned(), vec![[1, 3]])],
                 })),
                 Some(Err("HEAD's copy has x".to_owned())),

@@ -205,8 +205,8 @@ Every new test must be shown to fail without the code it covers.
   - **GUARDED** — it survived, but it guards behaviour the base already has, and a `Guard:` on
     the branch broke that behaviour and watched it fail (below). Good.
   - **INVALID** — no verdict: it couldn't load, timed out, was skipped, its title couldn't be
-    read or isn't unique, or it passed but imports no reverted file, so it is unrelated to the
-    source change (a characterization or property test of existing code); a branch that adds
+    read, falsify found no result of it (below), or it passed but imports no reverted file, so it
+    is unrelated to the source change (a characterization or property test of existing code); a branch that adds
     tests without a source change also lands here. So does every test that hadn't finished when
     its vitest run left no report: falsify says why (it hit falsify's 300 s cap on one run,
     exited with a code or signal, or wrote no usable report) on each one's line, and prints the
@@ -217,6 +217,18 @@ Every new test must be shown to fail without the code it covers.
     the change.
   - **CONTROLLED** — it was INVALID, and fails under every break a `Control:` commit gives it
     (below). Good.
+
+  Falsify runs vitest with `includeTaskLocation`, which places each result on the line of the call
+  that made it, and finds a test's results by its calls: those placed on the lines from a call's
+  `it` or `test` to the `(` that takes its title, for every call at HEAD with the test's title.
+  So every case of a test written with `.each` or `.for`, whose titles vitest fills in from its
+  placeholders, counts, as does every copy of a test a `describe.each` repeats. A test is KILLED
+  only when every case fails, INVALID when any has no pass or fail, even if another passed, and
+  SURVIVED otherwise; at HEAD every case must pass, and under a guard's or a control's break
+  every case must fail on an assertion of its own, the reason naming a case that passed. When
+  vitest places none of a test's results on its calls, its result is the one its file has under
+  its title that vitest placed nowhere, and it has none when there are several. Two tests whose
+  calls share a line share their results too, so begin each test call on a line of its own.
 
   A test is new when its title is: the branch's copy of the file has more tests with that title
   than the base's, counted over the whole file whatever `describe` each is in. So a test removed
@@ -274,21 +286,19 @@ Every new test must be shown to fail without the code it covers.
   it (KILLED, SURVIVED or GUARDED) is printed as unused, since the base's falsify may still need
   it on a branch that changes falsify. The `-> <how the test failed>` part is yours; falsify
   prints what it saw. A test whose title falsify couldn't read has no result to check: give it a
-  literal title.
-
-  Some tests are still matched by name alone, and their break doesn't run: falsify checks that a
-  `Control:` names them, prints why beside each (`controlled by name: …`, or `needs a control: …`
-  while none does), and the reviewer checks that the break recorded really is one. They are a
-  test written with `.each` or `.for` whose title holds a placeholder, since vitest titles each
-  case from it, so HEAD's run, which falsify looks in before its break, has no result under the
-  title as written (one it has a result of is judged as any other); and
-  the corpus's new cases when the base's corpus can't be read. For those, break the code by hand,
-  confirm every case fails on an assertion of its own, restore it, and record the line; the
-  commit may hold the break as a block. A line names a test written with `.each` or `.for` by its
-  title as written, placeholders and all, never by one case's title, and the names of the
-  `describe` blocks around it, if it gives them, as written too; one line controls every case:
+  literal title. A line names a test written with `.each` or `.for` by its title as written,
+  placeholders and all, never by one case's title, and the names of the `describe` blocks around
+  it, if it gives them, as written too; one line controls every case:
   `Control: apps/web/src/ui/token-sheet.test.ts › the %s terminal set › %s on %s is readable text
   in the set (4.5:1): <what you broke> -> <how every case failed>`.
+
+  The corpus's new cases are still matched by name alone when the base's corpus can't be read,
+  and their break doesn't run: falsify checks that a `Control:` names them, prints why beside
+  them (`controlled by name: …`, or `needs a control: …` while none does), and the reviewer
+  checks that the break recorded really is one. For those, break the code by hand, confirm every
+  case fails on an assertion of its own, restore it, and record the line; the commit may hold the
+  break as a block.
+
   Only the part before a trailer's last `->` names a test, and it names at most one: it starts with the test's
   path and `›`, then any `describe` names each followed by `›` and holding no `: `, then the exact title,
   followed by `: ` or by that last `->`. Of the titles that fit, the longest is the one named.

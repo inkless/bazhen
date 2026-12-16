@@ -54,8 +54,6 @@ pub fn unparsed_in(file: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewTitles {
     pub titles: Vec<String>,
-    /// Those of `titles` a new call titles each case from, as vitest's `.each` and `.for` do.
-    pub formatted: Vec<String>,
     /// Each of `titles` with the lines of every call at HEAD that has it.
     pub lines: Vec<(String, Vec<Span>)>,
     pub unreadable: Option<String>,
@@ -73,7 +71,6 @@ pub fn changed_tests(sides: &FileSides, reader: &dyn Reader) -> Result<NewTitles
     let file = &sides.file;
     let unparsed = |why: String| NewTitles {
         titles: vec![unparsed_in(file)],
-        formatted: Vec::new(),
         lines: Vec::new(),
         unreadable: Some(why),
     };
@@ -100,7 +97,6 @@ pub fn changed_tests(sides: &FileSides, reader: &dyn Reader) -> Result<NewTitles
     }
     Ok(NewTitles {
         titles,
-        formatted: found.formatted,
         lines: found.lines,
         unreadable: None,
     })
@@ -254,7 +250,6 @@ mod tests {
                     Some(unparsed_in("x.test.ts")),
                     Some("b %s".to_owned()),
                 ],
-                formatted: vec!["b %s".to_owned()],
                 lines: vec![("b %s".to_owned(), vec![[2, 4]])],
             }),
         );
@@ -263,7 +258,6 @@ mod tests {
             found,
             NewTitles {
                 titles: vec!["a".to_owned(), unparsed_in("x.test.ts"), "b %s".to_owned()],
-                formatted: vec!["b %s".to_owned()],
                 lines: vec![("b %s".to_owned(), vec![[2, 4]])],
                 unreadable: None,
             }

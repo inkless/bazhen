@@ -27,9 +27,10 @@ use crate::changes::{Change, is_revertible};
 use crate::guards::{BreakKind, BreakPlan, broken_path_refusal, numstat_paths, reshapes};
 use crate::new_tests::unparsed_in;
 use crate::related::related_reverts;
-use crate::report::{Outcome, Report, Span};
+use crate::report::{Cases, Outcome, Report, Span};
 use crate::rust_half::{Unjudged, WORKTREE_PREFIX, git, isolated};
-use crate::verdicts::{ByName, Judged};
+use crate::text::{clipped, printable};
+use crate::verdicts::Judged;
 
 /// The folder the workspace's crates are under.
 const CRATES: &str = "crates/";
@@ -306,11 +307,9 @@ pub(super) fn check_plans(
 /// whose breaks run, beside it in `results`.
 type Under = Option<Vec<(String, Option<String>)>>;
 
-/// Whether `r`'s breaks run, or at least HEAD's run: it survived and a guard names it, or it is
-/// INVALID and a control names it. A test known to be matched by name (`ByName`) is controlled by
-/// a line naming it, and its control doesn't run. One whose breaks can't run is told why, and one
-/// vitest may title from each case still goes to HEAD's run, which tells whether it is matched by
-/// name (`after_head`).
+/// Whether `r`'s breaks run: it survived and a guard names it, or it is INVALID and a control
+/// names it. A test matched by name (`ByName`) is controlled by a line naming it, and its control
+/// doesn't run. One whose breaks can't run is told why.
 fn runs_breaks(r: &mut Judged, plans: &[BreakPlan], reached: &Reached) -> bool {
     let kind = match r.outcome {
         Outcome::Survived => BreakKind::Guard,
@@ -325,7 +324,7 @@ fn runs_breaks(r: &mut Judged, plans: &[BreakPlan], reached: &Reached) -> bool {
         .iter()
         .filter(|p| p.kind == kind && p.tests.contains(&r.test))
         .collect();
-    if on.is_empty() || (kind == BreakKind::Control && reached.by_name_before_runs(&r.test)) {
+    if on.is_empty() || (kind == BreakKind::Control && reached.by_name(&r.test).is_some()) {
         return false;
     }
     r.break_kind = Some(kind);
@@ -336,27 +335,15 @@ fn runs_breaks(r: &mut Judged, plans: &[BreakPlan], reached: &Reached) -> bool {
     } else {
         return true;
     }
-    kind == BreakKind::Control && r.by_name == Some(ByName::Formatted)
+    false
 }
 
-/// Whether `r`'s breaks still run once HEAD's run, which has a result under its title if
-/// `titled`, and passed it if `passed`, is in. A control's test vitest may title from each case
-/// (`ByName::Formatted`) that has none is matched by name: its break doesn't run, and what refused
-/// it doesn't count. One that has a result is judged as any other. A test HEAD doesn't pass is
-/// told so.
-fn after_head(r: &mut Judged, titled: bool, passed: bool) -> bool {
-    if r.break_kind == Some(BreakKind::Control) && r.by_name == Some(ByName::Formatted) {
-        if !titled {
-            r.break_kind = None;
-            r.unheld = None;
-            return false;
-        }
-        r.by_name = None;
-    }
-    if r.unheld.is_some() {
-        return false;
-    }
-    if !passed {
+/// Whether `r`'s breaks still run once HEAD's run, which has results of it if `found`, and passed
+/// every one if `passed`, is in. A test HEAD has none of, or doesn't pass, is told so.
+fn after_head(r: &mut Judged, found: bool, passed: bool) -> bool {
+    if !found {
+        r.unheld = Some("HEAD's run has no result of it, so no break can show it fail".to_owned());
+    } else if !passed {
         r.unheld = Some(
             "it doesn't pass at HEAD without a break, so a break failing it shows nothing"
                 .to_owned(),
@@ -540,16 +527,18 @@ fn copy_binaries<'a>(
 
 /// What `broken`, the report of a run under the break in `short`, says of `r`, whose results it
 /// places on `spans`: every case failing on an assertion of its own joins `under`, and anything
-/// else is why its break doesn't hold.
+/// else is why its break doesn't hold. A case is named as vitest titled it, made printable on one
+/// line, since its title holds whatever values the test gave it.
 fn under_break(
     broken: &Report,
     short: &str,
-    (r, spans): (&mut Judged, &[Span]),
+    r: &mut Judged,
+    spans: &[Span],
     under: &mut Vec<(String, Option<String>)>,
 ) {
     let (file, title) = (r.test.file.as_str(), r.test.title.as_str());
     let cases = broken.cases(file, title, spans);
-    let outcome = cases.as_ref().map_or(Outcome::Invalid, |c| c.outcome());
+    let outcome = cases.as_ref().map_or(Outcome::Invalid, Cases::outcome);
     if outcome == Outcome::Killed && cases.as_ref().is_some_and(|c| c.on_own_assertions(file)) {
         under.push((short.to_owned(), broken.failure_line(file, title, spans)));
         return;
@@ -557,6 +546,7 @@ fn under_break(
     let passing = cases.as_ref().and_then(|c| c.passing());
     let why = match (outcome, passing) {
         (Outcome::Survived, Some(case)) => {
+            let case = clipped(&printable(case).replace('\n', " "));
             format!("its case \"{case}\" passes under the break in {short}")
         }
         (Outcome::Survived, None) => format!("it passes under the break in {short}"),
@@ -634,7 +624,7 @@ pub(super) fn run_breaks(
     reset()?;
     for (r, u) in results.iter_mut().zip(unders.iter_mut()) {
         let cases = at_head.cases(&r.test.file, &r.test.title, reached.spans(&r.test));
-        let passed = cases.as_ref().is_some_and(|c| c.passed());
+        let passed = cases.as_ref().is_some_and(Cases::passed);
         if u.is_some() && !after_head(r, cases.is_some(), passed) {
             *u = None;
         }
@@ -679,7 +669,7 @@ pub(super) fn run_breaks(
         let (broken, _) = ran?;
         for (r, under) in named {
             let spans = reached.spans(&r.test);
-            under_break(&broken, short, (r, spans), under);
+            under_break(&broken, short, r, spans, under);
         }
     }
     for (r, u) in results.iter_mut().zip(unders) {
@@ -702,13 +692,10 @@ mod tests {
     use crate::new_tests::TestRef;
     use crate::report::{Assertion, Suite};
 
-    /// An INVALID test a control names, one vitest may title from each case if `formatted`, with
-    /// its break refused if `refused`.
-    fn named(formatted: bool, refused: bool) -> Judged {
+    /// An INVALID test a control names, whose break runs.
+    fn named() -> Judged {
         Judged {
-            by_name: formatted.then_some(ByName::Formatted),
             break_kind: Some(BreakKind::Control),
-            unheld: refused.then(|| "refused".to_owned()),
             ..Judged::new(TestRef::new("a.test.ts", "caps"), Outcome::Invalid)
         }
     }
@@ -764,9 +751,9 @@ mod tests {
                     tests,
                 }],
             };
-            let mut r = named(false, false);
+            let mut r = named();
             let mut under = Vec::new();
-            under_break(&broken, "x.ts", (&mut r, &[[3, 3]]), &mut under);
+            under_break(&broken, "x.ts", &mut r, &[[3, 3]], &mut under);
             (under, r.unheld)
         };
         let held = vec![("x.ts".to_owned(), Some("AssertionError: no".to_owned()))];
@@ -779,6 +766,10 @@ mod tests {
                     case("caps 2", true, "/w/x.ts")
                 ]),
                 under(Vec::new()),
+                under(vec![
+                    case("caps 1", true, own),
+                    case("caps \u{1b}[31m2\nnext", false, own)
+                ]),
             ],
             [
                 (held, None),
@@ -799,6 +790,10 @@ mod tests {
                         "it has no pass or fail under the break in x.ts (a timeout, or no result)"
                             .to_owned()
                     )
+                ),
+                (
+                    Vec::new(),
+                    Some("its case \"caps 2 next\" passes under the break in x.ts".to_owned())
                 ),
             ]
         );
@@ -869,31 +864,27 @@ mod tests {
     }
 
     #[test]
-    fn matches_a_control_by_name_only_for_a_test_vitest_may_title_that_head_has_no_result_of() {
-        let at_head =
-            "it doesn't pass at HEAD without a break, so a break failing it shows nothing";
-        let judged: Vec<_> = [
-            (named(true, true), false, false),
-            (named(true, false), true, true),
-            (named(true, true), true, true),
-            (named(true, false), true, false),
-            (named(false, false), false, false),
-        ]
-        .into_iter()
-        .map(|(mut r, titled, passed)| {
-            let runs = after_head(&mut r, titled, passed);
-            (runs, r.by_name, r.break_kind, r.unheld)
-        })
-        .collect();
-        let control = Some(BreakKind::Control);
+    fn runs_a_test_s_breaks_only_once_head_has_results_of_it_and_passes_every_one() {
+        let judged = [(true, true), (true, false), (false, false)].map(|(found, passed)| {
+            let mut r = named();
+            (after_head(&mut r, found, passed), r.unheld)
+        });
         assert_eq!(
             judged,
-            vec![
-                (false, Some(ByName::Formatted), None, None),
-                (true, None, control, None),
-                (false, None, control, Some("refused".to_owned())),
-                (false, None, control, Some(at_head.to_owned())),
-                (false, None, control, Some(at_head.to_owned())),
+            [
+                (true, None),
+                (
+                    false,
+                    Some(
+                        "it doesn't pass at HEAD without a break, so a break failing it shows \
+                         nothing"
+                            .to_owned()
+                    )
+                ),
+                (
+                    false,
+                    Some("HEAD's run has no result of it, so no break can show it fail".to_owned())
+                ),
             ]
         );
     }

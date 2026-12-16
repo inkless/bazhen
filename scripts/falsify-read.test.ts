@@ -10,40 +10,45 @@ import {
   framePath,
   manifestNames,
   newTests,
-  titlesEachCase,
   workspaceExports,
 } from "./falsify-read.ts";
-import type { TestCall } from "./test-calls.ts";
 
 const lines = (...text: string[]) => `${text.join("\n")}\n`;
 const tests = (...titles: string[]) => lines(...titles.map((t) => `it("${t}", () => {});`));
-const each = (title: string) => `it.each(rows)("${title}", () => {});`;
-const titled = (body: string[] | string): TestCall => ({
-  title: "t %s",
-  titleTokens: "[]",
-  body: typeof body === "string" ? body : JSON.stringify(body),
-  lines: [1, 1],
-});
 
 describe("newTests", () => {
   it("counts a title new only when HEAD has more of it than the base", () => {
     const head = tests("b", "c", "a", "b", "b", "c");
-    expect(newTests(tests("a", "b", "b"), head)).toMatchObject({ titles: ["c", "b"] });
-    expect(newTests(undefined, head)).toMatchObject({ titles: ["b", "c", "a"] });
+    const b: [number, number][] = [
+      [1, 1],
+      [4, 4],
+      [5, 5],
+    ];
+    const c: [number, number][] = [
+      [2, 2],
+      [6, 6],
+    ];
+    expect(newTests(tests("a", "b", "b"), head)).toEqual({
+      titles: ["c", "b"],
+      lines: [
+        ["c", c],
+        ["b", b],
+      ],
+    });
+    expect(newTests(undefined, head)).toEqual({
+      titles: ["b", "c", "a"],
+      lines: [
+        ["b", b],
+        ["c", c],
+        ["a", [[3, 3]]],
+      ],
+    });
   });
 
   it("counts a title it can't read by its tokens, and names the new ones once as null", () => {
     const base = lines("it(name, () => {});", "it(gone, () => {});", "it(left, () => {});");
     const head = lines("it(name, () => {});", "it(other, () => {});", "it(more, () => {});");
-    expect(newTests(base, head)).toEqual({ titles: [null], formatted: [], lines: [] });
-  });
-
-  it("marks a new title formatted when a new call of it titles each case", () => {
-    const found = newTests(
-      lines(each("old %s")),
-      lines(each("old %s"), each("new %s"), 'it("plain", () => {});'),
-    );
-    expect(found).toMatchObject({ titles: ["new %s", "plain"], formatted: ["new %s"] });
+    expect(newTests(base, head)).toEqual({ titles: [null], lines: [] });
   });
 
   it("gives each new title the lines of every call at HEAD that has it", () => {
@@ -57,7 +62,6 @@ describe("newTests", () => {
     );
     expect(newTests(tests("kept", "twice"), head)).toEqual({
       titles: ["new %s", "twice"],
-      formatted: ["new %s"],
       lines: [
         ["new %s", [[3, 5]]],
         [
@@ -74,7 +78,6 @@ describe("newTests", () => {
   it("reads two titles differing only in a lone surrogate alike", () => {
     expect(newTests(tests("\\ud800x"), tests("\\udc00x"))).toEqual({
       titles: [],
-      formatted: [],
       lines: [],
     });
   });
@@ -83,21 +86,6 @@ describe("newTests", () => {
     const why = "an unterminated literal at offset 3";
     expect(newTests("it(`a", tests("a"))).toBe(`the base's copy has ${why}`);
     expect(newTests(tests("a"), "it(`a")).toBe(`HEAD's copy has ${why}`);
-  });
-});
-
-describe("titlesEachCase", () => {
-  it("tells a call whose chain titles each case from one whose title is its own", () => {
-    const calls = [
-      titled(["it", ".", "each", "(", "rows", ")", "(", "\0", ")"]),
-      titled(["test", ".", "concurrent", ".", "for", "(", "rows", ")", "(", "\0", ")"]),
-      titled(["it", ".", "each", "`a`", "(", "\0", ")"]),
-      titled(["it", "(", "\0", ",", "(", ")", "=>", "x", ".", "each", ")"]),
-      titled(["it", ".", "runIf", "(", "x", ".", "for", ")", "(", "\0", ")"]),
-      titled(["it", "(", "\0", ")"]),
-      titled("it.each(rows)"),
-    ];
-    expect(calls.map(titlesEachCase)).toEqual([true, true, true, false, false, false, false]);
   });
 });
 

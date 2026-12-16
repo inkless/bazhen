@@ -386,8 +386,8 @@ struct Targets {
     /// The new tests to judge.
     tests: Vec<TestRef>,
     /// Those of `tests` whose `Control:` line is matched by name for what they are, not what they
-    /// run: a title vitest formats, or the corpus's that can't be read.
-    by_name: BTreeMap<TestRef, ByName>,
+    /// run: the corpus's that can't be read ([`ByName::UnreadCorpus`]).
+    by_name: BTreeSet<TestRef>,
     /// Those of `tests` with the lines of each call at HEAD that has their titles, where a run
     /// places their results.
     spans: BTreeMap<TestRef, Vec<Span>>,
@@ -532,7 +532,7 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
     ])?);
     let counterparts = Counterparts::of(&changes);
     let mut found: Vec<TestRef> = Vec::new();
-    let mut by_name = BTreeMap::new();
+    let mut by_name = BTreeSet::new();
     let mut spans = BTreeMap::new();
     // The corpus runner's tests are the corpus's cases; the calls in its source are how it runs
     // them, not tests of their own.
@@ -549,9 +549,6 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
             ));
         }
         found.extend(new.titles.iter().map(|title| TestRef::new(&t.path, title)));
-        for title in &new.formatted {
-            by_name.insert(TestRef::new(&t.path, title), ByName::Formatted);
-        }
         for (title, lines) in new.lines {
             spans.insert(TestRef::new(&t.path, &title), lines);
         }
@@ -569,7 +566,7 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
     };
     let unread_corpus = TestRef::new(CORPUS_TESTS, &unparsed_in(CORPUS_TESTS));
     if found.contains(&unread_corpus) {
-        by_name.insert(unread_corpus, ByName::UnreadCorpus);
+        by_name.insert(unread_corpus);
     }
     let news = |file: &str| repo.new_sides(&counterparts, file);
     let applied = applied_renames(&found, &rename_trailers(&messages), &olds, &news, reader)?;
@@ -677,9 +674,8 @@ struct Reached {
     by_file: BTreeMap<String, Binaries>,
     /// Every binary a test to run reaches in a folder a profile fills, first reached first.
     wanted: Vec<String>,
-    /// The tests whose `Control:` line is matched by name, and why, as `Targets::by_name` holds
-    /// them.
-    by_name: BTreeMap<TestRef, ByName>,
+    /// The tests whose `Control:` line is matched by name, as `Targets::by_name` holds them.
+    by_name: BTreeSet<TestRef>,
     /// Where a run places each test's results, as `Targets::spans` holds them.
     spans: BTreeMap<TestRef, Vec<Span>>,
 }
@@ -715,15 +711,9 @@ impl Reached {
         self.spans.get(t).map_or(&[], Vec::as_slice)
     }
 
-    /// Why a control of `t` is matched by name, if it is or may be (`ByName::Formatted`).
-    fn by_name(&self, t: &TestRef) -> Option<&ByName> {
-        self.by_name.get(t)
-    }
-
-    /// Whether a control of `t` is known to be matched by name before any test runs, so its break
-    /// can't run.
-    fn by_name_before_runs(&self, t: &TestRef) -> bool {
-        self.by_name(t).is_some_and(ByName::before_runs)
+    /// Why a control of `t` is matched by name, so its break doesn't run, if it is.
+    fn by_name(&self, t: &TestRef) -> Option<ByName> {
+        self.by_name.contains(t).then_some(ByName::UnreadCorpus)
     }
 }
 
@@ -732,7 +722,7 @@ fn reached_binaries(
     repo: &Repo<'_>,
     reader: &dyn Reader,
     to_run: &[&TestRef],
-    matched: &BTreeMap<TestRef, ByName>,
+    matched: &BTreeSet<TestRef>,
 ) -> Result<Reached, Unjudged> {
     let listed = repo.git(&[
         "ls-tree",
@@ -848,7 +838,7 @@ fn checked_breaks(
             .filter(|p| {
                 kind == BreakKind::Guard
                     || p.tests.is_empty()
-                    || p.tests.iter().any(|t| !reached.by_name_before_runs(t))
+                    || p.tests.iter().any(|t| reached.by_name(t).is_none())
             })
             .count();
         if breaks > kind.cap() {
@@ -898,11 +888,10 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         return Ok(1);
     };
     let plans = &planned.plans;
-    // A control of a test known to be matched by name doesn't run: a run here would see the
-    // base's binaries, or find no result under its title. One vitest may title from each case may
-    // run, as HEAD's run decides.
+    // A control of a test matched by name doesn't run: a run here would see the base's binaries,
+    // or find no result under its title.
     let controls_run = plans.iter().any(|p| {
-        p.kind == BreakKind::Control && p.tests.iter().any(|t| !reached.by_name_before_runs(t))
+        p.kind == BreakKind::Control && p.tests.iter().any(|t| reached.by_name(t).is_none())
     });
     let rust = if rust_changed(found) {
         rust_judged(repo)?
@@ -930,7 +919,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         // Only Rust tests, judged already.
     } else if reverts.is_empty() && found.moved.is_empty() && !controls_run {
         results.extend(found.tests.iter().map(|t| Judged {
-            by_name: reached.by_name(t).cloned(),
+            by_name: reached.by_name(t),
             ..Judged::new(t.clone(), Outcome::Invalid)
         }));
     } else {
@@ -1198,7 +1187,7 @@ fn in_worktree(
         &unreported,
     )?;
     for r in &mut ran.results {
-        r.by_name = reached.by_name(&r.test).cloned();
+        r.by_name = reached.by_name(&r.test);
     }
     guard_runs::run_breaks(&runs, plans, &mut ran.results, (reached, &built), &projects)?;
     drop(worktree);

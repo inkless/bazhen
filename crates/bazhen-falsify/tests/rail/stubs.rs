@@ -176,6 +176,29 @@ case "$1" in
             ;;
         esac
       fi
+      # With STUB_CASES, the test is written with .each: that many cases, "<STUB_TITLE> <n>",
+      # each placed on STUB_CASE_LINE when the run asks vitest to place them, and case
+      # STUB_PASSING_CASE passing whatever the source.
+      if [ -n "${STUB_CASES:-}" ]; then
+        placed=""
+        case " $* " in
+          *" --includeTaskLocation "*) placed=",\"location\":{\"line\":$STUB_CASE_LINE,\"column\":3}" ;;
+        esac
+        printf '%s{"name":"%s/%s","status":"failed","assertionResults":[' "$sep" "$(pwd)" "$file" >> "$out"
+        n=1
+        while [ "$n" -le "$STUB_CASES" ]; do
+          [ "$n" -gt 1 ] && printf ',' >> "$out"
+          if [ "$n" = "${STUB_PASSING_CASE:-}" ]; then
+            printf '{"title":"%s %s","status":"passed","failureMessages":[]%s}' "${STUB_TITLE:-caps}" "$n" "$placed" >> "$out"
+          else
+            printf '{"title":"%s %s","status":"%s","failureMessages":[%s]%s}' "${STUB_TITLE:-caps}" "$n" "$st" "$msg" "$placed" >> "$out"
+          fi
+          n=$((n + 1))
+        done
+        printf ']}' >> "$out"
+        sep=","
+        continue
+      fi
       printf '%s{"name":"%s/%s","status":"failed","assertionResults":[{"title":"%s","status":"%s","failureMessages":[%s]}]}' "$sep" "$(pwd)" "$file" "${STUB_TITLE:-caps}" "$st" "$msg" >> "$out"
       sep=","
     done
