@@ -147,7 +147,7 @@ test(
     await drawn(page, "lamp--states", "light");
     const lamps = page.locator(".lamp");
     const states = await lamps.evaluateAll((all) => all.map((el) => el.dataset["state"] ?? ""));
-    expect(states).toHaveLength(8);
+    expect(states).toHaveLength(10);
     // Each state is drawn by the one lamp, in one place, so two alike shapes draw alike pixels.
     const lamp = lamps.first();
     const drawnAs: string[] = [];
