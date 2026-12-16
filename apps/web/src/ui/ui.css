@@ -34,7 +34,7 @@ input {
 
 input {
   padding: 0 var(--space-8);
-  border: 1px solid var(--color-border-strong);
+  border: var(--stroke-hairline) solid var(--color-border-strong);
   border-radius: var(--radius-xs);
   background: var(--color-bg);
   color: inherit;
@@ -89,7 +89,7 @@ pre {
 .button {
   min-height: var(--size-control);
   padding: 0 var(--space-12);
-  border: 1px solid var(--color-border);
+  border: var(--stroke-hairline) solid var(--color-border);
   border-radius: var(--radius-m);
   background: none;
   color: var(--color-text);
@@ -261,7 +261,7 @@ pre {
   align-items: center;
   gap: var(--space-4);
   padding-inline: var(--space-8) 0;
-  border: 1px solid var(--color-border-strong);
+  border: var(--stroke-hairline) solid var(--color-border-strong);
   border-radius: var(--radius-xs);
   background: var(--color-bg);
   color: var(--color-text-muted);
@@ -385,7 +385,7 @@ pre {
   display: flex;
   width: min(100%, 28rem);
   max-height: 100%;
-  border: 1px solid var(--elevation-3-border);
+  border: var(--stroke-hairline) solid var(--elevation-3-border);
   border-radius: var(--radius-m);
   background: var(--elevation-3-surface);
   box-shadow: var(--elevation-3-shadow);
@@ -445,19 +445,19 @@ pre {
 }
 
 .sheet[data-position="left"] {
-  border-inline-end-width: 1px;
+  border-inline-end-width: var(--stroke-hairline);
   box-shadow: var(--elevation-drawer-shadow-left);
 }
 
 .sheet[data-position="right"] {
-  border-inline-start-width: 1px;
+  border-inline-start-width: var(--stroke-hairline);
   box-shadow: var(--elevation-drawer-shadow-right);
 }
 
 .sheet[data-position="bottom"] {
   width: 100%;
   max-height: calc(100% - var(--space-24));
-  border-top-width: 1px;
+  border-top-width: var(--stroke-hairline);
   border-radius: var(--radius-m) var(--radius-m) 0 0;
 }
 
@@ -476,7 +476,7 @@ pre {
   justify-content: space-between;
   gap: var(--space-8);
   padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16);
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: var(--stroke-hairline) solid var(--color-border);
 }
 
 .sheet-header .dialog-title {
@@ -494,7 +494,7 @@ pre {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4);
-  border-bottom: 1px solid var(--color-border-strong);
+  border-bottom: var(--stroke-hairline) solid var(--color-border-strong);
 }
 
 .tab {
@@ -517,8 +517,8 @@ pre {
 
 /* The selected row's fill and start-edge bar, as everywhere a selection is drawn. */
 .tab[data-selected] {
-  padding-inline-start: calc(var(--space-8) - 3px);
-  border-inline-start: 3px solid var(--color-accent);
+  padding-inline-start: calc(var(--space-8) - var(--stroke-selection));
+  border-inline-start: var(--stroke-selection) solid var(--color-accent);
   background: var(--color-surface-selected);
   color: var(--color-text);
 }
@@ -550,7 +550,7 @@ pre {
 
 @media (forced-colors: active) {
   .segment[data-selected] {
-    outline: 2px solid Highlight;
+    outline: var(--focus-ring-width) solid Highlight;
   }
 
   .modal,
@@ -576,7 +576,7 @@ pre {
 
 @media (forced-colors: active) {
   .toggle-button[data-selected] {
-    outline: 2px solid Highlight;
+    outline: var(--focus-ring-width) solid Highlight;
   }
 }
 
@@ -589,7 +589,7 @@ pre {
 .kbd {
   display: inline-block;
   padding: 0 var(--space-4);
-  border: 1px solid var(--color-border);
+  border: var(--stroke-hairline) solid var(--color-border);
   border-radius: var(--radius-xs);
   color: var(--color-text-muted);
   font: var(--typography-kbd);
@@ -601,7 +601,7 @@ pre {
 .tooltip {
   max-width: 20rem;
   padding: var(--space-4) var(--space-8);
-  border: 1px solid var(--elevation-2-border);
+  border: var(--stroke-hairline) solid var(--elevation-2-border);
   border-radius: var(--radius-xs);
   background: var(--elevation-2-surface);
   box-shadow: var(--elevation-2-shadow);
@@ -629,7 +629,7 @@ pre {
 .popover {
   min-width: 12rem;
   max-width: min(24rem, calc(100vw - 2 * var(--space-12)));
-  border: 1px solid var(--elevation-2-border);
+  border: var(--stroke-hairline) solid var(--elevation-2-border);
   border-radius: var(--radius-m);
   background: var(--elevation-2-surface);
   box-shadow: var(--elevation-2-shadow);
@@ -713,7 +713,7 @@ pre {
 }
 
 .menu-separator {
-  height: 1px;
+  height: var(--stroke-hairline);
   margin: var(--space-4) 0;
   background: var(--color-border);
 }
@@ -724,8 +724,8 @@ pre {
   }
 
   .menu-item[data-focused] {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
   .menu-separator {
@@ -862,13 +862,13 @@ pre {
 
 /* Neutral's tint is a surface step, gone on a selected row, so its outline keeps the pill. */
 .status-chip[data-tone="neutral"][data-variant="subtle"] {
-  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  box-shadow: inset 0 0 0 var(--stroke-hairline) var(--color-border-strong);
 }
 
 /* Accent's tint is close to the selected fill, so on a selected row its outline keeps the pill. */
 :is([aria-current="true"], [aria-current="page"], [data-selected])
   .status-chip[data-tone="accent"][data-variant="subtle"] {
-  box-shadow: inset 0 0 0 1px var(--tone-fg);
+  box-shadow: inset 0 0 0 var(--stroke-hairline) var(--tone-fg);
 }
 
 .status-chip[data-variant="solid"] {
@@ -890,7 +890,7 @@ pre {
    in a button); under none, currentColor would be the page's own text colour, not the forced one. */
 @media (forced-colors: active) {
   .status-chip {
-    border: 1px solid CanvasText;
+    border: var(--stroke-hairline) solid CanvasText;
   }
 
   .lamp {
@@ -908,7 +908,7 @@ pre {
 
 /*
  * The toast region, at the bottom of the page: centred on a compact window, at the right from the
- * medium size class up, the width app.css's layout changes at. Above everything but nothing.
+ * medium size class up. Above everything but nothing.
  */
 .toasts {
   position: fixed;
@@ -921,7 +921,7 @@ pre {
   z-index: var(--z-toast);
 }
 
-@media (width >= 700px) {
+@media (width >= 600px) {
   .toasts {
     inset-block-end: var(--space-20);
     inset-inline: auto var(--space-20);
@@ -940,7 +940,7 @@ pre {
   inline-size: 440px;
   max-inline-size: 100%;
   padding: var(--space-8) var(--space-8) var(--space-8) var(--space-14);
-  border: 1px solid var(--color-inverse);
+  border: var(--stroke-hairline) solid var(--color-inverse);
   border-radius: var(--radius-l);
   background: var(--color-inverse);
   box-shadow: var(--elevation-2-shadow);

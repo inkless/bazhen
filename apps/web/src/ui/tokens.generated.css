@@ -167,6 +167,8 @@
   --elevation-3-shadow: 0px 24px 60px 0px oklch(0 0 0 / 0.3);
   --elevation-drawer-shadow-left: 16px 0px 40px 0px oklch(0 0 0 / 0.2);
   --elevation-drawer-shadow-right: -16px 0px 40px 0px oklch(0 0 0 / 0.2);
+  --stroke-hairline: 1px;
+  --stroke-selection: 3px;
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
   --size-class-medium: 600px;

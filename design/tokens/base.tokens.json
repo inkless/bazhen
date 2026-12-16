@@ -645,6 +645,17 @@
       }
     }
   },
+  "stroke": {
+    "$type": "dimension",
+    "hairline": {
+      "$description": "A border or a divider: a surface's edge, a field's, a row's rule.",
+      "$value": { "value": 1, "unit": "px" }
+    },
+    "selection": {
+      "$description": "The bar on the start edge of a selected row, so it differs from a hover by shape as well as fill.",
+      "$value": { "value": 3, "unit": "px" }
+    }
+  },
   "focus": {
     "ring": {
       "$type": "dimension",
