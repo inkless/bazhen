@@ -36,7 +36,7 @@ describe("gateNames over CI's workflow", () => {
       reporting("falsify (head 2/3)"),
       reporting("e2e (2/2)"),
       reporting("api (ubuntu-24.04, suites)"),
-      reporting("gallery (renderer)"),
+      reporting("gallery (renderer 2/2)"),
     ]).toEqual([
       ["rust (macos)"],
       ["rust (linux)"],
