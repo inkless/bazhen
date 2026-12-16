@@ -369,8 +369,9 @@ keyboard. So a key hint names the key to press by the layout's own label for it,
 
 `/gallery.html` on the dev server (`make dev`) shows every component on its own, in stories. It is
 not part of the app's build, which the daemon serves. `make gallery-preview` builds it alone, to
-`apps/web/dist-gallery`, and serves that on 127.0.0.1:7902 (`BAZHEN_GALLERY_PORT`): a few minified
-files in place of the dev server's many modules, which is what to open through a port forward.
+a folder of its own, and serves that on 127.0.0.1, port 7902 unless `BAZHEN_GALLERY_PORT` says
+another: a few minified files in place of the dev server's many modules, which is what to open
+through a port forward.
 
 A story file is `X.stories.tsx` beside the component, in the Component Story Format's shape. Its
 default export is `{ title, component }`, with `satisfies StoryMeta`
