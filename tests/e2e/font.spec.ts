@@ -44,6 +44,19 @@ test("draws a terminal in the bundled font, loaded before it opens, an icon as w
   ]).toEqual([letter, letter]);
 });
 
+test("adds the bundled faces as the app starts, fetching none of the symbols until an icon draws", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Launch Claude Code" })).toBeVisible();
+  const faces = await bundledFaces(page);
+  expect(faces.map((face) => face.split(":")[0])).toEqual(FACES);
+  expect(faces.filter((face) => face.startsWith("JetBrainsMono NFM Symbols"))).toEqual([
+    "JetBrainsMono NFM Symbols 400 700 normal: unloaded",
+    "JetBrainsMono NFM Symbols 400 700 italic: unloaded",
+  ]);
+});
+
 test("opens a terminal on the fallback fonts when the bundled font can't load", async ({
   page,
 }) => {

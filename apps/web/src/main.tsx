@@ -2,11 +2,13 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { linkAppFiles, thisPlatform } from "./install.ts";
+import { pageFaces } from "./terminal/font.ts";
 import "./ui/tokens.generated.css";
 import "./ui/ui.css";
 import "./app.css";
 
 linkAppFiles(document, thisPlatform());
+pageFaces();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root element");

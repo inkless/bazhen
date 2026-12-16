@@ -58,8 +58,12 @@ export const inTime = (settled: Promise<void>, deadline: Promise<void>): Promise
 
 let added: FontFace[] | undefined;
 
-/** The page's own FontFace for each bundled face, added to `document.fonts` on first use. */
-function pageFaces(): FontFace[] {
+/**
+ * The page's own FontFace for each bundled face, added to `document.fonts` once. Added at boot, so
+ * the app's monospace text draws in the bundled font before any terminal opens; an added face is
+ * fetched only when text uses it, so the symbols face stays unfetched until an icon draws.
+ */
+export function pageFaces(): FontFace[] {
   added ??= FACES.map((face) => {
     const font = new FontFace(face.family, `url("${face.url}") format("woff2")`, {
       weight: face.weight,
