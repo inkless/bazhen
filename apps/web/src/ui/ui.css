@@ -895,15 +895,16 @@ pre {
   }
 }
 
-/* The ink, as the primary button's. Its width is the mockup's, not a token. The border is the ink
-   too, so forced colours have one to draw. */
+/* The ink, as the primary button's. Its width is the mockup's, not a token, the same however short
+   the message, and no wider than the window allows. The border is the ink too, so forced colours
+   have one to draw. */
 .toast {
   display: flex;
   align-items: center;
   gap: var(--space-10);
   box-sizing: border-box;
-  width: 100%;
-  max-width: 440px;
+  inline-size: 440px;
+  max-inline-size: 100%;
   padding: var(--space-8) var(--space-8) var(--space-8) var(--space-14);
   border: 1px solid var(--color-inverse);
   border-radius: var(--radius-l);

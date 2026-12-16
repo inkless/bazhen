@@ -59,7 +59,7 @@ export function Toasts({ queue = toasts }: ToastsProps) {
               {failure && <Icon name="circle-alert" size="sm" />}
               <Text slot="title" className="toast-message">
                 {failure ? <strong className="toast-failed">{message}</strong> : message}
-                {detail !== undefined && ` ${detail}`}
+                {detail !== undefined && detail !== "" && ` ${detail}`}
               </Text>
             </AriaToastContent>
             {action !== undefined && (

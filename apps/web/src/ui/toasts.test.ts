@@ -41,6 +41,12 @@ describe("toast", () => {
       },
     ]);
   });
+
+  it("takes an empty detail for none", () => {
+    const queue = toastQueue();
+    toast("Copied", { detail: "" }, queue);
+    expect(queue.visibleToasts.map((t) => t.content.detail)).toEqual([undefined]);
+  });
 });
 
 /** A page whose visibility the test sets, telling whoever listens. */

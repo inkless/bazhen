@@ -775,6 +775,28 @@ test("a toast's action runs once and closes the toast", async ({ page }) => {
   await expect(page.getByText("undone: 1")).toBeVisible();
 });
 
+test("a failure is read out at once, its message in bold and its detail after it", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=toast--failure-with-retry&scheme=light");
+  const alert = page.getByRole("alert");
+  await expect(alert).toHaveText(
+    "Couldn't start reviewer. The daemon refused the launch: no start slot is free.",
+  );
+  await expect(alert.locator("strong")).toHaveText("Couldn't start reviewer.");
+});
+
+test("a failure's retry runs once and closes it, and its close button is named", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=toast--failure-with-retry&scheme=light");
+  const toast = page.getByRole("alertdialog", { name: /^Couldn't start reviewer\./ });
+  await expect(toast.getByRole("button", { name: "Close" })).toBeVisible();
+  await toast.getByRole("button", { name: "Retry" }).click();
+  await expect(toast).toBeHidden();
+  await expect(page.getByText("retried: 1")).toBeVisible();
+});
+
 test("a toast's close button closes it", async ({ page }) => {
   await page.goto("/gallery.html?frame=toast--message&scheme=light");
   const toast = page.getByRole("alertdialog", { name: "Copied the attach command" });
