@@ -274,7 +274,7 @@ export function terminalTokenStrays(
 
 function checkWebTokens(): void {
   const files = filesUnder("apps/web")
-    .filter((f) => !/\/(node_modules|dist|dist-types)\//.test(f))
+    .filter((f) => !/\/(node_modules|dist|dist-gallery|dist-types)\//.test(f))
     .filter((f) => /\.(css|tsx?|html|svg)$/.test(f) && !/\.test\.tsx?$/.test(f));
   // The tokens, and a layout's own variables a stylesheet declares (`--app-height`), whose values
   // are checked like any other declaration's.

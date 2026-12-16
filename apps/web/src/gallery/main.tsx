@@ -11,8 +11,8 @@ import { startPageFaces } from "../terminal/font.ts";
 import { coarseDeclarations, parseView, storyIndex, type Story } from "./gallery.ts";
 
 /**
- * Dev only (`/gallery.html` on the Vite dev server): every story, from `*.stories.tsx`, or one
- * alone with the page pinned to its scheme as the app pins a device's.
+ * Dev only (`/gallery.html` on the Vite dev server or `make gallery-preview`): every story, from
+ * `*.stories.tsx`, or one alone with the page pinned to its scheme as the app pins a device's.
  */
 function page(): ReactNode {
   let stories: Story[];
