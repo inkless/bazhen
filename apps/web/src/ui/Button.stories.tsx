@@ -53,3 +53,41 @@ export const WithKbd = () => (
     </Case>
   </>
 );
+
+export const Small = () =>
+  VARIANTS.filter((variant) => variant !== "link").map((variant) => (
+    <Case key={variant} label={variant}>
+      <Button variant={variant} size="sm" icon="plus">
+        Agent
+      </Button>
+      <Button variant={variant} size="sm">
+        Close
+      </Button>
+    </Case>
+  ));
+
+export const Busy = () => (
+  <>
+    <Case label="icon">
+      <Button variant="primary" icon="plus" isPending>
+        Agent
+      </Button>
+      <Button icon="plus" isPending>
+        Agent
+      </Button>
+    </Case>
+    <Case label="no icon">
+      <Button variant="primary" isPending>
+        Start agent
+      </Button>
+      <Button isPending kbd="mod+k">
+        Search
+      </Button>
+    </Case>
+    <Case label="small">
+      <Button size="sm" isPending>
+        Close
+      </Button>
+    </Case>
+  </>
+);

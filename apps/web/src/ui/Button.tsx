@@ -2,7 +2,9 @@ import { type ReactNode, type Ref, useContext, useId } from "react";
 import {
   Button as AriaButton,
   type ButtonProps as AriaButtonProps,
+  ProgressBarContext,
   TooltipTriggerStateContext,
+  useSlottedContext,
 } from "react-aria-components";
 import { canonical, isApple } from "../terminal/keymap.ts";
 import { chordLabel } from "./chord.ts";
@@ -28,6 +30,8 @@ export type ButtonProps = Shared & {
          * danger tone's, for the confirm of an action that ends or discards something.
          */
         variant?: "primary" | "secondary" | "quiet" | "attention" | "danger";
+        /** `sm` is `size.control-sm` with a `label-sm` label, for a row's or a card's actions. */
+        size?: "md" | "sm";
         /**
          * The key that does the same from anywhere, as key maps write chords, drawn after the
          * label. One an app's key map refuses, as a daemon of another version may serve, leaves
@@ -36,11 +40,18 @@ export type ButtonProps = Shared & {
         kbd?: string;
       }
     // A link reads as words in a line, which a key hint would break; its underline would cross it.
-    | { variant: "link"; kbd?: never }
+    | { variant: "link"; size?: never; kbd?: never }
   );
 
 /** Every action button. Press handling is React Aria's: one press for mouse, touch, pen and keys. */
-export function Button({ variant = "secondary", icon, kbd, children, ...props }: ButtonProps) {
+export function Button({
+  variant = "secondary",
+  size = "md",
+  icon,
+  kbd,
+  children,
+  ...props
+}: ButtonProps) {
   const hintId = useId();
   const hint = kbd !== undefined && canonical(kbd, "app") !== null ? kbd : undefined;
   const apple = isApple(navigator.userAgent);
@@ -63,10 +74,16 @@ export function Button({ variant = "secondary", icon, kbd, children, ...props }:
             .filter((id) => id !== undefined)
             .join(" "),
         };
+  const busy = props.isPending === true;
   return (
-    <AriaButton {...props} {...described} className={`button button-${variant}`}>
-      {icon !== undefined && <Icon name={icon} size="sm" />}
-      {children}
+    <AriaButton
+      {...props}
+      {...described}
+      className={`button button-${variant}${size === "sm" ? " button-sm" : ""}`}
+    >
+      {icon !== undefined && !busy && <Icon name={icon} size="sm" />}
+      <span className="button-label">{children}</span>
+      {busy && <Busy inPlaceOfIcon={icon !== undefined} />}
       {hint !== undefined && (
         <>
           <span className="button-kbd" aria-hidden="true">
@@ -78,6 +95,26 @@ export function Button({ variant = "secondary", icon, kbd, children, ...props }:
         </>
       )}
     </AriaButton>
+  );
+}
+
+/**
+ * A busy button's spinner, after the label so the name reads "<label> busy", drawn where the icon
+ * was, or over the label when there was none, so the button keeps its width. React Aria announces
+ * the name as the button turns busy and back while it has focus, and points an `aria-label`led
+ * button's name at this element through the context.
+ */
+function Busy({ inPlaceOfIcon }: { inPlaceOfIcon: boolean }) {
+  const id = useSlottedContext(ProgressBarContext)?.id;
+  return (
+    <span
+      id={id}
+      role="progressbar"
+      aria-label="busy"
+      className={inPlaceOfIcon ? "button-busy" : "button-busy button-busy-over"}
+    >
+      <Icon name="loader-circle" size="sm" />
+    </span>
   );
 }
 

@@ -1,11 +1,19 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { IconButton } from "./Button.tsx";
+import { Button, type ButtonProps, IconButton } from "./Button.tsx";
+import { Icon } from "./Icon.tsx";
 import type { IconName } from "./icons.generated.tsx";
 
 const draw = (icon: IconName, label: string) =>
   renderToStaticMarkup(createElement(IconButton, { icon, "aria-label": label }));
+
+const plus = renderToStaticMarkup(createElement(Icon, { name: "plus", size: "sm" }));
+const button = (isPending: boolean) => {
+  const props: ButtonProps = { icon: "plus", isPending, children: "Agent" };
+  return renderToStaticMarkup(createElement(Button, props));
+};
+const spinner = 'role="progressbar" aria-label="busy"';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -33,4 +41,20 @@ describe("IconButton", () => {
       expect(error.mock.calls[0]?.[0]).toContain("blank label");
     },
   );
+});
+
+describe("Button", () => {
+  it("draws a spinner named busy in its icon's place only while busy", () => {
+    expect(button(true)).toContain(spinner);
+    expect(button(true)).not.toContain(plus);
+    expect(button(false)).toContain(plus);
+    expect(button(false)).not.toContain(spinner);
+  });
+
+  // The name is read from the content in order, so the label comes first: "Agent busy".
+  it("keeps its label while busy, before the spinner", () => {
+    const markup = button(true);
+    expect(markup.indexOf(">Agent<")).toBeGreaterThan(-1);
+    expect(markup.indexOf(">Agent<")).toBeLessThan(markup.indexOf(spinner));
+  });
 });

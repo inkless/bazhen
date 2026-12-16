@@ -43,7 +43,7 @@ colour's `hex` isn't its components'.
 - **Tones**, `color.tone.<tone>.*`: what a status means. `neutral` is idle, unknown or ended;
   `accent` finished or selected; `positive` working or passed; `caution` a gate or a hold an agent
   waits on; `attention` needs you; `danger` failed, or destructive. Each has `fg` (text and icons),
-  `subtle` (a tint behind them), `solid` (a fill), `solid-hover` (the fill hovered or pressed: its
+  `subtle` (a tint behind them), `solid` (a fill), `solid-hover` (the fill hovered: its
   sRGB channels ×1.08, the mockup's `brightness(1.08)`) and `on-solid` (text on either fill).
   Button's `attention` variant (what waits on the user) and `danger` variant (the confirm of an
   action that ends or discards something; ConfirmDialog's `destructive`) are drawn in those tones'
@@ -250,7 +250,12 @@ tap on a phone.
 - `Button` for every action, with a `variant`: `primary`, `secondary`, `quiet`, `attention` (what
   waits on the user), `danger` (the confirm of an action that ends or discards something), `link`,
   an optional leading `icon`, which the label names, and an optional `kbd`, the key that does the
-  same from anywhere, drawn after the label, on any variant but `link`.
+  same from anywhere, drawn after the label, on any variant but `link`. It is `size.control` high
+  with a `typography.label` label, or `size="sm"`: `size.control-sm` with `typography.label-sm`.
+  `primary` is the inverse fill. A press moves it down 1px and adds no colour; disabled fades it
+  to .45. `isPending` makes it busy: a spinner named "busy" takes the icon's place, or covers the
+  label when there is none, so the width holds, and React Aria refuses presses and announces the
+  change to a focused button.
 - `IconButton` for an action that is an icon alone, square at a control's height. Its
   `aria-label` is required, as nothing on screen names it.
 - `Dialog` for a task that needs the page's focus: a modal named by its heading, that traps
