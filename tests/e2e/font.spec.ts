@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import {
+  BUNDLED_FACES,
   bundledFaces,
   expect,
   launch,
@@ -49,9 +50,29 @@ test("draws a terminal in the bundled font, loaded before it opens, an icon as w
 test("fetches the regular face as the app starts, and none of the symbols until an icon draws", async ({
   page,
 }) => {
-  await page.goto("/");
+  // Held until the faces are read, so it is still loading then, not loaded.
+  const regular = Promise.withResolvers<void>();
+  await page.route(REGULAR_FONT_FILE, async (route) => {
+    await regular.promise;
+    await route.continue();
+  });
+  // Read as the app's script has run, before any text is laid out to fetch a face by using it.
+  await page.addInitScript(
+    `addEventListener("DOMContentLoaded", () => { window.facesAtStart = ${BUNDLED_FACES}; })`,
+  );
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect
+    .poll(() => page.evaluate("window.facesAtStart"))
+    .toEqual([
+      "JetBrainsMono NFM 400 normal: loading",
+      "JetBrainsMono NFM 700 normal: unloaded",
+      "JetBrainsMono NFM 400 italic: unloaded",
+      "JetBrainsMono NFM 700 italic: unloaded",
+      "JetBrainsMono NFM Symbols 400 700 normal: unloaded",
+      "JetBrainsMono NFM Symbols 400 700 italic: unloaded",
+    ]);
+  regular.resolve();
   await expect.poll(() => bundledFaces(page)).toContain("JetBrainsMono NFM 400 normal: loaded");
-  expect((await bundledFaces(page)).map((face) => face.split(":")[0])).toEqual(FACES);
   expect(
     (await bundledFaces(page)).filter((face) => face.startsWith("JetBrainsMono NFM Symbols")),
   ).toEqual([

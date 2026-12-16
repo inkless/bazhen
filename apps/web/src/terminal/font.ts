@@ -72,12 +72,16 @@ function pageFaces(): FontFace[] {
 }
 
 /**
- * Adds the bundled faces as the app starts, and fetches the regular one at once: the app's own
- * monospace text is on screen from the first paint, and would otherwise draw in the fallback and
- * swap. The others are fetched when text uses them, so the symbols wait for an icon.
+ * Adds the bundled faces as the app starts, and fetches the regular one and the app's Geist at
+ * once: their text is on screen from the first paint, and would otherwise draw in the fallback
+ * and swap. Nothing waits for them. The other faces are fetched when text uses them, so the
+ * symbols wait for an icon.
  */
 export function startPageFaces(): void {
-  void fontsSettled(pageFaces().filter((_, at) => FACES[at]?.url === regular));
+  void fontsSettled([
+    ...pageFaces().filter((_, at) => FACES[at]?.url === regular),
+    { load: () => document.fonts.load('1em "Geist"') },
+  ]);
 }
 
 export interface TerminalFont {
