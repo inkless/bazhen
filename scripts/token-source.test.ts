@@ -414,7 +414,7 @@ describe("readFontPin", () => {
     ["a range heaviest first", [900, 100]],
     ["a range of one end", [400]],
     ["a fractional weight", 400.5],
-  ])("refuses %s", (_, weight) => {
+  ])("refuses a face weight that is %s", (_, weight) => {
     const face = { file: "V.woff2", from: "v/V.woff2", weight, sha256: "b".repeat(64) };
     expect(() => readFontPin(pin({ faces: [face] }), "font.json")).toThrow(
       "font.json.faces[0].weight",
