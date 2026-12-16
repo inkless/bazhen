@@ -77,6 +77,36 @@ fn status_says_the_daemons_version_each_runtime_and_its_agents_counted_by_state(
     Ok(())
 }
 
+/// A daemon that can't open its store says so, with how to open it again, and fails without
+/// asking for its agents, which are read from the store.
+#[test]
+fn status_says_a_store_the_daemon_cant_open_and_fails_without_asking_for_its_agents() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon.answer::<daemon::HealthResponse>(
+        HEALTH,
+        health(json!({ "store": { "unreadable": "unable to open database file: /h/bazhen.db" } })),
+    )?;
+    assert_eq!(
+        (
+            s.bazhen(&["status"])?,
+            s.daemon.calls("GET /v1/state").len()
+        ),
+        (
+            Ran {
+                code: 1,
+                stdout: format!(
+                    "bazhen 0.1.0 (protocol {SHORT_ID}), running\nstore: can't be read (unable to \
+                     open database file: /h/bazhen.db); restart the daemon with `bazhen stop`, \
+                     then `bazhen start`\nholder: healthy holder/1.2\n"
+                ),
+                stderr: String::new(),
+            },
+            0
+        )
+    );
+    Ok(())
+}
+
 /// A daemon of another build is said to be one, to restart: a warning when it speaks a protocol
 /// this CLI can read the health of, a failure when it reports tmux or predates protocol ids.
 #[test]

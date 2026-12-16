@@ -3,8 +3,8 @@
 use bazhen_protocol::daemon::{
     AgentCli, AgentShell, CommandSocket, Containment, DoctorResponse, EnvSource, Holder,
     HttpCallers, MemoryCap, NotificationPermission, Notifications, OriginsFrom, Refusing,
-    RunningHolder, RuntimeHealthReport, RuntimeReportState, SocketConnections, Terminals,
-    ToolCalls, Web,
+    RunningHolder, RuntimeHealthReport, RuntimeReportState, SocketConnections, StoreHealth,
+    Terminals, ToolCalls, Web,
 };
 use bazhen_protocol::id::PROTOCOL_ID;
 use bazhen_protocol::nullable::Nullable;
@@ -43,7 +43,7 @@ fn notification_lines(n: &Notifications, macos: bool) -> Vec<String> {
     out.extend(warning.map(|warning| format!("  warning: {warning}")));
     out
 }
-use crate::fmt::{gib, mib};
+use crate::fmt::{gib, mib, printable};
 
 fn state(s: RuntimeReportState) -> &'static str {
     match s {
@@ -59,6 +59,15 @@ pub(crate) fn runtime_line(r: &RuntimeHealthReport) -> String {
         Some(v) if !v.is_empty() => format!("{}: {} {v}", r.kind, state(r.state)),
         _ => format!("{}: {}", r.kind, state(r.state)),
     }
+}
+
+/// What `bazhen status` and `doctor` say of a store the daemon can't open, as when its files were
+/// removed from under it: it has to be restarted to open one again.
+pub(crate) fn store_line(store: &StoreHealth) -> String {
+    format!(
+        "store: can't be read ({}); restart the daemon with `bazhen stop`, then `bazhen start`",
+        printable(&store.unreadable)
+    )
 }
 
 /// Whether a runtime can't be read: then doctor fails.

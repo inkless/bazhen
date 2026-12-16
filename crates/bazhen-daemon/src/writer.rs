@@ -162,6 +162,15 @@ impl Writer {
         Reader::open(&self.path)
     }
 
+    /// Why a connection of its own can't be opened and read, as when the store's files were
+    /// removed from under the daemon; none when one can. It blocks on the open.
+    pub(crate) fn unreadable(&self) -> Option<String> {
+        self.reader()
+            .and_then(|reader| reader.reads().latest_event_id())
+            .err()
+            .map(|err| err.to_string())
+    }
+
     /// The event types the store's events may have, the core's and its layers'.
     pub(crate) fn kinds(&self) -> Arc<Kinds> {
         Arc::clone(&self.kinds)

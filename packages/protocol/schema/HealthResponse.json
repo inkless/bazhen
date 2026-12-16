@@ -43,6 +43,17 @@
         "ok"
       ],
       "type": "string"
+    },
+    "store": {
+      "properties": {
+        "unreadable": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "unreadable"
+      ],
+      "type": "object"
     }
   },
   "required": [

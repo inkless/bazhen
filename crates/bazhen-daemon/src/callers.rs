@@ -1,6 +1,8 @@
 //! Who called on the socket: the human, an agent, or refused, from what the request presents and
 //! whose process made it; and the guard that holds each route to its callers.
 
+use std::sync::Arc;
+
 use axum::extract::{OriginalUri, Request, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::middleware::Next;
@@ -11,7 +13,7 @@ use bazhen_protocol::ids::AgentId;
 
 use crate::paired::{ThroughForwarder, Viewer};
 use crate::peer::{self, PeerRead, PeerSocket, Reading, Via};
-use crate::routes::{Shared, closed_if_refusing, fail, header, internal, retry_soon, upgrading};
+use crate::routes::{Shared, closed_if_refusing, fail, header, retry_soon, upgrading};
 use crate::writer::Writer;
 
 /// Who called, as the guard found it: an agent, or the human as none. Only the daemon makes one,
@@ -60,19 +62,31 @@ pub(crate) trait Credentials {
     fn codex_agent(&mut self, thread: &str) -> rusqlite::Result<Option<AgentId>>;
 }
 
-/// Credentials read through a reader connection of their own, opened only once one is asked.
-struct Stored<'a> {
-    store: &'a Writer,
-    reader: Option<bazhen_store::Reader>,
+/// The store's rows a caller is identified by, read through one connection.
+enum Stored<'a> {
+    /// A reader connection of its own, opened only once one is asked.
+    Fresh {
+        store: &'a Writer,
+        reader: Option<bazhen_store::Reader>,
+    },
+    /// The writer's own connection, opened at start: it reads the same rows where a new one can't
+    /// be opened, as when the store's files were removed from under the daemon, since it holds
+    /// them open.
+    Writers(&'a bazhen_store::Store),
 }
 
 impl Stored<'_> {
     fn reads(&mut self) -> rusqlite::Result<bazhen_store::Reads<'_>> {
-        let reader = match self.reader.take() {
-            Some(reader) => reader,
-            None => self.store.reader()?,
-        };
-        Ok(self.reader.insert(reader).reads())
+        match self {
+            Self::Fresh { store, reader } => {
+                let opened = match reader.take() {
+                    Some(opened) => opened,
+                    None => store.reader()?,
+                };
+                Ok(reader.insert(opened).reads())
+            }
+            Self::Writers(store) => Ok(store.reads()),
+        }
     }
 }
 
@@ -388,44 +402,103 @@ pub(crate) async fn identified(
     Ok(identified_how(shared, read, presented).await?.0)
 }
 
-/// `identified`, with how the caller's process is the agent it reads as, where it is one's.
+/// `identified`, with how the caller's process is the agent it reads as, where it is one's. The
+/// store's rows are read through a reader of its own, and where that can't open or read them,
+/// through the writer's connection, which reads the same rows: never without them. Where neither
+/// can, the caller is no one, and the error says why each failed.
 async fn identified_how(
     shared: &Shared,
     read: Option<PeerRead>,
     presented: Presented,
 ) -> Result<(Identity, Option<String>), String> {
-    let store = shared.store.clone();
     let warned = shared.peers.warned();
     let probes = shared.peers.probes();
-    tokio::task::spawn_blocking(move || {
-        let mut credentials = Stored {
-            store: &store,
-            reader: None,
-        };
-        let reading = read
-            .map(|read| {
-                peer::reading(read, &warned, probes, || {
-                    Ok::<_, rusqlite::Error>(peer::terminal_pids(
-                        &credentials.reads()?.live_terminals()?,
-                    ))
-                })
+    let fresh = {
+        let (store, warned, read, presented) = (
+            shared.store.clone(),
+            Arc::clone(&warned),
+            read.clone(),
+            presented.clone(),
+        );
+        tokio::task::spawn_blocking(move || {
+            let mut stored = Stored::Fresh {
+                store: &store,
+                reader: None,
+            };
+            identify_from(&mut stored, read, &presented, &warned, probes)
+        })
+        .await
+        .map_err(|err| err.to_string())?
+    };
+    let unopened = match fresh {
+        Ok(found) => return Ok(found),
+        Err(err) => err.to_string(),
+    };
+    let warned_again = Arc::clone(&warned);
+    let held = shared
+        .store
+        .run(move |store| {
+            identify_from(
+                &mut Stored::Writers(store),
+                read,
+                &presented,
+                &warned_again,
+                probes,
+            )
+        })
+        .await;
+    match held {
+        Ok(Ok(found)) => {
+            warned.store_unopened(&unopened);
+            Ok(found)
+        }
+        Ok(Err(err)) => Err(format!(
+            "{unopened}, nor can the writer's connection read it: {err}"
+        )),
+        Err(closed) => Err(format!("{unopened}, and {closed}")),
+    }
+}
+
+/// Who called, by `read` and what it `presented`, from the rows `stored` reads.
+fn identify_from(
+    stored: &mut Stored<'_>,
+    read: Option<PeerRead>,
+    presented: &Presented,
+    warned: &peer::Warned,
+    probes: peer::Probes<'_>,
+) -> rusqlite::Result<(Identity, Option<String>)> {
+    let reading = read
+        .map(|read| {
+            peer::reading(read, warned, probes, || {
+                Ok::<_, rusqlite::Error>(peer::terminal_pids(&stored.reads()?.live_terminals()?))
             })
-            .transpose()
-            .map_err(|err| err.to_string())?;
-        let how = match &reading {
-            Some(Reading::Agent(agent, how)) => Some(how.of(agent)),
-            _ => None,
-        };
-        let identity = identify(&mut credentials, &presented, reading.as_ref())
-            .map_err(|err| err.to_string())?;
-        Ok((identity, how))
-    })
-    .await
-    .map_err(|err| err.to_string())?
+        })
+        .transpose()?;
+    let how = match &reading {
+        Some(Reading::Agent(agent, how)) => Some(how.of(agent)),
+        _ => None,
+    };
+    let identity = identify(stored, presented, reading.as_ref())?;
+    Ok((identity, how))
 }
 
 fn forbidden(message: &str) -> Response {
     fail(StatusCode::FORBIDDEN, ErrorCode::Forbidden, message)
+}
+
+/// The answer to every caller while the store can't be read through any connection: with no
+/// terminal's processes to match it against, nobody can be told from an agent, the human
+/// included. Trying again won't help until the daemon is restarted, so it carries no retry-after.
+fn unplaced(why: &str) -> Response {
+    tracing::error!("bazhen: refused a caller: the store can't be read: {why}");
+    fail(
+        StatusCode::SERVICE_UNAVAILABLE,
+        ErrorCode::Unavailable,
+        &format!(
+            "the store can't be read, so the caller can't be told from an agent: {why}; restart \
+             the daemon"
+        ),
+    )
 }
 
 /// Why a caller whose socket no readable process holds is refused without a device paired the
@@ -482,7 +555,7 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
             );
             return forbidden("the caller's process can't be read for sure");
         }
-        Err(err) => return internal(&err),
+        Err(err) => return unplaced(&err),
     };
     let (caller, refusal) = match who {
         Identity::Refused {
@@ -765,7 +838,7 @@ mod tests {
             .unwrap();
         let (writer, thread) =
             crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
-        let mut stored = Stored {
+        let mut stored = Stored::Fresh {
             store: &writer,
             reader: None,
         };
@@ -1468,6 +1541,162 @@ mod tests {
                     refused("forbidden", "the caller's process can't be read for sure"),
                     1
                 )
+            );
+            thread.finish();
+        }
+
+        /// The answers `store` gives an agent 1's process and the human's, each asking to stop
+        /// the daemon and who it is, and a caller presenting agent 1's token, then a stale one.
+        fn placed(store: &Writer) -> Vec<(u16, Value)> {
+            let agents = || Some(reading(Ok(peer(5000, &[100, 10, 1], None))));
+            let humans = || Some(reading(Ok(peer(5000, &[1], None))));
+            let stale = (
+                "bazhen-agent-token",
+                "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+            );
+            vec![
+                ask(
+                    router(store, agents()),
+                    "POST",
+                    "/v1/daemon/stop",
+                    &[],
+                    None,
+                    true,
+                ),
+                ask(
+                    router(store, agents()),
+                    "GET",
+                    "/v1/caller",
+                    &[],
+                    None,
+                    true,
+                ),
+                ask(
+                    router(store, humans()),
+                    "GET",
+                    "/v1/caller",
+                    &[],
+                    None,
+                    true,
+                ),
+                ask(
+                    router(store, humans()),
+                    "GET",
+                    "/v1/health",
+                    &[],
+                    None,
+                    true,
+                ),
+                ask(
+                    router(store, humans()),
+                    "POST",
+                    "/v1/daemon/stop",
+                    &[],
+                    None,
+                    true,
+                ),
+                ask(
+                    router(store, None),
+                    "GET",
+                    "/v1/caller",
+                    &[("bazhen-agent-token", TOKEN)],
+                    None,
+                    false,
+                ),
+                ask(
+                    router(store, None),
+                    "GET",
+                    "/v1/caller",
+                    &[stale],
+                    None,
+                    false,
+                ),
+            ]
+        }
+
+        /// Once the store's files are removed from under the daemon, no reader can open them, and
+        /// each caller is placed as it was before through the writer's connection, which holds
+        /// them open: an agent is still refused the human's stop, and the human may stop it.
+        #[test]
+        fn places_each_caller_as_before_once_the_stores_files_are_removed_and_lets_only_the_human_stop()
+         {
+            let (dir, store, thread) = daemon();
+            let before = placed(&store);
+            std::fs::remove_dir_all(dir.path()).unwrap();
+            let one = agent('1');
+            let health = |answer: &(u16, Value)| (answer.0, answer.1["store"].is_object());
+            let after = placed(&store);
+            assert_eq!(
+                (
+                    store.unreadable().is_some(),
+                    health(&before[3]),
+                    health(&after[3]),
+                    after
+                        .iter()
+                        .enumerate()
+                        .filter(|(at, _)| *at != 3)
+                        .map(|(_, answer)| answer.clone())
+                        .collect::<Vec<_>>(),
+                ),
+                (
+                    true,
+                    (200, false),
+                    (200, true),
+                    vec![
+                        refused(
+                            "forbidden",
+                            &format!(
+                                "an agent can't stop the daemon: the caller, pid 5000, was \
+                                 started from {}'s terminal",
+                                one.as_str()
+                            )
+                        ),
+                        (200, json!({ "agentId": one.as_str() })),
+                        (200, json!({ "agentId": null })),
+                        (200, json!({})),
+                        (200, json!({ "agentId": one.as_str() })),
+                        refused("forbidden", "the agent token is no live agent's"),
+                    ]
+                ),
+                "health, then the rest, before the removal: {before:#?}"
+            );
+            thread.finish();
+        }
+
+        /// A store neither a reader nor the writer's connection can read places nobody: every
+        /// caller is told so, the human asking to stop included, and none is let through as the
+        /// human, whether the writer has closed or reads the store and fails.
+        #[test]
+        fn places_nobody_while_no_connection_can_read_the_store_the_humans_stop_included() {
+            const SAYS: &str =
+                "the store can't be read, so the caller can't be told from an agent: ";
+            let (dir, failing, thread) = daemon();
+            rusqlite::Connection::open(dir.path().join("bazhen.db"))
+                .unwrap()
+                .execute_batch(
+                    "ALTER TABLE terminals RENAME TO terminals_gone;
+                     ALTER TABLE agent_sessions RENAME TO agent_sessions_gone;",
+                )
+                .unwrap();
+            let unplaced = |store: &Writer| -> Vec<(u16, String, bool)> {
+                placed(store)
+                    .into_iter()
+                    .map(|(status, body)| {
+                        let message = body["message"].as_str().unwrap_or_default();
+                        let says = message.starts_with(SAYS);
+                        let error = body["error"].as_str().unwrap_or_default().to_owned();
+                        (
+                            status,
+                            error,
+                            says && message.ends_with("; restart the daemon"),
+                        )
+                    })
+                    .collect()
+            };
+            let none = vec![(503, "unavailable".to_owned(), true); 7];
+            assert_eq!(
+                (unplaced(&Writer::closed()), unplaced(&failing)),
+                (none.clone(), none)
             );
             thread.finish();
         }

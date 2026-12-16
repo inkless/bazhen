@@ -22,7 +22,7 @@ use axum::routing::{MethodRouter, any, get, post};
 use axum::{Extension, Router};
 use bazhen_protocol::agents::StateSnapshot;
 use bazhen_protocol::daemon::{
-    ErrorCode, ErrorResponse, HealthResponse, HealthStatus, StopResponse,
+    ErrorCode, ErrorResponse, HealthResponse, HealthStatus, StopResponse, StoreHealth,
 };
 use bazhen_protocol::events::EVENT_FRAME_MAX_BYTES;
 use bazhen_protocol::ids::TaskId;
@@ -147,6 +147,8 @@ impl Shared {
                 protocol_id: protocol_id.to_owned(),
                 // Each runtime reports here once this daemon runs one.
                 runtimes: Vec::new(),
+                // Read as it is asked.
+                store: None,
             }),
             stop,
             store,
@@ -306,13 +308,19 @@ fn hostname() -> String {
         .into_owned()
 }
 
-/// The daemon's health, with its runtime's read as it is asked.
-async fn health(State(shared): State<Shared>) -> axum::Json<HealthResponse> {
+/// The daemon's health, with its runtime's read as it is asked, and why the store can't be opened
+/// where it can't.
+async fn health(State(shared): State<Shared>) -> Response {
     let mut health = HealthResponse::clone(&shared.health);
     if let Some(shells) = &shared.shells {
         health.runtimes = vec![shells.terminals().health().await];
     }
-    axum::Json(health)
+    let store = shared.store.clone();
+    health.store = match tokio::task::spawn_blocking(move || store.unreadable()).await {
+        Ok(unreadable) => unreadable.map(|unreadable| StoreHealth { unreadable }),
+        Err(err) => return internal(&err),
+    };
+    axum::Json(health).into_response()
 }
 
 /// The roles in force, each user file read again if it changed since the last answer.
@@ -1545,10 +1553,32 @@ mod tests {
         json!({ "error": error, "message": message })
     }
 
+    /// A socket router on a new store in `data` under a directory of its own, and the store's
+    /// path.
+    fn on_a_store_in_data() -> (
+        crate::testing::TempDir,
+        std::path::PathBuf,
+        Router,
+        crate::writer::Thread,
+    ) {
+        let dir = crate::testing::TempDir::new("routes-health");
+        let data = dir.path().join("data");
+        std::fs::create_dir(&data).unwrap();
+        let path = data.join("bazhen.db");
+        let (writer, thread) =
+            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+        let router = socket_router(
+            Shared::new("f".repeat(64).as_str(), Stop::default(), writer)
+                .with_roles(crate::testing::roles()),
+        );
+        (dir, path, router, thread)
+    }
+
     #[test]
     fn the_socket_answers_health_with_the_protocol_it_speaks() {
+        let (_dir, _path, router, thread) = on_a_store_in_data();
         assert_eq!(
-            send(socket_router(shared()), request("GET", "/v1/health", &[])),
+            send(router, request("GET", "/v1/health", &[])),
             (
                 200,
                 json!({
@@ -1559,6 +1589,30 @@ mod tests {
                 })
             )
         );
+        thread.finish();
+    }
+
+    /// Health says why the store can't be opened once its files were removed from under the
+    /// daemon, and still answers "ok": the daemon answers, and can be told to stop.
+    #[test]
+    fn says_in_health_why_a_store_whose_files_were_removed_cant_be_opened() {
+        let (dir, path, router, thread) = on_a_store_in_data();
+        std::fs::remove_dir_all(dir.path().join("data")).unwrap();
+        let (status, body) = send(router, request("GET", "/v1/health", &[]));
+        assert_eq!(
+            (
+                status,
+                &body["status"],
+                body["store"]["unreadable"].as_str()
+            ),
+            (
+                200,
+                &json!("ok"),
+                Some(format!("unable to open database file: {}", path.display()).as_str())
+            ),
+            "{body}"
+        );
+        thread.finish();
     }
 
     /// Each core route is on both listeners but those whose being on one alone is their point:

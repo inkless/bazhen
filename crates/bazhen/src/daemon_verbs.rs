@@ -186,8 +186,20 @@ fn wait_for_lock(
     }
 }
 
+/// How the daemon is, and its agents by state. Fails when its store can't be opened, which it
+/// says instead of the agents: they are read from the store.
 pub(crate) fn status(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
     let health: HealthResponse = daemon.get("/v1/health", CALL)?;
+    if let Some(store) = &health.store {
+        for line in doctor::build_lines(&health.app_version, &health.protocol_id, ", running") {
+            out.line(&line);
+        }
+        out.line(&doctor::store_line(store));
+        for r in &health.runtimes {
+            out.line(&doctor::runtime_line(r));
+        }
+        return Ok(Exit::Failed);
+    }
     let state: StateSnapshot = daemon.get("/v1/state", CALL)?;
     let mut by_state: Vec<(&str, usize)> = Vec::new();
     for agent in &state.agents {
@@ -214,7 +226,7 @@ pub(crate) fn status(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
 }
 
 /// What the daemon runs with, for diagnosing it. Fails when the daemon or its runtime can't be
-/// reached; a missing hook binary is a warning.
+/// reached, or its store can't be opened, which it says first; a missing hook binary is a warning.
 pub(crate) fn doctor(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
     if !daemon.answers()? {
         let socket = daemon.socket();
@@ -230,15 +242,21 @@ pub(crate) fn doctor(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
         });
         return Ok(Exit::Failed);
     }
+    let health: HealthResponse = daemon.get("/v1/health", CALL)?;
+    if let Some(store) = &health.store {
+        out.line(&doctor::store_line(store));
+    }
     let d: DoctorResponse = daemon.get("/v1/daemon/doctor", CALL)?;
     for line in doctor::lines(&d, std::env::consts::OS == "macos") {
         out.line(&line);
     }
-    Ok(if doctor::any_unreachable(&d.runtimes) {
-        Exit::Failed
-    } else {
-        Exit::Done
-    })
+    Ok(
+        if health.store.is_some() || doctor::any_unreachable(&d.runtimes) {
+            Exit::Failed
+        } else {
+            Exit::Done
+        },
+    )
 }
 
 /// Gives agents started from now on this shell's environment.

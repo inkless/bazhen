@@ -64,6 +64,39 @@
     }
   },
   {
+    "name": "a store that can't be opened",
+    "wire": {
+      "status": "ok",
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "healthy",
+          "version": "holder/1.2"
+        }
+      ],
+      "store": {
+        "unreadable": "unable to open database file: /home/u/.local/share/bazhen/bazhen.db"
+      }
+    },
+    "parsed": {
+      "status": "ok",
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "healthy",
+          "version": "holder/1.2"
+        }
+      ],
+      "store": {
+        "unreadable": "unable to open database file: /home/u/.local/share/bazhen/bazhen.db"
+      }
+    }
+  },
+  {
     "name": "runtimes[].state = \"healthy\"",
     "wire": {
       "status": "ok",
@@ -231,6 +264,54 @@
           "version": "holder/1.2"
         }
       ]
+    }
+  },
+  {
+    "name": "a store that can't be opened, with a field no version defines in each of its objects",
+    "wire": {
+      "status": "ok",
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "healthy",
+          "version": "holder/1.2",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "store": {
+        "unreadable": "unable to open database file: /home/u/.local/share/bazhen/bazhen.db",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "status": "ok",
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "healthy",
+          "version": "holder/1.2"
+        }
+      ],
+      "store": {
+        "unreadable": "unable to open database file: /home/u/.local/share/bazhen/bazhen.db"
+      }
     }
   }
 ]

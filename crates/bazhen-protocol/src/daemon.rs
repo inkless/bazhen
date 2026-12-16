@@ -48,6 +48,20 @@ pub struct HealthResponse {
     pub protocol_id: String,
     /// Every runtime, each read by itself.
     pub runtimes: Vec<RuntimeHealthReport>,
+    /// The store, where it can't be opened, as when its files were removed from under the daemon;
+    /// absent while it opens, and from an older daemon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "StoreHealth"))]
+    pub store: Option<StoreHealth>,
+}
+
+/// The store, as a health answer gives it where it can't be opened.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "StoreHealth")]
+pub struct StoreHealth {
+    /// Why a new connection to it can't be opened, as `SQLite` says.
+    pub unreadable: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -617,6 +631,7 @@ impl schemars::JsonSchema for ErrorCode {
 crate::object::objects!(
     RuntimeHealthReport,
     HealthResponse,
+    StoreHealth,
     HookClient,
     PeerReader,
     AgentCli,

@@ -325,6 +325,14 @@ one another shell started does once the lock frees, `stop` exits 0 too, adding "
 answers on <socket>". It exits 1 when either wait runs out, when a stuck daemon doesn't answer, or
 when the daemon is still answering 5 s after it was told to stop.
 
+If the store's files are removed from under a running daemon, as a cleanup of an old home under
+`/tmp` can, the daemon still tells agents from you through the connection it already holds:
+`status` and `doctor` say `store: can't be read` and exit 1, and `stop` still stops it. What the
+store held is gone, though: the next `start` makes a new, empty store, which knows none of the
+holders still running. A store that even that connection can't read, as a corrupt one, leaves the
+daemon unable to tell you from an agent, so it refuses every call, `stop` included, with a 503
+saying so, until its process is ended.
+
 ## Tasks
 
 A task is a title and a brief, given to agents as its coordinator, lead or worker. Giving an agent

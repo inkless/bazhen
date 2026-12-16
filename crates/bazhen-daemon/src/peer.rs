@@ -1015,6 +1015,8 @@ enum Kind {
     Unheld,
     NoHolder,
     HoldersDiffer,
+    /// A caller identified through the writer's connection, as no reader could open the store.
+    Unopened,
 }
 
 /// The warns about callers, each kind logged at once the first time and then at most once in
@@ -1078,6 +1080,18 @@ impl Warned {
                 tracing::warn!("{message} ({withheld} more like it since the last one logged)");
             }
         }
+    }
+
+    /// Says a caller was identified through the writer's connection, as no reader could open the
+    /// store, for `why`: every call would, until the daemon is restarted.
+    pub(crate) fn store_unopened(&self, why: &str) {
+        self.warn(
+            Kind::Unopened,
+            &format!(
+                "a caller was identified through the store's writing connection, as a new one \
+                 can't be opened: {why}; restart the daemon to open the store again"
+            ),
+        );
     }
 }
 
