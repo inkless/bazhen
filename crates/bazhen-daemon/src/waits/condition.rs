@@ -302,18 +302,24 @@ async fn layer_judgement(
         return Err(Unjudged::Unserved(wait.on().to_owned()));
     };
     let (fields, caller, store) = (wait.fields().clone(), sender.cloned(), shared.store.clone());
-    let turn = shared.layer_waits.turn().await;
+    let kinds = shared.layer_waits.clone();
+    let turn = kinds.turn().await;
     let mut judging = tokio::task::spawn_blocking(move || {
         let _turn = turn;
-        let reader = store.reader()?;
-        let gated = reader.gated(owner);
-        Ok::<_, Unjudged>((spec.judge)(&WaitCall {
+        let reader = kinds.reader(&store)?;
+        let judged = (spec.judge)(&WaitCall {
             fields: &fields,
             caller: caller.as_ref(),
             resumed,
             first,
-            store: &gated,
-        }))
+            store: &reader.gated(owner),
+        });
+        // A refusal may be a read failing, which a judge can say only as a refusal, so its reader
+        // isn't read through again.
+        if judged.is_ok() {
+            kinds.give_back(reader);
+        }
+        Ok::<_, Unjudged>(judged)
     });
     let joined = if let Ok(joined) = tokio::time::timeout(SLOW_JUDGE, &mut judging).await {
         joined

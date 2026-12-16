@@ -632,6 +632,54 @@ fn judges_a_layer_s_waits_on_a_lane_of_their_own_so_a_stuck_judge_holds_up_no_co
 }
 
 #[test]
+fn judges_open_waits_on_a_layer_s_kind_through_readers_kept_not_one_opened_each_commit() {
+    let f = notes_fixture();
+    let opened = || f.shared.layer_waits.opened.load(Ordering::Relaxed);
+    crate::testing::runtime().block_on(async {
+        note(&f.shared, "new").await;
+        let mut waiting = tokio::task::JoinSet::new();
+        for open in 1..=8 {
+            waiting.spawn(wait(
+                f.shared.clone(),
+                None,
+                on_note(&json!({ "noteId": NOTE }), 60_000),
+            ));
+            holding(&f.shared.waits, open).await;
+        }
+        for _ in 0..5 {
+            note(&f.shared, "new").await;
+        }
+        note(&f.shared, "read").await;
+        let answered = tokio::time::timeout(DEADLINE, waiting.join_all())
+            .await
+            .expect("still waiting once the note was read");
+        let verdicts: Vec<&str> = answered.iter().map(|answer| said(answer).1).collect();
+        assert_eq!(verdicts, ["met"; 8]);
+        assert!(
+            opened() <= crate::layer::LAYER_JUDGES,
+            "{} readers opened for judgements at most {} at once",
+            opened(),
+            crate::layer::LAYER_JUDGES
+        );
+    });
+}
+
+/// A judge's refusal may be a read failing, so the reader it read through isn't kept.
+#[test]
+fn opens_a_reader_afresh_after_a_layer_s_judge_refuses_a_wait() {
+    let f = notes_fixture();
+    let opened = || f.shared.layer_waits.opened.load(Ordering::Relaxed);
+    let answers = crate::testing::runtime().block_on(async {
+        let mut answers = Vec::new();
+        for _ in 0..2 {
+            answers.push(wait(f.shared.clone(), None, on_note(&json!({}), 0)).await.0);
+        }
+        answers
+    });
+    assert_eq!((answers, opened()), (vec![400, 400], 2));
+}
+
+#[test]
 fn fails_a_wait_whose_layer_s_judge_panics_logging_its_kind_and_none_of_the_panic_s_message() {
     let f = notes_fixture();
     let said = crate::shells::tests::Said::default();
