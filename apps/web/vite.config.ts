@@ -2,6 +2,7 @@ import optimizeLocales from "@react-aria/optimize-locales-plugin";
 import react from "@vitejs/plugin-react";
 import { protocolId } from "@bazhen/protocol/id";
 import { defineConfig, type Plugin, type ViteDevServer } from "vite";
+import { galleryConfig, galleryPort, sendHome } from "./src/dev/gallery.ts";
 import { answer, refuseUpgrade, servesHere } from "./src/dev/loopback.ts";
 import { isClosedSocketError } from "./src/dev/proxy-log.ts";
 
@@ -96,7 +97,15 @@ const protocolIdentity = (): Plugin => {
   };
 };
 
-export default defineConfig({
+/** In `--mode gallery`, `/` has no page, and is the URL vite prints. */
+const galleryHome = (): Plugin => ({
+  name: "bazhen:gallery-home",
+  configurePreviewServer(server) {
+    server.middlewares.use((req, res, next) => sendHome(req.url, res, next));
+  },
+});
+
+export default defineConfig(({ mode }) => ({
   // The UI is written in English, so React Aria's strings for its other locales (the dialog's
   // hidden dismiss button, among others) would only add weight.
   plugins: [
@@ -106,6 +115,7 @@ export default defineConfig({
     loopbackOnly(),
     quietClosedSockets(),
     protocolIdentity(),
+    ...(mode === "gallery" ? [galleryHome()] : []),
   ],
   server: {
     host: "127.0.0.1",
@@ -122,4 +132,5 @@ export default defineConfig({
       },
     },
   },
-});
+  ...(mode === "gallery" ? galleryConfig(galleryPort(process.env.BAZHEN_GALLERY_PORT)) : {}),
+}));
