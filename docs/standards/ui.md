@@ -30,53 +30,61 @@ the source isn't valid DTCG of the part Bazhen reads (`scripts/token-source.ts`)
 colour's `hex` isn't its components'.
 
 - **Primitives**, `primitives.tokens.json`: raw 12-step colour scales, one per hue (`neutral`,
-  `blue`, `green`, `amber`, `red`), each in a light and a `-dark` variant. Every
+  `blue`, `green`, `amber`, `red`, and `purple` and `cyan` for the terminal's ANSI colours), each
+  in a light and a `-dark` variant, and `well`, the dark terminal's own greys and tones. Every
   step has a role: 1–2 app backgrounds, 3–5 component backgrounds (normal, hover, selected), 6–8
   borders (subtle, normal, strong), 9–10 solid fills, 11–12 text (low and high contrast). Only
   other tokens alias them (`{color.neutral.12}`); the generated CSS inlines them, so no screen
   can name one.
 - **Semantic tokens**, `base.tokens.json`: what a colour is for (`color.text`,
-  `color.surface.hover`), each an alias of a primitive. Screens and components use these and
-  nothing else.
+  `color.surface.hover`, `color.inverse` for the ink fill of the primary button and the toast), each
+  an alias of a primitive, or the mockup's colour itself where it falls between two steps. Screens
+  and components use these and nothing else.
 - **Tones**, `color.tone.<tone>.*`: what a status means. `neutral` is idle, unknown or ended;
-  `accent` finished or selected; `positive` working or passed; `caution` a gate or a hold an
-  agent waits on; `attention` needs you; `danger` failed, or destructive. Each has `fg` (text and
-  icons), `subtle` (a tint behind them), `solid` (a fill), `solid-hover` (the fill hovered or
-  pressed, one step on) and `on-solid` (text on either fill). Button's `attention` variant (what
-  waits on the user) and `danger` variant (the confirm of an action that ends or discards
-  something; ConfirmDialog's `destructive`) are drawn in those tones' fills.
-  `attention` and `danger` share a hue, and stay two names so one can move without the other. A
-  screen draws a status only through `Lamp` (a state as a shape: every state has its own, so it
+  `accent` finished or selected; `positive` working or passed; `caution` a gate or a hold an agent
+  waits on; `attention` needs you; `danger` failed, or destructive. Each has `fg` (text and icons),
+  `subtle` (a tint behind them), `solid` (a fill), `solid-hover` (the fill hovered or pressed: its
+  sRGB channels ×1.08, the mockup's `brightness(1.08)`) and `on-solid` (text on either fill).
+  Button's `attention` variant (what waits on the user) and `danger` variant (the confirm of an
+  action that ends or discards something; ConfirmDialog's `destructive`) are drawn in those tones'
+  fills. `attention` and `danger` share a hue, and stay two names so one can move without the other.
+  A screen draws a status only through `Lamp` (a state as a shape: every state has its own, so it
   reads in forced colours and with no motion) or `StatusChip` (a status in words), and picks the
   tone, never a colour; so will configuration, when it names a status.
 
 Spacing, radius, sizes, type and motion have one tier, also in `base.tokens.json`: the scale is
 the token (`space.2` to `space.24`, named by their px on even steps, `duration.fast`). A category gets a second tier
-when a theme first needs to remap it. Layout widths and breakpoints stay literal; they belong to
-one screen's layout, not to the look.
+when a theme first needs to remap it. Layout widths stay literal; they belong to one screen's
+layout, not to the look. Breakpoints are `size-class.medium`, `expanded` and `large` (600, 840,
+1200), written as numbers in a media query, which can't read a custom property.
 
 - **Type**: screens use a role, never a step of `font.size` or `font.weight`. A role
-  (`typography.tag`, `kbd`, `caption`, `label-sm`, `label`, `code`, `body`, `body-prose`,
-  `body-strong`, `title`, `heading`, `display`, `display-compact`) is a DTCG `typography` that
-  aliases a family, a size and a weight, so a family changes in one place. Its line height is a
-  whole number of px, held as the exact ratio to its size. On
-  the web it is two properties, because the `font` shorthand has no letter spacing: set both,
-  `font: var(--typography-label)` and `letter-spacing: var(--typography-label-letter-spacing)`.
-  A role's letter spacing is px, the mockup's em times the role's size, and its `$description`
-  names the em. Tabular figures are the component's own `font-variant-numeric`, not a token.
+  (`typography.tag`, `kbd`, `caption`, `label-sm`, `label`, `code`, `code-block`, `body`,
+  `body-prose`, `body-strong`, `field`, `title`, `heading`, `display`, `display-compact`) is a DTCG
+  `typography` that aliases a family, a size and a weight, so a family changes in one place. Its
+  line height is a whole number of px, held as the exact ratio to its size. On the web it is two
+  properties, because the `font` shorthand has no letter spacing: set both,
+  `font: var(--typography-label)` and `letter-spacing: var(--typography-label-letter-spacing)`. A
+  role's letter spacing is px, the mockup's em times the role's size, and its `$description` names
+  the em. Tabular figures are the component's own `font-variant-numeric`, not a token. Mono text
+  sets `font-variant-ligatures: none` after its `font`, which resets it, so `->` or `--flag`
+  reads as typed, as the terminal draws it and a copied command pastes.
 - **Elevation**: `elevation.0` to `elevation.3` are the page, the rail and panels, popovers and
-  toasts, and dialogs and sheets. Each is a `surface` and, from 1 up, a `border` and a
-  `shadow`. Something raised takes all of its level's tokens, not a surface from one level and a
-  shadow from another.
-- **Stacking**: `z.*`, web only, in one order: `base`, `dock`, `key-bar`, `drawer`, `popover`,
-  `modal`, `toast`. A layer takes its place in that order; it doesn't write a number.
+  toasts, and dialogs. Each is a `surface` and, from 1 up, a `border` and a `shadow`. Something
+  raised takes all of its level's tokens, not a surface from one level and a shadow from
+  another. A drawer or a side sheet is level 0 with `elevation.drawer.shadow-left` or
+  `shadow-right`, its shadow toward what it covers.
+- **Stacking**: `z.*`, web only, in one order: `base`, `dock`, `key-bar`, `scrim` (under a drawer or
+  a sheet), `drawer`, `popover`, `modal`, `toast`. A layer takes its place in that order; it doesn't
+  write a number.
 - **Focus**: the ring is `focus.ring.width` and `focus.ring.offset` in `color.focus-ring`, drawn
   as an outline on keyboard focus only.
 - **Motion**: `duration.instant` to `duration.slow`, `duration.pulse` for a repeating pulse, and
   `easing.standard`, `easing.enter` (coming in) and `easing.exit` (going out). Under reduced
   motion every duration is 0, so motion drawn with them stops by itself.
-- **Density**: `size.hit-min`, `size.control`, `size.row` and `size.icon.*` change with the
-  pointer (`input: coarse` is `@media (pointer: coarse)`), not with a user setting.
+- **Density**: `size.hit-min`, `size.control`, `size.control-sm`, `size.row`, `size.icon.*` and
+  `typography.field` (16px, so iOS doesn't zoom a field) change with the pointer (`input: coarse` is
+  `@media (pointer: coarse)`), not with a user setting.
 
 A token's CSS name is its path with hyphens for dots, less `$root`: `color.text.muted` is
 `--color-text-muted`, and `color.surface.$root` is `--color-surface`. Dimensions are px in the
@@ -95,17 +103,20 @@ A theme is a mode: a file that overrides some semantic tokens, picked by a modif
   different steps in light and dark (`design/tokens/modes/more-contrast-light.tokens.json`,
   `design/tokens/modes/more-contrast-dark.tokens.json`). Splitting it would need the dark override chosen by
   the scheme, which the format can't say.
-- `input`: `fine` or `coarse`, the hit sizes for a finger (`design/tokens/modes/coarse.tokens.json`).
+- `input`: `fine` or `coarse`, the hit sizes and field text for a finger
+  (`design/tokens/modes/coarse.tokens.json`).
 - `motion`: `full` or `reduced`, which sets the durations to zero.
 - `terminal`: the terminal's own colour set (`design/tokens/terminal/light.tokens.json`, `design/tokens/terminal/dark.tokens.json`).
-  It is apart from `theme` in the source. The stylesheet draws each terminal colour as
-  `light-dark()` of the two sets, and the terminal's element sets `color-scheme` to the theme
-  its TUI runs in, so a terminal follows its own theme, not the page's scheme.
+  It is apart from `theme` in the source. The stylesheet writes each set under its own
+  `[data-terminal="light"]` or `[data-terminal="dark"]` scope, and the terminal's element carries
+  the theme its TUI runs in, so a terminal and its chrome (`color.terminal.head`, `raised`,
+  `muted`, the banners' tones) follow its own theme, not the page's scheme.
 
 In the CSS a colour that differs by scheme is one `light-dark()` line, and the system's light or
 dark preference picks the side. A device can pin one by storing `bazhen.theme` (`light` or
 `dark`) in local storage, which sets `data-theme` on `<html>`. More contrast, coarse input and
-reduced motion are media blocks with only the tokens they change. Forced colours (Windows High
+reduced motion are media blocks with only the tokens they change; more contrast draws every
+`border` as `border.strong`. Forced colours (Windows High
 Contrast) replace backgrounds with system colours, so anything a background alone marks also gets
 a border or outline (`ui.css`).
 
@@ -121,7 +132,8 @@ To see every semantic colour in both schemes, open the gallery's _Colour tokens_
    matches (a hover background is step 4, body text is step 12), and its dark step to
    `design/tokens/modes/dark.tokens.json`. Run `make tokens`.
 3. Add each pair it is drawn with to `TEXT_ON` or `SEEN_ON` in
-   `apps/web/src/ui/token-sheet.test.ts`, and run `make test`.
+   `apps/web/src/ui/token-sheet.test.ts` (a terminal colour to `TERMINAL_TEXT_ON` or
+   `TERMINAL_SEEN_ON`), and run `make test`.
 4. A new hue is a new 12-step scale in `primitives.tokens.json`, light and dark.
 
 The app icon holds colours of its own, since the browser and the OS draw it as an image,

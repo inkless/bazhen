@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import {
+  BUNDLED_FACES,
   bundledFaces,
   expect,
   launch,
@@ -20,6 +21,8 @@ const FACES = [
 const withStatus = (status: string) => FACES.map((face) => `${face}: ${status}`);
 /** The terminal's font files, and not the app's text face's. */
 const TERMINAL_FONT_FILES = "**/JetBrainsMonoNFM-*.woff2";
+/** The regular face's file, which the page fetches as it starts. */
+const REGULAR_FONT_FILE = "**/JetBrainsMonoNFM-Regular.woff2";
 
 /** How wide `text` draws in the terminal's family, as the page's own canvas measures it. */
 const widthIn = (page: Page, family: string, text: string) =>
@@ -44,6 +47,40 @@ test("draws a terminal in the bundled font, loaded before it opens, an icon as w
   ]).toEqual([letter, letter]);
 });
 
+test("fetches the regular face as the app starts, and none of the symbols until an icon draws", async ({
+  page,
+}) => {
+  // Held until the faces are read, so it is still loading then, not loaded.
+  const regular = Promise.withResolvers<void>();
+  await page.route(REGULAR_FONT_FILE, async (route) => {
+    await regular.promise;
+    await route.continue();
+  });
+  // Read as the app's script has run, before any text is laid out to fetch a face by using it.
+  await page.addInitScript(
+    `addEventListener("DOMContentLoaded", () => { window.facesAtStart = ${BUNDLED_FACES}; })`,
+  );
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect
+    .poll(() => page.evaluate("window.facesAtStart"))
+    .toEqual([
+      "JetBrainsMono NFM 400 normal: loading",
+      "JetBrainsMono NFM 700 normal: unloaded",
+      "JetBrainsMono NFM 400 italic: unloaded",
+      "JetBrainsMono NFM 700 italic: unloaded",
+      "JetBrainsMono NFM Symbols 400 700 normal: unloaded",
+      "JetBrainsMono NFM Symbols 400 700 italic: unloaded",
+    ]);
+  regular.resolve();
+  await expect.poll(() => bundledFaces(page)).toContain("JetBrainsMono NFM 400 normal: loaded");
+  expect(
+    (await bundledFaces(page)).filter((face) => face.startsWith("JetBrainsMono NFM Symbols")),
+  ).toEqual([
+    "JetBrainsMono NFM Symbols 400 700 normal: unloaded",
+    "JetBrainsMono NFM Symbols 400 700 italic: unloaded",
+  ]);
+});
+
 test("opens a terminal on the fallback fonts when the bundled font can't load", async ({
   page,
 }) => {
@@ -56,7 +93,7 @@ test("opens a terminal on the fallback fonts when the bundled font can't load", 
 test("opens a terminal once it has waited 5 s for a font that never arrives", async ({ page }) => {
   await page.route(TERMINAL_FONT_FILES, () => undefined);
   const start = Date.now();
-  await launch(page);
+  await launch(page, undefined, "domcontentloaded");
   expect(Date.now() - start).toBeGreaterThanOrEqual(5_000);
   expect(await bundledFaces(page)).toEqual(withStatus("loading"));
 });
@@ -69,9 +106,16 @@ test("measures a terminal again when its font arrives after it has opened", asyn
     await new Promise((resolve) => setTimeout(resolve, 8_000));
     await route.continue();
   });
-  await launch(page);
+  // The page fetches the regular face as it starts, so it is held until the terminal has opened.
+  const regular = Promise.withResolvers<void>();
+  await page.route(REGULAR_FONT_FILE, async (route) => {
+    await regular.promise;
+    await route.continue();
+  });
+  await launch(page, undefined, "domcontentloaded");
   expect(await bundledFaces(page)).toEqual(withStatus("loading"));
   expect(await terminalGrid(page)).not.toBe(measured);
+  regular.resolve();
   await expect.poll(() => bundledFaces(page), { timeout: 15_000 }).toEqual(withStatus("loaded"));
   await expect.poll(() => terminalGrid(page)).toBe(measured);
 });

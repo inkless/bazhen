@@ -9,6 +9,122 @@
       "text": {
         "$value": "{color.well.11}"
       },
+      "head": {
+        "$value": "{color.well.2}"
+      },
+      "line": {
+        "$value": "{color.well.3}",
+        "$description": "A divider."
+      },
+      "line-strong": {
+        "$value": "{color.well.6}"
+      },
+      "raised": {
+        "$value": "{color.well.4}"
+      },
+      "hover": {
+        "$value": "{color.well.5}"
+      },
+      "bright": {
+        "$value": "{color.well.12}"
+      },
+      "muted": {
+        "$value": "{color.well.10}"
+      },
+      "dim": {
+        "$value": "{color.well.9}",
+        "$description": "The faintest text: on the background and the head only."
+      },
+      "tone": {
+        "positive": {
+          "$value": "{color.well.green}"
+        },
+        "caution": {
+          "$value": "{color.well.amber}"
+        },
+        "danger": {
+          "$value": "{color.well.red}"
+        },
+        "accent": {
+          "$value": "{color.well.blue}"
+        }
+      },
+      "me": {
+        "$value": { "colorSpace": "oklch", "components": [0.906, 0.076, 73.7], "hex": "#ffd9a8" },
+        "$description": "What the user typed."
+      },
+      "banner": {
+        "caution": {
+          "bg": {
+            "$value": {
+              "colorSpace": "oklch",
+              "components": [0.298, 0.042, 73.8],
+              "hex": "#3a2a14"
+            }
+          },
+          "text": {
+            "$value": {
+              "colorSpace": "oklch",
+              "components": [0.895, 0.07, 83.1],
+              "hex": "#f3d9a8"
+            }
+          },
+          "line": {
+            "$value": {
+              "colorSpace": "oklch",
+              "components": [0.463, 0.061, 79.4],
+              "hex": "#6b5530"
+            }
+          },
+          "on-text": {
+            "$value": {
+              "colorSpace": "oklch",
+              "components": [0.195, 0.021, 79.8],
+              "hex": "#1a140a"
+            },
+            "$description": "Text on a fill of the banner's own text colour."
+          }
+        },
+        "danger": {
+          "bg": {
+            "$value": {
+              "colorSpace": "oklch",
+              "components": [0.263, 0.051, 24.8],
+              "hex": "#3a1a18"
+            }
+          },
+          "text": {
+            "$value": {
+              "colorSpace": "oklch",
+              "components": [0.858, 0.059, 26.1],
+              "hex": "#f5c2bc"
+            }
+          }
+        },
+        "positive": {
+          "bg": {
+            "$value": {
+              "colorSpace": "oklch",
+              "components": [0.322, 0.041, 162],
+              "hex": "#1f3a2d"
+            }
+          },
+          "text": {
+            "$value": {
+              "colorSpace": "oklch",
+              "components": [0.85, 0.102, 160.9],
+              "hex": "#8fe3b8"
+            }
+          },
+          "line": {
+            "$value": {
+              "colorSpace": "oklch",
+              "components": [0.479, 0.079, 160.2],
+              "hex": "#2f6b4e"
+            }
+          }
+        }
+      },
       "cursor": {
         "$value": "{color.well.12}"
       },

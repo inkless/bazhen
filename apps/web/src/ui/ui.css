@@ -66,12 +66,15 @@ input {
   height: var(--size-icon-md);
 }
 
+/* Mono text reads as typed, as the terminal draws it and a copied command pastes: no ligatures. */
 code {
   font-family: var(--font-family-mono);
+  font-variant-ligatures: none;
 }
 
 pre {
   font: var(--typography-code);
+  font-variant-ligatures: none;
   letter-spacing: var(--typography-code-letter-spacing);
 }
 
@@ -519,6 +522,7 @@ pre {
   border-radius: var(--radius-xs);
   color: var(--color-text-muted);
   font: var(--typography-code);
+  font-variant-ligatures: none;
   letter-spacing: var(--typography-code-letter-spacing);
   white-space: nowrap;
 }

@@ -304,6 +304,7 @@ body {
 .fleet .cwd,
 .workspace .cwd {
   font: var(--typography-code);
+  font-variant-ligatures: none;
   letter-spacing: var(--typography-code-letter-spacing);
 }
 
@@ -695,6 +696,7 @@ body {
   color: var(--color-text-muted);
   font: var(--typography-caption);
   font-family: var(--font-family-mono);
+  font-variant-ligatures: none;
   letter-spacing: var(--typography-caption-letter-spacing);
 }
 
@@ -780,6 +782,7 @@ body {
   flex: 1 0 var(--size-hit-min);
   padding: 0 var(--space-4);
   font-family: var(--font-family-mono);
+  font-variant-ligatures: none;
 }
 
 /* Where the hidden bar comes back from, over the app's bottom corner. */

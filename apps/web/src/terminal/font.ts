@@ -71,6 +71,19 @@ function pageFaces(): FontFace[] {
   return added;
 }
 
+/**
+ * Adds the bundled faces as the app starts, and fetches the regular one and the app's Geist at
+ * once: their text is on screen from the first paint, and would otherwise draw in the fallback
+ * and swap. Nothing waits for them. The other faces are fetched when text uses them, so the
+ * symbols wait for an icon.
+ */
+export function startPageFaces(): void {
+  void fontsSettled([
+    ...pageFaces().filter((_, at) => FACES[at]?.url === regular),
+    { load: () => document.fonts.load('1em "Geist"') },
+  ]);
+}
+
 export interface TerminalFont {
   /** Whether every face had settled before the terminal's wait ran out. */
   readonly ready: Promise<boolean>;

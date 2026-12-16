@@ -98,6 +98,12 @@ describe("load", () => {
     expect(dark?.get("color.text.$root")?.from).toBe("scheme:dark");
   });
 
+  it("keeps the source's order when a mode aliases a token defined after the one it changes", () => {
+    const s = source({ "dark.tokens.json": { color: { white: { $value: "{color.black}" } } } });
+    const [light, dark] = load(s).permutations.map((p) => [...p.tokens.keys()]);
+    expect(dark).toEqual(light);
+  });
+
   it("names a token by its path, without $root", () => {
     const tokens = at(source(), "light");
     expect(tokens?.get("color.text.$root")?.name).toBe("color-text");

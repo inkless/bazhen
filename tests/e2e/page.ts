@@ -97,10 +97,15 @@ export const uniqueName = (base: string) => `${base}-${Date.now().toString(36)}`
 
 /**
  * Launches Claude Code from the page, under `name` if given, and waits for its TUI; answers the
- * agent's id.
+ * agent's id. `waitUntil` is when the page counts as open: a font the page fetches as it starts
+ * holds back `load`, never the page, so a test of a late font waits only for the document.
  */
-export async function launch(page: Page, name?: string): Promise<string> {
-  await page.goto("/");
+export async function launch(
+  page: Page,
+  name?: string,
+  waitUntil: "load" | "domcontentloaded" = "load",
+): Promise<string> {
+  await page.goto("/", { waitUntil });
   await page.getByPlaceholder("/path/to/project").fill(workDir());
   if (name !== undefined) await page.locator(".launch").getByLabel("Name").fill(name);
   await page.getByRole("button", { name: "Launch Claude Code" }).click();
@@ -144,12 +149,17 @@ export async function terminalGrid(page: Page, terminalId?: string): Promise<str
 
 export const terminalCursor = (page: Page, terminalId: string) => read(page, "cursor", terminalId);
 
-/** Each of the page's bundled terminal faces, with whether it has loaded, failed or not started. */
-export const bundledFaces = (page: Page): Promise<string[]> =>
-  page.evaluate<string[]>(`[...document.fonts]
+/**
+ * An expression for each of the page's bundled terminal faces, with whether it has loaded, failed
+ * or not started.
+ */
+export const BUNDLED_FACES = `[...document.fonts]
     .map((face) => [face, face.family.replaceAll('"', "")])
     .filter(([, family]) => family.startsWith("JetBrainsMono NFM"))
-    .map(([face, family]) => family + " " + face.weight + " " + face.style + ": " + face.status)`);
+    .map(([face, family]) => family + " " + face.weight + " " + face.style + ": " + face.status)`;
+/** {@link BUNDLED_FACES}, read now. */
+export const bundledFaces = (page: Page): Promise<string[]> =>
+  page.evaluate<string[]>(BUNDLED_FACES);
 
 /** The background the terminal paints, as xterm.js's theme sets it. */
 export async function terminalBackground(page: Page): Promise<string | null> {

@@ -8,6 +8,11 @@
     },
     "link": {
       "$value": "{color.blue.12}"
+    },
+    "border": {
+      "$root": {
+        "$value": "{color.border.strong}"
+      }
     }
   }
 }

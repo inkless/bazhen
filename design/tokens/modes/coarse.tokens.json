@@ -21,5 +21,16 @@
     "control-sm": {
       "$value": { "value": 44, "unit": "px" }
     }
+  },
+  "typography": {
+    "field": {
+      "$value": {
+        "fontFamily": "{font.family.sans}",
+        "fontSize": "{font.size.lg}",
+        "fontWeight": "{font.weight.regular}",
+        "letterSpacing": { "value": 0, "unit": "px" },
+        "lineHeight": 1.375
+      }
+    }
   }
 }

@@ -48,11 +48,23 @@
         "$value": "{color.blue.9}"
       },
       "hover": {
-        "$value": { "colorSpace": "oklch", "components": [0.488, 0.178, 265.2], "hex": "#2d55c3" }
+        "$value": "{color.tone.accent.solid-hover}"
       }
     },
     "on-accent": {
       "$value": "{color.neutral.1}"
+    },
+    "inverse": {
+      "$description": "A fill in the text's own colour: the primary button, the toast.",
+      "$root": {
+        "$value": "{color.text.$root}"
+      },
+      "hover": {
+        "$value": "{color.text.secondary}"
+      }
+    },
+    "on-inverse": {
+      "$value": "{color.bg}"
     },
     "backdrop": {
       "$value": {
@@ -77,10 +89,14 @@
           "$value": "{color.neutral.3}"
         },
         "solid": {
-          "$value": "{color.neutral.10}"
+          "$value": "{color.neutral.11}"
         },
         "solid-hover": {
-          "$value": "{color.neutral.11}"
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [0.518, 0.013, 252.2],
+            "hex": "#636970"
+          }
         },
         "on-solid": {
           "$value": "{color.neutral.1}"
@@ -97,7 +113,11 @@
           "$value": "{color.blue.9}"
         },
         "solid-hover": {
-          "$value": "{color.blue.10}"
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [0.488, 0.178, 265.2],
+            "hex": "#2d55c3"
+          }
         },
         "on-solid": {
           "$value": "{color.neutral.1}"
@@ -114,7 +134,11 @@
           "$value": "{color.green.9}"
         },
         "solid-hover": {
-          "$value": "{color.green.10}"
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [0.5109, 0.1096, 160],
+            "hex": "#137950"
+          }
         },
         "on-solid": {
           "$value": "{color.neutral.1}"
@@ -131,7 +155,11 @@
           "$value": "{color.amber.9}"
         },
         "solid-hover": {
-          "$value": "{color.amber.10}"
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [0.51261, 0.11415, 65.964],
+            "hex": "#925700"
+          }
         },
         "on-solid": {
           "$value": "{color.neutral.1}"
@@ -148,10 +176,10 @@
           "$value": "{color.red.9}"
         },
         "solid-hover": {
-          "$value": "{color.red.10}"
+          "$value": { "colorSpace": "oklch", "components": [0.564, 0.192, 32.7], "hex": "#ce371a" }
         },
         "on-solid": {
-          "$value": "{color.white}"
+          "$value": "{color.neutral.1}"
         }
       },
       "danger": {
@@ -165,10 +193,10 @@
           "$value": "{color.red.9}"
         },
         "solid-hover": {
-          "$value": "{color.red.10}"
+          "$value": { "colorSpace": "oklch", "components": [0.564, 0.192, 32.7], "hex": "#ce371a" }
         },
         "on-solid": {
-          "$value": "{color.white}"
+          "$value": "{color.neutral.1}"
         }
       }
     }
@@ -294,7 +322,15 @@
         "$value": "Geist"
       },
       "mono": {
-        "$value": ["ui-monospace", "SF Mono", "Menlo", "Consolas", "monospace"]
+        "$value": [
+          "JetBrainsMono NFM",
+          "JetBrainsMono NFM Symbols",
+          "ui-monospace",
+          "SF Mono",
+          "Menlo",
+          "Consolas",
+          "monospace"
+        ]
       }
     },
     "weight": {
@@ -319,6 +355,9 @@
       "$value": 2
     },
     "key-bar": {
+      "$value": 4
+    },
+    "scrim": {
       "$value": 5
     },
     "drawer": {
@@ -379,7 +418,7 @@
       "$value": {
         "fontFamily": "{font.family.mono}",
         "fontSize": "{font.size.2xs}",
-        "fontWeight": "{font.weight.semibold}",
+        "fontWeight": "{font.weight.regular}",
         "letterSpacing": { "value": 0, "unit": "px" },
         "lineHeight": 1.4545454545454546
       }
@@ -420,6 +459,15 @@
         "lineHeight": 1.3846153846153846
       }
     },
+    "code-block": {
+      "$value": {
+        "fontFamily": "{font.family.mono}",
+        "fontSize": "{font.size.sm}",
+        "fontWeight": "{font.weight.regular}",
+        "letterSpacing": { "value": 0, "unit": "px" },
+        "lineHeight": 1.5384615384615385
+      }
+    },
     "body": {
       "$value": {
         "fontFamily": "{font.family.sans}",
@@ -447,6 +495,16 @@
         "lineHeight": 1.4285714285714286
       }
     },
+    "field": {
+      "$description": "A field's text: 16px on coarse input, so iOS doesn't zoom it.",
+      "$value": {
+        "fontFamily": "{font.family.sans}",
+        "fontSize": "{font.size.md}",
+        "fontWeight": "{font.weight.regular}",
+        "letterSpacing": { "value": 0, "unit": "px" },
+        "lineHeight": 1.4285714285714286
+      }
+    },
     "title": {
       "$value": {
         "fontFamily": "{font.family.sans}",
@@ -470,18 +528,20 @@
         "fontFamily": "{font.family.sans}",
         "fontSize": "{font.size.2xl}",
         "fontWeight": "{font.weight.bold}",
-        "letterSpacing": { "value": -0.22, "unit": "px" },
+        "letterSpacing": { "value": -0.44, "unit": "px" },
         "lineHeight": 1.2727272727272727
-      }
+      },
+      "$description": "−0.02em at 22px."
     },
     "display-compact": {
       "$value": {
         "fontFamily": "{font.family.sans}",
         "fontSize": "{font.size.3xl}",
         "fontWeight": "{font.weight.bold}",
-        "letterSpacing": { "value": -0.26, "unit": "px" },
+        "letterSpacing": { "value": -0.52, "unit": "px" },
         "lineHeight": 1.2307692307692308
-      }
+      },
+      "$description": "−0.02em at 26px."
     }
   },
   "elevation": {
@@ -550,6 +610,29 @@
           "spread": { "value": 0, "unit": "px" }
         }
       }
+    },
+    "drawer": {
+      "$description": "A drawer or side sheet: level 0's surface, and a shadow toward the content it covers.",
+      "shadow-left": {
+        "$type": "shadow",
+        "$value": {
+          "color": "{color.black.a4}",
+          "offsetX": { "value": 16, "unit": "px" },
+          "offsetY": { "value": 0, "unit": "px" },
+          "blur": { "value": 40, "unit": "px" },
+          "spread": { "value": 0, "unit": "px" }
+        }
+      },
+      "shadow-right": {
+        "$type": "shadow",
+        "$value": {
+          "color": "{color.black.a4}",
+          "offsetX": { "value": -16, "unit": "px" },
+          "offsetY": { "value": 0, "unit": "px" },
+          "blur": { "value": 40, "unit": "px" },
+          "spread": { "value": 0, "unit": "px" }
+        }
+      }
     }
   },
   "focus": {
@@ -561,6 +644,18 @@
       "offset": {
         "$value": { "value": 2, "unit": "px" }
       }
+    }
+  },
+  "size-class": {
+    "$type": "dimension",
+    "medium": {
+      "$value": { "value": 600, "unit": "px" }
+    },
+    "expanded": {
+      "$value": { "value": 840, "unit": "px" }
+    },
+    "large": {
+      "$value": { "value": 1200, "unit": "px" }
     }
   }
 }
