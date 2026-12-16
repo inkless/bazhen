@@ -39,7 +39,9 @@ colour's `hex` isn't its components'.
 - **Semantic tokens**, `base.tokens.json`: what a colour is for (`color.text`,
   `color.surface.hover`, `color.inverse` for the ink fill of the primary button and the toast), each
   an alias of a primitive, or the mockup's colour itself where it falls between two steps. Screens
-  and components use these and nothing else.
+  and components use these and nothing else. On the ink, a colour takes the other scheme's
+  primitive: `color.tone.danger.on-inverse` for a failed toast's words, never on
+  `color.inverse.hover`, and `color.focus-ring.on-inverse` for the ring on a toast's buttons.
 - **Tones**, `color.tone.<tone>.*`: what a status means. `neutral` is idle, unknown or ended;
   `accent` finished or selected; `positive` working or passed; `caution` a gate or a hold an agent
   waits on; `attention` needs you; `danger` failed, or destructive. Each has `fg` (text and icons),
@@ -296,7 +298,8 @@ tap on a phone.
 - `Menu` for a short list of actions, or a choice of one, anchored to a button, each item with
   an optional icon, key and description.
 - `Toasts` for the app's one queue of short notices, at the bottom of the page, each read out as
-  it appears. A screen adds one with `toast()`, never a queue of its own.
+  it appears. A screen adds one with `toast()`, never a queue of its own. A failure's message is
+  bold in the danger tone, and an optional `detail` follows it in the toast's own colour.
 
 - `Toolbar` for a row of controls that is one tab stop, such as the key bar.
 

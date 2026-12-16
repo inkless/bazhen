@@ -58,7 +58,12 @@
       "$value": "{color.blue-dark.9}"
     },
     "focus-ring": {
-      "$value": "{color.blue-dark.9}"
+      "$root": {
+        "$value": "{color.blue-dark.9}"
+      },
+      "on-inverse": {
+        "$value": "{color.blue.9}"
+      }
     },
     "tone": {
       "neutral": {
@@ -173,6 +178,9 @@
         },
         "on-solid": {
           "$value": { "colorSpace": "oklch", "components": [0.168, 0.031, 41.1], "hex": "#1a0a05" }
+        },
+        "on-inverse": {
+          "$value": "{color.red.9}"
         }
       }
     }

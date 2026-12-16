@@ -6,7 +6,7 @@ import {
 } from "react-aria-components";
 import { useEffect, useRef } from "react";
 import { type ToastQueue, useToastQueue } from "react-stately";
-import { Button } from "./Button.tsx";
+import { Button, IconButton } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
 import {
   holdIfHidden,
@@ -52,13 +52,14 @@ export function Toasts({ queue = toasts }: ToastsProps) {
   return (
     <ToastRegion ref={region} queue={queue} className="toasts">
       {({ toast }) => {
-        const { message, action, failure = false } = toast.content;
+        const { message, detail, action, failure = false } = toast.content;
         return (
           <AriaToast toast={toast} className={failure ? "toast toast-failure" : "toast"}>
             <AriaToastContent className="toast-content" role={failure ? "alert" : "status"}>
               {failure && <Icon name="circle-alert" size="sm" />}
               <Text slot="title" className="toast-message">
-                {message}
+                {failure ? <strong className="toast-failed">{message}</strong> : message}
+                {detail !== undefined && ` ${detail}`}
               </Text>
             </AriaToastContent>
             {action !== undefined && (
@@ -71,9 +72,7 @@ export function Toasts({ queue = toasts }: ToastsProps) {
                 {action.label}
               </Button>
             )}
-            <Button slot="close" variant="quiet">
-              <Icon name="x" size="sm" />
-            </Button>
+            <IconButton slot="close" icon="x" aria-label="Close" />
           </AriaToast>
         );
       }}

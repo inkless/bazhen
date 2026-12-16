@@ -41,3 +41,19 @@ export const WithAction = () => {
 export const Failure = () => (
   <Shown content={{ message: "Couldn't copy the attach command", failure: true }} />
 );
+
+/** A failure with what went wrong after its message, and a retry: the mockup's failed start. */
+export const FailureWithRetry = () => {
+  const [retried, setRetried] = useState(0);
+  return (
+    <Shown
+      label={`retried: ${retried}`}
+      content={{
+        message: "Couldn't start reviewer.",
+        detail: "The daemon refused the launch: no start slot is free.",
+        failure: true,
+        action: { label: "Retry", onAction: () => setRetried((n) => n + 1) },
+      }}
+    />
+  );
+};
