@@ -3,6 +3,7 @@
 use crate::Unreadable;
 use crate::calls::Reader;
 use crate::changes::{ONLY_TYPESCRIPT, reads_as_typescript};
+use crate::report::Span;
 
 /// A test: its file and its title.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -55,6 +56,8 @@ pub struct NewTitles {
     pub titles: Vec<String>,
     /// Those of `titles` a new call titles each case from, as vitest's `.each` and `.for` do.
     pub formatted: Vec<String>,
+    /// Each of `titles` with the lines of every call at HEAD that has it.
+    pub lines: Vec<(String, Vec<Span>)>,
     pub unreadable: Option<String>,
 }
 
@@ -71,6 +74,7 @@ pub fn changed_tests(sides: &FileSides, reader: &dyn Reader) -> Result<NewTitles
     let unparsed = |why: String| NewTitles {
         titles: vec![unparsed_in(file)],
         formatted: Vec::new(),
+        lines: Vec::new(),
         unreadable: Some(why),
     };
     let counterpart = sides.other_path();
@@ -97,6 +101,7 @@ pub fn changed_tests(sides: &FileSides, reader: &dyn Reader) -> Result<NewTitles
     Ok(NewTitles {
         titles,
         formatted: found.formatted,
+        lines: found.lines,
         unreadable: None,
     })
 }
@@ -121,6 +126,7 @@ pub(crate) mod fake {
             title: title.map(str::to_owned),
             title_tokens: body.to_owned(),
             body: body.to_owned(),
+            lines: [1, 1],
         }
     }
 
@@ -249,6 +255,7 @@ mod tests {
                     Some("b %s".to_owned()),
                 ],
                 formatted: vec!["b %s".to_owned()],
+                lines: vec![("b %s".to_owned(), vec![[2, 4]])],
             }),
         );
         let found = changed_tests(&sides("x.test.ts", Some("base"), "head", None), &reader)?;
@@ -257,6 +264,7 @@ mod tests {
             NewTitles {
                 titles: vec!["a".to_owned(), unparsed_in("x.test.ts"), "b %s".to_owned()],
                 formatted: vec!["b %s".to_owned()],
+                lines: vec![("b %s".to_owned(), vec![[2, 4]])],
                 unreadable: None,
             }
         );

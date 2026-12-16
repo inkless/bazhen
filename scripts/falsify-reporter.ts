@@ -26,7 +26,13 @@ export type VitestReport = {
   testResults: {
     name: string;
     message?: string;
-    assertionResults: { title: string; status: string; failureMessages: string[] }[];
+    assertionResults: {
+      title: string;
+      status: string;
+      failureMessages: string[];
+      /** Where the call that made the test is, with `includeTaskLocation`. */
+      location?: { line: number } | null;
+    }[];
   }[];
 };
 
@@ -34,8 +40,11 @@ export const RESULTS_FILE_ENV = "BZ_FALSIFY_RESULTS_FILE";
 /** The status of a collected test with no result: the JSON report's, for a test still running. */
 export const UNFINISHED = "pending";
 
+/** A collected test, on the line vitest places its call at, or `null` for none. */
+type CollectedTest = { id: string; title: string; line: number | null };
+
 type Line =
-  | { kind: "collected"; file: string; tests: { id: string; title: string }[] }
+  | { kind: "collected"; file: string; tests: CollectedTest[] }
   | { kind: "result"; file: string; id: string; status: string; failureMessages: string[] }
   | { kind: "ended"; file: string; message: string };
 
@@ -61,7 +70,11 @@ export default class FalsifyReporter implements Reporter {
   }
 
   onTestModuleCollected(module: TestModule): void {
-    const tests = [...module.children.allTests()].map((t) => ({ id: t.id, title: t.name }));
+    const tests = [...module.children.allTests()].map((t) => ({
+      id: t.id,
+      title: t.name,
+      line: t.location?.line ?? null,
+    }));
     this.#write({ kind: "collected", file: module.moduleId, tests });
   }
 
@@ -93,11 +106,27 @@ const field = (value: unknown, key: string): unknown =>
     ? Object.entries(value).find(([k]) => k === key)?.[1]
     : undefined;
 
-function testsOf(value: unknown): { id: string; title: string }[] | undefined {
+/** The most a line can be: falsify's Rust reads one as a `u32`. */
+const MAX_LINE = 0xffff_ffff;
+
+/**
+ * `value` as a line from 1, or null for anything else: a test placed nowhere is still judged, by
+ * its title, so a line that can't be read leaves it unplaced rather than unread.
+ */
+export const lineOrNull = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) && value > 0 && value <= MAX_LINE
+    ? value
+    : null;
+
+function testsOf(value: unknown): CollectedTest[] | undefined {
   if (!Array.isArray(value)) return undefined;
-  const tests = value.map((t: unknown) => ({ id: field(t, "id"), title: field(t, "title") }));
+  const tests = value.map((t: unknown) => ({
+    id: field(t, "id"),
+    title: field(t, "title"),
+    line: field(t, "line"),
+  }));
   return tests.every((t) => isString(t.id) && isString(t.title))
-    ? tests.map((t) => ({ id: String(t.id), title: String(t.title) }))
+    ? tests.map((t) => ({ id: String(t.id), title: String(t.title), line: lineOrNull(t.line) }))
     : undefined;
 }
 
@@ -152,7 +181,12 @@ export function partialReport(text: string): VitestReport {
       const suite = suiteOf(line.file);
       for (const t of line.tests) {
         byId.set(t.id, { file: line.file, index: suite.assertionResults.length });
-        suite.assertionResults.push({ title: t.title, status: UNFINISHED, failureMessages: [] });
+        suite.assertionResults.push({
+          title: t.title,
+          status: UNFINISHED,
+          failureMessages: [],
+          location: t.line === null ? null : { line: t.line },
+        });
       }
     } else if (line.kind === "result") {
       const at = byId.get(line.id);

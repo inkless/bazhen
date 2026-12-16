@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::Unreadable;
 use crate::new_tests::FileSides;
-use crate::report::{Listing, RunReport};
+use crate::report::{Listing, RunReport, Span};
 
 /// One `it`/`test` call.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -24,6 +24,8 @@ pub struct TestCall {
     /// The call's tokens, the title's as a placeholder: two calls with the same body are one test
     /// under two titles.
     pub body: String,
+    /// The lines of its `it`/`test` and of the `(` that takes its title.
+    pub lines: Span,
 }
 
 /// A string written in code: a literal's text as one part, or a template's text between its
@@ -44,13 +46,15 @@ pub struct TestLiterals {
     pub all: Vec<Literal>,
 }
 
-/// A test file's new tests: each title, `None` for those whose titles can't be read, and those a
-/// new call titles each case from, as vitest's `.each` and `.for` do.
+/// A test file's new tests: each title, `None` for those whose titles can't be read, those a new
+/// call titles each case from, as vitest's `.each` and `.for` do, and each title with the lines of
+/// every call at HEAD that has it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NewTests {
     pub titles: Vec<Option<String>>,
     pub formatted: Vec<String>,
+    pub lines: Vec<(String, Vec<Span>)>,
 }
 
 /// Which copy of the corpus couldn't be read.
@@ -452,7 +456,7 @@ mod tests {
 
     #[test]
     fn reads_the_calls_an_answer_gives_one_with_an_unreadable_title_titled_none() {
-        let line = r#"{"ok":[{"title":"a","titleTokens":"[\"\\\"a\\\"\"]","body":"[\"it\"]"},{"titleTokens":"[\"name\"]","body":"[]"}]}"#;
+        let line = r#"{"ok":[{"title":"a","titleTokens":"[\"\\\"a\\\"\"]","body":"[\"it\"]","lines":[1,2]},{"titleTokens":"[\"name\"]","body":"[]","lines":[3,3]}]}"#;
         assert_eq!(
             calls_answer(line).ok(),
             Some(Ok(vec![
@@ -460,11 +464,13 @@ mod tests {
                     title: Some("a".to_owned()),
                     title_tokens: r#"["\"a\""]"#.to_owned(),
                     body: r#"["it"]"#.to_owned(),
+                    lines: [1, 2],
                 },
                 TestCall {
                     title: None,
                     title_tokens: r#"["name"]"#.to_owned(),
                     body: "[]".to_owned(),
+                    lines: [3, 3],
                 },
             ]))
         );
@@ -534,12 +540,16 @@ mod tests {
                     fails_test_request("s", "t"),
                     changes_code_request("a", "b"),
                 ],
-                new_tests_answer(r#"{"ok":{"titles":["a",null],"formatted":["a"]}}"#).ok(),
+                new_tests_answer(
+                    r#"{"ok":{"titles":["a",null],"formatted":["a"],"lines":[["a",[[1,3]]]]}}"#,
+                )
+                .ok(),
                 new_tests_answer(r#"{"unreadable":"HEAD's copy has x"}"#).ok(),
                 [
-                    r#"{"ok":{"titles":[1],"formatted":[]}}"#,
-                    r#"{"ok":{"titles":[]}}"#,
-                    r#"{"ok":{"titles":[],"formatted":[null]}}"#,
+                    r#"{"ok":{"titles":[1],"formatted":[],"lines":[]}}"#,
+                    r#"{"ok":{"titles":[],"formatted":[]}}"#,
+                    r#"{"ok":{"titles":[],"formatted":[null],"lines":[]}}"#,
+                    r#"{"ok":{"titles":[],"formatted":[],"lines":[["a",[[1]]]]}}"#,
                 ]
                 .map(|line| new_tests_answer(line).is_err()),
                 [
@@ -560,9 +570,10 @@ mod tests {
                 Some(Ok(NewTests {
                     titles: vec![Some("a".to_owned()), None],
                     formatted: vec!["a".to_owned()],
+                    lines: vec![("a".to_owned(), vec![[1, 3]])],
                 })),
                 Some(Err("HEAD's copy has x".to_owned())),
-                [true, true, true],
+                [true, true, true, true],
                 [Some(true), Some(false), None, None],
             )
         );
@@ -705,6 +716,7 @@ mod tests {
                                 outcome: Outcome::Killed,
                                 failure_line: Some("no".to_owned()),
                                 assertion_frames: vec![Some("/w/a.test.ts".to_owned()), None],
+                                line: None,
                             }],
                         }],
                     },

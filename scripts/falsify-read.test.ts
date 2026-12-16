@@ -22,19 +22,20 @@ const titled = (body: string[] | string): TestCall => ({
   title: "t %s",
   titleTokens: "[]",
   body: typeof body === "string" ? body : JSON.stringify(body),
+  lines: [1, 1],
 });
 
 describe("newTests", () => {
   it("counts a title new only when HEAD has more of it than the base", () => {
     const head = tests("b", "c", "a", "b", "b", "c");
-    expect(newTests(tests("a", "b", "b"), head)).toEqual({ titles: ["c", "b"], formatted: [] });
-    expect(newTests(undefined, head)).toEqual({ titles: ["b", "c", "a"], formatted: [] });
+    expect(newTests(tests("a", "b", "b"), head)).toMatchObject({ titles: ["c", "b"] });
+    expect(newTests(undefined, head)).toMatchObject({ titles: ["b", "c", "a"] });
   });
 
   it("counts a title it can't read by its tokens, and names the new ones once as null", () => {
     const base = lines("it(name, () => {});", "it(gone, () => {});", "it(left, () => {});");
     const head = lines("it(name, () => {});", "it(other, () => {});", "it(more, () => {});");
-    expect(newTests(base, head)).toEqual({ titles: [null], formatted: [] });
+    expect(newTests(base, head)).toEqual({ titles: [null], formatted: [], lines: [] });
   });
 
   it("marks a new title formatted when a new call of it titles each case", () => {
@@ -42,11 +43,40 @@ describe("newTests", () => {
       lines(each("old %s")),
       lines(each("old %s"), each("new %s"), 'it("plain", () => {});'),
     );
-    expect(found).toEqual({ titles: ["new %s", "plain"], formatted: ["new %s"] });
+    expect(found).toMatchObject({ titles: ["new %s", "plain"], formatted: ["new %s"] });
+  });
+
+  it("gives each new title the lines of every call at HEAD that has it", () => {
+    const head = lines(
+      'it("kept", () => {});',
+      'it("twice", () => {});',
+      "it.each([",
+      "  1,",
+      '])("new %s", () => {});',
+      'it("twice", () => {});',
+    );
+    expect(newTests(tests("kept", "twice"), head)).toEqual({
+      titles: ["new %s", "twice"],
+      formatted: ["new %s"],
+      lines: [
+        ["new %s", [[3, 5]]],
+        [
+          "twice",
+          [
+            [2, 2],
+            [6, 6],
+          ],
+        ],
+      ],
+    });
   });
 
   it("reads two titles differing only in a lone surrogate alike", () => {
-    expect(newTests(tests("\\ud800x"), tests("\\udc00x"))).toEqual({ titles: [], formatted: [] });
+    expect(newTests(tests("\\ud800x"), tests("\\udc00x"))).toEqual({
+      titles: [],
+      formatted: [],
+      lines: [],
+    });
   });
 
   it("says which side it can't read, and why", () => {

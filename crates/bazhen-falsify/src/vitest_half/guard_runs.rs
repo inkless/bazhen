@@ -24,12 +24,10 @@ use super::{
 use crate::binaries::{SHADOW, profile_of};
 use crate::calls::Reader;
 use crate::changes::{Change, is_revertible};
-use crate::guards::{
-    BreakKind, BreakPlan, broken_path_refusal, failed_on_own_assertion, numstat_paths, reshapes,
-};
+use crate::guards::{BreakKind, BreakPlan, broken_path_refusal, numstat_paths, reshapes};
 use crate::new_tests::unparsed_in;
 use crate::related::related_reverts;
-use crate::report::{Outcome, Report};
+use crate::report::{Outcome, Report, Span};
 use crate::rust_half::{Unjudged, WORKTREE_PREFIX, git, isolated};
 use crate::verdicts::{ByName, Judged};
 
@@ -540,33 +538,39 @@ fn copy_binaries<'a>(
     Ok(())
 }
 
-/// What `broken`, the report of a run under the break in `short`, says of `r`: a failure on an
-/// assertion of its own joins `under`, and anything else is why its break doesn't hold.
+/// What `broken`, the report of a run under the break in `short`, says of `r`, whose results it
+/// places on `spans`: every case failing on an assertion of its own joins `under`, and anything
+/// else is why its break doesn't hold.
 fn under_break(
     broken: &Report,
     short: &str,
-    r: &mut Judged,
+    (r, spans): (&mut Judged, &[Span]),
     under: &mut Vec<(String, Option<String>)>,
 ) {
     let (file, title) = (r.test.file.as_str(), r.test.title.as_str());
-    let outcome = broken.classify(file, title);
-    let frames = broken
-        .result_of(file, title)
-        .map_or(&[][..], |a| a.assertion_frames.as_slice());
-    if outcome == Outcome::Killed && failed_on_own_assertion(frames, file) {
-        under.push((short.to_owned(), broken.failure_line(file, title)));
+    let cases = broken.cases(file, title, spans);
+    let outcome = cases.as_ref().map_or(Outcome::Invalid, |c| c.outcome());
+    if outcome == Outcome::Killed && cases.as_ref().is_some_and(|c| c.on_own_assertions(file)) {
+        under.push((short.to_owned(), broken.failure_line(file, title, spans)));
         return;
     }
-    let why = match outcome {
-        Outcome::Survived => format!("it passes under the break in {short}"),
-        Outcome::Killed => {
+    let passing = cases.as_ref().and_then(|c| c.passing());
+    let why = match (outcome, passing) {
+        (Outcome::Survived, Some(case)) => {
+            format!("its case \"{case}\" passes under the break in {short}")
+        }
+        (Outcome::Survived, None) => format!("it passes under the break in {short}"),
+        (Outcome::Killed, _) => {
             format!("it fails under the break in {short}, but not on an assertion of its own")
         }
-        Outcome::Invalid
-        | Outcome::Guarded
-        | Outcome::Ported
-        | Outcome::Moved
-        | Outcome::Controlled => {
+        (
+            Outcome::Invalid
+            | Outcome::Guarded
+            | Outcome::Ported
+            | Outcome::Moved
+            | Outcome::Controlled,
+            _,
+        ) => {
             format!("it has no pass or fail under the break in {short} (a timeout, or no result)")
         }
     };
@@ -629,9 +633,9 @@ pub(super) fn run_breaks(
     // What HEAD's run left in the worktree mustn't be under the first break.
     reset()?;
     for (r, u) in results.iter_mut().zip(unders.iter_mut()) {
-        let result = at_head.result_of(&r.test.file, &r.test.title);
-        let passed = result.is_some_and(|a| a.status == "passed");
-        if u.is_some() && !after_head(r, result.is_some(), passed) {
+        let cases = at_head.cases(&r.test.file, &r.test.title, reached.spans(&r.test));
+        let passed = cases.as_ref().is_some_and(|c| c.passed());
+        if u.is_some() && !after_head(r, cases.is_some(), passed) {
             *u = None;
         }
     }
@@ -674,7 +678,8 @@ pub(super) fn run_breaks(
         binaries.restore(&rebuilt)?;
         let (broken, _) = ran?;
         for (r, under) in named {
-            under_break(&broken, short, r, under);
+            let spans = reached.spans(&r.test);
+            under_break(&broken, short, (r, spans), under);
         }
     }
     for (r, u) in results.iter_mut().zip(unders) {
@@ -695,6 +700,7 @@ pub(super) fn run_breaks(
 mod tests {
     use super::*;
     use crate::new_tests::TestRef;
+    use crate::report::{Assertion, Suite};
 
     /// An INVALID test a control names, one vitest may title from each case if `formatted`, with
     /// its break refused if `refused`.
@@ -725,6 +731,77 @@ mod tests {
 
     fn paths(list: &[&str]) -> Vec<String> {
         list.iter().map(|p| (*p).to_owned()).collect()
+    }
+
+    /// A case vitest placed on line 3 of `a.test.ts`: failed on an assertion at `frame`, or passed.
+    fn case(title: &str, failed: bool, frame: &str) -> Assertion {
+        Assertion {
+            title: title.to_owned(),
+            status: (if failed { "failed" } else { "passed" }).to_owned(),
+            outcome: if failed {
+                Outcome::Killed
+            } else {
+                Outcome::Survived
+            },
+            failure_line: failed.then(|| "AssertionError: no".to_owned()),
+            assertion_frames: if failed {
+                vec![Some(frame.to_owned())]
+            } else {
+                Vec::new()
+            },
+            line: Some(3),
+        }
+    }
+
+    #[test]
+    fn holds_a_break_only_where_every_case_of_the_test_fails_on_an_assertion_of_its_own() {
+        let own = "/w/a.test.ts";
+        let under = |tests: Vec<Assertion>| {
+            let broken = Report {
+                suites: vec![Suite {
+                    name: own.to_owned(),
+                    message_line: None,
+                    tests,
+                }],
+            };
+            let mut r = named(false, false);
+            let mut under = Vec::new();
+            under_break(&broken, "x.ts", (&mut r, &[[3, 3]]), &mut under);
+            (under, r.unheld)
+        };
+        let held = vec![("x.ts".to_owned(), Some("AssertionError: no".to_owned()))];
+        assert_eq!(
+            [
+                under(vec![case("caps 1", true, own), case("caps 2", true, own)]),
+                under(vec![case("caps 1", true, own), case("caps 2", false, own)]),
+                under(vec![
+                    case("caps 1", true, own),
+                    case("caps 2", true, "/w/x.ts")
+                ]),
+                under(Vec::new()),
+            ],
+            [
+                (held, None),
+                (
+                    Vec::new(),
+                    Some("its case \"caps 2\" passes under the break in x.ts".to_owned())
+                ),
+                (
+                    Vec::new(),
+                    Some(
+                        "it fails under the break in x.ts, but not on an assertion of its own"
+                            .to_owned()
+                    )
+                ),
+                (
+                    Vec::new(),
+                    Some(
+                        "it has no pass or fail under the break in x.ts (a timeout, or no result)"
+                            .to_owned()
+                    )
+                ),
+            ]
+        );
     }
 
     #[test]

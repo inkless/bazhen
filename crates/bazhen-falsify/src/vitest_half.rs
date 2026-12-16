@@ -38,7 +38,7 @@ use crate::related::{related_reverts, standards_readers};
 use crate::renames::{
     Reading, applied_renames, left_after, rename_trailers, renamed_from, renamed_line, test_ref,
 };
-use crate::report::{Ended, Outcome, Report, UNFINISHED, Written, no_output_reason};
+use crate::report::{Ended, Outcome, Report, Span, UNFINISHED, Written, no_output_reason};
 use crate::rust_half::{
     self, Branch, Judgement, Unjudged, WORKTREE_PREFIX, cargo_config_refused, cargo_env, counted,
     git, isolated, run_timeout_ms, say, stop_on_signals, timeout_from, unless_stopped,
@@ -388,6 +388,9 @@ struct Targets {
     /// Those of `tests` whose `Control:` line is matched by name for what they are, not what they
     /// run: a title vitest formats, or the corpus's that can't be read.
     by_name: BTreeMap<TestRef, ByName>,
+    /// Those of `tests` with the lines of each call at HEAD that has their titles, where a run
+    /// places their results.
+    spans: BTreeMap<TestRef, Vec<Span>>,
     moved: Vec<MovedCase>,
     /// The base's test files a new test can have moved out of, by path.
     olds: BTreeMap<String, FileSides>,
@@ -530,6 +533,7 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
     let counterparts = Counterparts::of(&changes);
     let mut found: Vec<TestRef> = Vec::new();
     let mut by_name = BTreeMap::new();
+    let mut spans = BTreeMap::new();
     // The corpus runner's tests are the corpus's cases; the calls in its source are how it runs
     // them, not tests of their own.
     let tests = changes
@@ -547,6 +551,9 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
         found.extend(new.titles.iter().map(|title| TestRef::new(&t.path, title)));
         for title in &new.formatted {
             by_name.insert(TestRef::new(&t.path, title), ByName::Formatted);
+        }
+        for (title, lines) in new.lines {
+            spans.insert(TestRef::new(&t.path, &title), lines);
         }
     }
     let olds: BTreeMap<String, FileSides> = leavable_test_files(&changes)
@@ -577,6 +584,7 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
         messages,
         tests: targets,
         by_name,
+        spans,
         moved,
         olds,
     }))
@@ -672,6 +680,8 @@ struct Reached {
     /// The tests whose `Control:` line is matched by name, and why, as `Targets::by_name` holds
     /// them.
     by_name: BTreeMap<TestRef, ByName>,
+    /// Where a run places each test's results, as `Targets::spans` holds them.
+    spans: BTreeMap<TestRef, Vec<Span>>,
 }
 
 impl Reached {
@@ -698,6 +708,11 @@ impl Reached {
     /// The binaries the tests in `file` reach.
     fn reached_from(&self, file: &str) -> &[String] {
         self.by_file.get(file).map_or(&[], |b| b.reached.as_slice())
+    }
+
+    /// The lines a run places `t`'s results on: none for a test placed by its title alone.
+    fn spans(&self, t: &TestRef) -> &[Span] {
+        self.spans.get(t).map_or(&[], Vec::as_slice)
     }
 
     /// Why a control of `t` is matched by name, if it is or may be (`ByName::Formatted`).
@@ -872,7 +887,8 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         .iter()
         .chain(found.moved.iter().map(|m| &m.test))
         .collect();
-    let reached = reached_binaries(repo, reader, &to_run, &found.by_name)?;
+    let mut reached = reached_binaries(repo, reader, &to_run, &found.by_name)?;
+    reached.spans.clone_from(&found.spans);
     // Before any test runs, Rust's included: the TS side would refuse after the mutants had run.
     // The shadow is the Rust's output as a binary is, and generated from HEAD's Rust beside the
     // base's committed schema it would be neither side's.
@@ -1290,11 +1306,12 @@ fn verdicts_of(
             results.push(Judged::new(t.clone(), Outcome::Invalid));
             continue;
         }
-        let outcome = report.classify(&t.file, &t.title);
+        let spans = reached.spans(t);
+        let outcome = report.classify(&t.file, &t.title, spans);
         let failure = if outcome == Outcome::Survived {
             None
         } else {
-            report.failure_line(&t.file, &t.title)
+            report.failure_line(&t.file, &t.title, spans)
         };
         let source = fs::read_to_string(dir.join(&t.file)).map_err(|e| {
             refused(format!(
@@ -1337,7 +1354,7 @@ fn verdicts_of(
             continue;
         }
         // Keyed by file: a file in two projects may have its verdict from the other's report.
-        let no_report = (outcome == Outcome::Invalid && !report.finished(&t.file, &t.title))
+        let no_report = (outcome == Outcome::Invalid && !report.finished(&t.file, &t.title, spans))
             .then(|| unreported.get(&t.file).cloned())
             .flatten();
         results.push(Judged {
@@ -1350,12 +1367,12 @@ fn verdicts_of(
     let mut unmoved = Vec::new();
     for m in &found.moved {
         let (file, title) = (&m.test.file, &m.test.title);
-        if report.classify(file, title) == Outcome::Survived {
+        if report.classify(file, title, &[]) == Outcome::Survived {
             continue;
         }
-        let failure = match report.failure_line(file, title) {
+        let failure = match report.failure_line(file, title, &[]) {
             Some(line) => Some(line),
-            None if report.finished(file, title) => None,
+            None if report.finished(file, title, &[]) => None,
             None => unreported.get(file).cloned(),
         };
         unmoved.push((m.clone(), failure));
@@ -1911,7 +1928,9 @@ impl Runs<'_> {
         Ok((report, unreported))
     }
 
-    /// One project's run, with falsify's reporter beside vitest's JSON report.
+    /// One project's run, with falsify's reporter beside vitest's JSON report, each placing every
+    /// result on the line of the call that made it (`includeTaskLocation`), which is how a test's
+    /// cases are told from another's.
     fn run(
         &self,
         project: &str,
@@ -1932,6 +1951,7 @@ impl Runs<'_> {
             reporter.as_os_str(),
             OsStr::new("--reporter=json"),
             output.as_os_str(),
+            OsStr::new("--includeTaskLocation"),
         ]);
         let mut env = self.env.clone();
         env.insert(RESULTS_FILE_ENV.into(), results_file.as_os_str().to_owned());

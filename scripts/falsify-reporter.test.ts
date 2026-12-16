@@ -4,11 +4,11 @@ import { classify, failureLine, firstLine, partialReport } from "./falsify-repor
 const FILE = "packages/core/src/x.test.ts";
 const PATH = `/tmp/wt/${FILE}`;
 
-const collected = (...tests: [id: string, title: string][]) =>
+const collected = (...tests: [id: string, title: string, line?: unknown][]) =>
   JSON.stringify({
     kind: "collected",
     file: PATH,
-    tests: tests.map(([id, title]) => ({ id, title })),
+    tests: tests.map(([id, title, line]) => ({ id, title, line: line ?? null })),
   });
 const result = (id: string, status: string, failureMessages: string[] = [], file = PATH) =>
   JSON.stringify({ kind: "result", file, id, status, failureMessages });
@@ -31,6 +31,32 @@ describe("partialReport", () => {
       "INVALID",
     ]);
     expect(failureLine(partialReport(text), FILE, "fails")).toBe("AssertionError: expected 1");
+  });
+
+  it("places each collected test on the line it was recorded at, as the JSON report would", () => {
+    const text = lines(
+      collected(
+        ["1", "each 1", 3],
+        ["2", "each 2", 3],
+        ["3", "unplaced"],
+        ["4", "last", 0xffff_ffff],
+        ["5", "zero", 0],
+        ["6", "half", 1.5],
+        ["7", "past u32", 2 ** 32],
+        ["8", "text", "3"],
+      ),
+    );
+    const results = partialReport(text).testResults[0]?.assertionResults;
+    expect(results?.map((r) => [r.title, r.location])).toEqual([
+      ["each 1", { line: 3 }],
+      ["each 2", { line: 3 }],
+      ["unplaced", null],
+      ["last", { line: 0xffff_ffff }],
+      ["zero", null],
+      ["half", null],
+      ["past u32", null],
+      ["text", null],
+    ]);
   });
 
   it("drops a last line a stopped run cut short", () => {

@@ -65,6 +65,45 @@ describe("testCalls", () => {
     expect(titles(source)).toEqual(["only", "concurrent", "adds %i", "tabled $a", "for %i"]);
   });
 
+  it("gives each call the lines from its it or test to the ( that takes its title", () => {
+    const source = lines(
+      'import { describe, expect, it, test } from "vitest";',
+      'it("one line", () => {',
+      "  expect(1).toBe(1);",
+      "});",
+      "it.concurrent.each([",
+      "  1,",
+      "  2,",
+      "])(",
+      '  "wrapped %s",',
+      "  (n) => {},",
+      ");",
+      'describe.each(["x"])("group %s", () => {',
+      '  test("inside", () => {});',
+      "});",
+      "const each = it.each;",
+    );
+    expect(calls(source).map((t) => [t.title, t.lines])).toEqual([
+      ["one line", [2, 2]],
+      ["wrapped %s", [5, 8]],
+      ["inside", [13, 13]],
+      [undefined, [15, 15]],
+    ]);
+  });
+
+  it("counts a line at each CR LF, CR, LS and PS, as vitest places a call", () => {
+    const source =
+      'import { it } from "vitest";\n// a\r\nit("after crlf", () => {});\n' +
+      '// b\rit("after cr", () => {});\n// c\u2028it("after ls", () => {});\n' +
+      '// d\u2029it("after ps", () => {});\n';
+    expect(calls(source).map((t) => [t.title, t.lines])).toEqual([
+      ["after crlf", [3, 3]],
+      ["after cr", [5, 5]],
+      ["after ls", [7, 7]],
+      ["after ps", [9, 9]],
+    ]);
+  });
+
   it("unescapes the title as the language does", () => {
     expect(titles(String.raw`it('doesn\'t say \"no\" \u00e9', () => {});`)).toEqual([
       `doesn't say "no" é`,
@@ -185,8 +224,13 @@ describe("testCalls", () => {
         ),
       ),
     ).toEqual([
-      { title: undefined, titleTokens: '["it",".","each"]', body: '["it",".","each"]' },
-      { title: undefined, titleTokens: '["test"]', body: '["test"]' },
+      {
+        title: undefined,
+        titleTokens: '["it",".","each"]',
+        body: '["it",".","each"]',
+        lines: [1, 1],
+      },
+      { title: undefined, titleTokens: '["test"]', body: '["test"]', lines: [2, 2] },
     ]);
   });
 
