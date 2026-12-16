@@ -908,7 +908,7 @@ pre {
 
 /*
  * The toast region, at the bottom of the page: centred on a compact window, at the right from the
- * medium size class up, the width app.css's layout changes at. Above everything but nothing.
+ * medium size class up. Above everything but nothing.
  */
 .toasts {
   position: fixed;
@@ -921,7 +921,7 @@ pre {
   z-index: var(--z-toast);
 }
 
-@media (width >= 700px) {
+@media (width >= 600px) {
   .toasts {
     inset-block-end: var(--space-20);
     inset-inline: auto var(--space-20);

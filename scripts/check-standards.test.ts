@@ -4,8 +4,10 @@ import {
   coveringTest,
   declaredTokens,
   hasRuntimeCode,
+  offClassBreakpoints,
   offTokenLines,
   signalChokepointFailures,
+  sizeClasses,
   storyGaps,
   suppressionFailures,
   terminalTokens,
@@ -114,6 +116,95 @@ describe("offTokenLines in scripts and markup", () => {
     expect(script("const red = true;")).toBe(0);
     expect(script('<p>{"Mark the red line as done"}</p>')).toBe(0);
     expect(script("// #fff is white")).toBe(0);
+  });
+});
+
+describe("sizeClasses", () => {
+  it("reads each size class's width in px from the token stylesheet", () => {
+    const sheet =
+      ":root {\n  --size-class-medium: 600px;\n  --space-2: 8px;\n  --size-class-wide: 40rem;\n" +
+      "  --size-class-large: 1200px;\n}";
+    expect([...sizeClasses(sheet)]).toEqual([
+      ["size-class-medium", 600],
+      ["size-class-large", 1200],
+    ]);
+  });
+});
+
+describe("offClassBreakpoints", () => {
+  const classes = new Set([600, 840, 1200]);
+  const inCss = (sheet: string, kept?: Set<string>) =>
+    offClassBreakpoints(sheet, "css", classes, kept);
+  const inScript = (code: string) => offClassBreakpoints(code, "script", classes);
+
+  it("passes a width query at a size class, in either syntax, and every other feature", () => {
+    const sheet =
+      "@media (width >= 600px) {\n  .a { width: min(480px, 100%); }\n}\n" +
+      "@media (min-width: 840px) and (hover: hover) {\n  .b { color: inherit; }\n}\n" +
+      "@media (600px <= width < 1200px) {\n  .c { color: inherit; }\n}\n" +
+      "@media (forced-colors: active), (height < 500px) {\n  .d { color: inherit; }\n}\n" +
+      "@media (pointer: coarse) and (height < 60rem) {\n  .e { color: inherit; }\n}\n";
+    expect(inCss(sheet)).toEqual([]);
+    expect(inScript("if (width > 0 && (width = 80)) draw(width);")).toEqual([]);
+  });
+
+  it("flags a width no size class has, or one in another unit, on its own line", () => {
+    const sheet =
+      ".a {\n  color: inherit;\n}\n\n@media (width >= 720px) {\n  .b { color: inherit; }\n}\n" +
+      "@media (hover: hover),\n  (MIN-WIDTH: 37.5rem) {\n  .c { color: inherit; }\n}\n" +
+      "@media (600px <= width < 839px) {\n  .d { color: inherit; }\n}\n" +
+      "@import url(narrow.css) (width < 640px);\n";
+    expect(inCss(sheet)).toEqual([
+      { line: 5, text: "(width >= 720px)" },
+      { line: 9, text: "(MIN-WIDTH: 37.5rem)" },
+      { line: 12, text: "(600px <= width < 839px)" },
+      { line: 15, text: "(width < 640px)" },
+    ]);
+  });
+
+  it("reads a width query wherever a script writes one, however the strings around it are quoted", () => {
+    const code =
+      "const label = 'the dock\\'s side';\nexport const A = \"(width >= 720px)\";\n" +
+      'const p = <p>Don\'t</p>;\nmatchMedia("screen and (max-width: 720px)");\n' +
+      "export const B = '@media (WIDTH >= 720PX)';\n";
+    expect(inScript(code)).toEqual([
+      { line: 2, text: "(width >= 720px)" },
+      { line: 4, text: "(max-width: 720px)" },
+      { line: 5, text: "(WIDTH >= 720PX)" },
+    ]);
+    expect(inScript('matchMedia("(pointer: coarse)"); const s = "(min-width: 840px)";')).toEqual(
+      [],
+    );
+    expect(inScript('const tip = "(set the width to 12 columns)";')).toEqual([]);
+  });
+
+  it("flags a width it can't read as a number in px", () => {
+    expect(inScript("const W = 720;\nmatchMedia(`(width >= ${W}px)`);")).toEqual([
+      { line: 2, text: "(width >= ${W}px)" },
+    ]);
+    expect(
+      inCss("@media (width >= var(--size-class-medium)), (width >= calc(600px + 1px)) {\n}"),
+    ).toEqual([
+      { line: 1, text: "(width >= var(--size-class-medium))" },
+      { line: 1, text: "(width >= calc(600px + 1px))" },
+    ]);
+  });
+
+  it("keeps the widths a file is allowed as written, and no other", () => {
+    const kept = new Set(["(width < 700px)"]);
+    const sheet = "@media (width < 700px), (height < 500px) {\n  .a { color: inherit; }\n}";
+    expect(inCss(sheet, kept)).toEqual([]);
+    expect(inCss(sheet)).toEqual([{ line: 1, text: "(width < 700px)" }]);
+    expect(inCss("@media (width <= 700px) {\n}", kept)).toEqual([
+      { line: 1, text: "(width <= 700px)" },
+    ]);
+  });
+
+  it("reads a query in a comment as none", () => {
+    expect(inCss("/* @media (width < 650px) { } */\n.a { color: inherit; }")).toEqual([]);
+    const code =
+      '// as "(width >= 720px)" did\n/**\n * (width >= 720px)\n */\n{/* (width >= 720px) */}';
+    expect(inScript(code)).toEqual([]);
   });
 });
 

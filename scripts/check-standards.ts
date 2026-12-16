@@ -272,10 +272,14 @@ export function terminalTokenStrays(
     );
 }
 
-function checkWebTokens(): void {
-  const files = filesUnder("apps/web")
+/** apps/web's stylesheets, scripts and markup, its tests and its builds left out. */
+const webFiles = () =>
+  filesUnder("apps/web")
     .filter((f) => !/\/(node_modules|dist|dist-gallery|dist-types)\//.test(f))
     .filter((f) => /\.(css|tsx?|html|svg)$/.test(f) && !/\.test\.tsx?$/.test(f));
+
+function checkWebTokens(): void {
+  const files = webFiles();
   // The tokens, and a layout's own variables a stylesheet declares (`--app-height`), whose values
   // are checked like any other declaration's.
   const tokens = new Set(
@@ -299,6 +303,101 @@ function checkWebTokens(): void {
       failures.push(
         `${file}:${line}: \`${text}\` names a terminal colour outside the terminal, where no ` +
           "set declares it: each is declared only under [data-terminal], on .terminal-host.",
+      );
+    }
+  }
+}
+
+/** Each size class's custom property, and its width in px, from the token stylesheet. */
+export function sizeClasses(css: string): Map<string, number> {
+  return new Map(
+    cssDeclarations(css)
+      .filter((d) => d.property.startsWith("--size-class-") && /^\d+px$/.test(d.value))
+      .map((d) => [d.property.slice(2), Number.parseInt(d.value, 10)]),
+  );
+}
+
+/**
+ * Width queries that break where no size class does, by the files that write them, kept until the
+ * app shell has a layout for the medium class: the one-pane layout below 700px, which then moves
+ * to the compact class, and the dock beside the TUI from 70rem, decided with that layout. Each is
+ * written in app.css and again in shells/layout.ts, whose matchMedia follows it.
+ */
+const BREAKPOINT_EXCEPTIONS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  ["apps/web/src/app.css", "apps/web/src/shells/layout.ts"].map((file) => [
+    file,
+    new Set(["(width < 700px)", "(min-width: 70rem)"]),
+  ]),
+);
+/** A parenthesised group holding no quote, and at most one level of parentheses, as `calc(…)`. */
+const GROUP = /\((?:[^()"'`]|\([^()"'`]*\))*\)/g;
+/** A group comparing the viewport's width, in either syntax. */
+const COMPARES_WIDTH = /^\(\s*(?:min-|max-)?width\s*:|\bwidth\s*[<>=]|[<>=]\s*width\b/i;
+/** A CSS length, which a comparison in code (`width > 0`, `width = 80`) doesn't have. */
+const LENGTH = /\d(?:px|r?em|ch|ex|vw|vh|vmin|vmax|cm|mm|in|pt|pc|q)\b/i;
+/** What gives a query a width no number reads: a script's value, a property or a calculation. */
+const UNREADABLE = /\$\{|\b(?:var|calc|env|min|max|clamp)\(/i;
+/** A line a script holds as a comment: `//`, a block comment's start or its later lines, JSX's. */
+const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*|\{\/\*)/;
+
+/**
+ * The width features in `source` that break at no size class's width in px, each by its line,
+ * wherever they are written: in a stylesheet's `@media`, or in a script's or markup's string,
+ * however the strings around it are quoted. A feature is read by its shape, outside comments. A
+ * query can't read a custom property, so its width is a number, and this holds the number to the
+ * size classes (docs/standards/ui.md). `exceptions` are features the file may keep as written.
+ */
+export function offClassBreakpoints(
+  source: string,
+  kind: "css" | "script",
+  classes: ReadonlySet<number>,
+  exceptions: ReadonlySet<string> = new Set(),
+): { line: number; text: string }[] {
+  const text =
+    kind === "css"
+      ? source.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "))
+      : source
+          .split("\n")
+          .map((line) => (COMMENT_LINE.test(line) ? "" : line))
+          .join("\n");
+  const atClass = (feature: string) => {
+    const lengths = [...feature.matchAll(/(\d+(?:\.\d+)?)([a-z%]*)/gi)];
+    return (
+      !UNREADABLE.test(feature) &&
+      lengths.length > 0 &&
+      lengths.every(
+        ([, n = "", unit = ""]) => unit.toLowerCase() === "px" && classes.has(Number(n)),
+      )
+    );
+  };
+  return [...text.matchAll(GROUP)]
+    .map((m) => ({
+      line: text.slice(0, m.index).split("\n").length,
+      text: m[0].replace(/\s+/g, " "),
+    }))
+    .filter(
+      ({ text: feature }) =>
+        COMPARES_WIDTH.test(feature) &&
+        (LENGTH.test(feature) || UNREADABLE.test(feature)) &&
+        !exceptions.has(feature) &&
+        !atClass(feature),
+    );
+}
+
+function checkBreakpoints(): void {
+  const classes = sizeClasses(readFileSync(join(root, TOKENS_CSS), "utf8"));
+  const widths = new Set(classes.values());
+  const named = [...classes]
+    .map(([name, px]) => `${name.replace("size-class-", "size-class.")} ${px}px`)
+    .join(", ");
+  for (const file of webFiles()) {
+    const source = readFileSync(join(root, file), "utf8");
+    const kind = file.endsWith(".css") ? "css" : "script";
+    const kept = BREAKPOINT_EXCEPTIONS.get(file);
+    for (const { line, text } of offClassBreakpoints(source, kind, widths, kept)) {
+      failures.push(
+        `${file}:${line}: \`${text}\` breaks at no size class; a width query breaks at one of ` +
+          `${named}, in px (docs/standards/ui.md).`,
       );
     }
   }
@@ -671,6 +770,7 @@ function checkSuppressions(): void {
 export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkSiblingTests,
   checkWebTokens,
+  checkBreakpoints,
   checkStories,
   checkSignalChokepoints,
   checkSuppressions,

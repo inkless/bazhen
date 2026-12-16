@@ -12,6 +12,7 @@ consistent with the rest and cheap to re-theme.
 | A new pair of foreground and background is added to that test                                | review                                                  |
 | Screens take interactive widgets from `apps/web/src/ui/`, never from `react-aria-components` | `make lint` (`onlyThrough` in `scripts/lint-config.ts`) |
 | Every component `apps/web/src/ui/` exports is the `component` of a story                     | `make check` (`scripts/check-standards.ts`)             |
+| A width query breaks at a size class's width, in px                                          | `make check` (`scripts/check-standards.ts`)             |
 | Every story passes axe's WCAG 2.2 AA rules, in both schemes at both widths                   | e2e and gallery (`tests/e2e/gallery.spec.ts`)           |
 | Every story draws as its baseline, to the pixel, in both schemes at both widths              | gallery (`tests/e2e/gallery.spec.ts`)                   |
 | Interactive targets are at least `--size-hit-min`                                            | review; axe's `target-size` (24 px) in the gallery      |
@@ -58,7 +59,12 @@ Spacing, radius, sizes, type and motion have one tier, also in `base.tokens.json
 the token (`space.2` to `space.24`, named by their px on even steps, `duration.fast`). A category gets a second tier
 when a theme first needs to remap it. Layout widths stay literal; they belong to one screen's
 layout, not to the look. Breakpoints are `size-class.medium`, `expanded` and `large` (600, 840,
-1200), written as numbers in a media query, which can't read a custom property.
+1200), written as numbers in a media query, which can't read a custom property. The standards
+check holds every width feature written in apps/web, in a stylesheet or in a script's or markup's
+string, to one of them in px; one it can't read as a number, such as `var()` or `${…}`, fails.
+Two wait for the app shell's medium layout and are named in the check, in the two files that write
+them: the one-pane layout below 700px and the dock beside the TUI from 70rem. A height query has
+no class.
 
 - **Type**: screens use a role, never a step of `font.size` or `font.weight`. A role
   (`typography.tag`, `kbd`, `caption`, `label-sm`, `label`, `code`, `code-block`, `body`,
