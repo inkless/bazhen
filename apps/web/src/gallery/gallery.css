@@ -38,8 +38,10 @@
   color: var(--color-text);
 }
 
-.gallery-list a[aria-current="page"]:hover {
-  background: var(--color-surface-selected-hover);
+@media (hover: hover) {
+  .gallery-list a[aria-current="page"]:hover {
+    background: var(--color-surface-selected-hover);
+  }
 }
 
 .gallery-panes {
