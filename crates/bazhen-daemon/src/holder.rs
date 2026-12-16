@@ -1802,6 +1802,11 @@ mod tests {
                 } else {
                     format!("{kind}rc")
                 });
+                let rc = if kind == "bash" {
+                    format!("{rc}\n{}", tracing_bash(dir))
+                } else {
+                    rc.to_owned()
+                };
                 std::fs::write(&file, format!("{rc}\n")).unwrap();
                 if kind == "zsh" {
                     std::fs::write(rcs.join(".zshenv"), "unsetopt GLOBAL_RCS\n").unwrap();
@@ -1838,6 +1843,38 @@ mod tests {
                 std::fs::write(&script, format!("#!/bin/sh\n{token}\n{start}\n")).unwrap();
                 std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
                 script.to_string_lossy().into_owned()
+            }
+
+            /// What a test's bash rc ends with: from there on, each command the shell runs goes to
+            /// `dir`'s `trace-<terminal>` with when it ran, where a kept line that never came is
+            /// told apart by what the shell did: whether its integration ran the hook, and how long
+            /// the hook took. Last in the rc, so the integration's check of the shell's token as it
+            /// is sourced isn't traced. A shell started again on the terminal adds to the file. Where
+            /// the file can't be opened, nothing is traced, rather than traced to the screen.
+            fn tracing_bash(dir: &Path) -> String {
+                format!(
+                    "if exec {{__bazhen_trace}}>>'{}/trace-'\"$BAZHEN_TERMINAL_ID\"; then\n\
+                     BASH_XTRACEFD=$__bazhen_trace PS4='+$EPOCHREALTIME '\nset -x\nfi",
+                    dir.display()
+                )
+            }
+
+            /// The end of the trace `tracing_bash` writes for the shell `id` under `dir`.
+            fn trace_tail(dir: &Path, id: &str) -> String {
+                let path = dir.join(format!("trace-{id}"));
+                match std::fs::read_to_string(&path) {
+                    Ok(trace) => {
+                        let lines: Vec<&str> = trace.lines().collect();
+                        let tail = lines[lines.len().saturating_sub(60)..].join("\n");
+                        format!("the shell's trace ended:\n{tail}")
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                        format!(
+                            "there is no trace-{id}: the shell isn't bash, or its rc never reached its end"
+                        )
+                    }
+                    Err(e) => format!("the shell's trace can't be read: {e}"),
+                }
             }
 
             /// A daemon of shells over real holders under `dir`, running `shell`, with the
@@ -2117,9 +2154,10 @@ mod tests {
                                 };
                             panic!(
                                 "kept {:?}, not {line:?}\nthe row: {}\nthe screen shows:\n\
-                                 {screen}\n{}",
+                                 {screen}\n{}\n{}",
                                 self.kept(id),
                                 self.row_of(id),
+                                trace_tail(&self.root, id),
                                 self.said_tail(),
                             );
                         }
