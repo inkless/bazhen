@@ -7,7 +7,7 @@ import "../ui/ui.css";
 import "./gallery.css";
 import { Failed, StoryCanvas } from "./Frame.tsx";
 import { GalleryPage } from "./GalleryPage.tsx";
-import { pageFaces } from "../terminal/font.ts";
+import { startPageFaces } from "../terminal/font.ts";
 import { coarseDeclarations, parseView, storyIndex, type Story } from "./gallery.ts";
 
 /**
@@ -44,7 +44,7 @@ function page(): ReactNode {
   );
 }
 
-pageFaces();
+startPageFaces();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root element");

@@ -97,10 +97,15 @@ export const uniqueName = (base: string) => `${base}-${Date.now().toString(36)}`
 
 /**
  * Launches Claude Code from the page, under `name` if given, and waits for its TUI; answers the
- * agent's id.
+ * agent's id. `waitUntil` is when the page counts as open: a font the page fetches as it starts
+ * holds back `load`, never the page, so a test of a late font waits only for the document.
  */
-export async function launch(page: Page, name?: string): Promise<string> {
-  await page.goto("/");
+export async function launch(
+  page: Page,
+  name?: string,
+  waitUntil: "load" | "domcontentloaded" = "load",
+): Promise<string> {
+  await page.goto("/", { waitUntil });
   await page.getByPlaceholder("/path/to/project").fill(workDir());
   if (name !== undefined) await page.locator(".launch").getByLabel("Name").fill(name);
   await page.getByRole("button", { name: "Launch Claude Code" }).click();

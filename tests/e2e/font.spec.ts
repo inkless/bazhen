@@ -20,6 +20,8 @@ const FACES = [
 const withStatus = (status: string) => FACES.map((face) => `${face}: ${status}`);
 /** The terminal's font files, and not the app's text face's. */
 const TERMINAL_FONT_FILES = "**/JetBrainsMonoNFM-*.woff2";
+/** The regular face's file, which the page fetches as it starts. */
+const REGULAR_FONT_FILE = "**/JetBrainsMonoNFM-Regular.woff2";
 
 /** How wide `text` draws in the terminal's family, as the page's own canvas measures it. */
 const widthIn = (page: Page, family: string, text: string) =>
@@ -44,14 +46,15 @@ test("draws a terminal in the bundled font, loaded before it opens, an icon as w
   ]).toEqual([letter, letter]);
 });
 
-test("adds the bundled faces as the app starts, fetching none of the symbols until an icon draws", async ({
+test("fetches the regular face as the app starts, and none of the symbols until an icon draws", async ({
   page,
 }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Launch Claude Code" })).toBeVisible();
-  const faces = await bundledFaces(page);
-  expect(faces.map((face) => face.split(":")[0])).toEqual(FACES);
-  expect(faces.filter((face) => face.startsWith("JetBrainsMono NFM Symbols"))).toEqual([
+  await expect.poll(() => bundledFaces(page)).toContain("JetBrainsMono NFM 400 normal: loaded");
+  expect((await bundledFaces(page)).map((face) => face.split(":")[0])).toEqual(FACES);
+  expect(
+    (await bundledFaces(page)).filter((face) => face.startsWith("JetBrainsMono NFM Symbols")),
+  ).toEqual([
     "JetBrainsMono NFM Symbols 400 700 normal: unloaded",
     "JetBrainsMono NFM Symbols 400 700 italic: unloaded",
   ]);
@@ -69,7 +72,7 @@ test("opens a terminal on the fallback fonts when the bundled font can't load", 
 test("opens a terminal once it has waited 5 s for a font that never arrives", async ({ page }) => {
   await page.route(TERMINAL_FONT_FILES, () => undefined);
   const start = Date.now();
-  await launch(page);
+  await launch(page, undefined, "domcontentloaded");
   expect(Date.now() - start).toBeGreaterThanOrEqual(5_000);
   expect(await bundledFaces(page)).toEqual(withStatus("loading"));
 });
@@ -82,9 +85,16 @@ test("measures a terminal again when its font arrives after it has opened", asyn
     await new Promise((resolve) => setTimeout(resolve, 8_000));
     await route.continue();
   });
-  await launch(page);
+  // The page fetches the regular face as it starts, so it is held until the terminal has opened.
+  const regular = Promise.withResolvers<void>();
+  await page.route(REGULAR_FONT_FILE, async (route) => {
+    await regular.promise;
+    await route.continue();
+  });
+  await launch(page, undefined, "domcontentloaded");
   expect(await bundledFaces(page)).toEqual(withStatus("loading"));
   expect(await terminalGrid(page)).not.toBe(measured);
+  regular.resolve();
   await expect.poll(() => bundledFaces(page), { timeout: 15_000 }).toEqual(withStatus("loaded"));
   await expect.poll(() => terminalGrid(page)).toBe(measured);
 });
