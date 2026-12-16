@@ -12,13 +12,16 @@
         "$value": "{color.neutral.4}"
       },
       "selected": {
-        "$value": "{color.neutral.5}"
+        "$value": { "colorSpace": "oklch", "components": [0.931, 0.023, 269.4], "hex": "#e2e8f8" }
       },
       "raised": {
         "$value": "{color.white}"
       },
       "rail": {
         "$value": "{color.neutral.3}"
+      },
+      "selected-hover": {
+        "$value": { "colorSpace": "oklch", "components": [0.924, 0.036, 266.7], "hex": "#dbe6ff" }
       }
     },
     "border": {
@@ -35,24 +38,32 @@
       },
       "muted": {
         "$value": "{color.neutral.11}"
+      },
+      "secondary": {
+        "$value": { "colorSpace": "oklch", "components": [0.334, 0.009, 248.1], "hex": "#33373b" }
       }
     },
     "accent": {
       "$root": {
-        "$value": "{color.blue.10}"
+        "$value": "{color.blue.9}"
       },
       "hover": {
-        "$value": "{color.blue.11}"
+        "$value": { "colorSpace": "oklch", "components": [0.488, 0.178, 265.2], "hex": "#2d55c3" }
       }
     },
     "on-accent": {
       "$value": "{color.neutral.1}"
     },
     "backdrop": {
-      "$value": "{color.black.a5}"
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [0.199, 0.005, 248.1],
+        "alpha": 0.32,
+        "hex": "#141618"
+      }
     },
     "link": {
-      "$value": "{color.blue.11}"
+      "$value": "{color.blue.9}"
     },
     "focus-ring": {
       "$value": "{color.blue.9}"
@@ -77,7 +88,7 @@
       },
       "accent": {
         "fg": {
-          "$value": "{color.blue.11}"
+          "$value": "{color.blue.9}"
         },
         "subtle": {
           "$value": "{color.blue.3}"
@@ -94,7 +105,7 @@
       },
       "positive": {
         "fg": {
-          "$value": "{color.green.11}"
+          "$value": "{color.green.9}"
         },
         "subtle": {
           "$value": "{color.green.3}"
@@ -111,7 +122,7 @@
       },
       "caution": {
         "fg": {
-          "$value": "{color.amber.11}"
+          "$value": "{color.amber.9}"
         },
         "subtle": {
           "$value": "{color.amber.3}"
@@ -128,7 +139,7 @@
       },
       "attention": {
         "fg": {
-          "$value": "{color.red.11}"
+          "$value": "{color.red.9}"
         },
         "subtle": {
           "$value": "{color.red.3}"
@@ -140,12 +151,12 @@
           "$value": "{color.red.10}"
         },
         "on-solid": {
-          "$value": "{color.neutral.1}"
+          "$value": "{color.white}"
         }
       },
       "danger": {
         "fg": {
-          "$value": "{color.red.11}"
+          "$value": "{color.red.9}"
         },
         "subtle": {
           "$value": "{color.red.3}"
@@ -157,36 +168,60 @@
           "$value": "{color.red.10}"
         },
         "on-solid": {
-          "$value": "{color.neutral.1}"
+          "$value": "{color.white}"
         }
       }
     }
   },
   "space": {
     "$type": "dimension",
-    "1": {
-      "$value": { "value": 4, "unit": "px" }
-    },
     "2": {
-      "$value": { "value": 8, "unit": "px" }
-    },
-    "3": {
-      "$value": { "value": 12, "unit": "px" }
+      "$value": { "value": 2, "unit": "px" }
     },
     "4": {
+      "$value": { "value": 4, "unit": "px" }
+    },
+    "6": {
+      "$value": { "value": 6, "unit": "px" }
+    },
+    "8": {
+      "$value": { "value": 8, "unit": "px" }
+    },
+    "10": {
+      "$value": { "value": 10, "unit": "px" }
+    },
+    "12": {
+      "$value": { "value": 12, "unit": "px" }
+    },
+    "14": {
+      "$value": { "value": 14, "unit": "px" }
+    },
+    "16": {
       "$value": { "value": 16, "unit": "px" }
     },
-    "5": {
+    "20": {
+      "$value": { "value": 20, "unit": "px" }
+    },
+    "24": {
       "$value": { "value": 24, "unit": "px" }
     }
   },
   "radius": {
     "$type": "dimension",
-    "s": {
+    "xs": {
       "$value": { "value": 4, "unit": "px" }
+    },
+    "s": {
+      "$value": { "value": 6, "unit": "px" }
     },
     "m": {
       "$value": { "value": 8, "unit": "px" }
+    },
+    "l": {
+      "$value": { "value": 10, "unit": "px" }
+    },
+    "xl": {
+      "$value": { "value": 14, "unit": "px" }
     },
     "pill": {
       "$value": { "value": 999, "unit": "px" }
@@ -203,10 +238,13 @@
       },
       "md": {
         "$value": { "value": 16, "unit": "px" }
+      },
+      "lg": {
+        "$value": { "value": 22, "unit": "px" }
       }
     },
     "control": {
-      "$value": { "value": 32, "unit": "px" }
+      "$value": { "value": 36, "unit": "px" }
     },
     "lamp": {
       "$description": "A status lamp's shape, the mockup's.",
@@ -214,11 +252,20 @@
     },
     "row": {
       "$value": { "value": 36, "unit": "px" }
+    },
+    "control-sm": {
+      "$value": { "value": 28, "unit": "px" }
+    },
+    "dot": {
+      "$value": { "value": 8, "unit": "px" }
     }
   },
   "font": {
     "size": {
       "$type": "dimension",
+      "2xs": {
+        "$value": { "value": 11, "unit": "px" }
+      },
       "xs": {
         "$value": { "value": 12, "unit": "px" }
       },
@@ -232,7 +279,13 @@
         "$value": { "value": 16, "unit": "px" }
       },
       "xl": {
-        "$value": { "value": 19, "unit": "px" }
+        "$value": { "value": 18, "unit": "px" }
+      },
+      "2xl": {
+        "$value": { "value": 22, "unit": "px" }
+      },
+      "3xl": {
+        "$value": { "value": 26, "unit": "px" }
       }
     },
     "family": {
@@ -249,42 +302,36 @@
       "regular": {
         "$value": 400
       },
-      "medium": {
-        "$value": 500
-      },
       "semibold": {
-        "$value": 600
+        "$value": 650
       },
       "bold": {
-        "$value": 700
+        "$value": 750
       }
     }
   },
   "z": {
     "$type": "number",
     "base": {
-      "$value": 0,
-      "$extensions": { "me.guangda.bazhen": { "platforms": ["web"] } }
+      "$value": 0
     },
     "dock": {
-      "$value": 2,
-      "$extensions": { "me.guangda.bazhen": { "platforms": ["web"] } }
+      "$value": 2
     },
     "key-bar": {
-      "$value": 5,
-      "$extensions": { "me.guangda.bazhen": { "platforms": ["web"] } }
+      "$value": 5
+    },
+    "drawer": {
+      "$value": 6
     },
     "popover": {
-      "$value": 20,
-      "$extensions": { "me.guangda.bazhen": { "platforms": ["web"] } }
+      "$value": 8
     },
     "modal": {
-      "$value": 30,
-      "$extensions": { "me.guangda.bazhen": { "platforms": ["web"] } }
+      "$value": 20
     },
     "toast": {
-      "$value": 40,
-      "$extensions": { "me.guangda.bazhen": { "platforms": ["web"] } }
+      "$value": 30
     }
   },
   "duration": {
@@ -319,13 +366,40 @@
   },
   "typography": {
     "$type": "typography",
+    "tag": {
+      "$value": {
+        "fontFamily": "{font.family.sans}",
+        "fontSize": "{font.size.2xs}",
+        "fontWeight": "{font.weight.bold}",
+        "letterSpacing": { "value": 0.44, "unit": "px" },
+        "lineHeight": 1.4545454545454546
+      }
+    },
+    "kbd": {
+      "$value": {
+        "fontFamily": "{font.family.mono}",
+        "fontSize": "{font.size.2xs}",
+        "fontWeight": "{font.weight.semibold}",
+        "letterSpacing": { "value": 0, "unit": "px" },
+        "lineHeight": 1.4545454545454546
+      }
+    },
     "caption": {
       "$value": {
         "fontFamily": "{font.family.sans}",
         "fontSize": "{font.size.xs}",
         "fontWeight": "{font.weight.regular}",
         "letterSpacing": { "value": 0, "unit": "px" },
-        "lineHeight": 1.35
+        "lineHeight": 1.3333333333333333
+      }
+    },
+    "label-sm": {
+      "$value": {
+        "fontFamily": "{font.family.sans}",
+        "fontSize": "{font.size.xs}",
+        "fontWeight": "{font.weight.semibold}",
+        "letterSpacing": { "value": 0, "unit": "px" },
+        "lineHeight": 1.3333333333333333
       }
     },
     "label": {
@@ -334,45 +408,7 @@
         "fontSize": "{font.size.sm}",
         "fontWeight": "{font.weight.semibold}",
         "letterSpacing": { "value": 0, "unit": "px" },
-        "lineHeight": 1.3
-      }
-    },
-    "body": {
-      "$value": {
-        "fontFamily": "{font.family.sans}",
-        "fontSize": "{font.size.md}",
-        "fontWeight": "{font.weight.regular}",
-        "letterSpacing": { "value": 0, "unit": "px" },
-        "lineHeight": 1.45
-      }
-    },
-    "body-strong": {
-      "$value": {
-        "fontFamily": "{font.family.sans}",
-        "fontSize": "{font.size.md}",
-        "fontWeight": "{font.weight.semibold}",
-        "letterSpacing": { "value": 0, "unit": "px" },
-        "lineHeight": 1.45
-      }
-    },
-    "title": {
-      "$description": "letterSpacing is the mockup's -0.005em at 16px",
-      "$value": {
-        "fontFamily": "{font.family.sans}",
-        "fontSize": "{font.size.lg}",
-        "fontWeight": "{font.weight.bold}",
-        "letterSpacing": { "value": -0.08, "unit": "px" },
-        "lineHeight": 1.3
-      }
-    },
-    "heading": {
-      "$description": "letterSpacing is the mockup's -0.01em at 19px",
-      "$value": {
-        "fontFamily": "{font.family.sans}",
-        "fontSize": "{font.size.xl}",
-        "fontWeight": "{font.weight.bold}",
-        "letterSpacing": { "value": -0.19, "unit": "px" },
-        "lineHeight": 1.25
+        "lineHeight": 1.3846153846153846
       }
     },
     "code": {
@@ -381,7 +417,70 @@
         "fontSize": "{font.size.sm}",
         "fontWeight": "{font.weight.regular}",
         "letterSpacing": { "value": 0, "unit": "px" },
-        "lineHeight": 1.4
+        "lineHeight": 1.3846153846153846
+      }
+    },
+    "body": {
+      "$value": {
+        "fontFamily": "{font.family.sans}",
+        "fontSize": "{font.size.md}",
+        "fontWeight": "{font.weight.regular}",
+        "letterSpacing": { "value": 0, "unit": "px" },
+        "lineHeight": 1.4285714285714286
+      }
+    },
+    "body-prose": {
+      "$value": {
+        "fontFamily": "{font.family.sans}",
+        "fontSize": "{font.size.md}",
+        "fontWeight": "{font.weight.regular}",
+        "letterSpacing": { "value": 0, "unit": "px" },
+        "lineHeight": 1.5
+      }
+    },
+    "body-strong": {
+      "$value": {
+        "fontFamily": "{font.family.sans}",
+        "fontSize": "{font.size.md}",
+        "fontWeight": "{font.weight.semibold}",
+        "letterSpacing": { "value": 0, "unit": "px" },
+        "lineHeight": 1.4285714285714286
+      }
+    },
+    "title": {
+      "$value": {
+        "fontFamily": "{font.family.sans}",
+        "fontSize": "{font.size.lg}",
+        "fontWeight": "{font.weight.bold}",
+        "letterSpacing": { "value": -0.08, "unit": "px" },
+        "lineHeight": 1.375
+      }
+    },
+    "heading": {
+      "$value": {
+        "fontFamily": "{font.family.sans}",
+        "fontSize": "{font.size.xl}",
+        "fontWeight": "{font.weight.bold}",
+        "letterSpacing": { "value": -0.18, "unit": "px" },
+        "lineHeight": 1.3333333333333333
+      }
+    },
+    "display": {
+      "$value": {
+        "fontFamily": "{font.family.sans}",
+        "fontSize": "{font.size.2xl}",
+        "fontWeight": "{font.weight.bold}",
+        "letterSpacing": { "value": -0.22, "unit": "px" },
+        "lineHeight": 1.2727272727272727
+      }
+    },
+    "display-compact": {
+      "$value": {
+        "fontFamily": "{font.family.sans}",
+        "fontSize": "{font.size.3xl}",
+        "fontWeight": "{font.weight.bold}",
+        "letterSpacing": { "value": -0.26, "unit": "px" },
+        "lineHeight": 1.2307692307692308
       }
     }
   },
@@ -400,6 +499,16 @@
       "border": {
         "$type": "color",
         "$value": "{color.border.$root}"
+      },
+      "shadow": {
+        "$type": "shadow",
+        "$value": {
+          "color": "{color.black.a2}",
+          "offsetX": { "value": 0, "unit": "px" },
+          "offsetY": { "value": 1, "unit": "px" },
+          "blur": { "value": 2, "unit": "px" },
+          "spread": { "value": 0, "unit": "px" }
+        }
       }
     },
     "2": {

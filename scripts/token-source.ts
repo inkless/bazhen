@@ -686,7 +686,7 @@ export function serialize(doc: Json): string {
 const SHA256 = /^[0-9a-f]{64}$/;
 const FONT_FILE = /^[\w.-]+\.woff2$/;
 /** A path inside a release's archive: no parent step, no absolute path. */
-const ARCHIVE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[\w./-]+$/;
+const ARCHIVE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[\w./[\]-]+$/;
 
 export interface PinnedFile {
   /** Its name in the font's folder. */
@@ -696,9 +696,16 @@ export interface PinnedFile {
   readonly sha256: string;
 }
 
+/** A static face's weight, or a variable face's range of them. */
+export type FaceWeight = number | readonly [number, number];
+
 export interface PinnedFace extends PinnedFile {
-  readonly weight: number;
+  readonly weight: FaceWeight;
 }
+
+/** Whether a face draws `weight` itself, rather than the browser drawing it from a near one. */
+export const covers = (face: FaceWeight, weight: number): boolean =>
+  typeof face === "number" ? face === weight : face[0] <= weight && weight <= face[1];
 
 /**
  * A bundled font's pin, design/fonts/<font>/font.json: the release its files are taken from,
@@ -751,15 +758,34 @@ export function readFontPin(doc: Json, where: string): FontPin {
   const rawFaces = doc["faces"];
   const faces = (Array.isArray(rawFaces) ? rawFaces : []).map((f: Json, i: number) => {
     const at = `${where}.faces[${i}]`;
-    const weight = isObject(f) ? f["weight"] : undefined;
-    if (!isNumber(weight) || !Number.isInteger(weight) || weight < 1 || weight > 1000) {
-      problems.push(`${at}.weight: a whole number from 1 to 1000`);
+    const raw = isObject(f) ? f["weight"] : undefined;
+    const whole = (w: Json | undefined): w is number =>
+      isNumber(w) && Number.isInteger(w) && w >= 1 && w <= 1000;
+    let weight: FaceWeight = 0;
+    if (whole(raw)) weight = raw;
+    else if (
+      Array.isArray(raw) &&
+      raw.length === 2 &&
+      whole(raw[0]) &&
+      whole(raw[1]) &&
+      raw[0] < raw[1]
+    ) {
+      weight = [raw[0], raw[1]];
+    } else {
+      problems.push(`${at}.weight: a whole number from 1 to 1000, or a range [lightest, heaviest]`);
     }
-    return { ...pinned(f, at, FONT_FILE), weight: isNumber(weight) ? weight : 0 };
+    return { ...pinned(f, at, FONT_FILE), weight };
   });
   if (faces.length === 0) problems.push(`${where}.faces: at least one face`);
-  const weights = faces.map((f) => f.weight);
-  if (new Set(weights).size !== weights.length) problems.push(`${where}.faces: a weight twice`);
+  const overlap = faces.some((a, i) =>
+    faces.some((b, j) => {
+      if (i >= j) return false;
+      const [lo, hi] = typeof b.weight === "number" ? [b.weight, b.weight] : b.weight;
+      const [alo, ahi] = typeof a.weight === "number" ? [a.weight, a.weight] : a.weight;
+      return alo <= hi && lo <= ahi;
+    }),
+  );
+  if (overlap) problems.push(`${where}.faces: a weight twice`);
   const pin: FontPin = {
     family: text(doc, "family", /^[A-Za-z][\w ]*$/, where),
     generic: "sans-serif",

@@ -20,8 +20,8 @@ export const Semantic = () => {
               <span
                 style={{
                   display: "inline-block",
-                  width: "var(--space-5)",
-                  height: "var(--space-4)",
+                  width: "var(--space-24)",
+                  height: "var(--space-16)",
                   border: "1px solid var(--color-border-strong)",
                   background: tokenVar(name),
                 }}

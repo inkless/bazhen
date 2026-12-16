@@ -12,28 +12,10 @@
   },
   "faces": [
     {
-      "file": "Geist-Regular.woff2",
-      "from": "geist-font/Geist/webfonts/Geist-Regular.woff2",
-      "sha256": "9b2554b1bab7a16b7e592f24a2928776ee337c1038739f6d09be95e16afcd5aa",
-      "weight": 400
-    },
-    {
-      "file": "Geist-Medium.woff2",
-      "from": "geist-font/Geist/webfonts/Geist-Medium.woff2",
-      "sha256": "5f0af5c55a6853b550e5b70bac054fb70aca977a1d7a3195f5c6953b6b19d553",
-      "weight": 500
-    },
-    {
-      "file": "Geist-SemiBold.woff2",
-      "from": "geist-font/Geist/webfonts/Geist-SemiBold.woff2",
-      "sha256": "adde6a779fb07a4fd4b52bc93d61cdcc8e3a466e6216de8ba7a84ff93fe02068",
-      "weight": 600
-    },
-    {
-      "file": "Geist-Bold.woff2",
-      "from": "geist-font/Geist/webfonts/Geist-Bold.woff2",
-      "sha256": "3073475a111193ddb770e32e3ab32516a8a15d49b923840d44b4b6bdbb7d8c3f",
-      "weight": 700
+      "file": "Geist-Variable.woff2",
+      "from": "geist-font/Geist/webfonts/Geist[wght].woff2",
+      "sha256": "3626eba547294501c8a4d662c7d9ea3b49734409a4c5a1ccf12fa86429b1687e",
+      "weight": [100, 900]
     }
   ]
 }

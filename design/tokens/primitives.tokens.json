@@ -6,6 +6,14 @@
       "$value": { "colorSpace": "oklch", "components": [1, 0, 0], "hex": "#ffffff" }
     },
     "black": {
+      "a2": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [0, 0, 0],
+          "alpha": 0.12,
+          "hex": "#000000"
+        }
+      },
       "a4": {
         "$value": {
           "colorSpace": "oklch",
@@ -390,7 +398,7 @@
         "$value": { "colorSpace": "oklch", "components": [0.74, 0.116, 36.1], "hex": "#ea9077" }
       },
       "9": {
-        "$value": { "colorSpace": "oklch", "components": [0.546, 0.183, 32.9], "hex": "#c4361a" }
+        "$value": { "colorSpace": "oklch", "components": [0.534, 0.181, 32.8], "hex": "#bf3318" }
       },
       "10": {
         "$value": { "colorSpace": "oklch", "components": [0.506, 0.183, 32.9], "hex": "#b62706" }

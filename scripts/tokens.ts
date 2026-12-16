@@ -12,6 +12,7 @@ import { isMain } from "./is-main.ts";
 import { drift } from "./protocol-schema.ts";
 import {
   assetUrl,
+  covers,
   fillHex,
   filesOf,
   type FontPin,
@@ -104,8 +105,9 @@ function bundled(fonts: readonly FontFolder[]): {
       continue;
     }
     const wrong = fontProblems(folder.dir, pin, folder.files, sha256);
-    const regular = pin.faces.find((f) => f.weight === 400);
-    if (regular === undefined) wrong.push(`${folder.dir}: no 400 face to fit the fallback to`);
+    const regular = pin.faces.find((f) => covers(f.weight, 400));
+    if (regular === undefined)
+      wrong.push(`${folder.dir}: no face drawing 400 to fit the fallback to`);
     const regularBytes = regular && folder.files.get(regular.file);
     const ofl = folder.files.get(pin.licence.file);
     if (wrong.length > 0 || regularBytes === undefined || ofl === undefined) {

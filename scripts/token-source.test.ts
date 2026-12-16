@@ -400,6 +400,34 @@ describe("readFontPin", () => {
     expect(() => readFontPin(pin(), "font.json")).not.toThrow();
   });
 
+  it("reads a variable face's range of weights", () => {
+    const face = {
+      file: "V.woff2",
+      from: "v/V[wght].woff2",
+      weight: [100, 900],
+      sha256: "b".repeat(64),
+    };
+    expect(readFontPin(pin({ faces: [face] }), "font.json").faces[0]?.weight).toEqual([100, 900]);
+  });
+
+  it.each<[string, Json]>([
+    ["a range heaviest first", [900, 100]],
+    ["a range of one end", [400]],
+    ["a fractional weight", 400.5],
+  ])("refuses a face weight that is %s", (_, weight) => {
+    const face = { file: "V.woff2", from: "v/V.woff2", weight, sha256: "b".repeat(64) };
+    expect(() => readFontPin(pin({ faces: [face] }), "font.json")).toThrow(
+      "font.json.faces[0].weight",
+    );
+  });
+
+  it("refuses a static face inside a variable face's range", () => {
+    const face = { file: "A.woff2", from: "a/A.woff2", weight: [100, 900], sha256: "b".repeat(64) };
+    expect(() =>
+      readFontPin(pin({ faces: [face, { ...face, file: "B.woff2", weight: 400 }] }), "font.json"),
+    ).toThrow("a weight twice");
+  });
+
   it("refuses two faces of one weight", () => {
     const face = { file: "A.woff2", from: "a/A.woff2", weight: 400, sha256: "b".repeat(64) };
     expect(() =>

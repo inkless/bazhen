@@ -2,7 +2,16 @@
 // loads, and the resolved colours for code that needs a colour as a value (the contrast test,
 // xterm.js's theme, the gallery).
 
-import type { Choice, Colour, Resolver, Shadow, Token, Typography, Value } from "./token-source.ts";
+import type {
+  Choice,
+  Colour,
+  FaceWeight,
+  Resolver,
+  Shadow,
+  Token,
+  Typography,
+  Value,
+} from "./token-source.ts";
 import type { Woff2 } from "./woff2.ts";
 
 /**
@@ -161,7 +170,7 @@ const key = (c: Choice) =>
 export interface WebFont {
   readonly family: string;
   /** Each face's file, by its URL from the stylesheet. */
-  readonly faces: readonly { readonly url: string; readonly weight: number }[];
+  readonly faces: readonly { readonly url: string; readonly weight: FaceWeight }[];
   /** The 400 face, which the metric-matched fallback is fitted to. */
   readonly regular: Woff2;
 }
@@ -276,7 +285,7 @@ export function fontFaces(fonts: readonly WebFont[]): string {
           fontFace([
             `font-family: ${JSON.stringify(bundle.family)}`,
             `src: url(${JSON.stringify(face.url)}) format("woff2")`,
-            `font-weight: ${num(face.weight)}`,
+            `font-weight: ${typeof face.weight === "number" ? num(face.weight) : face.weight.map(num).join(" ")}`,
             "font-style: normal",
             "font-display: swap",
           ]),

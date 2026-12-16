@@ -51,23 +51,25 @@ colour's `hex` isn't its components'.
   tone, never a colour; so will configuration, when it names a status.
 
 Spacing, radius, sizes, type and motion have one tier, also in `base.tokens.json`: the scale is
-the token (`space.1` to `space.5` on 4px steps, `duration.fast`). A category gets a second tier
+the token (`space.2` to `space.24`, named by their px on even steps, `duration.fast`). A category gets a second tier
 when a theme first needs to remap it. Layout widths and breakpoints stay literal; they belong to
 one screen's layout, not to the look.
 
 - **Type**: screens use a role, never a step of `font.size` or `font.weight`. A role
-  (`typography.caption`, `label`, `body`, `body-strong`, `title`, `heading`, `code`) is a DTCG
-  `typography` that aliases a family, a size and a weight, so a family changes in one place. On
+  (`typography.tag`, `kbd`, `caption`, `label-sm`, `label`, `code`, `body`, `body-prose`,
+  `body-strong`, `title`, `heading`, `display`, `display-compact`) is a DTCG `typography` that
+  aliases a family, a size and a weight, so a family changes in one place. Its line height is a
+  whole number of px, held as the exact ratio to its size. On
   the web it is two properties, because the `font` shorthand has no letter spacing: set both,
   `font: var(--typography-label)` and `letter-spacing: var(--typography-label-letter-spacing)`.
   A role's letter spacing is px, the mockup's em times the role's size, and its `$description`
   names the em. Tabular figures are the component's own `font-variant-numeric`, not a token.
 - **Elevation**: `elevation.0` to `elevation.3` are the page, the rail and panels, popovers and
-  toasts, and dialogs and sheets. Each is a `surface` and, from 1 up, a `border`; 2 and 3 add a
+  toasts, and dialogs and sheets. Each is a `surface` and, from 1 up, a `border` and a
   `shadow`. Something raised takes all of its level's tokens, not a surface from one level and a
   shadow from another.
-- **Stacking**: `z.*`, web only, in one order: `base`, `dock`, `key-bar`, `popover`, `modal`,
-  `toast`. A layer takes its place in that order; it doesn't write a number.
+- **Stacking**: `z.*`, web only, in one order: `base`, `dock`, `key-bar`, `drawer`, `popover`,
+  `modal`, `toast`. A layer takes its place in that order; it doesn't write a number.
 - **Focus**: the ring is `focus.ring.width` and `focus.ring.offset` in `color.focus-ring`, drawn
   as an outline on keyboard focus only.
 - **Motion**: `duration.instant` to `duration.slow`, `duration.pulse` for a repeating pulse, and
@@ -132,7 +134,7 @@ holds them to; a change to those steps changes all three, the `.icns` rebuilt as
 
 The app's text is Geist, bundled, so every machine draws the same face at the same widths. Its
 files are vendored in `design/fonts/geist/` from a pinned release of vercel/geist-font, unchanged:
-the four weights the type scale uses, as woff2, and the release's `OFL.txt`. `design/fonts/geist/font.json` pins the
+its variable face, as woff2, which draws every weight the type scale uses (400, 650 and 750), and the release's `OFL.txt`. `design/fonts/geist/font.json` pins the
 release's asset by sha256 and records each file's sha256; `make check` fails when a file isn't
 what the pin records or the folder holds one it doesn't, and `make fonts-verify`, which CI runs
 when the folder changes, compares the files with the release itself. To move to a new release,

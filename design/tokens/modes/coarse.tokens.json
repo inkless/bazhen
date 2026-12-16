@@ -8,7 +8,7 @@
       "$value": { "value": 44, "unit": "px" }
     },
     "row": {
-      "$value": { "value": 48, "unit": "px" }
+      "$value": { "value": 44, "unit": "px" }
     },
     "icon": {
       "sm": {
@@ -17,6 +17,9 @@
       "md": {
         "$value": { "value": 20, "unit": "px" }
       }
+    },
+    "control-sm": {
+      "$value": { "value": 44, "unit": "px" }
     }
   }
 }

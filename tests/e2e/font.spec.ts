@@ -86,25 +86,20 @@ const textFaces = (page: Page) =>
 // Running text, mostly lower case: what the fallback face is fitted to the width of.
 const SAMPLE = "Waiting on review of the shell's working directory, three agents idle";
 
-test("draws the app's text in the bundled Geist, each weight of the type scale a face", async ({
+test("draws the app's text in the bundled Geist, one variable face for every weight of the type scale", async ({
   page,
 }) => {
   await page.goto("/");
   expect(await page.evaluate("getComputedStyle(document.body).fontFamily")).toMatch(
     /^Geist, "Geist Fallback", system-ui, sans-serif$/,
   );
-  await expect.poll(() => textFaces(page)).toContain("400: loaded");
-  expect((await textFaces(page)).map((face) => face.split(":")[0])).toEqual([
-    "400",
-    "500",
-    "600",
-    "700",
-  ]);
+  await expect.poll(() => textFaces(page)).toContain("100 900: loaded");
+  expect((await textFaces(page)).map((face) => face.split(":")[0])).toEqual(["100 900"]);
 });
 
 test("falls back, until Geist arrives, to a face drawn as wide as Geist", async ({ page }) => {
   await page.goto("/");
-  await expect.poll(() => textFaces(page)).toContain("400: loaded");
+  await expect.poll(() => textFaces(page)).toContain("100 900: loaded");
   await page.evaluate(`document.fonts.load('15px "Geist Fallback"')`);
   const geist = await widthIn(page, "Geist", SAMPLE);
   const fallback = await widthIn(page, '"Geist Fallback"', SAMPLE);

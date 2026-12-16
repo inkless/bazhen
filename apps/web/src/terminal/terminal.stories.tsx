@@ -51,8 +51,8 @@ function Swatches({ set }: { set: TuiTheme }) {
                 <span
                   style={{
                     display: "inline-block",
-                    width: "var(--space-5)",
-                    height: "var(--space-4)",
+                    width: "var(--space-24)",
+                    height: "var(--space-16)",
                     border: "1px solid var(--color-terminal-text)",
                     background: tokenVar(name),
                   }}
@@ -134,8 +134,8 @@ function TerminalSet({ set }: { set: TuiTheme }) {
       style={{
         display: "flex",
         flexDirection: "column",
-        gap: "var(--space-3)",
-        padding: "var(--space-3)",
+        gap: "var(--space-12)",
+        padding: "var(--space-12)",
         background: "var(--color-terminal-bg)",
         color: "var(--color-terminal-text)",
       }}

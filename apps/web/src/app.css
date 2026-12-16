@@ -29,16 +29,16 @@ body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: max(var(--space-3), env(safe-area-inset-top))
-    max(var(--space-4), env(safe-area-inset-right)) var(--space-3)
-    max(var(--space-4), env(safe-area-inset-left));
+  padding: max(var(--space-12), env(safe-area-inset-top))
+    max(var(--space-16), env(safe-area-inset-right)) var(--space-12)
+    max(var(--space-16), env(safe-area-inset-left));
   overflow: auto;
   overscroll-behavior: contain;
 }
 
 /* With no key bar under it, the app keeps clear of the home indicator itself. */
 .app:not(:has(.key-bar)) .app-main {
-  padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));
+  padding-bottom: max(var(--space-12), env(safe-area-inset-bottom));
 }
 
 .notices {
@@ -56,14 +56,14 @@ body {
 /* A flex column doesn't collapse margins: this takes back the launch form's, which a notice's own
    margin would otherwise add to. */
 .notices:not(:empty) {
-  margin-top: calc(-1 * var(--space-3));
+  margin-top: calc(-1 * var(--space-12));
 }
 
 .app-head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-5);
+  gap: var(--space-24);
 }
 
 .app-head h1 {
@@ -75,7 +75,7 @@ body {
 .app-head dl {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-4) var(--space-12);
   margin: 0;
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);
@@ -97,18 +97,18 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-2);
+  gap: var(--space-4) var(--space-8);
 }
 
 .launch {
-  margin: var(--space-3) 0;
+  margin: var(--space-12) 0;
 }
 
 /* The fields give way before the row wraps, so the form stays one row as wide as an iPad's. */
 .launch label {
   display: flex;
   flex: 2 1 14rem;
-  gap: var(--space-1);
+  gap: var(--space-4);
   align-items: center;
   max-width: 36rem;
 }
@@ -131,7 +131,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-2);
+  gap: var(--space-4) var(--space-8);
 }
 
 .launch-more summary {
@@ -141,7 +141,7 @@ body {
 .launch-more fieldset {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-8);
   margin: 0;
   padding: 0;
   border: 0;
@@ -157,7 +157,7 @@ body {
   display: grid;
   grid-template-columns: minmax(200px, 260px) 1fr;
   grid-template-rows: minmax(0, 1fr);
-  gap: var(--space-4);
+  gap: var(--space-16);
 }
 
 .rail,
@@ -165,7 +165,7 @@ body {
 .rail-lists {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-8);
   min-width: 0;
 }
 
@@ -184,7 +184,7 @@ body {
   .dashboard {
     grid-template-columns: 1fr;
     grid-template-rows: auto minmax(0, 1fr);
-    gap: var(--space-2);
+    gap: var(--space-8);
   }
 
   .dashboard[data-view="fleet"] {
@@ -202,7 +202,7 @@ body {
 
   .dashboard[data-view="item"] .rail-links {
     flex-flow: row wrap;
-    gap: var(--space-1) var(--space-4);
+    gap: var(--space-4) var(--space-16);
   }
 
   .app:has(.dashboard[data-view="item"])
@@ -220,14 +220,14 @@ body {
   }
 
   .terminal > p {
-    margin: var(--space-1) 0;
+    margin: var(--space-4) 0;
   }
 
   .dock.dock-open:has(> .tabs) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
-    column-gap: var(--space-2);
+    column-gap: var(--space-8);
   }
 
   .dock > .tabs {
@@ -283,9 +283,9 @@ body {
 
 .fleet .environment {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-8);
   align-items: baseline;
-  margin: var(--space-2) 0 var(--space-1);
+  margin: var(--space-8) 0 var(--space-4);
   font: var(--typography-title);
   letter-spacing: var(--typography-title-letter-spacing);
 }
@@ -308,19 +308,19 @@ body {
 }
 
 .fleet .project {
-  margin: var(--space-2) 0 var(--space-1);
+  margin: var(--space-8) 0 var(--space-4);
   font: var(--typography-label);
   letter-spacing: var(--typography-label-letter-spacing);
 }
 
 .fleet .agent {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-8);
   align-items: center;
   width: 100%;
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-4) var(--space-8);
   border: 0;
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-xs);
   background: none;
   color: inherit;
   font: inherit;
@@ -375,7 +375,7 @@ body {
 .inbox-head {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-8);
 }
 
 .inbox-head h2 {
@@ -395,18 +395,18 @@ body {
 }
 
 .inbox-list {
-  margin: var(--space-2) 0;
+  margin: var(--space-8) 0;
   padding: 0;
   list-style: none;
 }
 
 .inbox-item {
-  padding: var(--space-2) 0;
+  padding: var(--space-8) 0;
   border-bottom: 1px solid var(--color-border-strong);
 }
 
 .inbox-item p {
-  margin: var(--space-1) 0;
+  margin: var(--space-4) 0;
 }
 
 .inbox-item .summary {
@@ -493,7 +493,7 @@ body {
 .workspace-head {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-8);
   align-items: center;
 }
 
@@ -508,11 +508,11 @@ body {
 }
 
 .workspace .cwd {
-  margin: var(--space-1) 0 var(--space-2);
+  margin: var(--space-4) 0 var(--space-8);
 }
 
 .observed h3 {
-  margin: var(--space-2) 0 var(--space-1);
+  margin: var(--space-8) 0 var(--space-4);
   font: var(--typography-label);
   letter-spacing: var(--typography-label-letter-spacing);
 }
@@ -553,7 +553,7 @@ body {
 }
 
 .agent-rename {
-  margin-top: var(--space-2);
+  margin-top: var(--space-8);
 }
 
 .agent-rename .note {
@@ -565,19 +565,19 @@ body {
 }
 
 .workspace form {
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-8);
 }
 
 .attach,
 .restart-note {
-  margin-top: var(--space-3);
+  margin-top: var(--space-12);
 }
 
 .attach pre {
   white-space: pre-wrap;
   word-break: break-all;
-  padding: var(--space-2);
-  border-radius: var(--radius-s);
+  padding: var(--space-8);
+  border-radius: var(--radius-xs);
   background: var(--color-surface);
 }
 
@@ -603,8 +603,8 @@ body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-2);
-  margin: var(--space-3) 0;
+  gap: var(--space-8);
+  margin: var(--space-12) 0;
 }
 
 .task-form textarea {
@@ -615,8 +615,8 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
+  gap: var(--space-8);
+  margin-top: var(--space-12);
 }
 
 .agent-tasks {
@@ -625,7 +625,7 @@ body {
 
 /* Shells: the dock beside an agent's TUI, the rail's standalone group, and a shell's own pane. */
 .workspace-body {
-  gap: var(--space-3);
+  gap: var(--space-12);
 }
 
 .workspace-body > .terminal {
@@ -659,7 +659,7 @@ body {
 .shell {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-8);
 }
 
 .dock-head,
@@ -674,7 +674,7 @@ body {
 .shell-head {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-8);
   align-items: center;
 }
 
@@ -706,13 +706,13 @@ body {
 
 .shells-rail {
   display: grid;
-  gap: var(--space-1);
-  margin-top: var(--space-3);
+  gap: var(--space-4);
+  margin-top: var(--space-12);
 }
 
 .shells-rail-head {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-8);
   align-items: baseline;
 }
 
@@ -724,16 +724,16 @@ body {
 
 .close-shells {
   display: grid;
-  gap: var(--space-1);
-  margin: var(--space-3) 0 0;
+  gap: var(--space-4);
+  margin: var(--space-12) 0 0;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-xs);
 }
 
 .close-shells label {
   min-height: var(--size-hit-min);
   display: flex;
-  gap: var(--space-1);
+  gap: var(--space-4);
   align-items: center;
 }
 
@@ -741,7 +741,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-3);
+  gap: var(--space-12);
   max-width: 24rem;
 }
 
@@ -756,8 +756,8 @@ body {
  */
 .key-bar {
   flex: none;
-  padding: var(--space-1) max(var(--space-1), env(safe-area-inset-right))
-    max(var(--space-1), env(safe-area-inset-bottom)) max(var(--space-1), env(safe-area-inset-left));
+  padding: var(--space-4) max(var(--space-4), env(safe-area-inset-right))
+    max(var(--space-4), env(safe-area-inset-bottom)) max(var(--space-4), env(safe-area-inset-left));
   overflow-x: auto;
   border-top: 1px solid var(--color-border-strong);
   background: var(--color-bg);
@@ -765,7 +765,7 @@ body {
 
 /* The keyboard covers the home indicator. */
 :root[data-keyboard] .key-bar {
-  padding-bottom: var(--space-1);
+  padding-bottom: var(--space-4);
 }
 
 :root:not([data-keyboard]) .key-bar [aria-label="Close keyboard"] {
@@ -773,19 +773,19 @@ body {
 }
 
 :root[data-keyboard] .key-bar-show {
-  bottom: var(--space-2);
+  bottom: var(--space-8);
 }
 
 .key-bar .button {
   flex: 1 0 var(--size-hit-min);
-  padding: 0 var(--space-1);
+  padding: 0 var(--space-4);
   font-family: var(--font-family-mono);
 }
 
 /* Where the hidden bar comes back from, over the app's bottom corner. */
 .key-bar-show {
   position: absolute;
-  right: max(var(--space-2), env(safe-area-inset-right));
-  bottom: max(var(--space-2), env(safe-area-inset-bottom));
+  right: max(var(--space-8), env(safe-area-inset-right));
+  bottom: max(var(--space-8), env(safe-area-inset-bottom));
   z-index: var(--z-key-bar);
 }
