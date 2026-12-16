@@ -270,9 +270,10 @@ fn stops_through_the_cli_a_daemon_whose_store_was_removed_and_still_refuses_its_
         .unwrap();
     assert_eq!(started.code, Some(0), "{}", printed(&started));
     // Run in the agent's terminal, it waits for `go`, then asks to stop the daemon with no
-    // credential, so only its process tree says it is the agent's.
+    // credential, so only its process tree says it is the agent's. It holds no `]`, which would
+    // end the fake model's marker.
     let command = format!(
-        "touch waiting; while [ ! -e go ]; do sleep 0.1; done; env -u BAZHEN_AGENT_ID -u \
+        "touch waiting; while test ! -e go; do sleep 0.1; done; env -u BAZHEN_AGENT_ID -u \
          BAZHEN_AGENT_AUTH_FILE BAZHEN_HOME={} bazhen stop > stop.txt 2>&1; touch stopped",
         daemon.home.display()
     );
