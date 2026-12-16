@@ -47,7 +47,7 @@ Engineering at Google_.
 | large  | `crates/bazhen-daemon-bin/tests/make_dev.rs`    | `make dev`'s daemon and vite, a pty    | `make test-real ARGS=api`                          |
 | large  | `crates/bazhen-daemon-bin/tests/api`            | the daemon as a process, holders, CLI  | `make test-real ARGS=rust`                         |
 | large  | `tests/e2e/*.spec.ts` but the gallery's         | a daemon on holders, web, browser      | `make test-real ARGS=e2e`                          |
-| large  | `tests/e2e/gallery.spec.ts`                     | web, a browser in the renderer         | `make test-real ARGS=gallery`                      |
+| large  | `tests/e2e/gallery.spec.ts`                     | web, a browser in the renderer         | `make test-gallery`                                |
 | large  | `bazhen-soak smoke` (`crates/bazhen-soak`)      | a daemon on holders, for minutes       | `make test-real ARGS=soak`                         |
 
 Rust tests take their size from the same rule, in the places `rust.md` § Tests names: a
@@ -105,16 +105,25 @@ Every apt call in it reads Debian as it stood at one moment, the snapshot the Do
 the gallery's renderer draws the same. Move that moment, and the node image's digest with it when
 it moves, in one change that also redraws the gallery's baselines. The build refuses a moment
 earlier than the node image's own Debian, and a node image that doesn't record one.
-`make test-real ARGS=gallery` runs the gallery's tests (`make test-gallery`), its screenshots,
-axe and the stories' behaviour, in the image's renderer, the one the baselines are made in; a run
-that doesn't name it doesn't run them, and e2e's config leaves the file out. The screenshot tests
-are tagged `@renderer`, and each refuses to run where the renderer's marker is missing; a
+The gallery's tests, its screenshots, axe and the stories' behaviour, run in the image's renderer,
+the one the baselines are made in, and need none of test-real's sandbox: no daemon, holder or agent,
+so nothing in them signals a host's process, only the stories' dev server and Chromium, with no
+network. So `make test-gallery` runs the gallery rail (`scripts/xtask.sh gallery`,
+`crates/bazhen-test-real/src/renderer.rs`), which builds the Dockerfile's `gallery` stage and runs
+`make test-gallery-in-renderer` in it through a plain docker, on any Docker host. It looks for no
+slice: Docker Desktop and rootful Docker put containers outside it, so its container gets a cap of
+its own instead, half the machine's memory and at most 6 GiB, test-real's share of the CPUs, and a
+tasks limit, which keep one run from taking the machine, though gallery runs side by side are held
+to no total; CI's gallery job runs the same rail on the stage it builds. `ARGS='--platform
+linux/amd64'` builds and runs it for that platform on an Arm Mac. `make test-real ARGS=gallery` runs
+them too; a run that doesn't name it doesn't, and e2e's config leaves the file out. The screenshot
+tests are tagged `@renderer`, and each refuses to run where the renderer's marker is missing; a
 baseline is compared to the pixel, by any amount of colour, and a missing one fails rather than
-being written. `make test-real ARGS='gallery --update'` has them write
-every baseline afresh, keeps the suite's container once it exits, and once the suite passes copies
-the baselines, the `-snapshots` folder beside `tests/e2e/gallery.spec.ts`, out of it into the
-worktree in place of those there, so a story that is gone takes its baseline with it. It is the one
-path a run copies out of a container, and `--update` refuses any suite but the gallery.
+being written. The rail brings the run's report back beside the spec, into a `gallery-report` folder
+git ignores. `make gallery-baselines` has them write every baseline afresh, and once they pass the
+rail copies the baselines, the `-snapshots` folder beside `tests/e2e/gallery.spec.ts`, out of the
+container into the worktree in place of those there, so a story that is gone takes its baseline with
+it. Those and the report are the only paths it copies out of a container, and test-real copies none.
 `scripts/xtask.sh test-real --pins` prints the image's build arguments, a `NAME=VALUE` line each,
 and looks at nothing else of the machine, so CI's gallery job builds on the pins a run would.
 

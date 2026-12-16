@@ -21,7 +21,7 @@ use bazhen_host_guard::scope::mem_total;
 use crate::budget::read_memory_max;
 use crate::context::{self, Git, build_context, pins, read_in};
 use crate::docker::{docker_env, start};
-use crate::gallery::replace_snapshots;
+use crate::gallery;
 use crate::run::QUIET_TIMEOUT;
 use crate::sweep::owner_of;
 use crate::{Call, Host, Prepared};
@@ -336,8 +336,8 @@ impl Host for Machine {
         pins(|path| read_in(&self.top, path))
     }
 
-    fn replace_snapshots(&self, copy: &mut dyn FnMut(&Path) -> bool) -> std::io::Result<bool> {
-        replace_snapshots(&self.top, self.pid, copy)
+    fn replace(&self, at: &str, copy: &mut dyn FnMut(&Path) -> bool) -> std::io::Result<bool> {
+        gallery::replace(&self.top, at, self.pid, copy)
     }
 
     fn docker(&self, args: &[String], quiet: bool) -> Box<dyn Call> {

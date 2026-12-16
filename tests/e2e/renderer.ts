@@ -11,7 +11,8 @@ export function refuseOutsideRenderer(marker: string = RENDERER): void {
   if (!existsSync(marker)) {
     throw new Error(
       `${marker} is missing: the gallery's screenshots are compared only in the renderer that ` +
-        "drew their baselines. Run make test-real ARGS=gallery, or make gallery-baselines.",
+        "drew their baselines. Run make test-gallery, or make gallery-baselines, which run them " +
+        "in it on any Docker host.",
     );
   }
 }

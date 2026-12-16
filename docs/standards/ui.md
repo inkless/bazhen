@@ -416,9 +416,11 @@ throws, and it covers every story file for the standards check's sibling-test ru
 daemon. It runs in e2e, and in one renderer as well: the browser stage of `tests/real/Dockerfile`,
 a Chromium on the Debian of a node image pinned by digest (`tests/real/node-image`), drawing
 with libraries and fonts from a dated snapshot of the Debian archive. `tests/e2e/gallery.config.ts`
-refuses to run outside it. `make test-real ARGS=gallery` runs it there,
-and so does CI's gallery job, for a change to the client or the design. `make gallery-baselines`
-redraws its baselines there and copies back only the spec's folder of snapshots.
+refuses to run outside it. `make test-gallery` runs it there on any Docker host, building the
+renderer with docker where it isn't in it, and so does CI's gallery job, for a change to the client
+or the design. `make gallery-baselines` redraws its baselines there and copies back only the spec's
+folder of snapshots, beside the run's report; on an Arm Mac, `ARGS='--platform linux/amd64'` draws them for the platform CI
+draws them on.
 
 In the renderer it compares a full-page screenshot of every story, in both schemes at 390×844 and
 1280×800, with its baseline in `tests/e2e/gallery.spec.ts-snapshots/`: no pixel may differ, by any

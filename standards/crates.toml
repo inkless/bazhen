@@ -146,6 +146,8 @@ feature = ["holders", "sandbox-tripwire", "schema"]
   tooling: the hook client's benchmark, against a stub daemon"""
 "crates/bazhen-tools/src/bin/build-notify/main.rs" = """\
   tooling: builds the macOS notifier app, reading only the repository"""
+"crates/bazhen-test-real/src/bin/bazhen-gallery.rs" = """\
+  tooling: runs the gallery in its renderer, whose panic a developer reads"""
 "crates/bazhen-test-real/src/main.rs" = """\
   tooling: runs the sandbox suites, whose panic a developer reads"""
 "crates/bazhen-test-signal/src/bin/sleeper.rs" = """\
