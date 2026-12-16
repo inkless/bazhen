@@ -206,14 +206,35 @@ export function classify(report: VitestReport, file: string, title: string): Out
 const PRINTED_LINE_MAX = 300;
 
 /**
- * The lines of what a test said, safe to print: terminal escapes dropped, and each other control
+ * What a line falsify prints leaves out, each made a space: a control character, a bidirectional
+ * mark, and Unicode's line and paragraph separators, as `unprintable` in
+ * crates/bazhen-falsify/src/text.rs.
+ */
+const UNPRINTABLE = /[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\u2028\u2029]/gu;
+
+/**
+ * The line with each GitHub Actions workflow command it holds escaped with a \: a :: it starts
+ * with after any spaces, and the older ##[ wherever it is, as `defused` in
+ * crates/bazhen-falsify/src/text.rs.
+ */
+function defused(line: string): string {
+  const escaped = line.replaceAll("##[", "#\\#[");
+  const command = escaped.trimStart();
+  return command.startsWith("::")
+    ? `${escaped.slice(0, escaped.length - command.length)}\\${command}`
+    : escaped;
+}
+
+/**
+ * The lines of what a test said, safe to print: terminal escapes dropped, each other unprintable
  * character a space, since one left in, a lone \r above all, could overwrite the line in a
- * terminal.
+ * terminal, start one the Actions runner reads, or show it out of order, and each workflow
+ * command escaped.
  */
 const printableLines = (text: string): string[] =>
   stripVTControlCharacters(text)
     .split("\n")
-    .map((line) => line.replace(/\p{Cc}/gu, " "));
+    .map((line) => defused(line.replace(UNPRINTABLE, " ")));
 
 /** The line cut short between graphemes, so a character is never cut in two. */
 function clipped(line: string): string {

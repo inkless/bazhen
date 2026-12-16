@@ -23,6 +23,7 @@ use crate::rust_half::{
     TEST_BUILD, Unjudged, built_in, git, indented_tail, isolated, left_running, say,
     unless_stopped, without_capped_report,
 };
+use crate::text::printable;
 
 /// A run's output and what capped said of it.
 #[derive(Debug, Default)]
@@ -438,7 +439,7 @@ fn tell_as_written(path: &Path, done: &AtomicBool) {
                 .map_or(0, |end| end + 1)
         };
         if let Some(lines) = unsaid.get(..lines).filter(|l| !l.is_empty()) {
-            say(String::from_utf8_lossy(lines).trim_end());
+            say(&printable(String::from_utf8_lossy(lines).trim_end()));
             told += lines.len();
         }
         if finished {

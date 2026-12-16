@@ -27,7 +27,7 @@ use crate::rust_half::{
     Limits, UNMUTATED_RUN_SCALE, Unjudged, cargo_config_refused, counted, isolated, mutant_run_ms,
     run_timeout_ms, say, stop_on_signals,
 };
-use crate::text::{BadPattern, pattern};
+use crate::text::{BadPattern, pattern, printable};
 
 /// The crate the sweep mutates.
 pub const CRATE: &str = "bazhen-holder";
@@ -472,7 +472,8 @@ fn failures(failed: &[&TestEvent]) -> Vec<String> {
         }
     }
     let panics = failed.iter().flat_map(|e| {
-        let lines: Vec<&str> = e.stdout.lines().map(str::trim).collect();
+        let stdout = printable(&e.stdout);
+        let lines: Vec<&str> = stdout.lines().map(str::trim).collect();
         lines
             .iter()
             .enumerate()
@@ -901,6 +902,28 @@ mod tests {
             reason: reason.map(str::to_owned),
             exec_time: None,
         }
+    }
+
+    #[test]
+    fn says_where_a_test_panicked_and_why_with_what_it_printed_made_printable() {
+        let failed = event(
+            "conn::t",
+            "failed",
+            "thread 'conn::t' panicked at src/conn.rs:3:9:\n\u{1b}[31m::error::forged\u{1b}[0m\
+             \r::warning::x ##[error]y\u{202e}z\n",
+            None,
+        );
+        let said = failures(&[&failed]);
+        // Past the panic's place: a failure that printed a place outside test code would read to
+        // falsify as a panic raised there.
+        let why: Vec<&str> = said
+            .iter()
+            .map(|line| line.strip_prefix("src/conn.rs:3:9: ").unwrap_or(line))
+            .collect();
+        assert_eq!(
+            why,
+            ["conn::t", "\\::error::forged ::warning::x #\\#[error]y z"]
+        );
     }
 
     #[test]
