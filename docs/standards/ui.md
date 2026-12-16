@@ -66,7 +66,9 @@ layout, not to the look. Breakpoints are `size-class.medium`, `expanded` and `la
   properties, because the `font` shorthand has no letter spacing: set both,
   `font: var(--typography-label)` and `letter-spacing: var(--typography-label-letter-spacing)`. A
   role's letter spacing is px, the mockup's em times the role's size, and its `$description` names
-  the em. Tabular figures are the component's own `font-variant-numeric`, not a token.
+  the em. Tabular figures are the component's own `font-variant-numeric`, not a token. Mono text
+  sets `font-variant-ligatures: none` after its `font`, which resets it, so `->` or `--flag`
+  reads as typed, as the terminal draws it and a copied command pastes.
 - **Elevation**: `elevation.0` to `elevation.3` are the page, the rail and panels, popovers and
   toasts, and dialogs. Each is a `surface` and, from 1 up, a `border` and a `shadow`. Something
   raised takes all of its level's tokens, not a surface from one level and a shadow from
