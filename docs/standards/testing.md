@@ -277,14 +277,19 @@ Every new test must be shown to fail without the code it covers.
   literal title.
 
   Some tests are still matched by name alone, and their break doesn't run: falsify checks that a
-  `Control:` names them, prints why beside each (`controlled by name: …`), and the reviewer
-  checks that the break recorded really is one. They are a test written with
-  `.each` or `.for` whose title holds a placeholder, since vitest titles each case from it, so
-  HEAD's run, which falsify looks in before its break, has no result under the title as written
-  (one it has a result of is judged as any other); and
+  `Control:` names them, prints why beside each (`controlled by name: …`, or `needs a control: …`
+  while none does), and the reviewer checks that the break recorded really is one. They are a
+  test written with `.each` or `.for` whose title holds a placeholder, since vitest titles each
+  case from it, so HEAD's run, which falsify looks in before its break, has no result under the
+  title as written (one it has a result of is judged as any other); and
   the corpus's new cases when the base's corpus can't be read. For those, break the code by hand,
-  confirm the test fails on its assertion, restore it, and record the line; the commit may hold
-  the break as a block. Only the part before a trailer's last `->` names a test, and it names at most one: it starts with the test's
+  confirm every case fails on an assertion of its own, restore it, and record the line; the
+  commit may hold the break as a block. A line names a test written with `.each` or `.for` by its
+  title as written, placeholders and all, never by one case's title, and the names of the
+  `describe` blocks around it, if it gives them, as written too; one line controls every case:
+  `Control: apps/web/src/ui/token-sheet.test.ts › the %s terminal set › %s on %s is readable text
+  in the set (4.5:1): <what you broke> -> <how every case failed>`.
+  Only the part before a trailer's last `->` names a test, and it names at most one: it starts with the test's
   path and `›`, then any `describe` names each followed by `›` and holding no `: `, then the exact title,
   followed by `: ` or by that last `->`. Of the titles that fit, the longest is the one named.
   So `caps` is not named by `caps twice` or `big caps`, `parse: keys` names that test and not
