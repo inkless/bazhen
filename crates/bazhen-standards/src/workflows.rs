@@ -1,5 +1,6 @@
 //! CI runs what the checks pass on: a job split into partitions runs every slice of its tests
-//! once, falsify's shards each leave a ledger that a job needing them gathers, and a job that runs
+//! once, a job whose matrix lists its shards runs every share of the count it passes once,
+//! falsify's shards each leave a ledger that a job needing them gathers, and a job that runs
 //! a target bounded by capped's `--time` outlasts it, so capped's stop, which says why it
 //! stopped, always comes first.
 
@@ -39,9 +40,8 @@ struct Split {
     /// The findings' rules: a fixed value, and not every slice.
     rules: [&'static str; 2],
     /// The rule for a job that passes `--<key>` with no matrix naming `<key>: <k>/<n>`, if one
-    /// does. Shards have none: the e2e shards and the holder's mutants hand `--shard` a number
-    /// from a list and its count, which this doesn't read, so only the legs that name
-    /// `shard: <k>/<n>`, falsify's, are held.
+    /// does. Shards have none: the e2e and gallery shards and the holder's mutants hand `--shard`
+    /// a number from a list and the count in the step, which `listed_shard_failures` holds.
     no_matrix: Option<&'static str>,
     given: Regex,
     carrier: Regex,
@@ -78,6 +78,11 @@ struct Patterns {
     timeout: Regex,
     matrix_value: Regex,
     cap_time: Regex,
+    shard_flow: Regex,
+    shard_item: Regex,
+    shard_one: Regex,
+    shard_passed: Regex,
+    shard_carrier: Regex,
 }
 
 static PATTERNS: LazyLock<Result<Patterns, String>> = LazyLock::new(|| {
@@ -101,6 +106,13 @@ static PATTERNS: LazyLock<Result<Patterns, String>> = LazyLock::new(|| {
         timeout: regex(r"^ {4}timeout-minutes:\s*(\d+)\s*$")?,
         matrix_value: regex(r"^\s+(?:-\s+)?[\w-]+:\s*([a-z][a-z0-9-]*)\s*$")?,
         cap_time: regex(r"scripts/xtask\.sh capped --memory \d+G --time (\d+)m")?,
+        shard_flow: regex(r"^\s+shard:\s*\[([^\]]*)\]\s*$")?,
+        shard_item: regex(r#"^\s+-\s+["']?(\d+)["']?\s*$"#)?,
+        shard_one: regex(r#"^\s+(?:-\s+)?shard:\s*["']?(\d+)["']?\s*$"#)?,
+        shard_passed: regex(
+            r#"^--shard[\s=]+["']?(\$\{\{\s*matrix\.shard\s*\}\}|\$\{\w+\}|\$\w+)/(\d+)(?:[^\w/]|$)"#,
+        )?,
+        shard_carrier: regex(r#"^\s+(\w+):\s*["']?\$\{\{\s*matrix\.shard\s*\}\}["']?\s*$"#)?,
     })
 });
 
@@ -256,6 +268,183 @@ fn split_failures(
                     "job {job}'s {legs} name the {family} {}: they must be 1/n to n/n for one n, \
                      each once, or a share of the tests runs nowhere.",
                     named.join(", ")
+                ),
+            ));
+        }
+    }
+    out
+}
+
+/// `line` without a YAML comment: nothing for a line that is one, and up to a ` #` that starts
+/// one otherwise.
+fn uncommented(line: &str) -> &str {
+    if line.trim_start().starts_with('#') {
+        return "";
+    }
+    line.find(" #")
+        .or_else(|| line.find("\t#"))
+        .map_or(line, |at| line.get(..at).unwrap_or(line))
+}
+
+/// The shards a job's `matrix:` lists as numbers, a number for each leg GitHub runs: the list
+/// after `shard:` or under it, a leg `include:` adds with a shard the list lacks (one with a shard
+/// it has only adds keys to that leg), less each shard an `exclude:` names. Comments and blank
+/// lines are skipped; nothing outside `matrix:` is read.
+fn listed_shards(p: &Patterns, lines: &[&str]) -> Vec<u64> {
+    let (mut listed, mut included, mut excluded) = (Vec::new(), Vec::new(), Vec::new());
+    let mut matrix: Option<usize> = None;
+    let mut child: Option<usize> = None;
+    let mut section = "";
+    for raw in lines.iter().copied() {
+        let line = uncommented(raw).trim_end();
+        if line.trim().is_empty() {
+            continue;
+        }
+        let at = indent(line);
+        let number = |re: &Regex| -> Option<u64> {
+            groups(re, line)?.get(1).copied().flatten()?.parse().ok()
+        };
+        if matrix.is_some_and(|m| at <= m) {
+            matrix = None;
+        }
+        let Some(_) = matrix else {
+            if line.trim() == "matrix:" {
+                (matrix, child) = (Some(at), None);
+                section = "";
+            }
+            continue;
+        };
+        let child = *child.get_or_insert(at);
+        let trimmed = line.trim_start();
+        if section == "shard" && trimmed.starts_with("- ") {
+            listed.extend(number(&p.shard_item));
+            continue;
+        }
+        let in_legs = trimmed.starts_with("- ") && matches!(section, "include" | "exclude");
+        if at <= child && !in_legs {
+            section = trimmed
+                .trim_start_matches("- ")
+                .split(':')
+                .next()
+                .unwrap_or_default()
+                .trim();
+            if let Some(list) =
+                groups(&p.shard_flow, line).and_then(|caps| caps.get(1).copied().flatten())
+            {
+                listed.extend(list.split(',').filter_map(|value| {
+                    value.trim().trim_matches(['"', '\'']).parse::<u64>().ok()
+                }));
+            }
+        } else if section == "include" {
+            included.extend(number(&p.shard_one));
+        } else if section == "exclude" {
+            excluded.extend(number(&p.shard_one));
+        }
+    }
+    let base = listed.clone();
+    listed.extend(included.into_iter().filter(|n| !base.contains(n)));
+    listed.retain(|n| !excluded.contains(n));
+    listed
+}
+
+/// Each `--shard` passed on `line`, as a flag: from the start, a space, a quote or `=` before it,
+/// and a space or `=` after it.
+fn shard_flags(line: &str) -> impl Iterator<Item = &str> {
+    line.match_indices("--shard").filter_map(|(at, flag)| {
+        let before = line.get(..at)?.chars().next_back();
+        let after = line.get(at + flag.len()..)?.chars().next();
+        let flagged = before.is_none_or(|c| c.is_whitespace() || matches!(c, '"' | '\'' | '='))
+            && after.is_some_and(|c| c.is_whitespace() || c == '=');
+        flagged.then(|| line.get(at..)).flatten()
+    })
+}
+
+/// Whether the sorted `listed` is each share of `count` once: 1 to n, or 0 to n - 1.
+fn every_share(listed: &[u64], count: u64) -> bool {
+    let from = |first: u64| {
+        listed
+            .iter()
+            .zip(first..)
+            .all(|(shard, want)| *shard == want)
+    };
+    u64::try_from(listed.len()).is_ok_and(|legs| legs == count) && (from(1) || from(0))
+}
+
+/// Why a job whose matrix lists its shards as numbers would not run every share once. Each leg
+/// hands `--shard` its own number over the count, written in the step (`--shard $SHARD/2`), so the
+/// list must be each share of that count once: 1 to n, as Playwright counts them, or 0 to n - 1, as
+/// cargo-mutants does. A share left out runs nowhere with every leg green; a number of the wrong
+/// base the tool refuses, which fails the run. A job that passes its leg's shard over a count but
+/// whose list this can't read fails too, so a form it doesn't know can't let a share go.
+fn listed_shard_failures(p: &Patterns, file: &str, job: &str, lines: &[&str]) -> Vec<Finding> {
+    let mut listed = listed_shards(p, lines);
+    listed.sort_unstable();
+    let carriers: Vec<&str> = lines
+        .iter()
+        .filter_map(|line| groups(&p.shard_carrier, line)?.get(1).copied().flatten())
+        .collect();
+    let mut fixed = Vec::new();
+    let mut counts = BTreeSet::new();
+    for line in lines.iter().map(|line| uncommented(line)) {
+        for flag in shard_flags(line) {
+            let passed = groups(&p.shard_passed, flag).and_then(|caps| {
+                let value = caps.get(1).copied().flatten()?;
+                let count: u64 = caps.get(2).copied().flatten()?.parse().ok()?;
+                let name = value
+                    .trim_start_matches('$')
+                    .trim_start_matches('{')
+                    .trim_end_matches('}');
+                (value.contains("matrix.shard") || carriers.contains(&name)).then_some(count)
+            });
+            match passed {
+                Some(count) => {
+                    counts.insert(count);
+                }
+                None => fixed.push(line.trim()),
+            }
+        }
+    }
+    if listed.is_empty() {
+        return counts
+            .first()
+            .map(|count| {
+                Finding::new(
+                    "shards.list-unread",
+                    file,
+                    format!(
+                        "job {job} passes its leg's --shard over {count}, but its matrix lists no \
+                         shards this reads as numbers (`shard: [1, 2]`, a list under `shard:`, or \
+                         `include:` legs), so nothing shows its legs run every share."
+                    ),
+                )
+            })
+            .into_iter()
+            .collect();
+    }
+    let mut out: Vec<Finding> = fixed
+        .into_iter()
+        .map(|line| {
+            Finding::new(
+                "shards.list-fixed",
+                file,
+                format!(
+                    "job {job} lists its shards but passes --shard other than its leg's over a \
+                     count: `{line}`, so every leg could run one share."
+                ),
+            )
+        })
+        .collect();
+    for count in counts {
+        if !every_share(&listed, count) {
+            let named: Vec<String> = listed.iter().map(u64::to_string).collect();
+            out.push(Finding::new(
+                "shards.list-not-every-slice",
+                file,
+                format!(
+                    "job {job}'s legs list the shards {} and pass --shard over {count}: they must \
+                     be 1 to {count}, or 0 to {}, each once, or a share of the tests runs nowhere.",
+                    named.join(", "),
+                    count.saturating_sub(1)
                 ),
             ));
         }
@@ -610,6 +799,7 @@ pub fn failures(tree: &dyn Tree, targets: &BTreeMap<String, Target>) -> Vec<Find
             for split in &p.splits {
                 out.extend(split_failures(split, &p.half, file, job, lines));
             }
+            out.extend(listed_shard_failures(p, file, job, lines));
             out.extend(cap_timeout_failures(p, file, job, lines, targets));
         }
         out.extend(gather_failures(p, file, &jobs));
@@ -866,6 +1056,162 @@ mod tests {
         );
         // A `--shard` with no `shard: <k>/<n>` legs is another job's, which this doesn't hold.
         assert_eq!(rules(&job(&[], "x --shard 1/2")), Vec::<&str>::new());
+    }
+
+    /// A job `e` whose matrix gives its shards as `list`, written after `shard:`, and whose step,
+    /// with the leg's shard in `SHARD`, is `step`.
+    fn listed(list: &str, step: &str) -> String {
+        format!(
+            "name: CI\non: push\njobs:\n  e:\n    timeout-minutes: 30\n    strategy:\n      \
+             matrix:\n        shard: {list}\n    steps:\n      - env:\n          \
+             SHARD: ${{{{ matrix.shard }}}}\n        run: {step}\n"
+        )
+    }
+
+    const SHARD_RUN: &str = r#"make test-e2e ARGS="--shard $SHARD/2""#;
+
+    #[test]
+    fn holds_a_list_of_shards_to_every_share_once_of_the_count_passed() {
+        let run = SHARD_RUN;
+        // Playwright counts shards from 1 and cargo-mutants from 0: a list of either, in any order
+        // or form, with comments and blank lines, read through a variable or the matrix.
+        for (list, step) in [
+            ("[1, 2]", run),
+            ("[2, 1]", run),
+            ("[0, 1, 2, 3]", "x --shard $SHARD/4"),
+            ("['1', \"2\", 3]", r#"x --shard "${SHARD}/3""#),
+            ("[1, 2]", "x --shard ${{ matrix.shard }}/2"),
+            ("[1, 2]", "x --shard=$SHARD/2"),
+            ("[1, 2]  # two legs", run),
+            ("\n          - 1\n          - 2", run),
+            ("\n        - 1\n        - \"2\"", run),
+            (
+                "\n          # from 1\n          - 1\n\n          - 2  # last",
+                run,
+            ),
+        ] {
+            assert_eq!(
+                rules(&listed(list, step)),
+                Vec::<&str>::new(),
+                "{list} {step}"
+            );
+        }
+        // A leg left out, one repeated, one past the count, or a count the list doesn't fill: a
+        // share of the tests runs nowhere, with every leg green. A count of any size is compared
+        // as it is, and each --shard on a line is.
+        for (list, step) in [
+            ("[1]", run),
+            ("[1]  # was [1, 2]", run),
+            ("[1, 2]", "x --shard $SHARD/3"),
+            ("[1, 1]", run),
+            ("[1, 2, 3]", run),
+            ("[0, 2]", run),
+            ("[1, 2, 3]", "x --shard $SHARD/4"),
+            ("\n          - 1", run),
+            ("\n        - 1", run),
+            ("\n          # from 1\n          - 1", run),
+            ("[1, 2]", "x --shard $SHARD/18446744073709551615"),
+            ("[1, 2]", "a --shard $SHARD/2 && b --shard $SHARD/3"),
+        ] {
+            assert_eq!(
+                rules(&listed(list, step)),
+                ["shards.list-not-every-slice"],
+                "{list} {step}"
+            );
+        }
+        // Legs as `include:` gives them, beside the list or alone, and less what `exclude:` drops;
+        // a shard outside the matrix is no leg.
+        let with = |list: &str, rest: &str| {
+            listed(list, run).replace(
+                &format!("        shard: {list}\n"),
+                &format!("        shard: {list}\n{rest}"),
+            )
+        };
+        let alone = |legs: &str| {
+            listed("[1]", run).replace("        shard: [1]\n", &format!("        include:\n{legs}"))
+        };
+        for text in [
+            alone("          - shard: 1\n          - shard: '2'  # second\n"),
+            alone("        - shard: 1\n        - shard: 2\n"),
+            with(
+                "[1, 2]",
+                "        include:\n          - shard: 1\n            warm: true\n",
+            ),
+            with("[1]", "        include:\n          - shard: 2\n"),
+            with("[1, 2]", "        os: [a, b]\n")
+                + "      - uses: x\n        with:\n          shard: 3\n",
+        ] {
+            assert_eq!(rules(&text), Vec::<&str>::new(), "{text}");
+        }
+        for text in [
+            alone("          - shard: 2\n"),
+            with("[1, 2]", "        exclude:\n          - shard: 2\n"),
+        ] {
+            assert_eq!(rules(&text), ["shards.list-not-every-slice"], "{text}");
+        }
+    }
+
+    #[test]
+    fn flags_a_listed_shard_passed_without_the_leg_s_own() {
+        for step in [
+            "x --shard 1/2",
+            "x --shard $SHARD",
+            "x --shard $SHARDS/2",
+            "x --shard $OTHER/2",
+            "x --shard $SHARD/$N",
+            "a --shard $SHARD/2; b --shard 1/2",
+        ] {
+            assert_eq!(
+                rules(&listed("[1, 2]", step)),
+                ["shards.list-fixed"],
+                "{step}"
+            );
+        }
+        // The leg's shard by a quoted carrier is its own; a comment, a flag that only starts
+        // `--shard`, and a --shard in a job that lists no shards pass nothing it holds.
+        let quoted = listed("[1, 2]", SHARD_RUN).replace(
+            "SHARD: ${{ matrix.shard }}",
+            "SHARD: \"${{ matrix.shard }}\"",
+        );
+        assert_eq!(rules(&quoted), Vec::<&str>::new());
+        for step in [
+            format!("{SHARD_RUN}\n        # x --shard 1/2"),
+            format!("{SHARD_RUN} --sharded 1/2"),
+        ] {
+            assert_eq!(
+                rules(&listed("[1, 2]", &step)),
+                Vec::<&str>::new(),
+                "{step}"
+            );
+        }
+        assert_eq!(rules(&job(&[], "x --shard 1/2")), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn flags_a_leg_s_shard_passed_over_a_count_its_matrix_lists_in_no_form_it_reads() {
+        // Forms of a list this doesn't read: it fails rather than let a share go unseen.
+        for list in [
+            "${{ fromJSON('[1, 2]') }}",
+            "[a, b]",
+            "[\n          1, 2]",
+            "[\"1/2\", \"2/2\"]",
+        ] {
+            assert_eq!(
+                rules(&listed(list, SHARD_RUN)),
+                ["shards.list-unread"],
+                "{list}"
+            );
+        }
+        let mapping = listed("[1, 2]", SHARD_RUN).replace(
+            "      matrix:\n        shard: [1, 2]\n",
+            "      matrix: { shard: [1, 2] }\n",
+        );
+        assert_eq!(rules(&mapping), ["shards.list-unread"]);
+        // A job that passes no leg's shard over a count is no listed job's to hold.
+        assert_eq!(
+            rules(&listed("[a, b]", "x --shard 1/2")),
+            Vec::<&str>::new()
+        );
     }
 
     #[test]
