@@ -499,9 +499,9 @@ function applied(r: Resolver, choice: Choice): { file: string; from: string }[] 
 }
 
 /**
- * One permutation's tokens, by path: the files merged in resolution order, a later definition
- * replacing an earlier one (its `$type` kept when the later leaves it out), then every alias
- * resolved. Throws with every problem it finds.
+ * One permutation's tokens, by path and in the order the files first define them: the files
+ * merged in resolution order, a later definition replacing an earlier one (its `$type` kept when
+ * the later leaves it out), then every alias resolved. Throws with every problem it finds.
  */
 export function resolve(source: Source, r: Resolver, choice: Choice): Map<string, Token> {
   const problems: string[] = [];
@@ -566,7 +566,12 @@ export function resolve(source: Source, r: Resolver, choice: Choice): Map<string
     byName.set(t.name, t.path);
   }
   if (problems.length > 0) throw new Problems([...new Set(problems)]);
-  return done;
+  return new Map(
+    [...merged.keys()].flatMap((path) => {
+      const t = done.get(path);
+      return t === undefined ? [] : [[path, t] as const];
+    }),
+  );
 }
 
 /**
