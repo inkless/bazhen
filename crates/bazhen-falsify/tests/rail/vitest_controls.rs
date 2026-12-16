@@ -414,7 +414,7 @@ fn takes_a_line_alone_for_a_test_vitest_titles_each_case_of_and_runs_no_break_of
 {
     bazhen_test_signal::require_sandbox().unwrap();
     let title = "caps %s";
-    judged(&(Some(1), true, Some(0), true, 0_usize), |leg| {
+    judged(&(Some(1), true, true, Some(0), true, 0_usize), |leg| {
         leg.amend_branch(&[(
             TEST,
             &format!("{IMPORTS}it(\"v\", () => {{}});\nit.each([1])(\"{title}\", () => {{}});\n"),
@@ -431,10 +431,14 @@ fn takes_a_line_alone_for_a_test_vitest_titles_each_case_of_and_runs_no_break_of
         Ok((
             before.status,
             before.output.contains(&format!(
+                "  INVALID  {TEST} › {title} (needs a control: vitest titles each case from its \
+                 title)\n"
+            )),
+            before.output.contains(&format!(
                 "Falsify runs the break if HEAD's run has a result under that title, and takes \
-                 the line alone if it has none, so break the code by hand first and confirm the \
-                 test fails on its assertion:\n  Control: {TEST} › {title}: <what you broke> -> \
-                 <how it failed>\n"
+                 the line alone if it has none, so break the code by hand first and confirm every \
+                 case fails on an assertion of its own:\n  Control: {TEST} › {title}: <what you \
+                 broke> -> <how it failed>\n"
             )),
             after.status,
             after.output.contains(&format!(
