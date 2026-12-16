@@ -1606,6 +1606,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   start_time::start_ticks and stat_field, which the proc_stat target fuzzes"""
 "crates/bazhen-daemon/src/callers.rs::who" = """\
   reads the peer through Peers::read and the credentials through Stored; parses no bytes"""
+"crates/bazhen-daemon/src/callers.rs::identified_how" = """\
+  reads the peer it is handed and the store's rows through Stored, or Held read on the writer's \
+  connection, through the store's typed reads; parses no bytes"""
 "crates/bazhen/src/attach/direct.rs::open" = """\
   reads the holder's socket into FrameDecoder::push, which the proto crate's frame target fuzzes"""
 "crates/bazhen-protocol/src/ids.rs::Id::mint" = """\

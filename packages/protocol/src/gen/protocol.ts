@@ -399,6 +399,9 @@ export type SocketConnections = z.infer<typeof SocketConnections>;
 export const StopResponse = z.object({});
 export type StopResponse = z.infer<typeof StopResponse>;
 
+export const StoreHealth = z.object({ unreadable: z.string() });
+export type StoreHealth = z.infer<typeof StoreHealth>;
+
 export const TaskBrief = z.string().min(1).max(20000);
 export type TaskBrief = z.infer<typeof TaskBrief>;
 
@@ -762,7 +765,7 @@ export type FleetAgent = z.infer<typeof FleetAgent>;
 export const Grant = z.object({ agentId: AgentRef, role: Role });
 export type Grant = z.infer<typeof Grant>;
 
-export const HealthResponse = z.object({ appVersion: z.string(), protocolId: z.string(), runtimes: z.array(RuntimeHealthReport), status: HealthStatus });
+export const HealthResponse = z.object({ appVersion: z.string(), protocolId: z.string(), runtimes: z.array(RuntimeHealthReport), status: HealthStatus, store: StoreHealth.optional() });
 export type HealthResponse = z.infer<typeof HealthResponse>;
 
 export const Holder = z.object({ binary: z.string().nullable(), build: z.string().nullable(), holders: z.array(RunningHolder), reason: z.string().nullable() });

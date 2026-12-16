@@ -59,6 +59,40 @@ fn holder_on(build: Option<&str>, protocol: &[&str]) -> Value {
     json!({ "terminalId": "t", "build": build, "protocol": protocol })
 }
 
+/// A store the daemon can't open is said first, with how to open it again, and doctor fails
+/// though every runtime answers.
+#[test]
+fn says_first_a_store_the_daemon_cant_open_and_fails() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon.answer::<daemon::HealthResponse>(
+        "GET /v1/health",
+        health(json!({ "store": { "unreadable": "unable to open database file: /h/bazhen.db" } })),
+    )?;
+    s.daemon
+        .answer::<daemon::DoctorResponse>("GET /v1/daemon/doctor", doctor(json!({})))?;
+    let ran = s.bazhen(&["doctor"])?;
+    let build = format!("bazhen 0.1.0 (protocol {SHORT_ID})");
+    assert_eq!(
+        (
+            ran.code,
+            ran.stdout.lines().take(2).collect::<Vec<_>>(),
+            ran.stderr.as_str()
+        ),
+        (
+            1,
+            vec![
+                "store: can't be read (unable to open database file: /h/bazhen.db); restart the \
+                 daemon with `bazhen stop`, then `bazhen start`",
+                build.as_str(),
+            ],
+            ""
+        ),
+        "{}",
+        ran.stdout
+    );
+    Ok(())
+}
+
 #[test]
 fn shows_what_the_daemon_runs_with_and_passes_when_every_runtime_answers() -> Res<()> {
     let s = Scene::new()?;

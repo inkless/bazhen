@@ -11,11 +11,15 @@ use std::time::{Duration, Instant};
 
 use bazhen_protocol::agents::StateSnapshot;
 use bazhen_test_signal::Signal;
+use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::json;
 
 #[cfg(target_os = "linux")]
 use crate::support::terminal;
-use crate::support::{BOUND, Daemon, Ran, Res, wait_until};
+use crate::support::{BOUND, Daemon, Ran, Res, UP, wait_until, wait_within};
+
+/// Past a turn that runs a command, once the human has answered it.
+const TURN: Duration = Duration::from_secs(60);
 
 /// Both of what a run printed, as a user's terminal shows them.
 fn printed(ran: &Ran) -> String {
@@ -250,6 +254,79 @@ fn a_daemon_refused_its_port_installs_no_holder_build() {
         Err(e) => panic!("{e}"),
     };
     assert_eq!(installed, Vec::<std::ffi::OsString>::new(), "{out}");
+}
+
+/// Once the store's files are removed from under a running daemon, the human's `status` says the
+/// store can't be read and `stop` stops it, while an agent asking to stop it is refused, whether
+/// it presents its token or is known only by its process tree.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn stops_through_the_cli_a_daemon_whose_store_was_removed_and_still_refuses_its_agent_the_stop() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let mut daemon = Daemon::by_cli("").unwrap();
+    let started = daemon
+        .cli_start(&[("ANTHROPIC_BASE_URL", model.url())])
+        .unwrap();
+    assert_eq!(started.code, Some(0), "{}", printed(&started));
+    // Run in the agent's terminal, it waits for `go`, then asks to stop the daemon with no
+    // credential, so only its process tree says it is the agent's. It holds no `]`, which would
+    // end the fake model's marker.
+    let command = format!(
+        "touch waiting; while test ! -e go; do sleep 0.1; done; env -u BAZHEN_AGENT_ID -u \
+         BAZHEN_AGENT_AUTH_FILE BAZHEN_HOME={} bazhen stop > stop.txt 2>&1; touch stopped",
+        daemon.home.display()
+    );
+    let refused = "an agent can't stop the daemon";
+    let run = || -> Res<_> {
+        let agent = daemon.launch_up("stopper")?.agent_id.to_string();
+        daemon.mail(&agent, "stop", &format!("[[fake:bash:{command}]]"))?;
+        wait_within("the ask to run it", UP, || {
+            Ok(daemon.open_naming(&command)?.len() == 1)
+        })?;
+        for item in daemon.open_naming(&command)? {
+            daemon.answer(&item, "allow-stop", "allow")?;
+        }
+        wait_within("the command to wait", TURN, || {
+            Ok(daemon.in_work("waiting").exists())
+        })?;
+        std::fs::remove_dir_all(daemon.home.join("data"))?;
+        let by_token = daemon.as_agent(&agent, &["stop"])?;
+        std::fs::write(daemon.in_work("go"), "")?;
+        wait_within("the agent's stop to end", TURN, || {
+            Ok(daemon.in_work("stopped").exists())
+        })?;
+        let by_tree = std::fs::read_to_string(daemon.in_work("stop.txt"))?;
+        let status = daemon.bazhen(&["status"])?;
+        let stop = daemon.bazhen(&["stop"])?;
+        let after = daemon.bazhen(&["status"])?;
+        Ok((by_token, by_tree, status, stop, after))
+    };
+    let (by_token, by_tree, status, stop, after) = daemon.explained(run()).unwrap();
+    assert_eq!(
+        (
+            printed(&by_token).contains(refused),
+            by_tree.contains(refused),
+            status.code,
+            printed(&status).contains("store: can't be read (unable to open database file: "),
+            (stop.code, printed(&stop)),
+            (after.code, printed(&after).contains("not running")),
+        ),
+        (
+            true,
+            true,
+            Some(1),
+            true,
+            (Some(0), "bazhen stopped; agents keep running\n".to_owned()),
+            (Some(3), true),
+        ),
+        "the agent's stop by its token and by its tree, then the human's status, stop and \
+         status: {}\n{by_tree}\n{}\n{}\n{}",
+        printed(&by_token),
+        printed(&status),
+        printed(&stop),
+        printed(&after)
+    );
 }
 
 #[cfg(target_os = "linux")]

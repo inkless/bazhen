@@ -1,0 +1,13 @@
+{
+  "$id": "StoreHealth",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "unreadable": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "unreadable"
+  ],
+  "type": "object"
+}
