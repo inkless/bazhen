@@ -500,6 +500,27 @@ mod tests {
         assert_eq!(fake.replaced(), replaced);
     }
 
+    /// A redraw passes a shard or filter on to Playwright, which draws only the stories it names;
+    /// the image holds every baseline the worktree has, so the folder brought back keeps the rest.
+    #[test]
+    fn passes_a_shard_or_filter_on_to_playwright_when_redrawing() {
+        let fake = Fake::new(passing);
+        assert_eq!(
+            ran(&fake, &["--update", "--", "--shard", "2/3", "-g", "button"]),
+            0
+        );
+        let run = of_kind(&fake, "run").remove(0);
+        assert!(
+            run.ends_with(&words(&[
+                IMAGE,
+                "make",
+                TARGET,
+                "ARGS=--update-snapshots=all --shard 2/3 -g button"
+            ])),
+            "{run:?}"
+        );
+    }
+
     #[test]
     fn brings_back_the_report_of_a_failed_run_but_no_baselines() {
         let fake = Fake::new(answers(result(1, "", ""), result(0, "", "")));

@@ -122,8 +122,15 @@ baseline is compared to the pixel, by any amount of colour, and a missing one fa
 being written. The rail brings the run's report back beside the spec, into a `gallery-report` folder
 git ignores. `make gallery-baselines` has them write every baseline afresh, and once they pass the
 rail copies the baselines, the `-snapshots` folder beside `tests/e2e/gallery.spec.ts`, out of the
-container into the worktree in place of those there, so a story that is gone takes its baseline with
-it. Those and the report are the only paths it copies out of a container, and test-real copies none.
+container into the worktree in place of those there; a story that is gone takes its baselines with
+it, as the test that holds the baselines to the stories deletes them while redrawing. A filter or
+shard after `--` (`ARGS='-- -g <story>'`) redraws only the stories it runs: the image holds the
+worktree's baselines and Playwright writes only those it draws, so the rest come back as they were,
+and a gone story's too unless the run includes that test. On an Arm host, `ARGS='--platform
+linux/amd64'` draws them under emulation, where a full redraw takes about 29 minutes, over the
+15 minute cap on the run inside the renderer: redraw only the changed stories there, with `-g`. An
+amd64 host redraws the whole set. The baselines and the report are the only paths it copies out of
+a container, and test-real copies none.
 `scripts/xtask.sh test-real --pins` prints the image's build arguments, a `NAME=VALUE` line each,
 and looks at nothing else of the machine, so CI's gallery job builds on the pins a run would.
 
