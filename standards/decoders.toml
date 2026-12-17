@@ -1971,9 +1971,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   keeps what a docker command printed as text for its caller; slice::landing then reads a pid and \
   a container id from it, and sweep::owner_labels an owner's pid and a host, each through \
   str::parse and str::split_once, which take any text"""
-"crates/bazhen-test-real/src/gallery.rs::replace_snapshots" = """\
-  moves the gallery's baselines a docker cp staged into their place, through fs::rename and \
-  fs::remove_dir_all, and reads only the staged dir's metadata; parses nothing"""
+"crates/bazhen-test-real/src/gallery.rs::replace" = """\
+  moves the gallery's baselines or report a docker cp staged into their place, through \
+  fs::create_dir_all, fs::rename and fs::remove_dir_all, and reads only the staged dir's \
+  metadata; parses nothing"""
 "crates/bazhen-test-real/src/host.rs::Machine::total_memory" = """\
   hands /proc/meminfo to mem_total, which host-guard's containment target fuzzes"""
 "crates/bazhen-test-real/src/host.rs::Machine::cgroup_of" = """\

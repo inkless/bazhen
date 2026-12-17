@@ -551,14 +551,15 @@ jobs:
           test "$RESULT" = success || { test "$RESULT" = skipped && test "$SELECTED" = success:false; }
 
   # The gallery's stories, drawn in the renderer their baselines were drawn in: the gallery stage of
-  # tests/real/Dockerfile, which is test-real's browser stage with the repository's packages, so CI
-  # and `make test-real ARGS=gallery` draw with one Chromium on one Debian. It runs for a change to
-  # the client or the design (`select`), and reaches no network once the image is built. The
-  # image's layers are kept in GitHub Actions' cache, so a change to source alone rebuilds only the
-  # last ones. Not yet a check the branch ruleset requires. Its tests run in two shards side by
-  # side, each on one worker in a renderer of its own: in one job they took about 11 of the step's
-  # 15 minutes. Each test is a group of its own (gallery.config.ts), so between them the shards run
-  # each test once, and a shard dealt none fails.
+  # tests/real/Dockerfile, which is test-real's browser stage with the repository's packages, so CI,
+  # `make test-gallery` and `make gallery-baselines` on any Docker host, and `make test-real
+  # ARGS=gallery` draw with one Chromium on one Debian. It runs for a change to the client or the
+  # design (`select`), and reaches no network once the image is built. The image's layers are kept
+  # in GitHub Actions' cache, so a change to source alone rebuilds only the last ones. Not yet a
+  # check the branch ruleset requires. Its tests run in two shards side by side, each on one worker
+  # in a renderer of its own: in one job they took about 11 minutes. Each test is a group of its own
+  # (gallery.config.ts), so between them the shards run each test once, and a shard dealt none
+  # fails.
   gallery-run:
     name: gallery (renderer ${{ matrix.shard }}/2)
     needs: select
@@ -597,30 +598,23 @@ jobs:
           # one set a branch, and from the first shard alone, as both build the same image.
           cache-from: type=gha,scope=gallery
           cache-to: ${{ github.event_name == 'push' && matrix.shard == 1 && 'type=gha,mode=max,scope=gallery' || '' }}
-      # As test-real runs a suite: the init passes a stop to the suite's process group, and the
-      # suite's capped claims the container's PID namespace. Chromium needs more shared memory than
-      # a container's default.
+      # The image just built, run as any host runs it (the gallery rail, crates/bazhen-test-real),
+      # which brings the report back to tests/e2e/gallery-report: each failed screenshot's
+      # expected, actual and diff, holding only the stories' synthetic content.
+      # Its 20 minutes: a shard's stories, and the rail's own build, which has no cache.
       - name: make test-gallery
-        timeout-minutes: 15
+        timeout-minutes: 20
         env:
           SHARD: ${{ matrix.shard }}
-        run: >-
-          docker run --name gallery --init
-          --env TINI_KILL_PROCESS_GROUP=1 --env BZ_CAPPED_OWNS_PID_NAMESPACE=1
-          --network none --shm-size 1g --memory 6g --memory-swap 6g
-          bazhen-gallery make test-gallery "ARGS=--shard $SHARD/2"
-      # The report, and each failed screenshot's expected, actual and diff, from the stopped
-      # container. They hold only the stories' synthetic content, and nothing but files and
-      # folders: a link the container made would upload whatever it named.
-      - name: Copy out the report
+        run: make test-gallery "ARGS=--image bazhen-gallery -- --shard $SHARD/2"
+      # The rail brings back only files and folders, but a run killed mid-copy leaves its staged
+      # copy unchecked: nothing but files and folders is uploaded, or a link the container made
+      # would upload whatever it named.
+      - name: Check the report
         id: report
         if: always()
         run: |
-          mkdir -p gallery-report
-          for dir in playwright-report test-results; do
-            docker cp "gallery:/home/node/bazhen/tests/e2e/$dir" gallery-report/ || echo "no $dir"
-          done
-          odd=$(find gallery-report ! -type f ! -type d)
+          odd=$(find tests/e2e/gallery-report ! -type f ! -type d 2>/dev/null || true)
           if [ -n "$odd" ]; then
             echo "neither a file nor a folder, so nothing is uploaded: $odd"
             exit 1
@@ -629,7 +623,9 @@ jobs:
         if: ${{ always() && steps.report.outcome == 'success' }}
         with:
           name: gallery-report-${{ matrix.shard }}
-          path: gallery-report
+          path: |
+            tests/e2e/gallery-report/playwright-report
+            tests/e2e/gallery-report/test-results
           retention-days: 7
           if-no-files-found: ignore
 

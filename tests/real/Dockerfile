@@ -88,9 +88,10 @@ RUN cd /tmp/rust-tools \
   && cargo install --locked --root /rust-tools \
     "cargo-nextest@${NEXTEST_VERSION}" "cargo-mutants@${CARGO_MUTANTS_VERSION}"
 
-# What CI's gallery job runs `make test-gallery` in: the renderer, the repository's packages, and
-# the toolchain capped, which every test target runs under, is built with; none of the suites'
-# tools. Its layers are in the order test-real's are, so a source change rebuilds only the last.
+# What the gallery rail, on CI and on any host, runs `make test-gallery-in-renderer` in: the
+# renderer, the repository's packages, and the toolchain capped, which every test target runs under,
+# is built with; none of the suites' tools. Its layers are in the order test-real's are, so a source
+# change rebuilds only the last.
 FROM browser AS gallery
 ARG PNPM_VERSION
 ARG RUSTUP_VERSION

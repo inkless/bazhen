@@ -418,11 +418,21 @@ test-e2e: ## The browser suite: a sandbox only
 	cd tests/e2e && exec ../../scripts/xtask.sh capped --memory 10G --time 30m -- node_modules/.bin/playwright test $(value ARGS)
 
 # The gallery's stories, in the renderer their baselines were drawn in (tests/e2e/gallery.config.ts
-# refuses any other): test-real's gallery suite, and CI's gallery job, run it.
+# refuses any other), the gallery stage of tests/real/Dockerfile: the gallery rail builds it and
+# runs test-gallery-in-renderer in it, through a plain docker on any host, as CI's gallery job does,
+# and brings the run's report back beside the spec, in gallery-report. ARGS takes the rail's options,
+# `--platform <os/arch>` (linux/amd64 on an Arm Mac) and `--image <image built from the stage>`,
+# then `--` and Playwright's.
 .PHONY: test-gallery
-test-gallery: ## The gallery's stories in their renderer: a sandbox only
-	cd tests/e2e && exec ../../scripts/xtask.sh capped --memory 4G --time 15m -- node_modules/.bin/playwright test -c gallery.config.ts $(value ARGS)
+test-gallery: ## The gallery's stories in their renderer, which docker builds and runs on any host
+	exec scripts/xtask.sh capped --memory 2G --time 120m -- scripts/xtask.sh gallery $(value ARGS)
 
 .PHONY: gallery-baselines
-gallery-baselines: ## Redraw the gallery's baselines in the renderer, into tests/e2e
-	exec scripts/xtask.sh capped --memory 16G --time 120m -- scripts/xtask.sh test-real gallery --update $(value ARGS)
+gallery-baselines: ## Redraw the gallery's baselines in their renderer, into tests/e2e, on any Docker host
+	exec scripts/xtask.sh capped --memory 2G --time 120m -- scripts/xtask.sh gallery --update $(value ARGS)
+
+# What the rail, and test-real's gallery suite, run inside the renderer.
+.PHONY: test-gallery-in-renderer
+test-gallery-in-renderer: ## The gallery's stories where make runs: the renderer alone
+	cd tests/e2e && exec ../../scripts/xtask.sh capped --memory 4G --time 15m -- node_modules/.bin/playwright test -c gallery.config.ts $(value ARGS)
+

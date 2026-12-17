@@ -10,7 +10,6 @@ use bazhen_rails::SLICE;
 use crate::args::{BASE_REF, Request, Suite, parse_args, shell_word, suite_command};
 use crate::budget::{CPUS_VAR, MEMORY_VAR, cpu_budget, memory_budget};
 use crate::context;
-use crate::gallery::{IN_CONTAINER, SNAPSHOTS, copy_out};
 use crate::slice::{Placement, Probe, slice_parent};
 use crate::sweep::{
     HOST_LABEL, LABEL, OWNER_LABEL, REPOSITORY, errors, gone, labelled_as, remove_leftovers,
@@ -32,16 +31,16 @@ pub enum Error {
 }
 
 /// What a run's signals have done so far, and the commands it is waiting on.
-struct Runner<'h> {
-    host: &'h dyn Host,
+pub(crate) struct Runner<'h> {
+    pub(crate) host: &'h dyn Host,
     /// The first signal, which stops the command in flight and starts no other step.
-    interrupted: Cell<Option<i32>>,
+    pub(crate) interrupted: Cell<Option<i32>>,
     /// A second signal: the cleanup is given up.
-    abandoned: Cell<bool>,
+    pub(crate) abandoned: Cell<bool>,
     /// Commands given up on that are still stopping, polled so their grace runs out.
-    draining: RefCell<Vec<Box<dyn Call>>>,
+    pub(crate) draining: RefCell<Vec<Box<dyn Call>>>,
     /// Why a working container's build couldn't be read, which the run says once.
-    blind: RefCell<Option<String>>,
+    pub(crate) blind: RefCell<Option<String>>,
 }
 
 impl Runner<'_> {
@@ -53,7 +52,7 @@ impl Runner<'_> {
     /// SIGTERM would reach capped twice, a second signal, which vitest and nextest take as one to
     /// abandon their cleanup. Any later one abandons the cleanup and kills `call`.
     /// Polling a command given up on runs its grace out; one that has ended is let go.
-    fn observe(&self, call: Option<&mut Box<dyn Call>>) {
+    pub(crate) fn observe(&self, call: Option<&mut Box<dyn Call>>) {
         self.draining
             .borrow_mut()
             .retain_mut(|draining| draining.poll().is_none());
@@ -97,7 +96,7 @@ impl Runner<'_> {
     }
 
     /// A step of the run, its output shown, unless the run was interrupted: whether it passed.
-    fn step(&self, args: &[String]) -> bool {
+    pub(crate) fn step(&self, args: &[String]) -> bool {
         self.observe(None);
         if self.interrupted.get().is_some() {
             return false;
@@ -106,15 +105,28 @@ impl Runner<'_> {
     }
 
     /// Keeps the first reason the run was blind to a working container's build.
-    fn blind_to(&self, why: Option<String>) {
+    pub(crate) fn blind_to(&self, why: Option<String>) {
         let mut blind = self.blind.borrow_mut();
         if blind.is_none() {
             *blind = why;
         }
     }
 
+    /// Removes what dead runs left, until a signal stops it: whether the run goes on.
+    fn sweep(&self) -> bool {
+        self.blind_to(remove_leftovers(self.host, &mut |args| {
+            if self.interrupted.get().is_some() {
+                DockerResult::failed("interrupted")
+            } else {
+                self.quiet(args)
+            }
+        }));
+        self.observe(None);
+        self.interrupted.get().is_none()
+    }
+
     /// A quiet command, bounded by [`QUIET_TIMEOUT`], unless the cleanup was abandoned.
-    fn quiet(&self, args: &[String]) -> DockerResult {
+    pub(crate) fn quiet(&self, args: &[String]) -> DockerResult {
         self.observe(None);
         if self.abandoned.get() {
             return DockerResult::failed("abandoned");
@@ -129,7 +141,7 @@ impl Runner<'_> {
 }
 
 /// The labels on everything a run makes: its own, its owner pid and its host.
-fn labels(pid: u32, id: &str) -> Vec<String> {
+pub(crate) fn labels(pid: u32, id: &str) -> Vec<String> {
     [
         format!("{LABEL}=1"),
         format!("{OWNER_LABEL}={pid}"),
@@ -140,12 +152,12 @@ fn labels(pid: u32, id: &str) -> Vec<String> {
     .collect()
 }
 
-fn owned(words: &[&str]) -> Vec<String> {
+pub(crate) fn owned(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
 }
 
 /// The image's build.
-fn build_command(
+pub(crate) fn build_command(
     image: &str,
     labels: &[String],
     build_args: &[(String, String)],
@@ -171,12 +183,6 @@ struct Limits {
     placement: Placement,
 }
 
-/// Whether a suite's container is kept once it exits, for its baselines to be copied out of it:
-/// the gallery's, when they are to be brought back. The run's cleanup removes it.
-fn kept(suite: Suite, request: &Request) -> bool {
-    suite == Suite::Gallery && request.update
-}
-
 /// A suite's container.
 fn suite_run(
     suite: Suite,
@@ -186,10 +192,7 @@ fn suite_run(
     image: &str,
     limits: &Limits,
 ) -> Result<Vec<String>, Refused> {
-    let mut run = owned(&["run"]);
-    if !kept(suite, request) {
-        run.push("--rm".to_owned());
-    }
+    let mut run = owned(&["run", "--rm"]);
     run.extend(owned(&[
         "--init",
         // The init passes a forwarded signal to the suite's whole process group, not to make
@@ -267,6 +270,16 @@ pub fn run(args: &[String], host: &dyn Host) -> Result<i32, Error> {
     if request.dry_run {
         return dry_run(&request, host).map(|()| 0);
     }
+    cleaned_up(host, |runner, made| suites(&request, runner, made))
+}
+
+/// Runs `body` with a runner on `host`, then removes what it made, on every exit it can observe:
+/// the exit code, 128 + the signal's number once one arrived. Its sweep removes what dead runs
+/// left first, unless a signal stops it.
+pub(crate) fn cleaned_up(
+    host: &dyn Host,
+    body: impl FnOnce(&Runner<'_>, &mut Made) -> Result<i32, Error>,
+) -> Result<i32, Error> {
     let runner = Runner {
         host,
         interrupted: Cell::new(None),
@@ -275,7 +288,11 @@ pub fn run(args: &[String], host: &dyn Host) -> Result<i32, Error> {
         blind: RefCell::default(),
     };
     let mut made = Made::default();
-    let outcome = suites(&request, &runner, &mut made);
+    let outcome = if runner.sweep() {
+        body(&runner, &mut made)
+    } else {
+        Ok(1)
+    };
     clean_up(&runner, &made);
     if let Some(why) = runner.blind.take() {
         host.say(&format!(
@@ -291,27 +308,16 @@ pub fn run(args: &[String], host: &dyn Host) -> Result<i32, Error> {
 
 /// What a run made, for its cleanup.
 #[derive(Debug, Default)]
-struct Made {
-    dir: Option<String>,
-    image: Option<String>,
+pub(crate) struct Made {
+    pub(crate) dir: Option<String>,
+    pub(crate) image: Option<String>,
     /// The tag its build gave the working containers it makes.
-    tag: Option<String>,
-    containers: Vec<String>,
+    pub(crate) tag: Option<String>,
+    pub(crate) containers: Vec<String>,
 }
 
 fn suites(request: &Request, runner: &Runner<'_>, made: &mut Made) -> Result<i32, Error> {
     let host = runner.host;
-    runner.blind_to(remove_leftovers(host, &mut |args| {
-        if runner.interrupted.get().is_some() {
-            DockerResult::failed("interrupted")
-        } else {
-            runner.quiet(args)
-        }
-    }));
-    runner.observe(None);
-    if runner.interrupted.get().is_some() {
-        return Ok(1);
-    }
     let prepared = host.prepare(&request.base, &run_prefix(host.pid()))?;
     let dir = prepared.dir.to_string_lossy().into_owned();
     made.dir = Some(dir.clone());
@@ -379,15 +385,9 @@ fn suites(request: &Request, runner: &Runner<'_>, made: &mut Made) -> Result<i32
         let container = format!("{name}-{}", suite.name());
         made.containers.push(container.clone());
         let run = suite_run(*suite, request, &container, &labels, &image, &limits)?;
-        let mut passed = runner.step(&run);
+        let passed = runner.step(&run);
         if runner.interrupted.get().is_some() {
             return Ok(1);
-        }
-        if passed && kept(*suite, request) {
-            passed = bring_back(runner, &container);
-            if runner.interrupted.get().is_some() {
-                return Ok(1);
-            }
         }
         if !passed {
             failed.push(suite.name());
@@ -402,54 +402,8 @@ fn suites(request: &Request, runner: &Runner<'_>, made: &mut Made) -> Result<i32
     Ok(i32::from(!failed.is_empty()))
 }
 
-/// Copies the gallery's baselines out of its passed suite's `container`, and puts them in the
-/// worktree in place of its own: whether it did. It says why when it didn't.
-fn bring_back(runner: &Runner<'_>, container: &str) -> bool {
-    let host = runner.host;
-    let mut why = String::new();
-    let replaced = host.replace_snapshots(&mut |staging| {
-        let Some(to) = staging.to_str() else {
-            why = format!("{} is no UTF-8 path", staging.display());
-            return false;
-        };
-        let copied = copy_out(container, IN_CONTAINER, to).map(|cp| runner.quiet(&cp));
-        match copied {
-            Ok(copied) if copied.code == Some(0) => true,
-            Ok(copied) => {
-                why = reason(&copied);
-                false
-            }
-            Err(refused) => {
-                why = refused.to_string();
-                false
-            }
-        }
-    });
-    match replaced {
-        Ok(true) => {
-            host.say(&format!(
-                "test-real: brought the gallery's baselines back into {SNAPSHOTS}"
-            ));
-            true
-        }
-        Ok(false) => {
-            host.say(&format!(
-                "test-real: couldn't copy the gallery's baselines out of {container}, so {SNAPSHOTS} \
-                 is as it was: {why}"
-            ));
-            false
-        }
-        Err(error) => {
-            host.say(&format!(
-                "test-real: couldn't put the gallery's baselines in {SNAPSHOTS}: {error}"
-            ));
-            false
-        }
-    }
-}
-
 /// Removes what the run made, and says what it couldn't and why.
-fn clean_up(runner: &Runner<'_>, made: &Made) {
+pub(crate) fn clean_up(runner: &Runner<'_>, made: &Made) {
     let mut left: Vec<(String, String)> = vec![];
     // First, as they pin the parent layers of the run's image.
     if let Some(tag) = &made.tag {
@@ -535,7 +489,7 @@ fn still_listed(runner: &Runner<'_>, made: &Made) -> Option<Vec<String>> {
 }
 
 /// What a failed docker command said went wrong, on one line.
-fn reason(result: &DockerResult) -> String {
+pub(crate) fn reason(result: &DockerResult) -> String {
     let said = errors(&result.err).join("; ");
     match result.code {
         Some(code) if said.is_empty() => format!("exit status {code}"),
@@ -598,7 +552,7 @@ mod tests {
 
     use super::*;
     use crate::fake::{
-        Answer, Fake, GIB, HOST, IMAGE, OWN_PID, PINS, PROBE_ID, PROBES, RUN, SPACE, TOP, passing,
+        Answer, Fake, GIB, HOST, IMAGE, OWN_PID, PINS, PROBE_ID, PROBES, RUN, SPACE, passing,
         result, user_slice, verb, with_storage, working_id,
     };
     use crate::sweep::owner_of;
@@ -1478,32 +1432,11 @@ mod tests {
         );
     }
 
-    fn is_gallery(args: &[String]) -> bool {
-        is_suite_run(args) && args.iter().any(|arg| arg == "test-gallery")
-    }
-
     fn copies(fake: &Fake) -> Vec<Vec<String>> {
         fake.calls()
             .into_iter()
             .filter(|c| c.first().is_some_and(|w| w == "cp"))
             .collect()
-    }
-
-    /// Where the fake's worktree stages the gallery's baselines.
-    fn staging() -> String {
-        format!("{TOP}/tests/e2e/gallery.spec.ts-snapshots.staged-{OWN_PID}")
-    }
-
-    fn gallery_answers(gallery: Answer, cp: Answer) -> impl Fn(&[String]) -> Answer {
-        move |args: &[String]| {
-            if is_gallery(args) {
-                gallery.clone()
-            } else if args.first().is_some_and(|w| w == "cp") {
-                cp.clone()
-            } else {
-                passing(args)
-            }
-        }
     }
 
     #[test]
@@ -1513,119 +1446,12 @@ mod tests {
         let suite = first_suite_run(&fake);
         assert_eq!(suite.get(..2), Some(&words(&["run", "--rm"])[..]));
         assert!(
-            suite.ends_with(&words(&[IMAGE, "make", "test-gallery"])),
+            suite.ends_with(&words(&[IMAGE, "make", "test-gallery-in-renderer"])),
             "{suite:?}"
         );
         assert_eq!(copies(&fake), [] as [Vec<String>; 0]);
         assert_eq!(fake.replaced(), [] as [PathBuf; 0]);
         assert_eq!(fake.told(), ["test-real: gallery passed"]);
-    }
-
-    #[test]
-    fn with_update_keeps_the_gallerys_container_and_brings_back_its_fresh_baselines_alone() {
-        let fake = Fake::new(passing);
-        assert_eq!(ran(&fake, &["gallery", "--update"]), 0);
-        let suite = first_suite_run(&fake);
-        assert_eq!(suite.get(..2), Some(&words(&["run", "--init"])[..]));
-        assert!(!suite.contains(&"--rm".to_owned()), "{suite:?}");
-        assert_eq!(value_after(&suite, "--network").as_deref(), Some("none"));
-        assert!(
-            suite.ends_with(&words(&[
-                IMAGE,
-                "make",
-                "test-gallery",
-                "ARGS=--update-snapshots=all"
-            ])),
-            "{suite:?}"
-        );
-        let cp = words(&[
-            "cp",
-            &format!("{RUN}-gallery:/home/node/bazhen/tests/e2e/gallery.spec.ts-snapshots"),
-            &staging(),
-        ]);
-        assert_eq!(copies(&fake), std::slice::from_ref(&cp));
-        assert_eq!(fake.replaced(), [PathBuf::from(staging())]);
-        let calls = fake.calls();
-        let at = |command: &[String]| calls.iter().position(|c| c == command);
-        assert!(at(&suite) < at(&cp) && at(&cp) < at(&removed_all(&["gallery"])));
-        assert_eq!(
-            cleanup(&fake),
-            [removed_all(&["gallery"]), words(&["image", "rm", IMAGE])]
-        );
-    }
-
-    #[test]
-    fn copies_no_baselines_back_from_a_gallery_that_failed_and_removes_its_container() {
-        let fake = Fake::new(gallery_answers(result(1, "", ""), result(0, "", "")));
-        assert_eq!(ran(&fake, &["gallery", "--update"]), 1);
-        assert_eq!(copies(&fake), [] as [Vec<String>; 0]);
-        assert_eq!(fake.replaced(), [] as [PathBuf; 0]);
-        assert_eq!(
-            cleanup(&fake),
-            [removed_all(&["gallery"]), words(&["image", "rm", IMAGE])]
-        );
-        assert_eq!(fake.told(), ["test-real: gallery failed"]);
-    }
-
-    #[test]
-    fn copies_no_baselines_back_once_interrupted_and_removes_the_gallerys_container() {
-        let in_suite = Fake::new(gallery_answers(Answer::Pending, result(0, "", "")))
-            .signal_when("run --init", SIGINT);
-        let cp = format!("cp {RUN}-gallery:{IN_CONTAINER}");
-        let in_copy =
-            Fake::new(gallery_answers(result(0, "", ""), Answer::Pending)).signal_when(&cp, SIGINT);
-        for (fake, copied) in [(&in_suite, 0), (&in_copy, 1)] {
-            assert_eq!(ran(fake, &["gallery", "--update"]), 130);
-            assert_eq!(fake.stopped(), [Stop::Int]);
-            assert_eq!(copies(fake).len(), copied);
-            assert_eq!(fake.replaced(), [] as [PathBuf; 0]);
-            assert_eq!(fake.told(), [] as [String; 0]);
-            assert_eq!(
-                cleanup(fake),
-                [removed_all(&["gallery"]), words(&["image", "rm", IMAGE])]
-            );
-        }
-    }
-
-    #[test]
-    fn fails_and_keeps_the_worktrees_baselines_when_the_copy_out_fails() {
-        let why = "Error: no such file or directory";
-        let fake = Fake::new(gallery_answers(result(0, "", ""), result(1, "", why)));
-        assert_eq!(ran(&fake, &["gallery", "--update"]), 1);
-        assert_eq!(copies(&fake).len(), 1);
-        assert_eq!(fake.replaced(), [] as [PathBuf; 0]);
-        assert!(
-            said(&fake).contains(&format!(
-                "couldn't copy the gallery's baselines out of {RUN}-gallery, so \
-                 tests/e2e/gallery.spec.ts-snapshots is as it was: {why}"
-            )),
-            "{}",
-            said(&fake)
-        );
-        assert_eq!(fake.told(), ["test-real: gallery failed"]);
-        assert_eq!(
-            cleanup(&fake),
-            [removed_all(&["gallery"]), words(&["image", "rm", IMAGE])]
-        );
-    }
-
-    #[test]
-    fn refuses_update_with_another_suite_or_none_before_it_sweeps_or_builds() {
-        for args in [
-            &["--update"][..],
-            &["api", "--update"],
-            &["gallery", "api", "--update"],
-        ] {
-            let fake = Fake::new(passing);
-            assert!(
-                matches!(
-                    run(&words(args), &fake),
-                    Err(Error::Refused(Refused::UpdateOptions))
-                ),
-                "{args:?}"
-            );
-            assert_eq!(fake.calls(), [] as [Vec<String>; 0], "{args:?}");
-        }
     }
 
     #[test]

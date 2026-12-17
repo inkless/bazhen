@@ -1,7 +1,8 @@
 //! `make test-real`: the suites that need a sandbox, the holder's mutants by group, and the soak's
 //! short runs, each in a throwaway container built from this worktree (docs/standards/testing.md).
 //! Each suite gets a container of its own, with nothing of the host's: no mount, no socket, no
-//! network.
+//! network. The gallery rail (`renderer`) shares its sweep, labels and cleanup, to run the
+//! gallery alone in its renderer on any Docker host.
 //!
 //! A run removes its containers, image and context on every exit it can observe, a signal
 //! included: docker runs in a process group of its own, and a signal is passed on to it, as a
@@ -15,6 +16,7 @@ pub mod context;
 mod docker;
 pub mod gallery;
 pub mod host;
+pub mod renderer;
 pub mod run;
 pub mod slice;
 pub mod stop;
@@ -38,11 +40,19 @@ pub enum Refused {
     Usage,
     #[error("--group, --shard and --only go with the mutants suite, which needs a group; {usage}", usage = usage())]
     MutantsOptions,
-    #[error("--update goes with the gallery suite alone, whose baselines it brings back; {usage}", usage = usage())]
-    UpdateOptions,
+    #[error("{}", renderer::USAGE)]
+    Gallery,
+    #[error(
+        "--update draws the baselines of this worktree, so the gallery rail builds its image: it takes no --image"
+    )]
+    GalleryUpdateImage,
+    #[error(
+        "test-real draws no gallery baselines: make gallery-baselines draws them, in the gallery's renderer, on any Docker host"
+    )]
+    Update,
     #[error("--pins prints the image's build arguments and takes no suite or other option; {usage}", usage = usage())]
     PinsAlone,
-    #[error("a run copies nothing out of a container but the gallery's baselines, {baselines}, so not {0}", baselines = gallery::IN_CONTAINER)]
+    #[error("the gallery rail copies nothing out of a container but the gallery's baselines, {baselines}, and its report, so not {0}", baselines = gallery::IN_CONTAINER)]
     CopyOut(String),
     #[error("no mutant group {0}; it is one of {groups}", groups = MUTANT_GROUPS.join(", "))]
     UnknownGroup(String),
@@ -155,15 +165,16 @@ pub trait Host {
     ///
     /// Why the pins couldn't be read.
     fn pins(&self) -> Result<Vec<(String, String)>, context::Error>;
-    /// Replaces the worktree's gallery baselines, [`gallery::SNAPSHOTS`] beneath its top, with what
-    /// `copy` puts at the path it is handed, a sibling of theirs named for the run, which doesn't
-    /// exist before. It writes no other path of the worktree, and leaves the baselines as they
-    /// were when `copy` fails: whether it replaced them.
+    /// Replaces the folder `at` beneath the worktree's top, the gallery's baselines
+    /// ([`gallery::SNAPSHOTS`]) or a folder of its report ([`gallery::REPORTS`]), with what `copy`
+    /// puts at the path it is handed, a sibling of it named for the run, which doesn't exist
+    /// before. It writes no other path of the worktree, and leaves `at` as it was when `copy`
+    /// fails: whether it replaced it.
     ///
     /// # Errors
     ///
-    /// Why the staged copy couldn't take their place.
-    fn replace_snapshots(&self, copy: &mut dyn FnMut(&Path) -> bool) -> std::io::Result<bool>;
+    /// Why the staged copy couldn't take its place.
+    fn replace(&self, at: &str, copy: &mut dyn FnMut(&Path) -> bool) -> std::io::Result<bool>;
     /// Starts docker with `args`; a quiet call captures its output instead of printing it.
     fn docker(&self, args: &[String], quiet: bool) -> Box<dyn Call>;
     /// How many of SIGINT, SIGTERM and SIGHUP have arrived since the last ask, each by number.

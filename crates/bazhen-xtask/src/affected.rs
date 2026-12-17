@@ -9,7 +9,8 @@
 //! the repository (`READERS`). api and e2e run when a crate they build changed. A change to
 //! the web client or the design runs e2e, and of Rust only the tests that read it: `READERS`,
 //! and those `WEB_READ_BY` names. api runs too when it changes what `make dev` starts;
-//! the gallery job, which draws the client's stories, runs for a change to the client or the design.
+//! the gallery job, which draws the client's stories, runs for a change to the client or the design,
+//! or to the rail that runs them.
 //! A crate's fuzz crate is built when a member its manifest names by path is one whose build
 //! changes. A script under `scripts/` runs only what `SCRIPTS` says reaches it, beside the jobs
 //! every pull request runs; one it doesn't place runs everything. A change to the Makefile runs
@@ -419,6 +420,9 @@ const API_ROOTS: [&str; 4] = [
     "bazhen-holder",
     "bazhen-hook",
 ];
+/// What `make test-gallery` builds: the gallery rail, which CI's gallery job alone runs on a real
+/// docker.
+const GALLERY_ROOTS: [&str; 1] = ["bazhen-test-real"];
 /// What `make test-e2e` builds.
 const E2E_ROOTS: [&str; 5] = [
     "bazhen-daemon-bin",
@@ -655,7 +659,7 @@ pub(crate) struct Selection {
     pub(crate) api: bool,
     pub(crate) e2e: bool,
     /// Whether the gallery job, which draws the client's stories, runs: for the client and the
-    /// design, and for what runs everything.
+    /// design, the rail that runs them, and for what runs everything.
     pub(crate) gallery: bool,
     /// Whether the Rust gates (clippy, cargo-deny, the schema, the holder's mutants and the
     /// namespace tests) run: only for what they read, a crate or what runs everything.
@@ -888,7 +892,7 @@ pub(crate) fn select(
         rust: Rust::Only(rust),
         api: dev_server || meets(&API_ROOTS),
         e2e: web || e2e_script || meets(&E2E_ROOTS),
-        gallery: web || e2e_script,
+        gallery: web || e2e_script || meets(&GALLERY_ROOTS),
         gates: !crates.is_empty(),
         fuzz: Rust::Only(fuzz),
         why,
@@ -1114,6 +1118,7 @@ mod tests {
         let named = API_ROOTS
             .iter()
             .chain(&E2E_ROOTS)
+            .chain(&GALLERY_ROOTS)
             .chain(RUNS.iter().chain(&TESTED_WITH).flat_map(|(a, b)| [a, b]))
             .chain(READERS.iter().map(|r| &r.binary))
             .chain(WEB_READ_BY.iter().map(|(_, c)| c))
@@ -1353,6 +1358,7 @@ mod tests {
             "tests/real/Dockerfile",
             "tests/e2e/gallery.config.ts",
             "Makefile",
+            "crates/bazhen-test-real/src/renderer.rs",
         ] {
             assert!(on_pr(&[path]).gallery, "{path}");
         }

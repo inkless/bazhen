@@ -1,6 +1,6 @@
 //! What a run is asked to do: its suites in order, falsify's base, for the holder's mutants their
-//! group, shard and narrowing, and for the gallery whether its baselines are brought back. Everything it refuses, it refuses here, before an image is
-//! built for a run that would refuse it later.
+//! group, shard and narrowing. Everything it refuses, it refuses here, before an image is built for
+//! a run that would refuse it later.
 
 use regex_automata::meta::Regex;
 
@@ -58,7 +58,7 @@ impl Suite {
         match self {
             Self::Api => "test-api",
             Self::E2e => "test-e2e",
-            Self::Gallery => "test-gallery",
+            Self::Gallery => "test-gallery-in-renderer",
             Self::Falsify => "test-falsify",
             Self::Rust => "test-rust-all",
             Self::Holder => "test-holder",
@@ -101,9 +101,6 @@ pub struct Request {
     pub mutants: Option<MutantsPart>,
     /// Print the docker commands the run would start, and start none.
     pub dry_run: bool,
-    /// Bring the baselines the gallery suite writes back into the worktree, in place of its own.
-    /// Set only when the gallery is the one suite named.
-    pub update: bool,
     /// Print the image's build arguments, and run nothing. Set only when it is the one argument.
     pub pins: bool,
 }
@@ -114,7 +111,7 @@ pub fn usage() -> String {
     let names: Vec<&str> = Suite::ALL.into_iter().map(Suite::name).collect();
     format!(
         "usage: make test-real ARGS='[{}]… [--base <ref>] [--group <g> [--shard k/n] [--only \
-         <regex>]] [--update] [--dry-run]', or ARGS=--pins",
+         <regex>]] [--dry-run]', or ARGS=--pins",
         names.join("|")
     )
 }
@@ -124,10 +121,10 @@ const GROUP: &str = "--group";
 const SHARD: &str = "--shard";
 const ONLY: &str = "--only";
 const DRY_RUN: &str = "--dry-run";
+/// What drew the gallery's baselines before `make gallery-baselines` did, refused with a pointer
+/// to it.
 const UPDATE: &str = "--update";
 const PINS: &str = "--pins";
-/// What `--update` has the gallery's Playwright do: write every story's baseline afresh.
-const UPDATE_SNAPSHOTS: &str = "--update-snapshots=all";
 const OPTIONS: [&str; 4] = [BASE, GROUP, SHARD, ONLY];
 
 /// Reads a run's command line. An option takes the word after it as its value, even one that is
@@ -136,18 +133,18 @@ const OPTIONS: [&str; 4] = [BASE, GROUP, SHARD, ONLY];
 /// # Errors
 ///
 /// A suite it doesn't know, an option with no value, the mutants suite without a group or a group
-/// without it, a group the container can't run, an `--only` that is no regex, `--update` with
-/// any suite but the gallery alone, or `--pins` with anything.
+/// without it, a group the container can't run, an `--only` that is no regex, `--update`, which
+/// `make gallery-baselines` took over, or `--pins` with anything.
 pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
     let mut values: [Option<Option<&str>>; 4] = [None; 4];
     let mut names: Vec<&str> = Vec::new();
-    let (mut dry_run, mut update, mut pins) = (false, false, false);
+    let (mut dry_run, mut pins) = (false, false);
     let mut words = args.iter().map(String::as_str);
     while let Some(word) = words.next() {
         if word == DRY_RUN {
             dry_run = true;
         } else if word == UPDATE {
-            update = true;
+            return Err(Refused::Update);
         } else if word == PINS {
             pins = true;
         } else if let Some(at) = OPTIONS.iter().position(|option| *option == word) {
@@ -180,9 +177,6 @@ pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
             suites.push(suite);
         }
     }
-    if update && suites != [Suite::Gallery] {
-        return Err(Refused::UpdateOptions);
-    }
     if suites.is_empty() {
         suites = Suite::DEFAULT.to_vec();
     }
@@ -211,7 +205,6 @@ pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
         base: base.unwrap_or(DEFAULT_BASE).to_owned(),
         mutants,
         dry_run,
-        update,
         pins,
     })
 }
@@ -226,8 +219,7 @@ fn regex_error(text: &str) -> Option<String> {
 }
 
 /// What a suite's container runs for `request`. Falsify judges against the base the image carries,
-/// and then, as CI does, has the base's falsify judge a branch that changes falsify; the gallery
-/// writes its baselines afresh when they are to be brought back.
+/// and then, as CI does, has the base's falsify judge a branch that changes falsify.
 ///
 /// # Errors
 ///
@@ -256,15 +248,12 @@ pub fn suite_command(suite: Suite, request: &Request) -> Result<Vec<String>, Ref
                 ),
             ])
         }
-        Suite::Gallery if request.update => {
-            Ok(make_run(suite.target(), &[UPDATE_SNAPSHOTS.to_owned()]))
-        }
         _ => Ok(make_run(suite.target(), &[])),
     }
 }
 
 /// `make` of a target, with the arguments its command takes in ARGS, which its shell reads back.
-fn make_run(target: &str, args: &[String]) -> Vec<String> {
+pub(crate) fn make_run(target: &str, args: &[String]) -> Vec<String> {
     let mut run = vec!["make".to_owned(), target.to_owned()];
     if !args.is_empty() {
         let words: Vec<String> = args.iter().map(|arg| shell_word(arg)).collect();
@@ -325,7 +314,7 @@ mod tests {
             [
                 ("api", "test-api"),
                 ("e2e", "test-e2e"),
-                ("gallery", "test-gallery"),
+                ("gallery", "test-gallery-in-renderer"),
                 ("falsify", "test-falsify"),
                 ("rust", "test-rust-all"),
                 ("holder", "test-holder"),
@@ -345,7 +334,6 @@ mod tests {
                 base: "gz/below".to_owned(),
                 mutants: None,
                 dry_run: false,
-                update: false,
                 pins: false,
             }
         );
@@ -469,39 +457,33 @@ mod tests {
     }
 
     #[test]
-    fn runs_the_gallery_only_when_named_and_writes_its_baselines_afresh_only_with_update() {
+    fn runs_the_gallery_only_when_named_and_as_its_tests_alone() {
         assert!(!parse(&[]).unwrap().suites.contains(&Suite::Gallery));
         let plain = parse(&["gallery"]).unwrap();
-        assert_eq!(
-            (plain.suites.as_slice(), plain.update),
-            (&[Suite::Gallery][..], false)
-        );
+        assert_eq!(plain.suites, [Suite::Gallery]);
         assert_eq!(
             suite_command(Suite::Gallery, &plain).unwrap(),
-            words(&["make", "test-gallery"])
-        );
-        let update = parse(&["--update", "gallery"]).unwrap();
-        assert_eq!(
-            (update.suites.as_slice(), update.update),
-            (&[Suite::Gallery][..], true)
-        );
-        assert_eq!(
-            suite_command(Suite::Gallery, &update).unwrap(),
-            words(&["make", "test-gallery", "ARGS=--update-snapshots=all"])
+            words(&["make", "test-gallery-in-renderer"])
         );
     }
 
     #[test]
-    fn refuses_update_with_any_suite_but_the_gallery_alone() {
+    fn refuses_update_wherever_it_is_and_points_at_what_draws_the_baselines() {
         for args in [
             &["--update"][..],
-            &["api", "--update"],
-            &["gallery", "e2e", "--update"],
-            &["mutants", "--group", "rest", "--update"],
+            &["gallery", "--update"],
+            &["--update", "gallery"],
+            &["--pins", "--update"],
         ] {
-            assert_eq!(parse(args), Err(Refused::UpdateOptions), "{args:?}");
+            assert_eq!(parse(args), Err(Refused::Update), "{args:?}");
         }
-        assert!(parse(&["gallery", "gallery", "--update"]).unwrap().update);
+        assert!(
+            Refused::Update
+                .to_string()
+                .contains("make gallery-baselines"),
+            "{}",
+            Refused::Update
+        );
     }
 
     #[test]
@@ -513,7 +495,6 @@ mod tests {
             &["--pins", "api"][..],
             &["gallery", "--pins"],
             &["--pins", "--dry-run"],
-            &["--pins", "--update"],
             &["--pins", "--base", "main"],
             &["--pins", "--pins"],
             &["--pins", "lint"],

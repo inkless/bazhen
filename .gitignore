@@ -12,4 +12,6 @@ coverage/
 dist-types/
 test-results/
 playwright-report/
+# What the gallery rail brings back of a run's report.
+gallery-report/
 .playwright-mcp/

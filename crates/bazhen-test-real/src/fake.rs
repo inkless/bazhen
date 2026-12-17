@@ -117,7 +117,7 @@ pub(crate) struct Fake {
     calls: RefCell<Vec<Vec<String>>>,
     stopped: Rc<RefCell<Vec<Stop>>>,
     removed: RefCell<Vec<PathBuf>>,
-    /// Each staged dir that took the place of the gallery's baselines.
+    /// Each staged dir that took the place of the gallery's baselines or a folder of its report.
     replaced: RefCell<Vec<PathBuf>>,
     said: RefCell<Vec<String>>,
     told: RefCell<Vec<String>>,
@@ -402,13 +402,10 @@ impl Host for Fake {
             .collect())
     }
 
-    /// Hands `copy` the staging dir the run's pid names, and records it as replacing the
-    /// baselines when the copy passed.
-    fn replace_snapshots(&self, copy: &mut dyn FnMut(&Path) -> bool) -> std::io::Result<bool> {
-        let staging = PathBuf::from(format!(
-            "{TOP}/{}.staged-{OWN_PID}",
-            crate::gallery::SNAPSHOTS
-        ));
+    /// Hands `copy` the staging dir the run's pid names beside `at`, and records it as replacing
+    /// `at` when the copy passed.
+    fn replace(&self, at: &str, copy: &mut dyn FnMut(&Path) -> bool) -> std::io::Result<bool> {
+        let staging = PathBuf::from(format!("{TOP}/{at}.staged-{OWN_PID}"));
         let copied = copy(&staging);
         if copied {
             self.replaced.borrow_mut().push(staging);
