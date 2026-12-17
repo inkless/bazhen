@@ -14,9 +14,14 @@ export type TestCall = {
   titleTokens: string;
   /** The call's tokens from `it`/`test` to its closing `)`, the title's as a placeholder. */
   body: string;
+  /**
+   * The lines, from 1, of its `it`/`test` and of the `(` that takes its title: vitest places each
+   * of the call's results on one of them, as its `includeTaskLocation` reports them.
+   */
+  lines: [number, number];
 };
 
-type Token = { kind: SyntaxKind; text: string; value: string };
+type Token = { kind: SyntaxKind; text: string; value: string; start: number };
 
 const TEST_NAMES = new Set(["it", "test"]);
 
@@ -125,7 +130,12 @@ function tokenize(source: string): Token[] | string {
     if (kind === SyntaxKind.Unknown || scanner.getTokenEnd() === scanner.getTokenStart()) {
       return `an unreadable character at offset ${scanner.getTokenStart()}`;
     }
-    tokens.push({ kind, text: scanner.getTokenText(), value: scanner.getTokenValue() });
+    tokens.push({
+      kind,
+      text: scanner.getTokenText(),
+      value: scanner.getTokenValue(),
+      start: scanner.getTokenStart(),
+    });
   }
 }
 
@@ -186,10 +196,14 @@ function endOfTypeArguments(
   return undefined;
 }
 
-/** A test call's tokens: from `it`/`test` at `start` to `close`, its title's at `titleAt`. */
+/**
+ * A test call's tokens: from `it`/`test` at `start` to `close`, the `(` that takes its title at
+ * `open`, and its title's at `titleAt`.
+ */
 type CallSpan = {
   start: number;
   close: number;
+  open: number;
   /** The title's token, when the call's first argument is one string literal. */
   titleAt: number | undefined;
   title: string | undefined;
@@ -233,6 +247,7 @@ function callSpans(tokens: Token[], closing: Map<number, number>): CallSpan[] {
       spans.push({
         start: i,
         close: next - 1,
+        open: next - 1,
         titleAt: undefined,
         title: undefined,
         titleTokens: chain,
@@ -263,6 +278,7 @@ function callSpans(tokens: Token[], closing: Map<number, number>): CallSpan[] {
     spans.push({
       start: i,
       close: last.close,
+      open: last.open,
       titleAt: literal ? last.open + 1 : undefined,
       title: literal ? only.value : undefined,
       titleTokens: JSON.stringify(first.map((t) => t.text)),
@@ -287,15 +303,28 @@ export function testCalls(source: string): TestCall[] | string {
   if (typeof tokens === "string") return tokens;
   const closing = closers(tokens);
   if (typeof closing === "string") return closing;
+  const breaks = [...source.matchAll(/\r\n|\r|\n|\u2028|\u2029/g)].map((m) => m.index);
+  const lineOf = (at: number) => {
+    const offset = tokens[at]?.start ?? 0;
+    let line = 1;
+    while (line <= breaks.length && (breaks[line - 1] ?? Infinity) < offset) line++;
+    return line;
+  };
   return callSpans(tokens, closing).map((span) => {
+    const lines: [number, number] = [lineOf(span.start), lineOf(span.open)];
     if (span.chainOnly) {
-      return { title: undefined, titleTokens: span.titleTokens, body: span.titleTokens };
+      return { title: undefined, titleTokens: span.titleTokens, body: span.titleTokens, lines };
     }
     const texts = tokens
       .slice(span.start, span.close + 1)
       .map((t, at) => (at === (span.titleAt ?? -1) - span.start ? "\0" : t.text))
       .filter((text, at, all) => text !== "," || !CLOSES.has(all[at + 1] ?? ""));
-    return { title: span.title, titleTokens: span.titleTokens, body: JSON.stringify(texts) };
+    return {
+      title: span.title,
+      titleTokens: span.titleTokens,
+      body: JSON.stringify(texts),
+      lines,
+    };
   });
 }
 

@@ -22,6 +22,7 @@ const result = (title: string, status: string, ...failureMessages: string[]) => 
   title,
   status,
   failureMessages,
+  location: null as { line: number; column: number } | null,
 });
 const report = (...assertionResults: ReturnType<typeof result>[]) =>
   JSON.stringify({ testResults: [{ name: "/w/a.test.ts", assertionResults }] });
@@ -63,6 +64,7 @@ describe("readReport", () => {
         result("fails", "failed", "\n  \u001b[31mexpected 1\u001b[39m\r\n  at x", "second"),
         result("times out", "failed", "Error: Test timed out in 5000ms."),
         result("skipped", "skipped"),
+        { ...result("placed", "passed"), location: { line: 7, column: 3 } },
         result(
           "own",
           "failed",
@@ -75,18 +77,25 @@ describe("readReport", () => {
       ),
     });
     const tests = readReport(join(at, "r.json"), join(at, "none")).whole?.[0]?.tests;
-    expect(tests?.map((t) => [t.title, t.outcome, t.failureLine, t.assertionFrames])).toEqual([
-      ["passes", "SURVIVED", null, []],
-      ["fails", "KILLED", "expected 1", []],
-      ["times out", "INVALID", "Error: Test timed out in 5000ms.", []],
-      ["skipped", "INVALID", null, []],
-      ["own", "KILLED", "AssertionError: x", ["/w/a.test.ts", "/w/a.test.ts", null]],
+    expect(
+      tests?.map((t) => [t.title, t.outcome, t.failureLine, t.assertionFrames, t.line]),
+    ).toEqual([
+      ["passes", "SURVIVED", null, [], null],
+      ["fails", "KILLED", "expected 1", [], null],
+      ["times out", "INVALID", "Error: Test timed out in 5000ms.", [], null],
+      ["skipped", "INVALID", null, [], null],
+      ["placed", "SURVIVED", null, [], 7],
+      ["own", "KILLED", "AssertionError: x", ["/w/a.test.ts", "/w/a.test.ts", null], null],
     ]);
   });
 
   it("reads what the reporter recorded of a run that left no report, lone surrogates and all", () => {
     const records = [
-      { kind: "collected", file: "/w/a.test.ts", tests: [{ id: "1", title: "t\ud800" }] },
+      {
+        kind: "collected",
+        file: "/w/a.test.ts",
+        tests: [{ id: "1", title: "t\ud800", line: 4 }],
+      },
       { kind: "result", file: "/w/a.test.ts", id: "1", status: "failed", failureMessages: ["no"] },
       { kind: "ended", file: "/w/b.test.ts", message: "\n Error: failed to load" },
     ];
@@ -108,6 +117,7 @@ describe("readReport", () => {
               outcome: "KILLED",
               failureLine: "no",
               assertionFrames: [],
+              line: 4,
             },
           ],
         },

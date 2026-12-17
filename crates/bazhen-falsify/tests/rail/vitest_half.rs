@@ -1113,7 +1113,7 @@ fn keeps_a_test_of_a_run_that_left_no_report_invalid_under_a_control_as_head_s_r
             after.status,
             after
                 .output
-                .contains("(its control doesn't hold: it doesn't pass at HEAD"),
+                .contains("(its control doesn't hold: HEAD's run has no result of it"),
         ))
     })
 }

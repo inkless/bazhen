@@ -4,6 +4,8 @@
 
 use serde::{Deserialize, Deserializer, de};
 
+use crate::guards::failed_on_own_assertion;
+
 /// A judged test's verdict.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
@@ -68,6 +70,83 @@ pub struct Assertion {
     /// For each failure message from an `AssertionError`, the file of its stack's first frame
     /// outside node and `node_modules`.
     pub assertion_frames: Vec<Option<String>>,
+    /// The line vitest places the call that made it at, when it places it.
+    #[serde(default)]
+    pub line: Option<u32>,
+}
+
+/// The lines, from 1, of a test call's `it`/`test` and of the `(` that takes its title, both
+/// included: vitest places each result the call makes on one of them.
+pub type Span = [u32; 2];
+
+/// A test's results, one or more: each case of one written with `.each` or `.for`, or each
+/// `describe.each` makes of it, or its one result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cases<'a>(Vec<&'a Assertion>);
+
+impl Cases<'_> {
+    /// Its verdict: KILLED when every case failed, INVALID when any has no pass or fail, and
+    /// SURVIVED when any passed, as it then can't detect what that case covers.
+    #[must_use]
+    pub fn outcome(&self) -> Outcome {
+        if self.0.iter().all(|a| a.outcome == Outcome::Killed) {
+            Outcome::Killed
+        } else if self.0.iter().any(|a| a.outcome == Outcome::Invalid) {
+            Outcome::Invalid
+        } else {
+            Outcome::Survived
+        }
+    }
+
+    /// Whether every case ran to an end.
+    #[must_use]
+    pub fn finished(&self) -> bool {
+        self.0.iter().all(|a| a.status != UNFINISHED)
+    }
+
+    /// Whether every case passed.
+    #[must_use]
+    pub fn passed(&self) -> bool {
+        self.0.iter().all(|a| a.status == "passed")
+    }
+
+    /// Whether every case failed on an assertion of its own, in `file`.
+    #[must_use]
+    pub fn on_own_assertions(&self, file: &str) -> bool {
+        self.0
+            .iter()
+            .all(|a| failed_on_own_assertion(&a.assertion_frames, file))
+    }
+
+    /// The title of the first case that passed, of a test with more than one: the one to name
+    /// when some failed.
+    #[must_use]
+    pub fn passing(&self) -> Option<&str> {
+        if self.0.len() < 2 {
+            return None;
+        }
+        self.0
+            .iter()
+            .find(|a| a.status == "passed")
+            .map(|a| a.title.as_str())
+    }
+
+    /// The first line of the first failure message of the first case that gives the verdict its
+    /// word: of one with no pass or fail when it is INVALID, else of one that didn't pass.
+    #[must_use]
+    pub fn failure_line(&self) -> Option<String> {
+        let invalid = self.outcome() == Outcome::Invalid;
+        self.0
+            .iter()
+            .find(|a| {
+                if invalid {
+                    a.outcome == Outcome::Invalid
+                } else {
+                    a.status != "passed"
+                }
+            })
+            .and_then(|a| a.failure_line.clone())
+    }
 }
 
 /// One test file's results, `name` its path, and the first line of why it failed to load.
@@ -165,35 +244,48 @@ impl Report {
         self.suites.iter().find(|s| s.name.ends_with(file))
     }
 
-    /// The report's one result for the test, or `None` when it has none or several.
+    /// The report's results of the test whose calls span `spans`: those it places on a line one
+    /// of them covers. With none, or no spans, its one result under `title`, placed nowhere when it
+    /// has spans; `None` when it has none or several, since several can't be told apart.
     #[must_use]
-    pub fn result_of(&self, file: &str, title: &str) -> Option<&Assertion> {
+    pub fn cases(&self, file: &str, title: &str, spans: &[Span]) -> Option<Cases<'_>> {
         let suite = self.suite(file)?;
-        let mut matches = suite.tests.iter().filter(|a| a.title == title);
+        let covered = |line: u32| spans.iter().any(|[from, to]| (*from..=*to).contains(&line));
+        let placed: Vec<&Assertion> = suite
+            .tests
+            .iter()
+            .filter(|a| a.line.is_some_and(covered))
+            .collect();
+        if !placed.is_empty() {
+            return Some(Cases(placed));
+        }
+        let mut matches = suite
+            .tests
+            .iter()
+            .filter(|a| a.title == title && (spans.is_empty() || a.line.is_none()));
         let one = matches.next()?;
-        matches.next().is_none().then_some(one)
+        matches.next().is_none().then(|| Cases(vec![one]))
     }
 
-    /// Whether the report has one result for the test, and the test ran to an end.
+    /// Whether the report has results of the test, and each ran to an end.
     #[must_use]
-    pub fn finished(&self, file: &str, title: &str) -> bool {
-        self.result_of(file, title)
-            .is_some_and(|t| t.status != UNFINISHED)
+    pub fn finished(&self, file: &str, title: &str, spans: &[Span]) -> bool {
+        self.cases(file, title, spans).is_some_and(|c| c.finished())
     }
 
-    /// The test's verdict: its result's, and INVALID for no one result.
+    /// The test's verdict: its cases' ([`Cases::outcome`]), and INVALID for none.
     #[must_use]
-    pub fn classify(&self, file: &str, title: &str) -> Outcome {
-        self.result_of(file, title)
-            .map_or(Outcome::Invalid, |t| t.outcome)
+    pub fn classify(&self, file: &str, title: &str, spans: &[Span]) -> Outcome {
+        self.cases(file, title, spans)
+            .map_or(Outcome::Invalid, |c| c.outcome())
     }
 
-    /// The first line of what failed the test: its first failure message's, or, where it has
-    /// none, its file's, as a file that fails to load has. `None` when neither says anything.
+    /// The first line of what failed the test: its cases' first failure message's, or, where they
+    /// have none, its file's, as a file that fails to load has. `None` when neither says anything.
     #[must_use]
-    pub fn failure_line(&self, file: &str, title: &str) -> Option<String> {
-        self.result_of(file, title)
-            .and_then(|t| t.failure_line.clone())
+    pub fn failure_line(&self, file: &str, title: &str, spans: &[Span]) -> Option<String> {
+        self.cases(file, title, spans)
+            .and_then(|c| c.failure_line())
             .or_else(|| self.suite(file).and_then(|s| s.message_line.clone()))
     }
 
@@ -214,7 +306,107 @@ mod tests {
             outcome,
             failure_line: line.map(str::to_owned),
             assertion_frames: Vec::new(),
+            line: None,
         }
+    }
+
+    /// A result vitest placed on `line`, failed on an assertion in `frame` when it has one.
+    fn placed(title: &str, line: u32, outcome: Outcome, frame: Option<&str>) -> Assertion {
+        let status = match outcome {
+            Outcome::Survived => "passed",
+            Outcome::Killed => "failed",
+            _ => UNFINISHED,
+        };
+        Assertion {
+            line: Some(line),
+            assertion_frames: frame.map_or_default(|f| vec![Some(f.to_owned())]),
+            ..result(title, status, outcome, frame.map(|_| "AssertionError: no"))
+        }
+    }
+
+    #[test]
+    fn judges_a_test_by_every_result_on_the_lines_its_calls_span_and_one_placed_nowhere_by_title() {
+        let own = Some("/w/a.test.ts");
+        let report = Report {
+            suites: vec![Suite {
+                name: "/w/a.test.ts".to_owned(),
+                message_line: None,
+                tests: vec![
+                    placed("each 1", 3, Outcome::Killed, own),
+                    placed("each 2", 4, Outcome::Killed, own),
+                    placed("mixed 1", 6, Outcome::Killed, own),
+                    placed("mixed 2", 6, Outcome::Survived, None),
+                    placed("twice", 8, Outcome::Survived, None),
+                    placed("twice", 9, Outcome::Survived, None),
+                    placed("elsewhere 1", 11, Outcome::Killed, Some("/w/helper.ts")),
+                    placed("elsewhere 2", 11, Outcome::Killed, own),
+                    placed("running 1", 13, Outcome::Killed, own),
+                    Assertion {
+                        failure_line: Some("Error: Test timed out".to_owned()),
+                        ..placed("running 2", 13, Outcome::Invalid, None)
+                    },
+                    placed("stray", 20, Outcome::Survived, None),
+                    result("lone", "passed", Outcome::Survived, None),
+                ],
+            }],
+        };
+        let file = "a.test.ts";
+        let tests: [(&str, &[Span]); 9] = [
+            ("each %s", &[[3, 4]]),
+            ("each 1", &[]),
+            ("mixed %s", &[[5, 6]]),
+            ("twice", &[[8, 8], [9, 9]]),
+            ("twice", &[]),
+            ("elsewhere %s", &[[11, 11]]),
+            ("running %s", &[[13, 13]]),
+            ("stray", &[[30, 30]]),
+            ("lone", &[[40, 40]]),
+        ];
+        let seen = tests.map(|(title, spans)| {
+            report.cases(file, title, spans).map(|c| {
+                (
+                    c.0.len(),
+                    c.outcome(),
+                    c.passed(),
+                    c.finished(),
+                    c.on_own_assertions(file),
+                    c.passing().map(str::to_owned),
+                    c.failure_line(),
+                )
+            })
+        });
+        let no = || Some("AssertionError: no".to_owned());
+        let mixed = Some("mixed 2".to_owned());
+        assert_eq!(
+            seen,
+            [
+                Some((2, Outcome::Killed, false, true, true, None, no())),
+                Some((1, Outcome::Killed, false, true, true, None, no())),
+                Some((2, Outcome::Survived, false, true, false, mixed, no())),
+                Some((
+                    2,
+                    Outcome::Survived,
+                    true,
+                    true,
+                    false,
+                    Some("twice".to_owned()),
+                    None
+                )),
+                None,
+                Some((2, Outcome::Killed, false, true, false, None, no())),
+                Some((
+                    2,
+                    Outcome::Invalid,
+                    false,
+                    false,
+                    false,
+                    None,
+                    Some("Error: Test timed out".to_owned())
+                )),
+                None,
+                Some((1, Outcome::Survived, true, true, false, None, None)),
+            ]
+        );
     }
 
     fn found() -> Report {
@@ -246,9 +438,9 @@ mod tests {
         let titles = ["passes", "fails", "twice", "absent", "running"];
         assert_eq!(
             (
-                titles.map(|t| found.classify("a.test.ts", t)),
-                titles.map(|t| found.finished("a.test.ts", t)),
-                found.classify("c.test.ts", "passes"),
+                titles.map(|t| found.classify("a.test.ts", t, &[])),
+                titles.map(|t| found.finished("a.test.ts", t, &[])),
+                found.classify("c.test.ts", "passes", &[]),
             ),
             (
                 [
@@ -269,11 +461,11 @@ mod tests {
         let found = found();
         assert_eq!(
             [
-                found.failure_line("a.test.ts", "fails"),
-                found.failure_line("a.test.ts", "passes"),
-                found.failure_line("b.test.ts", "loads"),
-                found.failure_line("b.test.ts", "absent"),
-                found.failure_line("c.test.ts", "absent"),
+                found.failure_line("a.test.ts", "fails", &[]),
+                found.failure_line("a.test.ts", "passes", &[]),
+                found.failure_line("b.test.ts", "loads", &[]),
+                found.failure_line("b.test.ts", "absent", &[]),
+                found.failure_line("c.test.ts", "absent", &[]),
             ],
             [
                 Some("expected 1".to_owned()),

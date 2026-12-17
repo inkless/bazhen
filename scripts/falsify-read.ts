@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { posix } from "node:path";
 import {
   firstLine,
+  lineOrNull,
   type Outcome,
   outcomeOf,
   partialReport,
@@ -41,37 +42,23 @@ function bodyTokens(call: TestCall): string[] {
     : [];
 }
 
-/**
- * Whether vitest titles each of the call's cases from its title: its chain, before the call that
- * takes the title, has an `.each` or a `.for` outside any brackets, as
- * `it.concurrent.each(rows)("t %s", f)` has. No result of the run then has the title as written,
- * so the test is found by none.
- */
-export function titlesEachCase(call: TestCall): boolean {
-  let depth = 0;
-  let member = false;
-  for (const token of bodyTokens(call)) {
-    if (token === "\0") break;
-    if (token === "(" || token === "[" || token === "{") depth += 1;
-    else if (token === ")" || token === "]" || token === "}") depth = Math.max(depth - 1, 0);
-    else if ((token === "each" || token === "for") && member && depth === 0) return true;
-    member = depth === 0 && (token === "." || token === "?.");
-  }
-  return false;
-}
-
 /** What a test is counted by: its title, or the tokens of one that can't be read. */
 const countedBy = (call: TestCall) => call.title ?? `\0${call.titleTokens}`;
 
 /** A file's new tests: each title, `null` for any whose title can't be read. */
-export type NewTests = { titles: (string | null)[]; formatted: string[] };
+export type NewTests = {
+  titles: (string | null)[];
+  /** Each new title, with the lines (`TestCall.lines`) of every call at HEAD that has it. */
+  lines: [string, [number, number][]][];
+};
 
 /**
  * The tests a test file has more of at HEAD than at the base (`undefined` for a file the base
  * hasn't), read from both sides' test calls, so a test that only moved, or whose body or layout
  * changed under its title, isn't new. A test whose title can't be read counts by its title's
- * tokens, and the new ones are one `null`. A new title a new call titles each case from is
- * `formatted` too. A side that can't be read is why, as falsify words it.
+ * tokens, and the new ones are one `null`. Each new title comes with the lines of every call at
+ * HEAD that has it, where a run places its results. A side that can't be read is why, as falsify
+ * words it.
  */
 export function newTests(base: string | undefined, head: string): NewTests | string {
   const before = base === undefined ? [] : callsOf(base);
@@ -81,15 +68,18 @@ export function newTests(base: string | undefined, head: string): NewTests | str
   const left = new Map<string, number>();
   for (const call of before) left.set(countedBy(call), (left.get(countedBy(call)) ?? 0) + 1);
   const titles = new Set<string | null>();
-  const formatted = new Set<string>();
   for (const call of after) {
     const count = left.get(countedBy(call)) ?? 0;
     left.set(countedBy(call), count - 1);
     if (count > 0) continue;
     titles.add(call.title ?? null);
-    if (call.title !== undefined && titlesEachCase(call)) formatted.add(call.title);
   }
-  return { titles: [...titles], formatted: [...formatted] };
+  const lines = [...titles].flatMap((title): [string, [number, number][]][] =>
+    title === null
+      ? []
+      : [[title, after.filter((call) => call.title === title).map((call) => call.lines)]],
+  );
+  return { titles: [...titles], lines };
 }
 
 /** Whether a test's call in `source`, under `title`, is written with `.fails`. */
@@ -462,7 +452,8 @@ function wholeReport(value: unknown): VitestReport | undefined {
       );
       if (!isText(title) || !isText(status)) return undefined;
       if (!Array.isArray(failureMessages) || !failureMessages.every(isText)) return undefined;
-      results.push({ title, status, failureMessages });
+      const line = lineOf(keyOf(t, "location"));
+      results.push({ title, status, failureMessages, location: line === null ? null : { line } });
     }
     read.push(
       isText(message)
@@ -517,10 +508,20 @@ export type ReadTest = {
   failureLine: string | null;
   /** For each failure message from an `AssertionError`, the file its stack is first in. */
   assertionFrames: (string | null)[];
+  /** The line vitest places the call that made it at, or null for none. */
+  line: number | null;
 };
 
 /** One test file's results, and the first line of why it failed to load. */
 export type ReadSuite = { name: string; messageLine: string | null; tests: ReadTest[] };
+
+/** A result's line, when its location names one. */
+const lineOf = (location: unknown): number | null =>
+  lineOrNull(
+    typeof location === "object" && location !== null && "line" in location
+      ? location.line
+      : undefined,
+  );
 
 const readSuites = (report: VitestReport): ReadSuite[] =>
   report.testResults.map((suite) => ({
@@ -532,6 +533,7 @@ const readSuites = (report: VitestReport): ReadSuite[] =>
       outcome: outcomeOf(t),
       failureLine: firstLine(t.failureMessages[0]) ?? null,
       assertionFrames: t.failureMessages.filter((m) => ASSERTION.test(m.trimStart())).map(ownFrame),
+      line: lineOf(t.location),
     })),
   }));
 

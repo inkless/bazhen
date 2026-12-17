@@ -245,7 +245,7 @@ mod tests {
     fn asks_each_source_once_and_reads_each_answer_to_its_newline()
     -> Result<(), Box<dyn std::error::Error>> {
         let server = served(&[
-            r#"{"ok":[{"title":"a b","titleTokens":"[]","body":"[]"}]}"#,
+            r#"{"ok":[{"title":"a b","titleTokens":"[]","body":"[]","lines":[1,1]}]}"#,
             r#"{"unreadable":"an unterminated literal at offset 3"}"#,
         ])?;
         let first = server.calls("a")?;

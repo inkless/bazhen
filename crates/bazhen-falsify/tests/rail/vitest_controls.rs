@@ -410,42 +410,53 @@ fn fails_on_a_control_naming_a_rust_test_the_base_already_has() -> Result<()> {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn takes_a_line_alone_for_a_test_vitest_titles_each_case_of_and_runs_no_break_of_it() -> Result<()>
-{
+fn runs_the_break_of_a_test_written_with_each_over_every_case_vitest_places_on_its_call()
+-> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     let title = "caps %s";
-    judged(&(Some(1), true, true, Some(0), true, 0_usize), |leg| {
+    let expected = ((Some(0), true, true), (Some(1), true));
+    judged(&expected, |leg| {
+        // Its call is on line 3, where the stub places both its cases.
         leg.amend_branch(&[(
             TEST,
-            &format!("{IMPORTS}it(\"v\", () => {{}});\nit.each([1])(\"{title}\", () => {{}});\n"),
+            &format!(
+                "{IMPORTS}it(\"v\", () => {{}});\nit.each([1, 2])(\"{title}\", () => {{}});\n"
+            ),
         )])?;
-        let before = leg.against_base(&[])?;
-        leg.guard_commit(
+        let commit = leg.guard_commit(
             &[breaks_v()],
             &[&format!(
-                "Control: {TEST} › {title}: marks v broken -> it fails"
+                "Control: {TEST} › {title}: marks v broken -> each case fails"
             )],
             "verbatim",
         )?;
-        let after = leg.against_base(&[])?;
+        let cases = [("STUB_CASES", "2"), ("STUB_CASE_LINE", "3")];
+        let every = leg.against_base(&[&CONTROLLABLE[..], &cases[..]].concat())?;
+        let one_passes = leg.against_base(
+            &[
+                &CONTROLLABLE[..],
+                &cases[..],
+                &[("STUB_PASSING_CASE", "2")][..],
+            ]
+            .concat(),
+        )?;
         Ok((
-            before.status,
-            before.output.contains(&format!(
-                "  INVALID  {TEST} › {title} (needs a control: vitest titles each case from its \
-                 title)\n"
-            )),
-            before.output.contains(&format!(
-                "Falsify runs the break if HEAD's run has a result under that title, and takes \
-                 the line alone if it has none, so break the code by hand first and confirm every \
-                 case fails on an assertion of its own:\n  Control: {TEST} › {title}: <what you \
-                 broke> -> <how it failed>\n"
-            )),
-            after.status,
-            after.output.contains(&format!(
-                "  INVALID  {TEST} › {title} (controlled by name: vitest titles each case from its \
-                 title)\n"
-            )),
-            leg.sources_under_breaks().len(),
+            (
+                every.status,
+                every
+                    .output
+                    .contains(&format!("  CONTROLLED {TEST} › {title}\n")),
+                every.output.contains(&format!(
+                    "under the break in {commit}: AssertionError: expected 2 to be 3"
+                )),
+            ),
+            (
+                one_passes.status,
+                one_passes.output.contains(&format!(
+                    "  INVALID  {TEST} › {title} (its control doesn't hold: its case \"caps 2\" \
+                     passes under the break in {commit})\n"
+                )),
+            ),
         ))
     })
 }
