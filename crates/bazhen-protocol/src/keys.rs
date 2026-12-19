@@ -366,8 +366,11 @@ fn typed_on(layer: &[(char, char)], typed: &str) -> Option<char> {
 ///
 /// A chord with Ctrl, Alt or Meta is matched by where its key sits, or by the character it types
 /// with exactly the modifiers it names. Its character folds to the key a US keyboard types it on
-/// when the chord holds what typing it needs: off Apple `mod+/` and `ctrl+shift+?` are both
-/// `ctrl+shift+/`, and on a Mac `alt+˚` is `alt+k`; `ctrl+?` holds no Shift, so it stays itself.
+/// when the chord holds exactly what types it, of Shift and, on a Mac, Option: off Apple `mod+/`
+/// and `ctrl+shift+?` are both `ctrl+shift+/`, and on a Mac `alt+˚` is `alt+k`. `ctrl+?` holds no
+/// Shift and on a Mac `alt+shift+˚` holds one too many, as Option+Shift+K types another glyph, so
+/// each stays itself; but where Option+Shift types the capital of Option's letter, `alt+shift+œ`
+/// is `alt+shift+q`.
 ///
 /// A typed chord, with none of them, is matched by its character, whatever key typed it. Shift
 /// counts but for a character without case, the space aside, where Shift is what typed it: `?`
@@ -382,12 +385,21 @@ pub fn chord_press(chord: &str, apple: bool) -> String {
             key != " " && key.chars().count() == 1 && key.to_uppercase() == key.to_lowercase();
         return if uncased { key.to_owned() } else { keys };
     }
+    let typing: Vec<&str> = held
+        .iter()
+        .copied()
+        .filter(|m| *m == "shift" || (apple && *m == "alt"))
+        .collect();
+    let capital = |on: char| !OPTION_SHIFTED.iter().any(|(_, key)| *key == on);
+    let types = |needs: &[&str], on: char| {
+        typing == needs || (typing == ["alt", "shift"] && needs == ["alt"] && capital(on))
+    };
     let typed_in = if apple { &LAYERS[..] } else { &LAYERS[..1] };
     let folded = typed_in
         .iter()
-        .find_map(|(needs, layer)| Some((needs, typed_on(layer, key)?)));
+        .find_map(|(needs, layer)| Some((*needs, typed_on(layer, key)?)));
     match folded {
-        Some((needs, on)) if needs.iter().all(|m| held.contains(m)) => held
+        Some((needs, on)) if types(needs, on) => held
             .into_iter()
             .map(str::to_owned)
             .chain([on.to_string()])
@@ -506,6 +518,12 @@ mod tests {
             ("alt+shift+¿", true, "alt+shift+/"),
             ("alt+shift+´", true, "alt+shift+e"),
             ("alt+shift+œ", true, "alt+shift+q"),
+            ("alt+shift+˚", true, "alt+shift+˚"),
+            ("alt+shift+ß", true, "alt+shift+ß"),
+            ("alt+shift+?", true, "alt+shift+?"),
+            ("alt+shift+?", false, "alt+shift+/"),
+            ("alt+shift+!", true, "alt+shift+!"),
+            ("alt+shift+\u{a0}", true, "alt+shift+ "),
             ("alt+\u{a0}", true, "alt+ "),
             ("mod+arrowup", false, "ctrl+shift+arrowup"),
             ("mod+ ", true, "meta+ "),

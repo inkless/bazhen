@@ -650,6 +650,12 @@ mod tests {
                 "ctrl+shift+1 is ctrl+shift+! on every platform, bound to tasks",
                 "ctrl+shift+! is ctrl+shift+1 on every platform, bound to goto",
             ),
+            (
+                "alt+shift+?",
+                "alt+shift+/",
+                "alt+shift+? is alt+shift+/ off Apple's platforms, bound to tasks",
+                "alt+shift+/ is alt+shift+? off Apple's platforms, bound to goto",
+            ),
         ];
         for (ours, theirs, our_problem, their_problem) in cases {
             let read =
@@ -674,6 +680,8 @@ mod tests {
             ("˚", "k"),
             ("mod+˙", "mod+alt+h"),
             ("alt+˙", "alt+k"),
+            ("alt+shift+˚", "alt+shift+k"),
+            ("alt+shift+?", "alt+shift+¿"),
             ("mod+å", "mod+alt+a"),
             ("mod+ø", "mod+alt+o"),
             ("mod+ß", "mod+alt+s"),
