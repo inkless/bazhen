@@ -471,15 +471,17 @@ const readRepoFile = (p: string) => readFileSync(join(root, p), "utf8");
  * `.d.mts`, a `.cts` or `.cjs` to `.cjs` and `.d.cts`. Sources of one family share their outputs.
  */
 const COMPILED_SOURCE = /\.(?<ext>[cm]?[jt]sx?)$/;
-const OUTPUTS_BY_FAMILY: Readonly<Record<string, { js: string; declaration: string }>> = {
+type OutputFamily = "" | "m" | "c";
+const OUTPUTS_BY_FAMILY: Readonly<Record<OutputFamily, { js: string; declaration: string }>> = {
   "": { js: ".js", declaration: ".d.ts" },
   m: { js: ".mjs", declaration: ".d.mts" },
   c: { js: ".cjs", declaration: ".d.cts" },
 };
 
-const outputFamily = (file: string): string | undefined => {
+const outputFamily = (file: string): OutputFamily | undefined => {
   const ext = COMPILED_SOURCE.exec(file)?.groups?.["ext"];
-  return ext === undefined ? undefined : ext.startsWith("m") ? "m" : ext.startsWith("c") ? "c" : "";
+  if (ext === undefined) return undefined;
+  return ext.startsWith("m") ? "m" : ext.startsWith("c") ? "c" : "";
 };
 
 const folderOf = (file: string) => file.slice(0, file.lastIndexOf("/") + 1);
@@ -524,7 +526,7 @@ export function caseClashFailures(files: readonly string[]): string[] {
       stems.set(key, file);
       continue;
     }
-    const { js, declaration } = OUTPUTS_BY_FAMILY[family]!;
+    const { js, declaration } = OUTPUTS_BY_FAMILY[family];
     const outputs = `${sameStem.replace(COMPILED_SOURCE, "")}${js} and ${declaration}`;
     const differing = partsInOtherCase(sameStem, file);
     out.push(

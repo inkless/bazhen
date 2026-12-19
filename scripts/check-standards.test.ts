@@ -549,8 +549,14 @@ describe("caseClashFailures", () => {
   });
 
   it("refuses a TypeScript source beside a JavaScript one of its family", () => {
-    expect(caseClashFailures(["web/a.ts", "web/A.js"])).toHaveLength(1);
-    expect(caseClashFailures(["web/a.tsx", "web/a.jsx"])).toHaveLength(1);
+    expect(caseClashFailures(["web/a.ts", "web/A.js"])).toEqual([
+      "web/A.js and web/a.ts compile to the same outputs, web/A.js and .d.ts, and differ in " +
+        "case in their name, which a case-insensitive filesystem, such as the macOS and Windows " +
+        "defaults, can't tell apart; rename one.",
+    ]);
+    expect(caseClashFailures(["web/a.tsx", "web/a.jsx"])).toEqual([
+      "web/a.jsx and web/a.tsx compile to the same outputs, web/a.js and .d.ts; rename one.",
+    ]);
   });
 
   it("names the module family's outputs for .mts and .mjs", () => {
@@ -565,16 +571,15 @@ describe("caseClashFailures", () => {
     expect(caseClashFailures(["web/a.cts", "web/A.cjs"])[0]).toContain("web/A.cjs and .d.cts");
   });
 
-  it("still refuses one path in two cases whatever its extension", () => {
-    expect(caseClashFailures(["web/a.ts", "web/A.ts"])).toHaveLength(1);
-    expect(caseClashFailures(["web/a.mts", "web/A.mts"])).toHaveLength(1);
-  });
-
   it("passes sources of different output families, which emit different files", () => {
     expect(caseClashFailures(["web/a.ts", "web/A.mts"])).toEqual([]);
     expect(caseClashFailures(["web/a.ts", "web/A.cts"])).toEqual([]);
     expect(caseClashFailures(["web/a.mts", "web/A.cts"])).toEqual([]);
     expect(caseClashFailures(["web/a.ts", "web/a.mts", "web/a.cts"])).toEqual([]);
+    expect(caseClashFailures(["web/a.ts", "web/a.mts", "web/A.mts"])).toEqual([
+      "web/A.mts and web/a.mts differ only in case, which a case-insensitive filesystem, such " +
+        "as the macOS and Windows defaults, can't tell apart; rename one.",
+    ]);
   });
 
   it("passes a test beside its source, a stylesheet beside a component, and a name in two folders", () => {
