@@ -89,7 +89,11 @@ fn as_run(time: &str, script: &str) -> Result<(Option<i32>, String)> {
 }
 
 fn signal_of(output: &Output) -> Option<i32> {
-    std::os::unix::process::ExitStatusExt::signal(&output.status)
+    signal_of_status(output.status)
+}
+
+fn signal_of_status(status: ExitStatus) -> Option<i32> {
+    std::os::unix::process::ExitStatusExt::signal(&status)
 }
 
 fn pid_in(file: &Path) -> Option<Pid> {
@@ -645,6 +649,30 @@ fn a_watched_run_passes_on_each_stop_once_however_many_copies_of_it_arrive() {
     let both = within(Duration::from_secs(2), || count() >= 2);
     let status = ended(&mut run, shell, Duration::from_secs(10)).unwrap();
     assert_eq!((both, count(), status.is_some()), (true, 2, true));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_watched_run_has_time_to_clean_up_after_a_stop_and_a_test_binary_does_not() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("cleans-up").unwrap();
+    // Twice the test binary's grace, and far under a run's.
+    let script = "trap 'sleep 10; exit 3' TERM";
+    let stopped = |args: &[&str], name: &str| {
+        let pid_file = scratch.path(name);
+        let (mut capped, shell) = started(args, script, &pid_file).unwrap();
+        terms(&capped, 1, Duration::ZERO).unwrap();
+        ended(&mut capped, shell, Duration::from_secs(20)).unwrap()
+    };
+    let run = stopped(&RUN, "run");
+    let binary = stopped(&["--test-binary", "--memory", "128M"], "binary");
+    assert_eq!(
+        (
+            run.and_then(|s| s.code()),
+            binary.and_then(signal_of_status)
+        ),
+        (Some(3), Some(libc::SIGKILL))
+    );
 }
 
 #[test]
