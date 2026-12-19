@@ -762,14 +762,19 @@ impl Daemon {
 
     /// As `screen`, after up to `history` rows of the history above it.
     pub(crate) fn screen_after(&self, terminal: &str, history: u32) -> Res<String> {
+        Ok(self.screen_found(terminal, history)?.unwrap_or_default())
+    }
+
+    /// As `screen_after`, None once the daemon has no such terminal, where it answers 404.
+    pub(crate) fn screen_found(&self, terminal: &str, history: u32) -> Res<Option<String>> {
         let reply = self.call(
             "GET",
             &format!("/v1/terminals/{terminal}/screen?history={history}"),
             None::<&()>,
         )?;
         match reply.status {
-            404 => Ok(String::new()),
-            200 => Ok(reply.json::<TerminalScreen>()?.text),
+            404 => Ok(None),
+            200 => Ok(Some(reply.json::<TerminalScreen>()?.text)),
             status => {
                 Err(format!("{terminal}'s screen answered {status}: {}", reply.text()).into())
             }

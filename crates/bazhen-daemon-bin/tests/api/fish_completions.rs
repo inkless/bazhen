@@ -93,12 +93,18 @@ impl ManPages {
 struct Process {
     pid: i32,
     parent: i32,
+    group: i32,
+    session: i32,
+    /// The process group in the foreground of its terminal.
+    foreground: i32,
+    /// `R` running, `S` sleeping, `T` stopped, `Z` exited and not reaped, as `stat` says.
+    state: String,
     name: String,
     args: Vec<String>,
     env: Vec<String>,
 }
 
-/// Each live process whose parent, name, arguments and environment can be read.
+/// Each live process whose stat, name, arguments and environment can be read.
 fn processes() -> Res<Vec<Process>> {
     let split = |bytes: Vec<u8>| -> Vec<String> {
         bytes
@@ -124,16 +130,33 @@ fn processes() -> Res<Vec<Process>> {
         ) else {
             continue;
         };
-        // The parent is the second field after the name, which ends at the stat's last `)`.
-        let Some(parent) = stat
-            .rsplit_once(')')
-            .and_then(|(_, rest)| rest.split_whitespace().nth(1)?.parse().ok())
-        else {
+        // The fields after the name, which ends at the stat's last `)`: state, parent, group,
+        // session, terminal, its foreground group.
+        let Some(fields) = stat.rsplit_once(')').map(|(_, rest)| {
+            rest.split_whitespace()
+                .take(6)
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        }) else {
+            continue;
+        };
+        let number = |at: usize| fields.get(at).and_then(|field| field.parse().ok());
+        let (Some(state), Some(parent), Some(group), Some(session), Some(foreground)) = (
+            fields.first().cloned(),
+            number(1),
+            number(2),
+            number(3),
+            number(5),
+        ) else {
             continue;
         };
         found.push(Process {
             pid,
             parent,
+            group,
+            session,
+            foreground,
+            state,
             name: name.trim_end().to_owned(),
             args: split(args),
             env: split(env),
@@ -165,6 +188,9 @@ fn every() -> Vec<String> {
 /// The prompt the test's fish draws, once fish has made its own check for generated completions:
 /// fish makes it as the first prompt's event runs, before the prompt is drawn.
 const PROMPT: &str = "ready>";
+
+/// The rows of history above a stuck shell's screen worth reporting: more than its start prints.
+const STUCK_HISTORY: u32 = 50;
 
 /// Fish on the integration finding no generated completions, its man pages the test's, with
 /// `env` over the daemon's.
@@ -252,9 +278,61 @@ impl Fish {
             Ok(waiting.is_empty() && (generators.is_empty() || files == before()))
         })
         .map_err(|e| {
-            format!("{e}; waiting on {waiting:?}, written {files:?}, generators {generators:?}")
+            format!(
+                "{e}; waiting on {waiting:?}, written {files:?}, generators {generators:?}{}",
+                self.stuck()
+            )
         })?;
         Ok(generators)
+    }
+
+    /// For each shell that shows no prompt, what its screen shows, or that the daemon has no such
+    /// terminal, and each process of its session: whether the shell is gone, stopped or waiting,
+    /// and on what.
+    fn stuck(&self) -> String {
+        let report: String = self
+            .terminals
+            .iter()
+            .filter_map(|terminal| {
+                let screen = match self.daemon.screen_found(terminal, STUCK_HISTORY) {
+                    Ok(Some(text)) if text.contains(PROMPT) => return None,
+                    Ok(Some(text)) => format!("screen {text:?}"),
+                    Ok(None) => "no such terminal (404)".to_owned(),
+                    Err(e) => format!("screen unread: {e}"),
+                };
+                let session = self
+                    .session(terminal)
+                    .unwrap_or_else(|e| format!("session unread: {e}"));
+                Some(format!("\n{terminal} shows no prompt: {screen}; {session}"))
+            })
+            .collect();
+        if report.is_empty() {
+            "; every shell shows its prompt now".to_owned()
+        } else {
+            report
+        }
+    }
+
+    /// Each process of `terminal`'s session, the one its holder's child leads, with where in the
+    /// kernel it sleeps.
+    fn session(&self, terminal: &str) -> Res<String> {
+        let leader = i32::try_from(self.daemon.terminal_pid(terminal)?)?;
+        let members: Vec<String> = processes()?
+            .iter()
+            .filter(|p| p.session == leader)
+            .map(|p| {
+                format!(
+                    "pid {} group {} {} in {} foreground {}: {}",
+                    p.pid,
+                    p.group,
+                    p.state,
+                    fs::read_to_string(format!("/proc/{}/wchan", p.pid)).unwrap_or_default(),
+                    p.foreground,
+                    p.args.join(" ")
+                )
+            })
+            .collect();
+        Ok(format!("session {leader}: {members:?}"))
     }
 
     /// Writes the blocking page until every page is written, no generator runs and the mark is
