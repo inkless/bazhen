@@ -637,18 +637,26 @@ describe("caseClashFailures", () => {
     ]);
   });
 
-  it("passes a file and a folder of one spelling, which a path list can't hold", () => {
-    expect(caseClashFailures(["a", "a/b"])).toEqual([]);
-  });
-
-  it("passes a file beside a folder that differs in more than case", () => {
+  it("names only the clash among near-misses: other spellings, other parents, other names", () => {
     expect(
-      caseClashFailures(["docs/Readme.md", "docs/readme/a.md", "docs/foo.ts", "docs/Foo/a.ts"]),
-    ).toEqual([]);
-  });
-
-  it("passes a file named like a folder in another parent, and folders in one case", () => {
-    expect(caseClashFailures(["a/foo", "b/Foo/x.ts", "c/Foo/a.ts", "c/Foo/b.ts"])).toEqual([]);
+      caseClashFailures([
+        "a",
+        "a/foo",
+        "b/Foo/x.ts",
+        "c/Foo/a.ts",
+        "c/Foo/b.ts",
+        "docs/Readme.md",
+        "docs/readme/a.md",
+        "docs/foo.ts",
+        "docs/Foo/a.ts",
+        "x/baz",
+        "x/Baz/y.ts",
+      ]),
+    ).toEqual([
+      "x/baz is a file and x/Baz/ is a folder; they differ only in case, which a " +
+        "case-insensitive filesystem, such as the macOS and Windows defaults, can't tell apart; " +
+        "rename one.",
+    ]);
   });
 
   it("passes a test beside its source, a stylesheet beside a component, and a name in two folders", () => {
