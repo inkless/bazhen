@@ -642,7 +642,7 @@ mod tests {
     use crate::fake_host::FakeHost;
     use crate::host::Host;
     use crate::locator::HolderLocator;
-    use crate::test_support::{TempDir, block_on};
+    use crate::test_support::{TempDir, block_on, block_on_paused};
 
     /// Longer than any wait here should take, so a test that waits this long fails on what it
     /// asserts of what came, not on the run's own deadline.
@@ -910,7 +910,9 @@ mod tests {
         let seen: Vec<_> = cases
             .into_iter()
             .map(|(times_out, running)| {
-                block_on(async {
+                // A hello short enough to time out soon would, on the real clock, also time out
+                // the one the holder answers, whenever the host is too busy to answer it in time.
+                block_on_paused(async {
                     let hello = Duration::from_millis(300);
                     let host: Box<dyn Host> = Box::new(FakeHost {
                         running,

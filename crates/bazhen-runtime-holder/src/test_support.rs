@@ -2,8 +2,11 @@
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
+use std::pin::pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
+
+use futures_util::future::{Either, select};
 
 /// A wait no test should reach: a test still waiting then fails rather than hangs.
 const STUCK: Duration = Duration::from_secs(60);
@@ -65,6 +68,24 @@ pub(crate) fn block_on<F: Future>(future: F) -> F::Output {
         .unwrap()
         .block_on(async { tokio::time::timeout(STUCK, future).await })
         .expect("the test waited on something that never came")
+}
+
+/// Runs `test` as `block_on` does, with the clock paused, moving a millisecond at a time once
+/// nothing else can run: the sockets have their turns at each step, and no wait, the test's or the
+/// runtime's, is a real one, so how busy the host is changes nothing the test sees.
+pub(crate) fn block_on_paused<F: Future>(test: F) -> F::Output {
+    block_on(async {
+        tokio::time::pause();
+        let ticking = async {
+            loop {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        };
+        match select(pin!(test), pin!(ticking)).await {
+            Either::Left((done, _)) => done,
+            Either::Right(_) => panic!("the clock stopped"),
+        }
+    })
 }
 
 /// Connections queued at the listener at `path` until it takes no more, as a stopped holder's
