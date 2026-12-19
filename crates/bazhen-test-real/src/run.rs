@@ -24,7 +24,10 @@ pub const QUIET_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// How long a run's cleanup may take once a signal has stopped it, before it is given up: well
 /// under the grace capped gives a stopped run before it kills it, so the run removes its context
-/// and says what it left first.
+/// and says what it left first. It runs from when the run notices the stop, not from its arrival:
+/// within a tick while a docker command runs, but only once a step that doesn't watch for one
+/// ends, building the context or removing it. capped's grace runs from the arrival, so the margin
+/// is the 10 s the assert holds, less the longest such step, which is seconds.
 pub const STOPPED_CLEANUP: Duration = Duration::from_secs(40);
 const _: () = assert!(STOPPED_CLEANUP.as_secs() + 10 <= STOPPED_RUN_GRACE.as_secs());
 
@@ -1124,11 +1127,7 @@ mod tests {
         };
         let wedged = Fake::new(answer)
             .signal_when("run --rm", SIGHUP)
-            .signal_after(
-                "rm --force",
-                SIGTERM,
-                REPEATED_STOP.saturating_sub(Duration::from_millis(500)),
-            );
+            .signal_after("run --rm", SIGTERM, Duration::from_millis(500));
         assert_eq!(ran(&wedged, &["holder"]), 129);
         assert_eq!(wedged.stopped(), [Stop::Int, Stop::Term]);
         assert!(cleanup(&wedged).contains(&words(&["image", "rm", IMAGE])));

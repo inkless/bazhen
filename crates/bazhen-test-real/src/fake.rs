@@ -323,13 +323,15 @@ impl Call for FakeCall {
 impl Fake {
     /// Sends the first signal waiting on `kind`.
     fn arrive(&self, kind: &str) {
-        let mut triggers = self.signal_on.borrow_mut();
-        if let Some(at) = triggers.iter().position(|(on, _, _)| on == kind) {
-            let (_, signal, after) = triggers.remove(at);
-            self.arriving
-                .borrow_mut()
-                .push((self.clock.get() + after, signal));
-        }
+        let now = self.clock.get();
+        let mut arriving = self.arriving.borrow_mut();
+        self.signal_on.borrow_mut().retain(|(on, signal, after)| {
+            let fires = on == kind;
+            if fires {
+                arriving.push((now + *after, *signal));
+            }
+            !fires
+        });
     }
 }
 

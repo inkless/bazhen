@@ -82,8 +82,12 @@ first, which they do under rootless Podman, or rootless Docker with the systemd 
 a user systemd. Where they can't, as under rootful Docker or Docker Desktop, the run refuses to
 start, except on a disposable host, which no other run shares: there each container gets a quarter
 of the machine. A run removes its containers, image and build context on every exit it sees, Ctrl-C,
-SIGTERM and SIGHUP included, and gives each cleanup command 30 seconds; a second signal abandons the
-cleanup. What a run killed outright or abandoned left, the next run on the same machine removes: it
+SIGTERM and SIGHUP included, and gives each cleanup command 30 seconds. Under a systemd scope one
+stop arrives more than once, so a signal within 2 seconds of the first is a copy of it and changes
+nothing; a later signal abandons the cleanup, and so does a stopped run's cleanup that runs past 40
+seconds, under the 50 capped gives a stopped run before it kills it. A run that abandons its cleanup
+says what it left. What a run killed outright or abandoned left, the next run on the same machine
+removes: it
 sweeps the stopped containers, images and contexts whose owning process is gone, and an image only
 once no container uses it. It also force-removes the working containers an interrupted Podman build
 leaves in storage, which each build tags with its run through an undeclared `BZ_TEST_REAL_RUN`
