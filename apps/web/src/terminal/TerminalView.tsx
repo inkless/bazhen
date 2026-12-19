@@ -351,6 +351,8 @@ function connect(
   const keystroke = (text: (ctrl: boolean) => string) => {
     // A key, typed or from the bar, ends a glide, as on a phone, before it reaches the program.
     scroll.stopGlide();
+    // xterm does this for what it encodes itself; a bound key and the bar's never reach it.
+    if (term.options.scrollOnUserInput) term.scrollToBottom();
     const ctrl = bar.target() === target && bar.ctrl();
     if (input(encoder.encode(text(ctrl)), true) && ctrl) bar.takeCtrl();
   };

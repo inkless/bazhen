@@ -4,6 +4,7 @@ import type { Browser, BrowserContextOptions, CDPSession, Page } from "@playwrig
 import { readKeyLog } from "../support/key-log.ts";
 import { runAsNextAgent } from "../support/programs.ts";
 import {
+  atBottom,
   daemonHome,
   expect,
   gliding,
@@ -348,6 +349,20 @@ test("leaves an app key to an open dialog, doing nothing behind it", async ({ pa
   await expect(dialog).toBeHidden();
   expect(new URL(page.url()).hash).toBe(`#/agent/${program.agentId}`);
   await expect(page.getByRole("region", { name: "inbox" })).toHaveCount(0);
+});
+
+test("takes a scrolled-back view to the bottom for a key the app binds, as a typed key does", async ({
+  page,
+}) => {
+  const program = await launchProbe(page, "--lines=200");
+  await reopen(page);
+  await drive(page, program);
+  for (const key of ["Shift+Enter", "F6"]) {
+    await page.mouse.wheel(0, -400);
+    await expect.poll(() => atBottom(page)).toBe(false);
+    await page.keyboard.press(key);
+    await expect.poll(() => atBottom(page)).toBe(true);
+  }
 });
 
 test("sends the wheel as mouse reports to a program that asked for them", async ({ page }) => {
