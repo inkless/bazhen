@@ -67,14 +67,24 @@ function pressed(
   const key = modifiers.pop() ?? "";
   const typed = !modifiers.some((m) => m === "ctrl" || m === "alt" || m === "meta");
   if (typed) {
-    // A typed key is the character it types, so the Shift that typed it is part of it.
     if (typing || held.some((m) => m !== "shift")) return false;
-    if (modifiers.includes("shift") && !event.shiftKey) return false;
+    const named = modifiers.includes("shift");
+    if (named && !event.shiftKey) return false;
+    if (event.shiftKey && !named && !shiftTypes(key)) return false;
     return event.key.toLowerCase() === key;
   }
   if (held.join("+") !== modifiers.join("+")) return false;
   const code = Object.hasOwn(PRESS_CODES, key) ? PRESS_CODES[key] : undefined;
   return code === undefined ? event.key.toLowerCase() === key : event.code === code;
+}
+
+/**
+ * Whether Shift may have typed a typed chord's `key` when the chord doesn't name Shift: a character
+ * Shift doesn't case, as "?" or a digit on a French layout. A letter's capital is `shift+k`'s, and
+ * Shift never types a space or a named key.
+ */
+function shiftTypes(key: string): boolean {
+  return key !== " " && key.toUpperCase() === key.toLowerCase();
 }
 
 /** What the page's focused element is, as far as whether a key typed there types text. */
