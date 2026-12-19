@@ -8,13 +8,14 @@
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use bazhen_capped::{
     Around, CAPPED_ENV, Cap, KILLS_ENV, RUN_ENV, Status, Watch, capped_scope, cpu_limit,
     owned_argv, read_file, run_group,
 };
+use bazhen_rails::stops::REPEATED_STOP;
 use rustix::process::{Pid, Signal};
 
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
@@ -88,7 +89,11 @@ fn as_run(time: &str, script: &str) -> Result<(Option<i32>, String)> {
 }
 
 fn signal_of(output: &Output) -> Option<i32> {
-    std::os::unix::process::ExitStatusExt::signal(&output.status)
+    signal_of_status(output.status)
+}
+
+fn signal_of_status(status: ExitStatus) -> Option<i32> {
+    std::os::unix::process::ExitStatusExt::signal(&status)
 }
 
 fn pid_in(file: &Path) -> Option<Pid> {
@@ -587,6 +592,97 @@ fn a_watched_run_takes_what_its_command_left_even_one_that_ignores_sigterm() {
     let pid = pid_in(&pid_file).unwrap();
     // Killed, it lingers only until whatever inherited it reaps it.
     assert!(within(Duration::from_secs(2), || gone(pid)));
+}
+
+/// capped started with `args`, its command a shell running `script`, which writes `ready` once
+/// its traps are set. The shell ends itself a minute or so in, past every test's bound, so a test
+/// that fails and kills capped leaves nothing running for long: nothing is signalled but capped,
+/// the test's own child, never the shell capped started and may have reaped.
+fn started(args: &[&str], script: &str, ready: &Path) -> Result<Child> {
+    let script = format!(
+        "{script}\n: > '{}'\ni=0; while [ $i -lt 1200 ]; do sleep 0.05; i=$((i + 1)); done",
+        ready.display()
+    );
+    let mut command = capped(args);
+    command
+        .args(["--", "sh", "-c", &script])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let mut child = command.spawn()?;
+    if !within(Duration::from_secs(10), || ready.exists()) {
+        bazhen_test_signal::end_within(&mut child, Duration::ZERO)?;
+        return Err("the run's shell never set its traps".into());
+    }
+    Ok(child)
+}
+
+const RUN: [&str; 4] = ["--memory", "1G", "--time", "2m"];
+
+/// SIGTERMs to capped, `apart` between them.
+fn terms(capped: &Child, count: u32, apart: Duration) -> Result<()> {
+    for sent in 0..count {
+        if sent > 0 {
+            std::thread::sleep(apart);
+        }
+        bazhen_test_signal::signal(capped.id(), Signal::TERM)?;
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_watched_run_passes_on_each_stop_once_however_many_copies_of_it_arrive() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("copies").unwrap();
+    let (ready, heard) = (scratch.path("ready"), scratch.path("heard"));
+    let script = format!(r#"trap 'echo term >> "{}"' TERM"#, heard.display());
+    let mut run = started(&RUN, &script, &ready).unwrap();
+    let count = || std::fs::read_to_string(&heard).map_or(0, |text| text.lines().count());
+    terms(&run, 3, Duration::from_millis(300)).unwrap();
+    std::thread::sleep(REPEATED_STOP);
+    terms(&run, 1, Duration::ZERO).unwrap();
+    let both = within(Duration::from_secs(2), || count() >= 2);
+    let status = bazhen_test_signal::end_within(&mut run, Duration::from_secs(10)).unwrap();
+    assert_eq!((both, count(), status.is_some()), (true, 2, true));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_watched_run_has_time_to_clean_up_after_a_stop_and_a_test_binary_does_not() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("cleans-up").unwrap();
+    // Twice the test binary's grace, and far under a run's.
+    let script = "trap 'sleep 10; exit 3' TERM";
+    let stopped = |args: &[&str], name: &str| {
+        let mut capped = started(args, script, &scratch.path(name)).unwrap();
+        terms(&capped, 1, Duration::ZERO).unwrap();
+        bazhen_test_signal::end_within(&mut capped, Duration::from_secs(20)).unwrap()
+    };
+    let run = stopped(&RUN, "run");
+    let binary = stopped(&["--test-binary", "--memory", "128M"], "binary");
+    assert_eq!(
+        (
+            run.and_then(|s| s.code()),
+            binary.and_then(signal_of_status)
+        ),
+        (Some(3), Some(libc::SIGKILL))
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_watched_run_is_killed_soon_after_a_second_stop_well_inside_a_runs_grace() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("second-stop").unwrap();
+    let mut capped = started(&RUN, "trap '' TERM", &scratch.path("ready")).unwrap();
+    terms(&capped, 2, REPEATED_STOP + Duration::from_millis(600)).unwrap();
+    let second = Instant::now();
+    let status = bazhen_test_signal::end_within(&mut capped, Duration::from_secs(15)).unwrap();
+    let took = second.elapsed();
+    assert!(
+        status.is_some() && took < Duration::from_secs(10),
+        "{status:?} after {took:?}"
+    );
 }
 
 #[test]

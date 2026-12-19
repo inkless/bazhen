@@ -34,7 +34,7 @@ pub(crate) const PINS: [(&str, &str); 2] = [
 ];
 /// How far the fake's clock moves each time a run waits.
 const TICK: Duration = Duration::from_millis(100);
-const START: Duration = Duration::from_secs(1000);
+pub(crate) const FAKE_START: Duration = Duration::from_secs(1000);
 /// Longer than any wait a run bounds, so a wait it doesn't bound fails rather than hangs.
 const PATIENCE: Duration = Duration::from_secs(3600);
 
@@ -129,9 +129,11 @@ pub(crate) struct Fake {
     probe_runs: Cell<bool>,
     unpreparable: bool,
     vars: BTreeMap<String, String>,
-    /// A signal to arrive once a command of the kind named is left waiting, in order.
-    signal_on: RefCell<Vec<(String, i32)>>,
-    arrived: RefCell<Vec<i32>>,
+    /// A signal to arrive once a command of the kind named is left waiting, in order, and how
+    /// long after.
+    signal_on: RefCell<Vec<(String, i32, Duration)>>,
+    /// Each signal sent, and when on the clock it arrives.
+    arriving: RefCell<Vec<(Duration, i32)>>,
     clock: Cell<Duration>,
     total_memory: Option<u64>,
     files: BTreeMap<PathBuf, Vec<u8>>,
@@ -168,8 +170,8 @@ impl Fake {
             unpreparable: false,
             vars: BTreeMap::new(),
             signal_on: RefCell::default(),
-            arrived: RefCell::default(),
-            clock: Cell::new(START),
+            arriving: RefCell::default(),
+            clock: Cell::new(FAKE_START),
             total_memory: Some(64 * GIB),
             files: BTreeMap::new(),
             pid_space: Ok(SPACE.to_owned()),
@@ -243,7 +245,14 @@ impl Fake {
     /// Sends `signal` once a command of the kind `verb` is left waiting, or, for `prepare` and
     /// `remove_dir`, once the run makes or removes a context.
     pub(crate) fn signal_when(self, verb: &str, signal: i32) -> Self {
-        self.signal_on.borrow_mut().push((verb.to_owned(), signal));
+        self.signal_after(verb, signal, Duration::ZERO)
+    }
+
+    /// [`Fake::signal_when`], the signal arriving `after` that.
+    pub(crate) fn signal_after(self, verb: &str, signal: i32, after: Duration) -> Self {
+        self.signal_on
+            .borrow_mut()
+            .push((verb.to_owned(), signal, after));
         self
     }
 
@@ -314,11 +323,15 @@ impl Call for FakeCall {
 impl Fake {
     /// Sends the first signal waiting on `kind`.
     fn arrive(&self, kind: &str) {
-        let mut triggers = self.signal_on.borrow_mut();
-        if let Some(at) = triggers.iter().position(|(on, _)| on == kind) {
-            let (_, signal) = triggers.remove(at);
-            self.arrived.borrow_mut().push(signal);
-        }
+        let now = self.clock.get();
+        let mut arriving = self.arriving.borrow_mut();
+        self.signal_on.borrow_mut().retain(|(on, signal, after)| {
+            let fires = on == kind;
+            if fires {
+                arriving.push((now + *after, *signal));
+            }
+            !fires
+        });
     }
 }
 
@@ -434,14 +447,21 @@ impl Host for Fake {
     }
 
     fn signals(&self) -> Vec<i32> {
-        std::mem::take(&mut *self.arrived.borrow_mut())
+        let now = self.clock.get();
+        let mut arriving = self.arriving.borrow_mut();
+        let (arrived, later): (Vec<_>, Vec<_>) = arriving.drain(..).partition(|(at, _)| *at <= now);
+        *arriving = later;
+        arrived
+            .into_iter()
+            .map(|(_, signal)| signal)
+            .collect::<Vec<_>>()
     }
 
     /// Moves the clock on, and fails a test whose run waits as long as no run should.
     fn tick(&self) {
         self.clock.set(self.clock.get() + TICK);
         assert!(
-            self.clock.get() < START + PATIENCE,
+            self.clock.get() < FAKE_START + PATIENCE,
             "the run waited {PATIENCE:?} on {:?}",
             self.calls.borrow().last()
         );

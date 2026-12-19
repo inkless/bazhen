@@ -19,6 +19,7 @@ use rustix::process::{Signal, WaitIdStatus};
 use bazhen_cgroup::ChildCgroup;
 use bazhen_host_guard::{Leads, SpawnedGroup};
 use bazhen_rails::SLICE;
+use bazhen_rails::stops::{STOPPED_RUN_GRACE, Stop, Stops};
 
 use crate::args::Cap;
 use crate::caps::{CAPPED_ENV, Read, capped_scope, read_file, scope_argv, scope_cgroup};
@@ -54,8 +55,9 @@ const GROUP_SAMPLE: Duration =
 /// slows must not fail the run; one that lives longer, such as `sudo node`, holds memory the cap
 /// can't see.
 pub(crate) const FOREIGN_SAMPLES: u32 = 20;
-// Under nextest's own grace of 10 s, so the group's kill lands before nextest kills the runner and
-// leaves the group with no one watching it.
+// A test binary's, and a run's once a second stop says someone means it. Under nextest's own grace
+// of 10 s, so the group's kill lands before nextest kills the runner and leaves the group with no
+// one watching it.
 const FORWARD_GRACE: Duration = Duration::from_secs(5);
 /// The exit code of a command that couldn't be started, as a shell gives one not found.
 const NOT_STARTED: i32 = 127;
@@ -270,15 +272,22 @@ fn systemctl(args: &[&str], limit: Duration) -> Result<Option<String>, RunError>
 }
 
 /// Watches a scope's `systemd-run` until it ends, passing SIGTERM and SIGHUP on to the scope and
-/// SIGKILL after a grace, and sampling its counters as it goes.
+/// SIGKILL after a grace, and sampling its counters as it goes. A copy of a stop passed on, within
+/// `REPEATED_STOP`, isn't passed on again: the scope's processes have it already. The grace is
+/// `STOPPED_RUN_GRACE` after a run's first stop, for it to clean up, and `STOP_GRACE` after a test
+/// binary's or a later stop.
 fn watch_scope(
     child: &mut std::process::Child,
     heard: &Heard,
     unit: &str,
+    as_run: bool,
     sample: &mut impl FnMut(),
     reaper: Option<&Subreaper>,
 ) -> Result<Status, RunError> {
     let mut escalation: Option<Instant> = None;
+    let mut stops = Stops::default();
+    let graces = Graces::new(as_run, STOP_GRACE);
+    let started = Instant::now();
     let command = child.id();
     loop {
         sample();
@@ -307,13 +316,22 @@ fn watch_scope(
                 reaper.sweep(&[command]);
             }
             if signal == libc::SIGTERM || signal == libc::SIGHUP {
+                let Some(due) = on_stop(
+                    &mut stops,
+                    escalation,
+                    started.elapsed(),
+                    Instant::now(),
+                    graces,
+                ) else {
+                    continue;
+                };
                 let name = if signal == libc::SIGTERM {
                     "SIGTERM"
                 } else {
                     "SIGHUP"
                 };
                 systemctl(&["kill", &format!("--signal={name}"), unit], STEP_TIMEOUT)?;
-                escalation.get_or_insert(Instant::now() + STOP_GRACE);
+                escalation = Some(due);
             }
         }
     }
@@ -321,11 +339,11 @@ fn watch_scope(
 
 /// Runs a command in a capped scope. Signals reach the whole scope through systemd, which also
 /// reaches processes in other groups (nextest gives each test its own), and a scope that outlives
-/// a stop request by 10 s is killed. Once the command has gone, so does its scope: whatever it left
-/// behind, counted first, would otherwise run on to the time cap, holding cargo's lock. The child
-/// stays in this process's group, so a signal to the group, from nextest or a terminal, reaches it
-/// too; SIGINT is therefore only waited out, since a second one makes vitest and pnpm abandon
-/// their cleanup.
+/// a stop request by its grace (`watch_scope`) is killed. Once the command has gone, so does its
+/// scope: whatever it left behind, counted first, would otherwise run on to the time cap, holding
+/// cargo's lock. The child stays in this process's group, so a signal to the group, from nextest
+/// or a terminal, reaches it too; SIGINT is therefore only waited out, since a second one makes
+/// vitest and pnpm abandon their cleanup.
 ///
 /// A kill the command outlived goes uncounted when the command exits before the counter is read
 /// again, taking the scope with it. `as_run`, for a run rather than a test binary, reads the
@@ -373,7 +391,7 @@ pub fn run_in_scope(
     let status = match spawned {
         Err(_) => Status::Code(NOT_STARTED),
         Ok(mut child) => {
-            let watched = watch_scope(&mut child, &heard, &unit, &mut sample, reaper);
+            let watched = watch_scope(&mut child, &heard, &unit, as_run, &mut sample, reaper);
             if watched.is_err() {
                 // A refused kill left the scope running: stop it, and reap systemd-run, which
                 // ends with it, before the error goes up. A stop that failed leaves the command
@@ -754,12 +772,54 @@ fn not_started() -> Ended {
     }
 }
 
+/// How long a command has after a stop passed on to it before it is killed.
+#[derive(Debug, Clone, Copy)]
+struct Graces {
+    /// After the first stop.
+    first: Duration,
+    /// After a later one.
+    again: Duration,
+}
+
+impl Graces {
+    /// `STOPPED_RUN_GRACE` after a run's first stop, for it to clean up, and `short` after a test
+    /// binary's or a later stop.
+    const fn new(as_run: bool, short: Duration) -> Self {
+        Self {
+            first: if as_run { STOPPED_RUN_GRACE } else { short },
+            again: short,
+        }
+    }
+}
+
+/// What a stop heard `at` into the run, `now`, does: `None` for a copy of one passed on, which
+/// isn't passed on again; otherwise when the kill comes once it is passed on, its grace from now,
+/// or sooner if a kill was due sooner already.
+fn on_stop(
+    stops: &mut Stops,
+    due: Option<Instant>,
+    at: Duration,
+    now: Instant,
+    graces: Graces,
+) -> Option<Instant> {
+    let grace = match stops.heard(at) {
+        Stop::Repeat => return None,
+        Stop::First => graces.first,
+        Stop::Again => graces.again,
+    };
+    let kill = now + grace;
+    Some(due.map_or(kill, |due| due.min(kill)))
+}
+
 /// Runs `bin` in a session, and so a group, of its own, out of reach of a terminal's job control,
 /// and, but for `Watch::None`, watches its memory. Past
 /// the memory cap the group gets SIGKILL at once (at gigabytes a second, a grace period is
 /// gigabytes more); past the time cap, or on a SIGTERM, SIGHUP or SIGINT passed on to it, SIGTERM
-/// (or that signal), then SIGKILL if it hasn't gone. Once the command has gone, whatever it left in
-/// its group is killed, and with `counts_leftover` counted first.
+/// (or that signal), then SIGKILL if it hasn't gone. A copy of a stop passed on, within
+/// `REPEATED_STOP`, isn't passed on again, so the command hears each stop once. The kill comes
+/// `STOPPED_RUN_GRACE` after the first stop to `as_run`, a run rather than a test binary, for it to
+/// clean up, and `FORWARD_GRACE` after a test binary's or a later stop. Once the command has gone,
+/// whatever it left in its group is killed, and with `as_run` counted first.
 ///
 /// # Errors
 ///
@@ -769,7 +829,7 @@ pub fn run_group(
     argv: &[String],
     cap: Cap,
     watching: Watch,
-    counts_leftover: bool,
+    as_run: bool,
     around: Around<'_>,
 ) -> Result<Ended, RunError> {
     let Around { mark, reaper, into } = around;
@@ -793,6 +853,8 @@ pub fn run_group(
     let mut weighed = Weighed::default();
     let mut escalation: Option<Instant> = None;
     let mut escalated = false;
+    let mut stops = Stops::default();
+    let graces = Graces::new(as_run, FORWARD_GRACE);
     // The first sample comes one interval in, as the TS watchdog's first tick did.
     let mut next_sample = (watching != Watch::None).then_some(started + GROUP_SAMPLE);
     let status = loop {
@@ -826,13 +888,21 @@ pub fn run_group(
             {
                 reaper.sweep(&[raw]);
             }
-            if signal != libc::SIGCHLD {
+            if signal != libc::SIGCHLD
+                && let Some(due) = on_stop(
+                    &mut stops,
+                    escalation,
+                    started.elapsed(),
+                    Instant::now(),
+                    graces,
+                )
+            {
                 stop(signal)?;
-                escalation.get_or_insert(Instant::now() + FORWARD_GRACE);
+                escalation = Some(due);
             }
         }
     };
-    let left = if counts_leftover {
+    let left = if as_run {
         settled(|| group_members(raw))
     } else {
         None
@@ -945,9 +1015,45 @@ pub fn enclosing_cap() -> Option<u64> {
 mod tests {
     use std::io;
 
+    use bazhen_rails::stops::REPEATED_STOP;
+
     use super::*;
 
     const SCOPE: &str = "/bazhen.slice/bazhen-tests.slice/bazhen-capped-42-1.scope";
+
+    #[test]
+    fn passes_a_stop_on_once_and_kills_a_run_its_grace_after_the_first_and_soon_after_a_second() {
+        let now = Instant::now();
+        let secs = Duration::from_secs;
+        let heard = |graces: Graces, stops: &[(Duration, Option<Instant>)]| {
+            let mut counted = Stops::default();
+            stops
+                .iter()
+                .map(|&(at, due)| on_stop(&mut counted, due, at, now, graces))
+                .collect::<Vec<_>>()
+        };
+        let (run, first) = (secs(1), Some(now + STOPPED_RUN_GRACE));
+        let copy = run + REPEATED_STOP.saturating_sub(Duration::from_millis(1));
+        let second = run + REPEATED_STOP + secs(1);
+        for short in [FORWARD_GRACE, STOP_GRACE] {
+            assert_eq!(
+                (
+                    heard(
+                        Graces::new(true, short),
+                        &[(run, None), (copy, first), (second, first)]
+                    ),
+                    heard(Graces::new(false, short), &[(run, None)]),
+                    heard(Graces::new(true, short), &[(run, Some(now + secs(1)))]),
+                ),
+                (
+                    vec![first, None, Some(now + short)],
+                    vec![Some(now + short)],
+                    vec![Some(now + secs(1))],
+                ),
+                "{short:?}"
+            );
+        }
+    }
 
     #[test]
     fn reads_the_oom_kills_of_the_scope_it_runs_in_from_either_of_its_cgroups() {
@@ -1033,7 +1139,7 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let heard = Heard::new().unwrap();
-            let watched = watch_scope(&mut child, &heard, "bz-none.scope", &mut || {}, None);
+            let watched = watch_scope(&mut child, &heard, "bz-none.scope", true, &mut || {}, None);
             let _ = tx.send(matches!(watched, Err(RunError::Ended(_))));
         });
         assert_eq!(
