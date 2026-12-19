@@ -91,9 +91,10 @@ pub(crate) fn escapes(cover: &Cover, linux: bool) -> Escapes {
 }
 
 /// What covers a run, or why nothing does. `sandbox` is a Linux sandbox run that doesn't act as the
-/// host; `mode` what `choose_mode` chose; `below` reads `BZ_CAPPED_OWNER`, if set, and `claim` the
-/// run's claim to its namespace, if asked for. A set `BZ_CAPPED_OWNER` that names no capped above
-/// fails, whatever the claim says: only a run with none may claim.
+/// host; `mode` what `choose_mode` chose, and `refused` why systemd gave it no scope, if it said;
+/// `below` reads `BZ_CAPPED_OWNER`, if set, and `claim` the run's claim to its namespace, if asked
+/// for. A set `BZ_CAPPED_OWNER` that names no capped above fails, whatever the claim says: only a
+/// run with none may claim.
 ///
 /// # Errors
 ///
@@ -101,6 +102,7 @@ pub(crate) fn escapes(cover: &Cover, linux: bool) -> Escapes {
 pub fn cover(
     sandbox: bool,
     mode: Mode,
+    refused: Option<&str>,
     below: impl FnOnce() -> Option<Result<(), String>>,
     claim: impl FnOnce() -> Option<Result<String, String>>,
 ) -> Result<Cover, String> {
@@ -116,8 +118,9 @@ pub fn cover(
     match claim() {
         Some(claim) => claim.map(Cover::Owner),
         None => Err(format!(
-            "systemd gave it no scope, no {OWNER_ENV} names a capped above it, and no \
-             {OWNS_ENV}=1 asks it to own its PID namespace"
+            "systemd gave it no scope{}, no {OWNER_ENV} names a capped above it, and no \
+             {OWNS_ENV}=1 asks it to own its PID namespace",
+            refused.map_or_default(|why| format!(" ({why})"))
         )),
     }
 }
@@ -446,10 +449,16 @@ fn namespace_here() -> Namespace {
 /// # Errors
 ///
 /// Why the run is uncovered.
-pub fn cover_here(sandbox: bool, mode: Mode, test_binary: bool) -> Result<Cover, String> {
+pub fn cover_here(
+    sandbox: bool,
+    mode: Mode,
+    refused: Option<&str>,
+    test_binary: bool,
+) -> Result<Cover, String> {
     cover(
         sandbox,
         mode,
+        refused,
         || {
             std::env::var_os(OWNER_ENV).map(|value| {
                 let value = value.into_string().map_err(|v| {
@@ -518,27 +527,46 @@ mod tests {
     #[test]
     fn covers_the_host_and_a_scope_without_reading_an_owner_or_a_claim() {
         for mode in [Mode::Scope, Mode::Through, Mode::Watched, Mode::Owned] {
-            assert_eq!(cover(false, mode, unread, unclaimed), Ok(Cover::Host));
+            assert_eq!(cover(false, mode, None, unread, unclaimed), Ok(Cover::Host));
         }
         for mode in [Mode::Scope, Mode::Through] {
-            assert_eq!(cover(true, mode, unread, unclaimed), Ok(Cover::Scope));
+            assert_eq!(cover(true, mode, None, unread, unclaimed), Ok(Cover::Scope));
         }
     }
 
     #[test]
     fn covers_a_watched_sandbox_run_only_below_an_owner_or_as_one() {
-        for mode in [Mode::Watched, Mode::Owned] {
+        for (mode, refused) in [(Mode::Watched, None), (Mode::Owned, Some("busy"))] {
             assert_eq!(
-                cover(true, mode, || Some(Ok(())), unclaimed),
+                cover(true, mode, refused, || Some(Ok(())), unclaimed),
                 Ok(Cover::Below)
             );
             assert_eq!(
-                cover(true, mode, || None, || Some(Ok("9:5".to_owned()))),
+                cover(true, mode, refused, || None, || Some(Ok("9:5".to_owned()))),
                 Ok(Cover::Owner("9:5".to_owned()))
             );
-            let why = cover(true, mode, || None, || None).unwrap_err();
+            let why = cover(true, mode, refused, || None, || None).unwrap_err();
             assert!(why.contains("no scope"), "{why}");
         }
+    }
+
+    #[test]
+    fn says_why_systemd_gave_an_uncovered_run_no_scope_when_it_said() {
+        let uncovered = |refused| cover(true, Mode::Watched, refused, || None, || None);
+        let why = "a probe scope wouldn't start: systemd-run failed: exit status: 1: busy";
+        assert_eq!(
+            [uncovered(Some(why)), uncovered(None)],
+            [
+                Err(format!(
+                    "systemd gave it no scope ({why}), no {OWNER_ENV} names a capped above it, and \
+                     no {OWNS_ENV}=1 asks it to own its PID namespace"
+                )),
+                Err(format!(
+                    "systemd gave it no scope, no {OWNER_ENV} names a capped above it, and no \
+                     {OWNS_ENV}=1 asks it to own its PID namespace"
+                )),
+            ]
+        );
     }
 
     #[test]
@@ -546,6 +574,7 @@ mod tests {
         let got = cover(
             true,
             Mode::Watched,
+            None,
             || Some(Err("gone".to_owned())),
             unclaimed,
         );
@@ -554,7 +583,13 @@ mod tests {
 
     #[test]
     fn fails_a_run_whose_claim_fails() {
-        let got = cover(true, Mode::Watched, || None, || Some(Err("no".to_owned())));
+        let got = cover(
+            true,
+            Mode::Watched,
+            None,
+            || None,
+            || Some(Err("no".to_owned())),
+        );
         assert_eq!(got, Err("no".to_owned()));
     }
 

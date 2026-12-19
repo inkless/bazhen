@@ -1291,6 +1291,15 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-capped/src/helper.rs::read_up_to" = """\
   read_within's reader, which keeps at most STDOUT_MAX bytes of a stdout for its caller to parse \
   or says why it was cut short; parses nothing itself"""
+"crates/bazhen-capped/src/helper.rs::read_all" = """\
+  reads a helper's pipes to their ends side by side, keeping their bytes for read_up_to and answer; \
+  parses nothing itself"""
+"crates/bazhen-capped/src/helper.rs::Reading::take" = """\
+  one read of a pipe into what read_all keeps: at most STDOUT_MAX bytes of a stdout, or the last \
+  STDERR_KEPT of a stderr; parses nothing"""
+"crates/bazhen-capped/src/helper.rs::failed" = """\
+  ends why a helper failed with its last non-empty stderr line, cut to STDERR_LINE_MAX characters, \
+  as text for a person to read; parses nothing"""
 "crates/bazhen-capped/src/cover.rs::init_children" = """\
   hands pid 1's threads' children files to children_in, which the readers target fuzzes; parses \
   nothing itself"""

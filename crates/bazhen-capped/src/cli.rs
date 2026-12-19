@@ -124,7 +124,7 @@ pub fn run(invocation: &Invocation, say: impl Fn(&str)) -> Result<Status, RunErr
         || probe_systemd(cap, slice_memory(total)),
     )?;
     let sandbox = cfg!(target_os = "linux") && !counts_escapes_here();
-    let cover = match cover_here(sandbox, mode, test_binary) {
+    let cover = match cover_here(sandbox, mode, note.as_deref(), test_binary) {
         Ok(cover) => cover,
         Err(why) => {
             say(&format!(

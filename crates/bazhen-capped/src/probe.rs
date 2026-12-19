@@ -11,7 +11,7 @@ use bazhen_rails::SLICE;
 
 use crate::args::Cap;
 use crate::caps::{CAPPED_ENV, scope_argv};
-use crate::helper::output;
+use crate::helper::answer;
 use crate::leaves::LEAVES;
 use crate::report::Mode;
 
@@ -32,7 +32,7 @@ pub type Verdict = Result<(), String>;
 ///
 /// Why not, naming the first cap that reads back wrong, or the systemd that can't set it.
 pub fn judge_probe(cap: Cap, slice: u64, version: Option<u32>, got: &ProbeReading) -> Verdict {
-    let version = version.ok_or("systemd-run is missing")?;
+    let version = version.ok_or("systemd-run printed no version it can read")?;
     if version < MIN_SYSTEMD {
         return Err(format!("systemd {version} is older than {MIN_SYSTEMD}"));
     }
@@ -90,12 +90,28 @@ pub fn unit_name() -> String {
 /// manager without the memory controller takes `MemoryMax` and enforces nothing, and only reading
 /// it back tells the two apart.
 ///
+/// A step that fails says which it was and what its helper said.
+///
 /// # Errors
 ///
 /// The chokepoint's, when it refuses to stop a helper that hung.
 pub fn probe_systemd(cap: Cap, slice: u64) -> Result<Verdict, bazhen_host_guard::Error> {
-    let version = output("systemd-run", &["--version".to_owned()], STEP_TIMEOUT)?
-        .and_then(|out| systemd_version(out.as_bytes()));
+    probe_with(cap, slice, answer)
+}
+
+/// A helper's stdout, or why it gave none, as `answer` gives them.
+type Answer = Result<Result<String, String>, bazhen_host_guard::Error>;
+
+/// `probe_systemd`, with each helper run by `ask`.
+fn probe_with(
+    cap: Cap,
+    slice: u64,
+    ask: impl Fn(&str, &[String], Duration) -> Answer,
+) -> Result<Verdict, bazhen_host_guard::Error> {
+    let version = match ask("systemd-run", &["--version".to_owned()], STEP_TIMEOUT)? {
+        Ok(out) => systemd_version(out.as_bytes()),
+        Err(why) => return Ok(Err(format!("systemd-run can't say its version: {why}"))),
+    };
     let empty = ProbeReading::default();
     match version {
         Some(v) if v >= MIN_SYSTEMD => {}
@@ -110,8 +126,8 @@ pub fn probe_systemd(cap: Cap, slice: u64) -> Result<Verdict, bazhen_host_guard:
         "MemorySwapMax=0",
     ]
     .map(str::to_owned);
-    if output("systemctl", &set, STEP_TIMEOUT)?.is_none() {
-        return Ok(Err(format!("systemctl couldn't set {SLICE}'s cap")));
+    if let Err(why) = ask("systemctl", &set, STEP_TIMEOUT)? {
+        return Ok(Err(format!("systemctl couldn't set {SLICE}'s cap: {why}")));
     }
     let probe = Cap {
         memory: cap.memory,
@@ -119,9 +135,15 @@ pub fn probe_systemd(cap: Cap, slice: u64) -> Result<Verdict, bazhen_host_guard:
     };
     let script = ["-c".to_owned(), delegating_probe_script(LEAVES)];
     let argv = scope_argv(&unit_name(), probe, PROBE_SHELL, &script);
-    let read = output("systemd-run", &argv, STEP_TIMEOUT)?;
-    let Some(reading) = read.and_then(|out| parse_probe(out.as_bytes())) else {
-        return Ok(Err("a probe scope wouldn't start".to_owned()));
+    let read = match ask("systemd-run", &argv, STEP_TIMEOUT)? {
+        Ok(read) => read,
+        Err(why) => return Ok(Err(format!("a probe scope wouldn't start: {why}"))),
+    };
+    let Some(reading) = parse_probe(read.as_bytes()) else {
+        return Ok(Err(format!(
+            "a probe scope printed no reading: {:?}",
+            read.lines().next().unwrap_or_default()
+        )));
     };
     Ok(judge_probe(cap, slice, version, &reading))
 }
@@ -284,8 +306,61 @@ mod tests {
                 .is_err_and(|w| w.contains(&format!("older than {MIN_SYSTEMD}"))),
             "{old:?}"
         );
-        let missing = judge_probe(CAP, SLICE_MEMORY, None, &good());
-        assert_eq!(missing, Err("systemd-run is missing".to_owned()));
+        let unread = judge_probe(CAP, SLICE_MEMORY, None, &good());
+        assert_eq!(
+            unread,
+            Err("systemd-run printed no version it can read".to_owned())
+        );
+    }
+
+    const SAID: &str = "Failed to start transient scope unit: Connection reset by peer";
+
+    /// What a probe says when the step `failing` names fails, its helper saying `SAID` on stderr
+    /// as it does, and every other step answers as a manager that caps does, its probe scope
+    /// printing `printed`.
+    fn probed(failing: Option<&str>, printed: &str) -> Verdict {
+        let ask = |command: &str, args: &[String], limit| {
+            let step = match (command, args.first().map(String::as_str)) {
+                ("systemd-run", Some("--version")) => "version",
+                ("systemctl", _) => "set",
+                _ => "scope",
+            };
+            if failing == Some(step) {
+                let fails = format!("echo '{SAID}' >&2; exit 1");
+                return answer("/bin/sh", &["-c".to_owned(), fails], limit);
+            }
+            Ok(Ok(match step {
+                "version" => format!("systemd {MIN_SYSTEMD} (+PAM)\n"),
+                "set" => String::new(),
+                _ => printed.to_owned(),
+            }))
+        };
+        probe_with(CAP, SLICE_MEMORY, ask).unwrap()
+    }
+
+    #[test]
+    fn names_the_probe_step_that_failed_and_what_its_helper_said() {
+        let caps = format!(
+            "memory={}\nswap=0\nslice={SLICE_MEMORY}\nsliceSwap=0\ndelegated=yes\n",
+            CAP.memory
+        );
+        let failed = format!("/bin/sh failed: exit status: 1: {SAID}");
+        assert_eq!(
+            [
+                probed(None, &caps),
+                probed(Some("version"), &caps),
+                probed(Some("set"), &caps),
+                probed(Some("scope"), &caps),
+                probed(None, "Running as unit: x.scope\n"),
+            ],
+            [
+                Ok(()),
+                Err(format!("systemd-run can't say its version: {failed}")),
+                Err(format!("systemctl couldn't set {SLICE}'s cap: {failed}")),
+                Err(format!("a probe scope wouldn't start: {failed}")),
+                Err("a probe scope printed no reading: \"Running as unit: x.scope\"".to_owned()),
+            ]
+        );
     }
 
     type Chosen = Result<(Mode, Option<String>), &'static str>;
