@@ -152,10 +152,10 @@ impl Fixture {
         let hook = self.request(version, event, payload);
         runtime().block_on(taken(
             &self.shared,
-            &hook,
+            hook,
             None,
             Some(peer),
-            None,
+            Connection::default(),
             Instant::now(),
         ))
     }
@@ -166,7 +166,14 @@ impl Fixture {
         let hook = self.request(HOOK_PROTOCOL_VERSION, "wait", payload);
         let held = runtime().block_on(async {
             tokio::time::timeout(DEADLINE, async {
-                let answered = taken(&self.shared, &hook, None, Some(peer), None, Instant::now());
+                let answered = taken(
+                    &self.shared,
+                    hook,
+                    None,
+                    Some(peer),
+                    Connection::default(),
+                    Instant::now(),
+                );
                 let mut answered = std::pin::pin!(answered);
                 loop {
                     tokio::select! {

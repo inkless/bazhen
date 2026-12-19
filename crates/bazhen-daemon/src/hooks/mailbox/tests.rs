@@ -13,7 +13,7 @@ use tokio::task::JoinHandle;
 use tokio_util::task::TaskTracker;
 
 use super::super::tests::{ROOT, its_tui};
-use super::super::{Hooks, acked, taken};
+use super::super::{Connection, Hooks, acked, taken};
 use super::*;
 use crate::agents::{Agents, AgentsDeps, prompts};
 use crate::budget::Budget;
@@ -152,10 +152,10 @@ impl Fixture {
         let hook = self.hook_of(event, payload);
         let response = self.runtime.block_on(taken(
             &self.shared,
-            &hook,
+            hook,
             None,
             Some(its_tui()),
-            None,
+            Connection::default(),
             Instant::now(),
         ));
         self.read(response)
@@ -165,7 +165,15 @@ impl Fixture {
     fn hold(&self, payload: &Value) -> JoinHandle<Response> {
         let (shared, hook) = (self.shared.clone(), self.hook_of("wait", payload));
         let held = self.runtime.spawn(async move {
-            taken(&shared, &hook, None, Some(its_tui()), None, Instant::now()).await
+            taken(
+                &shared,
+                hook,
+                None,
+                Some(its_tui()),
+                Connection::default(),
+                Instant::now(),
+            )
+            .await
         });
         let waiters = &self.shared.hooks.waiters;
         let settled = self.until(|| held.is_finished() || waiters.holds(&self.agent));
@@ -680,7 +688,15 @@ impl Fixture {
             self.hook_of("PermissionRequest", &asking()),
         );
         let held = self.runtime.spawn(async move {
-            taken(&shared, &hook, None, Some(its_tui()), None, Instant::now()).await
+            taken(
+                &shared,
+                hook,
+                None,
+                Some(its_tui()),
+                Connection::default(),
+                Instant::now(),
+            )
+            .await
         });
         let approvals = &self.shared.hooks.approvals;
         let item = || {

@@ -551,10 +551,10 @@ impl Agents {
     }
 
     /// Runs `work` on the agents' tracker, which the daemon drains before it stops.
-    pub(crate) fn spawn(
+    pub(crate) fn spawn<T: Send + 'static>(
         &self,
-        work: impl Future<Output = ()> + Send + 'static,
-    ) -> tokio::task::JoinHandle<()> {
+        work: impl Future<Output = T> + Send + 'static,
+    ) -> tokio::task::JoinHandle<T> {
         self.deps.tracker.spawn(work)
     }
 

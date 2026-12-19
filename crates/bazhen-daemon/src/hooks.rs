@@ -48,7 +48,7 @@ use self::limits::Limits;
 use self::lines::Lines;
 use self::mailbox::{Deadlines, Mailbox};
 use self::waiters::{Waiters, Waiting};
-use crate::accept::{Arrived, Holdable};
+use crate::accept::{Arrived, Held as Place, Holdable};
 use crate::callers::{Identity, Presented, identified, presented_by};
 use crate::channels::follow::shows_untracked;
 use crate::peer::{PeerRead, PeerSocket, root_of};
@@ -67,6 +67,7 @@ const START_WAIT: Duration = Duration::from_secs(30);
 const CLIP_CHARS: usize = 80;
 
 const NO_SUCH_AGENT: &str = "the daemon runs no such agent";
+const NO_AGENTS: &str = "this daemon runs no agents";
 /// The hook a status line's report comes as.
 const STATUS_LINE: &str = "statusline";
 /// Why a hook from the agent's own TUI can't speak for it: its start, which binds its session,
@@ -291,6 +292,7 @@ pub(crate) async fn hook(
     State(shared): State<Shared>,
     socket: Option<Extension<PeerSocket>>,
     holdable: Option<Extension<Holdable>>,
+    place: Option<Extension<Place>>,
     arrived: Option<Extension<Arrived>>,
     headers: HeaderMap,
     body: Bytes,
@@ -317,7 +319,21 @@ pub(crate) async fn hook(
     }
     let read = peer_of(&shared, socket).await;
     let holdable = holdable.map(|Extension(holdable)| holdable);
-    taken(&shared, &hook, token, read, holdable.as_ref(), arrived).await
+    let place = place.map(|Extension(place)| place);
+    let connection = Connection {
+        place,
+        holdable: holdable.as_ref(),
+    };
+    taken(&shared, hook, token, read, connection, arrived).await
+}
+
+/// What a hook's request holds of its connection: its place under the listener's cap and in the
+/// drain, which the hook's ingest keeps until it ends, and what holds the connection open for its
+/// answer.
+#[derive(Default)]
+struct Connection<'a> {
+    place: Option<Place>,
+    holdable: Option<&'a Holdable>,
 }
 
 /// A status line's report, as it waits to be handled.
@@ -451,21 +467,19 @@ async fn caller(
 
 async fn taken(
     shared: &Shared,
-    hook: &HookRequest,
+    hook: HookRequest,
     token: Option<String>,
     read: Option<PeerRead>,
-    holdable: Option<&Holdable>,
+    connection: Connection<'_>,
     arrived: Instant,
 ) -> Response {
-    let (agent, peer) = match caller(shared, hook, token, read).await {
+    let (agent, peer) = match caller(shared, &hook, token, read).await {
         Ok(caller) => caller,
         Err(unidentified) => return unidentified.answer(),
     };
-    match shared
-        .hooks
-        .ingest_since(shared, &agent, hook, peer.as_ref(), arrived)
-        .await
-    {
+    let (event, said) = (hook.event.clone(), hook.agent_id.clone());
+    let Connection { place, holdable } = connection;
+    match ingested(shared, &agent, hook, peer, place, arrived).await {
         Ok(Answering::Held(mut waiting)) => {
             let _holding = holdable.map(Holdable::hold);
             framed(&waiting.answered().await)
@@ -485,10 +499,51 @@ async fn taken(
         Ok(Answering::Now(reply)) => framed(&reply),
         Ok(Answering::Quiet) => framed(&quiet()),
         Err(why) => {
-            dropped(hook.event.as_str(), hook.agent_id.as_str(), &why);
+            dropped(event.as_str(), said.as_str(), &why);
             framed(&quiet())
         }
     }
+}
+
+/// Ingests `hook` for `agent` to its end on the agents' tracker, even once its client has stopped
+/// waiting, as one past its deadline does: a hook dropped with its request would lose the facts it
+/// hadn't applied and, once queued on the agent's turn, its place ahead of the agent's later hooks.
+/// The ingest keeps the connection's `place` until it ends, so a client that posts and goes can't
+/// leave more of them running than the listener holds connections. For a client that has gone, it
+/// holds the hook for nothing that would answer it: it registers no waiter and holds no approval,
+/// and an answer it made before the client went is dropped, offering the agent's mail where it
+/// held an approval.
+async fn ingested(
+    shared: &Shared,
+    agent: &AgentId,
+    hook: HookRequest,
+    peer: Option<Peer>,
+    place: Option<Place>,
+    arrived: Instant,
+) -> Result<Answering, String> {
+    let Some(agents) = &shared.agents else {
+        return Err(NO_AGENTS.to_owned());
+    };
+    let (sent, answer) = tokio::sync::oneshot::channel();
+    let (shared, agent) = (shared.clone(), agent.clone());
+    agents.spawn(async move {
+        let _place = place;
+        let gone = || sent.is_closed();
+        let hooks = &shared.hooks;
+        let answering = hooks
+            .ingest_since(&shared, &agent, &hook, peer.as_ref(), arrived, &gone)
+            .await;
+        if let Err(Ok(Answering::Approval(holding))) = sent.send(answering) {
+            drop(holding);
+            drop(Unanswered {
+                shared,
+                agent: Some(agent),
+            });
+        }
+    });
+    answer
+        .await
+        .map_err(|_| "its ingest ended before it answered".to_owned())?
 }
 
 /// Offers an agent's mail once the hold on its approval ends without the inbox's answer, run out
@@ -701,12 +756,14 @@ impl Hooks {
         hook: &HookRequest,
         peer: Option<&Peer>,
     ) -> Result<Answering, String> {
-        self.ingest_since(shared, agent, hook, peer, Instant::now())
+        self.ingest_since(shared, agent, hook, peer, Instant::now(), &|| false)
             .await
     }
 
     /// As [`Self::ingest`], for a hook whose request `arrived` then: its client's wait started
-    /// before, and a fold is answered only while it still waits.
+    /// before, and a fold is answered only while it still waits. Once `gone` says its client has
+    /// stopped waiting, its facts are applied all the same, but its waiter isn't registered and an
+    /// approval it asks opens with no hold on the hook, left to the TUI.
     async fn ingest_since(
         &self,
         shared: &Shared,
@@ -714,6 +771,7 @@ impl Hooks {
         hook: &HookRequest,
         peer: Option<&Peer>,
         arrived: Instant,
+        gone: &(dyn Fn() -> bool + Sync),
     ) -> Result<Answering, String> {
         let came = self.claim(agent, true);
         let binding = binding_of(&shared.store, agent)
@@ -723,7 +781,7 @@ impl Hooks {
             .agents
             .as_ref()
             .map(|agents| agents.harnesses())
-            .ok_or("this daemon runs no agents")?;
+            .ok_or(NO_AGENTS)?;
         let harness = HarnessId::parse(&binding.harness)
             .and_then(|id| harnesses.get(id))
             .ok_or_else(|| format!("its harness {} isn't served", quoted(&binding.harness)))?;
@@ -797,7 +855,7 @@ impl Hooks {
             }
         }
         let mut held = match ingested.reply {
-            Reply::Hold(Held::Approval { wait_ms, .. }) => Some(Hold::Hook {
+            Reply::Hold(Held::Approval { wait_ms, .. }) if !gone() => Some(Hold::Hook {
                 wait: wait_ms.map(Duration::from_millis),
                 store: shared.store.clone(),
                 stop: shared.stop.token().clone(),
@@ -816,6 +874,9 @@ impl Hooks {
         let by = harness
             .hook_start_wait(hook.event.as_str())
             .and_then(|within| arrived.checked_add(within));
+        if gone() && matches!(ingested.reply, Reply::Hold(Held::Waiter)) {
+            return Ok(Answering::Quiet);
+        }
         self.reply(shared, agent, &ingested.reply, holding, by)
             .await
     }

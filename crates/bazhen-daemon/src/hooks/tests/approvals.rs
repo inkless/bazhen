@@ -73,10 +73,10 @@ async fn posted(f: &Fixture, name: &str, payload: &Value) -> Response {
     let hook = f.request(HOOK_PROTOCOL_VERSION, name, payload);
     taken(
         &f.shared,
-        &hook,
+        hook,
         None,
         Some(its_tui()),
-        None,
+        Connection::default(),
         Instant::now(),
     )
     .await
@@ -98,7 +98,15 @@ async fn asked(f: &Fixture, payload: Value) -> (JoinHandle<Response>, AttentionI
         f.request(HOOK_PROTOCOL_VERSION, "PermissionRequest", &payload),
     );
     let held = TaskTracker::new().spawn(async move {
-        taken(&shared, &hook, None, Some(its_tui()), None, Instant::now()).await
+        taken(
+            &shared,
+            hook,
+            None,
+            Some(its_tui()),
+            Connection::default(),
+            Instant::now(),
+        )
+        .await
     });
     let approvals = Arc::clone(&f.shared.hooks.approvals);
     let mut id = None;
@@ -209,7 +217,15 @@ fn holds_an_approvals_hook_as_its_item_opens() {
             ),
         );
         let held = TaskTracker::new().spawn(async move {
-            taken(&shared, &hook, None, Some(its_tui()), None, Instant::now()).await
+            taken(
+                &shared,
+                hook,
+                None,
+                Some(its_tui()),
+                Connection::default(),
+                Instant::now(),
+            )
+            .await
         });
         let approvals = &f.shared.hooks.approvals;
         let unheld = crate::testing::seen_unheld(&f.shared.store, approvals, &f.agent, || {
@@ -538,7 +554,17 @@ fn settles_the_requests_a_turn_a_subagent_or_a_session_ends_and_no_others() {
                     &session_start("session-1", "clear"),
                 ),
             );
-            async move { taken(&shared, &hook, None, Some(its_tui()), None, Instant::now()).await }
+            async move {
+                taken(
+                    &shared,
+                    hook,
+                    None,
+                    Some(its_tui()),
+                    Connection::default(),
+                    Instant::now(),
+                )
+                .await
+            }
         });
         settled.push(usize::from(reply(elsewhere).await.is_some()));
         started.abort();
@@ -556,6 +582,117 @@ fn settles_the_requests_a_turn_a_subagent_or_a_session_ends_and_no_others() {
             ]
         )
     );
+}
+
+/// What the agent was doing, and each close, from the question it last waited on.
+fn since_waiting(f: &Fixture) -> Vec<String> {
+    let story: Vec<String> = f
+        .since_launch()
+        .into_iter()
+        .filter_map(|(kind, payload)| match kind.as_str() {
+            "agent.activity" => payload["value"].as_str().map(str::to_owned),
+            "attention.closed" => payload["reason"].as_str().map(|r| format!("closed {r}")),
+            _ => None,
+        })
+        .collect();
+    let waiting = story.iter().rposition(|e| e == "waiting_input");
+    story[waiting.map_or(0, |at| at + 1)..].to_vec()
+}
+
+#[test]
+fn applies_a_calls_end_whose_client_went_waiting_on_the_turn_before_the_turns_end_after_it() {
+    let f = fixture();
+    let (hooks, agent) = (&f.shared.hooks, &f.agent);
+    let ask = question("Which?");
+    let (started, asking, settled) = (
+        event(ask.clone(), "PreToolUse", Some("toolu_1")),
+        event(ask.clone(), "PermissionRequest", None),
+        event(ask, "PostToolUse", Some("toolu_1")),
+    );
+    let stop = stop_in("session-1");
+    runtime().block_on(async {
+        posted(&f, "PreToolUse", &started).await;
+        posted(&f, "PermissionRequest", &asking).await;
+        let held = hooks.turn(agent).await;
+        let mut settling = Box::pin(posted(&f, "PostToolUse", &settled));
+        until_at_turn(hooks, agent, 2, &mut settling).await;
+        let mut ending = Box::pin(posted(&f, "Stop", &stop));
+        until_at_turn(hooks, agent, 3, &mut ending).await;
+        // Its client gives up while the call's end waits on the turn, as one past its deadline does.
+        drop(settling);
+        drop(held);
+        ending.await;
+    });
+    assert_eq!(
+        since_waiting(&f),
+        ["working", "closed answered_in_tui", "idle"]
+    );
+}
+
+/// Polls until no hook holds or waits on `agent`'s turn, then until the writer has run all they
+/// queued.
+async fn until_turns_done(f: &Fixture) {
+    let (hooks, agent) = (&f.shared.hooks, &f.agent);
+    assert!(
+        until(|| hooks.turn_claims(agent).unwrap_or(0) == 0).await,
+        "a hook still held the agent's turn at the deadline"
+    );
+    flushed(f).await;
+}
+
+#[test]
+fn registers_no_waiter_for_a_client_that_went_waiting_on_the_turn() {
+    let f = fixture();
+    let (hooks, agent) = (&f.shared.hooks, &f.agent);
+    let stop = stop_in("session-1");
+    runtime().block_on(async {
+        let (shared, hook) = (
+            f.shared.clone(),
+            f.request(HOOK_PROTOCOL_VERSION, "wait", &stop),
+        );
+        let live = TaskTracker::new().spawn(async move {
+            taken(
+                &shared,
+                hook,
+                None,
+                Some(its_tui()),
+                Connection::default(),
+                Instant::now(),
+            )
+            .await
+        });
+        assert!(
+            until(|| hooks.waiters.holds(agent)).await,
+            "the live waiter was never held"
+        );
+        let held = hooks.turn(agent).await;
+        let mut going = Box::pin(posted(&f, "wait", &stop));
+        until_at_turn(hooks, agent, 2, &mut going).await;
+        drop(going);
+        drop(held);
+        until_turns_done(&f).await;
+        let live_waits = (hooks.waiters.holds(agent), !live.is_finished());
+        live.abort();
+        assert_eq!(live_waits, (true, true));
+    });
+}
+
+#[test]
+fn opens_an_approval_whose_client_went_waiting_on_the_turn_unheld_for_the_tui() {
+    let f = fixture();
+    let (hooks, agent) = (&f.shared.hooks, &f.agent);
+    let asking = event(call("ls", None), "PermissionRequest", None);
+    runtime().block_on(async {
+        let held = hooks.turn(agent).await;
+        let mut going = Box::pin(posted(&f, "PermissionRequest", &asking));
+        until_at_turn(hooks, agent, 2, &mut going).await;
+        drop(going);
+        drop(held);
+        until_turns_done(&f).await;
+    });
+    let approvals = &f.shared.hooks.approvals;
+    let held: Vec<bool> = open_items(&f).iter().map(|id| approvals.held(id)).collect();
+    assert_eq!((held, reasons(&f)), (vec![false], Vec::<String>::new()));
 }
 
 #[test]

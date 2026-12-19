@@ -83,10 +83,10 @@ fn tells_a_waiter_its_respawn_started_before_answering_to_ask_again_and_takes_it
     let next = generation + 1;
     let early = rt.block_on(taken(
         &shared,
-        &resumed(&agent, next),
+        resumed(&agent, next),
         None,
         Some(tui_at(next)),
-        None,
+        Connection::default(),
         Instant::now(),
     ));
     let early = (
@@ -122,10 +122,10 @@ fn refuses_a_caller_under_the_holder_once_its_respawn_is_rejected() {
     let next = generation + 1;
     let reply = runtime().block_on(taken(
         &shared,
-        &resumed(&agent, next),
+        resumed(&agent, next),
         None,
         Some(tui_at(next)),
-        None,
+        Connection::default(),
         Instant::now(),
     ));
     let refused = Identity::Refused {
