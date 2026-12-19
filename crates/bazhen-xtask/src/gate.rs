@@ -33,8 +33,8 @@ pub(crate) enum Gate {
     /// where every other run leaves them out.
     TestContainment,
     /// `make dev`'s tests, which run the release daemon that their make target builds first:
-    /// `test-all` in nextest's `make-dev` profile, which selects them, where every other run leaves
-    /// them out.
+    /// `test-all` built for their binary alone, in nextest's `make-dev` profile, which selects
+    /// them, where every other run leaves them out.
     TestMakeDev,
     /// The holder's tests and the chaos tests of its stand-in daemon, ignored ones included: what
     /// `test-all` runs of the two crates, which only a sandbox runs.
@@ -223,8 +223,17 @@ const CONTAINMENT_PROFILE: [&str; 2] = ["--profile", "containment"];
 const MAKE_DEV_PROFILE: [&str; 2] = ["--profile", "make-dev"];
 /// What `test-make-dev` builds in place of `test-all`'s whole workspace: the one binary its profile
 /// runs, so it builds no crate's unit tests only to skip them: bazhen-daemon's alone took the
-/// build near `make test-api`'s memory cap.
-const MAKE_DEV_SCOPE: [&str; 4] = ["-p", "bazhen-daemon-bin", "--test", "make_dev"];
+/// build near `make test-api`'s memory cap. bazhen-holder is selected too, though it has no
+/// `make_dev` target, so `--all-features` turns on its `sandbox-tripwire`, which only the
+/// workspace's build of the holder's own tests would otherwise give a test build.
+const MAKE_DEV_SCOPE: [&str; 6] = [
+    "-p",
+    "bazhen-daemon-bin",
+    "-p",
+    "bazhen-holder",
+    "--test",
+    "make_dev",
+];
 /// What `test-holder` adds to `test-all`: the holder's crate, whose `tests/binary` runs the holder
 /// through its binary, and the stand-in daemon's, whose `tests/chaos.rs` deals holders a daemon's
 /// faults.
@@ -1415,7 +1424,14 @@ mod tests {
         let workspace = TEST_ALL.iter().position(|a| *a == "--workspace").unwrap();
         let want: Vec<&str> = [
             &TEST_ALL[..workspace],
-            &["-p", "bazhen-daemon-bin", "--test", "make_dev"],
+            &[
+                "-p",
+                "bazhen-daemon-bin",
+                "-p",
+                "bazhen-holder",
+                "--test",
+                "make_dev",
+            ],
             &TEST_ALL[workspace + 1..],
             &["--profile", "make-dev"],
         ]
