@@ -88,6 +88,33 @@ describe("matchAppKey", () => {
     ).toBeNull();
   });
 
+  it("matches a typed key with Shift only when the chord names it or its character needs it", () => {
+    const bound = [
+      { action: "shift+k", chords: ["shift+k"] },
+      { action: "k", chords: ["k"] },
+      { action: "space", chords: ["space"] },
+      { action: "escape", chords: ["escape"] },
+      { action: "shortcuts", chords: ["?"] },
+    ];
+    const presses = [
+      press("k", "KeyK"),
+      press("K", "KeyK", { shift: true }),
+      // Caps Lock types the capital without Shift.
+      press("K", "KeyK"),
+      press(" ", "Space", { shift: true }),
+      press("Escape", "Escape", { shift: true }),
+      press("?", "Slash", { shift: true }),
+    ];
+    expect(presses.map((event) => matchAppKey(event, bound, LINUX, false))).toEqual([
+      "k",
+      "shift+k",
+      "k",
+      null,
+      null,
+      "shortcuts",
+    ]);
+  });
+
   it("matches nothing while an input method composes", () => {
     const composing = { ...press("?", "Slash", LINUX_MOD), isComposing: true };
     const safari = { ...press("?", "Slash", LINUX_MOD), keyCode: 229 };
