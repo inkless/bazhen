@@ -175,7 +175,7 @@ pub(crate) async fn page(bundle: Arc<Bundle>, request: Request) -> Response {
             NOT_BUILT,
         )
             .into_response(),
-        Err(err) => crate::routes::internal(&err),
+        Err(err) => crate::routes::internal(&crate::joined::said(&err)),
     }
 }
 

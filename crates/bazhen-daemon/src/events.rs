@@ -235,7 +235,7 @@ async fn follow<E>(
     let mut reader = match tokio::task::spawn_blocking(move || store.reader()).await {
         Ok(Ok(reader)) => reader,
         Ok(Err(err)) => return failed(&err),
-        Err(lost) => return failed(&lost),
+        Err(lost) => return failed(&crate::joined::said(&lost)),
     };
     let mut feed = Feed::new(cursor, PAGE, how.store.kinds());
     let mut committed = how.store.committed();
@@ -261,7 +261,7 @@ async fn follow<E>(
                     (reader, feed) = (kept, moved);
                     next
                 }
-                Err(lost) => return failed(&lost),
+                Err(lost) => return failed(&crate::joined::said(&lost)),
             };
             // A device revoked or lapsed before its stream opened, or while it was read, is
             // sent none of it.

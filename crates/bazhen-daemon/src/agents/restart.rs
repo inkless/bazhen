@@ -453,7 +453,12 @@ impl Agents {
             .tracker
             .spawn_blocking(move || store.reader()?.reads().given_prompt(reading.as_str()))
             .await
-            .map_err(|err| AgentError::Internal(format!("a given prompt's read ended: {err}")))??;
+            .map_err(|err| {
+                AgentError::Internal(format!(
+                    "a given prompt's read {}",
+                    crate::joined::ended(&err)
+                ))
+            })??;
         // A prompt the core didn't compose is filed again as it was given.
         let prompt = match given {
             Some(text) => Composed::given(&text),

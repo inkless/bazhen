@@ -542,7 +542,7 @@ async fn identified_how(
             Ok::<_, String>(found)
         })
         .await
-        .map_err(|err| err.to_string())?
+        .map_err(|err| crate::joined::said(&err))?
     };
     let unopened = match fresh {
         Ok(found) => return Ok(found),
@@ -567,7 +567,12 @@ async fn identified_how(
         identify_from(&mut held, read, &presented, &warned_again, probes)
     })
     .await
-    .map_err(|err| format!("{unopened}, and placing the caller failed: {err}"))?
+    .map_err(|err| {
+        format!(
+            "{unopened}, and placing the caller {}",
+            crate::joined::ended(&err)
+        )
+    })?
     .map_err(|err| format!("{unopened}, and the writer's rows don't place the caller: {err}"))?;
     warned.store_unopened(&unopened);
     Ok(found)

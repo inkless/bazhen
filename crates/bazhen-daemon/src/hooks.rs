@@ -377,7 +377,10 @@ async fn status_line(
     match &shared.agents {
         Some(agents) => {
             if let Err(err) = agents.spawn(handled).await {
-                tracing::warn!("bazhen: a status line's report ended early: {err}");
+                tracing::warn!(
+                    "bazhen: a status line's report {}",
+                    crate::joined::ended(&err)
+                );
             }
         }
         None => handled.await,

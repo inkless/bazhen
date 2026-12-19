@@ -84,7 +84,7 @@ pub(crate) async fn screen(
     let row = match read {
         Ok(Ok(row)) => row,
         Ok(Err(err)) => return internal(&err),
-        Err(err) => return internal(&err),
+        Err(err) => return internal(&crate::joined::said(&err)),
     };
     let (Some(row), Some(terminal_id)) = (row, TerminalId::parse(&id)) else {
         return fail(

@@ -223,7 +223,7 @@ async fn on_a_reader<T: Send + 'static>(
     let store = shared.store.clone();
     tokio::task::spawn_blocking(move || job(store.reader()?.reads()))
         .await
-        .map_err(|err| Unjudged::Failed(err.to_string()))?
+        .map_err(|err| Unjudged::Failed(crate::joined::said(&err)))?
 }
 
 impl From<rusqlite::Error> for Unjudged {
@@ -329,12 +329,11 @@ async fn layer_judgement(
     };
     // A panic's message can hold a field or a row the judge read, so it is told by kind alone.
     let judged = joined.map_err(|err| {
-        let how = if err.is_panic() {
-            "panicked"
-        } else {
-            "was cancelled"
-        };
-        Unjudged::Failed(format!("layer wait {}'s judge {how}", spec.on))
+        Unjudged::Failed(format!(
+            "layer wait {}'s judge {}",
+            spec.on,
+            crate::joined::ended(&err)
+        ))
     })??;
     layer_answer(spec.on, judged, first && !resumed)
 }
