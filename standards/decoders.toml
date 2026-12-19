@@ -600,8 +600,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/stream/hub.rs::Shared::unpark" = """\
   takes a stream out of its terminal's parked ones, by identity; reads no bytes"""
 "crates/bazhen-daemon/src/stream/hub.rs::Shared::release" = "closes a parked stream; reads no bytes"
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::release_all_but" = """\
-  closes a terminal's other parked streams; reads no bytes"""
+"crates/bazhen-daemon/src/stream/hub.rs::Shared::prove" = """\
+  marks a stream as having sent output and takes its terminal's other parked streams out, by \
+  identity; reads only whether the terminal's state is closed, none of the output it holds"""
 "crates/bazhen-daemon/src/stream/hub.rs::Shared::on" = """\
   runs a closure on a terminal's state, which holds output queued for its views; reads none of it \
   itself"""
