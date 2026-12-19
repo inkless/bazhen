@@ -484,17 +484,9 @@ async fn taken(
             let _holding = holdable.map(Holdable::hold);
             framed(&waiting.answered().await)
         }
-        Ok(Answering::Approval(holding)) => {
+        Ok(Answering::Approval(approving)) => {
             let _holding = holdable.map(Holdable::hold);
-            let mut unanswered = Unanswered {
-                shared: shared.clone(),
-                agent: Some(agent.clone()),
-            };
-            let reply = holding.answered().await;
-            if reply.is_some() {
-                unanswered.agent = None;
-            }
-            framed(&reply.unwrap_or_else(quiet))
+            framed(&approving.answered().await.unwrap_or_else(quiet))
         }
         Ok(Answering::Now(reply)) => framed(&reply),
         Ok(Answering::Quiet) => framed(&quiet()),
@@ -511,8 +503,7 @@ async fn taken(
 /// The ingest keeps the connection's `place` until it ends, so a client that posts and goes can't
 /// leave more of them running than the listener holds connections. For a client that has gone, it
 /// holds the hook for nothing that would answer it: it registers no waiter and holds no approval,
-/// and an answer it made before the client went is dropped, offering the agent's mail where it
-/// held an approval.
+/// and an answer it made before the client went is dropped, read or not.
 async fn ingested(
     shared: &Shared,
     agent: &AgentId,
@@ -533,21 +524,44 @@ async fn ingested(
         let answering = hooks
             .ingest_since(&shared, &agent, &hook, peer.as_ref(), arrived, &gone)
             .await;
-        if let Err(Ok(Answering::Approval(holding))) = sent.send(answering) {
-            drop(holding);
-            drop(Unanswered {
-                shared,
-                agent: Some(agent),
-            });
-        }
+        // An approval's answer offers the agent's mail as it drops, sent or not.
+        let _ = sent.send(answering);
     });
     answer
         .await
         .map_err(|_| "its ingest ended before it answered".to_owned())?
 }
 
+/// An approval's hook, held for the human's answer, which offers the agent's mail once the hold
+/// ends without the inbox's answer: run out, or dropped as its client went, whether the route
+/// read it or not.
+#[derive(Debug)]
+struct Approving {
+    /// Dropped before `unanswered`, as fields drop in order: its item's close is queued on the
+    /// writer before the offer asks the writer whether an approval still holds the mail back.
+    holding: Holding,
+    unanswered: Unanswered,
+}
+
+impl Approving {
+    /// The human's answer from the inbox, or none once the hold ends some other way, which
+    /// offers the agent's mail.
+    async fn answered(self: Box<Self>) -> Option<HookReply> {
+        let Self {
+            holding,
+            mut unanswered,
+        } = *self;
+        let reply = holding.answered().await;
+        if reply.is_some() {
+            unanswered.agent = None;
+        }
+        reply
+    }
+}
+
 /// Offers an agent's mail once the hold on its approval ends without the inbox's answer, run out
 /// or its client gone: Claude Code's own dialog decides it, and the waiter beside it takes mail.
+#[derive(Debug)]
 struct Unanswered {
     shared: Shared,
     agent: Option<AgentId>,
@@ -700,7 +714,7 @@ enum Answering {
     Held(Waiting),
     /// An approval's hook, held for the human's answer; awaited once the agent's turn is let go,
     /// so the agent's other hooks go on meanwhile.
-    Approval(Holding),
+    Approval(Box<Approving>),
 }
 
 /// What a hook's report passes, as the daemon finds the session it came from.
@@ -1248,9 +1262,15 @@ impl Hooks {
                 let folded = self.mailbox.fold(shared, agent, prompt_id, by).await?;
                 Ok(Answering::Now(folded))
             }
-            Reply::Hold(Held::Approval { .. }) => {
-                Ok(holding.map_or(Answering::Quiet, Answering::Approval))
-            }
+            Reply::Hold(Held::Approval { .. }) => Ok(holding.map_or(Answering::Quiet, |holding| {
+                Answering::Approval(Box::new(Approving {
+                    holding,
+                    unanswered: Unanswered {
+                        shared: shared.clone(),
+                        agent: Some(agent.clone()),
+                    },
+                }))
+            })),
             Reply::Now(_) | Reply::Quiet => Ok(Answering::Quiet),
         }
     }
