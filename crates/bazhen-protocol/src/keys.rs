@@ -223,7 +223,8 @@ pub fn chord_keys(chord: &str, apple: bool) -> String {
     held.chain([key]).collect::<Vec<_>>().join("+")
 }
 
-/// What a US keyboard types with Shift, and the key it types it on.
+/// What a US keyboard types with Shift, and the key it types it on; not `+`, which joins a chord's
+/// parts, so no chord names it.
 const SHIFTED: [(char, char); 20] = [
     ('~', '`'),
     ('!', '1'),
@@ -249,7 +250,8 @@ const SHIFTED: [(char, char); 20] = [
 
 /// What a Mac's US layout types with Option, and the key it types it on. Option with E, I, U, N or
 /// the backquote starts an accent and types nothing alone, so they have no glyph here.
-const OPTION: [(char, char); 42] = [
+const OPTION: [(char, char); 43] = [
+    ('\u{a0}', ' '),
     ('¡', '1'),
     ('™', '2'),
     ('£', '3'),
@@ -340,6 +342,17 @@ const OPTION_SHIFTED: [(char, char); 41] = [
     ('¿', '/'),
 ];
 
+/// The modifiers that type a layer's characters, and each character with the key it is typed on.
+type Layer = (&'static [&'static str], &'static [(char, char)]);
+
+/// The layers a chord's character is typed in: a US keyboard's Shift layer, then, on Apple's
+/// platforms only, a Mac's Option and Option+Shift layers.
+const LAYERS: [Layer; 3] = [
+    (&["shift"], &SHIFTED),
+    (&["alt"], &OPTION),
+    (&["alt", "shift"], &OPTION_SHIFTED),
+];
+
 /// The key `typed` is typed on in `layer`, which `canonical_chord` names by its lowercase.
 fn typed_on(layer: &[(char, char)], typed: &str) -> Option<char> {
     layer
@@ -348,33 +361,40 @@ fn typed_on(layer: &[(char, char)], typed: &str) -> Option<char> {
         .map(|(_, key)| *key)
 }
 
-/// The press an app chord `canonical_chord` took is on Apple's platforms or elsewhere: the keys
-/// held, and the key pressed as it sits on a US keyboard. A chord's character is typed by a press
-/// that holds what typing it needs, so `ctrl+shift+?` is `ctrl+shift+/`, `?` is `shift+/`, and on a
-/// Mac `alt+˚` and `˚` are `alt+k`. Two chords one press answers can't be told apart by the page.
+/// The press an app chord `canonical_chord` took answers on Apple's platforms or elsewhere, as the
+/// page matches it, so two chords meet exactly where one press fires both.
+///
+/// A chord with Ctrl, Alt or Meta is matched by where its key sits, or by the character it types
+/// with exactly the modifiers it names. Its character folds to the key a US keyboard types it on
+/// when the chord holds what typing it needs: off Apple `mod+/` and `ctrl+shift+?` are both
+/// `ctrl+shift+/`, and on a Mac `alt+˚` is `alt+k`; `ctrl+?` holds no Shift, so it stays itself.
+///
+/// A typed chord, with none of them, is matched by its character, whatever key typed it. Shift
+/// counts but for a character without case, the space aside, where Shift is what typed it: `?`
+/// and `shift+?` are `?`, while `k` and `shift+k`, and `space` and `shift+space`, are two presses.
 #[must_use]
 pub fn chord_press(chord: &str, apple: bool) -> String {
     let keys = chord_keys(chord, apple);
-    let mut parts: Vec<&str> = keys.split('+').collect();
-    let key = parts.pop().unwrap_or_default();
-    let (needs, on): (&[&str], Option<char>) = if let Some(on) = typed_on(&SHIFTED, key) {
-        (&["shift"], Some(on))
-    } else if !apple {
-        (&[], None)
-    } else if let Some(on) = typed_on(&OPTION, key) {
-        (&["alt"], Some(on))
-    } else if let Some(on) = typed_on(&OPTION_SHIFTED, key) {
-        (&["alt", "shift"], Some(on))
-    } else {
-        (&[], None)
-    };
-    let held = MODIFIERS
+    let mut held: Vec<&str> = keys.split('+').collect();
+    let key = held.pop().unwrap_or_default();
+    if !held.iter().any(|m| ["ctrl", "alt", "meta"].contains(m)) {
+        let uncased =
+            key != " " && key.chars().count() == 1 && key.to_uppercase() == key.to_lowercase();
+        return if uncased { key.to_owned() } else { keys };
+    }
+    let typed_in = if apple { &LAYERS[..] } else { &LAYERS[..1] };
+    let folded = typed_in
         .iter()
-        .filter(|m| parts.contains(m) || needs.contains(m))
-        .map(|m| (*m).to_owned());
-    held.chain([on.map_or_else(|| key.to_owned(), String::from)])
-        .collect::<Vec<_>>()
-        .join("+")
+        .find_map(|(needs, layer)| Some((needs, typed_on(layer, key)?)));
+    match folded {
+        Some((needs, on)) if needs.iter().all(|m| held.contains(m)) => held
+            .into_iter()
+            .map(str::to_owned)
+            .chain([on.to_string()])
+            .collect::<Vec<_>>()
+            .join("+"),
+        _ => keys,
+    }
 }
 
 #[cfg(test)]
@@ -470,28 +490,48 @@ mod tests {
     }
 
     #[test]
-    fn a_chords_press_holds_what_typing_its_character_needs() {
+    fn a_chords_press_folds_a_character_only_where_the_chord_holds_what_types_it() {
         let cases = [
             ("ctrl+shift+?", false, "ctrl+shift+/"),
             ("mod+/", false, "ctrl+shift+/"),
             ("mod+/", true, "meta+/"),
-            ("?", true, "shift+/"),
-            ("shift+?", false, "shift+/"),
-            ("ctrl+?", false, "ctrl+shift+/"),
+            ("ctrl+?", false, "ctrl+?"),
             ("alt+˚", true, "alt+k"),
-            ("˚", true, "alt+k"),
-            ("mod+˙", true, "alt+meta+h"),
-            ("alt+¿", true, "alt+shift+/"),
-            ("alt+ω", true, "alt+z"),
             ("alt+˚", false, "alt+˚"),
-            ("alt+´", true, "alt+shift+e"),
-            ("alt+é", true, "alt+é"),
+            ("mod+˙", true, "meta+˙"),
+            ("mod+alt+˙", true, "alt+meta+h"),
+            ("mod+å", true, "meta+å"),
+            ("alt+ω", true, "alt+z"),
+            ("alt+¿", true, "alt+¿"),
+            ("alt+shift+¿", true, "alt+shift+/"),
+            ("alt+shift+´", true, "alt+shift+e"),
+            ("alt+shift+œ", true, "alt+shift+q"),
+            ("alt+\u{a0}", true, "alt+ "),
             ("mod+arrowup", false, "ctrl+shift+arrowup"),
             ("mod+ ", true, "meta+ "),
-            ("k", true, "k"),
         ];
         for (chord, apple, press) in cases {
             assert_eq!(chord_press(chord, apple), press, "{chord} apple={apple}");
+        }
+    }
+
+    #[test]
+    fn a_typed_chords_press_is_its_character_and_shift_counts_only_where_it_has_case() {
+        for (chord, press) in [
+            ("?", "?"),
+            ("shift+?", "?"),
+            ("shift+1", "1"),
+            ("shift+/", "/"),
+            ("˚", "˚"),
+            ("k", "k"),
+            ("shift+k", "shift+k"),
+            ("shift+é", "shift+é"),
+            ("shift+ ", "shift+ "),
+            ("shift+enter", "shift+enter"),
+        ] {
+            for apple in [false, true] {
+                assert_eq!(chord_press(chord, apple), press, "{chord} apple={apple}");
+            }
         }
     }
 
