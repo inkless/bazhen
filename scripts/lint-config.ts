@@ -22,6 +22,8 @@ export type Area = {
   medium?: boolean;
   /** Libraries it may use only through the wrappers in `via`, which is an area of its own. */
   onlyThrough?: { packages: string[]; via: string };
+  /** Libraries its files load only by a static import, the one form this matrix reads. */
+  staticOnly?: string[];
   /**
    * Its module that alone imports Playwright's `test`, extending it with the teardown every test
    * needs; its other files take `test` from that module, or from `playwrightTestThrough`.
@@ -84,6 +86,7 @@ export const MATRIX: Area[] = [
     platformFree: true,
     thirdParty: ["ws"],
     onlyThrough: { packages: WIDGET_LIBS, via: "apps/web/src/ui" },
+    staticOnly: WIDGET_LIBS,
   },
   // After apps/web, whose rule it replaces for these files: the one place widgets are wrapped.
   {
@@ -131,6 +134,7 @@ export type Override = {
     "no-restricted-imports"?: Restriction;
     "bazhen/stdio-guard"?: "error" | "off";
     "bazhen/icon-only"?: "error" | "off";
+    "bazhen/static-import"?: ["error", { modules: string[] }] | "off";
     "no-restricted-globals"?: ["error", ...{ name: string; message: string }[]] | "off";
     "no-restricted-properties"?: ["error", ...{ property: string; message: string }[]] | "off";
   };
@@ -308,6 +312,16 @@ function overrides(): Override[] {
           "no-restricted-imports": restrictions(area, false),
         },
       },
+      ...(area.staticOnly === undefined
+        ? []
+        : [
+            {
+              files: [`${area.dir}/**/*.ts`, `${area.dir}/**/*.tsx`],
+              rules: {
+                "bazhen/static-import": ["error", { modules: area.staticOnly }],
+              },
+            } satisfies Override,
+          ]),
     ];
   });
   return [
@@ -371,6 +385,7 @@ export const config = {
     "bazhen/start-guard": "error",
     "bazhen/stdio-guard": "off",
     "bazhen/icon-only": "off",
+    "bazhen/static-import": "off",
   },
   overrides: overrides(),
   ignorePatterns: ["dist/**", "**/node_modules/**"],
