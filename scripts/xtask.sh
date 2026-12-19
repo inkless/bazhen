@@ -274,7 +274,6 @@ count_clean() {
 began=$(cleans_so_far started)
 # A run refused here leaves nothing; exec runs no trap.
 trap 'release; rm -f -- "$link"; rmdir -- "$run"' EXIT
-acquire
 cargo_build() {
   isolated build --package "$package" --bin "$bin" --message-format=json-render-diagnostics
 }
@@ -323,7 +322,15 @@ inputs() {
 # after it says it again if it still holds. A run that cleans removes both first, so one ended
 # before it records its own leaves nothing to build on.
 trusted=$build/trusted-$bin
+# Read before the lock, so a run that reuses holds it only to build, link and compare. The lock
+# never kept the sources still, so a read under it could already be stale by the build; reading
+# first stretches that to the wait. Reuse still takes a build after the read that matches the copy
+# byte for byte: an edit made while a run waits is built, or, when cargo's records miss it,
+# rebuilt after a clean by the next run, whose read differs from the record. A run that cleans
+# reads again under the lock before it does, and records that read, so an edit made while it
+# waited and undone with its old time before the read after linking leaves no record either.
 inputs=$(inputs) || inputs=
+acquire
 reused=0
 tried=0
 if [ -n "$inputs" ] && [ "$(cat -- "$trusted.inputs" 2>/dev/null)" = "$inputs" ]; then
@@ -348,6 +355,7 @@ if [ "$reused" = 0 ]; then
     [ "$ended" -gt "$began" ] && [ "$ended" -le "$started" ]; then
     : # Built on the clean a run ahead of this one made, which that run records.
   else
+    inputs=$(inputs) || inputs=
     rm -f -- "$trusted" "$trusted".* || refuse "couldn't remove $trusted, the last cleaned build's copy."
     # A count only the lock's holder writes: any half-written one is a run's ended mid-way.
     rm -f -- "$cleans.started."* "$cleans.ended."*
