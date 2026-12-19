@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use std::fmt::{self, Display};
 use std::future::Future;
 use std::pin::pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -291,6 +292,11 @@ impl Default for HubOptions {
 /// opens meanwhile gets a stream of its own. So a stream that has sent output is never closed in
 /// favour of one that hasn't yet, and the program is not left without a working stream the moment
 /// a view closes.
+///
+/// A stream that parks lets go of those parked before it that have sent no output, so the hub keeps
+/// at most three streams of a terminal, each a connection its holder counts against the few it
+/// serves: the watched one, the newest parked, and one parked that has sent output. One let go of
+/// stays open at the holder until the holder sees it hang up.
 pub(crate) struct Hub<R: Runtime, L> {
     shared: Arc<Shared<R, L>>,
 }
@@ -364,6 +370,10 @@ struct Watched<S> {
     stream: S,
     history_lines: u64,
     state: Mutex<State>,
+    /// Whether the stream has sent output, which shows it works. Set and weighed under the parked
+    /// streams' lock (`prove`, `park`), not the state's: a stream parks under its own state's lock
+    /// and weighs the others parked.
+    sent_output: AtomicBool,
     /// Moves on whenever the state does, for whoever waits on it.
     moved: watch::Sender<u64>,
 }
@@ -382,8 +392,6 @@ struct State {
     opening: Option<Opening>,
     /// The hub is done with the stream: it closed, or its last view left.
     closed: bool,
-    /// Whether the stream has sent output, which shows it works.
-    sent_output: bool,
 }
 
 struct View {
@@ -813,8 +821,8 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
                 wanted: None,
                 opening: Some(Opening::new(snapshot, geometry)),
                 closed: false,
-                sent_output: false,
             }),
+            sent_output: AtomicBool::new(false),
             moved: watch::Sender::new(0),
         });
         let hub = Arc::clone(self);
@@ -852,10 +860,12 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
 
     fn apply(self: &Arc<Self>, watched: &Arc<Watched<R::Stream>>, event: StreamEvent) {
         let mut state = watched.lock();
-        let mut first_output = false;
+        let mut superseded = Vec::new();
         match event {
             StreamEvent::Data { at, output } => {
-                first_output = !std::mem::replace(&mut state.sent_output, true);
+                if !watched.sent_output.load(Ordering::Acquire) {
+                    superseded = self.prove(watched, &state);
+                }
                 state.at = at.after(output.len());
                 self.deliver(watched, &mut state, &Held::Data { at, bytes: output });
             }
@@ -894,11 +904,39 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
             StreamEvent::Closed(end) => self.closed(watched, &mut state, end, false),
         }
         drop(state);
-        // Its first output shows the stream works; the parked ones before it may go. It may be
-        // parked itself, if its last view left before it sent anything, and stays parked.
-        if first_output {
-            self.release_all_but(watched);
+        for parked in superseded {
+            parked.timer.abort();
+            parked.watched.stream.close();
         }
+    }
+
+    /// Marks `watched` as having sent output, which shows it works, and takes the other parked
+    /// streams of its terminal out for the caller to close, if `watched` is still in play: watched,
+    /// or parked itself because its last view left before it sent anything. One a parking stream
+    /// has let go of may still have output on its way, and lets go of nothing.
+    ///
+    /// Called under `watched`'s lock, so it can't park meanwhile, and done under the parked
+    /// streams' lock, which `park` weighs them under: a stream that has sent output is never let go
+    /// of as unproven, and one let go of is never taken for in play.
+    fn prove(&self, watched: &Arc<Watched<R::Stream>>, state: &State) -> Vec<Parked<R::Stream>> {
+        let mut parked = lock(&self.parked);
+        if watched.sent_output.swap(true, Ordering::AcqRel) {
+            return Vec::new();
+        }
+        let Some(streams) = parked.get_mut(&watched.terminal) else {
+            return Vec::new();
+        };
+        let is_it = |p: &Parked<R::Stream>| Arc::ptr_eq(&p.watched, watched);
+        if state.closed && !streams.iter().any(is_it) {
+            return Vec::new();
+        }
+        let (kept, others): (Vec<_>, Vec<_>) = std::mem::take(streams).into_iter().partition(is_it);
+        if kept.is_empty() {
+            parked.remove(&watched.terminal);
+        } else {
+            *streams = kept;
+        }
+        others
     }
 
     /// Records an exit a stream told, before any view is told of it. A record that fails is
@@ -1327,7 +1365,8 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         self.fit_to(watched, state, None);
     }
 
-    /// Keeps a stream whose last view has left until [`HubOptions::linger`] has passed.
+    /// Keeps a stream whose last view has left until [`HubOptions::linger`] has passed, and lets
+    /// the terminal's streams parked before it that have sent no output go: it stands in for them.
     fn park(self: &Arc<Self>, watched: &Arc<Watched<R::Stream>>) {
         // Held while the timer starts, so it can't come due before it is parked.
         let mut parked = lock(&self.parked);
@@ -1342,13 +1381,20 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
                 hub.release(&lingering);
             })
             .abort_handle();
-        parked
-            .entry(watched.terminal.clone())
-            .or_default()
-            .push(Parked {
-                watched: Arc::clone(watched),
-                timer,
-            });
+        let streams = parked.entry(watched.terminal.clone()).or_default();
+        let (unproven, kept): (Vec<_>, Vec<_>) = std::mem::take(streams)
+            .into_iter()
+            .partition(|p| !p.watched.sent_output.load(Ordering::Acquire));
+        *streams = kept;
+        streams.push(Parked {
+            watched: Arc::clone(watched),
+            timer,
+        });
+        drop(parked);
+        for older in unproven {
+            older.timer.abort();
+            older.watched.stream.close();
+        }
     }
 
     /// Takes `watched` out of its terminal's parked streams, if it is one.
@@ -1370,20 +1416,6 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         if let Some(found) = self.unpark(watched) {
             found.timer.abort();
             found.watched.stream.close();
-        }
-    }
-
-    /// Closes every parked stream of `kept`'s terminal but `kept`.
-    fn release_all_but(&self, kept: &Arc<Watched<R::Stream>>) {
-        let others: Vec<_> = lock(&self.parked)
-            .get(&kept.terminal)
-            .into_iter()
-            .flatten()
-            .filter(|p| !Arc::ptr_eq(&p.watched, kept))
-            .map(|p| Arc::clone(&p.watched))
-            .collect();
-        for other in &others {
-            self.release(other);
         }
     }
 
@@ -3374,6 +3406,53 @@ pub(crate) mod tests {
                     (both_parked, second_sent, counts()),
                     ((2, 0), (2, 1), (2, 2))
                 );
+            });
+        }
+
+        /// A holder serves a terminal's streams on a connection each, and takes only so many, so
+        /// views that come and go faster than their streams send anything must not pile them up.
+        #[test]
+        fn keeps_a_terminal_to_three_streams_however_many_views_come_and_go_before_any_sends_output()
+         {
+            paused().block_on(async {
+                let h = H::new();
+                let open = || h.rt.attaches().len() - h.rt.closes();
+                let first = h.interactive().await;
+                h.print("drawn").await;
+                h.leave(&first).await;
+                let mut most = open();
+                for _ in 0..10 {
+                    let view = h.interactive().await;
+                    most = most.max(open());
+                    h.leave(&view).await;
+                    most = most.max(open());
+                }
+                let churned = (h.rt.attaches().len(), h.rt.closes());
+                h.print("the newest one's first output").await;
+                let newest_sent = open();
+                h.later(2000).await;
+                assert_eq!((most, churned, newest_sent, open()), (3, (11, 9), 1, 0));
+            });
+        }
+
+        #[test]
+        fn lets_nothing_go_for_output_that_reaches_a_stream_after_a_newer_one_parking_let_it_go() {
+            paused().block_on(async {
+                let h = H::new();
+                let open = || h.rt.attaches().len() - h.rt.closes();
+                let first = h.interactive().await;
+                h.print("drawn").await;
+                h.leave(&first).await;
+                let second = h.interactive().await;
+                h.leave(&second).await;
+                let third = h.interactive().await;
+                h.rt.print("on its way to every stream");
+                h.hub
+                    .leave(&h.terminal, &third.id, LeaveReason::ClientClosed);
+                settle().await;
+                let applied = open();
+                h.later(1000).await;
+                assert_eq!((applied, open()), (1, 1));
             });
         }
 
