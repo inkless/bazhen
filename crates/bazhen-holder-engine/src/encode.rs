@@ -80,7 +80,6 @@ pub(crate) fn encode_row(row: &Row<Cell>, out: &mut String) -> Ending {
 /// that starts with that char, which wraps there by itself, so the cell isn't written: a viewer of
 /// another width would show it as a stray space. When the next row starts otherwise (a line
 /// inserted between them), the cell is written as a space, which keeps that row's cells in place.
-#[derive(Debug)]
 pub(crate) struct Lines<'a> {
     out: &'a mut String,
     /// The last row wrapped: the line goes on in whatever is written next.
