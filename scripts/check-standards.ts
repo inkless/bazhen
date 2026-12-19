@@ -465,14 +465,43 @@ export function signalChokepointFailures(
 
 const readRepoFile = (p: string) => readFileSync(join(root, p), "utf8");
 
-/** The TypeScript and JavaScript sources, each compiled to outputs named by its stem alone. */
-const COMPILED_SOURCE = /\.[cm]?[jt]sx?$/;
+/**
+ * The TypeScript and JavaScript sources by extension, each with the outputs it compiles to beside
+ * itself: a `.ts`, `.tsx`, `.js` or `.jsx` to `.js` and `.d.ts`, a `.mts` or `.mjs` to `.mjs` and
+ * `.d.mts`, a `.cts` or `.cjs` to `.cjs` and `.d.cts`. Sources of one family share their outputs.
+ */
+const COMPILED_SOURCE = /\.(?<ext>[cm]?[jt]sx?)$/;
+type OutputFamily = "" | "m" | "c";
+const OUTPUTS_BY_FAMILY: Readonly<Record<OutputFamily, { js: string; declaration: string }>> = {
+  "": { js: ".js", declaration: ".d.ts" },
+  m: { js: ".mjs", declaration: ".d.mts" },
+  c: { js: ".cjs", declaration: ".d.cts" },
+};
+
+const outputFamily = (file: string): OutputFamily | undefined => {
+  const ext = COMPILED_SOURCE.exec(file)?.groups?.["ext"];
+  if (ext === undefined) return undefined;
+  return ext.startsWith("m") ? "m" : ext.startsWith("c") ? "c" : "";
+};
+
+const folderOf = (file: string) => file.slice(0, file.lastIndexOf("/") + 1);
+
+/** Which parts of two paths that agree once lower-cased are spelled differently. */
+function partsInOtherCase(first: string, second: string): string | undefined {
+  const folder = folderOf(first) !== folderOf(second);
+  const name =
+    first.slice(folderOf(first).length).replace(COMPILED_SOURCE, "") !==
+    second.slice(folderOf(second).length).replace(COMPILED_SOURCE, "");
+  if (folder && name) return "folder and name";
+  return folder ? "folder" : name ? "name" : undefined;
+}
 
 /**
  * Each pair of `files` that a case-insensitive filesystem, such as the macOS and Windows defaults,
- * can't hold apart: paths equal once lower-cased, or TypeScript and JavaScript sources whose stems
- * are, since each compiles to `<stem>.js` and `<stem>.d.ts` beside the other's. The second also
- * catches `a.ts` beside `a.tsx`, which share their outputs on every filesystem.
+ * can't hold apart: paths equal once lower-cased, or sources of one output family whose stems are,
+ * since they compile to the same files beside each other (see `OUTPUTS_BY_FAMILY`). The second also
+ * catches `a.ts` beside `a.tsx`, which share their outputs on every filesystem, while `a.ts` beside
+ * `a.mts` doesn't clash: they emit `a.js` and `a.mjs`.
  */
 export function caseClashFailures(files: readonly string[]): string[] {
   const paths = new Map<string, string>();
@@ -489,17 +518,23 @@ export function caseClashFailures(files: readonly string[]): string[] {
       continue;
     }
     paths.set(lower, file);
-    if (!COMPILED_SOURCE.test(file)) continue;
-    const stem = lower.replace(COMPILED_SOURCE, "");
-    const sameStem = stems.get(stem);
+    const family = outputFamily(file);
+    if (family === undefined) continue;
+    const key = `${family}:${lower.replace(COMPILED_SOURCE, "")}`;
+    const sameStem = stems.get(key);
     if (sameStem === undefined) {
-      stems.set(stem, file);
+      stems.set(key, file);
       continue;
     }
+    const { js, declaration } = OUTPUTS_BY_FAMILY[family];
+    const outputs = `${sameStem.replace(COMPILED_SOURCE, "")}${js} and ${declaration}`;
+    const differing = partsInOtherCase(sameStem, file);
     out.push(
-      `${sameStem} and ${file} compile to the same outputs, ${sameStem.replace(COMPILED_SOURCE, "")}` +
-        ".js and .d.ts, once case is ignored, as a case-insensitive filesystem, such as the macOS " +
-        "and Windows defaults, ignores it; rename one.",
+      `${sameStem} and ${file} compile to the same outputs, ${outputs}` +
+        (differing === undefined
+          ? "; rename one."
+          : `, and differ in case in their ${differing}, which a case-insensitive filesystem, such as ` +
+            "the macOS and Windows defaults, can't tell apart; rename one."),
     );
   }
   return out;
