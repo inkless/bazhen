@@ -347,12 +347,14 @@ function connect(
   /**
    * Sends a keystroke, with the bar's Ctrl if it is armed for this view, and releases Ctrl once the
    * key is sent. A key that only takes the lease leaves it armed for the key the user sends next.
+   * `fromUser` is a key the user pressed that xterm.js didn't encode (a bound key, the bar's, F6):
+   * it scrolls to the bottom as typed input does. What `onData` hands over is not that: xterm.js
+   * has already scrolled for what was typed, and must not for the replies it makes on its own.
    */
-  const keystroke = (text: (ctrl: boolean) => string) => {
+  const keystroke = (text: (ctrl: boolean) => string, fromUser: boolean) => {
     // A key, typed or from the bar, ends a glide, as on a phone, before it reaches the program.
     scroll.stopGlide();
-    // xterm does this for what it encodes itself; a bound key and the bar's never reach it.
-    if (term.options.scrollOnUserInput) term.scrollToBottom();
+    if (fromUser && term.options.scrollOnUserInput) term.scrollToBottom();
     const ctrl = bar.target() === target && bar.ctrl();
     if (input(encoder.encode(text(ctrl)), true) && ctrl) bar.takeCtrl();
   };
@@ -360,7 +362,7 @@ function connect(
     const text = matchKey(event, settings().keyMap);
     if (text === null) return true;
     // Bound, it is the key an armed Ctrl was for, though it has no Ctrl form of its own.
-    keystroke(() => text);
+    keystroke(() => text, true);
     event.preventDefault();
     return false;
   });
@@ -377,12 +379,14 @@ function connect(
   const target: BarTarget = {
     kind,
     press: (key) =>
-      keystroke((ctrl) =>
-        barBytes(key, {
-          keyMap: settings().keyMap,
-          ctrl,
-          appCursor: term.modes.applicationCursorKeysMode,
-        }),
+      keystroke(
+        (ctrl) =>
+          barBytes(key, {
+            keyMap: settings().keyMap,
+            ctrl,
+            appCursor: term.modes.applicationCursorKeysMode,
+          }),
+        true,
       ),
     focus: () => term.focus(),
     holdsFocus: () => holdsTerminalFocus(term, document.activeElement),
@@ -393,7 +397,7 @@ function connect(
     () => target.holdsFocus(),
     () => settings().keyMap,
     () => xtermPlatform(navigator.platform, term.options.macOptionIsMeta === true),
-    (text) => keystroke(() => text),
+    (text) => keystroke(() => text, true),
   );
   const unguard = offersInstall(thisPlatform())
     ? guardClose(
@@ -405,7 +409,8 @@ function connect(
     : () => {};
   const typed = term.onData((data) => {
     // The bar's Ctrl, armed for the next key, applies to a letter typed on the soft keyboard.
-    if (withoutEventReports(data) !== "") keystroke((ctrl) => (ctrl ? withCtrl(data) : data));
+    if (withoutEventReports(data) !== "")
+      keystroke((ctrl) => (ctrl ? withCtrl(data) : data), false);
     else input(encoder.encode(data), false);
   });
   // Only X10 mouse reports come this way.
