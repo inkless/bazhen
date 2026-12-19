@@ -370,17 +370,19 @@ every other source of rustflags), and overrides any configured compiler or wrapp
 `crates/bazhen-capped/tests/namespace.rs`, the tests every other profile leaves out
 (`.config/nextest.toml`): they run capped in PID namespaces of their own, which only CI's Linux
 runner makes. Like `test-all`, it refuses to run off a sandbox. `test-containment` is `test-all` in
-nextest's `containment` profile, which runs only `crates/bazhen-host-guard/tests/containment.rs`,
-also left out of every other profile: its tests start holders in scopes of a systemd user manager,
-which only CI's containment job gives, and are ignored as signalling processes, as every test that
-starts a holder is. It refuses to run off a sandbox too. `test-make-dev` is
+nextest's `containment` profile, which runs only `crates/bazhen-host-guard/tests/containment.rs`
+and `crates/bazhen-capped/tests/scope.rs`, also left out of every other profile, and builds only
+those two binaries (`-p bazhen-host-guard -p bazhen-capped -p bazhen-holder --test containment
+--test scope`, the holder selected so its `sandbox-tripwire` is on), after building the holder
+binary they start, with its `sandbox-tripwire` on: its tests start holders in scopes of a systemd
+user manager, which only CI's containment job gives, and are ignored as signalling processes, as
+every test that starts a holder is. It refuses to run off a sandbox too. `test-make-dev` is
 `test-all` in nextest's `make-dev` profile, which runs only the daemon's `make_dev` test binary,
 left out of every other profile, and builds only that binary (`-p bazhen-daemon-bin -p
 bazhen-holder --test make_dev`, the holder selected so its `sandbox-tripwire` is on), not the
 whole workspace: its tests run `make dev`, whose release daemon only
 `make test-api` builds before it runs them. It refuses to run off a sandbox too. `test-holder` is
-`test-all` narrowed by a
-filterset fixed in xtask to the packages `bazhen-holder` and `bazhen-stand-in-daemon`: the
+`test-all` built for the packages `bazhen-holder` and `bazhen-stand-in-daemon` alone: the
 holder's tests, its binary's among them, and the chaos tests (`make test-holder`, which
 `make test-real ARGS=holder` runs). It refuses to run off a sandbox as `test-all` does.
 
