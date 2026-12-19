@@ -487,7 +487,7 @@ pub(crate) const TESTED_WITH: [(&str, &str); 8] = [
 /// Pairs the source scan finds that are no edge, each with why: the name is data, and a never
 /// runs or reads b.
 #[cfg(test)]
-const NOT_EDGES: [(&str, &str, &str); 18] = [
+const NOT_EDGES: [(&str, &str, &str); 19] = [
     ("bazhen-falsify", "bazhen", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-daemon-bin", FALSIFY_FIXTURES),
     ("bazhen-falsify", "bazhen-hook", FALSIFY_FIXTURES),
@@ -527,6 +527,11 @@ const NOT_EDGES: [(&str, &str, &str); 18] = [
         "bazhen-xtask",
         "bazhen-daemon-bin",
         "a package in cargo metadata fixtures",
+    ),
+    (
+        "bazhen-xtask",
+        "bazhen-holder",
+        "a package test-make-dev selects for cargo, so its features are on",
     ),
     (
         "bazhen-xtask",
