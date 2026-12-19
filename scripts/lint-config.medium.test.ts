@@ -27,6 +27,9 @@ const FIXTURES: Record<string, string> = {
     'export { UNSTABLE_Toast } from "react-aria-components";\n' +
     'export type { ToastQueue } from "react-stately";\n',
   "apps/web/src/ui/toasts.ts": 'export { ToastQueue } from "react-stately";\n',
+  "apps/web/src/ui/Lazy.tsx":
+    'export const toast = import("react-aria-components").then((m) => m.UNSTABLE_Toast);\n',
+  "apps/web/src/g.ts": "export const queue = import(`react-stately`);\n",
   "apps/web/src/ui/Popover.tsx": 'export { ToastQueue } from "react-stately";\n',
   "apps/web/src/f.ts": 'export { ToastQueue } from "react-stately";\n',
   "tests/e2e/u.spec.ts":
@@ -113,6 +116,9 @@ describe("the generated oxlint config, run by oxlint", () => {
       "apps/web/src/ui/Toast.tsx": [],
       // React Stately, whose toast queue is the same unstable API unprefixed, only in the toast's two.
       "apps/web/src/ui/toasts.ts": [],
+      // Widgets load only by a static import, which is all the matrix reads.
+      "apps/web/src/ui/Lazy.tsx": ["bazhen(static-import)"],
+      "apps/web/src/g.ts": ["bazhen(static-import)"],
       "apps/web/src/ui/Popover.tsx": ["eslint(no-restricted-imports)"],
       "apps/web/src/f.ts": ["eslint(no-restricted-imports)"],
       // Storage only through the web app's storage module; a name of the code's own is no use of it.

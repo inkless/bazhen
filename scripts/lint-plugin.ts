@@ -6,6 +6,8 @@
 // `start-guard`: a start from child_process is called where it is named, and child_process is
 // loaded only by a static import, so the import matrix and the signal scan read each start.
 // `stdio-guard`: product source starts no async child process.
+// `static-import`: the modules it is given load only by a static import, so the import matrix
+// reads each one.
 // `icon-only`: the web draws an `svg` in one place, `Icon`, which draws Lucide's icons from
 // design/icons/; a screen with an `svg` of its own would be an icon outside the set. It refuses an
 // svg element made by JSX or `createElement`, and any raw HTML.
@@ -27,6 +29,7 @@ interface Variable {
 interface Context {
   report(problem: { node: Node; message: string }): void;
   readonly filename?: string;
+  readonly options?: readonly unknown[];
   readonly sourceCode: { getDeclaredVariables(node: Node): readonly Variable[] };
 }
 
@@ -352,15 +355,16 @@ const ASYNC_START =
 const ASYNC_STARTS = new Set(["spawn", "exec", "execFile", "fork"]);
 
 /**
- * Whether an argument or source names one of `modules`, as a string or a template with no
- * substitutions: `require`, `import()` and the like. A name made at run time can't be read.
+ * The module an argument or source names, as a string or a template with no substitutions:
+ * `require`, `import()` and the like. A name made at run time can't be read.
  */
-const loadsOneOf = (modules: ReadonlySet<string>) => (arg: unknown) => {
+const moduleName = (arg: unknown): string | undefined => {
   const quasis = isNode(arg) && arg.type === "TemplateLiteral" ? nodes(arg["quasis"]) : [];
-  const template =
-    quasis.length === 1 ? String(Reflect.get(Object(quasis[0]?.["value"]), "cooked")) : undefined;
-  return modules.has(template ?? nameOf(arg) ?? "");
+  if (quasis.length === 1) return String(Reflect.get(Object(quasis[0]?.["value"]), "cooked"));
+  return isNode(arg) && arg.type === "Literal" ? nameOf(arg) : undefined;
 };
+const loadsOneOf = (modules: ReadonlySet<string>) => (arg: unknown) =>
+  modules.has(moduleName(arg) ?? nameOf(arg) ?? "");
 const loadsChildProcess = loadsOneOf(CHILD_PROCESS);
 
 /**
@@ -427,6 +431,41 @@ const stdioGuard = {
         }
       },
     };
+  },
+};
+
+const staticOnly = (name: string) =>
+  `${name} loads here only by a static import, the one form the import matrix reads, so it ` +
+  "sees every name taken (docs/standards/ui.md).";
+
+/**
+ * `static-import`: the modules its `modules` option lists, each a name or `name/*` for its
+ * subpaths, load only by a static import or re-export, so `no-restricted-imports` reads each one.
+ * An `import()` or a type's `import("…")` is an error when it names one by a string or a template
+ * with no substitutions. A name made at run time, a variable's included, is for review; the
+ * `require` family is refused by typecheck where the rule is on, as the web app has no Node types.
+ */
+const staticImport = {
+  meta: {
+    schema: [
+      {
+        type: "object",
+        properties: { modules: { type: "array", items: { type: "string" } } },
+        required: ["modules"],
+        additionalProperties: false,
+      },
+    ],
+  },
+  create(context: Context) {
+    const listed: unknown = Reflect.get(Object(context.options?.[0]), "modules");
+    const modules = Array.isArray(listed) ? listed.map(String) : [];
+    const isListed = (name: string) =>
+      modules.some((m) => (m.endsWith("/*") ? name.startsWith(m.slice(0, -1)) : name === m));
+    const check = (node: Node) => {
+      const name = moduleName(node["source"]);
+      if (name !== undefined && isListed(name)) context.report({ node, message: staticOnly(name) });
+    };
+    return { ImportExpression: check, TSImportType: check };
   },
 };
 
@@ -499,6 +538,7 @@ export default {
     "icon-only": iconOnly,
     "signal-guard": signalGuard,
     "start-guard": startGuard,
+    "static-import": staticImport,
     "stdio-guard": stdioGuard,
   },
 };

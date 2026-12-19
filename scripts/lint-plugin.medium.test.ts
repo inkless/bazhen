@@ -138,13 +138,13 @@ describe("the signal-guard rule on process passed on whole", () => {
 });
 
 /** The lines oxlint reports under `bazhen(<rule>)` in `source`, the rule on as in product. */
-function reportedBy(rule: string, source: string): number[] {
+function reportedBy(rule: string, source: string, options?: object): number[] {
   const config = join(dir, `${rule}.json`);
   writeFileSync(
     config,
     JSON.stringify({
       jsPlugins: [join(repo, "scripts/lint-plugin.ts")],
-      rules: { [`bazhen/${rule}`]: "error" },
+      rules: { [`bazhen/${rule}`]: options === undefined ? "error" : ["error", options] },
     }),
   );
   const file = join(dir, "stdio.ts");
@@ -251,6 +251,40 @@ describe("the start-guard rule", () => {
     const source = [...IMPORTS, ...UNFOLLOWED, ...FOLLOWED].join("\n");
     expect([...new Set(reportedBy("start-guard", source))]).toEqual(
       lines(first, UNFOLLOWED.length),
+    );
+  });
+});
+
+const WIDGETS = {
+  modules: ["react-aria-components", "react-aria-components/*", "react-stately", "react-stately/*"],
+};
+
+/** Each a listed module loaded by an import the import matrix can't read. */
+const LOADED_AROUND_THE_MATRIX = [
+  'void import("react-aria-components").then((m) => m.UNSTABLE_Toast);',
+  "void import(`react-stately`);",
+  'void import("react-aria-components/dist/main");',
+  'export type Props = import("react-aria-components").ButtonProps;',
+  'export type Stately = typeof import("react-stately");',
+];
+
+/** Each a static import, a module not listed, or a name made at run time. */
+const LEFT_TO_THE_MATRIX = [
+  'import { Button } from "react-aria-components";',
+  'import type { ToastQueue } from "react-stately";',
+  'export { Dialog } from "react-aria-components";',
+  'void import("react-aria-components-extra");',
+  'void import("./Button.tsx");',
+  'export type Local = typeof import("./tokens.json");',
+  "export const chosen = (name: string) => import(name);",
+  "void Button;",
+];
+
+describe("the static-import rule", () => {
+  it("flags a listed module loaded by import() or a type import, and no static import or other module", () => {
+    const source = [...LOADED_AROUND_THE_MATRIX, ...LEFT_TO_THE_MATRIX].join("\n");
+    expect([...new Set(reportedBy("static-import", source, WIDGETS))]).toEqual(
+      lines(1, LOADED_AROUND_THE_MATRIX.length),
     );
   });
 });
