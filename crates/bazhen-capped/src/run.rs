@@ -286,6 +286,7 @@ fn watch_scope(
 ) -> Result<Status, RunError> {
     let mut escalation: Option<Instant> = None;
     let mut stops = Stops::default();
+    let graces = Graces::new(as_run, STOP_GRACE);
     let started = Instant::now();
     let command = child.id();
     loop {
@@ -315,22 +316,22 @@ fn watch_scope(
                 reaper.sweep(&[command]);
             }
             if signal == libc::SIGTERM || signal == libc::SIGHUP {
-                let stop = stops.heard(started.elapsed());
-                if stop == Stop::Repeat {
+                let Some(due) = on_stop(
+                    &mut stops,
+                    escalation,
+                    started.elapsed(),
+                    Instant::now(),
+                    graces,
+                ) else {
                     continue;
-                }
+                };
                 let name = if signal == libc::SIGTERM {
                     "SIGTERM"
                 } else {
                     "SIGHUP"
                 };
                 systemctl(&["kill", &format!("--signal={name}"), unit], STEP_TIMEOUT)?;
-                let first = if as_run {
-                    STOPPED_RUN_GRACE
-                } else {
-                    STOP_GRACE
-                };
-                escalate(&mut escalation, stop, first, STOP_GRACE);
+                escalation = Some(due);
             }
         }
     }
@@ -771,12 +772,43 @@ fn not_started() -> Ended {
     }
 }
 
-/// Sets when the kill comes after a stop passed on: `first` from now after a first stop, `again`
-/// after a later one, unless one is due sooner already.
-fn escalate(escalation: &mut Option<Instant>, stop: Stop, first: Duration, again: Duration) {
-    let grace = if stop == Stop::First { first } else { again };
-    let at = Instant::now() + grace;
-    *escalation = Some(escalation.map_or(at, |due| due.min(at)));
+/// How long a command has after a stop passed on to it before it is killed.
+#[derive(Debug, Clone, Copy)]
+struct Graces {
+    /// After the first stop.
+    first: Duration,
+    /// After a later one.
+    again: Duration,
+}
+
+impl Graces {
+    /// `STOPPED_RUN_GRACE` after a run's first stop, for it to clean up, and `short` after a test
+    /// binary's or a later stop.
+    const fn new(as_run: bool, short: Duration) -> Self {
+        Self {
+            first: if as_run { STOPPED_RUN_GRACE } else { short },
+            again: short,
+        }
+    }
+}
+
+/// What a stop heard `at` into the run, `now`, does: `None` for a copy of one passed on, which
+/// isn't passed on again; otherwise when the kill comes once it is passed on, its grace from now,
+/// or sooner if a kill was due sooner already.
+fn on_stop(
+    stops: &mut Stops,
+    due: Option<Instant>,
+    at: Duration,
+    now: Instant,
+    graces: Graces,
+) -> Option<Instant> {
+    let grace = match stops.heard(at) {
+        Stop::Repeat => return None,
+        Stop::First => graces.first,
+        Stop::Again => graces.again,
+    };
+    let kill = now + grace;
+    Some(due.map_or(kill, |due| due.min(kill)))
 }
 
 /// Runs `bin` in a session, and so a group, of its own, out of reach of a terminal's job control,
@@ -822,11 +854,7 @@ pub fn run_group(
     let mut escalation: Option<Instant> = None;
     let mut escalated = false;
     let mut stops = Stops::default();
-    let first = if as_run {
-        STOPPED_RUN_GRACE
-    } else {
-        FORWARD_GRACE
-    };
+    let graces = Graces::new(as_run, FORWARD_GRACE);
     // The first sample comes one interval in, as the TS watchdog's first tick did.
     let mut next_sample = (watching != Watch::None).then_some(started + GROUP_SAMPLE);
     let status = loop {
@@ -860,12 +888,17 @@ pub fn run_group(
             {
                 reaper.sweep(&[raw]);
             }
-            if signal != libc::SIGCHLD {
-                let heard = stops.heard(started.elapsed());
-                if heard != Stop::Repeat {
-                    stop(signal)?;
-                    escalate(&mut escalation, heard, first, FORWARD_GRACE);
-                }
+            if signal != libc::SIGCHLD
+                && let Some(due) = on_stop(
+                    &mut stops,
+                    escalation,
+                    started.elapsed(),
+                    Instant::now(),
+                    graces,
+                )
+            {
+                stop(signal)?;
+                escalation = Some(due);
             }
         }
     };
@@ -982,9 +1015,45 @@ pub fn enclosing_cap() -> Option<u64> {
 mod tests {
     use std::io;
 
+    use bazhen_rails::stops::REPEATED_STOP;
+
     use super::*;
 
     const SCOPE: &str = "/bazhen.slice/bazhen-tests.slice/bazhen-capped-42-1.scope";
+
+    #[test]
+    fn passes_a_stop_on_once_and_kills_a_run_its_grace_after_the_first_and_soon_after_a_second() {
+        let now = Instant::now();
+        let secs = Duration::from_secs;
+        let heard = |graces: Graces, stops: &[(Duration, Option<Instant>)]| {
+            let mut counted = Stops::default();
+            stops
+                .iter()
+                .map(|&(at, due)| on_stop(&mut counted, due, at, now, graces))
+                .collect::<Vec<_>>()
+        };
+        let (run, first) = (secs(1), Some(now + STOPPED_RUN_GRACE));
+        let copy = run + REPEATED_STOP.saturating_sub(Duration::from_millis(1));
+        let second = run + REPEATED_STOP + secs(1);
+        for short in [FORWARD_GRACE, STOP_GRACE] {
+            assert_eq!(
+                (
+                    heard(
+                        Graces::new(true, short),
+                        &[(run, None), (copy, first), (second, first)]
+                    ),
+                    heard(Graces::new(false, short), &[(run, None)]),
+                    heard(Graces::new(true, short), &[(run, Some(now + secs(1)))]),
+                ),
+                (
+                    vec![first, None, Some(now + short)],
+                    vec![Some(now + short)],
+                    vec![Some(now + secs(1))],
+                ),
+                "{short:?}"
+            );
+        }
+    }
 
     #[test]
     fn reads_the_oom_kills_of_the_scope_it_runs_in_from_either_of_its_cgroups() {
