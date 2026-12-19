@@ -118,9 +118,7 @@ describe("matchAppKey", () => {
       null,
       "shortcuts",
     ]);
-  });
-
-  it("takes a character Shift doesn't case with Shift held, as a French layout types its digits", () => {
+    // A French layout types its digits with Shift.
     const shifted = press("1", "Digit1", { shift: true });
     const plain = press("1", "Digit1");
     expect([
