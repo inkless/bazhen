@@ -687,6 +687,7 @@ mod tests {
             ("mod+ß", "mod+alt+s"),
             ("k", "shift+k"),
             ("space", "shift+space"),
+            ("alt+space", "alt+\u{a0}"),
         ] {
             let read =
                 parse_keys(format!("[app]\ngoto = \"{ours}\"\ntasks = \"{theirs}\"\n").as_bytes());

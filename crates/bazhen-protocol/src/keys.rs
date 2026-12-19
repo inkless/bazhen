@@ -250,8 +250,7 @@ const SHIFTED: [(char, char); 20] = [
 
 /// What a Mac's US layout types with Option, and the key it types it on. Option with E, I, U, N or
 /// the backquote starts an accent and types nothing alone, so they have no glyph here.
-const OPTION: [(char, char); 43] = [
-    ('\u{a0}', ' '),
+const OPTION: [(char, char); 42] = [
     ('¡', '1'),
     ('™', '2'),
     ('£', '3'),
@@ -346,7 +345,11 @@ const OPTION_SHIFTED: [(char, char); 41] = [
 type Layer = (&'static [&'static str], &'static [(char, char)]);
 
 /// The layers a chord's character is typed in: a US keyboard's Shift layer, then, on Apple's
-/// platforms only, a Mac's Option and Option+Shift layers.
+/// platforms only, a Mac's Option and Option+Shift layers. Each key they fold to is one the page
+/// matches by where it sits, a letter, a digit or a US punctuation key, so the folded chord and
+/// the chord naming that key fire on one keydown. The page matches the space and the named keys by
+/// the character they type instead, so no layer folds to them: Option+Space's no-break space is
+/// left out, as one keydown is never both `alt+space` and it.
 const LAYERS: [Layer; 3] = [
     (&["shift"], &SHIFTED),
     (&["alt"], &OPTION),
@@ -523,8 +526,8 @@ mod tests {
             ("alt+shift+?", true, "alt+shift+?"),
             ("alt+shift+?", false, "alt+shift+/"),
             ("alt+shift+!", true, "alt+shift+!"),
-            ("alt+shift+\u{a0}", true, "alt+shift+ "),
-            ("alt+\u{a0}", true, "alt+ "),
+            ("alt+shift+\u{a0}", true, "alt+shift+\u{a0}"),
+            ("alt+\u{a0}", true, "alt+\u{a0}"),
             ("mod+arrowup", false, "ctrl+shift+arrowup"),
             ("mod+ ", true, "meta+ "),
         ];
