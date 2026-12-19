@@ -1122,7 +1122,15 @@ What differs:
   can't be told. A `cfg!` anywhere else counts its own lines, and a `#[cfg_attr(test, …)]` isn't
   test code. Falsify reads no further than the source shows: a value a `cfg!` leaves in a
   binding, or a function only a block a `cfg!` decides calls, such as a tripwire a sandbox
-  feature turns on, reads as product code, so don't control a test by breaking one. Then,
+  feature turns on, reads as product code, so don't control a test by breaking one.
+  A break may also change a shell script at the top of `scripts/` (`scripts/<name>.sh`) that a
+  string literal names, as `"xtask.sh"` or `"scripts/xtask.sh"`, in a Rust source of the test's
+  crate that `cargo build -p` compiles, so a wrapper test can be controlled by breaking the
+  script it pins. A whole file counts: one only tests compile, as under `tests/`, opens no script,
+  though a test module inside a compiled file does. Not one that `.cargo/config.toml` names, as
+  cargo's runner that starts every test binary falsify runs, nor one `standards/signals.toml`
+  names, both as HEAD has them; and a change to a script's whole-line `#` comments alone, its
+  `#!` line aside, changes no code. Then,
   after the unmutated run and before any mutant, it applies each break at HEAD: the test must
   fail under it twice on an assertion of its own and pass again once it is undone, and is then
   CONTROLLED, with the break's commit printed beside it. A break that doesn't hold, a

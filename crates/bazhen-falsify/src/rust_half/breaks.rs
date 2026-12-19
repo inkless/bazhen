@@ -1,8 +1,8 @@
 //! A new Rust test's controls: a commit on the branch whose message holds a ```` ```diff ```` block
-//! breaking code the test's crate compiles outside its tests, and a `Control:` line naming the test
-//! by its full path. Each break is checked before any test runs, then applied in the worktree at
-//! HEAD after the unmutated run and before any mutant: the test must fail under it twice on an
-//! assertion of its own, and pass again once it is undone.
+//! breaking code the test's crate compiles outside its tests, or a script that code names, and a
+//! `Control:` line naming the test by its full path. Each break is checked before any test runs,
+//! then applied in the worktree at HEAD after the unmutated run and before any mutant: the test
+//! must fail under it twice on an assertion of its own, and pass again once it is undone.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -327,11 +327,28 @@ fn bare(text: &str) -> String {
     text.split_whitespace().collect()
 }
 
+/// `text`, a shell script, without its whole-line `#` comments but a `#!` first line. A `#` line
+/// inside a here-document goes too, so a break changing only one is refused.
+fn shell_code(text: &str) -> String {
+    text.lines()
+        .enumerate()
+        .filter(|(at, line)| {
+            let line = line.trim_start();
+            !line.starts_with('#') || (*at == 0 && line.starts_with("#!"))
+        })
+        .map(|(_, line)| line)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Whether `before` and `after`, a file's text, differ in code: in Rust, comments and layout
-/// aside, a literal's text counting; else, whitespace aside.
+/// aside, a literal's text counting; in a shell script, whole-line comments and whitespace aside;
+/// else, whitespace aside.
 fn code_differs(path: &str, before: &str, after: &str) -> bool {
     if is_rust(path) {
         bare(&rust_code(before)) != bare(&rust_code(after)) || literals(before) != literals(after)
+    } else if is_shell(path) {
+        bare(&shell_code(before)) != bare(&shell_code(after))
     } else {
         bare(before) != bare(after)
     }
@@ -415,6 +432,13 @@ impl Runner {
     }
 }
 
+/// Whether `path` names a shell script.
+fn is_shell(path: &str) -> bool {
+    std::path::Path::new(path)
+        .extension()
+        .is_some_and(|e| e == "sh")
+}
+
 /// Whether `path` names a Rust source file.
 fn is_rust(path: &str) -> bool {
     std::path::Path::new(path)
@@ -486,6 +510,133 @@ fn unbuilt_refusal(
     })
 }
 
+/// The file name of `path` when it is a shell script at the top of `scripts/`.
+fn script_name(path: &str) -> Option<&str> {
+    let name = path.strip_prefix("scripts/")?;
+    let stem = name.strip_suffix(".sh")?;
+    (!stem.is_empty() && !name.contains('/')).then_some(name)
+}
+
+/// What a string `literal` holds, as [`literals`] gives it, escapes as written; `None` for a char.
+fn unquoted(literal: &str) -> Option<&str> {
+    let text = literal.strip_prefix(['b', 'c']).unwrap_or(literal);
+    let text = text.strip_prefix('r').unwrap_or(text);
+    let hashes = "#".repeat(text.len() - text.trim_start_matches('#').len());
+    text.strip_prefix(hashes.as_str())?
+        .strip_prefix('"')?
+        .strip_suffix(hashes.as_str())?
+        .strip_suffix('"')
+}
+
+/// Whether a Rust source of `sources` under `dir`, as `crates/x/`, that the crate's non-test build
+/// compiles (`compiled`) names the script `name` in a string literal: one holding `name` alone, or
+/// ending in `/` and `name`. A whole file counts: one only tests compile opens no script, though a
+/// test module inside a compiled file does.
+fn names_script(
+    sources: &BTreeMap<String, String>,
+    compiled: &BTreeSet<String>,
+    dir: &str,
+    name: &str,
+) -> bool {
+    let tail = format!("/{name}");
+    sources
+        .iter()
+        .filter(|(path, _)| path.starts_with(dir) && compiled.contains(path.as_str()))
+        .flat_map(|(_, text)| literals(text))
+        .any(|literal| unquoted(&literal).is_some_and(|s| s == name || s.ends_with(&tail)))
+}
+
+/// The scripts at the top of `scripts/` that the TOML `text` names, by a key or by a word of a
+/// string value, as `scripts/<name>.sh` alone or after a `/`; or why it can't be read. A word is
+/// a run of the characters a path is written with here (`A-Z a-z 0-9 . _ / -`), so a script
+/// written as `scripts/x.sh::close`, in quotes, after `$root/` or before a comma is found.
+fn scripts_named(text: &str) -> Result<BTreeSet<String>, String> {
+    fn take(text: &str, out: &mut BTreeSet<String>) {
+        let in_path = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '/' | '-');
+        for word in text.split(|c: char| !in_path(c)) {
+            let path = word
+                .rfind("/scripts/")
+                .and_then(|at| word.get(at + 1..))
+                .unwrap_or(word);
+            if script_name(path).is_some() {
+                out.insert(path.to_owned());
+            }
+        }
+    }
+    fn walk(value: &toml::Value, out: &mut BTreeSet<String>) {
+        match value {
+            toml::Value::String(s) => take(s, out),
+            toml::Value::Array(items) => items.iter().for_each(|v| walk(v, out)),
+            toml::Value::Table(table) => {
+                for (key, v) in table {
+                    take(key, out);
+                    walk(v, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let value: toml::Value = toml::from_str(text).map_err(|e| e.message().to_owned())?;
+    let mut out = BTreeSet::new();
+    walk(&value, &mut out);
+    Ok(out)
+}
+
+/// The files at HEAD whose scripts no break may change, each with why: cargo's configs, whose
+/// runner starts every test binary a run starts, and the list of what may send a signal.
+/// `capped-runner.sh`, when a run isn't marked, starts `xtask.sh`; letting a break change
+/// `xtask.sh` is safe only because falsify always runs its tests under the rail tree's `capped`,
+/// which marks the run (`BZ_CAPPED_RUN`), so the worktree's `xtask.sh` never starts a test.
+const SCRIPT_GUARDS: [(&str, &str); 3] = [
+    (
+        ".cargo/config.toml",
+        "which starts every test binary falsify runs",
+    ),
+    (
+        ".cargo/config",
+        "which starts every test binary falsify runs",
+    ),
+    (
+        "standards/signals.toml",
+        "the list of what may send a signal",
+    ),
+];
+
+/// Why a break may not change `path`, the script `name` at the top of `scripts/`, for a test of
+/// the crate in `dir`, if it may not: `refused` names it, with why, or no Rust source of the crate
+/// that its non-test build compiles (`compiled`) names it in a string literal.
+fn script_refusal(
+    (path, name): (&str, &str),
+    (dir, compiled): (&str, &BTreeSet<String>),
+    sources: &BTreeMap<String, String>,
+    refused: &BTreeMap<String, String>,
+) -> Option<String> {
+    if let Some(why) = refused.get(path) {
+        return Some(why.clone());
+    }
+    (!names_script(sources, compiled, dir, name)).then(|| {
+        format!(
+            "{path} is a script no Rust source under {dir} that its non-test build compiles \
+             names in a string literal"
+        )
+    })
+}
+
+/// The folder under `root` of `package`'s manifest, as `crates/x/`.
+fn package_dir(metadata: &Value, root: &str, package: &str) -> Option<String> {
+    let prefix = format!("{root}/");
+    metadata
+        .get("packages")?
+        .as_array()?
+        .iter()
+        .find(|p| p.get("name").and_then(Value::as_str) == Some(package))?
+        .get("manifest_path")?
+        .as_str()?
+        .strip_prefix(&prefix)?
+        .strip_suffix("Cargo.toml")
+        .map(str::to_owned)
+}
+
 /// What the check of each break reads once: the worktree's root, cargo's metadata, what each
 /// crate's non-test build compiles, and the module files compiled only under a gate.
 struct Known<'a> {
@@ -494,9 +645,77 @@ struct Known<'a> {
     metadata: Option<Result<Value, String>>,
     compiled: BTreeMap<String, Result<BTreeSet<String>, String>>,
     gated: Option<BTreeMap<String, Gate>>,
+    guarded: Option<Result<BTreeMap<String, String>, String>>,
 }
 
 impl Known<'_> {
+    /// The scripts [`SCRIPT_GUARDS`] name at HEAD, each with why no break may change it, read
+    /// through git the first time it is asked; or why they can't be told.
+    fn guarded(
+        &mut self,
+        runner: &Runner,
+    ) -> Result<Result<BTreeMap<String, String>, String>, Unjudged> {
+        if let Some(guarded) = &self.guarded {
+            return Ok(guarded.clone());
+        }
+        let mut out = Ok(BTreeMap::new());
+        for (file, what) in SCRIPT_GUARDS {
+            let at_head = |args: &[&str]| git(args, &runner.dir, &runner.env);
+            if at_head(&["ls-tree", "--full-tree", "--name-only", "HEAD", "--", file])?.is_empty() {
+                continue;
+            }
+            let text = at_head(&["cat-file", "blob", &format!("HEAD:{file}")])?;
+            match scripts_named(&text) {
+                Ok(scripts) => {
+                    if let Ok(map) = &mut out {
+                        for script in scripts {
+                            map.entry(script.clone())
+                                .or_insert_with(|| format!("{script} is named by {file}, {what}"));
+                        }
+                    }
+                }
+                Err(why) => {
+                    out = Err(format!("{file} can't be read as TOML: {why}"));
+                    break;
+                }
+            }
+        }
+        self.guarded = Some(out.clone());
+        Ok(out)
+    }
+
+    /// Why a break may not change `path`, the script `name`, for a test of `package`
+    /// ([`script_refusal`]), if it may not.
+    fn script_refusal(
+        &mut self,
+        runner: &Runner,
+        (path, name): (&str, &str),
+        package: &str,
+    ) -> Result<Option<String>, Unjudged> {
+        let refused = match self.guarded(runner)? {
+            Ok(refused) => refused,
+            Err(why) => return Ok(Some(format!("{path} can't be checked: {why}"))),
+        };
+        if self.metadata.is_none() {
+            self.metadata = Some(runner.metadata()?);
+        }
+        let dir = match &self.metadata {
+            Some(Ok(metadata)) => package_dir(metadata, &self.root, package),
+            Some(Err(why)) => return Ok(Some(format!("{path} can't be checked: {why}"))),
+            None => None,
+        };
+        let compiled = match self.compiled(runner, package)? {
+            Ok(compiled) => compiled,
+            Err(why) => return Ok(Some(format!("{path} can't be checked: {why}"))),
+        };
+        Ok(match dir {
+            Some(dir) => script_refusal((path, name), (&dir, &compiled), self.sources, &refused),
+            None => Some(format!(
+                "{path} can't be checked: the folder of {package} can't be told"
+            )),
+        })
+    }
+
     /// What `package`'s non-test build compiles, built the first time it is asked.
     fn compiled(
         &mut self,
@@ -617,8 +836,10 @@ fn broken_texts(
 
 /// Checks each break before any test runs, for the tests of `runnable` it names: it must hold a
 /// patch that only modifies text and applies to HEAD, of files `cargo build -p` of each test's
-/// crate compiles, never a build script or a test module, change code, add no `#[track_caller]`
-/// (`adds_track_caller`), and change no code compiled only for tests (`changes_test_code`).
+/// crate compiles, never a build script or a test module, or of scripts at the top of `scripts/`
+/// the crate names and [`SCRIPT_GUARDS`] don't (`script_refusal`); change code; add no
+/// `#[track_caller]` (`adds_track_caller`); and change no code compiled only for tests
+/// (`changes_test_code`).
 pub(super) fn check<'a>(
     runner: &Runner,
     report: &Value,
@@ -632,6 +853,7 @@ pub(super) fn check<'a>(
         metadata: None,
         compiled: BTreeMap::new(),
         gated: None,
+        guarded: None,
     };
     let mut out = Vec::new();
     for brk in breaks {
@@ -665,13 +887,18 @@ pub(super) fn check<'a>(
                     continue;
                 }
             };
-            let compiled = known.compiled(runner, &package)?;
-            let gated = known.gated(runner)?;
-            if let Some(why) = paths
-                .iter()
-                .find_map(|p| unbuilt_refusal(p, &package, &gated, &compiled))
-            {
-                c.refuse_all(&[t], &format!("the break in {short}: {why}"));
+            for path in &paths {
+                let refusal = if let Some(name) = script_name(path) {
+                    known.script_refusal(runner, (path, name), &package)?
+                } else {
+                    let compiled = known.compiled(runner, &package)?;
+                    let gated = known.gated(runner)?;
+                    unbuilt_refusal(path, &package, &gated, &compiled)
+                };
+                if let Some(why) = refusal {
+                    c.refuse_all(&[t], &format!("the break in {short}: {why}"));
+                    break;
+                }
             }
         }
         let open: Vec<&RustTest> = tests
@@ -1053,6 +1280,260 @@ mod tests {
             Some(format!(
                 "inserts a line after line 4 of {PATH}, inside code that compiles only for tests"
             ))
+        );
+    }
+
+    #[test]
+    fn lets_a_break_change_a_top_level_script_a_source_of_the_test_s_crate_names_in_a_literal() {
+        let sources = BTreeMap::from([
+            (
+                "crates/x/src/w.rs".to_owned(),
+                "fn f() {\n    root.join(\"xtask.sh\");\n    let _ = \"scripts/kept.sh\";\n    \
+                 let _ = r#\"../scripts/lint.sh\"#;\n    let _ = \"myrun.sh\";\n    \
+                 // scripts/gone.sh\n}\n"
+                    .to_owned(),
+            ),
+            (
+                "crates/y/src/lib.rs".to_owned(),
+                "const S: &str = \"scripts/other.sh\";\n".to_owned(),
+            ),
+            (
+                "crates/x/tests/t.rs".to_owned(),
+                "const S: &str = \"scripts/tested.sh\";\n".to_owned(),
+            ),
+        ]);
+        let compiled =
+            BTreeSet::from(["crates/x/src/w.rs", "crates/y/src/lib.rs"].map(str::to_owned));
+        let refused = BTreeMap::from([(
+            "scripts/kept.sh".to_owned(),
+            "scripts/kept.sh is named by f, why".to_owned(),
+        )]);
+        let refusal = |path: &str| {
+            let name = script_name(path)?;
+            script_refusal((path, name), ("crates/x/", &compiled), &sources, &refused)
+        };
+        let unnamed = |path: &str| {
+            Some(format!(
+                "{path} is a script no Rust source under crates/x/ that its non-test build \
+                 compiles names in a string literal"
+            ))
+        };
+        assert_eq!(
+            [
+                "scripts/xtask.sh",
+                "scripts/lint.sh",
+                "scripts/kept.sh",
+                "scripts/run.sh",
+                "scripts/other.sh",
+                "scripts/gone.sh",
+                "scripts/tested.sh",
+            ]
+            .map(refusal),
+            [
+                None,
+                None,
+                Some("scripts/kept.sh is named by f, why".to_owned()),
+                unnamed("scripts/run.sh"),
+                unnamed("scripts/other.sh"),
+                unnamed("scripts/gone.sh"),
+                unnamed("scripts/tested.sh"),
+            ]
+        );
+    }
+
+    #[test]
+    fn takes_only_a_shell_script_at_the_top_of_scripts_for_a_script() {
+        assert_eq!(
+            [
+                "scripts/xtask.sh",
+                "scripts/x/xtask.sh",
+                "scripts/run.ts",
+                "scripts/.sh",
+                "crates/x/scripts/xtask.sh",
+            ]
+            .map(script_name),
+            [Some("xtask.sh"), None, None, None, None]
+        );
+    }
+
+    #[test]
+    fn finds_each_script_a_toml_names_by_a_key_or_a_word_of_a_string_but_not_in_a_comment() {
+        let text = "# the gates run scripts/xtask.sh\n[target.'cfg(all())']\n\
+                    runner = [\"scripts/capped-runner.sh\", \"--test-binary\", \"--\"]\n\
+                    [a]\nb = \"env /w/scripts/b.sh --x\"\nc = \"scripts/sub/c.sh\"\n\
+                    [[d.\"scripts/d.sh\"]]\ne = 1\n\
+                    [f]\ng = 'scripts/g.sh::close,scripts/h.sh, \"scripts/i.sh\" (scripts/j.sh)'\n\
+                    k = '$root/scripts/k.sh scripts/l.sh.bak xscripts/m.sh'\n";
+        assert_eq!(
+            [scripts_named(text), scripts_named("a = [")],
+            [
+                Ok(BTreeSet::from(
+                    [
+                        "scripts/b.sh",
+                        "scripts/capped-runner.sh",
+                        "scripts/d.sh",
+                        "scripts/g.sh",
+                        "scripts/h.sh",
+                        "scripts/i.sh",
+                        "scripts/j.sh",
+                        "scripts/k.sh",
+                    ]
+                    .map(str::to_owned)
+                )),
+                Err("unclosed array, expected `]`".to_owned()),
+            ]
+        );
+    }
+
+    mod properties {
+        use super::*;
+        use proptest::prelude::*;
+
+        /// A word written around a path: what comes before it, the path, and what comes after,
+        /// each with whether the path is still found there.
+        fn word() -> impl Strategy<Value = (String, Option<String>)> {
+            let before = prop::sample::select(vec![
+                ("", true),
+                ("/w/", true),
+                ("$root/", true),
+                ("sub/", true),
+                ("\"", true),
+                ("(", true),
+                ("x", false),
+            ]);
+            let path = prop::sample::select(vec![
+                ("scripts/a.sh", true),
+                ("scripts/b-c.sh", true),
+                ("scripts/sub/d.sh", false),
+                ("scripts/.sh", false),
+                ("scripts/e.ts", false),
+                ("other/f.sh", false),
+                ("g.sh", false),
+            ]);
+            let after = prop::sample::select(vec![
+                ("", true),
+                ("::close", true),
+                (",", true),
+                (")", true),
+                ("\"", true),
+                (".bak", false),
+            ]);
+            (before, path, after).prop_map(|((b, b_ok), (p, p_ok), (a, a_ok))| {
+                (
+                    format!("{b}{p}{a}"),
+                    (b_ok && p_ok && a_ok).then(|| p.to_owned()),
+                )
+            })
+        }
+
+        /// A guard file's text built of tables whose strings, as a value, in an array or as a
+        /// key, hold such words, under a comment naming another script; and the scripts in it.
+        fn guard_text() -> impl Strategy<Value = (String, BTreeSet<String>)> {
+            let separator = prop::sample::select(vec![" ", ", ", "\t", "::", " | "]);
+            let string = prop::collection::vec((word(), separator), 1..4);
+            prop::collection::vec((string, 0..3_u8), 1..5).prop_map(|tables| {
+                let mut sections = Vec::new();
+                let mut named = BTreeSet::new();
+                for (at, (words, place)) in tables.into_iter().enumerate() {
+                    let mut string = String::new();
+                    for ((word, found), separator) in words {
+                        string.push_str(&word);
+                        string.push_str(separator);
+                        named.extend(found);
+                    }
+                    let line = match place {
+                        0 => format!("v = '{string}'"),
+                        1 => format!("v = ['{string}', '--']"),
+                        _ => format!("'{string}' = 1"),
+                    };
+                    sections.push(format!("[t{at}]\n{line}\n"));
+                }
+                (
+                    format!("# scripts/z.sh\nn = 1\n{}", sections.concat()),
+                    named,
+                )
+            })
+        }
+
+        proptest! {
+            // Wherever a guard file writes a script, as a value, in an array or as a key, and
+            // whatever stands around it, it is found; nothing else is, nor a comment's.
+            #[test]
+            fn finds_each_script_a_guard_file_names_and_nothing_else(
+                (text, named) in guard_text(),
+            ) {
+                prop_assert_eq!(scripts_named(&text), Ok(named), "{}", text);
+            }
+
+            // A guard file is whatever the branch holds at HEAD: no text makes reading it panic,
+            // text that isn't TOML refuses every script, and what it finds is only ever a
+            // top-level script.
+            #[test]
+            fn any_guard_text_names_only_top_level_scripts_and_refuses_all_unless_it_is_toml(
+                text in any::<String>(),
+            ) {
+                match scripts_named(&text) {
+                    Ok(found) => {
+                        prop_assert!(text.parse::<toml::Table>().is_ok(), "{text:?}");
+                        prop_assert!(
+                            found.iter().all(|path| script_name(path).is_some()),
+                            "{found:?}"
+                        );
+                    }
+                    Err(_) => prop_assert!(text.parse::<toml::Table>().is_err(), "{text:?}"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_repository_s_cargo_config_and_signal_list_keep_its_test_runner_script_from_any_break() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut named = BTreeSet::new();
+        for (file, _) in SCRIPT_GUARDS {
+            if let Ok(text) = fs::read_to_string(root.join(file)) {
+                named.extend(scripts_named(&text).unwrap());
+            }
+        }
+        assert_eq!(
+            named,
+            BTreeSet::from(["scripts/capped-runner.sh".to_owned()])
+        );
+    }
+
+    #[test]
+    fn finds_a_package_s_folder_by_its_manifest_under_the_root() {
+        let metadata = json!({"packages": [
+            {"name": "x", "manifest_path": "/w/crates/x-dir/Cargo.toml"},
+            {"name": "out", "manifest_path": "/elsewhere/Cargo.toml"},
+        ]});
+        assert_eq!(
+            ["x", "out", "none"].map(|p| package_dir(&metadata, "/w", p)),
+            [Some("crates/x-dir/".to_owned()), None, None]
+        );
+    }
+
+    #[test]
+    fn takes_a_change_of_a_shell_script_s_whole_line_comment_for_no_change_of_code() {
+        const PATH: &str = "scripts/x.sh";
+        let head = "#!/bin/sh\n# what it does\nset -u\nacquire\n  # the read\nread_inputs\n";
+        let sourced = "# sourced, not run\nset -u\n";
+        let differs =
+            |head: &str, from: &str, to: &str| code_differs(PATH, head, &head.replace(from, to));
+        assert_eq!(
+            [
+                differs(head, "what it does", "what it did"),
+                differs(head, "the read", "a read"),
+                differs(
+                    head,
+                    "acquire\n  # the read\nread_inputs",
+                    "read_inputs\nacquire"
+                ),
+                differs(head, "#!/bin/sh", "#!/bin/bash"),
+                differs(head, "set -u", "set  -u"),
+                differs(sourced, "not run", "never run"),
+            ],
+            [false, false, true, true, false, false]
         );
     }
 }

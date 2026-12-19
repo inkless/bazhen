@@ -328,7 +328,8 @@ Every new test must be shown to fail without the code it covers.
   the file's other new tests; falsify counts a file's unreadable tests as one. A Rust
   test falsify didn't kill with a mutant of the change needs a control of its own: a commit
   whose message holds a ` ```diff ` block breaking code the test's crate compiles outside its
-  tests, and a line whose subject starts with the test's full path as nextest lists it:
+  tests, or a script at the top of `scripts/` that code names, and a line whose subject starts
+  with the test's full path as nextest lists it:
   `Control: <module::path::test_name>: <what you broke> -> <how the test failed>`. Falsify runs
   the break, as `rust.md` § Tests describes. A test a `Control:` line names takes no mutant, so
   a bare `Control:` line for a Rust test in a commit with no ` ```diff ` block, as branches
