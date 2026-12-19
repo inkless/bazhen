@@ -55,8 +55,9 @@ const GROUP_SAMPLE: Duration =
 /// slows must not fail the run; one that lives longer, such as `sudo node`, holds memory the cap
 /// can't see.
 pub(crate) const FOREIGN_SAMPLES: u32 = 20;
-// Under nextest's own grace of 10 s, so the group's kill lands before nextest kills the runner and
-// leaves the group with no one watching it.
+// A test binary's, and a run's once a second stop says someone means it. Under nextest's own grace
+// of 10 s, so the group's kill lands before nextest kills the runner and leaves the group with no
+// one watching it.
 const FORWARD_GRACE: Duration = Duration::from_secs(5);
 /// The exit code of a command that couldn't be started, as a shell gives one not found.
 const NOT_STARTED: i32 = 127;
@@ -273,8 +274,8 @@ fn systemctl(args: &[&str], limit: Duration) -> Result<Option<String>, RunError>
 /// Watches a scope's `systemd-run` until it ends, passing SIGTERM and SIGHUP on to the scope and
 /// SIGKILL after a grace, and sampling its counters as it goes. A copy of a stop passed on, within
 /// `REPEATED_STOP`, isn't passed on again: the scope's processes have it already. The grace is
-/// `STOPPED_RUN_GRACE` after a run's stop, for it to clean up, and `STOP_GRACE` after a test
-/// binary's.
+/// `STOPPED_RUN_GRACE` after a run's first stop, for it to clean up, and `STOP_GRACE` after a test
+/// binary's or a later stop.
 fn watch_scope(
     child: &mut std::process::Child,
     heard: &Heard,
@@ -324,12 +325,12 @@ fn watch_scope(
                     "SIGHUP"
                 };
                 systemctl(&["kill", &format!("--signal={name}"), unit], STEP_TIMEOUT)?;
-                let grace = if as_run {
+                let first = if as_run {
                     STOPPED_RUN_GRACE
                 } else {
                     STOP_GRACE
                 };
-                escalation.get_or_insert(Instant::now() + grace);
+                escalate(&mut escalation, stop, first, STOP_GRACE);
             }
         }
     }
@@ -770,15 +771,23 @@ fn not_started() -> Ended {
     }
 }
 
+/// Sets when the kill comes after a stop passed on: `first` from now after a first stop, `again`
+/// after a later one, unless one is due sooner already.
+fn escalate(escalation: &mut Option<Instant>, stop: Stop, first: Duration, again: Duration) {
+    let grace = if stop == Stop::First { first } else { again };
+    let at = Instant::now() + grace;
+    *escalation = Some(escalation.map_or(at, |due| due.min(at)));
+}
+
 /// Runs `bin` in a session, and so a group, of its own, out of reach of a terminal's job control,
 /// and, but for `Watch::None`, watches its memory. Past
 /// the memory cap the group gets SIGKILL at once (at gigabytes a second, a grace period is
 /// gigabytes more); past the time cap, or on a SIGTERM, SIGHUP or SIGINT passed on to it, SIGTERM
 /// (or that signal), then SIGKILL if it hasn't gone. A copy of a stop passed on, within
 /// `REPEATED_STOP`, isn't passed on again, so the command hears each stop once. The kill comes
-/// `STOPPED_RUN_GRACE` after a stop to `as_run`, a run rather than a test binary, for it to clean
-/// up, and `FORWARD_GRACE` after a test binary's. Once the command has gone, whatever it left in
-/// its group is killed, and with `as_run` counted first.
+/// `STOPPED_RUN_GRACE` after the first stop to `as_run`, a run rather than a test binary, for it to
+/// clean up, and `FORWARD_GRACE` after a test binary's or a later stop. Once the command has gone,
+/// whatever it left in its group is killed, and with `as_run` counted first.
 ///
 /// # Errors
 ///
@@ -855,7 +864,7 @@ pub fn run_group(
                 let heard = stops.heard(started.elapsed());
                 if heard != Stop::Repeat {
                     stop(signal)?;
-                    escalation.get_or_insert(Instant::now() + first);
+                    escalate(&mut escalation, heard, first, FORWARD_GRACE);
                 }
             }
         }

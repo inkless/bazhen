@@ -677,6 +677,25 @@ fn a_watched_run_has_time_to_clean_up_after_a_stop_and_a_test_binary_does_not() 
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_watched_run_is_killed_soon_after_a_second_stop_well_inside_a_runs_grace() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("second-stop").unwrap();
+    let pid_file = scratch.path("pid");
+    let (mut capped, shell) = started(&RUN, "trap '' TERM", &pid_file).unwrap();
+    terms(&capped, 2, REPEATED_STOP + Duration::from_millis(600)).unwrap();
+    let second = Instant::now();
+    let status = ended(&mut capped, shell, Duration::from_secs(15)).unwrap();
+    let took = second.elapsed();
+    assert!(
+        status.is_some()
+            && took < Duration::from_secs(10)
+            && within(Duration::from_secs(2), || gone(shell)),
+        "{status:?} after {took:?}"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn a_watched_run_counts_what_its_command_left_but_not_what_was_ending() {
     bazhen_test_signal::require_sandbox().unwrap();
     let left = watched("sh", &["-c", LEAVES_ONE], CAP).unwrap();
