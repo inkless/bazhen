@@ -69,8 +69,9 @@ function pressed(
   if (typed) {
     if (typing || held.some((m) => m !== "shift")) return false;
     const named = modifiers.includes("shift");
-    const shifted = event.shiftKey ? named || shiftTypes(key) : !named;
-    return shifted && event.key.toLowerCase() === key;
+    if (named && !event.shiftKey) return false;
+    if (event.shiftKey && !named && !shiftTypes(key)) return false;
+    return event.key.toLowerCase() === key;
   }
   if (held.join("+") !== modifiers.join("+")) return false;
   const code = Object.hasOwn(PRESS_CODES, key) ? PRESS_CODES[key] : undefined;
@@ -78,9 +79,9 @@ function pressed(
 }
 
 /**
- * Whether Shift may be what typed `key`, a typed chord's key, when the chord doesn't name Shift: a
- * character Shift doesn't case, as "?" is, or the digits on a French layout. Shift makes a letter its
- * capital, which `shift+k` names, and types no other space or named key.
+ * Whether Shift may have typed a typed chord's `key` when the chord doesn't name Shift: a character
+ * Shift doesn't case, as "?" or a digit on a French layout. A letter's capital is `shift+k`'s, and
+ * Shift never types a space or a named key.
  */
 function shiftTypes(key: string): boolean {
   return key !== " " && key.toUpperCase() === key.toLowerCase();

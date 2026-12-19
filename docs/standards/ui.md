@@ -358,7 +358,9 @@ One listener, in the window's capture, before xterm.js and React Aria, matches t
 - a chord with Ctrl, Alt or Meta by where its key sits (`event.code`), so a keyboard layout,
   Option, or the Shift that Mod holds off a Mac doesn't change it;
 - a typed key, such as `?`, by the character it types, and never while focus is where a key types
-  text: a field or a terminal;
+  text: a field or a terminal. Shift is held exactly when the chord names it, unless the character
+  is one Shift doesn't case, other than the space, which Shift may have typed: `k` doesn't fire on
+  Shift+K, and `?` fires on Shift+/;
 - nothing while an input method composes, and never F6, which is the terminal's or the landmarks'.
 
 A key it matches is kept from the rest of the page, so a terminal's program is sent nothing for it.

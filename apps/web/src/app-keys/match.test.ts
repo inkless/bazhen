@@ -22,6 +22,7 @@ const LINUX = false;
 const LINUX_MOD = { ctrl: true, shift: true };
 const MAC_MOD = { meta: true };
 const WITH_OPTION = [...DEFAULT_BINDINGS, { action: "details.toggle", chords: ["mod+alt+b"] }];
+const alone = (chord: string) => [{ action: chord, chords: [chord] }];
 
 describe("matchAppKey", () => {
   it("matches a chord with Mod by where its key sits, on a Mac and elsewhere", () => {
@@ -101,7 +102,9 @@ describe("matchAppKey", () => {
       press("K", "KeyK", { shift: true }),
       // Caps Lock types the capital without Shift.
       press("K", "KeyK"),
+      press(" ", "Space"),
       press(" ", "Space", { shift: true }),
+      press("Escape", "Escape"),
       press("Escape", "Escape", { shift: true }),
       press("?", "Slash", { shift: true }),
     ];
@@ -109,10 +112,23 @@ describe("matchAppKey", () => {
       "k",
       "shift+k",
       "k",
+      "space",
       null,
+      "escape",
       null,
       "shortcuts",
     ]);
+  });
+
+  it("takes a character Shift doesn't case with Shift held, as a French layout types its digits", () => {
+    const shifted = press("1", "Digit1", { shift: true });
+    const plain = press("1", "Digit1");
+    expect([
+      matchAppKey(shifted, alone("1"), LINUX, false),
+      matchAppKey(shifted, alone("shift+1"), LINUX, false),
+      matchAppKey(plain, alone("1"), LINUX, false),
+      matchAppKey(plain, alone("shift+1"), LINUX, false),
+    ]).toEqual(["1", "shift+1", "1", null]);
   });
 
   it("matches nothing while an input method composes", () => {
