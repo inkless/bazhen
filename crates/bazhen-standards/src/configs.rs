@@ -359,7 +359,6 @@ count_clean() {
 }
 began=$(cleans_so_far started)
 trap 'release; rm -f -- "$link"; rmdir -- "$run"' EXIT
-acquire
 cargo_build() {
   isolated build --package "$package" --bin "$bin" --message-format=json-render-diagnostics
 }
@@ -393,6 +392,7 @@ inputs() {
 }
 trusted=$build/trusted-$bin
 inputs=$(inputs) || inputs=
+acquire
 reused=0
 tried=0
 if [ -n "$inputs" ] && [ "$(cat -- "$trusted.inputs" 2>/dev/null)" = "$inputs" ]; then
@@ -412,6 +412,7 @@ if [ "$reused" = 0 ]; then
     [ "$ended" -gt "$began" ] && [ "$ended" -le "$started" ]; then
     : # Built on the clean a run ahead of this one made, which that run records.
   else
+    inputs=$(inputs) || inputs=
     rm -f -- "$trusted" "$trusted".* || refuse "couldn't remove $trusted, the last cleaned build's copy."
     rm -f -- "$cleans.started."* "$cleans.ended."*
     case $started in '' | 999999999) started=0 ;; esac
