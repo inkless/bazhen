@@ -19,6 +19,7 @@ use rustix::process::{Signal, WaitIdStatus};
 use bazhen_cgroup::ChildCgroup;
 use bazhen_host_guard::{Leads, SpawnedGroup};
 use bazhen_rails::SLICE;
+use bazhen_rails::stops::{Stop, Stops};
 
 use crate::args::Cap;
 use crate::caps::{CAPPED_ENV, Read, capped_scope, read_file, scope_argv, scope_cgroup};
@@ -270,7 +271,8 @@ fn systemctl(args: &[&str], limit: Duration) -> Result<Option<String>, RunError>
 }
 
 /// Watches a scope's `systemd-run` until it ends, passing SIGTERM and SIGHUP on to the scope and
-/// SIGKILL after a grace, and sampling its counters as it goes.
+/// SIGKILL after a grace, and sampling its counters as it goes. A copy of a stop passed on, within
+/// `REPEATED_STOP`, isn't passed on again: the scope's processes have it already.
 fn watch_scope(
     child: &mut std::process::Child,
     heard: &Heard,
@@ -279,6 +281,8 @@ fn watch_scope(
     reaper: Option<&Subreaper>,
 ) -> Result<Status, RunError> {
     let mut escalation: Option<Instant> = None;
+    let mut stops = Stops::default();
+    let started = Instant::now();
     let command = child.id();
     loop {
         sample();
@@ -307,6 +311,10 @@ fn watch_scope(
                 reaper.sweep(&[command]);
             }
             if signal == libc::SIGTERM || signal == libc::SIGHUP {
+                let stop = stops.heard(started.elapsed());
+                if stop == Stop::Repeat {
+                    continue;
+                }
                 let name = if signal == libc::SIGTERM {
                     "SIGTERM"
                 } else {
@@ -321,11 +329,11 @@ fn watch_scope(
 
 /// Runs a command in a capped scope. Signals reach the whole scope through systemd, which also
 /// reaches processes in other groups (nextest gives each test its own), and a scope that outlives
-/// a stop request by 10 s is killed. Once the command has gone, so does its scope: whatever it left
-/// behind, counted first, would otherwise run on to the time cap, holding cargo's lock. The child
-/// stays in this process's group, so a signal to the group, from nextest or a terminal, reaches it
-/// too; SIGINT is therefore only waited out, since a second one makes vitest and pnpm abandon
-/// their cleanup.
+/// a stop request by its grace (`watch_scope`) is killed. Once the command has gone, so does its
+/// scope: whatever it left behind, counted first, would otherwise run on to the time cap, holding
+/// cargo's lock. The child stays in this process's group, so a signal to the group, from nextest
+/// or a terminal, reaches it too; SIGINT is therefore only waited out, since a second one makes
+/// vitest and pnpm abandon their cleanup.
 ///
 /// A kill the command outlived goes uncounted when the command exits before the counter is read
 /// again, taking the scope with it. `as_run`, for a run rather than a test binary, reads the
@@ -758,8 +766,9 @@ fn not_started() -> Ended {
 /// and, but for `Watch::None`, watches its memory. Past
 /// the memory cap the group gets SIGKILL at once (at gigabytes a second, a grace period is
 /// gigabytes more); past the time cap, or on a SIGTERM, SIGHUP or SIGINT passed on to it, SIGTERM
-/// (or that signal), then SIGKILL if it hasn't gone. Once the command has gone, whatever it left in
-/// its group is killed, and with `counts_leftover` counted first.
+/// (or that signal), then SIGKILL if it hasn't gone. A copy of a stop passed on, within
+/// `REPEATED_STOP`, isn't passed on again, so the command hears each stop once. Once the command
+/// has gone, whatever it left in its group is killed, and with `counts_leftover` counted first.
 ///
 /// # Errors
 ///
@@ -793,6 +802,7 @@ pub fn run_group(
     let mut weighed = Weighed::default();
     let mut escalation: Option<Instant> = None;
     let mut escalated = false;
+    let mut stops = Stops::default();
     // The first sample comes one interval in, as the TS watchdog's first tick did.
     let mut next_sample = (watching != Watch::None).then_some(started + GROUP_SAMPLE);
     let status = loop {
@@ -827,8 +837,11 @@ pub fn run_group(
                 reaper.sweep(&[raw]);
             }
             if signal != libc::SIGCHLD {
-                stop(signal)?;
-                escalation.get_or_insert(Instant::now() + FORWARD_GRACE);
+                let heard = stops.heard(started.elapsed());
+                if heard != Stop::Repeat {
+                    stop(signal)?;
+                    escalation.get_or_insert(Instant::now() + FORWARD_GRACE);
+                }
             }
         }
     };

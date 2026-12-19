@@ -8,13 +8,14 @@
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use bazhen_capped::{
     Around, CAPPED_ENV, Cap, KILLS_ENV, RUN_ENV, Status, Watch, capped_scope, cpu_limit,
     owned_argv, read_file, run_group,
 };
+use bazhen_rails::stops::REPEATED_STOP;
 use rustix::process::{Pid, Signal};
 
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
@@ -587,6 +588,63 @@ fn a_watched_run_takes_what_its_command_left_even_one_that_ignores_sigterm() {
     let pid = pid_in(&pid_file).unwrap();
     // Killed, it lingers only until whatever inherited it reaps it.
     assert!(within(Duration::from_secs(2), || gone(pid)));
+}
+
+/// capped started with `args`, its command a shell running `script`, which writes its pid to
+/// `pid_file` once its traps are set: capped, and the shell, which leads its group.
+fn started(args: &[&str], script: &str, pid_file: &Path) -> Result<(Child, Pid)> {
+    let script = format!(
+        "{script}\necho $$ > '{}'\nwhile :; do sleep 0.05; done",
+        pid_file.display()
+    );
+    let mut command = capped(args);
+    command
+        .args(["--", "sh", "-c", &script])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let child = command.spawn()?;
+    if !within(Duration::from_secs(10), || pid_in(pid_file).is_some()) {
+        return Err("the run's shell never wrote its pid".into());
+    }
+    let shell = pid_in(pid_file).ok_or("no pid")?;
+    Ok((child, shell))
+}
+
+const RUN: [&str; 4] = ["--memory", "1G", "--time", "2m"];
+
+/// SIGTERMs to capped, `apart` between them.
+fn terms(capped: &Child, count: u32, apart: Duration) -> Result<()> {
+    for sent in 0..count {
+        if sent > 0 {
+            std::thread::sleep(apart);
+        }
+        bazhen_test_signal::signal(capped.id(), Signal::TERM)?;
+    }
+    Ok(())
+}
+
+/// How capped ended within `bound`, its shell's group killed whatever it did.
+fn ended(capped: &mut Child, shell: Pid, bound: Duration) -> Result<Option<ExitStatus>> {
+    let status = bazhen_test_signal::end_within(capped, bound)?;
+    let _ = bazhen_test_signal::signal_group(shell.as_raw_pid(), Signal::KILL);
+    Ok(status)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_watched_run_passes_on_each_stop_once_however_many_copies_of_it_arrive() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("copies").unwrap();
+    let (pid_file, heard) = (scratch.path("pid"), scratch.path("heard"));
+    let script = format!(r#"trap 'echo term >> "{}"' TERM"#, heard.display());
+    let (mut run, shell) = started(&RUN, &script, &pid_file).unwrap();
+    let count = || std::fs::read_to_string(&heard).map_or(0, |text| text.lines().count());
+    terms(&run, 3, Duration::from_millis(300)).unwrap();
+    std::thread::sleep(REPEATED_STOP);
+    terms(&run, 1, Duration::ZERO).unwrap();
+    let both = within(Duration::from_secs(2), || count() >= 2);
+    let status = ended(&mut run, shell, Duration::from_secs(10)).unwrap();
+    assert_eq!((both, count(), status.is_some()), (true, 2, true));
 }
 
 #[test]
