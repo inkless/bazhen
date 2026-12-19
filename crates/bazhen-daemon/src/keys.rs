@@ -12,7 +12,7 @@ use std::time::UNIX_EPOCH;
 use bazhen_client::{Unread, errno_name, read_regular};
 use bazhen_protocol::keys::{
     ACTION_CHORDS_MAX, ACTION_NAME_MAX, AppKey, Chords, KeysProblem, KeysResponse,
-    TERMINAL_TEXT_MAX, TerminalKey, action_name, canonical_chord, chord_keys,
+    TERMINAL_TEXT_MAX, TerminalKey, action_name, canonical_chord, chord_press,
 };
 use toml::de::{DeTable, DeValue};
 
@@ -196,40 +196,57 @@ fn app_keys(entries: &DeTable<'_>, problems: &mut Vec<KeysProblem>) -> Vec<AppKe
         .collect()
 }
 
-/// Why each action that shares its keys with another's, on Apple's platforms or elsewhere, can't
-/// be used: one file serves every device, so a chord two actions meet at on any is neither's.
+/// Why each action that shares a press with another's, on Apple's platforms or elsewhere, can't
+/// be used: one file serves every device, so a press two actions meet at on any is neither's.
 fn colliding(bound: &BTreeMap<String, (String, Vec<String>)>) -> BTreeMap<String, String> {
-    let mut why = BTreeMap::new();
-    for apple in [false, true] {
-        let mut by_keys: BTreeMap<String, Vec<(&str, &str)>> = BTreeMap::new();
-        for (action, (_, chords)) in bound {
-            for chord in chords {
-                by_keys
-                    .entry(chord_keys(chord, apple))
-                    .or_default()
-                    .push((action, chord));
-            }
+    let [off, on] = [false, true].map(|apple| meeting(bound, apple));
+    let actions: std::collections::BTreeSet<&str> = off.keys().chain(on.keys()).copied().collect();
+    actions
+        .into_iter()
+        .filter_map(|action| {
+            let (chord, other, theirs, press) = off.get(action).or_else(|| on.get(action))?;
+            let platform = match (off.get(action), on.get(action)) {
+                (Some(off), Some(on)) if off == on => "on every platform",
+                (Some(_), _) => "off Apple's platforms",
+                (None, _) => "on Apple's platforms",
+            };
+            let problem = if chord == theirs {
+                format!("{chord} is bound to {other} too")
+            } else if chord == press || theirs == press {
+                format!("{chord} is {theirs} {platform}, bound to {other}")
+            } else {
+                format!("{chord} is {press} {platform}, as {theirs} is, bound to {other}")
+            };
+            Some((action.to_owned(), problem))
+        })
+        .collect()
+}
+
+/// For each action one of whose chords another action's meets on Apple's platforms or elsewhere,
+/// the first such: its chord, the other action, that one's chord, and the press they share.
+fn meeting(
+    bound: &BTreeMap<String, (String, Vec<String>)>,
+    apple: bool,
+) -> BTreeMap<&str, (&str, &str, &str, String)> {
+    let mut by_press: BTreeMap<String, Vec<(&str, &str)>> = BTreeMap::new();
+    for (action, (_, chords)) in bound {
+        for chord in chords {
+            by_press
+                .entry(chord_press(chord, apple))
+                .or_default()
+                .push((action, chord));
         }
-        for held in by_keys.values() {
-            for (action, chord) in held {
-                let Some((other, theirs)) = held.iter().find(|(a, _)| a != action) else {
-                    continue;
-                };
-                let platform = if apple { "on" } else { "off" };
-                why.entry((*action).to_owned()).or_insert_with(|| {
-                    if chord == theirs {
-                        format!("{chord} is bound to {other} too")
-                    } else {
-                        format!(
-                            "{chord} is the same keys as {theirs}, bound to {other}, {platform} \
-                             Apple's platforms"
-                        )
-                    }
-                });
+    }
+    let mut met = BTreeMap::new();
+    for (press, held) in by_press {
+        for (action, chord) in &held {
+            if let Some((other, theirs)) = held.iter().find(|(a, _)| a != action) {
+                met.entry(*action)
+                    .or_insert_with(|| (*chord, *other, *theirs, press.clone()));
             }
         }
     }
-    why
+    met
 }
 
 /// `[app]`'s entries by their whole names, in the file's order. A table there is never an action's
@@ -588,22 +605,95 @@ mod tests {
             [
                 (
                     "app.\"agent.next\"",
-                    "meta+j is the same keys as mod+j, bound to agent.previous, on Apple's platforms"
+                    "meta+j is mod+j on Apple's platforms, bound to agent.previous"
                 ),
                 (
                     "app.\"agent.previous\"",
-                    "mod+j is the same keys as meta+j, bound to agent.next, on Apple's platforms"
+                    "mod+j is meta+j on Apple's platforms, bound to agent.next"
                 ),
                 (
                     "app.goto",
-                    "mod+k is the same keys as ctrl+shift+k, bound to tasks, off Apple's platforms"
+                    "mod+k is ctrl+shift+k off Apple's platforms, bound to tasks"
                 ),
                 (
                     "app.tasks",
-                    "ctrl+shift+k is the same keys as mod+k, bound to goto, off Apple's platforms"
+                    "ctrl+shift+k is mod+k off Apple's platforms, bound to goto"
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn two_actions_on_one_press_by_different_names_are_both_skipped_and_named() {
+        let cases = [
+            (
+                "mod+/",
+                "ctrl+shift+?",
+                "mod+/ is ctrl+shift+/ off Apple's platforms, as ctrl+shift+? is, bound to tasks",
+                "ctrl+shift+? is ctrl+shift+/ off Apple's platforms, as mod+/ is, bound to goto",
+            ),
+            (
+                "alt+k",
+                "alt+˚",
+                "alt+k is alt+˚ on Apple's platforms, bound to tasks",
+                "alt+˚ is alt+k on Apple's platforms, bound to goto",
+            ),
+            (
+                "?",
+                "shift+?",
+                "? is shift+? on every platform, bound to tasks",
+                "shift+? is ? on every platform, bound to goto",
+            ),
+            (
+                "ctrl+shift+1",
+                "ctrl+shift+!",
+                "ctrl+shift+1 is ctrl+shift+! on every platform, bound to tasks",
+                "ctrl+shift+! is ctrl+shift+1 on every platform, bound to goto",
+            ),
+            (
+                "alt+shift+?",
+                "alt+shift+/",
+                "alt+shift+? is alt+shift+/ off Apple's platforms, bound to tasks",
+                "alt+shift+/ is alt+shift+? off Apple's platforms, bound to goto",
+            ),
+        ];
+        for (ours, theirs, our_problem, their_problem) in cases {
+            let read =
+                parse_keys(format!("[app]\ngoto = \"{ours}\"\ntasks = \"{theirs}\"\n").as_bytes());
+            assert_eq!(app(&read), [], "{ours} {theirs}");
+            assert_eq!(
+                problems(&read),
+                [("app.goto", our_problem), ("app.tasks", their_problem)],
+            );
+        }
+    }
+
+    /// Pairs a press apart, as the page matches them: a chord that doesn't hold what typing its
+    /// character needs isn't the press that types it, and Shift counts beside a cased key.
+    #[test]
+    fn two_actions_a_press_apart_are_both_bound() {
+        for (ours, theirs) in [
+            ("?", "shift+/"),
+            ("ctrl+?", "ctrl+shift+/"),
+            ("ctrl+?", "ctrl+/"),
+            ("˚", "alt+k"),
+            ("˚", "k"),
+            ("mod+˙", "mod+alt+h"),
+            ("alt+˙", "alt+k"),
+            ("alt+shift+˚", "alt+shift+k"),
+            ("alt+shift+?", "alt+shift+¿"),
+            ("mod+å", "mod+alt+a"),
+            ("mod+ø", "mod+alt+o"),
+            ("mod+ß", "mod+alt+s"),
+            ("k", "shift+k"),
+            ("space", "shift+space"),
+            ("alt+space", "alt+\u{a0}"),
+        ] {
+            let read =
+                parse_keys(format!("[app]\ngoto = \"{ours}\"\ntasks = \"{theirs}\"\n").as_bytes());
+            assert_eq!(problems(&read), [], "{ours} {theirs}");
+            assert_eq!(app(&read).len(), 2, "{ours} {theirs}");
+        }
     }
 
     #[test]
@@ -623,9 +713,10 @@ needs-you = \"mod+shift+i\"\ngoto = \"mod+k\"\n",
         );
     }
 
-    /// Modifiers as a chord may write them, and keys, so two drawn chords often meet.
+    /// Modifiers as a chord may write them, and keys, so two drawn chords often meet, by name or
+    /// only by press.
     const WRITTEN: [&str; 6] = ["mod", "ctrl", "alt", "shift", "meta", "MOD"];
-    const KEYS: [&str; 3] = ["k", "K", "enter"];
+    const KEYS: [&str; 9] = ["k", "K", "enter", "/", "?", "1", "!", "˚", "¿"];
 
     fn written_chord() -> impl proptest::strategy::Strategy<Value = String> {
         use proptest::strategy::Strategy as _;
@@ -649,7 +740,7 @@ needs-you = \"mod+shift+i\"\ngoto = \"mod+k\"\n",
                 return Ok(());
             };
             let read = parse_keys(format!("[app]\ngoto = \"{a}\"\ntasks = \"{b}\"\n").as_bytes());
-            let meet = |apple| chord_keys(&ca, apple) == chord_keys(&cb, apple);
+            let meet = |apple| chord_press(&ca, apple) == chord_press(&cb, apple);
             if !meet(false) && !meet(true) {
                 proptest::prop_assert_eq!(read.app.len(), 2, "{:?} {:?}", a, b);
                 proptest::prop_assert!(read.problems.is_empty());
@@ -658,15 +749,17 @@ needs-you = \"mod+shift+i\"\ngoto = \"mod+k\"\n",
             proptest::prop_assert!(read.app.is_empty(), "{:?} {:?}", a, b);
             let said = problems(&read);
             let named = if ca == cb {
-                "too"
+                " too"
+            } else if meet(false) && meet(true) {
+                " on every platform, "
             } else if meet(false) {
-                "off Apple's platforms"
+                " off Apple's platforms, "
             } else {
-                "on Apple's platforms"
+                " on Apple's platforms, "
             };
             proptest::prop_assert_eq!(said.len(), 2);
             for (_, problem) in said {
-                proptest::prop_assert!(problem.ends_with(named), "{:?} {:?}: {}", a, b, problem);
+                proptest::prop_assert!(problem.contains(named), "{:?} {:?}: {}", a, b, problem);
             }
         }
     }
