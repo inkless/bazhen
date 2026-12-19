@@ -223,6 +223,160 @@ pub fn chord_keys(chord: &str, apple: bool) -> String {
     held.chain([key]).collect::<Vec<_>>().join("+")
 }
 
+/// What a US keyboard types with Shift, and the key it types it on.
+const SHIFTED: [(char, char); 20] = [
+    ('~', '`'),
+    ('!', '1'),
+    ('@', '2'),
+    ('#', '3'),
+    ('$', '4'),
+    ('%', '5'),
+    ('^', '6'),
+    ('&', '7'),
+    ('*', '8'),
+    ('(', '9'),
+    (')', '0'),
+    ('_', '-'),
+    ('{', '['),
+    ('}', ']'),
+    ('|', '\\'),
+    (':', ';'),
+    ('"', '\''),
+    ('<', ','),
+    ('>', '.'),
+    ('?', '/'),
+];
+
+/// What a Mac's US layout types with Option, and the key it types it on. Option with E, I, U, N or
+/// the backquote starts an accent and types nothing alone, so they have no glyph here.
+const OPTION: [(char, char); 42] = [
+    ('¡', '1'),
+    ('™', '2'),
+    ('£', '3'),
+    ('¢', '4'),
+    ('∞', '5'),
+    ('§', '6'),
+    ('¶', '7'),
+    ('•', '8'),
+    ('ª', '9'),
+    ('º', '0'),
+    ('–', '-'),
+    ('≠', '='),
+    ('œ', 'q'),
+    ('∑', 'w'),
+    ('®', 'r'),
+    ('†', 't'),
+    ('¥', 'y'),
+    ('ø', 'o'),
+    ('π', 'p'),
+    ('“', '['),
+    ('‘', ']'),
+    ('«', '\\'),
+    ('å', 'a'),
+    ('ß', 's'),
+    ('∂', 'd'),
+    ('ƒ', 'f'),
+    ('©', 'g'),
+    ('˙', 'h'),
+    ('∆', 'j'),
+    ('˚', 'k'),
+    ('¬', 'l'),
+    ('…', ';'),
+    ('æ', '\''),
+    ('Ω', 'z'),
+    ('≈', 'x'),
+    ('ç', 'c'),
+    ('√', 'v'),
+    ('∫', 'b'),
+    ('µ', 'm'),
+    ('≤', ','),
+    ('≥', '.'),
+    ('÷', '/'),
+];
+
+/// What a Mac's US layout types with Option and Shift, and the key it types it on, but for the
+/// capitals of `OPTION`'s glyphs, as Å: a chord names them by their lowercase, which is Option's.
+const OPTION_SHIFTED: [(char, char); 41] = [
+    ('⁄', '1'),
+    ('€', '2'),
+    ('‹', '3'),
+    ('›', '4'),
+    ('ﬁ', '5'),
+    ('ﬂ', '6'),
+    ('‡', '7'),
+    ('°', '8'),
+    ('·', '9'),
+    ('‚', '0'),
+    ('—', '-'),
+    ('±', '='),
+    ('„', 'w'),
+    ('´', 'e'),
+    ('‰', 'r'),
+    ('ˇ', 't'),
+    ('Á', 'y'),
+    ('¨', 'u'),
+    ('ˆ', 'i'),
+    ('∏', 'p'),
+    ('”', '['),
+    ('’', ']'),
+    ('»', '\\'),
+    ('Í', 's'),
+    ('Î', 'd'),
+    ('Ï', 'f'),
+    ('˝', 'g'),
+    ('Ó', 'h'),
+    ('Ô', 'j'),
+    ('\u{f8ff}', 'k'),
+    ('Ò', 'l'),
+    ('Ú', ';'),
+    ('¸', 'z'),
+    ('˛', 'x'),
+    ('◊', 'v'),
+    ('ı', 'b'),
+    ('˜', 'n'),
+    ('Â', 'm'),
+    ('¯', ','),
+    ('˘', '.'),
+    ('¿', '/'),
+];
+
+/// The key `typed` is typed on in `layer`, which `canonical_chord` names by its lowercase.
+fn typed_on(layer: &[(char, char)], typed: &str) -> Option<char> {
+    layer
+        .iter()
+        .find(|(glyph, _)| typed.chars().eq(glyph.to_lowercase()))
+        .map(|(_, key)| *key)
+}
+
+/// The press an app chord `canonical_chord` took is on Apple's platforms or elsewhere: the keys
+/// held, and the key pressed as it sits on a US keyboard. A chord's character is typed by a press
+/// that holds what typing it needs, so `ctrl+shift+?` is `ctrl+shift+/`, `?` is `shift+/`, and on a
+/// Mac `alt+˚` and `˚` are `alt+k`. Two chords one press answers can't be told apart by the page.
+#[must_use]
+pub fn chord_press(chord: &str, apple: bool) -> String {
+    let keys = chord_keys(chord, apple);
+    let mut parts: Vec<&str> = keys.split('+').collect();
+    let key = parts.pop().unwrap_or_default();
+    let (needs, on): (&[&str], Option<char>) = if let Some(on) = typed_on(&SHIFTED, key) {
+        (&["shift"], Some(on))
+    } else if !apple {
+        (&[], None)
+    } else if let Some(on) = typed_on(&OPTION, key) {
+        (&["alt"], Some(on))
+    } else if let Some(on) = typed_on(&OPTION_SHIFTED, key) {
+        (&["alt", "shift"], Some(on))
+    } else {
+        (&[], None)
+    };
+    let held = MODIFIERS
+        .iter()
+        .filter(|m| parts.contains(m) || needs.contains(m))
+        .map(|m| (*m).to_owned());
+    held.chain([on.map_or_else(|| key.to_owned(), String::from)])
+        .collect::<Vec<_>>()
+        .join("+")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,6 +466,32 @@ mod tests {
         assert_eq!(chord_keys("mod+ ", false), "ctrl+shift+ ");
         for apple in [true, false] {
             assert_eq!(chord_keys("ctrl+shift+enter", apple), "ctrl+shift+enter");
+        }
+    }
+
+    #[test]
+    fn a_chords_press_holds_what_typing_its_character_needs() {
+        let cases = [
+            ("ctrl+shift+?", false, "ctrl+shift+/"),
+            ("mod+/", false, "ctrl+shift+/"),
+            ("mod+/", true, "meta+/"),
+            ("?", true, "shift+/"),
+            ("shift+?", false, "shift+/"),
+            ("ctrl+?", false, "ctrl+shift+/"),
+            ("alt+˚", true, "alt+k"),
+            ("˚", true, "alt+k"),
+            ("mod+˙", true, "alt+meta+h"),
+            ("alt+¿", true, "alt+shift+/"),
+            ("alt+ω", true, "alt+z"),
+            ("alt+˚", false, "alt+˚"),
+            ("alt+´", true, "alt+shift+e"),
+            ("alt+é", true, "alt+é"),
+            ("mod+arrowup", false, "ctrl+shift+arrowup"),
+            ("mod+ ", true, "meta+ "),
+            ("k", true, "k"),
+        ];
+        for (chord, apple, press) in cases {
+            assert_eq!(chord_press(chord, apple), press, "{chord} apple={apple}");
         }
     }
 
