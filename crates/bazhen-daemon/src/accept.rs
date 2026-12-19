@@ -105,6 +105,16 @@ pub(crate) struct Held {
     _place: Arc<(OwnedSemaphorePermit, TaskTrackerToken)>,
 }
 
+#[cfg(test)]
+impl Held {
+    /// A place held by `permit` under a cap and `token` in a tracker, as a connection's is.
+    pub(crate) fn of(permit: OwnedSemaphorePermit, token: TaskTrackerToken) -> Self {
+        Self {
+            _place: Arc::new((permit, token)),
+        }
+    }
+}
+
 /// Whether a connection's request is held open for its answer, as a waiter is. When the daemon
 /// stops, a held connection is dropped unanswered, so its client asks again of the next daemon;
 /// one that answered quiet would end its client instead.

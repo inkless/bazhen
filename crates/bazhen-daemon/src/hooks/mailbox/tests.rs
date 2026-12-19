@@ -12,9 +12,10 @@ use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 use tokio_util::task::TaskTracker;
 
-use super::super::tests::{ROOT, its_tui};
+use super::super::tests::{ROOT, its_tui, until_at_turn};
 use super::super::{Connection, Hooks, acked, taken};
 use super::*;
+use crate::accept::Held as Place;
 use crate::agents::{Agents, AgentsDeps, prompts};
 use crate::budget::Budget;
 use crate::budget::tests::{Machine, roomy};
@@ -735,6 +736,52 @@ fn keeps_mail_from_the_waiter_while_the_inbox_can_answer_an_approval_and_offers_
     let while_held = f.steps();
     // Its client goes, as when the human answers in the TUI or the hook gives up.
     approval.abort();
+    let offered = f.answered(waiter).map(|reply| reply.offered);
+    assert_eq!(
+        (
+            while_held,
+            offered.is_some_and(|o| o.len() == 1 && o[0].starts_with(&format!("{id}-")))
+        ),
+        (vec!["queued".to_owned()], true)
+    );
+}
+
+#[test]
+fn offers_mail_held_back_by_an_approval_whose_client_went_before_it_read_the_answer() {
+    let f = fixture(long());
+    let (hooks, agent) = (&f.shared.hooks, &f.agent);
+    let (cap, places) = (Arc::new(tokio::sync::Semaphore::new(1)), TaskTracker::new());
+    let place = Place::of(
+        Arc::clone(&cap).try_acquire_owned().unwrap(),
+        places.token(),
+    );
+    let connection = Connection {
+        place: Some(place),
+        holdable: None,
+    };
+    let hook = f.hook_of("PermissionRequest", &asking());
+    let mut going = Box::pin(taken(
+        &f.shared,
+        hook,
+        None,
+        Some(its_tui()),
+        connection,
+        Instant::now(),
+    ));
+    f.runtime.block_on(async {
+        let held = hooks.turn(agent).await;
+        until_at_turn(hooks, agent, 2, &mut going).await;
+        drop(held);
+        places.close();
+        tokio::time::timeout(DEADLINE, places.wait())
+            .await
+            .expect("the approval's ingest never ended");
+    });
+    let waiter = f.hold(&asking());
+    let id = f.send("hello");
+    let while_held = f.steps();
+    // Its client goes with the answer sent to it and unread.
+    f.runtime.block_on(async move { drop(going) });
     let offered = f.answered(waiter).map(|reply| reply.offered);
     assert_eq!(
         (

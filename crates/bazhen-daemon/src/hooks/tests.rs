@@ -934,7 +934,7 @@ async fn until_waiting<F: Future + Unpin>(hooks: &Hooks, agent: &AgentId, ingest
 }
 
 /// Polls `ingesting` until `n` claims hold or wait on `agent`'s turn.
-async fn until_at_turn<F: Future + Unpin>(
+pub(super) async fn until_at_turn<F: Future + Unpin>(
     hooks: &Hooks,
     agent: &AgentId,
     n: usize,
