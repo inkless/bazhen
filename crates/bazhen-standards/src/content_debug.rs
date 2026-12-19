@@ -23,8 +23,9 @@ const LIST: &str = "standards/content.toml";
 /// on `_` and on case, and whose type holds text or a type that derives `Debug`, is content. A
 /// word with an `s` or an `ies` for its `y` counts.
 /// A const and not a list, so loosening it is a change someone reviews. `message` and `title`
-/// are left out: a message is mostly error text, and a title is a name.
-const VOCABULARY: [&str; 23] = [
+/// are left out: a message is mostly error text, and a title is a name. `words` is listed as it
+/// is, not as `word`: one word alone names an identifier as often as text (`LabelWord`).
+const VOCABULARY: [&str; 25] = [
     "argv",
     "body",
     "brief",
@@ -36,6 +37,7 @@ const VOCABULARY: [&str; 23] = [
     "input",
     "instructions",
     "note",
+    "out",
     "output",
     "params",
     "payload",
@@ -48,6 +50,7 @@ const VOCABULARY: [&str; 23] = [
     "stdout",
     "summary",
     "text",
+    "words",
 ];
 
 /// The words that, last in a name, make it name something of content and not content itself:
@@ -692,9 +695,45 @@ mod tests {
             ("promptHash", false),
             ("xdg_data_home", false),
             ("id_text", true),
+            ("words", true),
+            ("typed_words", true),
+            ("word_count", false),
+            ("words_hash", false),
+            ("out", true),
+            ("timeout", false),
+            ("outbox", false),
         ] {
             assert_eq!(names_content(name), content, "{name}");
         }
+    }
+
+    #[test]
+    fn flags_typed_words_and_text_being_written_out() {
+        let code = "#[derive(Debug)]\nstruct Problem {\n    words: String,\n    served: \
+                    String,\n}\n#[derive(Debug)]\nstruct Lines<'a> {\n    out: &'a mut \
+                    String,\n    open: bool,\n}\n#[derive(Debug)]\nstruct Parsed {\n    words: \
+                    Vec<String>,\n}\n";
+        assert_eq!(
+            found(&[(LIB, code)], &lists(&[], &[])),
+            [
+                "content-debug.derived crates/a/src/lib.rs:3 crates/a/src/lib.rs::Problem.words",
+                "content-debug.derived crates/a/src/lib.rs:8 crates/a/src/lib.rs::Lines.out",
+                "content-debug.derived crates/a/src/lib.rs:13 crates/a/src/lib.rs::Parsed.words",
+            ]
+        );
+    }
+
+    /// `word` alone isn't content yet: it names a label's key or value as often as text, and
+    /// counting it would flag `LabelWord`. A change that counts it fails here, so it is seen.
+    #[test]
+    fn reads_no_single_word_and_no_words_that_hold_no_text() {
+        let code = "#[derive(Debug)]\nstruct Label {\n    word: String,\n}\n#[derive(Debug)]\n\
+                    struct LabelWord(String);\n#[derive(Debug)]\nstruct Counted {\n    words: \
+                    usize,\n    word_count: usize,\n    words_hash: String,\n}\n";
+        assert_eq!(
+            found(&[(LIB, code)], &lists(&[], &[])),
+            Vec::<String>::new()
+        );
     }
 
     #[test]

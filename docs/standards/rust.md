@@ -540,11 +540,11 @@ The standards check (`content_debug.rs`) fails on a type that derives `Debug`, p
 - **Its type** holds bytes or JSON (`Vec<u8>`, `[u8]`, `[u8; N]`, `VecDeque<u8>`, `Bytes`,
   `RawValue`, `serde_json::Value`, by its path, a `use` of it, a rename, a glob or a type alias),
   whatever the field is called.
-- **Its name** holds a word of the rule's vocabulary (`body`, `prompt`, `text`, `output`, …), or
-  its plural (`bodies`), and its type holds text (`String`, `str`, `OsString`, `OsStr`,
-  `CString`, `CStr`, `char`) or a tuple struct of the workspace that derives `Debug` over text
-  (`brief: Bounded`, where `Bounded(String)` derives it). A tuple field is named by its variant
-  or its struct. A name ending in `id`, `hash` or `home` names something of content and not
+- **Its name** holds a word of the rule's vocabulary (`body`, `prompt`, `text`, `output`, `out`,
+  `words`, …), or its plural (`bodies`), and its type holds text (`String`, `str`, `OsString`,
+  `OsStr`, `CString`, `CStr`, `char`) or a tuple struct of the workspace that derives `Debug` over
+  text (`brief: Bounded`, where `Bounded(String)` derives it). A tuple field is named by its
+  variant or its struct. A name ending in `id`, `hash` or `home` names something of content and not
   content.
 
 A field that isn't content is listed in `NOT_CONTENT` (`standards/content.toml`) with why, and a
@@ -554,7 +554,9 @@ fails, so the list can't go stale.
 The check reads names and types, so it has limits:
 
 - A `String` of content under a name outside the vocabulary gets through. `message` and `title`
-  are left out on purpose: a message is mostly an error's text, and a title is a name.
+  are left out on purpose: a message is mostly an error's text, and a title is a name. So is a
+  lone `word`: `words` is in the vocabulary as it is, since one word names an identifier as often
+  as text (`LabelWord`).
 - It doesn't read a hand-written `Debug`, so a type that writes one and prints content is
   unseen, and so is a field of that type.
 - A type is known by its name: one its own crate names, or else any crate's of that name, since

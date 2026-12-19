@@ -48,12 +48,28 @@ const SWITCHES: [&str; 10] = [
 ];
 
 /// What the command line said.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub(crate) struct Parsed {
     /// The words that aren't options, in order.
     words: Vec<String>,
     /// Each option given, in the order it first came, with its value and its place.
     options: Vec<(&'static str, Option<String>, usize)>,
+}
+
+/// The words and an option's value can be a mail's text, a brief or a note: the words show only
+/// how many there are, and each option its name, its value's length and its place.
+impl std::fmt::Debug for Parsed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let options: Vec<(&str, Option<usize>, usize)> = self
+            .options
+            .iter()
+            .map(|(name, value, at)| (*name, value.as_ref().map(String::len), *at))
+            .collect();
+        f.debug_struct("Parsed")
+            .field("words", &self.words.len())
+            .field("options", &options)
+            .finish()
+    }
 }
 
 /// A command line that doesn't parse; the message says why.
@@ -184,6 +200,7 @@ impl Parsed {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::redaction::hides_the_secret;
 
     fn parse_line(line: &[&str]) -> Result<Parsed, BadLine> {
         parse(line.iter().map(OsString::from).collect())
@@ -233,5 +250,23 @@ mod tests {
         let p = parse_line(&["agents", "send", "a", "--", "--all", "-x"]).unwrap();
         assert_eq!(p.words_from(2), ["a", "--all", "-x"]);
         assert!(!p.has("all"));
+    }
+
+    #[test]
+    fn a_command_line_shows_how_many_words_and_how_long_each_value_but_never_one() {
+        let p = parse_line(&[
+            "agents",
+            "send",
+            "a",
+            "export TOKEN=s3cret",
+            "--note",
+            "s3cret",
+            "--wait",
+        ])
+        .unwrap();
+        hides_the_secret(
+            &p,
+            &["words: 4", "(\"note\", Some(6), ", "(\"wait\", None, "],
+        );
     }
 }

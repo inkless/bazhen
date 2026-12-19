@@ -75,7 +75,6 @@ impl Out for Count {
     }
 }
 
-#[derive(Debug)]
 struct Bounded<'a> {
     out: &'a mut String,
     left: usize,
