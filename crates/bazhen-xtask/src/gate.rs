@@ -221,6 +221,10 @@ const CONTAINMENT_PROFILE: [&str; 2] = ["--profile", "containment"];
 /// What `test-make-dev` adds to `test-all`: the profile `.config/nextest.toml` gives `make dev`'s
 /// tests, which are ignored as signalling processes, as every test that starts a daemon is.
 const MAKE_DEV_PROFILE: [&str; 2] = ["--profile", "make-dev"];
+/// What `test-make-dev` builds in place of `test-all`'s whole workspace: the one binary its profile
+/// runs, so it builds no crate's unit tests only to skip them: bazhen-daemon's alone took the
+/// build near `make test-api`'s memory cap.
+const MAKE_DEV_SCOPE: [&str; 4] = ["-p", "bazhen-daemon-bin", "--test", "make_dev"];
 /// What `test-holder` adds to `test-all`: the holder's crate, whose `tests/binary` runs the holder
 /// through its binary, and the stand-in daemon's, whose `tests/chaos.rs` deals holders a daemon's
 /// faults.
@@ -283,7 +287,17 @@ impl Gate {
             Self::TestAll => vec![TEST_ALL.to_vec()],
             Self::TestNamespace => vec![[TEST, &NAMESPACE_PROFILE[..]].concat()],
             Self::TestContainment => vec![[TEST_ALL, &CONTAINMENT_PROFILE[..]].concat()],
-            Self::TestMakeDev => vec![[TEST_ALL, &MAKE_DEV_PROFILE[..]].concat()],
+            Self::TestMakeDev => vec![
+                TEST_ALL
+                    .iter()
+                    .flat_map(|arg| match *arg {
+                        "--workspace" => &MAKE_DEV_SCOPE[..],
+                        _ => std::slice::from_ref(arg),
+                    })
+                    .chain(&MAKE_DEV_PROFILE)
+                    .copied()
+                    .collect(),
+            ],
             Self::TestHolder => vec![[TEST_ALL, &HOLDER_FILTER[..]].concat()],
             Self::Coverage => vec![COVERAGE.to_vec()],
         }
@@ -1396,15 +1410,17 @@ mod tests {
     }
 
     #[test]
-    fn runs_test_make_dev_as_test_all_with_its_ignored_tests_in_the_make_dev_profile() {
+    fn runs_test_make_dev_as_test_all_built_for_the_make_dev_binary_alone_in_its_profile() {
         let command = &Gate::TestMakeDev.commands()[0];
-        let extra: Vec<&str> = command
-            .iter()
-            .copied()
-            .filter(|a| !TEST_ALL.contains(a))
-            .collect();
-        assert_eq!(extra, ["--profile", "make-dev"]);
-        assert_eq!(command[..TEST_ALL.len()], *TEST_ALL);
+        let workspace = TEST_ALL.iter().position(|a| *a == "--workspace").unwrap();
+        let want: Vec<&str> = [
+            &TEST_ALL[..workspace],
+            &["-p", "bazhen-daemon-bin", "--test", "make_dev"],
+            &TEST_ALL[workspace + 1..],
+            &["--profile", "make-dev"],
+        ]
+        .concat();
+        assert_eq!(*command, want);
         assert!(command.windows(2).any(|w| w == ["--run-ignored", "all"]));
     }
 

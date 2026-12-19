@@ -375,7 +375,8 @@ also left out of every other profile: its tests start holders in scopes of a sys
 which only CI's containment job gives, and are ignored as signalling processes, as every test that
 starts a holder is. It refuses to run off a sandbox too. `test-make-dev` is
 `test-all` in nextest's `make-dev` profile, which runs only the daemon's `make_dev` test binary,
-left out of every other profile: its tests run `make dev`, whose release daemon only
+left out of every other profile, and builds only that binary (`-p bazhen-daemon-bin --test
+make_dev`), not the whole workspace: its tests run `make dev`, whose release daemon only
 `make test-api` builds before it runs them. It refuses to run off a sandbox too. `test-holder` is
 `test-all` narrowed by a
 filterset fixed in xtask to the packages `bazhen-holder` and `bazhen-stand-in-daemon`: the
