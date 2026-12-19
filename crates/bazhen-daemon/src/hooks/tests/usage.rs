@@ -47,10 +47,10 @@ impl Fixture {
         let token = Some(self.token());
         let answered = taken(
             &self.shared,
-            &hook,
+            hook,
             token,
             Some(its_tui()),
-            None,
+            Connection::default(),
             Instant::now(),
         );
         tokio::time::timeout(STATUS_LINE_CLIENT, answered)
@@ -448,10 +448,10 @@ fn says_at_debug_why_it_dropped_a_status_line() {
     let unread = PeerRead::Unread("its caller left".to_owned());
     runtime().block_on(taken(
         &f.shared,
-        &hook,
+        hook,
         Some(f.token()),
         Some(unread),
-        None,
+        Connection::default(),
         Instant::now(),
     ));
     let text = said.text();
