@@ -536,6 +536,8 @@ describe("caseClashFailures", () => {
       "Web/a.ts and web/a.tsx compile to the same outputs, Web/a.js and .d.ts, and differ " +
         "in case in their folder, which a case-insensitive filesystem, such as the macOS and " +
         "Windows defaults, can't tell apart; rename one.",
+      "Web/ and web/ are folders that differ only in case, which a case-insensitive filesystem, " +
+        "such as the macOS and Windows defaults, can't tell apart; rename one.",
     ]);
     expect(caseClashFailures(["Web/A.ts", "web/a.js"])[0]).toContain(
       "differ in case in their folder and name",
@@ -579,6 +581,81 @@ describe("caseClashFailures", () => {
     expect(caseClashFailures(["web/a.ts", "web/a.mts", "web/A.mts"])).toEqual([
       "web/A.mts and web/a.mts differ only in case, which a case-insensitive filesystem, such " +
         "as the macOS and Windows defaults, can't tell apart; rename one.",
+    ]);
+  });
+
+  it("names a file beside a folder that differs from it only in case", () => {
+    expect(caseClashFailures(["docs/readme", "docs/Readme/a.md"])).toEqual([
+      "docs/readme is a file and docs/Readme/ is a folder; they differ only in case, which a " +
+        "case-insensitive filesystem, such as the macOS and Windows defaults, can't tell apart; " +
+        "rename one.",
+    ]);
+    expect(caseClashFailures(["a/foo", "a/Foo/x.ts"])).toHaveLength(1);
+    expect(caseClashFailures(["a/foo", "a/Foo/b/x.ts"])).toHaveLength(1);
+  });
+
+  it("names a file and folder once however many files the folder holds", () => {
+    expect(caseClashFailures(["foo", "Foo/a.ts", "Foo/b.ts", "Foo/c/d.ts"])).toEqual([
+      "foo is a file and Foo/ is a folder; they differ only in case, which a case-insensitive " +
+        "filesystem, such as the macOS and Windows defaults, can't tell apart; rename one.",
+    ]);
+  });
+
+  it("names two folders that differ only in case, which merge on a case-insensitive filesystem", () => {
+    expect(caseClashFailures(["web/Foo/a.ts", "web/foo/b.ts"])).toEqual([
+      "web/Foo/ and web/foo/ are folders that differ only in case, which a case-insensitive " +
+        "filesystem, such as the macOS and Windows defaults, can't tell apart; rename one.",
+    ]);
+  });
+
+  it("names a clashing folder once, not again for each folder inside it", () => {
+    expect(caseClashFailures(["A/x/f.ts", "a/x/g.ts"])).toEqual([
+      "A/ and a/ are folders that differ only in case, which a case-insensitive filesystem, " +
+        "such as the macOS and Windows defaults, can't tell apart; rename one.",
+    ]);
+  });
+
+  it("names the folders that clash within one parent, however many spellings another parent has", () => {
+    expect(
+      caseClashFailures(["A/b/x", "a/B/x", "a/b/x"]).filter((f) => f.includes("are folders")),
+    ).toEqual([
+      "A/ and a/ are folders that differ only in case, which a case-insensitive filesystem, " +
+        "such as the macOS and Windows defaults, can't tell apart; rename one.",
+      "a/B/ and a/b/ are folders that differ only in case, which a case-insensitive filesystem, " +
+        "such as the macOS and Windows defaults, can't tell apart; rename one.",
+    ]);
+  });
+
+  it("names each spelling of a file beside a folder", () => {
+    expect(
+      caseClashFailures(["Foo", "foo", "FOO/x"]).filter((f) => f.includes("is a file")),
+    ).toEqual([
+      "Foo is a file and FOO/ is a folder; they differ only in case, which a case-insensitive " +
+        "filesystem, such as the macOS and Windows defaults, can't tell apart; rename one.",
+      "foo is a file and FOO/ is a folder; they differ only in case, which a case-insensitive " +
+        "filesystem, such as the macOS and Windows defaults, can't tell apart; rename one.",
+    ]);
+  });
+
+  it("names only the clash among near-misses: other spellings, other parents, other names", () => {
+    expect(
+      caseClashFailures([
+        "a",
+        "a/foo",
+        "b/Foo/x.ts",
+        "c/Foo/a.ts",
+        "c/Foo/b.ts",
+        "docs/Readme.md",
+        "docs/readme/a.md",
+        "docs/foo.ts",
+        "docs/Foo/a.ts",
+        "x/baz",
+        "x/Baz/y.ts",
+      ]),
+    ).toEqual([
+      "x/baz is a file and x/Baz/ is a folder; they differ only in case, which a " +
+        "case-insensitive filesystem, such as the macOS and Windows defaults, can't tell apart; " +
+        "rename one.",
     ]);
   });
 

@@ -501,9 +501,70 @@ function partsInOtherCase(first: string, second: string): string | undefined {
  * can't hold apart: paths equal once lower-cased, or sources of one output family whose stems are,
  * since they compile to the same files beside each other (see `OUTPUTS_BY_FAMILY`). The second also
  * catches `a.ts` beside `a.tsx`, which share their outputs on every filesystem, while `a.ts` beside
- * `a.mts` doesn't clash: they emit `a.js` and `a.mjs`.
+ * `a.mts` doesn't clash: they emit `a.js` and `a.mjs`. A file beside a folder, or a folder beside
+ * another, that agree once lower-cased clash too (see `folderClashFailures`).
  */
 export function caseClashFailures(files: readonly string[]): string[] {
+  return [...fileClashFailures(files), ...folderClashFailures(files)];
+}
+
+const CANT_TELL_APART =
+  "which a case-insensitive filesystem, such as the macOS and Windows defaults, can't tell apart; " +
+  "rename one.";
+
+/**
+ * Each folder a path in `files` sits in, spelled as it is, by its lower-cased path: git holds no
+ * folders, so they are the paths' prefixes.
+ */
+function foldersByLowerCase(files: readonly string[]): Map<string, string[]> {
+  const folders = new Map<string, string[]>();
+  for (const file of files.toSorted()) {
+    for (let end = file.indexOf("/"); end !== -1; end = file.indexOf("/", end + 1)) {
+      const folder = file.slice(0, end);
+      const spellings = folders.get(folder.toLowerCase());
+      if (spellings === undefined) folders.set(folder.toLowerCase(), [folder]);
+      else if (!spellings.includes(folder)) spellings.push(folder);
+    }
+  }
+  return folders;
+}
+
+/**
+ * Each file beside a folder, and each folder beside another, that a case-insensitive filesystem
+ * can't hold apart. The second merge into one folder there, which git then sees under two
+ * spellings. A folder inside a clashing one is left out: its own spellings differ only in the
+ * clash above it.
+ */
+function folderClashFailures(files: readonly string[]): string[] {
+  const filesByLowerCase = new Map<string, string[]>();
+  for (const file of files.toSorted()) {
+    const same = filesByLowerCase.get(file.toLowerCase());
+    if (same === undefined) filesByLowerCase.set(file.toLowerCase(), [file]);
+    else same.push(file);
+  }
+  const out: string[] = [];
+  for (const [lower, spellings] of foldersByLowerCase(files)) {
+    for (const file of filesByLowerCase.get(lower) ?? []) {
+      for (const folder of spellings) {
+        if (folder === file) continue;
+        out.push(
+          `${file} is a file and ${folder}/ is a folder; they differ only in case, ${CANT_TELL_APART}`,
+        );
+      }
+    }
+    const byParent = Map.groupBy(spellings, folderOf);
+    for (const [first, ...others] of byParent.values()) {
+      for (const other of others) {
+        out.push(
+          `${first}/ and ${other}/ are folders that differ only in case, ${CANT_TELL_APART}`,
+        );
+      }
+    }
+  }
+  return out;
+}
+
+function fileClashFailures(files: readonly string[]): string[] {
   const paths = new Map<string, string>();
   const stems = new Map<string, string>();
   const out: string[] = [];
