@@ -32,7 +32,7 @@ pub type Verdict = Result<(), String>;
 ///
 /// Why not, naming the first cap that reads back wrong, or the systemd that can't set it.
 pub fn judge_probe(cap: Cap, slice: u64, version: Option<u32>, got: &ProbeReading) -> Verdict {
-    let version = version.ok_or("systemd-run is missing")?;
+    let version = version.ok_or("systemd-run printed no version it can read")?;
     if version < MIN_SYSTEMD {
         return Err(format!("systemd {version} is older than {MIN_SYSTEMD}"));
     }
@@ -306,8 +306,11 @@ mod tests {
                 .is_err_and(|w| w.contains(&format!("older than {MIN_SYSTEMD}"))),
             "{old:?}"
         );
-        let missing = judge_probe(CAP, SLICE_MEMORY, None, &good());
-        assert_eq!(missing, Err("systemd-run is missing".to_owned()));
+        let unread = judge_probe(CAP, SLICE_MEMORY, None, &good());
+        assert_eq!(
+            unread,
+            Err("systemd-run printed no version it can read".to_owned())
+        );
     }
 
     const SAID: &str = "Failed to start transient scope unit: Connection reset by peer";
