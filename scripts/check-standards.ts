@@ -536,21 +536,29 @@ function foldersByLowerCase(files: readonly string[]): Map<string, string[]> {
  * clash above it.
  */
 function folderClashFailures(files: readonly string[]): string[] {
-  const lowerFiles = new Map(files.toSorted().map((file) => [file.toLowerCase(), file]));
+  const filesByLowerCase = new Map<string, string[]>();
+  for (const file of files.toSorted()) {
+    const same = filesByLowerCase.get(file.toLowerCase());
+    if (same === undefined) filesByLowerCase.set(file.toLowerCase(), [file]);
+    else same.push(file);
+  }
   const out: string[] = [];
   for (const [lower, spellings] of foldersByLowerCase(files)) {
-    const file = lowerFiles.get(lower);
-    if (file !== undefined) {
+    for (const file of filesByLowerCase.get(lower) ?? []) {
       for (const folder of spellings) {
+        if (folder === file) continue;
         out.push(
           `${file} is a file and ${folder}/ is a folder; they differ only in case, ${CANT_TELL_APART}`,
         );
       }
     }
-    const [first, ...others] = spellings;
-    for (const other of others) {
-      if (first === undefined || folderOf(first) !== folderOf(other)) continue;
-      out.push(`${first}/ and ${other}/ are folders that differ only in case, ${CANT_TELL_APART}`);
+    const byParent = Map.groupBy(spellings, folderOf);
+    for (const [first, ...others] of byParent.values()) {
+      for (const other of others) {
+        out.push(
+          `${first}/ and ${other}/ are folders that differ only in case, ${CANT_TELL_APART}`,
+        );
+      }
     }
   }
   return out;

@@ -615,6 +615,32 @@ describe("caseClashFailures", () => {
     ]);
   });
 
+  it("names the folders that clash within one parent, however many spellings another parent has", () => {
+    expect(
+      caseClashFailures(["A/b/x", "a/B/x", "a/b/x"]).filter((f) => f.includes("are folders")),
+    ).toEqual([
+      "A/ and a/ are folders that differ only in case, which a case-insensitive filesystem, " +
+        "such as the macOS and Windows defaults, can't tell apart; rename one.",
+      "a/B/ and a/b/ are folders that differ only in case, which a case-insensitive filesystem, " +
+        "such as the macOS and Windows defaults, can't tell apart; rename one.",
+    ]);
+  });
+
+  it("names each spelling of a file beside a folder", () => {
+    expect(
+      caseClashFailures(["Foo", "foo", "FOO/x"]).filter((f) => f.includes("is a file")),
+    ).toEqual([
+      "Foo is a file and FOO/ is a folder; they differ only in case, which a case-insensitive " +
+        "filesystem, such as the macOS and Windows defaults, can't tell apart; rename one.",
+      "foo is a file and FOO/ is a folder; they differ only in case, which a case-insensitive " +
+        "filesystem, such as the macOS and Windows defaults, can't tell apart; rename one.",
+    ]);
+  });
+
+  it("passes a file and a folder of one spelling, which a path list can't hold", () => {
+    expect(caseClashFailures(["a", "a/b"])).toEqual([]);
+  });
+
   it("passes a file beside a folder that differs in more than case", () => {
     expect(
       caseClashFailures(["docs/Readme.md", "docs/readme/a.md", "docs/foo.ts", "docs/Foo/a.ts"]),
