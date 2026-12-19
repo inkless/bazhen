@@ -242,7 +242,7 @@ impl Waits {
             store.reader()?.reads().message_states(&ids)
         })
         .await
-        .map_err(|err| Unread::Store(err.to_string()))?
+        .map_err(|err| Unread::Store(crate::joined::said(&err)))?
         .map_err(|err| Unread::Store(err.to_string()))?;
         found
             .into_iter()

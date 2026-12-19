@@ -508,6 +508,13 @@ The standards check refuses a binary's `main` that doesn't start with it. A bina
 default hook only from `PANIC_HOOK_EXEMPT` in `standards/crates.toml`, with why: tooling whose
 panic only a developer reads.
 
+In a build that unwinds, as the dev and test profiles do, a task's `JoinError` carries the
+task's panic message in its `Display` and its `Debug`, which the hook never sees. The release
+profile aborts on a panic, so this is defence in depth. A product crate tells such an error by
+kind alone, from `is_panic()` (`bazhen-daemon`'s `joined`, and `bazhen-runtime-holder`'s
+`how_it_ended`, which keeps a copy so the crate gains no dependency), and never formats it into a
+log, an error or a response.
+
 ## Logging
 
 Long-running processes log with `tracing`: structured fields (`terminal_id = %id`), not

@@ -218,7 +218,7 @@ async fn open_reader(store: &Writer) -> Result<bazhen_store::Reader, String> {
     let store = store.clone();
     tokio::task::spawn_blocking(move || store.reader().map_err(|err| err.to_string()))
         .await
-        .map_err(|err| err.to_string())
+        .map_err(|err| crate::joined::said(&err))
         .and_then(|open| open)
 }
 
@@ -239,7 +239,7 @@ async fn page(
         (reader, read)
     })
     .await
-    .map_err(|err| err.to_string())
+    .map_err(|err| crate::joined::said(&err))
 }
 
 /// The desktop, shown through `show`, told of what opens after the store's newest event now, on
@@ -264,7 +264,7 @@ pub(crate) async fn start(
             .map_err(|err| err.to_string())
     })
     .await
-    .map_err(|err| err.to_string())
+    .map_err(|err| crate::joined::said(&err))
     .and_then(|read| read);
     let cursor = match cursor {
         Ok(cursor) => cursor,

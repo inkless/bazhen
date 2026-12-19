@@ -251,7 +251,7 @@ pub(crate) async fn messages(State(shared): State<Shared>, PathId(reference): Pa
             &format!("no agent {reference}"),
         ),
         Ok(Err(err)) => internal(&err),
-        Err(err) => internal(&err),
+        Err(err) => internal(&crate::joined::said(&err)),
     }
 }
 
@@ -345,7 +345,7 @@ pub(crate) async fn worded(
     let mail = mail.clone();
     let wording = tokio::task::spawn_blocking(move || mail.now())
         .await
-        .map_err(|err| Sending::Internal(err.to_string()))?;
+        .map_err(|err| Sending::Internal(crate::joined::said(&err)))?;
     Ok(Some(Wording { caller, wording }))
 }
 
@@ -718,7 +718,10 @@ pub(crate) async fn resume_queued(shared: &Shared) {
             }
         }
         Ok(Err(err)) => tracing::warn!("bazhen: couldn't read queued mail at start: {err}"),
-        Err(err) => tracing::warn!("bazhen: couldn't read queued mail at start: {err}"),
+        Err(err) => tracing::warn!(
+            "bazhen: couldn't read queued mail at start: {}",
+            crate::joined::said(&err)
+        ),
     }
 }
 

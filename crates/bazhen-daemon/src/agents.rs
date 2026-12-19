@@ -547,7 +547,9 @@ impl Agents {
             .tracker
             .spawn(command(Arc::clone(self)))
             .await
-            .map_err(|err| AgentError::Internal(format!("an agent's command ended early: {err}")))?
+            .map_err(|err| {
+                AgentError::Internal(format!("an agent's command {}", crate::joined::ended(&err)))
+            })?
     }
 
     /// Runs `work` on the agents' tracker, which the daemon drains before it stops.
@@ -665,7 +667,12 @@ impl Agents {
                 Ok(DefaultAgentNameResponse { name, project })
             })
             .await
-            .map_err(|err| AgentError::Internal(format!("a default name's read ended: {err}")))?
+            .map_err(|err| {
+                AgentError::Internal(format!(
+                    "a default name's read {}",
+                    crate::joined::ended(&err)
+                ))
+            })?
     }
 
     /// Launches one agent, as `launch` does, for `by` when an agent launches it: the launch
@@ -878,7 +885,12 @@ impl Agents {
                 runtime.block_on(harness.past_sessions(&cwd, port))
             })
             .await
-            .map_err(|err| AgentError::Internal(format!("a past sessions list ended: {err}")))?;
+            .map_err(|err| {
+                AgentError::Internal(format!(
+                    "a past sessions list {}",
+                    crate::joined::ended(&err)
+                ))
+            })?;
         listed.map_err(|err| match err {
             LaunchError::Refused(why) => AgentError::HarnessRefused(format!(
                 "the folder's past sessions can't be listed: {}",
@@ -938,7 +950,12 @@ impl Agents {
                     .collect()
             })
             .await
-            .map_err(|err| AgentError::Internal(format!("a past sessions read ended: {err}")))??;
+            .map_err(|err| {
+                AgentError::Internal(format!(
+                    "a past sessions read {}",
+                    crate::joined::ended(&err)
+                ))
+            })??;
         Ok(past
             .into_iter()
             .zip(holders)
@@ -970,7 +987,10 @@ impl Agents {
             })
             .await
             .map_err(|err| {
-                AgentError::Internal(format!("a launch directory's check ended: {err}"))
+                AgentError::Internal(format!(
+                    "a launch directory's check {}",
+                    crate::joined::ended(&err)
+                ))
             })?
     }
 

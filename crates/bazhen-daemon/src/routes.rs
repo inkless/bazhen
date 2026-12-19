@@ -332,7 +332,7 @@ async fn health(
                 unreadable
             },
         }),
-        Err(err) => return internal(&err),
+        Err(err) => return internal(&crate::joined::said(&err)),
     };
     axum::Json(health).into_response()
 }
@@ -342,7 +342,7 @@ async fn roles(State(shared): State<Shared>) -> Response {
     let roles = Arc::clone(&shared.roles);
     match tokio::task::spawn_blocking(move || roles.current()).await {
         Ok(now) => axum::Json(now.response()).into_response(),
-        Err(err) => internal(&err),
+        Err(err) => internal(&crate::joined::said(&err)),
     }
 }
 
@@ -351,7 +351,7 @@ async fn keys(State(shared): State<Shared>) -> Response {
     let keys = Arc::clone(&shared.keys);
     match tokio::task::spawn_blocking(move || keys.current()).await {
         Ok(now) => axum::Json(now.as_ref()).into_response(),
-        Err(err) => internal(&err),
+        Err(err) => internal(&crate::joined::said(&err)),
     }
 }
 
@@ -449,7 +449,7 @@ pub(crate) async fn state(
             &needs.to_string(),
         ),
         Ok(Err(err)) => internal(&err),
-        Err(err) => internal(&err),
+        Err(err) => internal(&crate::joined::said(&err)),
     }
 }
 
@@ -535,7 +535,7 @@ async fn show_task(State(shared): State<Shared>, PathId(id): PathId) -> Response
         Ok(Ok(Some(detail))) => axum::Json(detail).into_response(),
         Ok(Ok(None)) => unknown(&id),
         Ok(Err(err)) => internal(&err),
-        Err(err) => internal(&err),
+        Err(err) => internal(&crate::joined::said(&err)),
     }
 }
 

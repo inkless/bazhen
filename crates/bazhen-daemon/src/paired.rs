@@ -106,7 +106,7 @@ async fn stored(
             )
         })),
         Ok(Err(err)) => Err(Box::new(internal(&err))),
-        Err(err) => Err(Box::new(internal(&err))),
+        Err(err) => Err(Box::new(internal(&crate::joined::said(&err)))),
     }
 }
 
@@ -352,7 +352,7 @@ pub(crate) async fn list(State(shared): State<Shared>) -> Response {
     match read {
         Ok(Ok(devices)) => Json(DevicesResponse { devices }).into_response(),
         Ok(Err(err)) => internal(&err),
-        Err(err) => internal(&err),
+        Err(err) => internal(&crate::joined::said(&err)),
     }
 }
 

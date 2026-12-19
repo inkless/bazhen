@@ -46,6 +46,17 @@ use crate::tags::{TerminalTags, decode_tags, encode_tags, unlinked};
 use crate::watch::Naming;
 use crate::watch::{Running, RuntimeEvent, Watches};
 
+/// How a task that ended without an answer is told. A panic's message can hold whatever the task
+/// held, so a join error is never formatted: it is told by kind alone. Kept in step with
+/// `bazhen-daemon`'s `joined::ended`, which the daemon's own sites use.
+fn how_it_ended(err: &tokio::task::JoinError) -> &'static str {
+    if err.is_panic() {
+        "panicked"
+    } else {
+        "was cancelled"
+    }
+}
+
 /// How long a holder has to answer `hello`, past which it counts as one that can't be read.
 pub const HELLO: Duration = Duration::from_secs(2);
 /// How long a holder has to answer a request once past `hello`.
@@ -1133,7 +1144,7 @@ impl HolderRuntime {
             .unwrap_or_else(|ended| {
                 Err(RuntimeError::Unstarted {
                     terminal_id,
-                    why: format!("its start ended early: {ended}"),
+                    why: format!("its start {}", how_it_ended(&ended)),
                 })
             })
     }
@@ -1498,7 +1509,10 @@ impl HolderRuntime {
         .await;
         match asked {
             Err(_) => Err("the kernel named no listener at its socket in time".to_owned()),
-            Ok(Err(failed)) => Err(format!("its listener couldn't be asked for: {failed}")),
+            Ok(Err(failed)) => Err(format!(
+                "its listener couldn't be asked for: the ask {}",
+                how_it_ended(&failed)
+            )),
             Ok(Ok(named)) => Ok(named),
         }
     }
@@ -2292,6 +2306,26 @@ mod tests {
 
     use super::*;
     use crate::fake_holder::{FakeHolder, fake_hello};
+
+    #[test]
+    fn tells_a_task_that_panicked_by_its_kind_and_never_by_its_message() {
+        block_on(async {
+            let secret = "typed-secret-4417";
+            let tasks = tokio_util::task::TaskTracker::new();
+            let panicked = tasks
+                .spawn(async move { panic!("typed {secret}") })
+                .await
+                .unwrap_err();
+            assert!(
+                format!("{panicked}").contains(secret),
+                "the control: tokio tells it"
+            );
+            assert_eq!(how_it_ended(&panicked), "panicked");
+            let aborted = tasks.spawn(std::future::pending::<()>());
+            aborted.abort();
+            assert_eq!(how_it_ended(&aborted.await.unwrap_err()), "was cancelled");
+        });
+    }
 
     #[test]
     fn a_launch_shows_its_program_and_how_many_arguments_but_never_an_argument() {

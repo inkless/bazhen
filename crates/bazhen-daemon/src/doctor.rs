@@ -544,7 +544,7 @@ pub(crate) async fn doctor(
     .await
     {
         Ok(read) => read,
-        Err(err) => return internal(&err),
+        Err(err) => return internal(&crate::joined::said(&err)),
     };
     (settled.web.app, settled.web.app_refused) = app;
     let agent = caller_of(caller).is_some();

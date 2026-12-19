@@ -658,7 +658,9 @@ impl Shells {
             .tracker
             .spawn(command(Arc::clone(self)))
             .await
-            .map_err(|err| ShellError::Internal(format!("a shell's command ended early: {err}")))?
+            .map_err(|err| {
+                ShellError::Internal(format!("a shell's command {}", crate::joined::ended(&err)))
+            })?
     }
 
     async fn write<T: Send + 'static>(
@@ -3521,6 +3523,27 @@ pub(crate) mod tests {
             }
             () = held.reached() => {}
         }
+    }
+
+    fn typing_into_a_panic(typed: &str) -> Result<ShellCommandResponse, ShellError> {
+        panic!("typed {typed}")
+    }
+
+    #[test]
+    fn tells_a_command_that_panicked_without_its_message() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let secret = "typed-secret-4417";
+            let told = h
+                .shells
+                .completing(|_| async move { typing_into_a_panic(secret) })
+                .await;
+            let Err(ShellError::Internal(why)) = told else {
+                panic!("not an internal failure: {told:?}")
+            };
+            assert!(why.contains("panicked"), "{why}");
+            assert!(!why.contains(secret), "{why}");
+        });
     }
 
     #[test]
