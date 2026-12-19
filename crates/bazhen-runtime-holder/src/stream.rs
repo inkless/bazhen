@@ -1568,7 +1568,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn an_attach_shows_how_long_its_vt_is_but_never_a_byte() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
             let attached = fixture.attach(None).await;
             let vt = attached.vt().len();
@@ -1585,25 +1585,7 @@ mod tests {
     use crate::locator::HolderRef;
     use crate::runtime::{HolderRuntime, RuntimeError, RuntimeOptions};
     use crate::sockets::HolderRoot;
-    use crate::test_support::{TempDir, block_on, me};
-
-    /// Runs `test` with the clock paused, moving a millisecond at a time once nothing else can
-    /// run: the sockets have their turns at each step, and no wait, the test's or the runtime's,
-    /// is a real one.
-    fn run<F: Future>(test: F) -> F::Output {
-        block_on(async {
-            tokio::time::pause();
-            let ticking = async {
-                loop {
-                    sleep(Duration::from_millis(1)).await;
-                }
-            };
-            match select(pin!(test), pin!(ticking)).await {
-                Either::Left((done, _)) => done,
-                Either::Right(_) => panic!("the clock stopped"),
-            }
-        })
-    }
+    use crate::test_support::{TempDir, block_on_paused, me};
 
     /// Waits for `done`, a millisecond at a time.
     async fn until(done: impl Fn() -> bool) {
@@ -2039,7 +2021,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn attaches_on_the_holders_snapshot_and_delivers_what_follows_it() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|a| a.after = vec![data(5, "ab")]);
             let mut attached = fixture.attach(None).await;
             assert_eq!(
@@ -2061,7 +2043,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn attaches_with_the_history_depth_its_holder_says_it_keeps() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|a| a.hello.history_lines = Count::new(321).unwrap());
             let attached = fixture.attach(None).await;
             assert_eq!(attached.history_lines.get(), 321);
@@ -2072,7 +2054,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn tells_a_respawn_before_the_next_processs_bytes_and_nothing_of_a_switch_of_screen() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let alternate = Alternate {
                 offset: Offset::new(3).unwrap(),
                 on: true,
@@ -2106,7 +2088,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn closes_a_stream_that_fell_behind_and_one_whose_holder_hung_up_saying_which() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let gap = Gap {
                 from: Offset::new(0).unwrap(),
                 to: Offset::new(9).unwrap(),
@@ -2136,7 +2118,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn waits_for_the_reader_to_report_the_applied_size_after_the_writer_accepts_a_resize() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|a| a.held = vec![(On::Reader, "stats")]);
             let mut attached = fixture.attach(None).await;
             let stream = Arc::new(attached.stream);
@@ -2174,7 +2156,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn reports_the_confirmed_reader_geometry_if_an_accepted_resize_produced_no_change() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
             let attached = fixture.attach(None).await;
             let before = attached.stream.size();
@@ -2196,7 +2178,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn fails_a_resize_the_writer_leaves_unanswered_and_sends_the_input_queued_behind_it() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = holding(vec![(On::Writer, "resize")]);
             let attached = fixture.attach(None).await;
             let stream = Arc::new(attached.stream);
@@ -2219,7 +2201,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn fails_a_snapshot_the_writer_leaves_unanswered() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = holding(vec![(On::Writer, "snapshot")]);
             let attached = fixture.attach(None).await;
             let failed = attached.stream.snapshot().await.unwrap_err();
@@ -2234,7 +2216,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn fails_a_resize_whose_size_the_reader_never_confirms() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = holding(vec![(On::Reader, "stats")]);
             let attached = fixture.attach(None).await;
             let failed = attached.stream.resize(size(90, 35)).await.unwrap_err();
@@ -2249,7 +2231,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn fails_an_attach_whose_subscription_goes_unanswered_hanging_up_its_reader() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = holding(vec![(On::Reader, "subscribe")]);
             let failed = fixture
                 .runtime
@@ -2271,7 +2253,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn sends_every_streams_input_and_resize_on_one_writer_connection_apart_from_its_reader() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
             let first = fixture.attach(Some(size(90, 30))).await;
             let second = fixture.attach(None).await;
@@ -2297,7 +2279,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn opens_a_new_writer_connection_only_once_the_old_one_has_hung_up() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
             let first = fixture.attach(Some(size(90, 30))).await;
             until(|| fixture.seen.writers().len() == 1).await;
@@ -2338,7 +2320,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn asks_again_for_a_writer_slot_another_connection_holds_then_says_so_to_streams_later_too() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|a| a.grants = false);
             let mut attached = fixture.attach(None).await;
             attached.stream.write(b"a");
@@ -2365,7 +2347,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn asks_again_for_the_writer_slot_after_each_wait_in_turn_then_gives_up() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|a| a.grants = false);
             let mut attached = fixture.attach(None).await;
             attached.stream.write(b"a");
@@ -2394,7 +2376,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn takes_a_respawn_sent_before_the_attachs_snapshot_as_what_it_shows() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let alternate = Alternate {
                 offset: Offset::new(0).unwrap(),
                 on: true,
@@ -2416,7 +2398,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn tells_a_stream_its_processs_exit_in_order_with_the_output_once_and_never_a_replaced_ones() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|a| a.offset = 0);
             let mut attached = fixture.attach(None).await;
             let reader = fixture.seen.reader();
@@ -2446,7 +2428,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn refuses_input_past_what_a_terminal_holds_unsent_and_sends_none_of_it() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
             let mut attached = fixture.attach(None).await;
             attached.stream.write(&vec![0; MAX_UNSENT_BYTES + 1]);
@@ -2468,7 +2450,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn sends_a_streams_input_to_no_other_holder_that_takes_the_terminals_socket() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let mut fixture = Fixture::attachable(|_| {});
             let mut attached = fixture.attach(None).await;
             // The reader stays on the first; a second holder takes the socket's name.
@@ -2491,7 +2473,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn holds_a_streams_snapshot_until_the_stream_has_delivered_every_byte_before_it() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|a| {
                 a.offset = 0;
                 a.later = 4;
@@ -2516,7 +2498,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn settles_a_held_snapshot_once_a_respawn_carries_the_stream_past_it() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|a| {
                 a.offset = 0;
                 a.later = 4;
@@ -2540,7 +2522,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn rejects_a_pending_snapshot_once_the_stream_has_closed_after_its_closed_event() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|a| {
                 a.offset = 3;
                 a.later = 10;
@@ -2565,7 +2547,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn tells_the_size_a_resize_before_the_attachs_snapshot_set_and_not_as_a_resize() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let resized = Resized {
                 offset: Offset::new(0).unwrap(),
                 cols: 100.try_into().unwrap(),
@@ -2586,7 +2568,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn tells_a_failure_once_until_input_works_again() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
             let mut attached = fixture.attach(None).await;
             let over = vec![0; MAX_UNSENT_BYTES + 1];
@@ -2617,7 +2599,7 @@ mod tests {
     fn ends_the_control_connection_of_a_holder_that_stops_taking_input_once_it_has_drained_no_more()
     {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
             let mut attached = fixture.attach(None).await;
             attached.stream.write(b"a");
@@ -2648,7 +2630,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn hangs_up_the_control_connection_of_a_terminal_it_closes() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
             let attached = fixture.attach(None).await;
             attached.stream.write(b"a");
@@ -2671,7 +2653,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn writes_through_a_terminals_control_connection_with_no_stream_open() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
             let guard = fixture.runtime.control(&fixture.terminal).unwrap();
             guard.write(b"ls\n");
@@ -2712,7 +2694,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn sends_what_a_guard_wrote_before_it_dropped() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
             let guard = fixture.runtime.control(&fixture.terminal).unwrap();
             // Its connection is still opening as the guard drops.
@@ -2734,7 +2716,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn gives_up_the_input_a_dropped_guard_left_once_its_drain_has_passed() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let drain = Duration::from_millis(300);
             let fixture = Fixture::with(|o| o.drain = drain, |a| a.grants = false);
             let guard = fixture.runtime.control(&fixture.terminal).unwrap();
@@ -2765,7 +2747,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn ends_a_stream_whose_consumer_stalls_behind_once_it_reads_again() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|a| a.offset = 0);
             let mut attached = fixture.attach(None).await;
             let reader = fixture.seen.reader();
@@ -2808,7 +2790,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn reconnects_the_users_left_of_a_closed_terminal_only_once_its_old_connection_hung_up() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
             let guard = fixture.runtime.control(&fixture.terminal).unwrap();
             guard.write(b"a");
@@ -2842,7 +2824,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn hangs_up_the_control_connection_of_a_terminal_whose_close_was_dropped_part_way() {
         bazhen_test_signal::require_sandbox().unwrap();
-        run(async {
+        block_on_paused(async {
             let fixture = Fixture::attachable(|a| a.held = vec![(On::Reader, "close")]);
             let guard = fixture.runtime.control(&fixture.terminal).unwrap();
             guard.write(b"a");
