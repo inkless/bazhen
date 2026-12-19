@@ -6,6 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use bazhen_rails::SLICE;
+use bazhen_rails::stops::{STOPPED_RUN_GRACE, Stop as Heard, Stops};
 
 use crate::args::{BASE_REF, Request, Suite, parse_args, shell_word, suite_command};
 use crate::budget::{CPUS_VAR, MEMORY_VAR, cpu_budget, memory_budget};
@@ -21,6 +22,12 @@ use crate::{Call, DockerResult, Host, Refused, Stop};
 /// How long a sweep or cleanup command may take: a wedged daemon must not hold the run.
 pub const QUIET_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// How long a run's cleanup may take once a signal has stopped it, before it is given up: well
+/// under the grace capped gives a stopped run before it kills it, so the run removes its context
+/// and says what it left first.
+pub const STOPPED_CLEANUP: Duration = Duration::from_secs(40);
+const _: () = assert!(STOPPED_CLEANUP.as_secs() + 10 <= STOPPED_RUN_GRACE.as_secs());
+
 /// Why a run ended without running its suites to their verdict.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -35,8 +42,12 @@ pub(crate) struct Runner<'h> {
     pub(crate) host: &'h dyn Host,
     /// The first signal, which stops the command in flight and starts no other step.
     pub(crate) interrupted: Cell<Option<i32>>,
-    /// A second signal: the cleanup is given up.
-    pub(crate) abandoned: Cell<bool>,
+    /// Which signals are copies of one stop, as a scope's systemd and capped both send it.
+    stops: Cell<Stops>,
+    /// When the cleanup is given up, from the first signal on.
+    deadline: Cell<Option<Duration>>,
+    /// Why the cleanup was given up: a second stop, or its deadline.
+    pub(crate) abandoned: Cell<Option<&'static str>>,
     /// Commands given up on that are still stopping, polled so their grace runs out.
     pub(crate) draining: RefCell<Vec<Box<dyn Call>>>,
     /// Why a working container's build couldn't be read, which the run says once.
@@ -49,39 +60,57 @@ impl Runner<'_> {
     /// suite's command, make and capped, and a shell between them where falsify has one. make
     /// leaves a SIGINT to its group, and capped passes it on to the suite's own group, so each
     /// process of the suite gets it once. make passes a SIGTERM on to its children as well, so a
-    /// SIGTERM would reach capped twice, a second signal, which vitest and nextest take as one to
-    /// abandon their cleanup. Any later one abandons the cleanup and kills `call`.
-    /// Polling a command given up on runs its grace out; one that has ended is let go.
+    /// SIGTERM would reach capped twice. A copy of that stop, within `REPEATED_STOP` of it, is
+    /// let be; a stop after that, or the cleanup's deadline, abandons the cleanup and kills
+    /// `call`. Polling a command given up on runs its grace out; one that has ended is let go.
     pub(crate) fn observe(&self, call: Option<&mut Box<dyn Call>>) {
         self.draining
             .borrow_mut()
             .retain_mut(|draining| draining.poll().is_none());
         let mut call = call;
+        let now = self.host.now();
         for signal in self.host.signals() {
-            if self.interrupted.get().is_none() {
-                self.interrupted.set(Some(signal));
-                if let Some(call) = call.as_deref_mut() {
-                    call.stop(Stop::Int);
+            let mut stops = self.stops.get();
+            let heard = stops.heard(now);
+            self.stops.set(stops);
+            match heard {
+                Heard::First => {
+                    self.interrupted.set(Some(signal));
+                    self.deadline.set(Some(now + STOPPED_CLEANUP));
+                    if let Some(call) = call.as_deref_mut() {
+                        call.stop(Stop::Int);
+                    }
                 }
-            } else if !self.abandoned.get() {
-                self.abandoned.set(true);
-                if let Some(call) = call.as_deref_mut() {
-                    call.stop(Stop::Kill);
-                }
-                for draining in self.draining.borrow_mut().iter_mut() {
-                    draining.stop(Stop::Kill);
-                }
+                Heard::Repeat => {}
+                Heard::Again => self.abandon("abandoned", call.as_deref_mut()),
             }
+        }
+        if self.deadline.get().is_some_and(|at| now >= at) {
+            self.abandon("out of time to clean up", call);
         }
     }
 
-    /// Waits for `call` to end, for `limit` at most, until a second signal abandons it.
+    /// Gives the cleanup up, once, killing `call` and whatever is still stopping.
+    fn abandon(&self, why: &'static str, call: Option<&mut Box<dyn Call>>) {
+        if self.abandoned.get().is_some() {
+            return;
+        }
+        self.abandoned.set(Some(why));
+        if let Some(call) = call {
+            call.stop(Stop::Kill);
+        }
+        for draining in self.draining.borrow_mut().iter_mut() {
+            draining.stop(Stop::Kill);
+        }
+    }
+
+    /// Waits for `call` to end, for `limit` at most, until the cleanup is abandoned.
     fn wait(&self, mut call: Box<dyn Call>, limit: Option<Duration>) -> DockerResult {
         let deadline = limit.map(|limit| self.host.now() + limit);
         loop {
             self.observe(Some(&mut call));
-            if self.abandoned.get() {
-                return DockerResult::failed("abandoned");
+            if let Some(why) = self.abandoned.get() {
+                return DockerResult::failed(why);
             }
             if let Some(result) = call.poll() {
                 return result;
@@ -128,8 +157,8 @@ impl Runner<'_> {
     /// A quiet command, bounded by [`QUIET_TIMEOUT`], unless the cleanup was abandoned.
     pub(crate) fn quiet(&self, args: &[String]) -> DockerResult {
         self.observe(None);
-        if self.abandoned.get() {
-            return DockerResult::failed("abandoned");
+        if let Some(why) = self.abandoned.get() {
+            return DockerResult::failed(why);
         }
         let result = self.wait(self.host.docker(args, true), Some(QUIET_TIMEOUT));
         if result.code.is_none() && result.err == "timed out" {
@@ -244,9 +273,10 @@ fn exit_for(signal: i32) -> i32 {
 }
 
 /// Runs the suites `args` names; the exit code, 128 + the signal's number once one arrived. The
-/// first signal stops the command in flight with a SIGINT, and the run cleans up; a second
-/// abandons the cleanup, so a wedged docker can't hold the run, and the next run's sweep removes
-/// what was left.
+/// first signal stops the command in flight with a SIGINT, and the run cleans up within
+/// [`STOPPED_CLEANUP`]; a copy of it, within `REPEATED_STOP`, changes nothing. A later signal, or
+/// the deadline, abandons the cleanup, so a wedged docker can't hold the run, and the next run's
+/// sweep removes what was left.
 ///
 /// Two limits: a signal in the moment between the last look for one and the exit is lost, and
 /// the run exits as it would have; and a panic, which the workspace's lints leave little room
@@ -283,7 +313,9 @@ pub(crate) fn cleaned_up(
     let runner = Runner {
         host,
         interrupted: Cell::new(None),
-        abandoned: Cell::new(false),
+        stops: Cell::default(),
+        deadline: Cell::new(None),
+        abandoned: Cell::new(None),
         draining: RefCell::default(),
         blind: RefCell::default(),
     };
@@ -551,9 +583,11 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use bazhen_rails::stops::REPEATED_STOP;
+
     use crate::fake::{
-        Answer, Fake, GIB, HOST, IMAGE, OWN_PID, PINS, PROBE_ID, PROBES, RUN, SPACE, passing,
-        result, user_slice, verb, with_storage, working_id,
+        Answer, FAKE_START, Fake, GIB, HOST, IMAGE, OWN_PID, PINS, PROBE_ID, PROBES, RUN, SPACE,
+        passing, result, user_slice, verb, with_storage, working_id,
     };
     use crate::sweep::owner_of;
     use crate::working::{RUN_ARG, short};
@@ -1067,13 +1101,59 @@ mod tests {
         };
         let fake = Fake::new(hangs_then_wedged)
             .signal_when("run --rm", SIGTERM)
-            .signal_when("rm --force", SIGINT);
+            .signal_after("rm --force", SIGINT, REPEATED_STOP);
         assert_eq!(ran(&fake, &["holder"]), 143);
         assert_eq!(fake.stopped(), [Stop::Int, Stop::Kill]);
         assert!(!fake.calls().iter().any(|c| verb(c) == "image rm"));
         assert_eq!(fake.removed(), [PathBuf::from(format!("/tmp/{RUN}"))]);
         assert!(
             said(&fake).contains(&format!("{RUN}-holder, {IMAGE}")),
+            "{}",
+            said(&fake)
+        );
+    }
+
+    #[test]
+    fn takes_a_copy_of_the_stop_that_arrives_with_it_as_that_stop_and_cleans_up_whole() {
+        let answer = |args: &[String]| {
+            if args.starts_with(&words(&["rm", "--force"])) {
+                Answer::Wedged
+            } else {
+                holder_hangs(args)
+            }
+        };
+        let wedged = Fake::new(answer)
+            .signal_when("run --rm", SIGHUP)
+            .signal_after(
+                "rm --force",
+                SIGTERM,
+                REPEATED_STOP.saturating_sub(Duration::from_millis(500)),
+            );
+        assert_eq!(ran(&wedged, &["holder"]), 129);
+        assert_eq!(wedged.stopped(), [Stop::Int, Stop::Term]);
+        assert!(cleanup(&wedged).contains(&words(&["image", "rm", IMAGE])));
+        assert_eq!(wedged.removed(), [PathBuf::from(format!("/tmp/{RUN}"))]);
+    }
+
+    #[test]
+    fn gives_up_a_stopped_runs_cleanup_at_its_deadline_and_says_what_it_left() {
+        let answer = |args: &[String]| {
+            if args.first().is_some_and(|w| w == "rm") || verb(args) == "image rm" {
+                Answer::Wedged
+            } else {
+                holder_hangs(args)
+            }
+        };
+        let fake = Fake::new(answer).signal_when("run --rm", SIGTERM);
+        assert_eq!(ran(&fake, &["holder"]), 143);
+        assert_eq!(
+            fake.stopped(),
+            [Stop::Int, Stop::Term, Stop::Kill, Stop::Kill]
+        );
+        assert!(fake.now() < FAKE_START + STOPPED_CLEANUP + Duration::from_secs(1));
+        assert_eq!(fake.removed(), [PathBuf::from(format!("/tmp/{RUN}"))]);
+        assert!(
+            said(&fake).contains(&format!("left {IMAGE} (out of time to clean up)")),
             "{}",
             said(&fake)
         );
@@ -1123,7 +1203,7 @@ mod tests {
             };
             let fake = Fake::new(answer)
                 .signal_when("run --rm", SIGTERM)
-                .signal_when("rm --force", SIGINT);
+                .signal_after("rm --force", SIGINT, REPEATED_STOP);
             assert_eq!(ran(&fake, &["holder"]), 143);
             assert_eq!(fake.stopped(), stopped);
         }

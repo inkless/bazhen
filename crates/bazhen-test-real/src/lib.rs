@@ -6,9 +6,11 @@
 //!
 //! A run removes its containers, image and context on every exit it can observe, a signal
 //! included: docker runs in a process group of its own, and a signal is passed on to it, as a
-//! SIGINT, rather than ending this process mid-step; a second signal abandons the cleanup. What a
-//! run killed outright or abandoned left is removed by the next run's sweep, which goes by the
-//! owner pid and host each run's names and labels carry.
+//! SIGINT, rather than ending this process mid-step. Under a systemd scope one stop arrives more
+//! than once, so a copy of it within a moment changes nothing; a later signal, or a cleanup that
+//! runs past its deadline, abandons the cleanup. What a run killed outright or abandoned left is
+//! removed by the next run's sweep, which goes by the owner pid and host each run's names and
+//! labels carry.
 
 pub mod args;
 pub mod budget;
