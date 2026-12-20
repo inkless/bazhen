@@ -113,6 +113,8 @@ pub(crate) struct Shared {
     pub(crate) host: Arc<str>,
     /// Where the web client's build is, which loopback HTTP serves off the API.
     pub(crate) web: Option<Arc<crate::web::Bundle>>,
+    /// The folder whose files the human reads on `/v1/files`, where the daemon serves one.
+    pub(crate) files: Option<Arc<crate::files::Tree>>,
     /// The terminals' live views, where this daemon runs terminals.
     pub(crate) streams: Option<crate::stream::route::Streams>,
     /// The roles in force: the built-ins, and the user's files once a config directory is given.
@@ -162,6 +164,7 @@ impl Shared {
             permission: None,
             host: Arc::from(hostname()),
             web: None,
+            files: None,
             streams: None,
             roles: Arc::new(Roles::none()),
             mail: crate::mail::unworded(),
@@ -259,6 +262,12 @@ impl Shared {
     /// The same, serving the web client `bundle` holds off the API.
     pub(crate) fn with_web(mut self, bundle: crate::web::Bundle) -> Self {
         self.web = Some(Arc::new(bundle));
+        self
+    }
+
+    /// The same, serving the files of `tree` to the human.
+    pub(crate) fn with_files(mut self, tree: crate::files::Tree) -> Self {
+        self.files = Some(Arc::new(tree));
         self
     }
 
@@ -709,6 +718,7 @@ fn core_routes(on: On) -> Listed {
         .both("/events", get(stream))
         .both("/views", get(crate::views::socket))
         .both("/views/{name}", get(crate::views::one))
+        .both("/files/{*path}", get(crate::files::serve))
         .both("/terminals/{id}/stream", get(crate::stream::route::stream))
         .both("/tasks", post(create_task))
         .both("/tasks/{id}", get(show_task))

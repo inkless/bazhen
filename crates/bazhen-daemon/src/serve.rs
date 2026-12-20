@@ -96,6 +96,8 @@ pub(crate) struct Startup {
     /// The daemon user's home: a shell's default directory.
     pub(crate) home: String,
     pub(crate) uid: u32,
+    /// Who besides the daemon's user may write a file it serves the human.
+    pub(crate) writers: bazhen_fs_trust::Writers,
     pub(crate) port: u16,
     /// `BAZHEN_WEB_PORT`: the web dev server's port, whose pages may act.
     pub(crate) web_port: Option<String>,
@@ -653,7 +655,12 @@ async fn run_on(
         .with_runs(crate::doctor::Runs::new(
             Arc::clone(&commands) as Arc<dyn bazhen_harness::RunPort>
         ))
-        .with_web(bundle);
+        .with_web(bundle)
+        .with_files(crate::files::Tree::new(
+            PathBuf::from(&startup.paths.notebook),
+            startup.uid,
+            startup.writers,
+        ));
     if let Some(notifier) = notifier {
         shared = shared.with_permission(notifier);
     }
@@ -1064,6 +1071,7 @@ mod tests {
             },
             home: at("home"),
             uid: rustix::process::getuid().as_raw(),
+            writers: bazhen_fs_trust::Writers::Owner,
             port: 0,
             web_port: None,
             external_origins: Vec::new(),

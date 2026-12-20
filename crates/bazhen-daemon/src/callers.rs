@@ -462,18 +462,23 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
     ("/v1/shells/:id/unlink", "unlink a shell"),
     ("/v1/terminals/:id/screen", "read a terminal's screen"),
     ("/v1/views/:name", "read the human's views"),
+    ("/v1/files/*", "read the human's files"),
 ];
 
 /// Routes the guard doesn't identify a caller for: the hooks identify their agent themselves.
 pub(crate) const SELF_IDENTIFIED: &[&str] = &["/v1/hooks", "/v1/hooks/ack"];
 
-/// Whether `path` is one `pattern` names, as Hono matches it: each `:name` one segment, not empty.
+/// Whether `path` is one `pattern` names, as Hono matches it: each `:name` one segment, not empty,
+/// and a last `*` the rest of the path, one segment or more, none of them empty.
 pub(crate) fn matches(pattern: &str, path: &str) -> bool {
     let mut path = path.split('/');
-    let mut pattern = pattern.split('/');
+    let mut pattern = pattern.split('/').peekable();
     loop {
         match (pattern.next(), path.next()) {
             (None, None) => return true,
+            (Some("*"), Some(s)) if pattern.peek().is_none() => {
+                return !s.is_empty() && path.all(|s| !s.is_empty());
+            }
             (Some(p), Some(s)) if p.starts_with(':') && !s.is_empty() => {}
             (Some(p), Some(s)) if p == s => {}
             _ => return false,
@@ -1464,6 +1469,33 @@ mod tests {
         ] {
             assert_eq!(matches(pattern, path), expected, "{pattern} {path}");
         }
+    }
+
+    #[test]
+    fn matches_a_trailing_star_to_one_or_more_segments_none_of_them_empty() {
+        let pattern = "/v1/files/*";
+        assert_eq!(
+            [
+                "/v1/files/a",
+                "/v1/files/a/b/c.md",
+                "/v1/files",
+                "/v1/files/",
+                "/v1/files/a//b",
+                "/v1/files/a/",
+                "/v1/filesx/a",
+                "/v1/views/a",
+            ]
+            .map(|path| matches(pattern, path)),
+            [true, true, false, false, false, false, false, false]
+        );
+        // Only a last segment is one: elsewhere a star is the name it spells.
+        assert_eq!(
+            [
+                matches("/v1/*/files", "/v1/a/files"),
+                matches("/v1/*/files", "/v1/*/files"),
+            ],
+            [false, true]
+        );
     }
 
     /// A store whose agent 1 runs on `TOKEN`, bound to `THREAD`, in one terminal, and whose
@@ -3129,7 +3161,7 @@ mod tests {
                 one.as_str()
             );
             for (pattern, what) in HUMANS_ONLY {
-                let path = pattern.replace(":id", "x");
+                let path = pattern.replace(":id", "x").replace('*', "a/b");
                 assert_eq!(
                     as_agent("POST", &path, &[]),
                     refused("forbidden", &format!("an agent can't {what}: {started}")),

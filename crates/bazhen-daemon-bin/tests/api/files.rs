@@ -1,0 +1,114 @@
+//! `GET /v1/files/<path>`: the human reads a file of the folder `notebook.path` names, sandboxed,
+//! and nothing outside it; an agent reads none.
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::PathBuf;
+
+use crate::support::{Daemon, Reply, Res};
+
+const SANDBOX: &str = "sandbox; default-src 'none'; frame-ancestors 'none'";
+
+/// A daemon serving the folder `notebook` in its work directory, the folder first given `mode`:
+/// it holds `notes/plan.md`, and a secret sits beside it.
+fn serving(mode: u32) -> Res<(Daemon, PathBuf)> {
+    let mut daemon = Daemon::unstarted()?;
+    let root = daemon.in_work("notebook");
+    fs::create_dir_all(root.join("notes"))?;
+    fs::write(root.join("notes/plan.md"), "PLAN")?;
+    fs::write(daemon.in_work("secret.txt"), "SECRET")?;
+    for (entry, mode) in [
+        (root.clone(), mode),
+        (root.join("notes"), 0o755),
+        (root.join("notes/plan.md"), 0o644),
+    ] {
+        fs::set_permissions(entry, fs::Permissions::from_mode(mode))?;
+    }
+    daemon.write_config(&format!("[notebook]\npath = \"{}\"\n", root.display()))?;
+    daemon.restart()?;
+    Ok((daemon, root))
+}
+
+fn get(daemon: &Daemon, path: &str) -> Res<Reply> {
+    daemon.call("GET", path, None::<&()>)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn serves_the_human_a_file_sandboxed_and_nothing_outside_the_folder_however_it_is_spelled() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (daemon, _root) = serving(0o755).unwrap();
+    let read = get(&daemon, "/v1/files/notes/plan.md").unwrap();
+    let climbs = [
+        "/v1/files/../secret.txt",
+        "/v1/files/%2e%2e/secret.txt",
+        "/v1/files/notes/%2e%2e/%2e%2e/secret.txt",
+        "/v1/files/notes/..%2f..%2fsecret.txt",
+    ]
+    .map(|path| get(&daemon, path).unwrap());
+    let missing = get(&daemon, "/v1/files/notes/gone.md").unwrap();
+    assert_eq!(
+        (
+            read.status,
+            read.text(),
+            read.header("content-type"),
+            read.header("content-security-policy"),
+            read.header("x-content-type-options"),
+        ),
+        (
+            200,
+            "PLAN".to_owned(),
+            Some("application/octet-stream"),
+            Some(SANDBOX),
+            Some("nosniff"),
+        )
+    );
+    assert_eq!(
+        climbs.map(|reply| (reply.status, reply.text().contains("SECRET"))),
+        [(404, false); 4]
+    );
+    assert_eq!(
+        (missing.status, missing.error().unwrap().message),
+        (404, "no such file".to_owned())
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_an_agent_the_human_s_files() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (daemon, _root) = serving(0o755).unwrap();
+    let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"]).unwrap();
+    let token = daemon.token_of(&agent).unwrap();
+    let as_agent = [("bazhen-agent-token", token.as_str())];
+    let refused = daemon
+        .call_with("GET", "/v1/files/notes/plan.md", &as_agent, None::<&()>)
+        .unwrap();
+    let human = get(&daemon, "/v1/files/notes/plan.md").unwrap();
+    assert_eq!(
+        (
+            refused.status,
+            refused.text().contains("PLAN"),
+            refused
+                .error()
+                .unwrap()
+                .message
+                .starts_with("an agent can't read the human's files"),
+            human.status,
+        ),
+        (403, false, true, 200)
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn serves_nothing_from_a_folder_others_may_write_and_leaves_its_mode_as_configured() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (daemon, root) = serving(0o777).unwrap();
+    let refused = get(&daemon, "/v1/files/notes/plan.md").unwrap();
+    let mode = fs::metadata(&root).unwrap().permissions().mode() & 0o7777;
+    assert_eq!(
+        (refused.status, refused.text().contains("PLAN"), mode),
+        (403, false, 0o777)
+    );
+}

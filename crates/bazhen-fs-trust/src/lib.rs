@@ -17,13 +17,47 @@ pub enum Writers {
     /// The owner and its group, for a place its group can already change by other means, as a
     /// checkout whose source the group may edit.
     Group,
+    /// The owner, and the group `gid` where an entry is that group's: the user's private group,
+    /// which [`Writers::of_user`] finds.
+    Private(u32),
 }
 
 impl Writers {
-    /// The mode bits that let someone outside these writers write.
-    const fn outside(self) -> u32 {
+    /// The writers a user's own files are trusted to: the owner, and its private group where the
+    /// user has one. That is `gid` when the user's entry in `/etc/passwd` gives it as the user's
+    /// group and `/etc/group` names it after the user, as a system that makes each user a group
+    /// of their own does. Anywhere else, as macOS's `staff` every user shares, or a group the
+    /// files don't list, it is the owner alone.
+    pub fn of_user(uid: u32, gid: u32) -> Self {
+        let read = |path| fs::read_to_string(path).unwrap_or_default();
+        Self::in_databases(&read("/etc/passwd"), &read("/etc/group"), uid, gid)
+    }
+
+    fn in_databases(passwd: &str, group: &str, uid: u32, gid: u32) -> Self {
+        let fields = |line: &str| line.split(':').map(str::to_owned).collect::<Vec<_>>();
+        let id = |field: Option<&String>| field.and_then(|f| f.parse::<u32>().ok());
+        let user = passwd
+            .lines()
+            .map(fields)
+            .find(|f| id(f.get(2)) == Some(uid))
+            .filter(|f| id(f.get(3)) == Some(gid))
+            .and_then(|f| f.first().cloned());
+        let named = group
+            .lines()
+            .map(fields)
+            .find(|f| id(f.get(2)) == Some(gid))
+            .and_then(|f| f.first().cloned());
+        match (user, named) {
+            (Some(user), Some(named)) if !user.is_empty() && user == named => Self::Private(gid),
+            _ => Self::Owner,
+        }
+    }
+
+    /// The mode bits that let someone outside these writers write an entry of group `gid`.
+    const fn outside(self, gid: u32) -> u32 {
         match self {
-            Self::Owner => 0o022,
+            Self::Private(own) if own == gid => 0o002,
+            Self::Owner | Self::Private(_) => 0o022,
             Self::Group => 0o002,
         }
     }
@@ -57,7 +91,7 @@ pub fn untrusted(meta: &Metadata, uid: u32, writers: Writers) -> Option<Untruste
         Some(Untrusted::Symlink)
     } else if meta.uid() != uid {
         Some(Untrusted::Owner(meta.uid()))
-    } else if meta.mode() & writers.outside() != 0 {
+    } else if meta.mode() & writers.outside(meta.gid()) != 0 {
         Some(Untrusted::Writable)
     } else {
         None
@@ -280,6 +314,62 @@ mod tests {
                 untrusted(&meta, me(), Writers::Group),
             ],
             [Some(Untrusted::Writable), None]
+        );
+    }
+
+    #[test]
+    fn trusts_a_group_write_under_a_private_group_only_where_the_entry_is_that_group_s() {
+        let dir = TempDir::new();
+        let file = dir.0.join("f");
+        fs::write(&file, "x").unwrap();
+        mode(&file, 0o664);
+        let meta = fs::symlink_metadata(&file).unwrap();
+        let theirs = meta.gid();
+        assert_eq!(
+            [
+                untrusted(&meta, me(), Writers::Private(theirs)),
+                untrusted(&meta, me(), Writers::Private(theirs.wrapping_add(1))),
+            ],
+            [None, Some(Untrusted::Writable)]
+        );
+        mode(&file, 0o666);
+        let meta = fs::symlink_metadata(&file).unwrap();
+        assert_eq!(
+            untrusted(&meta, me(), Writers::Private(theirs)),
+            Some(Untrusted::Writable)
+        );
+    }
+
+    const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
+                          ann:x:1000:1000:Ann,,,:/home/ann:/bin/fish\n\
+                          bob:x:1001:20::/Users/bob:/bin/zsh\n";
+
+    #[test]
+    fn finds_a_user_s_private_group_where_it_is_named_after_them_whoever_else_is_in_it() {
+        let group = "root:x:0:\nann:x:1000:sync\nstaff:x:20:bob,ann\n";
+        assert_eq!(
+            Writers::in_databases(PASSWD, group, 1000, 1000),
+            Writers::Private(1000)
+        );
+    }
+
+    #[test]
+    fn trusts_the_owner_alone_where_the_user_s_group_is_shared_or_not_theirs_or_not_listed() {
+        let group = "root:x:0:\nann:x:1000:\nstaff:x:20:bob,ann\nbob:x:1001:\n";
+        assert_eq!(
+            [
+                // Bob's group is everyone's `staff`, though a group named after him exists.
+                Writers::in_databases(PASSWD, group, 1001, 20),
+                // The process runs under another group than Ann's own, as after `newgrp`.
+                Writers::in_databases(PASSWD, group, 1000, 20),
+                // No entry for the user, as where only NSS knows them.
+                Writers::in_databases(PASSWD, group, 1002, 1002),
+                // Ann's group isn't listed.
+                Writers::in_databases(PASSWD, "staff:x:20:\n", 1000, 1000),
+                // A group of Ann's gid named otherwise.
+                Writers::in_databases(PASSWD, "dev:x:1000:\n", 1000, 1000),
+            ],
+            [Writers::Owner; 5]
         );
     }
 }

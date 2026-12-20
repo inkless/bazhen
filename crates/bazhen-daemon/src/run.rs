@@ -100,6 +100,7 @@ fn startup(settings: Settings, uid: u32, home: String, layers: &'static [Layer])
         settings,
         home,
         uid,
+        writers: bazhen_fs_trust::Writers::of_user(uid, rustix::process::getgid().as_raw()),
         port: config.port,
         web_port: std::env::var_os("BAZHEN_WEB_PORT")
             .as_deref()

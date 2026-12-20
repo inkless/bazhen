@@ -12,7 +12,7 @@
 //! way a client of the build before would misread.
 
 /// How many times the protocol has changed in a way its schema doesn't show.
-pub const REVISION: u32 = 4;
+pub const REVISION: u32 = 5;
 
 /// Why `REVISION` last moved.
-pub const REASON: &str = "A shell this daemon was opening when its start ended without recording it running or failed is given up while the daemon runs, once past its deadline, not only after a restart: a client may see a shell it opened go to closing, and then closed, with no close asked for.";
+pub const REASON: &str = "GET /v1/files/<path> answers the human one file's bytes from the folder the daemon serves, each segment of the path percent-decoded once, sandboxed with no scripts; a build before answers it 404.";

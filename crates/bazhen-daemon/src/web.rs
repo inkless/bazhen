@@ -228,10 +228,17 @@ fn first(path: &str) -> &str {
     path.split('/').nth(1).unwrap_or_default()
 }
 
-/// A path segment that can name only a file inside the directory it is in. A NUL can't reach a
-/// file at all: the kernel is never asked for a path holding one.
+/// A name that can name only an entry inside the directory it is in, and no hidden one: not
+/// empty, no leading `.` (so neither `.` nor `..`), and no `/`, `\` or NUL. A segment as it was
+/// sent can hold neither of the last two, but one decoded from it can.
+pub(crate) fn plain_name(name: &str) -> bool {
+    !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\', '\0'])
+}
+
+/// A path segment, as it was sent, that can name only a file inside the directory it is in: a
+/// plain name with no escape left in it.
 fn plain(segment: &str) -> bool {
-    !segment.is_empty() && !segment.starts_with('.') && !segment.contains(['\\', '%'])
+    plain_name(segment) && !segment.contains('%')
 }
 
 /// The bundle's file at `path`, where it really is, and what it holds. Only a plain file inside
@@ -256,7 +263,7 @@ fn bundled(root: &Path, path: &str) -> Option<(PathBuf, Vec<u8>)> {
 }
 
 /// A file's type by its extension, from Hono's table, as the TypeScript daemon typed it.
-fn content_type(file: &Path) -> &'static str {
+pub(crate) fn content_type(file: &Path) -> &'static str {
     let name = file.to_string_lossy();
     name.rsplit_once('.')
         .map(|(_, ext)| ext)
