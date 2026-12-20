@@ -354,7 +354,9 @@ fn replay(fixture: &Fixture, store: &mut Store) -> Vec<String> {
             Appended::Core(event) => store.write(|w| w.record(&event)),
             // The work layer judges its own events; its replay tests what TypeScript refused.
             Appended::Layer(..) if step.refused.is_some() => continue,
-            Appended::Layer(actor, event) => store.write(|w| w.append_layer(owner, &actor, &event)),
+            Appended::Layer(actor, event) => {
+                store.write(|w| w.append_layer(owner, &actor, &event).map(|r| r.id))
+            }
         };
         // TypeScript records a refusal as its Error's text.
         let refused = step

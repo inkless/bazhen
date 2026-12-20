@@ -31,7 +31,7 @@ pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName, Role};
 pub use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::waits::{CORE_WAITS, is_wait_kind};
 pub use bazhen_store::{
-    AppendError, AttentionKindSpec, EventKind, LayerActor, LayerEvent, OnceError,
+    AppendError, AttentionKindSpec, EventKind, LayerActor, LayerEvent, OnceError, Recorded,
 };
 use bazhen_store::{Gated, Migration, Owner, Segment};
 use serde::Serialize;
@@ -752,13 +752,15 @@ pub struct LayerTx<'a> {
 
 impl LayerTx<'_> {
     /// Appends `event`, of a type the layer appends, in this transaction, from the human, the
-    /// system or the agent its handle writes for, answering its id. Once it commits, the event
-    /// stream sends it, its payload cut to the keys its type streams.
+    /// system or the agent its handle writes for, answering its id and the time it records, for
+    /// the layer's rows to keep: what the layer shows of it can't read the event back, which the
+    /// store may retire. Once it commits, the event stream sends it, its payload cut to the keys
+    /// its type streams.
     ///
     /// # Errors
     ///
     /// [`AppendError`]: refused for a type the layer doesn't append.
-    pub fn append(&self, event: &LayerEvent) -> Result<u64, AppendError> {
+    pub fn append(&self, event: &LayerEvent) -> Result<Recorded, AppendError> {
         self.writer.append_layer(self.owner, &self.actor, event)
     }
 
@@ -1770,7 +1772,7 @@ mod tests {
         )
         .acting_for(&Caller(None));
         let id = runtime()
-            .block_on(core.write(|tx| tx.append(&kept())))
+            .block_on(core.write(|tx| tx.append(&kept()).map(|r| r.id)))
             .unwrap()
             .unwrap();
         let reader = writer.reader().unwrap();
@@ -1788,6 +1790,26 @@ mod tests {
             frame["event"]["payload"],
             serde_json::json!({"title": "Ship"})
         );
+    }
+
+    #[test]
+    fn answers_the_id_and_time_the_store_recorded_for_a_layer_s_event() {
+        let dir = TempDir::new("layer-recorded");
+        let writer = layered_store(&dir);
+        let core = RouteCore::new(
+            writer.clone(),
+            writer.owner("notes").unwrap(),
+            "notes",
+            Launcher::default(),
+        )
+        .acting_for(&Caller(None));
+        let recorded = runtime()
+            .block_on(core.write(|tx| tx.append(&kept())))
+            .unwrap()
+            .unwrap();
+        let reader = writer.reader().unwrap();
+        let stored = reader.reads().events(recorded.id - 1, 1).unwrap().remove(0);
+        assert_eq!((recorded.id, recorded.ts), (stored.id, stored.ts));
     }
 
     #[test]
@@ -2468,7 +2490,7 @@ mod tests {
         )?;
         let to = CLOSE_TOLD.get().ok_or("no agent to tell")?;
         tx.deliver(to, &format!("closed:{agent}"), "An agent closed.")?;
-        Ok(vec![tx.append(&kept())?])
+        Ok(vec![tx.append(&kept())?.id])
     }
 
     /// Adds a note and tells `START_TOLD` the daemon started, then fails on any start after the
@@ -2740,7 +2762,7 @@ mod tests {
     fn keeping(tx: &LayerTx<'_>, _: &AgentId) -> Result<u64, AppendError> {
         tx.execute("INSERT INTO notes (body) VALUES ('kept')", ())
             .map_err(AppendError::from)?;
-        tx.append(&kept())
+        tx.append(&kept()).map(|r| r.id)
     }
 
     #[test]

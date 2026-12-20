@@ -359,7 +359,7 @@ impl Writer<'_> {
     }
 
     /// Appends `event`, of a type the layer `owner` is registered as appending, from `actor`,
-    /// answering its id.
+    /// answering its id and the time it records, so the layer can keep both with its rows.
     /// The core's read models and items for the human never follow from it.
     ///
     /// # Errors
@@ -372,7 +372,7 @@ impl Writer<'_> {
         owner: crate::Owner,
         actor: &LayerActor,
         event: &LayerEvent,
-    ) -> Result<u64, AppendError> {
+    ) -> Result<Recorded, AppendError> {
         let host = self.host.ok_or(AppendError::NoHost)?;
         let kind = owner
             .events
@@ -389,14 +389,9 @@ impl Writer<'_> {
             });
         }
         let payload = serde_json::to_string(&event.payload)?;
-        self.insert(
-            host,
-            &crate::now(),
-            kind,
-            &event.entity_id,
-            actor.as_str(),
-            &payload,
-        )
+        let ts = crate::now();
+        let id = self.insert(host, &ts, kind, &event.entity_id, actor.as_str(), &payload)?;
+        Ok(Recorded { id, ts })
     }
 
     fn insert(
@@ -533,6 +528,13 @@ pub struct LayerEvent {
     pub kind: &'static str,
     pub entity_id: String,
     pub payload: serde_json::Map<String, serde_json::Value>,
+}
+
+/// A layer's event as the store recorded it: its id, and its time as the event's `ts` holds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recorded {
+    pub id: u64,
+    pub ts: String,
 }
 
 /// Whether `text` is an id as the daemon's are: a lowercase prefix, `_`, then a `UUIDv7`.
@@ -1764,10 +1766,11 @@ mod tests {
         let dir = TempDir::new("layer-event");
         let mut store = Store::open_layered(&dir.db("a.db"), &[NOTES]).unwrap();
         let owner = store.owner("notes").unwrap();
-        let id = store
+        let recorded = store
             .write(|w| w.append_layer(owner, &LayerActor::User, &kept("note.kept")))
             .unwrap();
-        let event = store.reads().events(id - 1, 1).unwrap().remove(0);
+        let event = store.reads().events(recorded.id - 1, 1).unwrap().remove(0);
+        assert_eq!((event.id, &event.ts), (recorded.id, &recorded.ts));
         let frame: serde_json::Value =
             serde_json::from_str(&event.frame(&store.kinds()).unwrap()).unwrap();
         assert_eq!(
