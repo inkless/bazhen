@@ -47,29 +47,6 @@ const UNSHARED_CHECKS: &[Unshared] = &[];
 /// Each message a route reads, the route, and whether it is the HTTP listener's alone.
 const ROUTES: &[(&str, &str, bool)] = &[
     (
-        "AssignTaskRequest",
-        "/v1/tasks/task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d/assign",
-        false,
-    ),
-    (
-        "AddTaskNoteRequest",
-        "/v1/tasks/task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d/notes",
-        false,
-    ),
-    ("CreateTaskRequest", "/v1/tasks", false),
-    (
-        "UnassignTaskRequest",
-        "/v1/tasks/task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d/unassign",
-        false,
-    ),
-    (
-        "FinishTaskRequest",
-        "/v1/tasks/task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d/finish",
-        false,
-    ),
-    ("EscalateRequest", "/v1/escalations", false),
-    ("DelegateTaskRequest", "/v1/tasks/delegate", false),
-    (
         "DismissNoticeRequest",
         "/v1/notices/notice_1/dismiss",
         false,
@@ -111,11 +88,6 @@ const ROUTES: &[(&str, &str, bool)] = &[
     ),
     ("WaitMessagesRequest", "/v1/messages/wait", false),
     ("WaitRequest", "/v1/waits", false),
-    (
-        "BroadcastMessageRequest",
-        "/v1/tasks/task_01900000000070008000000000000001/messages",
-        false,
-    ),
     ("EnvRefreshRequest", "/v1/daemon/env", false),
     ("PairRequest", "/v1/pairing", true),
 ];

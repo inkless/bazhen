@@ -1494,7 +1494,6 @@ pub(crate) mod tests {
     use std::sync::Mutex as StdMutex;
 
     use bazhen_harness::{Delivery, LaunchError};
-    use bazhen_protocol::ids::TaskId;
     use bazhen_protocol::names::AgentName;
 
     use super::*;
@@ -1503,7 +1502,7 @@ pub(crate) mod tests {
     use crate::testing::stub_harness::{
         STUB_ARGV, STUB_FORKED, STUB_SESSION, StubHarness, production_for_test, pull,
     };
-    use crate::testing::{TempDir, failing_appends, runtime};
+    use crate::testing::{TempDir, runtime};
 
     /// Agents on a fake runtime, over a store of their own, whose user's home holds `repo`.
     pub(crate) struct Fixture {
@@ -1738,11 +1737,6 @@ pub(crate) mod tests {
             std::iter::from_fn(|| handed.try_recv().ok())
                 .map(|queued| queued.agent)
                 .collect()
-        }
-
-        /// Makes every later write that appends an event of `kind` fail at that append.
-        pub(crate) fn failing(&self, kind: &str) {
-            runtime().block_on(failing_appends(&self.store, kind));
         }
 
         /// The payload of the last event of `kind`.

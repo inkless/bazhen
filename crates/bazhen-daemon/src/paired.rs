@@ -1190,16 +1190,17 @@ mod tests {
     fn refuses_a_paired_write_that_names_no_origin_where_pairing_is_required() {
         let daemon = over_a_store(true);
         let (cookie, _) = daemon.paired();
-        let task = json!({"idempotencyKey": "t1", "title": "A task", "brief": "b"});
+        // No notice is open, so a write past the guard reaches the store, which answers a conflict.
+        let dismissal = json!({"idempotencyKey": "d1"});
         let write = |origin: Option<&str>| {
             let mut headers = vec![("host", HOST), ("cookie", cookie.as_str())];
             headers.extend(origin.map(|o| ("origin", o)));
             send(
                 &daemon.http,
                 "POST",
-                "/v1/tasks",
+                "/v1/notices/notice_1/dismiss",
                 &headers,
-                Some(task.clone()),
+                Some(dismissal.clone()),
             )
             .status
         };
@@ -1209,7 +1210,7 @@ mod tests {
                 write(Some(OWN)),
                 over_a_store(false).get("/v1/health", &[]).status
             ),
-            (403, 200, 200)
+            (403, 409, 200)
         );
     }
 
@@ -1236,9 +1237,9 @@ mod tests {
                 seen(send(
                     &daemon.http,
                     "POST",
-                    "/v1/tasks",
+                    "/v1/notices/notice_1/dismiss",
                     &[("host", HOST), paired[0]],
-                    Some(json!({"idempotencyKey": "t1", "title": "A task", "brief": "b"})),
+                    Some(json!({"idempotencyKey": "d1"})),
                 )),
             ],
             [
