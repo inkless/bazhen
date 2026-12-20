@@ -364,9 +364,12 @@ impl Store {
 
     /// Each layer the store opened with, by name, with what it owns.
     pub fn owners(&self) -> impl Iterator<Item = (&'static str, Owner)> + '_ {
-        self.layers
-            .iter()
-            .map(|s| (s.name, Owner::new(s.owns, s.events, s.attention)))
+        self.layers.iter().map(|s| {
+            (
+                s.name,
+                Owner::new((s.owns, s.adopts), s.events, s.attention),
+            )
+        })
     }
 
     fn migrate(&mut self, core: &[Migration]) -> Result<(), OpenError> {

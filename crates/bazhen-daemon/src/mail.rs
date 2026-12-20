@@ -179,6 +179,9 @@ struct KeptSend<'a> {
     body: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     from: Option<&'a str>,
+    /// The words a layer's send frames in `body`, which the message keeps as written.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    words: Option<&'a str>,
 }
 
 /// The request an agent's send is kept for, a direct one as the TypeScript daemon kept it: `to`
@@ -368,7 +371,7 @@ fn sent(
     let mut fresh = Vec::new();
     let response = match from {
         None => {
-            let kept = kept(agent, &req.body, None)?;
+            let kept = kept(agent, &req.body, None, None)?;
             store.once(&req.idempotency_key, &kept, |w| {
                 queue_written(w, harnesses, agent, NewMail::human(&req.body), &mut fresh)
             })?
@@ -445,7 +448,7 @@ pub(crate) fn send_in(
         body: said.body,
     });
     let sent_key = format!("{key}:sent");
-    let kept = kept(agent, &text, Some(caller))?;
+    let kept = kept(agent, &text, Some(caller), None)?;
     let response = if let Some(prior) = w.replay(&sent_key, &kept)? {
         prior
     } else {
@@ -508,6 +511,53 @@ pub(crate) fn send_written_under(
     })
 }
 
+/// The words of `from`, an agent, or of the human for `None`, to `agent`, which it reads as
+/// `text`, once under `key`, as a layer sends them: `text` frames `words`, which the message keeps
+/// as they were written. A repeat of the key answers the first before any check, as `send_in`
+/// does; past that, a sender that isn't open, a send to itself, and words that aren't a message's
+/// body by the edge's rule are refused before anything is written.
+pub(crate) fn send_as(
+    w: &StoreWriter<'_>,
+    harnesses: &Harnesses,
+    from: Option<&AgentId>,
+    agent: &AgentId,
+    key: &str,
+    (text, words): (&str, &str),
+    fresh: &mut Vec<Queued>,
+) -> Result<SendMessageResponse, Sending> {
+    let kept = kept(agent, text, from, Some(words))?;
+    if let Some(prior) = w.replay(key, &kept)? {
+        return Ok(prior);
+    }
+    let sender = match from {
+        None => MessageSender::Human,
+        Some(caller) => {
+            let open = w
+                .reads()
+                .agent_state(caller.as_str())?
+                .is_some_and(|state| !CLOSED_CALLER.contains(&state.as_str()));
+            if !open {
+                return Err(Sending::NoAgent(format!("no agent {caller} that is open")));
+            }
+            if caller == agent {
+                return Err(Sending::ToSelf);
+            }
+            MessageSender::Agent {
+                agent_id: caller.clone(),
+            }
+        }
+    };
+    bazhen_protocol::edge::message_body(words).map_err(|refused| Sending::Invalid(refused.0))?;
+    let mail = NewMail {
+        body: text,
+        sender,
+        words: Some(words),
+    };
+    let response = queue_written(w, harnesses, agent, mail, fresh)?;
+    w.answered(key, &kept, &response)?;
+    Ok(response)
+}
+
 /// What `queued` queues `body` as, once under `key`.
 fn once_under(
     w: &StoreWriter<'_>,
@@ -516,7 +566,7 @@ fn once_under(
     body: &str,
     queued: impl FnOnce() -> Result<SendMessageResponse, Sending>,
 ) -> Result<SendMessageResponse, Sending> {
-    let kept = kept(agent, body, None)?;
+    let kept = kept(agent, body, None, None)?;
     if let Some(prior) = w.replay(key, &kept)? {
         return Ok(prior);
     }
@@ -525,11 +575,17 @@ fn once_under(
     Ok(response)
 }
 
-fn kept(agent: &AgentId, body: &str, from: Option<&AgentId>) -> Result<String, OnceError> {
+fn kept(
+    agent: &AgentId,
+    body: &str,
+    from: Option<&AgentId>,
+    words: Option<&str>,
+) -> Result<String, OnceError> {
     Ok(serde_json::to_string(&KeptSend {
         agent_id: agent.as_str(),
         body,
         from: from.map(AgentId::as_str),
+        words,
     })?)
 }
 

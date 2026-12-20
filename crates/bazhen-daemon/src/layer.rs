@@ -24,7 +24,7 @@ use axum::routing::MethodRouter;
 use bazhen_harness::Harnesses;
 use bazhen_protocol::agents::LaunchAgentRequest;
 pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode};
-use bazhen_protocol::edge::is_key_length;
+use bazhen_protocol::edge::{LAYER_KEY_PREFIX, is_key_length};
 pub use bazhen_protocol::ids::{AgentId, AttentionId};
 pub use bazhen_protocol::mail::{AttentionAction, SendMessageResponse};
 pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName, Role};
@@ -322,7 +322,7 @@ impl fmt::Debug for Launch {
 /// The rule a layer's own key holds to, as a refusal of its launch names it. A launch's key is
 /// kept beside the layer's once keys, which start with `once:`.
 pub const LAYER_KEY_RULE: &str = "a layer's idempotencyKey is 1 to 200 characters, and a launch's doesn't start with once:, \
-     deliver: or by:";
+     deliver:, by: or send:";
 
 /// Why a layer's launch launched nothing.
 #[derive(Debug, thiserror::Error)]
@@ -453,7 +453,7 @@ impl Handle {
         E: Send + 'static,
     {
         let key = &launch.idempotency_key;
-        let kept_apart = ["once:", "deliver:", "by:"];
+        let kept_apart = ["once:", "deliver:", "by:", "send:"];
         if !is_key_length(key) || kept_apart.iter().any(|start| key.starts_with(start)) {
             let rule = LAYER_KEY_RULE.to_owned();
             return Err(LaunchError::Refused(Refused(AgentError::Invalid(rule))));
@@ -794,6 +794,12 @@ impl LayerTx<'_> {
     /// for a request whose answer comes after work it does outside the transaction. A layer's keys
     /// are its own: no other layer's, none of its launches' and none of the core's meet them.
     ///
+    /// But a layer that adopts a core table took over the routes that wrote it, and the keys
+    /// their callers gave the core: a key it hasn't answered is answered as the core first
+    /// answered it, so a repeat of a request the core took before the layer was there is
+    /// answered as it was, and runs nothing twice. No key the core took starts as a layer's
+    /// do, so one that does is never read this way: it would be another layer's, or a launch's.
+    ///
     /// # Errors
     ///
     /// [`OnceError::Conflict`] when the key was first used for another request.
@@ -802,7 +808,12 @@ impl LayerTx<'_> {
         key: &str,
         request: &str,
     ) -> Result<Option<R>, OnceError> {
-        self.writer.replay(&self.keyed(key), request)
+        match self.writer.replay(&self.keyed(key), request)? {
+            None if self.owner.adopts() && !key.starts_with(LAYER_KEY_PREFIX) => {
+                self.writer.replay(key, request)
+            }
+            answered => Ok(answered),
+        }
     }
 
     /// Records `response` as the answer to the layer's idempotency `key` for `request`, in this
@@ -831,6 +842,11 @@ impl LayerTx<'_> {
         format!("layer:{}:deliver:{key}", self.layer)
     }
 
+    /// The key of a sender's mail the layer sends as the store keeps it, apart from its other keys.
+    fn sent(&self, key: &str) -> String {
+        format!("layer:{}:send:{key}", self.layer)
+    }
+
     /// Queues `text` for `agent` in this transaction, as Bazhen's mail, once for the layer's
     /// idempotency `key`: a repeat of the key queues nothing and answers what the first did. Once
     /// the transaction commits, the mail goes to the agent as the core's does; if it rolls back,
@@ -857,6 +873,49 @@ impl LayerTx<'_> {
             agent,
             &self.delivered(key),
             text,
+            &mut queued,
+        )
+        .map_err(Undelivered)
+    }
+
+    /// Queues the own `words` of whoever this transaction acts for to `agent`, in it, once for
+    /// the layer's idempotency `key`, as that sender's message: from the agent whose call it is,
+    /// never another, or from the human. The agent reads `text`, under the sender's name, and
+    /// `text` carries nothing of the sender's but `words`: it is only the layer's own wording
+    /// around them. The message keeps `words` as they were written, which is what the human sees.
+    /// A repeat of the key answers what the first did. Once the transaction commits, the mail
+    /// goes to the agent as the core's does; if it rolls back, none goes.
+    ///
+    /// # Errors
+    ///
+    /// [`Undelivered`]: refused for the system, which has no words of its own to send (Bazhen's
+    /// go through [`LayerTx::deliver`]); for a sender that isn't open, or that sends to itself;
+    /// for words that aren't a message's body by the edge's rule, an agent that takes no mail now
+    /// or is gone, a key first used for another request, or a daemon that runs no agents.
+    pub fn send(
+        &self,
+        agent: &AgentId,
+        key: &str,
+        words: &str,
+        text: &str,
+    ) -> Result<SendMessageResponse, Undelivered> {
+        let from = match &self.actor {
+            LayerActor::Agent(caller) => Some(caller),
+            LayerActor::User => None,
+            LayerActor::System => {
+                let none = "the system sends no one's words: Bazhen's own go as delivered mail";
+                return Err(Undelivered(Sending::Invalid(none.to_owned())));
+            }
+        };
+        let harnesses = self.harnesses.ok_or(Undelivered(Sending::Unavailable))?;
+        let mut queued = self.queued.borrow_mut();
+        crate::mail::send_as(
+            self.writer,
+            harnesses,
+            from,
+            agent,
+            &self.sent(key),
+            (text, words),
             &mut queued,
         )
         .map_err(Undelivered)
@@ -1498,7 +1557,8 @@ mod tests {
     use std::sync::OnceLock;
 
     use bazhen_protocol::agents::CloseAgentRequest;
-    use bazhen_protocol::ids::AgentId;
+    use bazhen_protocol::ids::{AgentId, MessageId};
+    use bazhen_protocol::mail::MessageSender;
     use tower::ServiceExt as _;
 
     use super::*;
@@ -1509,6 +1569,8 @@ mod tests {
     use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
     use crate::testing::stub_harness::{StubHarness, pull};
     use crate::testing::{TempDir, runtime};
+    use bazhen_protocol::edge::MESSAGE_BODY_RULE;
+    use bazhen_protocol::text::MESSAGE_BODY_MAX_CHARS;
 
     const NOTES: &[Migration] = &[Migration {
         name: "2026-12-13-notes",
@@ -2051,6 +2113,98 @@ mod tests {
         };
         let store = bazhen_store::Store::open_layered(&path, &[LAYER.segment(), other]).unwrap();
         crate::writer::start(store, &path).unwrap().0
+    }
+
+    #[test]
+    fn answers_a_key_the_core_answered_before_as_it_did_for_a_layer_adopting_a_core_table_alone() {
+        const ADOPTING: Layer = Layer {
+            owns: &["task_notes"],
+            adopts: &["task_notes"],
+            ..Layer::named("adopting")
+        };
+        let dir = TempDir::new("layer-adopted-keys");
+        let path = dir.path().join("bazhen.db");
+        let mut before = bazhen_store::Store::open_layered(&path, &[]).unwrap();
+        before
+            .write(|w| w.answered("k-1", "{}", &serde_json::json!({ "n": 1 })))
+            .unwrap();
+        drop(before);
+        let store =
+            bazhen_store::Store::open_layered(&path, &[LAYER.segment(), ADOPTING.segment()])
+                .unwrap();
+        let writer = crate::writer::start(store, &path).unwrap().0;
+        let replayed = |layer: &'static str, request: &'static str| {
+            let owner = writer.owner(layer).unwrap();
+            let core = WorkCore::new(writer.clone(), owner, layer, Launcher::default());
+            runtime()
+                .block_on(core.write(move |tx| {
+                    Ok::<_, rusqlite::Error>(
+                        tx.replay::<serde_json::Value>("k-1", request)
+                            .map_err(|err| err.to_string()),
+                    )
+                }))
+                .unwrap()
+                .unwrap()
+        };
+        assert_eq!(
+            [
+                replayed("adopting", "{}"),
+                replayed("adopting", "{\"other\":1}"),
+                replayed("notes", "{}"),
+            ],
+            [
+                Ok(Some(serde_json::json!({ "n": 1 }))),
+                Err(OnceError::Conflict("k-1".to_owned()).to_string()),
+                Ok(None),
+            ],
+            "a layer adopting a core table answers a key the core answered as it did, and \
+             refuses it for another request; a layer adopting none meets none of the core's keys"
+        );
+    }
+
+    #[test]
+    fn answers_no_key_kept_as_a_layer_s_or_a_launch_s_to_a_layer_adopting_a_core_table() {
+        const ADOPTING: Layer = Layer {
+            owns: &["task_notes"],
+            adopts: &["task_notes"],
+            ..Layer::named("adopting")
+        };
+        let kept = [
+            "layer:notes:once:k-1",
+            "layer:notes:by:agent_0190a1b2c3d47abc8def0123456789ab:k-1",
+        ];
+        let dir = TempDir::new("layer-adopted-layer-keys");
+        let path = dir.path().join("bazhen.db");
+        let mut before = bazhen_store::Store::open_layered(&path, &[]).unwrap();
+        for key in kept {
+            before
+                .write(|w| w.answered(key, "{}", &serde_json::json!({ "n": 1 })))
+                .unwrap();
+        }
+        drop(before);
+        let store =
+            bazhen_store::Store::open_layered(&path, &[LAYER.segment(), ADOPTING.segment()])
+                .unwrap();
+        let writer = crate::writer::start(store, &path).unwrap().0;
+        let owner = writer.owner("adopting").unwrap();
+        let core = WorkCore::new(writer.clone(), owner, "adopting", Launcher::default());
+        let replayed = kept.map(|key| {
+            runtime()
+                .block_on(core.write(move |tx| {
+                    Ok::<_, rusqlite::Error>(
+                        tx.replay::<serde_json::Value>(key, "{}")
+                            .map_err(|err| err.to_string()),
+                    )
+                }))
+                .unwrap()
+                .unwrap()
+        });
+        assert_eq!(
+            replayed,
+            [Ok(None), Ok(None)],
+            "a key kept as another layer's or a launch's is no key the core took, so an adopting \
+             layer giving it reads neither its answer nor that it was used"
+        );
     }
 
     async fn made() -> StatusCode {
@@ -2913,6 +3067,238 @@ mod tests {
         );
     }
 
+    /// The handles acting for `caller`'s call and for the human's, on `f`'s agents.
+    fn acting(f: &Fixture, caller: &AgentId) -> (ActingCore, ActingCore) {
+        let agents = Launcher::default();
+        agents.get_or_init(|| Arc::clone(&f.agents));
+        let owner = f.store.owner(LAYER.name).unwrap();
+        let route = RouteCore::new(f.store.clone(), owner, LAYER.name, agents);
+        (
+            route.acting_for(&Caller(Some(caller.clone()))),
+            route.acting_for(&Caller(None)),
+        )
+    }
+
+    /// Sends `words`, read as `text`, to `agent` under `key` in a write of `write`'s, answering
+    /// the message's id or the refusal's words.
+    fn sending<W>(
+        write: W,
+        agent: &AgentId,
+        key: &'static str,
+        (words, text): (&'static str, &'static str),
+    ) -> Result<MessageId, String>
+    where
+        W: AsyncFnOnce(
+            Box<dyn FnOnce(&LayerTx<'_>) -> Result<MessageId, Mailing> + Send>,
+        ) -> Result<Result<MessageId, Mailing>, Unavailable>,
+    {
+        let agent = agent.clone();
+        let job = Box::new(move |tx: &LayerTx<'_>| {
+            tx.send(&agent, key, words, text)
+                .map(|sent| sent.message_id)
+                .map_err(|e| Mailing::Undelivered(e.to_string()))
+        });
+        match runtime().block_on(write(job)).unwrap() {
+            Ok(id) => Ok(id),
+            Err(Mailing::Undelivered(why)) => Err(why),
+            Err(other) => panic!("{other:?}"),
+        }
+    }
+
+    /// Who the stored message `id` is from, what it says, and the words it keeps.
+    fn stored(f: &Fixture, id: &MessageId) -> (MessageSender, String, Option<String>) {
+        let reader = f.store.reader().unwrap();
+        let message = reader.reads().message(id.as_str()).unwrap().unwrap();
+        (message.sender, message.body, message.words)
+    }
+
+    #[test]
+    fn sends_the_words_of_whoever_its_call_is_from_as_theirs_once_per_key() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let [caller, to] = ["k-0", "k-00"].map(|key| launcher(&f, key, None));
+        f.handed();
+        let (agent, human) = acting(&f, &caller);
+        let from_agent = sending(
+            async |job| agent.write(job).await,
+            &to,
+            "s-1",
+            ("Pick up the notes.", "From the agent: Pick up the notes."),
+        )
+        .unwrap();
+        let again = sending(
+            async |job| agent.write(job).await,
+            &to,
+            "s-1",
+            ("Pick up the notes.", "From the agent: Pick up the notes."),
+        );
+        let after_agent = f.handed();
+        let from_human = sending(
+            async |job| human.write(job).await,
+            &to,
+            "s-2",
+            ("Hello.", "To everyone: Hello."),
+        )
+        .unwrap();
+        let after_human = f.handed();
+        let from_system = sending(
+            async |job| core.write(job).await,
+            &to,
+            "s-3",
+            ("Hello.", "Hello."),
+        );
+        assert_eq!(
+            (
+                stored(&f, &from_agent),
+                again,
+                after_agent,
+                stored(&f, &from_human),
+                after_human,
+                from_system,
+            ),
+            (
+                (
+                    MessageSender::Agent {
+                        agent_id: caller.clone()
+                    },
+                    "From the agent: Pick up the notes.".to_owned(),
+                    Some("Pick up the notes.".to_owned())
+                ),
+                Ok(from_agent.clone()),
+                vec![to.clone()],
+                (
+                    MessageSender::Human,
+                    "To everyone: Hello.".to_owned(),
+                    Some("Hello.".to_owned())
+                ),
+                vec![to.clone()],
+                Err(
+                    "the system sends no one's words: Bazhen's own go as delivered mail".to_owned()
+                ),
+            ),
+            "an agent's call sends as that agent and the human's as the human, each once per key; \
+             the system sends no one's words"
+        );
+    }
+
+    /// Records `agent` lost, as the core does when its holder is.
+    fn lose(f: &Fixture, agent: &AgentId) {
+        let ended = agent.clone();
+        runtime()
+            .block_on(f.store.run(move |store| {
+                store.write(|w| {
+                    w.append(&bazhen_store::NewEvent::Agent {
+                        agent: ended,
+                        actor: "system".to_owned(),
+                        change: bazhen_store::AgentChange::Lost,
+                    })
+                })
+            }))
+            .unwrap()
+            .unwrap();
+    }
+
+    #[test]
+    fn refuses_a_send_from_an_agent_not_open_to_itself_past_the_limit_or_on_a_key_s_other_request()
+    {
+        let stub = StubHarness::new(pull());
+        let (f, _core) = launching(&stub);
+        let [caller, to, lost] = ["k-0", "k-00", "k-000"].map(|key| launcher(&f, key, None));
+        let unknown = AgentId::parse("agent_0190a1b2c3d47abc8def0123456789ab").unwrap();
+        lose(&f, &lost);
+        let (agent, _) = acting(&f, &caller);
+        let (stranger, _) = acting(&f, &unknown);
+        let (gone, _) = acting(&f, &lost);
+        let long: &'static str = "x".repeat(MESSAGE_BODY_MAX_CHARS + 1).leak();
+        // Each takes two UTF-16 units but is one character, so these are within a body's length.
+        let astral: &'static str = "\u{1F600}".repeat(MESSAGE_BODY_MAX_CHARS / 2 + 1).leak();
+        let first = sending(
+            async |job| agent.write(job).await,
+            &to,
+            "s-1",
+            ("Hi.", "Hi."),
+        );
+        let wide = sending(
+            async |job| agent.write(job).await,
+            &to,
+            "s-5",
+            (astral, astral),
+        );
+        let refused = [
+            sending(
+                async |job| stranger.write(job).await,
+                &to,
+                "s-2",
+                ("Hi.", "Hi."),
+            ),
+            sending(
+                async |job| gone.write(job).await,
+                &to,
+                "s-6",
+                ("Hi.", "Hi."),
+            ),
+            sending(
+                async |job| agent.write(job).await,
+                &caller,
+                "s-3",
+                ("Hi.", "Hi."),
+            ),
+            sending(async |job| agent.write(job).await, &to, "s-4", (long, long)),
+            sending(
+                async |job| agent.write(job).await,
+                &to,
+                "s-1",
+                ("Bye.", "Bye."),
+            ),
+            // The same text framing other words is another request.
+            sending(
+                async |job| agent.write(job).await,
+                &to,
+                "s-1",
+                ("Yo.", "Hi."),
+            ),
+        ];
+        let reader = f.store.reader().unwrap();
+        let queued = reader
+            .reads()
+            .agent_messages(to.as_str(), 10)
+            .unwrap()
+            .len();
+        assert_eq!(
+            (
+                first.is_ok(),
+                wide.is_ok(),
+                refused.map(Result::err),
+                queued
+            ),
+            (
+                true,
+                true,
+                [
+                    Some(format!("no agent {unknown} that is open")),
+                    Some(format!("no agent {lost} that is open")),
+                    Some(Sending::ToSelf.to_string()),
+                    Some(MESSAGE_BODY_RULE.to_owned()),
+                    Some(
+                        Sending::Once(OnceError::Conflict(format!(
+                            "layer:{}:send:s-1",
+                            LAYER.name
+                        )))
+                        .to_string()
+                    ),
+                    Some(
+                        Sending::Once(OnceError::Conflict(format!(
+                            "layer:{}:send:s-1",
+                            LAYER.name
+                        )))
+                        .to_string()
+                    ),
+                ],
+                2
+            )
+        );
+    }
+
     #[test]
     fn launches_an_agent_of_its_own_for_each_agent_giving_one_key() {
         let stub = StubHarness::new(pull());
@@ -2967,19 +3353,7 @@ mod tests {
                 .map(|(answer, _)| answer.agent_id)
         };
         let first = launched("k-1").unwrap();
-        let ended = by.clone();
-        runtime()
-            .block_on(f.store.run(move |store| {
-                store.write(|w| {
-                    w.append(&bazhen_store::NewEvent::Agent {
-                        agent: ended,
-                        actor: "system".to_owned(),
-                        change: bazhen_store::AgentChange::Lost,
-                    })
-                })
-            }))
-            .unwrap()
-            .unwrap();
+        lose(&f, &by);
         assert_eq!(
             (launched("k-1").ok(), refusal(launched("k-2"))),
             (
@@ -3142,18 +3516,33 @@ mod tests {
     fn refuses_a_launch_whose_own_key_starts_as_the_layer_s_once_keys_do() {
         let stub = StubHarness::new(pull());
         let (f, core) = launching(&stub);
-        let said = ["once:k-1", "deliver:k-1", "by:k-1", "once", "k-1:once:"].map(|key| {
-            match runtime().block_on(core.launch(launch(key), keeping)) {
+        let said = [
+            "once:k-1",
+            "deliver:k-1",
+            "by:k-1",
+            "send:k-1",
+            "once",
+            "k-1:once:",
+        ]
+        .map(
+            |key| match runtime().block_on(core.launch(launch(key), keeping)) {
                 Ok(_) => Ok(()),
                 Err(LaunchError::Refused(refused)) => Err(refused.to_string()),
                 Err(other) => panic!("{other:?}"),
-            }
-        });
+            },
+        );
         let refused = Err(LAYER_KEY_RULE.to_owned());
         assert_eq!(
             (said, stub.launches.lock().unwrap().len(), notes_of(&f)),
             (
-                [refused.clone(), refused.clone(), refused, Ok(()), Ok(())],
+                [
+                    refused.clone(),
+                    refused.clone(),
+                    refused.clone(),
+                    refused,
+                    Ok(()),
+                    Ok(())
+                ],
                 2,
                 2
             )
