@@ -258,11 +258,13 @@ macro's body is read too, and fails on a file under `crates/` that syn can't par
   `bazhen_test_signal::require_sandbox().unwrap();`: the host skips it, and
   `make test-rust-all` runs it on a disposable host (`testing.md` § Hermeticity);
 - a `cfg` or `cfg_attr` predicate other than those in `CFG_ALLOWED` (`test`; `feature`, for
-  the holder's `sandbox-tripwire` and the protocol crates' `schema`; and `target_os`), or
+  the holder's `sandbox-tripwire`, the protocol crates' `schema`, bazhen-host-guard's `holders`
+  and the daemon's `testing`; and `target_os`), or
   `not` around one: code compiled only in a release build, on another OS, under a feature or
   outside tests is code the gates never build, so no lint or test reads it. A predicate joins
   the list with why the gates build it. A key that takes a value is held to the values in
-  `CFG_VALUES` (`target_os` to `linux` and `macos`, `feature` to `sandbox-tripwire` and `schema`),
+  `CFG_VALUES` (`target_os` to `linux` and `macos`, `feature` to `holders`, `sandbox-tripwire`,
+  `schema` and `testing`),
   and a new `target_os` value joins only with a CI job in the same pull request that runs
   `make lint-rust` and `make test-rust` on that OS, as the holder's `linux.rs` and `macos.rs` have
   (on macOS, the gates and tests legs of CI's `rust-macos` run them);

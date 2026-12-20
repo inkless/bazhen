@@ -62,8 +62,8 @@ mod task_verbs;
 pub mod tasks;
 mod terminal_routes;
 mod terminals;
-#[cfg(test)]
-mod testing;
+#[cfg(feature = "testing")]
+pub mod testing;
 mod titles;
 mod tokens;
 mod turns;

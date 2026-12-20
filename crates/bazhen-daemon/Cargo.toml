@@ -6,6 +6,11 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+# The parts a test of the daemon, or of a layer it serves, builds the daemon from (src/testing.rs).
+# On in this crate's own tests, through its dev-dependency on itself; off as it ships.
+testing = ["tokio/test-util"]
+
 [dependencies]
 axum = { workspace = true }
 bazhen-client = { workspace = true }
@@ -47,6 +52,7 @@ unicode-segmentation = { workspace = true }
 bazhen-malloc = { workspace = true }
 
 [dev-dependencies]
+bazhen-daemon = { workspace = true, features = ["testing"] }
 tokio = { workspace = true, features = ["test-util"] }
 bazhen-test-signal = { workspace = true }
 proptest = { workspace = true }
