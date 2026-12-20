@@ -141,8 +141,21 @@ fn secret(table: &str, column: &str) -> bool {
     })
 }
 
+/// Whether `index` is the name `SQLite` gives the index it makes itself for a `PRIMARY KEY` or
+/// `UNIQUE` of `table` that isn't its rowid: `sqlite_autoindex_`, the table's name, `_`, then a
+/// number. No statement can name its own index so, as `SQLite` keeps names that begin `sqlite_`.
+fn automatic(index: &str, table: &str) -> bool {
+    let index = index.to_ascii_lowercase();
+    let number = index
+        .strip_prefix("sqlite_autoindex_")
+        .and_then(|rest| rest.strip_prefix(&table.to_ascii_lowercase()))
+        .and_then(|rest| rest.strip_prefix('_'));
+    number.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// Whether a migration of a layer owning `owns` may take `context`'s action: make, alter or drop
-/// what it owns, an index or trigger on a table it owns, write its own rows and the schema's rows
+/// what it owns, an index or trigger on a table it owns, the index `SQLite` makes itself for one's
+/// key, write its own rows and the schema's rows
 /// that record it, check its own table, and read any table but [`SECRET`]'s; nothing else.
 fn decide_schema(owns: &[&str], context: &AuthContext<'_>) -> Authorization {
     let owned = |name: &str| owns.iter().any(|o| o.eq_ignore_ascii_case(name));
@@ -171,8 +184,8 @@ fn decide_schema(owns: &[&str], context: &AuthContext<'_>) -> Authorization {
         AuthAction::CreateIndex {
             index_name,
             table_name,
-        }
-        | AuthAction::DropIndex {
+        } => main && owned(table_name) && (owned(index_name) || automatic(index_name, table_name)),
+        AuthAction::DropIndex {
             index_name,
             table_name,
         } => main && owned(index_name) && owned(table_name),
@@ -768,6 +781,42 @@ mod tests {
                 reads.open_attention("agent_2").unwrap(),
             ),
             (None, None, Vec::new())
+        );
+    }
+
+    #[test]
+    fn lets_a_layer_s_migration_make_a_table_of_its_own_keyed_by_text_or_unique() {
+        const KEYED: &[&str] = &["notes", "keyed", "keyed_new"];
+        let dir = TempDir::new("gate-keyed");
+        let (mut store, _) = layered(&dir);
+        let tx = store.db.transaction().unwrap();
+        let made = migrating(&store.gate, KEYED, || {
+            tx.execute_batch(
+                "CREATE TABLE keyed_new (id TEXT PRIMARY KEY, code TEXT UNIQUE) STRICT;
+                 INSERT INTO keyed_new VALUES ('a', 'b');
+                 ALTER TABLE keyed_new RENAME TO keyed;",
+            )
+        });
+        let stray = migrating(&store.gate, KEYED, || {
+            tx.execute_batch("CREATE TABLE stray (id TEXT PRIMARY KEY) STRICT")
+        });
+        let indexes: Vec<String> = tx
+            .prepare("SELECT name FROM sqlite_master WHERE tbl_name = 'keyed' ORDER BY name")
+            .unwrap()
+            .query_map((), |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        drop(tx);
+        assert!(made.is_ok(), "{made:?}");
+        assert!(denied(stray), "a table it doesn't own stays refused");
+        assert_eq!(
+            indexes,
+            [
+                "keyed",
+                "sqlite_autoindex_keyed_1",
+                "sqlite_autoindex_keyed_2"
+            ]
         );
     }
 

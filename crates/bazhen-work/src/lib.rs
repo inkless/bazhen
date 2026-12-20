@@ -18,6 +18,8 @@ use bazhen_daemon::layer::Layer;
 #[must_use]
 pub const fn layer() -> Layer {
     Layer {
+        owns: migrations::OWNS,
+        adopts: migrations::ADOPTS,
         migrations: migrations::MIGRATIONS,
         events: events::EVENTS,
         roles: Some(roles::read),

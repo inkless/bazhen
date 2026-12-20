@@ -44,13 +44,14 @@ fn schema_of(path: &Path) -> Vec<[Option<String>; 4]> {
 
 /// How many core migrations a database had run when it ran `layer`'s, for each such database that
 /// couldn't run them then, or whose schema, once it ran the rest of the core's, isn't a fresh
-/// database's.
+/// database's. A database runs them only once the core made what they adopt, as each database
+/// did that ran every core migration of its day.
 fn not_commuting(layer: Segment) -> Vec<usize> {
     let dir = TempDir::new(layer.name);
     let fresh = dir.0.join("fresh.db");
     drop(Store::open_layered(&fresh, &[layer]).unwrap());
     let fresh = schema_of(&fresh);
-    (0..MIGRATIONS.len())
+    (adopted_by(layer)..MIGRATIONS.len())
         .filter(|&ran| {
             let path = dir.0.join(format!("{ran}.db"));
             Store::open_segments(&path, &MIGRATIONS[..ran], &[layer]).is_err()
@@ -58,6 +59,27 @@ fn not_commuting(layer: Segment) -> Vec<usize> {
                 || schema_of(&path) != fresh
         })
         .collect()
+}
+
+/// How many core migrations make every table `layer` adopts.
+fn adopted_by(layer: Segment) -> usize {
+    let dir = TempDir::new(&format!("{}-adopted", layer.name));
+    (0..=MIGRATIONS.len())
+        .find(|&ran| {
+            let path = dir.0.join(format!("{ran}.db"));
+            drop(Store::open_segments(&path, &MIGRATIONS[..ran], &[]).unwrap());
+            let db = Connection::open(path).unwrap();
+            layer.adopts.iter().all(|name| {
+                db.query_row(
+                    "SELECT count(*) FROM sqlite_master WHERE name = ?",
+                    [name],
+                    |row| row.get::<_, i64>(0),
+                )
+                .unwrap()
+                    == 1
+            })
+        })
+        .unwrap()
 }
 
 #[test]

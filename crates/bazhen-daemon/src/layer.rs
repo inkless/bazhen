@@ -55,9 +55,10 @@ pub struct Layer {
     pub name: &'static str,
     /// The tables, views and triggers it made or adopted: its SQL may touch these alone.
     pub owns: &'static [&'static str],
-    /// The core's tables it takes over, each in `owns`: a core migration made it, no core table
-    /// acts on a change to its rows, and none proves or answers a caller, or the daemon refuses to
-    /// start. Its first migration rebuilds each without foreign keys into the core's tables.
+    /// The core's tables it takes over, and their indexes, each in `owns`: a core migration made
+    /// it, no core table acts on a change to its rows, and none proves or answers a caller, or the
+    /// daemon refuses to start. Its first migration rebuilds each without foreign keys into the
+    /// core's tables, under a name it owns for the while, then names it back.
     pub adopts: &'static [&'static str],
     /// Its migrations, run after the core's in their order. A shipped one never changes.
     pub migrations: &'static [Migration],
