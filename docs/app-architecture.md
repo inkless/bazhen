@@ -4,8 +4,24 @@ How Bazhen's app is built: where it runs, its layers, how it holds the daemon's 
 differs between a browser tab and the desktop app, and the rules that keep it that way. The look
 and the widgets are `docs/standards/ui.md`.
 
-Today's `apps/web` is a proof of concept. The app this describes is written fresh beside it
-(§10); until then, where this says `apps/web` it means the new app.
+**This is the target design, and most of it isn't built.** Today's `apps/web` is a proof of
+concept; the app described here is written fresh beside it (§10), and where this says `apps/web`
+it means the new app. `apps/electron`, `apps/poc` and `packages/web-ui` don't exist yet, and every
+other piece not on main yet is marked _(planned)_ where it appears, with what stands today.
+
+The **desktop app** is the Electron app in `apps/electron`; this doc says "desktop app" for the
+product and `apps/electron` for the folder.
+
+### Terms
+
+- **Driver:** the view whose input a terminal open in several views takes; it holds the **lease**,
+  the right for its keys to reach the program (§7).
+- **Rail, centre, Details, dock:** the shell's regions: the list down the side, the main pane, the
+  panel of the selected item's details, and the strip of an agent's terminals.
+- **Go to:** the command palette, which finds agents, shells and actions by name.
+- **`Problem`:** the app's error value _(planned)_: what failed, in plain words, from the daemon's
+  error, and whether Retry can help.
+- **zod:** the schema library that parses every frame and response at the network boundary.
 
 ## 1. What the app is
 
@@ -30,7 +46,8 @@ prove the daemon (§6).
 
 ## 2. The layers
 
-`apps/web`'s folders, each importing only those below it, on the shared `packages/web-ui`:
+`apps/web`'s folders, each importing only those below it, on the shared `packages/web-ui`
+_(planned; today the design system is `apps/web/src/ui`)_:
 
 ```
 screens/        Needs you, Fleet, Agent, Shells, Tasks, … : what each screen draws
@@ -85,8 +102,10 @@ dropped; pending overlays. That is a few hundred lines, so a state library buys 
 - A derived value, such as the fleet's groupings, is computed once per body in the subject and
   memoized by the body's identity, so a selector never hands a component a new array for
   unchanged data.
-- React Compiler is on, through `oxc-transform-react`. It makes memoized rows the default; it
-  doesn't replace identity-keeping apply or the id map.
+- React Compiler is on _(planned)_: `@vitejs/plugin-react`'s `compiler: true` option, which runs
+  `oxc-transform-react`, the compiler's Rust port, installed as an optional peer dependency. It is
+  marked experimental. It makes memoized rows the default; it doesn't replace identity-keeping
+  apply or the id map.
 - `createApp(client, host)` builds the client, the stores and the host at the root and hands them
   down through one context, so a test, a story or a second window gets its own, fed from
   fixtures, with no daemon. Nothing holds server state at module level.
@@ -167,18 +186,24 @@ shell's PATH from a directory the user owns, leaving an existing `bazhen` alone 
 **One home.** An app opened from the Dock or a launcher has the GUI's environment, not the
 login shell's, and where Bazhen lives comes from the environment (`BAZHEN_HOME`, the XDG
 directories, `XDG_RUNTIME_DIR`, macOS's `TMPDIR`). So the installed `bazhen` captures the login
-shell's environment once, under `bazhen-host-guard`, with markers and NUL separators; a timeout,
+shell's environment once _(planned)_. It spawns the shell in a process group of its own and bounds
+it with a timeout; on the timeout the group (the shell and its rc files' children) is ended through
+`bazhen-host-guard`, the one chokepoint allowed to signal it (`standards/signals.toml`), so the
+capture adds no signal path of its own. The shell writes its environment between markers, NUL
+separated; a timeout,
 a missing marker or a shell that exits at once is a failure, and then the app starts nothing and
 offers `bazhen start` in a terminal. From a good capture it strips what the GUI and the package
 add (`ELECTRON_*`, `NODE_OPTIONS`, `CHROME_*`, an AppImage's variables) and starts the daemon by
 absolute path under it. Otherwise the app and its daemon could resolve two homes.
 
-**Where the page comes from.** The daemon carries the built page in its binary and serves it; the
+**Where the page comes from** _(planned; today the daemon serves the build from `apps/web/dist`
+on disk, `crates/bazhen-daemon/src/web.rs`)_. The daemon carries the built page in its binary and serves it; the
 desktop app opens `http://127.0.0.1:<port>/`. The page's version is the daemon's, there is nothing
 on disk to tamper with, and the page is same-origin with the API, as a tab is. A daemon built in a
 checkout serves the checkout's build for development.
 
-**Proving and starting the daemon.** The app asks the daemon over its owner-only Unix socket for
+**Proving and starting the daemon** _(planned; today neither the socket nor `/v1/health`'s
+`HealthResponse` carries an instance id or the port)_. The app asks the daemon over its owner-only Unix socket for
 its port and an instance id, and loads the page only when `/v1/health` over TCP answers the same
 id, before every load, reload and navigation: while the daemon is down any process can listen on
 its port, and this keeps a stranger's page from the bridge and every key. If nothing answers, the
@@ -186,7 +211,8 @@ app starts its installed daemon, detached and under the captured environment, so
 its agents outlive the app. A daemon already running from a checkout is attached to, never
 restarted. Quitting the app stops nothing.
 
-**The port** stays put: a first start keeps 7900 unless something else holds it, and then picks
+**The port** stays put _(planned; today it is `BAZHEN_PORT`, else `daemon.port`, else 7900,
+and a port taken refuses the start)_: a first start keeps 7900 unless something else holds it, and then picks
 one, keeps it, and says what held 7900, never a new one per start, since the address keys the
 page's storage, pairing and links. The app never guesses the port; it asks over the socket.
 
@@ -228,11 +254,13 @@ the packaged build on a stock machine.
 **Routes.** One typed table, each route with a parser, a builder and typed search params, read
 through one hook, on path URLs: `/needs-you`, `/agents/:id`, `/shells/:id`, `/tasks`,
 `/tasks/:id`, `/settings`; later `/projects/:id`, `/notebook/*path`. Routes never take `/v1`,
-`/assets` or `/files`, where `/files/…` serves sandboxed files and must never reach the app. The
-daemon serves the page for every other GET, a path with dots included. Deep links and
+`/assets` or `/files`, where `/files/…` _(planned, with `/v1/files`)_ serves sandboxed files and
+must never reach the app. The daemon serves the page for every other GET, a path with dots
+included _(planned; today only a path whose last segment has no dot)_. Deep links and
 notifications open the same paths.
 
-**Size classes.** One source, web-ui's `viewport.ts`: `compact` (under 700 px wide or 500 tall),
+**Size classes** _(planned; today the one threshold is `ONE_PANE`, in
+`apps/web/src/shells/layout.ts`)_. One source, web-ui's `viewport.ts`: `compact` (under 700 px wide or 500 tall),
 `regular`, `wide`. Only `shell/` reads it and decides which panes show and how. Screens get the
 space they're given; a component still uses CSS media and container queries to draw itself at a
 size.
@@ -300,7 +328,5 @@ The proof of concept keeps working until the new app covers what it does:
 4. Each screen lands as its view does: Needs you first, then the fleet, an agent and shells.
 5. The daemon serves `apps/web`, and `apps/poc` is deleted.
 
-The desktop app, `apps/electron`, needs a daemon that serves its embedded page and proves itself,
-and from the new app only the host interface.
-It is named for what it is, so "desktop" stays a product word; a future native desktop app is
-named when it is designed.
+`apps/electron` needs a daemon that serves its embedded page and proves itself, and from the new
+app only the host interface. A future native desktop app is named when it is designed.

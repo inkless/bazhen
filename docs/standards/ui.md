@@ -3,7 +3,7 @@
 How to build UI in `apps/web`: what the look is made of, and the rules that keep a new screen
 consistent with the rest and cheap to re-theme.
 How the app is put together (its layers, state, routes, the host and the desktop app) is
-`docs/app-architecture.md`.
+`docs/app-architecture.md` (today's `apps/web` is the proof of concept).
 
 | Rule                                                                                         | Enforced by                                                                     |
 | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
