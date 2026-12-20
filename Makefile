@@ -57,11 +57,13 @@ check-rust: ## check's Rust gates but its tests: clippy, cargo-deny and the Rust
 
 .PHONY: standards
 standards:
+	$(MAKE) install
 	exec node --disable-warning=ExperimentalWarning scripts/check-standards.ts $(value ARGS)
 	exec scripts/xtask.sh standards $(value ARGS)
 
 .PHONY: tokens-check
 tokens-check:
+	$(MAKE) install
 	exec node scripts/tokens.ts --check $(value ARGS)
 
 .PHONY: tokens
@@ -70,6 +72,7 @@ tokens: ## Write each colour's hex in design/tokens/, and the web's stylesheet a
 
 .PHONY: schema-check
 schema-check:
+	$(MAKE) install
 	exec node scripts/protocol-schema.ts --check $(value ARGS)
 
 # The Rust protocol's published schema, its id and the web's zod first, then the fixtures.
@@ -124,10 +127,12 @@ build: ## The hook, daemon, CLI, holder, types and web client, the dependencies 
 
 .PHONY: typecheck
 typecheck: ## Type-check sources, tests and scripts
+	$(MAKE) install
 	exec node_modules/.bin/tsc -b $(value ARGS)
 
 .PHONY: lint
 lint: ## oxlint, type-aware, its generated config and icons checked first
+	$(MAKE) install
 	$(MAKE) lint-config-check
 	$(MAKE) icons-check
 	exec node_modules/.bin/oxlint --type-aware --deny-warnings --report-unused-disable-directives-severity=error $(value ARGS)
@@ -167,6 +172,7 @@ format-rust:
 
 .PHONY: format-check
 format-check: ## Check the formatting, Rust included
+	$(MAKE) install
 	$(MAKE) gate-fmt
 	exec node_modules/.bin/oxfmt --check $(value ARGS)
 
@@ -206,10 +212,12 @@ test-capped-namespace: ## capped in PID namespaces of its own: CI's Linux runner
 
 .PHONY: test
 test: ## The small tests
+	$(MAKE) install
 	exec scripts/xtask.sh capped --memory 4G --time 10m -- node_modules/.bin/vitest run --project unit $(value ARGS)
 
 .PHONY: test-medium
 test-medium: ## The medium tests, their binaries built first
+	$(MAKE) install
 	$(MAKE) build-hook
 	$(MAKE) build-engine
 	$(MAKE) rust-schema-check
