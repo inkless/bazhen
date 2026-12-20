@@ -379,7 +379,10 @@ impl Undelivered {
 /// A layer's routes' handle on the daemon's store: it reads, and writes only once
 /// [`RouteCore::acting_for`] names the request's caller, so what a route writes is the caller's.
 #[derive(Debug, Clone)]
-pub struct RouteCore(Handle);
+pub struct RouteCore {
+    handle: Handle,
+    config: Arc<Path>,
+}
 
 /// A handle writing for a request's caller, as the caller guard found it: the human, or an agent
 /// on a route the layer opens to agents, whose writes name it.
@@ -545,13 +548,24 @@ impl RouteCore {
         owner: Owner,
         layer: &'static str,
         agents: Launcher,
+        config: Arc<Path>,
     ) -> Self {
-        Self(Handle {
-            store,
-            owner,
-            layer,
-            agents,
-        })
+        Self {
+            handle: Handle {
+                store,
+                owner,
+                layer,
+                agents,
+            },
+            config,
+        }
+    }
+
+    /// The daemon's config folder, where a layer reads its own configuration, as the layer's
+    /// [`Layer::roles`] and [`Layer::mail`] are given it.
+    #[must_use]
+    pub fn config(&self) -> &Path {
+        &self.config
     }
 
     /// A handle writing for `caller`, the request's as the caller guard found it: the human, or an
@@ -560,7 +574,7 @@ impl RouteCore {
     #[must_use]
     pub fn acting_for(&self, caller: &Caller) -> ActingCore {
         ActingCore {
-            handle: self.0.clone(),
+            handle: self.handle.clone(),
             actor: caller
                 .agent()
                 .map_or(LayerActor::User, |agent| LayerActor::Agent(agent.clone())),
@@ -576,13 +590,13 @@ impl RouteCore {
         &self,
         job: impl FnOnce(&Gated<'_>) -> rusqlite::Result<T> + Send + 'static,
     ) -> Result<rusqlite::Result<T>, Unavailable> {
-        self.0.reading(job).await
+        self.handle.reading(job).await
     }
 
     /// The id of the newest event committed, changing as each commit adds one.
     #[must_use]
     pub fn committed(&self) -> watch::Receiver<u64> {
-        self.0.committed()
+        self.handle.committed()
     }
 }
 
@@ -1219,11 +1233,18 @@ pub(crate) fn routes(
     store: &Writer,
     layers: &[Layer],
     agents: &Launcher,
+    config: &Path,
 ) -> Result<(Routes, AgentOpen), String> {
     let mut all = Routes::default();
     let mut built = Vec::new();
     for (layer, owner) in owners(store, layers)? {
-        let core = RouteCore::new(store.clone(), owner, layer.name, Arc::clone(agents));
+        let core = RouteCore::new(
+            store.clone(),
+            owner,
+            layer.name,
+            Arc::clone(agents),
+            Arc::from(config),
+        );
         let own = catch_unwind(AssertUnwindSafe(|| (layer.routes)(core))).map_err(|refusal| {
             format!(
                 "layer {}'s routes can't be built: {}",
@@ -1630,7 +1651,12 @@ mod tests {
         Routes::default()
             .both("/notes", get(count).post(add).with_state(core.clone()))
             .both("/notes/kept", post(keep).with_state(core.clone()))
+            .both("/notes/config", get(config_of).with_state(core.clone()))
             .socket_only("/notes/terminals", post(reach).with_state(core))
+    }
+
+    async fn config_of(State(core): State<RouteCore>) -> String {
+        core.config().display().to_string()
     }
 
     async fn add(
@@ -1727,7 +1753,8 @@ mod tests {
     /// The socket's router and loopback HTTP's, the human's caller on each, with `LAYER`'s
     /// routes.
     fn routers(writer: &Writer) -> (Router, Router) {
-        let (layered, open) = routes(writer, &[LAYER], &Launcher::default()).unwrap();
+        let (layered, open) =
+            routes(writer, &[LAYER], &Launcher::default(), Path::new("/config")).unwrap();
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer.clone())
             .with_agent_open(open);
         let gate = crate::routes::Gate {
@@ -1737,6 +1764,23 @@ mod tests {
         let http =
             crate::testing::connected(http_router_with(shared.clone(), gate, layered.both.clone()));
         (socket_router_with(shared, layered), http)
+    }
+
+    #[test]
+    fn hands_a_layer_s_routes_the_config_folder_the_daemon_was_given() {
+        let dir = TempDir::new("layer-config");
+        let writer = layered_store(&dir);
+        let (layered, _) = routes(
+            &writer,
+            &[LAYER],
+            &Launcher::default(),
+            Path::new("/home/someone/.config/bazhen"),
+        )
+        .unwrap();
+        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer.clone());
+        let socket = socket_router_with(shared, layered);
+        let seen = runtime().block_on(send(&socket, "GET", "/v1/notes/config"));
+        assert_eq!(seen, (200, "/home/someone/.config/bazhen".to_owned()));
     }
 
     #[test]
@@ -1780,6 +1824,7 @@ mod tests {
             writer.owner("notes").unwrap(),
             "notes",
             Launcher::default(),
+            Arc::from(Path::new("/config")),
         )
         .acting_for(&Caller(None));
         let id = runtime()
@@ -1812,6 +1857,7 @@ mod tests {
             writer.owner("notes").unwrap(),
             "notes",
             Launcher::default(),
+            Arc::from(Path::new("/config")),
         )
         .acting_for(&Caller(None));
         let recorded = runtime()
@@ -1867,6 +1913,7 @@ mod tests {
                 writer.owner(LAYER.name).unwrap(),
                 LAYER.name,
                 Launcher::default(),
+                Arc::from(Path::new("/config")),
             )
             .read(|db| db.query_row("SELECT count(*) FROM notes", (), |row| row.get(0))),
         )
@@ -2088,6 +2135,7 @@ mod tests {
             writer.owner(LAYER.name).unwrap(),
             LAYER.name,
             Launcher::default(),
+            Arc::from(Path::new("/config")),
         )
         .acting_for(&Caller(None));
         let note = |request: &'static str| {
@@ -2132,6 +2180,7 @@ mod tests {
             writer.owner(LAYER.name).unwrap(),
             LAYER.name,
             Launcher::default(),
+            Arc::from(Path::new("/config")),
         );
         let agent = AgentId::mint(1, [1; 16]);
         let status = runtime().block_on(keep(State(core), Extension(Caller(Some(agent.clone())))));
@@ -2277,12 +2326,25 @@ mod tests {
             ..Layer::named("other")
         };
         let refusals = [
-            routes(&writer, &[LAYER, other(on_health)], &Launcher::default()).map(drop),
-            routes(&writer, &[LAYER, other(on_notes)], &Launcher::default()).map(drop),
+            routes(
+                &writer,
+                &[LAYER, other(on_health)],
+                &Launcher::default(),
+                Path::new("/config"),
+            )
+            .map(drop),
+            routes(
+                &writer,
+                &[LAYER, other(on_notes)],
+                &Launcher::default(),
+                Path::new("/config"),
+            )
+            .map(drop),
             routes(
                 &writer,
                 &[LAYER, Layer::named("ghost")],
                 &Launcher::default(),
+                Path::new("/config"),
             )
             .map(drop),
         ];
@@ -2323,7 +2385,13 @@ mod tests {
                 agent_open,
                 ..Layer::named("other")
             };
-            routes(&writer, &[LAYER, other], &Launcher::default()).map(|(_, open)| open.to_vec())
+            routes(
+                &writer,
+                &[LAYER, other],
+                &Launcher::default(),
+                Path::new("/config"),
+            )
+            .map(|(_, open)| open.to_vec())
         };
         let refused =
             |what: &str, why: &str| Err(format!("layer other opens {what} to agents, {why}"));
@@ -2371,7 +2439,13 @@ mod tests {
             ..Layer::named("other")
         };
         assert_eq!(
-            routes(&writer, &[notes, other], &Launcher::default()).map(drop),
+            routes(
+                &writer,
+                &[notes, other],
+                &Launcher::default(),
+                Path::new("/config")
+            )
+            .map(drop),
             Err("layer other opens POST /notes to agents, which it doesn't route".to_owned())
         );
     }
@@ -2397,8 +2471,20 @@ mod tests {
             ..Layer::named("other")
         };
         let refusals = [
-            routes(&writer, &[LAYER, other(unrooted)], &Launcher::default()).map(drop),
-            routes(&writer, &[LAYER, other(twice)], &Launcher::default()).map(drop),
+            routes(
+                &writer,
+                &[LAYER, other(unrooted)],
+                &Launcher::default(),
+                Path::new("/config"),
+            )
+            .map(drop),
+            routes(
+                &writer,
+                &[LAYER, other(twice)],
+                &Launcher::default(),
+                Path::new("/config"),
+            )
+            .map(drop),
         ];
         assert_eq!(
             refusals,
@@ -2447,8 +2533,14 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let acting =
-            RouteCore::new(f.store.clone(), owner, LAYER.name, agents).acting_for(&Caller(None));
+        let acting = RouteCore::new(
+            f.store.clone(),
+            owner,
+            LAYER.name,
+            agents,
+            Arc::from(Path::new("/config")),
+        )
+        .acting_for(&Caller(None));
         runtime()
             .block_on(acting.launch(launch("k-1"), |_, _| Ok::<_, OnceError>(())))
             .unwrap();
@@ -3116,7 +3208,13 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let route = RouteCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let route = RouteCore::new(
+            f.store.clone(),
+            owner,
+            LAYER.name,
+            agents,
+            Arc::from(Path::new("/config")),
+        );
         let (agent, human) = (
             route.acting_for(&Caller(Some(caller.clone()))),
             route.acting_for(&Caller(None)),
@@ -3186,7 +3284,13 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let route = RouteCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let route = RouteCore::new(
+            f.store.clone(),
+            owner,
+            LAYER.name,
+            agents,
+            Arc::from(Path::new("/config")),
+        );
         (
             route.acting_for(&Caller(Some(caller.clone()))),
             route.acting_for(&Caller(None)),
@@ -3421,7 +3525,13 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let route = RouteCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let route = RouteCore::new(
+            f.store.clone(),
+            owner,
+            LAYER.name,
+            agents,
+            Arc::from(Path::new("/config")),
+        );
         let [by_first, by_second, again] = [&first, &second, &first].map(|by| {
             runtime()
                 .block_on(

@@ -713,9 +713,9 @@ async fn bind_http(startup: &Startup) -> Result<TcpListener, Refused> {
 fn layered(startup: &Startup, store: &Writer) -> Result<Layered, Refused> {
     let agents = Launcher::default();
     let refused = |clash: String| Refused::Said(format!("bazhen won't start: {clash}"));
-    let (routes, open) = layer::routes(store, startup.layers, &agents).map_err(refused)?;
-    let waits = layer::wait_kinds(store, startup.layers).map_err(refused)?;
     let config = Path::new(&startup.paths.config);
+    let (routes, open) = layer::routes(store, startup.layers, &agents, config).map_err(refused)?;
+    let waits = layer::wait_kinds(store, startup.layers).map_err(refused)?;
     let roles = match layer::roles(startup.layers, config).map_err(refused)? {
         Some(read) => Roles::read_by(read),
         None => Roles::none(),
@@ -1289,6 +1289,7 @@ mod tests {
                 store.owner("notes").unwrap(),
                 "notes",
                 crate::layer::Launcher::default(),
+                std::sync::Arc::from(std::path::Path::new("/config")),
             )
             .read(|db| db.query_row("SELECT count(*) FROM notes", (), |row| row.get::<_, i64>(0))),
         );

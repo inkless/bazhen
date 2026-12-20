@@ -247,7 +247,15 @@ impl Daemon {
             owner,
             layer,
             self.launcher(),
+            std::sync::Arc::from(self.config().as_path()),
         ))
+    }
+
+    /// The daemon's config folder, which a layer's routes read their configuration from: empty
+    /// until a test writes to it.
+    #[must_use]
+    pub fn config(&self) -> std::path::PathBuf {
+        self._dir.path().join("config")
     }
 
     fn owner(&self, layer: &str) -> Result<bazhen_store::Owner, Failed> {
