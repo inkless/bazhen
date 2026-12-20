@@ -93,7 +93,11 @@ fn lift(tx: &LayerTx<'_>, lifted: &Stranded) -> Result<Vec<u64>, LiftError> {
         }
         None => {
             if let Some(previous) = &task.owner_agent_id {
-                tx.raise(ESCALATION, previous, &fell_to_the_human(&task, previous))?;
+                let raised = tx.raise(ESCALATION, previous, &fell_to_the_human(&task, previous))?;
+                tx.execute(
+                    "INSERT INTO escalations (attention_id, task_id) VALUES (?, ?)",
+                    (raised.as_str(), task.id.as_str()),
+                )?;
             }
         }
     }

@@ -435,10 +435,8 @@ impl Handle {
         E: From<rusqlite::Error> + Send + 'static,
     {
         let (owner, layer) = (self.owner, self.layer);
-        let agents = self.agents.get().cloned();
-        let mailer = agents.clone();
-        let written = self
-            .store
+        let mailer = self.agents.get().cloned();
+        self.store
             .run(move |store| {
                 let queued = RefCell::new(Vec::new());
                 let out = store.write(|w| {
@@ -452,16 +450,15 @@ impl Handle {
                         queued: &queued,
                     })
                 });
-                out.map(|out| (out, queued.into_inner()))
+                // Handed here, on the writer's thread once it commits, so a caller that leaves
+                // before the answer still has its mail sent: what committed is told.
+                if let (Ok(_), Some(agents)) = (&out, &mailer) {
+                    agents.hand(queued.into_inner());
+                }
+                out
             })
             .await
-            .map_err(|_| Unavailable)?;
-        Ok(written.map(|(out, queued)| {
-            if let Some(agents) = agents {
-                agents.hand(queued);
-            }
-            out
-        }))
+            .map_err(|_| Unavailable)
     }
 
     /// Named so as not to be `read`, which the decoder rule takes, given no closure, for a read of
@@ -546,19 +543,22 @@ impl Handle {
             )?;
             Ok((out, queued.into_inner()))
         };
+        // Handed in the launch's own task, which runs on when its caller leaves, as a write's
+        // mail is: what committed is told.
         let launched = agents
             .completing(move |agents| async move {
-                Ok(agents.launch_given(&req, given, by.as_ref(), also).await)
+                let launched = agents.launch_given(&req, given, by.as_ref(), also).await;
+                Ok(launched.map(|(answer, wrote)| {
+                    let out = wrote.map(|(out, queued)| {
+                        agents.hand(queued);
+                        out
+                    });
+                    (answer, out)
+                }))
             })
             .await;
         match launched {
-            Ok(Ok((answer, wrote))) => Ok((
-                answer,
-                wrote.map(|(out, queued)| {
-                    agents.hand(queued);
-                    out
-                }),
-            )),
+            Ok(Ok((answer, wrote))) => Ok((answer, wrote)),
             Ok(Err(Refusal::Also(err))) => Err(LaunchError::Also(err)),
             Ok(Err(Refusal::Agent(err))) | Err(err) => Err(LaunchError::Refused(Refused(err))),
         }

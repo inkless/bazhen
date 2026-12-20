@@ -1,75 +1,154 @@
 //! The verbs that give agents work, over agents launched on the fake runtime.
 
-use std::sync::Arc;
+use std::ops::Deref;
 
-use axum::body::Body;
-use bazhen_core::roles::RoleBook;
+use bazhen_daemon::config::LaunchLimits;
+use bazhen_daemon::layer::{Launch, MAIL_LIMIT, Undelivered, length};
+use bazhen_daemon::testing::{Daemon, StubHarness, caller, pull, taking};
 use bazhen_harness::Delivery;
-use bazhen_protocol::agents::{HarnessId, LaunchAgentRequest};
+use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::text::TASK_BRIEF_MAX_CHARS;
-use bazhen_store::{NewNote, NewTask};
 use serde_json::{Value, json};
-use tower::ServiceExt as _;
 
 use super::*;
-use crate::mail::tests::{Fixture, fixture, left_before_it_committed, pull, taking};
-use crate::mail::{MAIL_LIMIT, length};
-use crate::testing::stub_harness::StubHarness;
+use crate::testing::{acting, on_store, segment};
 
-mod delegate;
-mod delegate_launch;
-mod escalate;
+// PORTING: mod broadcast; mod delegate; mod delegate_launch; mod escalate;
+
+/// The daemon, its store opened with the work layer, and the handle the layer's routes are given.
+pub(super) struct Fixture {
+    daemon: Daemon,
+    pub(super) core: RouteCore,
+}
+
+impl Deref for Fixture {
+    type Target = Daemon;
+
+    fn deref(&self) -> &Daemon {
+        &self.daemon
+    }
+}
+
+impl Fixture {
+    /// Each mail event's type and payload, in order.
+    pub(super) fn mail(&self) -> Vec<(String, Value)> {
+        self.try_mail().unwrap()
+    }
+
+    /// Sets an agent's state as its row records it.
+    pub(super) fn set_state(&self, agent: &AgentId, state: &'static str) {
+        self.try_set_state(agent, state).unwrap();
+    }
+
+    /// The status `route` answered, and its JSON, null where it wasn't JSON.
+    pub(super) fn answer(&self, route: impl Future<Output = Response>) -> (u16, Value) {
+        let response = self.runtime.block_on(route);
+        let status = response.status().as_u16();
+        let bytes = self
+            .runtime
+            .block_on(axum::body::to_bytes(response.into_body(), 1 << 20))
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    /// Whether `route` answered before the write it queued committed; see the daemon's helper.
+    pub(super) fn left_before_it_committed(&self, route: impl Future<Output = Response>) -> bool {
+        self.try_left_before_it_committed(route).unwrap()
+    }
+
+    /// Runs the layer's start, as the daemon does once its store is open.
+    pub(super) fn started(&self) {
+        self.runtime
+            .block_on(crate::testing::system(self).write(crate::task_lift::at_start))
+            .unwrap()
+            .unwrap();
+    }
+
+    /// An agent the human launched in `role` under `key`, running.
+    pub(super) fn launched_in(&self, key: &str, role: &str) -> AgentId {
+        let launch = Launch {
+            idempotency_key: key.to_owned(),
+            harness: HarnessId::ClaudeCode,
+            cwd: "~/repo".to_owned(),
+            project: None,
+            name: None,
+            theme: None,
+            compact_window_tokens: None,
+            model: None,
+            permission_mode: None,
+            prompt: String::new(),
+            labels: std::collections::BTreeMap::new(),
+            by: None,
+            role: Some(Role::parse(role).unwrap()),
+        };
+        let acting = acting(self, None);
+        let (launched, _) = self
+            .runtime
+            .block_on(acting.launch(launch, |_, _| Ok::<_, std::convert::Infallible>(())))
+            .unwrap();
+        self.set_state(&launched.agent_id, "running");
+        launched.agent_id
+    }
+
+    /// Task `task` as `GET /v1/tasks/:id` reads it.
+    pub(super) fn detail(&self, task: &str) -> TaskDetail {
+        let task = TaskId::parse(task).unwrap();
+        self.runtime
+            .block_on(self.core.read(move |g| Ok(TaskReads(g).task_detail(&task))))
+            .unwrap()
+            .unwrap()
+            .unwrap()
+            .unwrap()
+    }
+}
+
+/// The fixture, its agents taking their mail by pulling it.
+pub(super) fn fixture() -> Fixture {
+    fixture_with(pull())
+}
+
+/// The fixture, its agents' harness `stub`.
+pub(super) fn fixture_with(stub: StubHarness) -> Fixture {
+    let daemon = Daemon::try_with(stub, LaunchLimits::default(), 100, &[segment()]).unwrap();
+    let core = daemon.try_route_core("work").unwrap();
+    Fixture { daemon, core }
+}
 
 /// A task the human made, with `brief`.
-fn made(f: &Fixture, key: &str, brief: &str) -> String {
-    let task = NewTask {
-        caller: None,
-        key: key.to_owned(),
-        title: "Fix the build".to_owned(),
-        brief: brief.to_owned(),
-        parent: None,
-    };
-    let made = f
-        .runtime
-        .block_on(
-            f.shared
-                .store
-                .run(move |store| store.create_task(&task, &RoleBook::new(Vec::new()))),
-        )
-        .unwrap()
-        .unwrap();
-    made.task_id.as_str().to_owned()
+pub(super) fn made(f: &Fixture, key: &str, brief: &str) -> String {
+    let body = json!({ "idempotencyKey": key, "title": "Fix the build", "brief": brief });
+    let answer = f.answer(crate::tasks::create(
+        State(f.core.clone()),
+        Extension(caller(None)),
+        Bytes::from(body.to_string()),
+    ));
+    assert_eq!(answer.0, 200, "{}", answer.1);
+    answer.1["taskId"].as_str().unwrap().to_owned()
 }
 
 /// Asks, as `caller`, that `agent` be given `role` on `task`.
-fn assign_as(
+pub(super) fn assign_as(
     f: &Fixture,
-    caller: Option<&AgentId>,
+    by: Option<&AgentId>,
     task: &str,
     key: &str,
     agent: &str,
     role: &str,
 ) -> (u16, Value) {
     let body = json!({ "idempotencyKey": key, "agentId": agent, "role": role });
-    let response = f.runtime.block_on(assign(
-        State(f.shared.clone()),
-        Some(Extension(Caller(caller.cloned()))),
+    f.answer(assign(
+        State(f.core.clone()),
+        Extension(caller(by.cloned())),
         PathId(task.to_owned()),
         Bytes::from(body.to_string()),
-    ));
-    let status = response.status().as_u16();
-    let bytes = f
-        .runtime
-        .block_on(axum::body::to_bytes(response.into_body(), 1 << 20))
-        .unwrap();
-    (
-        status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
+    ))
 }
 
 /// The status and message of a refusal.
-fn refused(answer: &(u16, Value)) -> (u16, String) {
+pub(super) fn refused(answer: &(u16, Value)) -> (u16, String) {
     (
         answer.0,
         answer.1["message"].as_str().unwrap_or_default().to_owned(),
@@ -77,7 +156,7 @@ fn refused(answer: &(u16, Value)) -> (u16, String) {
 }
 
 /// The bodies of the mail queued, in order.
-fn bodies(f: &Fixture) -> Vec<String> {
+pub(super) fn bodies(f: &Fixture) -> Vec<String> {
     f.mail()
         .into_iter()
         .filter(|(kind, _)| kind == "mailbox.queued")
@@ -86,18 +165,21 @@ fn bodies(f: &Fixture) -> Vec<String> {
 }
 
 /// How many assignments were granted.
-fn granted(f: &Fixture) -> usize {
-    let reader = f.shared.store.reader().unwrap();
-    let events = reader.reads().events(0, 1000).unwrap();
-    events
-        .iter()
-        .filter(|e| e.kind == "assignment.granted")
-        .count()
+pub(super) fn granted(f: &Fixture) -> usize {
+    on_store(f, |store| {
+        store
+            .reads()
+            .events(0, 1000)
+            .unwrap()
+            .iter()
+            .filter(|e| e.kind == "assignment.granted")
+            .count()
+    })
 }
 
 #[test]
 fn mails_an_assignee_new_to_its_role_the_roles_prompt_then_the_brief_handed_over_once_committed() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "It fails on Node 26.");
     let answer = assign_as(&f, None, &task, "a", f.to.as_str(), "worker");
     assert_eq!(answer.0, 200, "{}", answer.1);
@@ -108,27 +190,8 @@ fn mails_an_assignee_new_to_its_role_the_roles_prompt_then_the_brief_handed_over
         "You are assigned to task {task} as its worker, by the human.\n\nTitle: \"Fix the build\"\
          \n\nIt fails on Node 26.\n\n"
     )));
-    let handed: Vec<_> = f
-        .hand_over()
-        .into_iter()
-        .map(|q| (q.agent, q.delivery))
-        .collect();
-    assert_eq!(
-        handed,
-        [
-            (f.to.clone(), Delivery::Pull),
-            (f.to.clone(), Delivery::Pull)
-        ]
-    );
-    let detail = f
-        .shared
-        .store
-        .reader()
-        .unwrap()
-        .reads()
-        .task_detail(&TaskId::parse(&task).unwrap())
-        .unwrap()
-        .unwrap();
+    assert_eq!(f.handed_to(), [f.to.clone(), f.to.clone()]);
+    let detail = f.detail(&task);
     let held = &detail.assignments[0];
     assert_eq!(
         (
@@ -149,27 +212,8 @@ fn mails_an_assignee_new_to_its_role_the_roles_prompt_then_the_brief_handed_over
 
 #[test]
 fn sends_a_roles_prompt_only_to_an_agent_neither_launched_in_it_nor_holding_it_before() {
-    let f = fixture(pull());
-    let request = LaunchAgentRequest {
-        idempotency_key: "launch-3".to_owned(),
-        harness: HarnessId::ClaudeCode,
-        cwd: "~/repo".to_owned(),
-        project: None,
-        theme: None,
-        name: None,
-        role: Some(Role::parse("reviewer").unwrap()),
-        compact_window_tokens: None,
-        model: None,
-        permission_mode: None,
-        session: None,
-    };
-    let agents = Arc::clone(f.shared.agents.as_ref().unwrap());
-    let launched = f
-        .runtime
-        .block_on(agents.launch(&request))
-        .unwrap()
-        .agent_id;
-    f.set_state(&launched, "running");
+    let f = fixture();
+    let launched = f.launched_in("launch-3", "reviewer");
     let (one, two) = (made(&f, "c1", "b"), made(&f, "c2", "b"));
     for (task, key, agent) in [
         (&one, "a1", &f.to),
@@ -196,7 +240,7 @@ fn sends_a_roles_prompt_only_to_an_agent_neither_launched_in_it_nor_holding_it_b
 
 #[test]
 fn refuses_what_it_cant_assign_and_records_and_hands_over_nothing() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     let (to, peer) = (f.to.as_str().to_owned(), f.peer.as_str().to_owned());
     let unknown = "task_0190a1b2c3d47abc8def0123456789ff";
@@ -237,14 +281,14 @@ fn refuses_what_it_cant_assign_and_records_and_hands_over_nothing() {
         ]
     );
     assert_eq!(
-        (granted(&f), bodies(&f).len(), f.hand_over().len()),
+        (granted(&f), bodies(&f).len(), f.handed_to().len()),
         (0, 0, 0)
     );
 }
 
 #[test]
 fn records_no_assignment_when_its_agent_takes_no_mail() {
-    let f = fixture(StubHarness::new(taking(Delivery::None)));
+    let f = fixture_with(StubHarness::new(taking(Delivery::None)));
     let task = made(&f, "c", "b");
     let answer = assign_as(&f, None, &task, "a", f.to.as_str(), "worker");
     assert_eq!(
@@ -255,64 +299,48 @@ fn records_no_assignment_when_its_agent_takes_no_mail() {
 
 #[test]
 fn hands_an_assignments_mail_over_only_once_its_write_commits() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     // The first answer the write keeps is its last step: refusing it fails the write after the
     // grant has queued its mail.
-    f.runtime
-        .block_on(f.shared.store.run(|store| {
-            store.write(|w| {
-                w.connection().execute_batch(
-                    "CREATE TEMP TRIGGER later AFTER INSERT ON main.idempotency_keys \
-                     BEGIN SELECT RAISE(ABORT, 'a later step fails'); END",
-                )?;
-                Ok::<_, AppendError>(())
-            })
-        }))
-        .unwrap()
-        .unwrap();
+    f.try_fail_the_last_step().unwrap();
     let answer = assign_as(&f, None, &task, "a", f.to.as_str(), "worker");
     assert_eq!(
-        (answer.0, granted(&f), bodies(&f).len(), f.hand_over().len()),
+        (answer.0, granted(&f), bodies(&f).len(), f.handed_to().len()),
         (500, 0, 0, 0)
     );
 }
 
 #[test]
 fn hands_over_the_mail_of_an_assignment_whose_caller_left_before_it_committed() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     let made_task = task.clone();
     let body = json!({ "idempotencyKey": "a", "agentId": f.to.as_str(), "role": "worker" });
     let before = bodies(&f).len();
-    let assigned = left_before_it_committed(
-        &f,
-        assign(
-            State(f.shared.clone()),
-            Some(Extension(Caller(None))),
-            PathId(task),
-            Bytes::from(body.to_string()),
-        ),
-    );
-    let (assign_queued, assign_handed) = (bodies(&f).len() - before, f.hand_over().len());
+    let assigned = f.left_before_it_committed(assign(
+        State(f.core.clone()),
+        Extension(caller(None)),
+        PathId(task),
+        Bytes::from(body.to_string()),
+    ));
+    let (assign_queued, assign_handed) = (bodies(&f).len() - before, f.handed_to().len());
     let asking = assigning("m", f.peer.as_str(), "worker").to_string();
     let (asked, grant) = crate::tasks::asked(asking.as_bytes()).unwrap();
     let before = bodies(&f).len();
-    let created = left_before_it_committed(&f, create(f.shared.clone(), asked, grant));
-    let (create_queued, create_handed) = (bodies(&f).len() - before, f.hand_over().len());
+    let human = caller(None);
+    let created = f.left_before_it_committed(create(&f.core, &human, asked, grant));
+    let (create_queued, create_handed) = (bodies(&f).len() - before, f.handed_to().len());
     let assignment = assignments(&f)[0].0.clone();
     let body = json!({ "idempotencyKey": "u", "assignmentId": assignment });
     let before = bodies(&f).len();
-    let unassigned = left_before_it_committed(
-        &f,
-        unassign(
-            State(f.shared.clone()),
-            Some(Extension(Caller(None))),
-            PathId(made_task),
-            Bytes::from(body.to_string()),
-        ),
-    );
-    let (unassign_queued, unassign_handed) = (bodies(&f).len() - before, f.hand_over().len());
+    let unassigned = f.left_before_it_committed(unassign(
+        State(f.core.clone()),
+        Extension(caller(None)),
+        PathId(made_task),
+        Bytes::from(body.to_string()),
+    ));
+    let (unassign_queued, unassign_handed) = (bodies(&f).len() - before, f.handed_to().len());
     let created_task: String = sql(&f, |db| {
         db.query_row(
             "SELECT task_id FROM assignments ORDER BY created_event_id DESC LIMIT 1",
@@ -322,16 +350,13 @@ fn hands_over_the_mail_of_an_assignment_whose_caller_left_before_it_committed() 
     });
     let body = json!({ "idempotencyKey": "d", "outcome": "done" });
     let before = bodies(&f).len();
-    let finished = left_before_it_committed(
-        &f,
-        finish(
-            State(f.shared.clone()),
-            Some(Extension(Caller(None))),
-            PathId(created_task),
-            Bytes::from(body.to_string()),
-        ),
-    );
-    let (finish_queued, finish_handed) = (bodies(&f).len() - before, f.hand_over().len());
+    let finished = f.left_before_it_committed(finish(
+        State(f.core.clone()),
+        Extension(caller(None)),
+        PathId(created_task),
+        Bytes::from(body.to_string()),
+    ));
+    let (finish_queued, finish_handed) = (bodies(&f).len() - before, f.handed_to().len());
     let states: Vec<String> = assignments(&f)
         .into_iter()
         .map(|(_, state, _)| state)
@@ -358,7 +383,7 @@ fn hands_over_the_mail_of_an_assignment_whose_caller_left_before_it_committed() 
 
 #[test]
 fn gives_out_a_task_made_with_a_brief_too_long_to_carry_cutting_it_short_in_the_mail() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", &"x".repeat(TASK_BRIEF_MAX_CHARS));
     let status = assign_as(&f, None, &task, "a", f.to.as_str(), "worker").0;
     let mail = bodies(&f).pop().unwrap_or_default();
@@ -376,16 +401,16 @@ fn gives_out_a_task_made_with_a_brief_too_long_to_carry_cutting_it_short_in_the_
 
 #[test]
 fn answers_a_repeated_assignment_with_its_first_answer_and_mails_no_one_twice() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     let first = assign_as(&f, None, &task, "a", f.to.as_str(), "worker");
-    let handed = f.hand_over().len();
+    let handed = f.handed_to().len();
     let again = assign_as(&f, None, &task, "a", f.to.as_str(), "worker");
     assert_eq!(
         (
             again,
             handed,
-            f.hand_over().len(),
+            f.handed_to().len(),
             granted(&f),
             bodies(&f).len()
         ),
@@ -408,7 +433,7 @@ fn answers_a_repeated_assignment_with_its_first_answer_and_mails_no_one_twice() 
 
 #[test]
 fn carries_the_handoff_note_left_on_the_task_in_the_brief() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     let note = NewNote {
         caller: None,
@@ -418,8 +443,7 @@ fn carries_the_handoff_note_left_on_the_task_in_the_brief() {
         handoff: true,
     };
     f.runtime
-        .block_on(f.shared.store.run(move |store| store.note_task(&note)))
-        .unwrap()
+        .block_on(crate::store::task_verbs::note_task(&acting(&f, None), note))
         .unwrap();
     let answer = assign_as(&f, None, &task, "a", f.to.as_str(), "worker");
     assert_eq!(answer.0, 200, "{}", answer.1);
@@ -431,48 +455,28 @@ fn carries_the_handoff_note_left_on_the_task_in_the_brief() {
     );
 }
 
-/// A token shaped as the daemon mints them.
-const PEER_TOKEN: &str = "pppppppppppppppppppppppppppppppppppppppppp0";
+/// What mail one unit past the limit is refused with.
+fn too_long() -> String {
+    Undelivered::within_limit(&"x".repeat(MAIL_LIMIT + 1))
+        .unwrap_err()
+        .to_string()
+}
+
+/// The status of an answer and the message it refused with, none where it didn't.
+fn refusal_of(answer: &(u16, Value)) -> (u16, Option<String>) {
+    (answer.0, answer.1["message"].as_str().map(str::to_owned))
+}
 
 #[test]
-fn refuses_an_agent_on_the_socket_off_the_task_where_the_human_assigns_it() {
-    let f = fixture(pull());
+fn refuses_an_agent_off_the_task_where_the_human_assigns_it() {
+    let f = fixture();
     let task = made(&f, "c", "b");
     let peer = f.peer.clone();
-    f.runtime
-        .block_on(f.shared.store.run(move |store| {
-            store.write(|w| {
-                w.connection().execute(
-                    "UPDATE agent_sessions SET token_hash = ? WHERE id = ?",
-                    (crate::tokens::hash_of(PEER_TOKEN), peer.as_str()),
-                )?;
-                Ok::<_, AppendError>(())
-            })
-        }))
-        .unwrap()
-        .unwrap();
-    let ask = |key: &str, token: Option<&str>| {
-        let mut request = axum::http::Request::builder()
-            .method("POST")
-            .uri(format!("/v1/tasks/{task}/assign"))
-            .header("content-type", "application/json");
-        if let Some(token) = token {
-            request = request.header("bazhen-agent-token", token);
-        }
-        let body = json!({ "idempotencyKey": key, "agentId": f.to.as_str(), "role": "worker" });
-        let request = request.body(Body::from(body.to_string())).unwrap();
-        let router = crate::routes::socket_router(f.shared.clone());
-        let response = f.runtime.block_on(router.oneshot(request)).unwrap();
-        let status = response.status().as_u16();
-        let bytes = f
-            .runtime
-            .block_on(axum::body::to_bytes(response.into_body(), 1 << 20))
-            .unwrap();
-        let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-        (status, body["message"].as_str().map(str::to_owned))
+    let ask = |key: &str, by: Option<&AgentId>| {
+        refusal_of(&assign_as(&f, by, &task, key, f.to.as_str(), "worker"))
     };
     assert_eq!(
-        [ask("k1", Some(PEER_TOKEN)), ask("k2", None)],
+        [ask("k1", Some(&peer)), ask("k2", None)],
         [
             (
                 403,
@@ -484,22 +488,14 @@ fn refuses_an_agent_on_the_socket_off_the_task_where_the_human_assigns_it() {
 }
 
 /// Asks, as `caller`, for the task `body` names, as `POST /v1/tasks` does.
-fn create_as(f: &Fixture, caller: Option<&AgentId>, body: &Value) -> (u16, Value) {
+fn create_as(f: &Fixture, by: Option<&AgentId>, body: &Value) -> (u16, Value) {
     let (task, assign) = crate::tasks::asked(body.to_string().as_bytes()).unwrap();
     let task = NewTask {
-        caller: caller.cloned(),
+        caller: by.cloned(),
         ..task
     };
-    let response = f.runtime.block_on(create(f.shared.clone(), task, assign));
-    let status = response.status().as_u16();
-    let bytes = f
-        .runtime
-        .block_on(axum::body::to_bytes(response.into_body(), 1 << 20))
-        .unwrap();
-    (
-        status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
+    let by = caller(by.cloned());
+    f.answer(create(&f.core, &by, task, assign))
 }
 
 /// A body asking for a task, granting `role` on it to `agent`.
@@ -517,14 +513,10 @@ fn sql<T: Send + 'static>(
     f: &Fixture,
     read: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<T> + Send + 'static,
 ) -> T {
-    f.runtime
-        .block_on(
-            f.shared
-                .store
-                .run(move |store| store.write(|w| Ok::<_, AppendError>(read(w.connection())?))),
-        )
-        .unwrap()
-        .unwrap()
+    on_store(f, move |store| {
+        store.write(|w| Ok::<_, bazhen_store::AppendError>(read(w.connection())?))
+    })
+    .unwrap()
 }
 
 /// Each task's id, owner and the assignment it was delegated from, oldest first.
@@ -540,8 +532,7 @@ fn tasks_made(f: &Fixture) -> Vec<(String, Option<String>, Option<String>)> {
 
 #[test]
 fn makes_a_task_and_grants_the_role_asked_on_it_in_one_write_keeping_the_agent_as_resolved() {
-    let f = fixture(pull());
-    let reader = f.shared.store.reader().unwrap();
+    let f = fixture();
     let to = f.to.clone();
     let name: String = sql(&f, move |db| {
         db.query_row(
@@ -553,11 +544,7 @@ fn makes_a_task_and_grants_the_role_asked_on_it_in_one_write_keeping_the_agent_a
     let (status, made) = create_as(&f, None, &assigning("c", &name, "worker"));
     assert_eq!(status, 200, "{made}");
     let task = made["taskId"].as_str().unwrap();
-    let detail = reader
-        .reads()
-        .task_detail(&TaskId::parse(task).unwrap())
-        .unwrap()
-        .unwrap();
+    let detail = f.detail(task);
     let held = &detail.assignments[0];
     assert_eq!(
         (
@@ -577,7 +564,7 @@ fn makes_a_task_and_grants_the_role_asked_on_it_in_one_write_keeping_the_agent_a
     );
     let kept: String = sql(&f, |db| {
         db.query_row(
-            "SELECT response FROM idempotency_keys WHERE key = 'c'",
+            "SELECT response FROM idempotency_keys WHERE key = 'layer:work:once:c'",
             (),
             |row| row.get(0),
         )
@@ -595,7 +582,7 @@ fn makes_a_task_and_grants_the_role_asked_on_it_in_one_write_keeping_the_agent_a
         .map(|body| body.lines().next().unwrap().to_owned())
         .collect();
     assert_eq!(
-        (heads, f.hand_over().len()),
+        (heads, f.handed_to().len()),
         (
             vec![
                 format!("## Your role on task {task}: Worker"),
@@ -608,7 +595,7 @@ fn makes_a_task_and_grants_the_role_asked_on_it_in_one_write_keeping_the_agent_a
 
 #[test]
 fn makes_no_task_when_the_role_it_asks_to_grant_cant_be_granted() {
-    let f = fixture(pull());
+    let f = fixture();
     let to = f.to.as_str().to_owned();
     let mut answers = vec![
         refused(&create_as(&f, None, &assigning("c1", &to, "auditor"))),
@@ -636,7 +623,7 @@ fn makes_no_task_when_the_role_it_asks_to_grant_cant_be_granted() {
             tasks_made(&f),
             granted(&f),
             bodies(&f).len(),
-            f.hand_over().len()
+            f.handed_to().len()
         ),
         (vec![], 0, 0, 0)
     );
@@ -644,12 +631,12 @@ fn makes_no_task_when_the_role_it_asks_to_grant_cant_be_granted() {
 
 #[test]
 fn grants_an_agents_subtask_under_the_assignment_it_delegates_from_and_its_own_under_none() {
-    let f = fixture(pull());
+    let f = fixture();
     let parent = made(&f, "p", "b");
     let lead = assign_as(&f, None, &parent, "a", f.peer.as_str(), "lead");
     assert_eq!(lead.0, 200, "{}", lead.1);
     let lead = lead.1["assignmentId"].as_str().unwrap().to_owned();
-    f.hand_over();
+    f.handed_to();
     let mut sub = assigning("s", f.to.as_str(), "worker");
     sub["parentTaskId"] = json!(parent);
     let (status, delegated) = create_as(&f, Some(&f.peer), &sub);
@@ -671,15 +658,7 @@ fn grants_an_agents_subtask_under_the_assignment_it_delegates_from_and_its_own_u
             (id(&under_own), peer, None),
         ]
     );
-    let detail = f
-        .shared
-        .store
-        .reader()
-        .unwrap()
-        .reads()
-        .task_detail(&TaskId::parse(&id(&delegated)).unwrap())
-        .unwrap()
-        .unwrap();
+    let detail = f.detail(&id(&delegated));
     assert_eq!(
         detail.assignments[0]
             .parent_assignment_id
@@ -691,11 +670,11 @@ fn grants_an_agents_subtask_under_the_assignment_it_delegates_from_and_its_own_u
 
 #[test]
 fn refuses_an_agents_subtask_assigning_a_role_its_role_on_the_parent_doesnt_grant() {
-    let f = fixture(pull());
+    let f = fixture();
     let parent = made(&f, "p", "b");
     let lead = assign_as(&f, None, &parent, "a", f.peer.as_str(), "lead");
     assert_eq!(lead.0, 200, "{}", lead.1);
-    f.hand_over();
+    f.handed_to();
     let mut sub = assigning("s", f.to.as_str(), "lead");
     sub["parentTaskId"] = json!(parent);
     assert_eq!(
@@ -712,7 +691,7 @@ fn refuses_an_agents_subtask_assigning_a_role_its_role_on_the_parent_doesnt_gran
 
 #[test]
 fn refuses_an_agents_subtask_under_a_task_it_neither_owns_nor_grants_on_making_nothing() {
-    let f = fixture(pull());
+    let f = fixture();
     let parent = made(&f, "p", "b");
     let worker = assign_as(&f, None, &parent, "a", f.peer.as_str(), "worker");
     assert_eq!(worker.0, 200, "{}", worker.1);
@@ -736,15 +715,15 @@ fn refuses_an_agents_subtask_under_a_task_it_neither_owns_nor_grants_on_making_n
 /// Asks, as `caller`, that `assignment` be taken off `task`.
 fn unassign_as(
     f: &Fixture,
-    caller: Option<&AgentId>,
+    by: Option<&AgentId>,
     task: &str,
     key: &str,
     assignment: &str,
 ) -> (u16, Value) {
     let body = json!({ "idempotencyKey": key, "assignmentId": assignment });
     let response = f.runtime.block_on(unassign(
-        State(f.shared.clone()),
-        Some(Extension(Caller(caller.cloned()))),
+        State(f.core.clone()),
+        Extension(caller(by.cloned())),
         PathId(task.to_owned()),
         Bytes::from(body.to_string()),
     ));
@@ -785,8 +764,9 @@ fn events(f: &Fixture) -> i64 {
 fn items(f: &Fixture) -> Vec<(String, String, String, Option<String>)> {
     sql(f, |db| {
         db.prepare(
-            "SELECT agent_session_id, kind, summary, task_id FROM attention_items
-             WHERE state = 'open' ORDER BY created_event_id",
+            "SELECT a.agent_session_id, a.kind, a.summary, coalesce(a.task_id, e.task_id)
+             FROM attention_items a LEFT JOIN escalations e ON e.attention_id = a.id
+             WHERE a.state = 'open' ORDER BY a.created_event_id",
         )?
         .query_map((), |row| {
             Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
@@ -798,12 +778,10 @@ fn items(f: &Fixture) -> Vec<(String, String, String, Option<String>)> {
 /// A task as mail names it.
 fn named(f: &Fixture, task: &str) -> bazhen_protocol::tasks::Task {
     let task = TaskId::parse(task).unwrap();
-    f.shared
-        .store
-        .reader()
+    f.runtime
+        .block_on(f.core.read(move |g| Ok(TaskReads(g).task(&task))))
         .unwrap()
-        .reads()
-        .task(&task)
+        .unwrap()
         .unwrap()
         .unwrap()
 }
@@ -815,7 +793,7 @@ fn under(key: &str, parent: &str) -> Value {
 
 #[test]
 fn unassigns_an_agent_ending_what_was_granted_under_it_and_mails_each_agent_it_ends() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     let lead = granted_id(&assign_as(&f, None, &task, "a", f.peer.as_str(), "lead"));
     let worker = granted_id(&assign_as(
@@ -850,7 +828,7 @@ fn unassigns_an_agent_ending_what_was_granted_under_it_and_mails_each_agent_it_e
 
 #[test]
 fn names_the_agent_that_unassigns_and_mails_no_caller_it_takes_off() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     granted_id(&assign_as(&f, None, &task, "a", f.peer.as_str(), "lead"));
     let worker = granted_id(&assign_as(
@@ -907,7 +885,7 @@ fn names_the_agent_that_unassigns_and_mails_no_caller_it_takes_off() {
 
 #[test]
 fn refuses_to_unassign_one_not_active_or_for_an_agent_it_wasnt_granted_under_recording_nothing() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     let theirs = granted_id(&assign_as(&f, None, &task, "a1", f.to.as_str(), "worker"));
     granted_id(&assign_as(&f, None, &task, "a2", f.peer.as_str(), "worker"));
@@ -936,7 +914,7 @@ fn refuses_to_unassign_one_not_active_or_for_an_agent_it_wasnt_granted_under_rec
 
 #[test]
 fn answers_a_replayed_unassign_as_it_first_did_and_refuses_its_key_for_another() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     let one = granted_id(&assign_as(&f, None, &task, "a1", f.to.as_str(), "worker"));
     let two = granted_id(&assign_as(&f, None, &task, "a2", f.peer.as_str(), "worker"));
@@ -956,7 +934,7 @@ fn answers_a_replayed_unassign_as_it_first_did_and_refuses_its_key_for_another()
 
 #[test]
 fn unassigns_an_agent_gone_by_then_leaving_it_untold() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     let held = granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
     f.set_state(&f.to.clone(), "closed");
@@ -967,7 +945,7 @@ fn unassigns_an_agent_gone_by_then_leaving_it_untold() {
 
 #[test]
 fn moves_a_subtask_its_delegation_left_to_the_human_and_escalates_the_agent_it_was_delegated_by() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     let lead = granted_id(&assign_as(&f, None, &task, "a", f.peer.as_str(), "lead"));
     let (_, sub) = create_as(&f, Some(&f.peer), &under("s", &task));
@@ -991,7 +969,7 @@ fn moves_a_subtask_its_delegation_left_to_the_human_and_escalates_the_agent_it_w
 
 #[test]
 fn lifts_a_chain_of_subtasks_to_the_live_owner_above_with_its_delegation_and_mails_it() {
-    let f = fixture(pull());
+    let f = fixture();
     let top = made(&f, "c", "b");
     let above = granted_id(&assign_as(&f, None, &top, "a1", f.peer.as_str(), "lead"));
     let (_, part) = create_as(&f, Some(&f.peer), &under("p", &top));
@@ -1030,7 +1008,7 @@ fn lifts_a_chain_of_subtasks_to_the_live_owner_above_with_its_delegation_and_mai
 
 #[test]
 fn mails_an_owner_each_time_a_start_lifts_a_subtask_to_it_however_often_it_was_told_before() {
-    let f = fixture(pull());
+    let f = fixture();
     let top = made(&f, "c", "b");
     granted_id(&assign_as(&f, None, &top, "a1", f.peer.as_str(), "lead"));
     let (_, part) = create_as(&f, Some(&f.peer), &under("p", &top));
@@ -1045,7 +1023,6 @@ fn mails_an_owner_each_time_a_start_lifts_a_subtask_to_it_however_often_it_was_t
     ));
     let (_, sub) = create_as(&f, Some(&f.to), &under("s", &part));
     let sub = sub["taskId"].as_str().unwrap().to_owned();
-    let agents = Arc::clone(f.shared.agents.as_ref().unwrap());
     let before = bodies(&f).len();
     // The lead's delegation ended as a daemon that didn't lift in the same write would leave it,
     // then the subtask left with `to` under it again, as a store a daemon restored would hold it.
@@ -1061,8 +1038,7 @@ fn mails_an_owner_each_time_a_start_lifts_a_subtask_to_it_however_often_it_was_t
                 [&lead],
             )
         });
-        f.runtime
-            .block_on(crate::task_lift::at_start(&f.shared.store, &agents));
+        f.started();
     }
     let owned = crate::task_mail::owned_mail(&named(&f, &sub));
     assert_eq!(bodies(&f)[before..].to_vec(), vec![owned.clone(), owned]);
@@ -1070,7 +1046,7 @@ fn mails_an_owner_each_time_a_start_lifts_a_subtask_to_it_however_often_it_was_t
 
 #[test]
 fn lifts_what_a_store_left_stranded_at_start_and_nothing_a_second_time() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     let lead = granted_id(&assign_as(&f, None, &task, "a", f.peer.as_str(), "lead"));
     let (_, sub) = create_as(&f, Some(&f.peer), &under("s", &task));
@@ -1082,7 +1058,6 @@ fn lifts_what_a_store_left_stranded_at_start_and_nothing_a_second_time() {
             [lead],
         )
     });
-    let agents = Arc::clone(f.shared.agents.as_ref().unwrap());
     let changes = |f: &Fixture| -> i64 {
         sql(f, |db| {
             db.query_row(
@@ -1092,11 +1067,9 @@ fn lifts_what_a_store_left_stranded_at_start_and_nothing_a_second_time() {
             )
         })
     };
-    f.runtime
-        .block_on(crate::task_lift::at_start(&f.shared.store, &agents));
+    f.started();
     let once = (tasks_made(&f)[1].clone(), changes(&f), items(&f).len());
-    f.runtime
-        .block_on(crate::task_lift::at_start(&f.shared.store, &agents));
+    f.started();
     assert_eq!(
         (once, changes(&f), items(&f).len()),
         (((sub, None, None), 1, 1), 1, 1)
@@ -1104,40 +1077,15 @@ fn lifts_what_a_store_left_stranded_at_start_and_nothing_a_second_time() {
 }
 
 #[test]
-fn refuses_an_agent_on_the_socket_that_cant_unassign_where_the_human_can() {
-    let f = fixture(pull());
+fn refuses_an_agent_that_cant_unassign_where_the_human_can() {
+    let f = fixture();
     let task = made(&f, "c", "b");
     let held = granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
     granted_id(&assign_as(&f, None, &task, "a2", f.peer.as_str(), "worker"));
     let peer = f.peer.clone();
-    sql(&f, move |db| {
-        db.execute(
-            "UPDATE agent_sessions SET token_hash = ? WHERE id = ?",
-            (crate::tokens::hash_of(PEER_TOKEN), peer.as_str()),
-        )
-    });
-    let ask = |key: &str, token: Option<&str>| {
-        let mut request = axum::http::Request::builder()
-            .method("POST")
-            .uri(format!("/v1/tasks/{task}/unassign"))
-            .header("content-type", "application/json");
-        if let Some(token) = token {
-            request = request.header("bazhen-agent-token", token);
-        }
-        let body = json!({ "idempotencyKey": key, "assignmentId": held });
-        let request = request.body(Body::from(body.to_string())).unwrap();
-        let router = crate::routes::socket_router(f.shared.clone());
-        let response = f.runtime.block_on(router.oneshot(request)).unwrap();
-        let status = response.status().as_u16();
-        let bytes = f
-            .runtime
-            .block_on(axum::body::to_bytes(response.into_body(), 1 << 20))
-            .unwrap();
-        let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-        (status, body["message"].as_str().map(str::to_owned))
-    };
+    let ask = |key: &str, by: Option<&AgentId>| refusal_of(&unassign_as(&f, by, &task, key, &held));
     assert_eq!(
-        [ask("k1", Some(PEER_TOKEN)), ask("k2", None)],
+        [ask("k1", Some(&peer)), ask("k2", None)],
         [
             (
                 403,
@@ -1153,7 +1101,7 @@ fn refuses_an_agent_on_the_socket_that_cant_unassign_where_the_human_can() {
 
 #[test]
 fn refuses_to_unassign_on_no_task_or_a_path_that_names_none() {
-    let f = fixture(pull());
+    let f = fixture();
     let asgn = "asgn_01900000000070008000000000000009";
     let unknown = "task_0190a1b2c3d47abc8def0123456789ff";
     assert_eq!(
@@ -1169,10 +1117,10 @@ fn refuses_to_unassign_on_no_task_or_a_path_that_names_none() {
 }
 
 /// Asks, as `caller`, that `task` be finished as `body` says.
-fn finish_as(f: &Fixture, caller: Option<&AgentId>, task: &str, body: &Value) -> (u16, Value) {
+fn finish_as(f: &Fixture, by: Option<&AgentId>, task: &str, body: &Value) -> (u16, Value) {
     let response = f.runtime.block_on(finish(
-        State(f.shared.clone()),
-        Some(Extension(Caller(caller.cloned()))),
+        State(f.core.clone()),
+        Extension(caller(by.cloned())),
         PathId(task.to_owned()),
         Bytes::from(body.to_string()),
     ));
@@ -1226,9 +1174,9 @@ const UNDER_WORKER_ASGN: &str = "asgn_0190a1b2c3d47abc8def0123456789e2";
 fn under_a_worker(f: &Fixture, task: &str, worker: &AgentId, from: &str, agent: &AgentId) {
     let sql_text = format!(
         "INSERT INTO tasks (id, title, brief, state, owner_agent_id, parent_task_id,
-           delegated_from, created_event_id, updated_event_id)
+           delegated_from, created_by, created_event_id, updated_event_id)
            SELECT '{UNDER_WORKER}', 'Part of it', 'b', 'open', '{worker}', '{task}', '{from}',
-             max(id), max(id) FROM events;
+             '{worker}', max(id), max(id) FROM events;
          INSERT INTO assignments (id, task_id, agent_session_id, role, parent_assignment_id,
            state, created_event_id, updated_event_id)
            SELECT '{UNDER_WORKER_ASGN}', '{UNDER_WORKER}', '{agent}', 'worker', '{from}',
@@ -1239,7 +1187,7 @@ fn under_a_worker(f: &Fixture, task: &str, worker: &AgentId, from: &str, agent: 
 
 #[test]
 fn finishes_a_task_ending_every_assignment_telling_who_gave_it_out_and_who_was_on_it_apart() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     let lead = granted_id(&assign_as(&f, None, &task, "a", f.peer.as_str(), "lead"));
     let worker = granted_id(&assign_as(
@@ -1289,7 +1237,7 @@ fn finishes_a_task_ending_every_assignment_telling_who_gave_it_out_and_who_was_o
 
 #[test]
 fn completes_a_workers_part_telling_its_giver_and_those_under_it_and_lifting_what_it_strands() {
-    let f = fixture(pull());
+    let f = fixture();
     let (_, task) = create_as(
         &f,
         Some(&f.peer),
@@ -1352,7 +1300,7 @@ fn completes_a_workers_part_telling_its_giver_and_those_under_it_and_lifting_wha
 #[test]
 fn completes_a_workers_part_for_a_giver_gone_or_unreachable_raising_nothing_and_mailing_no_one() {
     let complete = |giver: &'static str| {
-        let f = fixture(pull());
+        let f = fixture();
         let (_, task) = create_as(
             &f,
             Some(&f.peer),
@@ -1385,7 +1333,7 @@ fn completes_a_workers_part_for_a_giver_gone_or_unreachable_raising_nothing_and_
 
 #[test]
 fn refuses_a_finish_whose_mail_would_run_past_the_limit_for_a_task_or_a_workers_part() {
-    let f = fixture(pull());
+    let f = fixture();
     // No one to tell, so only the finish's own check keeps its mail within the mailbox's limit.
     let lonely = made(&f, "c", "b");
     let lines = vec!["a"; 10_000].join("\n");
@@ -1457,7 +1405,7 @@ fn refuses_a_finish_whose_mail_would_run_past_the_limit_for_a_task_or_a_workers_
 
 #[test]
 fn refuses_a_workers_finish_by_the_finish_mails_length_before_the_givers() {
-    let f = fixture(pull());
+    let f = fixture();
     let (_, task) = create_as(
         &f,
         Some(&f.peer),
@@ -1498,13 +1446,13 @@ fn refuses_a_workers_finish_by_the_finish_mails_length_before_the_givers() {
             length(&completed_mail(&named, worker, Some(&note))) > MAIL_LIMIT + 1,
             refused(&finish).1
         ),
-        (true, Sending::TooLong(MAIL_LIMIT + 1).to_string())
+        (true, too_long())
     );
 }
 
 #[test]
 fn tells_the_human_a_part_is_done_with_a_long_title_cut_inside_its_quotes_and_the_words_after() {
-    let f = fixture(pull());
+    let f = fixture();
     let (_, made) = create_as(
         &f,
         None,
@@ -1528,7 +1476,7 @@ fn tells_the_human_a_part_is_done_with_a_long_title_cut_inside_its_quotes_and_th
 
 #[test]
 fn raises_task_done_for_the_human_on_whoever_finished_its_task_or_part_and_on_no_other_finish() {
-    let f = fixture(pull());
+    let f = fixture();
     // The human gave the worker its part: no agent to tell, so the human hears.
     let part = made(&f, "c1", "b");
     granted_id(&assign_as(&f, None, &part, "a1", f.to.as_str(), "worker"));
@@ -1587,13 +1535,13 @@ fn raises_task_done_for_the_human_on_whoever_finished_its_task_or_part_and_on_no
                 f.to.as_str().to_owned(),
                 "task_done".to_owned(),
                 completed_summary(&named(&f, &part), worker, None),
-                Some(part)
+                None
             ),
             (
                 f.peer.as_str().to_owned(),
                 "task_done".to_owned(),
                 done_summary(&named(&f, &task), Some("all\nof it")),
-                Some(task)
+                None
             ),
         ]
     );
@@ -1601,7 +1549,7 @@ fn raises_task_done_for_the_human_on_whoever_finished_its_task_or_part_and_on_no
 
 #[test]
 fn cancels_open_subtasks_with_their_parent_deepest_first_telling_each_as_its_own_finish() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     granted_id(&assign_as(&f, None, &task, "a1", f.peer.as_str(), "lead"));
     let (_, sub) = create_as(&f, Some(&f.peer), &under("s", &task));
@@ -1648,7 +1596,7 @@ fn cancels_open_subtasks_with_their_parent_deepest_first_telling_each_as_its_own
 
 #[test]
 fn refuses_what_it_cant_finish_recording_nothing() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     granted_id(&assign_as(&f, None, &task, "a1", f.peer.as_str(), "lead"));
     let (_, sub) = create_as(&f, None, &under("s", &task));
@@ -1746,7 +1694,7 @@ fn refuses_what_it_cant_finish_recording_nothing() {
 
 #[test]
 fn answers_a_replayed_finish_as_it_first_did_and_refuses_its_key_for_another() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
     let first = finish_as(&f, None, &task, &finishing("f", "done", None, false));
@@ -1767,7 +1715,7 @@ fn answers_a_replayed_finish_as_it_first_did_and_refuses_its_key_for_another() {
 
 #[test]
 fn finishes_nothing_when_a_lift_in_its_write_fails_and_hands_nothing_over() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     granted_id(&assign_as(&f, None, &task, "a", f.peer.as_str(), "lead"));
     let worker = granted_id(&assign_as(
@@ -1779,22 +1727,24 @@ fn finishes_nothing_when_a_lift_in_its_write_fails_and_hands_nothing_over() {
         "worker",
     ));
     under_a_worker(&f, &task, &f.to, &worker, &f.peer);
-    f.hand_over();
-    f.runtime.block_on(crate::testing::failing_appends(
-        &f.shared.store,
-        "task.owner_changed",
-    ));
+    f.handed_to();
+    sql(&f, |db| {
+        db.execute_batch(
+            "CREATE TEMP TRIGGER fails BEFORE INSERT ON main.events \
+             WHEN NEW.type = 'task.owner_changed' BEGIN SELECT RAISE(ABORT, 'it fails'); END",
+        )
+    });
     let before = (events(&f), assignments(&f));
     let answer = finish_as(&f, Some(&f.to), &task, &finishing("f", "done", None, false));
     assert_eq!(
-        (answer.0, (events(&f), assignments(&f)), f.hand_over().len()),
+        (answer.0, (events(&f), assignments(&f)), f.handed_to().len()),
         (500, before, 0)
     );
 }
 
 #[test]
-fn refuses_an_agent_on_the_socket_that_cant_finish_where_the_human_can() {
-    let f = fixture(pull());
+fn refuses_an_agent_that_cant_finish_where_the_human_can() {
+    let f = fixture();
     let (_, task) = create_as(
         &f,
         Some(&f.peer),
@@ -1810,34 +1760,16 @@ fn refuses_an_agent_on_the_socket_that_cant_finish_where_the_human_can() {
         "worker",
     ));
     let worker = f.to.clone();
-    sql(&f, move |db| {
-        db.execute(
-            "UPDATE agent_sessions SET token_hash = ? WHERE id = ?",
-            (crate::tokens::hash_of(PEER_TOKEN), worker.as_str()),
-        )
-    });
-    let ask = |key: &str, token: Option<&str>| {
-        let mut request = axum::http::Request::builder()
-            .method("POST")
-            .uri(format!("/v1/tasks/{task}/finish"))
-            .header("content-type", "application/json");
-        if let Some(token) = token {
-            request = request.header("bazhen-agent-token", token);
-        }
-        let body = finishing(key, "cancelled", None, false);
-        let request = request.body(Body::from(body.to_string())).unwrap();
-        let router = crate::routes::socket_router(f.shared.clone());
-        let response = f.runtime.block_on(router.oneshot(request)).unwrap();
-        let status = response.status().as_u16();
-        let bytes = f
-            .runtime
-            .block_on(axum::body::to_bytes(response.into_body(), 1 << 20))
-            .unwrap();
-        let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-        (status, body["message"].as_str().map(str::to_owned))
+    let ask = |key: &str, by: Option<&AgentId>| {
+        refusal_of(&finish_as(
+            &f,
+            by,
+            &task,
+            &finishing(key, "cancelled", None, false),
+        ))
     };
     assert_eq!(
-        [ask("k1", Some(PEER_TOKEN)), ask("k2", None)],
+        [ask("k1", Some(&worker)), ask("k2", None)],
         [
             (
                 403,
@@ -1853,7 +1785,7 @@ fn refuses_an_agent_on_the_socket_that_cant_finish_where_the_human_can() {
 
 #[test]
 fn refuses_to_finish_no_task_or_a_path_that_names_none() {
-    let f = fixture(pull());
+    let f = fixture();
     let unknown = "task_0190a1b2c3d47abc8def0123456789ff";
     assert_eq!(
         [
@@ -1879,26 +1811,22 @@ fn refuses_to_finish_no_task_or_a_path_that_names_none() {
 
 #[test]
 fn tells_no_agent_mail_past_the_limit_and_refuses_it_even_to_one_gone() {
-    let f = fixture(pull());
+    let f = fixture();
     f.set_state(&f.to.clone(), "closed");
     let to = f.to.clone();
-    let agents = Arc::clone(f.shared.agents.as_ref().unwrap());
     let told = f
         .runtime
-        .block_on(f.shared.store.run(move |store| {
-            store.write(|w| {
-                let one = Tell {
-                    agent: to,
-                    body: "x".repeat(MAIL_LIMIT + 1),
-                };
-                tell(w, agents.harnesses(), vec![one], None, &mut Vec::new())
-            })
+        .block_on(crate::testing::system(&f).write(move |tx| {
+            let one = Tell {
+                agent: to,
+                body: "x".repeat(MAIL_LIMIT + 1),
+            };
+            Ok::<_, rusqlite::Error>(tell(tx, 0, vec![one], None))
         }))
+        .unwrap()
         .unwrap();
     assert_eq!(
         (told.map_err(|err| err.to_string()), f.mail()),
-        (Err(Sending::TooLong(MAIL_LIMIT + 1).to_string()), vec![])
+        (Err(too_long()), vec![])
     );
 }
-
-mod broadcast;

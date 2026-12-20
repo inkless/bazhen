@@ -614,6 +614,7 @@ dependencies = [
  "axum",
  "bazhen-core",
  "bazhen-daemon",
+ "bazhen-harness",
  "bazhen-json",
  "bazhen-protocol",
  "bazhen-store",

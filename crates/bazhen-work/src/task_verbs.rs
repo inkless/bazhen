@@ -1145,3 +1145,6 @@ mod escalate;
 
 use delegate::delegate;
 use escalate::escalate;
+
+#[cfg(test)]
+mod tests;
