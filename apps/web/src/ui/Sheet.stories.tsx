@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { StoryMeta } from "../gallery/gallery.ts";
 import { Sheet, type SheetProps } from "./Sheet.tsx";
+import type { StoryMeta } from "./story-kit.tsx";
 
 export default { title: "Sheet", component: Sheet } satisfies StoryMeta;
 

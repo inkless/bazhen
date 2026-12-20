@@ -6,7 +6,7 @@ import {
   TooltipTriggerStateContext,
   useSlottedContext,
 } from "react-aria-components";
-import { canonical, isApple } from "../terminal/keymap.ts";
+import { canonical, isApple } from "./keys.ts";
 import { chordLabel } from "./chord.ts";
 import { Icon } from "./Icon.tsx";
 import type { IconName } from "./icons.generated.tsx";

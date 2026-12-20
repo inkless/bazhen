@@ -1,5 +1,13 @@
 import { describe, expect, test } from "vitest";
-import { contrast, inSrgb, tokenVar, type Oklch, type Scheme } from "./token-sheet.ts";
+import {
+  contrast,
+  inSrgb,
+  rootDeclarations,
+  sheetTokens,
+  tokenVar,
+  type Oklch,
+  type Scheme,
+} from "./token-sheet.ts";
 import { TONES } from "./tone.ts";
 import { terminalColours, themeColours } from "./token-values.ts";
 
@@ -215,5 +223,31 @@ describe("tokenVar", () => {
       semantic: Takes<"color-text">;
     } = { typo: false, primitive: false, semantic: true };
     expect(takes).toEqual({ typo: false, primitive: false, semantic: true });
+  });
+});
+
+const SHEET = `
+  :root { --space-2: 2px; --size-row: 36px; --space-4: 4px; --spacer: 1px; --space-Big: 9px; }
+  @media (pointer: coarse) {
+    :root { --space-8: 8px; --space-2: 3px; }
+  }
+  :root[data-theme="dark"] { --space-6: 6px; }
+  :root { --space-4: 5px; .nested { --space-10: 10px; } }`;
+
+describe("the stylesheet's root tokens", () => {
+  test("are the declarations at the root itself, in order, in no media query, theme or rule", () => {
+    expect(rootDeclarations(SHEET).map((d) => `${d.property}: ${d.value}`)).toEqual([
+      "--space-2: 2px",
+      "--size-row: 36px",
+      "--space-4: 4px",
+      "--spacer: 1px",
+      "--space-Big: 9px",
+      "--space-4: 5px",
+    ]);
+  });
+
+  test("name a category's tokens once each, in order, and only names a token's shape", () => {
+    expect(sheetTokens(SHEET, "space")).toEqual(["space-2", "space-4"]);
+    expect(sheetTokens(SHEET, "size")).toEqual(["size-row"]);
   });
 });

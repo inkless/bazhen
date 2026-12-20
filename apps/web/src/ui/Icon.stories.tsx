@@ -1,7 +1,6 @@
-import { Case } from "../gallery/kit.tsx";
-import type { StoryMeta } from "../gallery/gallery.ts";
 import { Icon } from "./Icon.tsx";
 import { ICONS, type IconName } from "./icons.generated.tsx";
+import { Case, type StoryMeta } from "./story-kit.tsx";
 
 export default { title: "Icon", component: Icon } satisfies StoryMeta;
 

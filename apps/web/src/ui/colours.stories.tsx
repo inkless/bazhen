@@ -1,7 +1,6 @@
-import type { StoryMeta } from "../gallery/gallery.ts";
-import { useScheme } from "../gallery/kit.tsx";
 import { tokenVar } from "./token-sheet.ts";
 import { themeColours } from "./token-values.ts";
+import { useScheme, type StoryMeta } from "./story-kit.tsx";
 
 export default { title: "Colour tokens" } satisfies StoryMeta;
 

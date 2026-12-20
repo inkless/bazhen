@@ -1,4 +1,4 @@
-import { canonical, chordKeys } from "../terminal/keymap.ts";
+import { canonical, chordKeys } from "./keys.ts";
 
 /** How a chord is drawn, and what a screen reader says for it. */
 export interface ChordLabel {

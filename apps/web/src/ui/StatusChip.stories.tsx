@@ -1,7 +1,6 @@
-import { Case } from "../gallery/kit.tsx";
-import type { StoryMeta } from "../gallery/gallery.ts";
 import { StatusChip } from "./StatusChip.tsx";
 import { TONES } from "./tone.ts";
+import { Case, type StoryMeta } from "./story-kit.tsx";
 
 export default { title: "StatusChip", component: StatusChip } satisfies StoryMeta;
 

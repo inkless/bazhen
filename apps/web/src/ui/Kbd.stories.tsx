@@ -1,6 +1,5 @@
-import { Case } from "../gallery/kit.tsx";
-import type { StoryMeta } from "../gallery/gallery.ts";
 import { Kbd } from "./Kbd.tsx";
+import { Case, type StoryMeta } from "./story-kit.tsx";
 
 export default { title: "Kbd", component: Kbd } satisfies StoryMeta;
 

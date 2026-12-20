@@ -1,15 +1,5 @@
 import type { ComponentType } from "react";
-import { cssDeclarations, type Scheme, type SheetToken } from "../ui/token-sheet.ts";
-
-/**
- * A story file's default export, in the Component Story Format's shape. `component` is the
- * component the file covers; it is left out only by a story of no component, such as the colour
- * tokens.
- */
-export interface StoryMeta {
-  readonly title: string;
-  readonly component?: ComponentType<never>;
-}
+import { cssDeclarations, type Scheme } from "../ui/token-sheet.ts";
 
 export interface Story {
   /** Storybook's: the title and the export's name, each in kebab case, joined by `--`. */
@@ -134,25 +124,3 @@ export const coarseDeclarations = (css: string): [string, string][] =>
   cssDeclarations(css)
     .filter((d) => d.within[0] === COARSE && d.property.startsWith("--"))
     .map((d) => [d.property, d.value]);
-
-/** The declarations a stylesheet makes at its root itself: in no media query, theme or rule. */
-export const rootDeclarations = (css: string) =>
-  cssDeclarations(css).filter((d) => d.within.length === 1 && d.within[0] === ":root");
-
-/** Whether a custom property's name, past its `--`, has a token's shape: `space-2`, `z-toast`. */
-const isTokenName = (name: string): name is SheetToken =>
-  /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name);
-
-/**
- * The tokens of a category (`space` for `--space-2`, `--space-4` …) as a stylesheet declares them
- * at its root, once each and in order: what a story that draws every token of a category reads,
- * so its list can't drift from design/tokens/.
- */
-export const sheetTokens = (css: string, category: string): SheetToken[] => [
-  ...new Set(
-    rootDeclarations(css)
-      .map((d) => d.property.slice(2))
-      .filter((name) => name.startsWith(`${category}-`))
-      .filter(isTokenName),
-  ),
-];

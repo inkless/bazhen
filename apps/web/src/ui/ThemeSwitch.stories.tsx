@@ -1,9 +1,7 @@
 import { useState } from "react";
-import { Case } from "../gallery/kit.tsx";
-import type { StoryMeta } from "../gallery/gallery.ts";
-import { deviceStorageOf } from "../storage.ts";
 import { themeStore } from "./theme.ts";
 import { ThemeSwitch } from "./ThemeSwitch.tsx";
+import { Case, type StoryMeta } from "./story-kit.tsx";
 
 export default { title: "ThemeSwitch", component: ThemeSwitch } satisfies StoryMeta;
 
@@ -11,11 +9,13 @@ export default { title: "ThemeSwitch", component: ThemeSwitch } satisfies StoryM
 function ownStore() {
   const items = new Map<string, string>();
   return themeStore({
-    storage: deviceStorageOf(() => ({
-      getItem: (key) => items.get(key) ?? null,
-      setItem: (key, value) => void items.set(key, value),
-      removeItem: (key) => void items.delete(key),
-    })),
+    storage: {
+      read: (key) => items.get(key) ?? null,
+      write: (key, value) => {
+        if (value === null) items.delete(key);
+        else items.set(key, value);
+      },
+    },
     root: { dataset: {} },
     matchMedia: () => ({ matches: false, addEventListener: () => {} }),
     events: { addEventListener: () => {} },

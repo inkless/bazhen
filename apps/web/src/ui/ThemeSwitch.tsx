@@ -5,10 +5,10 @@ const LABEL: Record<Theme, string> = { system: "System", light: "Light", dark: "
 const ITEMS = THEMES.map((id) => ({ id, label: LABEL[id] }));
 
 /**
- * This device's theme: the system's, or pinned light or dark. A `store` of its own keeps the
- * device's theme out of it, as a story's must.
+ * A theme store's choice: the system's, or pinned light or dark. The app passes the device's
+ * store; a story passes one of its own, which keeps the device's theme out of it.
  */
-export function ThemeSwitch({ store }: { store?: ThemeStore }) {
+export function ThemeSwitch({ store }: { store: ThemeStore }) {
   const [theme, setTheme] = useTheme(store);
   return (
     <SegmentedControl

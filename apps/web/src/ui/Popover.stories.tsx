@@ -1,6 +1,6 @@
-import type { StoryMeta } from "../gallery/gallery.ts";
 import { Button } from "./Button.tsx";
 import { Popover } from "./Popover.tsx";
+import type { StoryMeta } from "./story-kit.tsx";
 
 export default { title: "Popover", component: Popover } satisfies StoryMeta;
 

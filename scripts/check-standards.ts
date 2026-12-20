@@ -709,13 +709,17 @@ const STORY_META = new RegExp(`export\\s+default\\s*\\{[^}]*?\\bcomponent\\s*:\\
 /** What a generator writes into `ui/`: data that a component with a story draws. */
 const GENERATED_UI = new Set(["apps/web/src/ui/icons.generated.tsx"]);
 
+/** What stories are written with: no widget, so it has no story of its own. */
+const STORY_KIT = "apps/web/src/ui/story-kit.tsx";
+
 /** A source file in `ui/` whose components need stories. */
 const isWidgetFile = (file: string) =>
   file.startsWith(UI_DIR) &&
   /\.tsx?$/.test(file) &&
   !/\.(stories|test|medium\.test)\.tsx?$/.test(file) &&
   !file.endsWith(".d.ts") &&
-  !GENERATED_UI.has(file);
+  !GENERATED_UI.has(file) &&
+  file !== STORY_KIT;
 
 const STATIC_IMPORT = /\bimport\s*(type\b\s*)?([^;]*?)\s*from\s*["']([^"']+)["']/g;
 const RE_EXPORT = /\bexport\s*(?:type\b\s*)?(?:\*|\{)[^;]*?from\s*["']([^"']+)["']/g;

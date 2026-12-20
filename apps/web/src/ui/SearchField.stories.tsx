@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { Case } from "../gallery/kit.tsx";
-import type { StoryMeta } from "../gallery/gallery.ts";
 import { SearchField } from "./SearchField.tsx";
+import { Case, type StoryMeta } from "./story-kit.tsx";
 
 export default { title: "SearchField", component: SearchField } satisfies StoryMeta;
 

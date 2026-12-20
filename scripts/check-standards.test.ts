@@ -498,12 +498,13 @@ describe("storyGaps", () => {
     expect(storyGaps(ui, {})).toEqual([]);
   });
 
-  it("leaves out stories, generated files and files outside ui/", () => {
+  it("leaves out stories, generated files, the story kit and files outside ui/", () => {
     const exports = "export const ICONS = {};\n";
     expect(
       storyGaps(
         {
           "apps/web/src/ui/icons.generated.tsx": exports,
+          "apps/web/src/ui/story-kit.tsx": exports,
           "apps/web/src/ui/Foo.stories.tsx": exports,
           "apps/web/src/fleet/Fleet.tsx": exports,
           "apps/web/src/ui/theme.ts": exports,

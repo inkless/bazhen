@@ -6,9 +6,9 @@ import {
   type ComponentType,
   type CSSProperties,
 } from "react";
-import { rootDeclarations, sheetTokens, type StoryMeta } from "../gallery/gallery.ts";
-import { tokenVar, type SheetToken } from "./token-sheet.ts";
 import tokens from "./tokens.generated.css?raw";
+import type { StoryMeta } from "./story-kit.tsx";
+import { rootDeclarations, sheetTokens, tokenVar, type SheetToken } from "./token-sheet.ts";
 
 export default { title: "Tokens" } satisfies StoryMeta;
 

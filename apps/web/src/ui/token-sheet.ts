@@ -91,8 +91,30 @@ export type TerminalToken = keyof (typeof import(
   { with: { type: "json" } }
 ))["terminal"]["dark"];
 
+/** The declarations a stylesheet makes at its root itself: in no media query, theme or rule. */
+export const rootDeclarations = (css: string) =>
+  cssDeclarations(css).filter((d) => d.within.length === 1 && d.within[0] === ":root");
+
+/** Whether a custom property's name, past its `--`, has a token's shape: `space-2`, `z-toast`. */
+const isTokenName = (name: string): name is SheetToken =>
+  /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name);
+
 /**
- * A token's name as read from the generated stylesheet by the gallery's `sheetTokens`, so it names
+ * The tokens of a category (`space` for `--space-2`, `--space-4` …) as a stylesheet declares them
+ * at its root, once each and in order: what a story that draws every token of a category reads,
+ * so its list can't drift from design/tokens/.
+ */
+export const sheetTokens = (css: string, category: string): SheetToken[] => [
+  ...new Set(
+    rootDeclarations(css)
+      .map((d) => d.property.slice(2))
+      .filter((name) => name.startsWith(`${category}-`))
+      .filter(isTokenName),
+  ),
+];
+
+/**
+ * A token's name as read from the generated stylesheet by `sheetTokens`, so it names
  * one that exists.
  */
 export type SheetToken = string & { readonly brand: "SheetToken" };
