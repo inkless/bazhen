@@ -1,0 +1,332 @@
+# The app's architecture
+
+How Bazhen's app is built: where it runs, its layers, how it holds the daemon's data, what
+differs between a browser tab and the desktop app, and the rules that keep it that way. The look
+and the widgets are `docs/standards/ui.md`.
+
+**This is the target design, and most of it isn't built.** Today's `apps/web` is a proof of
+concept; the app described here is written fresh beside it (§10), and where this says `apps/web`
+it means the new app. `apps/electron`, `apps/poc` and `packages/web-ui` don't exist yet, and every
+other piece not on main yet is marked _(planned)_ where it appears, with what stands today.
+
+The **desktop app** is the Electron app in `apps/electron`; this doc says "desktop app" for the
+product and `apps/electron` for the folder.
+
+### Terms
+
+- **Driver:** the view whose input a terminal open in several views takes; it holds the **lease**,
+  the right for its keys to reach the program (§7).
+- **Rail, centre, Details, dock:** the shell's regions: the list down the side, the main pane, the
+  panel of the selected item's details, and the strip of an agent's terminals.
+- **Go to:** the command palette, which finds agents, shells and actions by name.
+- **`Problem`:** the app's error value _(planned)_: what failed, in plain words, from the daemon's
+  error, and whether Retry can help.
+- **zod:** the schema library that parses every frame and response at the network boundary.
+
+## 1. What the app is
+
+One web app, one codebase, in three places:
+
+| Where                                           | What it is                                                                                                                                                                                 | Who uses it                                                                                                                     |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| **The desktop app** (Electron, `apps/electron`) | A thin native shell that opens the daemon's own page in a window, with what a page can't have: every key, a tray and badge, notifications that click back, deep links, starting the daemon | A desk. The primary target, and the one keys are designed for                                                                   |
+| **A browser tab**                               | The same page, at the daemon's address                                                                                                                                                     | A phone or tablet until the native apps exist; another machine over an SSH forward (`docs/remote.md`); any desk without the app |
+| **The test surface**                            | The same page in Playwright's Chromium, and the gallery's stories                                                                                                                          | The e2e suites and screenshot checks                                                                                            |
+
+The native phone and tablet apps come later, with a native terminal view, never xterm.js in a
+webview. They share no UI code with this app; what they share is below the UI: the generated
+protocol types, the view applier's fixtures, and the rule that the daemon builds every screen's
+data, so an app only draws.
+
+**Transports.** The page reaches the daemon over its loopback TCP port: HTTP for reads and
+actions, WebSockets for views and each terminal's stream. The daemon serves the same `/v1` API on
+its owner-only Unix socket, which the CLI and the hook use. Chromium can't load a page over a
+Unix socket, so the page stays on TCP; the desktop app's main process uses the socket only to
+prove the daemon (§6).
+
+## 2. The layers
+
+`apps/web`'s folders, each importing only those below it, on the shared `packages/web-ui`
+_(planned; today the design system is `apps/web/src/ui`)_:
+
+```
+screens/        Needs you, Fleet, Agent, Shells, Tasks, … : what each screen draws
+   │ reads subjects, uses web-ui, asks the host through hooks
+shell/          the frame: layout by size class, routes, focus regions, overlays, app keys
+   │
+subjects/       one hook per thing a screen shows: useFleet(), useAgent(id), useNeedsYou(), …
+   │ selects from
+store/          the live mirror of the views the daemon serves; reconnect; pending actions
+   │ fed by
+client/         HTTP, the views socket, a terminal's stream; knows the protocol
+host/           the browser or Electron behind one interface (beside client/, below shell/)
+terminal/       xterm.js and its stream: a widget the Agent and Shell screens embed
+@bazhen/web-ui  the design system, a package of its own (packages/web-ui): imports no app
+```
+
+- **`client/`** knows URLs, frames and zod, and nothing of React.
+- **`store/`** holds server state only (§3).
+- **`subjects/`** is the only way a screen reads the daemon (§4).
+- **`shell/`** owns where things are: which panes show at this size, which route is open, where
+  focus can go, where a dialog or toast mounts, and the app's key registry (§7).
+- **`screens/`** draw. A screen never imports `client/` or `store/`, never reads the window's
+  size, and never mounts its own overlay root.
+- **`terminal/`** is a widget with its own socket, so it is the one module besides `store/` that
+  imports `client/`, and only its terminal-stream part. Screens use its interface and never import
+  xterm.js, so the engine can be swapped without touching them. Only visible terminals hold a
+  WebGL context: recent hidden ones keep their buffer without one, and older ones are disposed
+  and re-created from the holder's snapshot when shown, so Chromium's cap of about 16 contexts
+  doesn't matter.
+- **`@bazhen/web-ui`** is the only importer of React Aria and React Stately, and imports nothing
+  of an app: the theme's storage is passed in.
+
+## 3. State
+
+Three kinds, kept apart:
+
+| Kind                | Examples                                                        | Where it lives                                                                               | Survives                                          |
+| ------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| **Server state**    | Agents, shells, Needs-you items, tasks                          | `store/`: one store per open view                                                            | Nothing: rebuilt from the daemon on every connect |
+| **UI state**        | Which row is selected, a menu open, a form's draft              | The component that owns it, or `shell/` when two screens share it                            | Nothing                                           |
+| **Persisted state** | Theme, dock layout, the terminal's key map, notification choice | Per device: device storage. Per person: the daemon's settings, which come in as server state | Reloads                                           |
+
+**The store is ours.** Each open view's store holds the applied body, an id-to-row map and the id
+order beside it, and a listener set per key, read through `useSyncExternalStore` with selectors.
+It also does what no library does for us: one subscription per (view, args), counted as
+components come and go; bodies kept and marked stale on a drop; frames of an earlier generation
+dropped; pending overlays. That is a few hundred lines, so a state library buys little here.
+
+- A change to one row re-renders one row: the applier keeps unchanged rows the same objects, rows
+  are memoized, and a row is found through the id map, never by searching the list (a search
+  costs rows × rows per change).
+- A derived value, such as the fleet's groupings, is computed once per body in the subject and
+  memoized by the body's identity, so a selector never hands a component a new array for
+  unchanged data.
+- React Compiler is on _(planned)_: `@vitejs/plugin-react`'s `compiler: true` option, which runs
+  `oxc-transform-react`, the compiler's Rust port, installed as an optional peer dependency. It is
+  marked experimental. It makes memoized rows the default; it doesn't replace identity-keeping
+  apply or the id map.
+- `createApp(client, host)` builds the client, the stores and the host at the root and hands them
+  down through one context, so a test, a story or a second window gets its own, fed from
+  fixtures, with no daemon. Nothing holds server state at module level.
+
+**Changes go through actions, not optimism.** A control calls an action; the action posts through
+`client/` with an idempotency key; the control shows pending until the change arrives in its view.
+A refusal comes back as a toast. Only an inline rename or a drag writes a pending overlay, dropped
+when the view carries the answer or rolled back with a toast on refusal.
+
+**Reconnect and sleep.** The store keeps the last bodies when the socket drops and marks them
+stale; screens show them under the offline banner (§8), never a blank. The client reconnects with
+backoff (500 ms doubling to 30 s), and at once on `online`, on the page becoming visible, and when
+a timer finds it fired much later than due (the machine slept). On reconnect it checks the build,
+reopens every view with a new generation, and each whole body replaces what was held.
+
+## 4. Subjects and views
+
+A **subject hook** is what a screen reads: `useFleet()`, `useAgent(id)`, `useNeedsYou()`,
+`useShells()`, later `useTasks(project)`. Each returns an `Async` (§8) of a view-shaped value,
+with selectors for one row (`useFleetRow(id)`). A subject picks its view and args, adds the
+actions (send, interrupt, answer), joins two views where a screen shows both, and is what a story
+or a test fakes.
+
+**Views only.** The app reads the daemon's views and never `/v1/state`, the whole snapshot. A
+screen lands once its view does.
+
+**The views connection.**
+
+- One WebSocket per page to `/v1/views`, multiplexing subscriptions: `open`, `close` and
+  `visibility`.
+- The store keys each open view by name and args; subscribers share one subscription, counted;
+  the last to leave closes it.
+- Each `open` carries a generation the client picks, and every frame for it echoes it, so the
+  client drops every frame for any open but its latest.
+- `useView(name, args)` is the store's hook; subject hooks wrap it; screens never call it.
+- Each frame is parsed with zod.
+
+**Applying a view's changes.** The daemon sends a view whole, then the ops that turn the body it
+last sent into the newest (`crates/bazhen-protocol/src/views.rs`): ops name a row by its id, never
+its place in a list, so the store wakes only that row's readers. The store applies them keeping
+untouched rows the same objects. An apply error reopens the view with a new generation, which
+brings it back whole, and is logged. The e2e suite and dev builds check the applied body against
+`GET /v1/views/{name}`; production never resends whole views on a timer, which would hide an
+applier bug.
+
+## 5. The host
+
+One build runs in a tab and in Electron. Everything that differs sits behind one interface,
+`Host`, made at startup and handed down with the stores:
+
+| Capability              | Browser                                               | Electron                                                  |
+| ----------------------- | ----------------------------------------------------- | --------------------------------------------------------- |
+| Which it is, and the OS | `navigator`                                           | The bridge's version and capabilities                     |
+| Default key bindings    | Avoid what a tab keeps for itself; reachable by Go to | May bind them: with no menu, every chord reaches the page |
+| Notifications           | The Notification API                                  | Main's `Notification`, which clicks back to the route     |
+| Badge, tray             | The title's count                                     | Dock badge (Mac), tray with the Needs-you count           |
+| Deep links              | Path URLs                                             | `bazhen://…` from the OS, routed to the same path         |
+| Open a link outside     | `window.open`                                         | `shell.openExternal`, http(s) only                        |
+| Files                   | Download                                              | Save dialog, reveal in folder                             |
+
+Screens ask through hooks (`useHost().notify(…)`), never by testing `window.bazhen`. The shell and
+the page update apart (the page with the daemon, the shell with its own release), so the Electron
+half reads the bridge's version and capabilities, and anything the shell lacks falls back to the
+browser's way.
+
+The daemon also notifies the host itself, holding items back while a dashboard is in sight. The
+desktop app's notifications follow the same rule, and only one of the two notifies.
+
+## 6. The desktop app
+
+**The desktop app is the install.** One download per platform carries Electron and the four
+programs: `bazhen-daemon`, `bazhen-holder`, `bazhen` and `bazhen-hook`. The app installs them into
+a stable per-user place by content hash, so nothing runs from an AppImage's mount and an update
+never rewrites a running program. On first run, asking first, it links `bazhen` onto the login
+shell's PATH from a directory the user owns, leaving an existing `bazhen` alone unless asked;
+`bazhen-hook` stays off PATH, since the daemon hands hooks its own copy.
+
+**One home.** An app opened from the Dock or a launcher has the GUI's environment, not the
+login shell's, and where Bazhen lives comes from the environment (`BAZHEN_HOME`, the XDG
+directories, `XDG_RUNTIME_DIR`, macOS's `TMPDIR`). So the installed `bazhen` captures the login
+shell's environment once _(planned)_. It spawns the shell in a process group of its own and bounds
+it with a timeout; on the timeout the group (the shell and its rc files' children) is ended through
+`bazhen-host-guard`, the one chokepoint allowed to signal it (`standards/signals.toml`), so the
+capture adds no signal path of its own. The shell writes its environment between markers, NUL
+separated; a timeout,
+a missing marker or a shell that exits at once is a failure, and then the app starts nothing and
+offers `bazhen start` in a terminal. From a good capture it strips what the GUI and the package
+add (`ELECTRON_*`, `NODE_OPTIONS`, `CHROME_*`, an AppImage's variables) and starts the daemon by
+absolute path under it. Otherwise the app and its daemon could resolve two homes.
+
+**Where the page comes from** _(planned; today the daemon serves the build from `apps/web/dist`
+on disk, `crates/bazhen-daemon/src/web.rs`)_. The daemon carries the built page in its binary and serves it; the
+desktop app opens `http://127.0.0.1:<port>/`. The page's version is the daemon's, there is nothing
+on disk to tamper with, and the page is same-origin with the API, as a tab is. A daemon built in a
+checkout serves the checkout's build for development.
+
+**Proving and starting the daemon** _(planned; today neither the socket nor `/v1/health`'s
+`HealthResponse` carries an instance id or the port)_. The app asks the daemon over its owner-only Unix socket for
+its port and an instance id, and loads the page only when `/v1/health` over TCP answers the same
+id, before every load, reload and navigation: while the daemon is down any process can listen on
+its port, and this keeps a stranger's page from the bridge and every key. If nothing answers, the
+app starts its installed daemon, detached and under the captured environment, so the daemon and
+its agents outlive the app. A daemon already running from a checkout is attached to, never
+restarted. Quitting the app stops nothing.
+
+**The port** stays put _(planned; today it is `BAZHEN_PORT`, else `daemon.port`, else 7900,
+and a port taken refuses the start)_: a first start keeps 7900 unless something else holds it, and then picks
+one, keeps it, and says what held 7900, never a new one per start, since the address keys the
+page's storage, pairing and links. The app never guesses the port; it asks over the socket.
+
+**Who the app is to the daemon.** The daemon names a loopback caller by the process holding its
+socket, so the app launched normally is the human. Launched from inside an agent's terminal it
+would be that agent, which can open no stream.
+
+**Processes and baseline.** Main (windows, the Mac's menu, tray, notifications, deep links,
+proving and starting the daemon), one sandboxed renderer per window, a preload bridge of about
+eight typed calls. No Node in the renderer and no PTY in Electron. Context isolation, sandbox,
+navigation and redirects pinned to the daemon's origin, new windows denied, http(s) links to the
+OS browser, a permission handler allowing notifications and clipboard writes, every IPC message's
+sender frame checked, and fuses in release builds. Starting the daemon is main's alone, never the
+page's.
+
+**Keys and menus.** On Linux and Windows the app sets no menu, so every chord reaches the page and
+the page owns every key. A menu there would run an accelerator as well as the page's handler for a
+key the page doesn't consume, so a menu item that shows an app key displays the chord without
+binding it (`registerAccelerator: false`) and its click runs the page's action. A Mac needs a menu,
+and ⌘ chords go through the menu bar first; until that is measured on a Mac, no Mac menu item
+binds an app key.
+
+**Packaging and updates.** electron-builder: a deb (with an AppArmor profile, so Chromium's
+sandbox runs on current Ubuntu), an AppImage, and a dmg on the Mac, every bundled program signed
+and notarized there. electron-updater ships with the first build anyone else installs, since the
+app shows the daemon's pages and keystrokes in Chromium. An update installs the new programs
+beside the old and restarts only a daemon the app started, at a quiet moment or with consent.
+Terminals survive the restart only while the new daemon speaks the running holders' protocol
+major, so a release keeps that major, or the updater says which terminals would end and asks.
+
+**Tests.** The browser e2e stays the main suite. A small Playwright `_electron` smoke suite runs
+in `make test-real` under Xvfb: it starts, proves the daemon, loads the page, holds the baseline,
+passes the keys, starts the daemon under the login shell's environment, and restarts on update
+with live holders. It can't check a release build's sandbox or fuses, so each release also checks
+the packaged build on a stock machine.
+
+## 7. Routes, sizes, focus
+
+**Routes.** One typed table, each route with a parser, a builder and typed search params, read
+through one hook, on path URLs: `/needs-you`, `/agents/:id`, `/shells/:id`, `/tasks`,
+`/tasks/:id`, `/settings`; later `/projects/:id`, `/notebook/*path`. Routes never take `/v1`,
+`/assets` or `/files`, where `/files/…` _(planned, with `/v1/files`)_ serves sandboxed files and
+must never reach the app. The daemon serves the page for every other GET, a path with dots
+included _(planned; today only a path whose last segment has no dot)_. Deep links and
+notifications open the same paths.
+
+**Size classes** _(planned; today the one threshold is `ONE_PANE`, in
+`apps/web/src/shells/layout.ts`)_. One source, web-ui's `viewport.ts`: `compact` (under 700 px wide or 500 tall),
+`regular`, `wide`. Only `shell/` reads it and decides which panes show and how. Screens get the
+space they're given; a component still uses CSS media and container queries to draw itself at a
+size.
+
+**Focus, keys and overlays.** `shell/` owns the app's key registry, names the regions (rail,
+centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one overlay root and the
+`Toasts` region. Screens register keys with `useAppKey`. While a modal is open every app key stands
+down, and Escape and the dialog's own keys answer it.
+
+**A terminal open in several views.** One view holds the lease: only its keys reach the program.
+Input takes it (a key, a paste, or a click the program asked for), never focus. The terminal takes
+the driver's size, so a phone driving gets a grid that fits it; joining or leaving never resizes.
+A view that doesn't drive scales the grid to a readable floor, then pans after the cursor. The
+lease is the terminal widget's own state; no store, subject or route carries it.
+
+## 8. Loading, empty, error, offline; and a budget
+
+Every subject hook returns one shape:
+
+```ts
+type Async<T> =
+  | { status: "loading" }
+  | { status: "ready"; data: T; stale: boolean } // stale: kept from before a disconnect
+  | { status: "error"; error: Problem; data?: T };
+```
+
+Four web-ui pieces draw it, the same way on every screen: a skeleton for `loading` (none under
+300 ms), an empty state with what to do next, an error with Retry and the daemon's words made
+plain, and one app-wide offline banner over stale data. No screen uses Suspense for the daemon's
+data.
+
+**The budget, at 100 agents and 20 changes a second:**
+
+- A change re-renders only what shows it, held by a re-render test per subject.
+- Script under 15 ms a second on a desktop, under 30 on a CPU 4× slower; no long task.
+- The path from a key to the daemon does nothing else (`docs/standards/ui.md`).
+- No list virtualizes until one measures over budget; the rail is the first candidate.
+
+## 9. How the rules are held
+
+The new app's first PR adds its import rules to `scripts/lint-config.ts`'s matrix, so it starts
+with no crossings and no allowances. oxlint has `no-restricted-imports` but no zone rule, so each
+folder gets patterns banning the import paths that reach a folder it may not, as the e2e
+page-base rule already does; a custom rule in `scripts/lint-plugin.ts` only where patterns can't
+say it. The proof of concept isn't held to them.
+
+- `screens/` may not import `client/` or `store/`; `subjects/` may not import `shell/` or
+  `screens/`; `client/` may not import React.
+- `packages/web-ui` can't depend on an app: a package boundary, which the matrix holds.
+- Size queries (`matchMedia` on width or height, `innerWidth`, `useMediaQuery`) and `window.bazhen`
+  only in web-ui's `viewport.ts`, `shell/` and `host/`. Other media queries (reduced motion,
+  colour scheme) stay where they are.
+- `@xterm/*` only in `terminal/`.
+
+Patterns match an import's text, so review watches for new spellings.
+
+## 10. The migration
+
+The proof of concept keeps working until the new app covers what it does:
+
+1. `apps/web/src/ui` becomes `packages/web-ui` (`@bazhen/web-ui`).
+2. `apps/web` becomes `apps/poc`, with every path that names it. It gets fixes only from then on.
+3. A new `apps/web` starts with its rules, then `client/`, `store/`, `subjects/` and `host/`, then
+   the shell and its screens, all on `@bazhen/web-ui`, with React Compiler on from the start.
+4. Each screen lands as its view does: Needs you first, then the fleet, an agent and shells.
+5. The daemon serves `apps/web`, and `apps/poc` is deleted.
+
+`apps/electron` needs a daemon that serves its embedded page and proves itself, and from the new
+app only the host interface. A future native desktop app is named when it is designed.
