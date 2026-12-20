@@ -375,6 +375,13 @@ fn check_launch_limits(
     by: &AgentId,
     limits: LaunchLimits,
 ) -> Result<(), AgentError> {
+    if let Some(state) = reads.agent_state(by.as_str())?
+        && crate::mail::CLOSED_CALLER.contains(&state.as_str())
+    {
+        return Err(AgentError::Conflict(format!(
+            "{by} is {state}, so it launches no agent"
+        )));
+    }
     let open = reads.live_launched_by(by)?;
     if open >= limits.max_launched {
         return Err(AgentError::Conflict(format!(
@@ -780,8 +787,8 @@ impl Agents {
     }
 
     /// `req` in the permission mode of `by`, who launches it, so no agent widens what it may do
-    /// by launching one: refused where it asks for another, or `by`'s doesn't fit its harness,
-    /// and for a launcher that has ended or is ending, which launches nothing.
+    /// by launching one: refused where it asks for another, or `by`'s doesn't fit its harness.
+    /// One that has ended is refused in the write that records the launch.
     async fn in_launchers_mode(
         &self,
         req: &LaunchAgentRequest,
@@ -792,11 +799,7 @@ impl Agents {
             .deps
             .tracker
             .spawn_blocking(move || -> Result<_, AgentError> {
-                let reader = store.reader()?;
-                let reads = reader.reads();
-                Ok(reads
-                    .agent_launch(id.as_str())?
-                    .zip(reads.agent_state(id.as_str())?))
+                Ok(store.reader()?.reads().agent_launch(id.as_str())?)
             })
             .await
             .map_err(|err| {
@@ -806,12 +809,6 @@ impl Agents {
                 ))
             })??
             .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?;
-        let (launcher, state) = launcher;
-        if crate::mail::CLOSED_CALLER.contains(&state.as_str()) {
-            return Err(AgentError::Conflict(format!(
-                "{by} is {state}, so it launches no agent"
-            )));
-        }
         let mode = launcher.permission_mode;
         let named = |mode: Option<PermissionMode>| {
             mode.map_or_else(
@@ -2012,6 +2009,34 @@ pub(crate) mod tests {
                     before,
                     first
                 )
+            );
+        });
+    }
+
+    #[test]
+    fn refuses_a_launch_by_an_agent_that_has_ended_in_the_write_that_would_record_it() {
+        let f = setup();
+        runtime().block_on(async {
+            let by = f.launch(request("k-1")).await.unwrap().agent_id;
+            let ended = by.clone();
+            f.store
+                .run(move |store| {
+                    store.write(|w| {
+                        lifecycle::append(w, &ended, bazhen_store::Actor::System, AgentChange::Lost)
+                    })
+                })
+                .await
+                .unwrap()
+                .unwrap();
+            let before = f.events().len();
+            let refused = f.agents.launch_as(&request("k-2"), Some(&by)).await;
+            assert_eq!(
+                (refused.map_err(|e| e.to_string()), f.events().len()),
+                (
+                    Err(format!("{by} is lost, so it launches no agent")),
+                    before
+                ),
+                "no check before the write reads the launcher: the write itself refuses it"
             );
         });
     }
