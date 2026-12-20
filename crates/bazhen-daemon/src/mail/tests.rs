@@ -1,79 +1,15 @@
-use std::sync::Mutex as StdMutex;
-
-use bazhen_harness::{
-    ActivitySource, BoxFuture, Capabilities, ChannelPort, Output, ReadySource, RunError, RunPort,
-};
-use bazhen_protocol::agents::LaunchAgentRequest;
 use serde_json::{Value, json};
-use tokio_util::task::TaskTracker;
 
 use super::*;
-use crate::agents::{AgentsDeps, prompts};
-use crate::budget::Budget;
-use crate::budget::tests::{Machine, roomy};
-use crate::routes::Stop;
-use crate::terminals::fake::Fake;
 use crate::testing::stub_harness::{STUB_SESSION, StubHarness};
-use crate::testing::{TempDir, paused};
-use crate::tokens::AgentTokens;
-use crate::writer::Thread;
 
 /// How long a test waits for what it waits on before it fails.
 const DEADLINE: Duration = Duration::from_secs(10);
 
-/// A port nothing runs through: the stub's pushes never use it.
-struct Port;
-
-impl RunPort for Port {
-    fn run<'a>(
-        &'a self,
-        _argv: &'a [String],
-        _timeout: Duration,
-    ) -> BoxFuture<'a, Result<Output, RunError>> {
-        Box::pin(std::future::ready(Err(RunError {
-            message: "the stub runs nothing".to_owned(),
-        })))
-    }
-}
-
-impl PushPort for Port {
-    fn channel(&self) -> Option<&dyn ChannelPort> {
-        None
-    }
-}
-
-pub(crate) fn taking(delivery: Delivery) -> Capabilities {
-    Capabilities {
-        delivery,
-        approvals: true,
-        activity: ActivitySource::Hooks,
-        ready: ReadySource::Hooks,
-    }
-}
+pub(crate) use crate::testing::{pull, taking};
 
 /// Two agents launched on the fake runtime, the stub serving their harness, running.
-pub(crate) struct Fixture {
-    pub(crate) shared: Shared,
-    tracker: TaskTracker,
-    pub(crate) stub: StubHarness,
-    /// The runtime the agents run on.
-    pub(crate) fake: Fake,
-    pub(crate) to: AgentId,
-    pub(crate) peer: AgentId,
-    pub(crate) runtime: tokio::runtime::Runtime,
-    /// What the agents' writes handed over, which `hand_over` delivers.
-    handed: StdMutex<tokio::sync::mpsc::UnboundedReceiver<Queued>>,
-    _dir: TempDir,
-    thread: Option<Thread>,
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        if let Some(thread) = self.thread.take() {
-            thread.finish();
-        }
-    }
-}
+pub(crate) type Fixture = crate::testing::Daemon;
 
 pub(crate) fn fixture(stub: StubHarness) -> Fixture {
     fixture_with(stub, crate::config::LaunchLimits::default(), 100)
@@ -85,95 +21,12 @@ pub(crate) fn fixture_with(
     limits: crate::config::LaunchLimits,
     terminals: u64,
 ) -> Fixture {
-    built(stub, limits, terminals, &[])
+    Fixture::try_with(stub, limits, terminals, &[]).unwrap()
 }
 
 /// The fixture, its store opened with `layers`.
 pub(crate) fn fixture_on(stub: StubHarness, layers: &[bazhen_store::Segment]) -> Fixture {
-    built(stub, crate::config::LaunchLimits::default(), 100, layers)
-}
-
-fn built(
-    stub: StubHarness,
-    limits: crate::config::LaunchLimits,
-    terminals: u64,
-    layers: &[bazhen_store::Segment],
-) -> Fixture {
-    let dir = TempDir::new("mail");
-    let path = dir.path().join("bazhen.db");
-    let opened = bazhen_store::Store::open_layered(&path, layers).unwrap();
-    let (store, thread) = crate::writer::start(opened, &path).unwrap();
-    let home = dir.path().join("home");
-    std::fs::create_dir_all(home.join("repo")).unwrap();
-    let run = dir.path().join("run");
-    let uid = rustix::process::getuid().as_raw();
-    let budget = Budget::new(
-        terminals,
-        Arc::new(Machine(StdMutex::new(roomy()))),
-        Box::new(|_| {}),
-    );
-    let tracker = TaskTracker::new();
-    let (handing, handed) = tokio::sync::mpsc::unbounded_channel();
-    let fake = Fake::default();
-    let roles = Arc::new(crate::testing::roles());
-    let agents = Arc::new(Agents::new(AgentsDeps {
-        store: store.clone(),
-        terminals: Arc::new(fake.clone()),
-        budget: Arc::new(budget),
-        home: home.to_string_lossy().into_owned(),
-        socket: "/run/b.sock".to_owned(),
-        tracker: tracker.clone(),
-        roles: Arc::clone(&roles),
-        harnesses: Arc::new(stub.served_as(HarnessId::ClaudeCode)),
-        hook_built: true,
-        turns: Arc::default(),
-        tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
-        prompts: prompts::daemon_prompts(&run, uid),
-        login_shell: None,
-        hooks: Arc::default(),
-        handing,
-        on_close: crate::layer::OnCloses::default(),
-        launch_limits: limits,
-    }));
-    let runtime = paused();
-    let launch = |key: &str| {
-        let request = LaunchAgentRequest {
-            idempotency_key: key.to_owned(),
-            harness: HarnessId::ClaudeCode,
-            cwd: "~/repo".to_owned(),
-            project: None,
-            theme: None,
-            name: None,
-            role: None,
-            compact_window_tokens: None,
-            model: None,
-            permission_mode: None,
-            session: None,
-        };
-        runtime.block_on(agents.launch(&request)).unwrap().agent_id
-    };
-    let (to, peer) = (launch("launch-1"), launch("launch-2"));
-    let mut shared = Shared::new(&"f".repeat(64), Stop::default(), store)
-        .with_hooks(Arc::clone(agents.hooks()))
-        .with_agents(agents);
-    shared.roles = roles;
-    shared.mail = crate::testing::mail();
-    shared.push = Some(PushTo(Arc::new(Port)));
-    let f = Fixture {
-        shared,
-        tracker,
-        stub,
-        fake,
-        to,
-        peer,
-        runtime,
-        handed: StdMutex::new(handed),
-        _dir: dir,
-        thread: Some(thread),
-    };
-    f.set_state(&f.to.clone(), "running");
-    f.set_state(&f.peer.clone(), "running");
-    f
+    Fixture::try_with(stub, crate::config::LaunchLimits::default(), 100, layers).unwrap()
 }
 
 impl Fixture {
@@ -185,9 +38,12 @@ impl Fixture {
         key: &str,
         body: &str,
     ) -> (u16, Value) {
-        let sent = self.send_to(caller, to.as_str(), key, body);
-        self.settle();
-        sent
+        self.try_send(caller, to, key, body).unwrap()
+    }
+
+    /// Sends `body` to the agent the path `to` names, under `key`, as `caller`.
+    fn send_to(&self, caller: Option<&AgentId>, to: &str, key: &str, body: &str) -> (u16, Value) {
+        self.try_send_to(caller, to, key, body).unwrap()
     }
 
     /// Delivers what the agents' writes have handed over so far, and waits for the pushes that
@@ -195,19 +51,6 @@ impl Fixture {
     pub(crate) fn hand_over(&self) -> Vec<Queued> {
         let handed = self.deliver_handed();
         self.settle();
-        handed
-    }
-
-    fn deliver_handed(&self) -> Vec<Queued> {
-        let mut handed = Vec::new();
-        while let Ok(queued) = self.handed.lock().unwrap().try_recv() {
-            handed.push(queued);
-        }
-        self.runtime.block_on(async {
-            for queued in handed.clone() {
-                deliver(&self.shared, queued).await;
-            }
-        });
         handed
     }
 
@@ -233,70 +76,14 @@ impl Fixture {
             .unwrap()
     }
 
-    /// Waits for every push under way.
-    pub(crate) fn settle(&self) {
-        self.runtime.block_on(async {
-            self.tracker.close();
-            self.tracker.wait().await;
-            self.tracker.reopen();
-        });
-    }
-
-    /// Sends `body` to the agent the path `to` names, under `key`, as `caller`.
-    fn send_to(&self, caller: Option<&AgentId>, to: &str, key: &str, body: &str) -> (u16, Value) {
-        let request = json!({ "idempotencyKey": key, "body": body }).to_string();
-        let caller = axum::Extension(Caller(caller.cloned()));
-        let response = self.runtime.block_on(send(
-            State(self.shared.clone()),
-            PathId(to.to_owned()),
-            Some(caller),
-            Bytes::from(request),
-        ));
-        self.deliver_handed();
-        let status = response.status().as_u16();
-        let bytes = self
-            .runtime
-            .block_on(axum::body::to_bytes(response.into_body(), 1 << 20))
-            .unwrap();
-        (
-            status,
-            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-        )
-    }
-
     /// Sets an agent's state as its row records it.
     pub(crate) fn set_state(&self, agent: &AgentId, state: &'static str) {
-        self.set_session(
-            agent,
-            "UPDATE agent_sessions SET state = ? WHERE id = ?",
-            state,
-        );
-    }
-
-    fn set_session(&self, agent: &AgentId, update: &'static str, value: &'static str) {
-        let agent = agent.clone();
-        self.runtime
-            .block_on(self.shared.store.run(move |store| {
-                store.write(|w| {
-                    w.connection().execute(update, (value, agent.as_str()))?;
-                    Ok::<_, AppendError>(())
-                })
-            }))
-            .unwrap()
-            .unwrap();
+        self.try_set_state(agent, state).unwrap();
     }
 
     /// Each mail event's type and payload, in order.
     pub(crate) fn mail(&self) -> Vec<(String, Value)> {
-        let reader = self.shared.store.reader().unwrap();
-        reader
-            .reads()
-            .events(0, 1000)
-            .unwrap()
-            .into_iter()
-            .filter(|e| e.kind.starts_with("mailbox."))
-            .map(|e| (e.kind, serde_json::from_str(&e.payload).unwrap()))
-            .collect()
+        self.try_mail().unwrap()
     }
 
     pub(crate) fn queued(&self, body: &str) -> (String, Value) {
@@ -305,71 +92,18 @@ impl Fixture {
             json!({ "agentId": self.to.as_str(), "body": body, "composed": false }),
         )
     }
-}
 
-/// Polls `route` until it answers or queues its write behind a job that holds the writer, as a
-/// route that first takes what it needs off its thread does on a later poll, then drops it, as a
-/// client that hangs up does, and lets the writer go on: whether the route had answered.
-pub(crate) fn left_before_it_committed(f: &Fixture, route: impl Future<Output = Response>) -> bool {
-    f.runtime.block_on(async {
-        let (go, waits) = std::sync::mpsc::channel::<()>();
-        f.shared
-            .store
-            .queue(move |_| {
-                let _ = waits.recv();
-            })
-            .unwrap();
-        let held = f.shared.store.jobs_sent();
-        let mut route = Box::pin(route);
-        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-        let mut polls = 0;
-        let answered = loop {
-            if route.as_mut().poll(&mut cx).is_ready() {
-                break true;
-            }
-            if f.shared.store.jobs_sent() > held {
-                break false;
-            }
-            polls += 1;
-            assert!(
-                polls < 10_000,
-                "the route neither answered nor queued its write"
-            );
-            std::thread::sleep(Duration::from_millis(1));
-        };
-        drop(route);
-        drop(go);
-        f.shared.store.run(|_| ()).await.unwrap();
-        answered
-    })
-}
-
-impl Fixture {
     /// Fails each write at its last step, the key it keeps the answer under, after it queued
     /// its mail.
     pub(crate) fn fail_the_last_step(&self) {
-        self.runtime
-            .block_on(self.shared.store.run(|store| {
-                store.write(|w| {
-                    w.connection().execute_batch(
-                        "CREATE TEMP TRIGGER later AFTER INSERT ON main.idempotency_keys \
-                         BEGIN SELECT RAISE(ABORT, 'a later step fails'); END",
-                    )?;
-                    Ok::<_, AppendError>(())
-                })
-            }))
-            .unwrap()
-            .unwrap();
-    }
-
-    /// The status `route` answers, the writes it hands over left undelivered.
-    pub(crate) fn status(&self, route: impl Future<Output = Response>) -> u16 {
-        self.runtime.block_on(route).status().as_u16()
+        self.try_fail_the_last_step().unwrap();
     }
 }
 
-pub(crate) fn pull() -> StubHarness {
-    StubHarness::new(taking(Delivery::Pull))
+/// Polls `route` until it answers or queues its write behind a job that holds the writer, then
+/// drops it, as a client that hangs up does: whether the route had answered.
+pub(crate) fn left_before_it_committed(f: &Fixture, route: impl Future<Output = Response>) -> bool {
+    f.try_left_before_it_committed(route).unwrap()
 }
 
 #[test]

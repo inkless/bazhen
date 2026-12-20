@@ -250,7 +250,7 @@ impl Shared {
     }
 
     /// The same, serving the hooks from `hooks`, as agents built before these were built on.
-    #[cfg(test)]
+    #[cfg(feature = "testing")]
     pub(crate) fn with_hooks(mut self, hooks: Arc<crate::hooks::Hooks>) -> Self {
         self.hooks = hooks;
         self

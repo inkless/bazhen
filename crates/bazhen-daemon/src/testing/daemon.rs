@@ -1,0 +1,403 @@
+//! The daemon with two agents launched on the fake runtime, the stub serving their harness,
+//! running: what a test of the mail, or of a layer's routes that reach agents, drives.
+
+use std::future::Future;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use axum::body::Bytes;
+use axum::extract::State;
+use axum::response::Response;
+use bazhen_harness::{
+    ActivitySource, BoxFuture, Capabilities, ChannelPort, Delivery, Output, PushPort, ReadySource,
+    RunError, RunPort,
+};
+use bazhen_protocol::agents::{HarnessId, LaunchAgentRequest};
+use bazhen_protocol::ids::AgentId;
+use serde_json::{Value, json};
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio_util::task::TaskTracker;
+
+use super::stub_harness::StubHarness;
+use super::{Failed, Store, TempDir, try_paused};
+use crate::agents::{Agents, AgentsDeps, prompts};
+use crate::budget::{Budget, Machine, roomy};
+use crate::callers::Caller;
+use crate::config::LaunchLimits;
+use crate::mail::{PushTo, Queued};
+use crate::routes::path_id::PathId;
+use crate::routes::{Shared, Stop};
+use crate::terminals::fake::Fake;
+use crate::tokens::AgentTokens;
+use crate::writer::Thread;
+
+/// A port nothing runs through: the stub's pushes never use it.
+struct Port;
+
+impl RunPort for Port {
+    fn run<'a>(
+        &'a self,
+        _argv: &'a [String],
+        _timeout: Duration,
+    ) -> BoxFuture<'a, Result<Output, RunError>> {
+        Box::pin(std::future::ready(Err(RunError {
+            message: "the stub runs nothing".to_owned(),
+        })))
+    }
+}
+
+impl PushPort for Port {
+    fn channel(&self) -> Option<&dyn ChannelPort> {
+        None
+    }
+}
+
+/// What a harness that takes its mail by `delivery` can do: everything else as hooks report it.
+pub fn taking(delivery: Delivery) -> Capabilities {
+    Capabilities {
+        delivery,
+        approvals: true,
+        activity: ActivitySource::Hooks,
+        ready: ReadySource::Hooks,
+    }
+}
+
+/// A stub whose agents take their mail by pulling it.
+pub fn pull() -> StubHarness {
+    StubHarness::new(taking(Delivery::Pull))
+}
+
+/// The daemon, two agents launched on the fake runtime and running: `to`, and `peer`.
+pub struct Daemon {
+    pub(crate) shared: Shared,
+    tracker: TaskTracker,
+    pub(crate) stub: StubHarness,
+    /// The runtime the agents run on.
+    #[cfg(test)]
+    pub(crate) fake: Fake,
+    /// The agent a test's mail goes to.
+    pub to: AgentId,
+    /// The other agent, which sends it some.
+    pub peer: AgentId,
+    /// The runtime the daemon runs on, its clock paused.
+    pub runtime: tokio::runtime::Runtime,
+    /// What the agents' writes handed over, which `hand_over_all` delivers.
+    handed: Mutex<UnboundedReceiver<Queued>>,
+    _dir: TempDir,
+    thread: Option<Thread>,
+}
+
+impl std::fmt::Debug for Daemon {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Daemon")
+            .field("to", &self.to)
+            .field("peer", &self.peer)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        if let Some(thread) = self.thread.take() {
+            thread.finish();
+        }
+    }
+}
+
+impl Daemon {
+    /// The daemon, its agents' launches held to `limits`, with room for `terminals` open at once,
+    /// its store opened with `layers`.
+    ///
+    /// # Errors
+    ///
+    /// Making its directory, opening the store, or launching either agent.
+    pub fn try_with(
+        stub: StubHarness,
+        limits: LaunchLimits,
+        terminals: u64,
+        layers: &[bazhen_store::Segment],
+    ) -> Result<Self, Failed> {
+        let dir = TempDir::try_new("mail")?;
+        let path = dir.path().join("bazhen.db");
+        let opened = bazhen_store::Store::open_layered(&path, layers)?;
+        let (store, thread) = crate::writer::start(opened, &path)?;
+        let home = dir.path().join("home");
+        std::fs::create_dir_all(home.join("repo"))?;
+        let run = dir.path().join("run");
+        let uid = rustix::process::getuid().as_raw();
+        let budget = Budget::new(
+            terminals,
+            Arc::new(Machine(Mutex::new(roomy()))),
+            Box::new(|_| {}),
+        );
+        // Any harness: the stub serves it as it would any, and the daemon asks the stub.
+        let [harness, ..] = HarnessId::ALL;
+        let tracker = TaskTracker::new();
+        let (handing, handed) = tokio::sync::mpsc::unbounded_channel();
+        let fake = Fake::default();
+        let roles = Arc::new(super::try_roles_with(&[])?);
+        let agents = Arc::new(Agents::new(AgentsDeps {
+            store: store.clone(),
+            terminals: Arc::new(fake.clone()),
+            budget: Arc::new(budget),
+            home: home.to_string_lossy().into_owned(),
+            socket: "/run/b.sock".to_owned(),
+            tracker: tracker.clone(),
+            roles: Arc::clone(&roles),
+            harnesses: Arc::new(stub.served_as(harness)),
+            hook_built: true,
+            turns: Arc::default(),
+            tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
+            prompts: prompts::daemon_prompts(&run, uid),
+            login_shell: None,
+            hooks: Arc::default(),
+            handing,
+            on_close: crate::layer::OnCloses::default(),
+            launch_limits: limits,
+        }));
+        let runtime = try_paused()?;
+        let launch = |key: &str| -> Result<AgentId, Failed> {
+            let request = LaunchAgentRequest {
+                idempotency_key: key.to_owned(),
+                harness,
+                cwd: "~/repo".to_owned(),
+                project: None,
+                theme: None,
+                name: None,
+                role: None,
+                compact_window_tokens: None,
+                model: None,
+                permission_mode: None,
+                session: None,
+            };
+            let launched = runtime
+                .block_on(agents.launch(&request))
+                .map_err(|e| Failed::from(format!("launching an agent: {e}")))?;
+            Ok(launched.agent_id)
+        };
+        let (to, peer) = (launch("launch-1")?, launch("launch-2")?);
+        let mut shared = Shared::new(&"f".repeat(64), Stop::default(), store)
+            .with_hooks(Arc::clone(agents.hooks()))
+            .with_agents(agents);
+        shared.roles = roles;
+        shared.mail = super::shipped::mail();
+        shared.push = Some(PushTo(Arc::new(Port)));
+        let daemon = Self {
+            shared,
+            tracker,
+            stub,
+            #[cfg(test)]
+            fake,
+            to,
+            peer,
+            runtime,
+            handed: Mutex::new(handed),
+            _dir: dir,
+            thread: Some(thread),
+        };
+        daemon.try_set_state(&daemon.to.clone(), "running")?;
+        daemon.try_set_state(&daemon.peer.clone(), "running")?;
+        Ok(daemon)
+    }
+
+    /// The stub serving the agents' harness, with what each call it has had was given.
+    pub fn stub(&self) -> &StubHarness {
+        &self.stub
+    }
+
+    /// The daemon's store.
+    pub fn store(&self) -> Store {
+        Store::of(self.shared.store.clone())
+    }
+
+    /// Sends `body` to `to` under `key`, as `caller`, and waits for any push it starts; answers
+    /// the status and the JSON answered, or null where it wasn't JSON.
+    ///
+    /// # Errors
+    ///
+    /// Reading the answer's body.
+    pub fn try_send(
+        &self,
+        caller: Option<&AgentId>,
+        to: &AgentId,
+        key: &str,
+        body: &str,
+    ) -> Result<(u16, Value), Failed> {
+        let sent = self.try_send_to(caller, to.as_str(), key, body)?;
+        self.settle();
+        Ok(sent)
+    }
+
+    /// Sends `body` to the agent the path `to` names, under `key`, as `caller`, and hands it
+    /// over, leaving any push it starts under way; answers as `try_send` does.
+    ///
+    /// # Errors
+    ///
+    /// Reading the answer's body.
+    pub fn try_send_to(
+        &self,
+        caller: Option<&AgentId>,
+        to: &str,
+        key: &str,
+        body: &str,
+    ) -> Result<(u16, Value), Failed> {
+        let request = json!({ "idempotencyKey": key, "body": body }).to_string();
+        let caller = axum::Extension(Caller(caller.cloned()));
+        let response = self.runtime.block_on(crate::mail::send(
+            State(self.shared.clone()),
+            PathId(to.to_owned()),
+            Some(caller),
+            Bytes::from(request),
+        ));
+        self.deliver_handed();
+        let status = response.status().as_u16();
+        let bytes = self
+            .runtime
+            .block_on(axum::body::to_bytes(response.into_body(), 1 << 20))?;
+        Ok((
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        ))
+    }
+
+    /// Delivers what the agents' writes have handed over so far, and waits for the pushes that
+    /// starts; answers how many it delivered.
+    pub fn hand_over_all(&self) -> usize {
+        let handed = self.deliver_handed().len();
+        self.settle();
+        handed
+    }
+
+    pub(crate) fn deliver_handed(&self) -> Vec<Queued> {
+        let mut handed = Vec::new();
+        while let Ok(queued) = self
+            .handed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .try_recv()
+        {
+            handed.push(queued);
+        }
+        self.runtime.block_on(async {
+            for queued in handed.clone() {
+                crate::mail::deliver(&self.shared, queued).await;
+            }
+        });
+        handed
+    }
+
+    /// Waits for every push under way.
+    pub fn settle(&self) {
+        self.runtime.block_on(async {
+            self.tracker.close();
+            self.tracker.wait().await;
+            self.tracker.reopen();
+        });
+    }
+
+    /// Sets an agent's state as its row records it.
+    ///
+    /// # Errors
+    ///
+    /// The store's write.
+    pub fn try_set_state(&self, agent: &AgentId, state: &'static str) -> Result<(), Failed> {
+        let agent = agent.clone();
+        self.runtime.block_on(self.store().run(move |store| {
+            store.write(|w| {
+                w.connection().execute(
+                    "UPDATE agent_sessions SET state = ? WHERE id = ?",
+                    (state, agent.as_str()),
+                )?;
+                Ok::<_, bazhen_store::AppendError>(())
+            })
+        }))??;
+        Ok(())
+    }
+
+    /// Each mail event's type and payload, in order.
+    ///
+    /// # Errors
+    ///
+    /// Reading the store, or an event's payload that isn't JSON.
+    pub fn try_mail(&self) -> Result<Vec<(String, Value)>, Failed> {
+        let reader = self.shared.store.reader()?;
+        reader
+            .reads()
+            .events(0, 1000)?
+            .into_iter()
+            .filter(|e| e.kind.starts_with("mailbox."))
+            .map(|e| Ok((e.kind, serde_json::from_str(&e.payload)?)))
+            .collect()
+    }
+
+    /// Fails each write at its last step, the key it keeps the answer under, after it queued
+    /// its mail. Once per daemon: the trigger it makes has a fixed name, so a second call fails
+    /// to make it again.
+    ///
+    /// # Errors
+    ///
+    /// The store's write.
+    pub fn try_fail_the_last_step(&self) -> Result<(), Failed> {
+        self.runtime.block_on(self.store().run(|store| {
+            store.write(|w| {
+                w.connection().execute_batch(
+                    "CREATE TEMP TRIGGER later AFTER INSERT ON main.idempotency_keys \
+                     BEGIN SELECT RAISE(ABORT, 'a later step fails'); END",
+                )?;
+                Ok::<_, bazhen_store::AppendError>(())
+            })
+        }))??;
+        Ok(())
+    }
+
+    /// The status `route` answers, the writes it hands over left undelivered.
+    pub fn status(&self, route: impl Future<Output = Response>) -> u16 {
+        self.runtime.block_on(route).status().as_u16()
+    }
+
+    /// Polls `route` until it answers or queues its write behind a job that holds the writer, as
+    /// a route that first takes what it needs off its thread does on a later poll, then drops
+    /// it, as a client that hangs up does, and lets the writer go on: whether the route had
+    /// answered.
+    ///
+    /// # Errors
+    ///
+    /// The writer thread has finished, or the route neither answered nor queued its write.
+    pub fn try_left_before_it_committed(
+        &self,
+        route: impl Future<Output = Response>,
+    ) -> Result<bool, Failed> {
+        self.runtime.block_on(async {
+            let (go, waits) = std::sync::mpsc::channel::<()>();
+            self.shared
+                .store
+                .queue(move |_| {
+                    let _ = waits.recv();
+                })
+                .map_err(|_| Failed::from("the store's writer thread has finished"))?;
+            let held = self.shared.store.jobs_sent();
+            let mut route = Box::pin(route);
+            let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+            let mut polls = 0;
+            let answered = loop {
+                if route.as_mut().poll(&mut cx).is_ready() {
+                    break true;
+                }
+                if self.shared.store.jobs_sent() > held {
+                    break false;
+                }
+                polls += 1;
+                if polls >= 10_000 {
+                    return Err(Failed::from(
+                        "the route neither answered nor queued its write",
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            };
+            drop(route);
+            drop(go);
+            self.store().run(|_| ()).await?;
+            Ok(answered)
+        })
+    }
+}
