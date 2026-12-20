@@ -10,7 +10,8 @@
 //! the web client or the design runs e2e, and of Rust only the tests that read it: `READERS`,
 //! and those `WEB_READ_BY` names. api runs too when it changes what `make dev` starts;
 //! the gallery job, which draws the client's stories, runs for a change to the client or the design,
-//! or to the rail that runs them.
+//! or to the rail that runs them. A change to the browser suite, `tests/e2e`, runs e2e and the
+//! gallery, and of Rust only `READERS`.
 //! A crate's fuzz crate is built when a member its manifest names by path is one whose build
 //! changes. A script under `scripts/` runs only what `SCRIPTS` says reaches it, beside the jobs
 //! every pull request runs; one it doesn't place runs everything. A change to the Makefile runs
@@ -108,11 +109,16 @@ const FALSIFY: Reach = Reach {
     crates: &["bazhen-falsify"],
     e2e: false,
 };
-/// Imported by the browser suite, in `tests/e2e`.
+/// Imported by the browser suite, or of it.
 const E2E: Reach = Reach {
     crates: &[],
     e2e: true,
 };
+
+/// The browser suite, its gallery and their baselines: run by e2e and the gallery, and of Rust
+/// read only by `READERS`. Not of `WEB_PATHS`, as the scan for pins must read the suite's
+/// package, which pins Playwright. Kept so by `names_every_crate_source_that_reads_the_browser_suite`.
+const E2E_SUITE: &str = "tests/e2e/";
 
 /// `(path, reach)`: each script under `scripts/` that runs less than everything, by its path, or
 /// a folder's, ending `/`. One not here runs everything, as `xtask.sh` and `capped-runner.sh`
@@ -384,7 +390,7 @@ pub(crate) const READERS: [Reader; 3] = [
             (path.starts_with("crates/") && extension(path) == "rs")
                 || path == "Makefile"
                 || (path.starts_with("scripts/") && !in_web(path))
-                || path.starts_with("tests/e2e/")
+                || path.starts_with(E2E_SUITE)
         },
     },
 ];
@@ -720,7 +726,8 @@ enum Place<'g> {
     Everything(&'static str),
     Docs,
     Web,
-    Script(Reach),
+    /// A script, or the browser suite, by what reaches it.
+    Reaches(Reach),
     Crate(&'g str),
 }
 
@@ -731,10 +738,13 @@ fn place<'g>(path: &str, graph: &'g Graph) -> Place<'g> {
     if in_web(path) {
         return Place::Web;
     }
+    if path.starts_with(E2E_SUITE) {
+        return Place::Reaches(E2E);
+    }
     if path.starts_with("scripts/") {
         return script(path).map_or(
             Place::Everything("a script nothing here places"),
-            Place::Script,
+            Place::Reaches,
         );
     }
     if FULL_FILES.contains(&path) || FULL_DIRS.iter().any(|d| path.starts_with(d)) {
@@ -843,7 +853,7 @@ pub(crate) fn select(
                 web = true;
                 dev_server |= starts_dev_server(path);
             }
-            Place::Script(reach) => reached.push(reach),
+            Place::Reaches(reach) => reached.push(reach),
             Place::Crate(name) => {
                 crates.insert(name);
             }
@@ -1221,7 +1231,7 @@ mod tests {
             ("apps/webx/src/a.tsx", "apps/web/src/a.tsx"),
             ("apps/notify-mac/a.swift", "design/a.svg"),
             ("packages/protocol/src/a.ts", "docs/a.md"),
-            ("tests/e2e/a.spec.ts", "docs/a.md"),
+            ("tests/other/a.spec.ts", "tests/e2e/a.spec.ts"),
             ("docs/a.ts", "docs/a.md"),
             ("site/a.MTS", "site/a.html"),
             ("sub/README.md", "README.md"),
@@ -1309,6 +1319,89 @@ mod tests {
             );
             assert!(!on_pr(control).e2e, "{control:?}");
         }
+    }
+
+    #[test]
+    fn runs_e2e_the_gallery_and_of_rust_only_the_readers_for_the_browser_suite() {
+        let readers = ["bazhen-xtask::bin/bazhen-xtask", "bazhen-xtask::pins"];
+        let with_census = [readers[0], readers[1], "bazhen-falsify::census"];
+        for (suite, rust) in [
+            (
+                "tests/e2e/gallery.spec.ts-snapshots/button--busy--dark-1280.png",
+                &readers[..],
+            ),
+            ("tests/e2e/package.json", &readers),
+            ("tests/e2e/layout.spec.ts", &with_census),
+            ("tests/e2e/gallery.config.ts", &with_census),
+            ("tests/e2e/support/testkit.ts", &with_census),
+        ] {
+            let selection = on_pr(&[suite]);
+            assert_eq!(
+                (
+                    &selection.rust,
+                    selection.api,
+                    selection.e2e,
+                    selection.gallery,
+                    selection.gates,
+                    &selection.fuzz
+                ),
+                (&only(rust), false, true, true, false, &only(&[])),
+                "{suite}"
+            );
+            // Control: a crate changed beside the suite runs as it would alone, with the readers.
+            let leaf = on_pr(&["crates/bazhen-leaf/src/lib.rs"]);
+            let beside = on_pr(&[suite, "crates/bazhen-leaf/src/lib.rs"]);
+            let Rust::Only(mut both) = leaf.rust else {
+                panic!("a crate runs everything")
+            };
+            both.extend(rust.iter().map(|r| (*r).to_owned()));
+            assert_eq!(
+                (
+                    beside.rust,
+                    beside.api,
+                    beside.e2e,
+                    beside.gallery,
+                    beside.gates,
+                    beside.fuzz
+                ),
+                (Rust::Only(both), leaf.api, true, true, true, leaf.fuzz),
+                "{suite}"
+            );
+        }
+    }
+
+    #[test]
+    fn runs_no_rust_shard_gate_or_fuzz_beyond_the_readers_for_a_web_change_with_its_baselines() {
+        let selection = on_pr(&[
+            "apps/web/src/app.css",
+            "apps/web/src/ui/Button.tsx",
+            "apps/web/src/ui/Button.test.ts",
+            "docs/standards/ui.md",
+            "tests/e2e/layout.spec.ts",
+            "tests/e2e/gallery.spec.ts-snapshots/button--busy--dark-1280.png",
+        ]);
+        assert_eq!(
+            (
+                selection.rust,
+                selection.api,
+                selection.e2e,
+                selection.gallery,
+                selection.gates,
+                selection.fuzz
+            ),
+            (
+                only(&[
+                    "bazhen-falsify::census",
+                    "bazhen-xtask::bin/bazhen-xtask",
+                    "bazhen-xtask::pins"
+                ]),
+                false,
+                true,
+                true,
+                false,
+                only(&[])
+            )
+        );
     }
 
     #[test]
@@ -2238,6 +2331,234 @@ mod tests {
             unheld_reads(
                 "crates/bazhen-daemon/src/web.rs",
                 "root.join(\"apps/web/package.json\")"
+            )
+            .len(),
+            1
+        );
+    }
+
+    /// Where a crate's source may name the browser suite, `E2E_SUITE`: `(file, what the line
+    /// holds, why)`, an empty hold standing for every line. Each reads nothing of the suite of
+    /// this repository but as one of `READERS`.
+    const E2E_MENTIONS: [(&str, &str, &str); 23] = [
+        (
+            "crates/bazhen-falsify/src/moved_targets.rs",
+            "\"tests/e2e/x.rs\"",
+            "a path in a fixture",
+        ),
+        (
+            "crates/bazhen-falsify/tests/census.rs",
+            "(\"tests/e2e/playwright.config.ts\"",
+            "TypeScript the census reads, whose reader is in READERS",
+        ),
+        (
+            "crates/bazhen-falsify/tests/census.rs",
+            "(\"tests/e2e/support/testkit.ts\"",
+            "TypeScript the census reads, whose reader is in READERS",
+        ),
+        (
+            "crates/bazhen-test-real/src/args.rs",
+            "=> \"e2e\"",
+            "the e2e suite's name",
+        ),
+        (
+            "crates/bazhen-test-real/src/args.rs",
+            "(\"e2e\", \"test-e2e\")",
+            "the e2e suite's make target",
+        ),
+        (
+            "crates/bazhen-test-real/src/context.rs",
+            "json(\"tests/e2e/package.json\")",
+            "Playwright's pin, read from the tree it is given: make test-real's checkout, or a \
+             test's scratch tree",
+        ),
+        (
+            "crates/bazhen-test-real/src/context.rs",
+            "tests/e2e's @playwright/test is not pinned",
+            "a message",
+        ),
+        (
+            "crates/bazhen-test-real/src/context.rs",
+            "\"tests/e2e/package.json\",",
+            "a scratch tree's pin",
+        ),
+        (
+            "crates/bazhen-test-real/src/context.rs",
+            "read_in(&tree, \"tests/e2e\")",
+            "a scratch tree's folder",
+        ),
+        (
+            "crates/bazhen-test-real/src/gallery.rs",
+            "\"tests/e2e/gallery.spec.ts-snapshots\"",
+            "the baselines' folder, which the gallery's rail copies when it runs",
+        ),
+        (
+            "crates/bazhen-test-real/src/gallery.rs",
+            "\"tests/e2e/gallery-report/",
+            "where the rail brings its report back when it runs",
+        ),
+        (
+            "crates/bazhen-test-real/src/gallery.rs",
+            "/home/node/bazhen/",
+            "a path in the renderer's container",
+        ),
+        (
+            "crates/bazhen-test-real/src/gallery.rs",
+            "(\"tests/e2e/gallery.spec.ts",
+            "a scratch tree's file",
+        ),
+        (
+            "crates/bazhen-test-real/src/gallery.rs",
+            "\"tests/e2e/gallery.spec.ts-snapshots/gone.png\"",
+            "a scratch tree's file",
+        ),
+        (
+            "crates/bazhen-test-real/src/gallery.rs",
+            "\"tests/e2e/gallery.spec.ts-snapshots/new.png\"",
+            "a scratch tree's file",
+        ),
+        (
+            "crates/bazhen-test-real/src/gallery.rs",
+            "\"tests/e2e/gallery.spec.ts-snapshots.staged-7",
+            "a scratch tree's staging folder",
+        ),
+        (
+            "crates/bazhen-test-real/src/renderer.rs",
+            "brought back no tests/e2e/gallery-report/test-results",
+            "a message the rail prints",
+        ),
+        (
+            "crates/bazhen-test-real/src/run.rs",
+            "\"api\", \"e2e\", \"gallery\"",
+            "the suites' names",
+        ),
+        (
+            "crates/bazhen-test-real/tests/dry_run.rs",
+            "\"tests/e2e/package.json\",",
+            "a scratch tree's pin",
+        ),
+        (
+            "crates/bazhen-test-real/tests/dry_run.rs",
+            "(\"e2e\", \"make test-e2e\")",
+            "the e2e suite's make target",
+        ),
+        (
+            "crates/bazhen-test-real/tests/dry_run.rs",
+            "tests/e2e's @playwright/test is not pinned",
+            "a message",
+        ),
+        (
+            "crates/bazhen-test-real/tests/signalled.rs",
+            "\"tests/e2e/package.json\",",
+            "a scratch tree's pin",
+        ),
+        (
+            "crates/bazhen-xtask/src/affected.rs",
+            "",
+            "this selection, and its guards, which xtask's reader in READERS runs",
+        ),
+    ];
+
+    /// The lines of `text` that name the browser suite: a path into it, or a literal that starts
+    /// or ends at its folder, as `.join("e2e")` or `.join("e2e/a")` would.
+    fn suite_mentions(text: &str) -> Vec<(usize, &str)> {
+        let suite = E2E_SUITE.trim_end_matches('/');
+        let folder = suite.rsplit('/').next().unwrap_or(suite);
+        text.lines()
+            .enumerate()
+            .filter(|(_, line)| {
+                let named = line.match_indices(suite).any(|(at, _)| {
+                    !line
+                        .get(..at)
+                        .unwrap_or_default()
+                        .chars()
+                        .next_back()
+                        .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                });
+                let literal = line.split('"').skip(1).step_by(2).any(|l| {
+                    let l = l.trim_start_matches("./").trim_end_matches('/');
+                    l == folder
+                        || l.starts_with(&format!("{folder}/"))
+                        || l.ends_with(&format!("/{folder}"))
+                });
+                named || literal
+            })
+            .collect()
+    }
+
+    /// The mentions of the browser suite in `file`, of `text`, that `E2E_MENTIONS` doesn't hold.
+    fn unheld_suite_mentions(file: &str, text: &str) -> Vec<String> {
+        suite_mentions(text)
+            .into_iter()
+            .filter(|(_, line)| {
+                !E2E_MENTIONS
+                    .iter()
+                    .any(|(f, holds, _)| *f == file && line.contains(holds))
+            })
+            .map(|(n, line)| format!("{file}:{}: {}", n + 1, line.trim()))
+            .collect()
+    }
+
+    #[test]
+    fn names_every_crate_source_that_reads_the_browser_suite() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut files = Vec::new();
+        rust_sources(&root, &root.join("crates"), &mut files);
+        assert!(files.len() > 100, "{}", files.len());
+        let unheld: Vec<String> = files
+            .iter()
+            .flat_map(|f| unheld_suite_mentions(f, &fs::read_to_string(root.join(f)).unwrap()))
+            .collect();
+        assert_eq!(unheld, [] as [String; 0]);
+        // Each row still holds a line, so none outlives its reason.
+        for (file, holds, _) in E2E_MENTIONS {
+            let text = fs::read_to_string(root.join(file)).unwrap();
+            assert!(
+                suite_mentions(&text)
+                    .iter()
+                    .any(|(_, line)| line.contains(holds)),
+                "{file}: {holds}"
+            );
+        }
+        // Controls: each way a crate could come to read it, and lines that only look like it.
+        let file = "crates/bazhen-leaf/src/lib.rs";
+        for read in [
+            "let p = root.join(\"tests/e2e/package.json\");",
+            "let p = root.join(\"tests\").join(\"e2e\");",
+            "let p = Path::new(env!(\"CARGO_MANIFEST_DIR\")).join(\"../../tests/e2e/\");",
+            "let p = root.join(\"./tests/e2e\");",
+            "let p = root.join(\"tests\").join(\"e2e/package.json\");",
+        ] {
+            assert_ne!(
+                unheld_suite_mentions(file, read),
+                [] as [String; 0],
+                "{read}"
+            );
+        }
+        for quoted in [
+            "let p = root.join(\"tests/real/Dockerfile\");",
+            "let p = tree.join(\"real/e2e/package.json\");",
+            "let x = \"contests/e2e.md\";",
+            "let e2e = true;",
+        ] {
+            assert_eq!(
+                unheld_suite_mentions(file, quoted),
+                [] as [String; 0],
+                "{quoted}"
+            );
+        }
+        // Controls: a file the table holds is held only at its lines; a new read in it is not.
+        assert_eq!(
+            unheld_suite_mentions(
+                "crates/bazhen-test-real/tests/dry_run.rs",
+                "                \"tests/e2e/package.json\","
+            ),
+            [] as [String; 0]
+        );
+        assert_eq!(
+            unheld_suite_mentions(
+                "crates/bazhen-test-real/tests/dry_run.rs",
+                "let pins = fs::read_to_string(repository().join(\"tests/e2e/package.json\"));"
             )
             .len(),
             1
