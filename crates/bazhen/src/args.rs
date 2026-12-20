@@ -73,8 +73,16 @@ impl std::fmt::Debug for Parsed {
 }
 
 /// A command line that doesn't parse; the message says why.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct BadLine(pub(crate) String);
+
+/// The message is clap's, and clap quotes the argument it refused, which is text somebody typed:
+/// it shows only how long it is.
+impl std::fmt::Debug for BadLine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("BadLine").field(&self.0.len()).finish()
+    }
+}
 
 fn command() -> Command {
     let mut command = Command::new("bazhen")
@@ -268,5 +276,12 @@ mod tests {
             &p,
             &["words: 4", "(\"note\", Some(6), ", "(\"wait\", None, "],
         );
+    }
+
+    #[test]
+    fn a_refused_command_line_shows_how_long_its_message_is_but_never_the_text_it_quotes() {
+        let error = parse_line(&["tasks", "list", "--s3cret"]).unwrap_err();
+        assert!(error.0.contains("--s3cret"), "{}", error.0);
+        hides_the_secret(&error, &[&format!("BadLine({})", error.0.len())]);
     }
 }
