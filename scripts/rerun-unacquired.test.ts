@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   type JobFacts,
   type RunFacts,
+  calledWorkflows,
+  checksOf,
   decide,
   gateNames,
   mayBeUnacquired,
@@ -157,6 +159,71 @@ describe("reportedBy", () => {
       reporting("rust (macos)"),
       reporting("rust (linux, gates)"),
     ]).toEqual([["rust (macos)", "e2e"], ["e2e"], [], []]);
+  });
+});
+
+describe("a workflow another calls", () => {
+  const caller = [
+    "jobs:",
+    "  e2e:",
+    "    needs: e2e-shard",
+    "    if: ${{ !cancelled() }}",
+    "  macos:",
+    "    if: github.event_name != 'pull_request'",
+    "    uses: ./.github/workflows/macos.yml",
+    "  named:",
+    "    name: Lint",
+    "    uses: ./.github/workflows/lint.yml",
+    "  remote:",
+    "    uses: octo/tools/.github/workflows/x.yml@v1",
+    "  steps-only:",
+    "    steps:",
+    "      - uses: ./.github/workflows/not-a-job.yml",
+  ].join("\n");
+  const called = [
+    "jobs:",
+    "  rust-macos:",
+    "    name: rust (macos, ${{ matrix.leg }})",
+    "  rust-macos-passed:",
+    "    name: rust (macos)",
+    "    needs: rust-macos",
+    "    if: ${{ !cancelled() }}",
+  ].join("\n");
+
+  it("is found by the jobs that call it, each with the name GitHub puts before its jobs' names", () => {
+    expect([...calledWorkflows(caller)]).toEqual([
+      ["macos / ", ".github/workflows/macos.yml"],
+      ["Lint / ", ".github/workflows/lint.yml"],
+    ]);
+  });
+
+  const files: Record<string, string> = {
+    ".github/workflows/ci.yml": caller,
+    ".github/workflows/macos.yml": called,
+    ".github/workflows/lint.yml": "jobs:\n  lint:\n    runs-on: ubuntu-latest\n",
+  };
+  const read = (path: string) => files[path] ?? "";
+
+  it("reports its gates and their legs under the calling job's name", () => {
+    const { gates, reports } = checksOf(".github/workflows/ci.yml", read);
+    const reporting = (name: string) =>
+      [...reports].filter(([, names]) => names.some((n) => n.test(name))).map(([gate]) => gate);
+
+    expect([...gates]).toEqual(["e2e", "macos / rust (macos)"]);
+    expect([
+      reporting("macos / rust (macos, tests 1/3)"),
+      reporting("rust (macos, tests 1/3)"),
+    ]).toEqual([["macos / rust (macos)"], []]);
+  });
+
+  it("reruns a run whose called legs got no runner, though their gate failed", () => {
+    const { gates } = checksOf(".github/workflows/ci.yml", read);
+    const verdict = decide(
+      run([unacquired("macos / rust (macos, gates)"), failed("macos / rust (macos)")]),
+      gates,
+    );
+
+    expect(verdict.rerun).toBe(true);
   });
 });
 

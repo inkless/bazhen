@@ -579,7 +579,7 @@ close and drop paths, then the rest. A fourth group, `macos`, holds the files on
 the sweep refuses it elsewhere, since every mutant of code that isn't compiled would read as
 missed. Groups go by file, so a `#[cfg(target_os = "macos")]` item in a file Linux also compiles
 stays in that file's group and reads as missed on Linux: such a survivor is classed by reading it
-against the tests the legs of CI's `rust-macos` run.
+against the tests the legs of `rust-macos` (`.github/workflows/macos.yml`) run.
 The sweep drives falsify's runner, one mutant at a time in the tree as it is: it applies the
 mutant, runs the holder's own tests, then, only for a mutant they miss, the stand-in daemon's chaos
 tests, so one only they catch isn't counted missed, and puts the file back byte for byte. Each run

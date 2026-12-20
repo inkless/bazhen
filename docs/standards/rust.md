@@ -267,7 +267,7 @@ macro's body is read too, and fails on a file under `crates/` that syn can't par
   `schema` and `testing`),
   and a new `target_os` value joins only with a CI job in the same pull request that runs
   `make lint-rust` and `make test-rust` on that OS, as the holder's `linux.rs` and `macos.rs` have
-  (on macOS, the gates and tests legs of CI's `rust-macos` run them);
+  (on macOS, the gates and tests legs of `rust-macos`, in `.github/workflows/macos.yml`, run them);
 - a test harness of a member's own (`harness = false`), which could run nothing.
 
 The targets themselves are read from Cargo, not from the manifests' text, so no spelling of a
