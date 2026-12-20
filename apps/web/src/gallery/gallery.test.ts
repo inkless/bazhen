@@ -122,5 +122,3 @@ describe("the coarse input's tokens", () => {
     expect(coarseDeclarations(css)).toEqual([["--size-hit-min", "44px"]]);
   });
 });
-
-/** A stylesheet with tokens at its root and others in a media query, a theme and a nested rule. */

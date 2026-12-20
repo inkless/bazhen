@@ -114,8 +114,8 @@ export const sheetTokens = (css: string, category: string): SheetToken[] => [
 ];
 
 /**
- * A token's name as read from the generated stylesheet by `sheetTokens`, so it names
- * one that exists.
+ * A token's name as read from the generated stylesheet by `sheetTokens`, so it names one that
+ * exists.
  */
 export type SheetToken = string & { readonly brand: "SheetToken" };
 

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import {
   contrast,
   inSrgb,
@@ -235,7 +235,7 @@ const SHEET = `
   :root { --space-4: 5px; .nested { --space-10: 10px; } }`;
 
 describe("the stylesheet's root tokens", () => {
-  test("are the declarations at the root itself, in order, in no media query, theme or rule", () => {
+  it("are the declarations at the root itself, in order, in no media query, theme or rule", () => {
     expect(rootDeclarations(SHEET).map((d) => `${d.property}: ${d.value}`)).toEqual([
       "--space-2: 2px",
       "--size-row: 36px",
@@ -246,7 +246,7 @@ describe("the stylesheet's root tokens", () => {
     ]);
   });
 
-  test("name a category's tokens once each, in order, and only names a token's shape", () => {
+  it("name a category's tokens once each, in order, and only names a token's shape", () => {
     expect(sheetTokens(SHEET, "space")).toEqual(["space-2", "space-4"]);
     expect(sheetTokens(SHEET, "size")).toEqual(["size-row"]);
   });

@@ -456,8 +456,8 @@ no element either, which review checks. The standards check reads each export by
 `export { … }`, `export *` and an anonymous `export default` there. Types need no story, and
 neither does what a generator writes there (`icons.generated.tsx`, listed in
 `scripts/check-standards.ts`), whose data a component with a story draws (`ICONS`, through
-`Icon`). Nor does the kit stories are written with, `apps/web/src/ui/story-kit.tsx`, which is no
-widget; it sits beside the widgets so that their stories import nothing outside
+`Icon`). Nor does the kit that stories are written with, `apps/web/src/ui/story-kit.tsx`, which
+is no widget; it sits beside the widgets so that their stories import nothing outside
 `apps/web/src/ui/`. Any other helper only stories use belongs in `apps/web/src/gallery/`.
 
 ## The app shell
