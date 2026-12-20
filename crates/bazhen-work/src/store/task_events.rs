@@ -185,11 +185,12 @@ pub(crate) fn change_task(
         }
         TaskChange::OwnerChanged(_) | TaskChange::Noted(_) => None,
     };
-    let event = tx.append(&LayerEvent {
+    let recorded = tx.append(&LayerEvent {
         kind: change.name(),
         entity_id: id.to_owned(),
         payload: change.payload()?,
     })?;
+    let event = recorded.id;
     match (change, finished) {
         (TaskChange::OwnerChanged(p), _) => update(
             tx,
@@ -231,8 +232,8 @@ pub(crate) fn change_task(
         (TaskChange::Noted(p), _) => {
             tx.execute(
                 "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text,
-                   handoff)
-                 VALUES (?, ?, ?, ?, ?, ?)",
+                   handoff, at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (
                     int(event)?,
                     id,
@@ -240,6 +241,7 @@ pub(crate) fn change_task(
                     p.role.as_ref().map(Role::as_str),
                     &p.text,
                     i64::from(p.handoff),
+                    &recorded.ts,
                 ),
             )?;
         }
@@ -273,11 +275,13 @@ pub(crate) fn change_assignment(
             Some((to, reason))
         }
     };
-    let event = tx.append(&LayerEvent {
-        kind: change.name(),
-        entity_id: id.to_owned(),
-        payload: change.payload()?,
-    })?;
+    let event = tx
+        .append(&LayerEvent {
+            kind: change.name(),
+            entity_id: id.to_owned(),
+            payload: change.payload()?,
+        })?
+        .id;
     match (change, ended) {
         (AssignmentChange::Granted(p), _) => {
             tx.execute(

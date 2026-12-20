@@ -12,9 +12,13 @@ use bazhen_protocol::names::Role;
 use bazhen_protocol::tasks::{Assignment, Task, TaskDetail, TaskNote, TaskState};
 use serde::Deserialize;
 
-use crate::events::Reads;
-use crate::snapshot::read_rows;
+use bazhen_store::Gated;
 use serde::de::DeserializeOwned;
+use serde_json::{Map, Value};
+
+/// What the work layer reads of its own rows, through the gate.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TaskReads<'a, 'c>(pub(crate) &'a Gated<'c>);
 
 /// An open subtask whose agent owner no longer holds what made it the owner: the assignment it
 /// was delegated under ended, or, delegated as the parent's owner, the parent is no longer its.
@@ -34,8 +38,8 @@ const TASK: &str = "SELECT id, title, state, owner_agent_id AS ownerAgentId,
     parent_task_id AS parentTaskId FROM tasks";
 
 const NOTE: &str = "SELECT n.event_id AS eventId, n.task_id AS taskId,
-    n.agent_session_id AS agentId, n.author_role AS role, n.text, n.handoff, e.ts AS at
-    FROM task_notes n JOIN events e ON e.id = n.event_id";
+    n.agent_session_id AS agentId, n.author_role AS role, n.text, n.handoff, n.at
+    FROM task_notes n";
 
 /// A task read that failed.
 #[derive(Debug, thiserror::Error)]
@@ -97,7 +101,7 @@ struct DetailRow {
     note: Option<String>,
 }
 
-impl Reads<'_> {
+impl TaskReads<'_, '_> {
     /// Task `task` with its active assignments, for deciding whether a command on it is allowed,
     /// or `None` for no such task. Its reads are several statements, so a verb calls it inside
     /// the writer's transaction, where no other write lands between them.
@@ -139,24 +143,21 @@ impl Reads<'_> {
     }
 
     /// Task `task` in full: its brief and note, every assignment it has had, its subtasks and its
-    /// notes, oldest first; `None` for no such task. It reads in a transaction of its own, so it
-    /// is called outside any other.
+    /// notes, oldest first; `None` for no such task. Its statements must read one snapshot: the
+    /// writer may finish the task between two of them, which would show it open beside
+    /// assignments its finish ended.
     ///
     /// # Errors
     ///
-    /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails, as it does
-    /// when the connection is already in a transaction.
+    /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
     pub fn task_detail(self, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadError> {
-        // Every statement reads one snapshot of the database: the writer, on another thread, may
-        // finish the task between two of them, which would show it open beside assignments its
-        // finish ended. The transaction is only read, and rolled back when it drops.
-        let tx = self.0.unchecked_transaction()?;
-        detail(&tx, task)
+        detail(self.0, task)
     }
 
-    /// Who wrote task `task`'s brief: the agent that made the task, or `None` for the human. It
-    /// is read from the event that made the task, since the task's owner moves when a subtask
-    /// moves up, and falls to no one when it reaches the human.
+    /// Who wrote task `task`'s brief: the agent that made the task, or `None` for the human,
+    /// `user` as the layer's events name the human, `human` in a task the core made. It is read
+    /// from who made the task, since the task's owner moves when a subtask moves up, and falls to
+    /// no one when it reaches the human.
     ///
     /// # Errors
     ///
@@ -164,11 +165,11 @@ impl Reads<'_> {
     /// when `SQLite` fails.
     pub fn brief_author(self, task: &TaskId) -> Result<Option<AgentId>, TaskReadError> {
         let actor: String = self.0.query_row(
-            "SELECT e.actor FROM tasks t JOIN events e ON e.id = t.created_event_id WHERE t.id = ?",
+            "SELECT created_by FROM tasks WHERE id = ?",
             [task.as_str()],
             |row| row.get(0),
         )?;
-        if actor == "human" {
+        if actor == "user" || actor == "human" {
             return Ok(None);
         }
         Ok(Some(serde_json::from_value(serde_json::Value::String(
@@ -378,21 +379,9 @@ impl Reads<'_> {
     }
 }
 
-impl crate::Writer<'_> {
-    /// Task `task` in full, as [`Reads::task_detail`] reads it, read in the writer's own
-    /// transaction, which is one snapshot already.
-    ///
-    /// # Errors
-    ///
-    /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub fn task_detail(&self, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadError> {
-        detail(self.connection(), task)
-    }
-}
-
 /// Task `task` in full, every statement on `db`, which reads them in one snapshot when it is a
 /// transaction.
-fn detail(db: &rusqlite::Connection, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadError> {
+fn detail(db: &Gated<'_>, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadError> {
     let id = task.as_str();
     let task_row = "SELECT id, title, state, owner_agent_id AS ownerAgentId,
         parent_task_id AS parentTaskId, brief, note FROM tasks WHERE id = ?";
@@ -425,13 +414,39 @@ fn detail(db: &rusqlite::Connection, task: &TaskId) -> Result<Option<TaskDetail>
     }))
 }
 
-/// Each row `sql` reads, as the type its columns name.
+/// A column that holds a boolean as 0 or 1.
+const BOOLEAN_COLUMNS: [&str; 1] = ["handoff"];
+
+/// Each row `sql` reads, as the type its columns name; a column of `BOOLEAN_COLUMNS` is a boolean.
 fn rows<T: DeserializeOwned>(
-    db: &rusqlite::Connection,
+    db: &Gated<'_>,
     sql: &str,
     params: impl rusqlite::Params,
 ) -> Result<Vec<T>, TaskReadError> {
-    read_rows(db, sql, params)
+    let objects = db.query_map(sql, params, |row| {
+        let statement = row.as_ref();
+        let mut object = Map::new();
+        for i in 0..statement.column_count() {
+            let name = statement.column_name(i)?;
+            let value = match row.get_ref(i)? {
+                rusqlite::types::ValueRef::Integer(n) if BOOLEAN_COLUMNS.contains(&name) => {
+                    (n == 1).into()
+                }
+                rusqlite::types::ValueRef::Integer(n) => n.into(),
+                rusqlite::types::ValueRef::Text(t) => {
+                    String::from_utf8_lossy(t).into_owned().into()
+                }
+                rusqlite::types::ValueRef::Real(r) => r.into(),
+                rusqlite::types::ValueRef::Null | rusqlite::types::ValueRef::Blob(_) => Value::Null,
+            };
+            object.insert(name.to_owned(), value);
+        }
+        Ok(Value::Object(object))
+    })?;
+    Ok(objects
+        .into_iter()
+        .map(serde_json::from_value)
+        .collect::<Result<_, _>>()?)
 }
 
 fn active_of(a: Assignment) -> ActiveAssignment {
