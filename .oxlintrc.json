@@ -42,6 +42,7 @@
     "bazhen/start-guard": "error",
     "bazhen/stdio-guard": "off",
     "bazhen/icon-only": "off",
+    "bazhen/size-query": "off",
     "bazhen/static-import": "off"
   },
   "overrides": [
@@ -64,6 +65,15 @@
                   "**/poc/src/**"
                 ],
                 "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
               },
               {
                 "group": [
@@ -105,6 +115,15 @@
                   "**/poc/src/**"
                 ],
                 "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
               },
               {
                 "group": [
@@ -177,6 +196,15 @@
               },
               {
                 "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
                   "@bazhen/web-ui",
                   "@bazhen/web-ui/**",
                   "**/packages/web-ui/**",
@@ -214,6 +242,15 @@
                   "**/poc/src/**"
                 ],
                 "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
               },
               {
                 "group": [
@@ -267,6 +304,15 @@
               },
               {
                 "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
                   "@bazhen/web-ui",
                   "@bazhen/web-ui/**",
                   "**/packages/web-ui/**",
@@ -297,6 +343,15 @@
                   "**/poc/src/**"
                 ],
                 "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
               },
               {
                 "group": [
@@ -337,6 +392,15 @@
                   "**/poc/src/**"
                 ],
                 "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
               },
               {
                 "group": [
@@ -419,6 +483,15 @@
               },
               {
                 "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
                   "@bazhen/web-ui",
                   "@bazhen/web-ui/**",
                   "**/packages/web-ui/**",
@@ -462,6 +535,15 @@
             "patterns": [
               {
                 "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "apps/poc (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
                   "@bazhen/protocol",
                   "@bazhen/protocol/**",
                   "**/packages/protocol/**",
@@ -502,6 +584,15 @@
           "error",
           {
             "patterns": [
+              {
+                "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "apps/poc (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
               {
                 "group": [
                   "@bazhen/protocol",
@@ -574,6 +665,15 @@
             "patterns": [
               {
                 "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "apps/poc (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
                   "@bazhen/protocol",
                   "@bazhen/protocol/**",
                   "**/packages/protocol/**",
@@ -644,6 +744,15 @@
               },
               {
                 "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
                   "@bazhen/protocol",
                   "@bazhen/protocol/**",
                   "**/packages/protocol/**",
@@ -701,6 +810,15 @@
               },
               {
                 "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
                   "@bazhen/protocol",
                   "@bazhen/protocol/**",
                   "**/packages/protocol/**",
@@ -740,6 +858,15 @@
                   "**/poc/src/**"
                 ],
                 "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
               },
               {
                 "group": [
@@ -791,6 +918,15 @@
                   "**/poc/src/**"
                 ],
                 "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
               },
               {
                 "group": [
@@ -880,6 +1016,15 @@
               },
               {
                 "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
                   "@bazhen/protocol",
                   "@bazhen/protocol/**",
                   "**/packages/protocol/**",
@@ -930,6 +1075,2519 @@
               "react-aria-components/*",
               "react-stately",
               "react-stately/*"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/**/*.ts",
+        "apps/web/**/*.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "./app.tsx",
+                  "../app.tsx",
+                  "**/app.tsx",
+                  "./app.ts",
+                  "../app.ts",
+                  "**/app.ts",
+                  "./app.js",
+                  "../app.js",
+                  "**/app.js",
+                  "./app",
+                  "../app"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md): only apps/web/src/main.tsx and tests import apps/web/src/app.tsx, which builds the app; the rest take what it builds from their layer's hooks (docs/app-architecture.md §2)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/main.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/**/*.test.ts",
+        "apps/web/**/*.test.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "fs",
+                  "node:fs",
+                  "fs/promises",
+                  "node:fs/promises",
+                  "os",
+                  "node:os",
+                  "net",
+                  "node:net",
+                  "http",
+                  "node:http",
+                  "https",
+                  "node:https",
+                  "http2",
+                  "node:http2",
+                  "dgram",
+                  "node:dgram",
+                  "tls",
+                  "node:tls",
+                  "child_process",
+                  "node:child_process",
+                  "worker_threads",
+                  "node:worker_threads",
+                  "sqlite",
+                  "node:sqlite"
+                ],
+                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/**/*.medium.test.ts"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/**/*.ts",
+        "apps/web/**/*.tsx"
+      ],
+      "rules": {
+        "bazhen/static-import": [
+          "error",
+          {
+            "modules": [
+              "react-aria-components",
+              "react-aria-components/*",
+              "react-stately",
+              "react-stately/*"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/client/**/*.ts",
+        "apps/web/src/client/**/*.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "./app.tsx",
+                  "../app.tsx",
+                  "**/app.tsx",
+                  "./app.ts",
+                  "../app.ts",
+                  "**/app.ts",
+                  "./app.js",
+                  "../app.js",
+                  "**/app.js",
+                  "./app",
+                  "../app"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md): only apps/web/src/main.tsx and tests import apps/web/src/app.tsx, which builds the app; the rest take what it builds from their layer's hooks (docs/app-architecture.md §2)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "react",
+                  "react/*",
+                  "react-dom",
+                  "react-dom/*"
+                ],
+                "message": "apps/web/src/client/ may not import react, react/*, react-dom, react-dom/* (docs/app-architecture.md §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/client/**/*.test.ts",
+        "apps/web/src/client/**/*.test.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "react",
+                  "react/*",
+                  "react-dom",
+                  "react-dom/*"
+                ],
+                "message": "apps/web/src/client/ may not import react, react/*, react-dom, react-dom/* (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "fs",
+                  "node:fs",
+                  "fs/promises",
+                  "node:fs/promises",
+                  "os",
+                  "node:os",
+                  "net",
+                  "node:net",
+                  "http",
+                  "node:http",
+                  "https",
+                  "node:https",
+                  "http2",
+                  "node:http2",
+                  "dgram",
+                  "node:dgram",
+                  "tls",
+                  "node:tls",
+                  "child_process",
+                  "node:child_process",
+                  "worker_threads",
+                  "node:worker_threads",
+                  "sqlite",
+                  "node:sqlite"
+                ],
+                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/client/**/*.medium.test.ts"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "react",
+                  "react/*",
+                  "react-dom",
+                  "react-dom/*"
+                ],
+                "message": "apps/web/src/client/ may not import react, react/*, react-dom, react-dom/* (docs/app-architecture.md §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/host/**/*.ts",
+        "apps/web/src/host/**/*.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "./app.tsx",
+                  "../app.tsx",
+                  "**/app.tsx",
+                  "./app.ts",
+                  "../app.ts",
+                  "**/app.ts",
+                  "./app.js",
+                  "../app.js",
+                  "**/app.js",
+                  "./app",
+                  "../app"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md): only apps/web/src/main.tsx and tests import apps/web/src/app.tsx, which builds the app; the rest take what it builds from their layer's hooks (docs/app-architecture.md §2)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/host/**/*.test.ts",
+        "apps/web/src/host/**/*.test.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "fs",
+                  "node:fs",
+                  "fs/promises",
+                  "node:fs/promises",
+                  "os",
+                  "node:os",
+                  "net",
+                  "node:net",
+                  "http",
+                  "node:http",
+                  "https",
+                  "node:https",
+                  "http2",
+                  "node:http2",
+                  "dgram",
+                  "node:dgram",
+                  "tls",
+                  "node:tls",
+                  "child_process",
+                  "node:child_process",
+                  "worker_threads",
+                  "node:worker_threads",
+                  "sqlite",
+                  "node:sqlite"
+                ],
+                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/host/**/*.medium.test.ts"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/store/**/*.ts",
+        "apps/web/src/store/**/*.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "./app.tsx",
+                  "../app.tsx",
+                  "**/app.tsx",
+                  "./app.ts",
+                  "../app.ts",
+                  "**/app.ts",
+                  "./app.js",
+                  "../app.js",
+                  "**/app.js",
+                  "./app",
+                  "../app"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md): only apps/web/src/main.tsx and tests import apps/web/src/app.tsx, which builds the app; the rest take what it builds from their layer's hooks (docs/app-architecture.md §2)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/store/**/*.test.ts",
+        "apps/web/src/store/**/*.test.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "fs",
+                  "node:fs",
+                  "fs/promises",
+                  "node:fs/promises",
+                  "os",
+                  "node:os",
+                  "net",
+                  "node:net",
+                  "http",
+                  "node:http",
+                  "https",
+                  "node:https",
+                  "http2",
+                  "node:http2",
+                  "dgram",
+                  "node:dgram",
+                  "tls",
+                  "node:tls",
+                  "child_process",
+                  "node:child_process",
+                  "worker_threads",
+                  "node:worker_threads",
+                  "sqlite",
+                  "node:sqlite"
+                ],
+                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/store/**/*.medium.test.ts"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/terminal/**/*.ts",
+        "apps/web/src/terminal/**/*.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "./app.tsx",
+                  "../app.tsx",
+                  "**/app.tsx",
+                  "./app.ts",
+                  "../app.ts",
+                  "**/app.ts",
+                  "./app.js",
+                  "../app.js",
+                  "**/app.js",
+                  "./app",
+                  "../app"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md): only apps/web/src/main.tsx and tests import apps/web/src/app.tsx, which builds the app; the rest take what it builds from their layer's hooks (docs/app-architecture.md §2)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/terminal/**/*.test.ts",
+        "apps/web/src/terminal/**/*.test.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "fs",
+                  "node:fs",
+                  "fs/promises",
+                  "node:fs/promises",
+                  "os",
+                  "node:os",
+                  "net",
+                  "node:net",
+                  "http",
+                  "node:http",
+                  "https",
+                  "node:https",
+                  "http2",
+                  "node:http2",
+                  "dgram",
+                  "node:dgram",
+                  "tls",
+                  "node:tls",
+                  "child_process",
+                  "node:child_process",
+                  "worker_threads",
+                  "node:worker_threads",
+                  "sqlite",
+                  "node:sqlite"
+                ],
+                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/terminal/**/*.medium.test.ts"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/subjects/**/*.ts",
+        "apps/web/src/subjects/**/*.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "./app.tsx",
+                  "../app.tsx",
+                  "**/app.tsx",
+                  "./app.ts",
+                  "../app.ts",
+                  "**/app.ts",
+                  "./app.js",
+                  "../app.js",
+                  "**/app.js",
+                  "./app",
+                  "../app"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md): only apps/web/src/main.tsx and tests import apps/web/src/app.tsx, which builds the app; the rest take what it builds from their layer's hooks (docs/app-architecture.md §2)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/subjects/**/*.test.ts",
+        "apps/web/src/subjects/**/*.test.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "fs",
+                  "node:fs",
+                  "fs/promises",
+                  "node:fs/promises",
+                  "os",
+                  "node:os",
+                  "net",
+                  "node:net",
+                  "http",
+                  "node:http",
+                  "https",
+                  "node:https",
+                  "http2",
+                  "node:http2",
+                  "dgram",
+                  "node:dgram",
+                  "tls",
+                  "node:tls",
+                  "child_process",
+                  "node:child_process",
+                  "worker_threads",
+                  "node:worker_threads",
+                  "sqlite",
+                  "node:sqlite"
+                ],
+                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/subjects/**/*.medium.test.ts"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/shell/**/*.ts",
+        "apps/web/src/shell/**/*.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "./app.tsx",
+                  "../app.tsx",
+                  "**/app.tsx",
+                  "./app.ts",
+                  "../app.ts",
+                  "**/app.ts",
+                  "./app.js",
+                  "../app.js",
+                  "**/app.js",
+                  "./app",
+                  "../app"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md): only apps/web/src/main.tsx and tests import apps/web/src/app.tsx, which builds the app; the rest take what it builds from their layer's hooks (docs/app-architecture.md §2)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/shell/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/shell/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/shell/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/shell/**/*.test.ts",
+        "apps/web/src/shell/**/*.test.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/shell/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/shell/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/shell/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "fs",
+                  "node:fs",
+                  "fs/promises",
+                  "node:fs/promises",
+                  "os",
+                  "node:os",
+                  "net",
+                  "node:net",
+                  "http",
+                  "node:http",
+                  "https",
+                  "node:https",
+                  "http2",
+                  "node:http2",
+                  "dgram",
+                  "node:dgram",
+                  "tls",
+                  "node:tls",
+                  "child_process",
+                  "node:child_process",
+                  "worker_threads",
+                  "node:worker_threads",
+                  "sqlite",
+                  "node:sqlite"
+                ],
+                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/shell/**/*.medium.test.ts"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/shell/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/shell/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/shell/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/screens/**/*.ts",
+        "apps/web/src/screens/**/*.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "./app.tsx",
+                  "../app.tsx",
+                  "**/app.tsx",
+                  "./app.ts",
+                  "../app.ts",
+                  "**/app.ts",
+                  "./app.js",
+                  "../app.js",
+                  "**/app.js",
+                  "./app",
+                  "../app"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md): only apps/web/src/main.tsx and tests import apps/web/src/app.tsx, which builds the app; the rest take what it builds from their layer's hooks (docs/app-architecture.md §2)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/screens/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/screens/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/screens/**/*.test.ts",
+        "apps/web/src/screens/**/*.test.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/screens/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/screens/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "fs",
+                  "node:fs",
+                  "fs/promises",
+                  "node:fs/promises",
+                  "os",
+                  "node:os",
+                  "net",
+                  "node:net",
+                  "http",
+                  "node:http",
+                  "https",
+                  "node:https",
+                  "http2",
+                  "node:http2",
+                  "dgram",
+                  "node:dgram",
+                  "tls",
+                  "node:tls",
+                  "child_process",
+                  "node:child_process",
+                  "worker_threads",
+                  "node:worker_threads",
+                  "sqlite",
+                  "node:sqlite"
+                ],
+                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/screens/**/*.medium.test.ts"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/screens/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/screens/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              }
             ]
           }
         ]
@@ -1100,6 +3758,8 @@
       "files": [
         "apps/poc/src/**/*.ts",
         "apps/poc/src/**/*.tsx",
+        "apps/web/src/**/*.ts",
+        "apps/web/src/**/*.tsx",
         "packages/web-ui/src/**/*.ts",
         "packages/web-ui/src/**/*.tsx"
       ],
@@ -1117,7 +3777,134 @@
     },
     {
       "files": [
-        "apps/poc/src/**",
+        "apps/poc/src/**"
+      ],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "localStorage",
+            "message": "Reach storage only through deviceStorage in apps/poc/src/storage.ts: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+          },
+          {
+            "name": "sessionStorage",
+            "message": "Reach storage only through deviceStorage in apps/poc/src/storage.ts: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+          }
+        ],
+        "no-restricted-properties": [
+          "error",
+          {
+            "property": "localStorage",
+            "message": "Reach storage only through deviceStorage in apps/poc/src/storage.ts: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+          },
+          {
+            "property": "sessionStorage",
+            "message": "Reach storage only through deviceStorage in apps/poc/src/storage.ts: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/**"
+      ],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "localStorage",
+            "message": "apps/web/src reaches storage only through one device-storage module of its own: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+          },
+          {
+            "name": "sessionStorage",
+            "message": "apps/web/src reaches storage only through one device-storage module of its own: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+          },
+          {
+            "name": "innerWidth",
+            "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+          },
+          {
+            "name": "innerHeight",
+            "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+          },
+          {
+            "name": "outerWidth",
+            "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+          },
+          {
+            "name": "outerHeight",
+            "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+          },
+          {
+            "name": "bazhen",
+            "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+          }
+        ],
+        "no-restricted-properties": [
+          "error",
+          {
+            "property": "localStorage",
+            "message": "apps/web/src reaches storage only through one device-storage module of its own: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+          },
+          {
+            "property": "sessionStorage",
+            "message": "apps/web/src reaches storage only through one device-storage module of its own: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+          },
+          {
+            "property": "innerWidth",
+            "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+          },
+          {
+            "property": "innerHeight",
+            "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+          },
+          {
+            "property": "outerWidth",
+            "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+          },
+          {
+            "property": "outerHeight",
+            "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+          },
+          {
+            "property": "bazhen",
+            "message": "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/shell/**",
+        "apps/web/src/host/**"
+      ],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "localStorage",
+            "message": "apps/web/src reaches storage only through one device-storage module of its own: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+          },
+          {
+            "name": "sessionStorage",
+            "message": "apps/web/src reaches storage only through one device-storage module of its own: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+          }
+        ],
+        "no-restricted-properties": [
+          "error",
+          {
+            "property": "localStorage",
+            "message": "apps/web/src reaches storage only through one device-storage module of its own: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+          },
+          {
+            "property": "sessionStorage",
+            "message": "apps/web/src reaches storage only through one device-storage module of its own: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "packages/web-ui/src/**"
       ],
       "rules": {
@@ -1152,6 +3939,23 @@
       "rules": {
         "no-restricted-globals": "off",
         "no-restricted-properties": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/**"
+      ],
+      "rules": {
+        "bazhen/size-query": "error"
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/shell/**",
+        "apps/web/src/host/**"
+      ],
+      "rules": {
+        "bazhen/size-query": "off"
       }
     }
   ],

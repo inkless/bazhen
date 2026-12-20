@@ -29,12 +29,16 @@ describe("generated oxlint config", () => {
       protocol.filter((group) => /^@bazhen\/[^/*]+$/.test(group)),
       protocol.filter((group) => /poc|web/.test(group)),
     ]).toEqual([
-      ["@bazhen/poc", "@bazhen/web-ui"],
+      ["@bazhen/poc", "@bazhen/web", "@bazhen/web-ui"],
       [
         "@bazhen/poc",
         "@bazhen/poc/**",
         "**/apps/poc/**",
         "**/poc/src/**",
+        "@bazhen/web",
+        "@bazhen/web/**",
+        "**/apps/web/**",
+        "**/web/src/**",
         "@bazhen/web-ui",
         "@bazhen/web-ui/**",
         "**/packages/web-ui/**",
@@ -91,7 +95,13 @@ describe("the web app's storage ban", () => {
     const banning = config.overrides.filter((o) => Array.isArray(o.rules["no-restricted-globals"]));
     const lifting = config.overrides.filter((o) => o.rules["no-restricted-properties"] === "off");
     expect([banning.flatMap((o) => o.files), lifting.flatMap((o) => o.files)]).toEqual([
-      ["apps/poc/src/**", "packages/web-ui/src/**"],
+      [
+        "apps/poc/src/**",
+        "apps/web/src/**",
+        "apps/web/src/shell/**",
+        "apps/web/src/host/**",
+        "packages/web-ui/src/**",
+      ],
       [DEVICE_STORAGE],
     ]);
   });
@@ -106,6 +116,8 @@ describe("the web app's icon rule", () => {
       [
         "apps/poc/src/**/*.ts",
         "apps/poc/src/**/*.tsx",
+        "apps/web/src/**/*.ts",
+        "apps/web/src/**/*.tsx",
         "packages/web-ui/src/**/*.ts",
         "packages/web-ui/src/**/*.tsx",
       ],

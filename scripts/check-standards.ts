@@ -279,11 +279,11 @@ export function terminalTokenStrays(
 }
 
 /**
- * The web's stylesheets, scripts and markup, its app's and its design system's, its tests and its
+ * The web's stylesheets, scripts and markup, its apps' and its design system's, its tests and its
  * builds left out.
  */
 const webFiles = () =>
-  [...filesUnder("apps/poc"), ...filesUnder("packages/web-ui")]
+  [...filesUnder("apps/poc"), ...filesUnder("apps/web"), ...filesUnder("packages/web-ui")]
     .filter((f) => !/\/(node_modules|dist|dist-gallery|dist-types)\//.test(f))
     .filter((f) => /\.(css|tsx?|html|svg)$/.test(f) && !/\.test\.tsx?$/.test(f));
 

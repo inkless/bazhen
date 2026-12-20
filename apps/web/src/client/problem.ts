@@ -1,0 +1,11 @@
+import type { ErrorCode } from "@bazhen/protocol/web";
+
+/** Why something the app asked of the daemon failed, as a screen tells the person. */
+export interface Problem {
+  /** The daemon's code for it, or null when no answer carried one, as when the daemon is down. */
+  readonly code: ErrorCode | null;
+  /** What failed, in plain words. */
+  readonly message: string;
+  /** Whether asking again could succeed, so the screen offers Retry. */
+  readonly retryable: boolean;
+}

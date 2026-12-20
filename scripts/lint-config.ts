@@ -44,11 +44,23 @@ export type Area = {
    * API under names without the prefix (docs/standards/ui.md).
    */
   stateIn?: string[];
+  /** Its `src/` folders, each held to importing only the folders below it. */
+  layers?: Layer[];
+  /** Libraries only the files of these `layers` may import. */
+  onlyInLayers?: { packages: string[]; layers: string[] }[];
+  /** The `layers` that alone may read the window's size or reach the desktop app's bridge. */
+  sizeQueriesIn?: string[];
+  /** Its module that builds the app, which only `importedBy` and tests may import. */
+  entry?: { module: string; importedBy: string[] };
 };
+
+/** A folder of an area's `src/`: which of the area's other folders and which libraries it may not import. */
+export type Layer = { folder: string; notFrom: string[]; notLibs?: string[] };
 
 const PACKAGE_DIR: Record<string, string> = {
   "@bazhen/protocol": "packages/protocol",
   "@bazhen/poc": "apps/poc",
+  "@bazhen/web": "apps/web",
   "@bazhen/web-ui": "packages/web-ui",
 };
 
@@ -58,13 +70,30 @@ const WIDGET_LIBS = ["react-aria-components", "react-aria-components/*", ...STAT
 // The protocol's subpaths the web may import: the zod generated from the Rust protocol, with the
 // helpers beside it, and the id its build speaks.
 const WEB_PROTOCOL = ["web", "id"];
+const REACT = ["react", "react/*", "react-dom", "react-dom/*"];
+
+// docs/app-architecture.md §2 and §9, lowest first: each folder imports only those below it.
+// client/ is reached only through store/ and terminal/, and store/ only through subjects/.
+const WEB_LAYERS: Layer[] = [
+  {
+    folder: "client",
+    notFrom: ["host", "store", "subjects", "terminal", "shell", "screens"],
+    notLibs: REACT,
+  },
+  { folder: "host", notFrom: ["client", "store", "subjects", "terminal", "shell", "screens"] },
+  { folder: "store", notFrom: ["host", "subjects", "terminal", "shell", "screens"] },
+  { folder: "terminal", notFrom: ["host", "store", "subjects", "shell", "screens"] },
+  { folder: "subjects", notFrom: ["client", "host", "terminal", "shell", "screens"] },
+  { folder: "shell", notFrom: ["client", "store", "screens"] },
+  { folder: "screens", notFrom: ["client", "store"] },
+];
 
 // tech-stack-and-scaffold.md §3. The single source of the import matrix: docs/standards/code.md
 // explains it, and scripts/lint-config.medium.test.ts checks each package.json against it.
 export const MATRIX: Area[] = [
   {
     dir: "packages/protocol",
-    banned: ["@bazhen/poc", "@bazhen/web-ui"],
+    banned: ["@bazhen/poc", "@bazhen/web", "@bazhen/web-ui"],
     platformFree: true,
     thirdParty: RUNTIME_LIBS,
   },
@@ -78,11 +107,11 @@ export const MATRIX: Area[] = [
       adds: "its daemon's agents closed",
       bareFor: ["gallery.spec.ts"],
     },
-    banned: ["@bazhen/poc", "@bazhen/web-ui"],
+    banned: ["@bazhen/poc", "@bazhen/web", "@bazhen/web-ui"],
   },
   {
     dir: "apps/poc",
-    banned: [],
+    banned: ["@bazhen/web"],
     onlySubpaths: { "@bazhen/protocol": WEB_PROTOCOL },
     platformFree: true,
     thirdParty: ["ws"],
@@ -92,13 +121,27 @@ export const MATRIX: Area[] = [
   // The design system: the one place widgets are wrapped, for every web app, and it imports no app.
   {
     dir: "packages/web-ui",
-    banned: ["@bazhen/poc"],
+    banned: ["@bazhen/poc", "@bazhen/web"],
     onlySubpaths: { "@bazhen/protocol": WEB_PROTOCOL },
     platformFree: true,
     thirdParty: RUNTIME_LIBS,
     staticOnly: WIDGET_LIBS,
     unstableIn: "src/Toast.tsx",
     stateIn: ["src/toasts.ts", "src/Toast.tsx"],
+  },
+  // The app (docs/app-architecture.md), in layers.
+  {
+    dir: "apps/web",
+    banned: ["@bazhen/poc"],
+    onlySubpaths: { "@bazhen/protocol": WEB_PROTOCOL },
+    platformFree: true,
+    thirdParty: ["ws"],
+    onlyThrough: { packages: WIDGET_LIBS, via: "packages/web-ui" },
+    staticOnly: WIDGET_LIBS,
+    layers: WEB_LAYERS,
+    onlyInLayers: [{ packages: ["@xterm/*"], layers: ["terminal"] }],
+    sizeQueriesIn: ["shell", "host"],
+    entry: { module: "src/app.tsx", importedBy: ["src/main.tsx"] },
   },
   // Repository scripts: Node tools with no package bans, listed so their small tests get the
   // small-test bans.
@@ -136,6 +179,7 @@ export type Override = {
     "no-restricted-imports"?: Restriction;
     "bazhen/stdio-guard"?: "error" | "off";
     "bazhen/icon-only"?: "error" | "off";
+    "bazhen/size-query"?: "error" | "off";
     "bazhen/static-import"?: ["error", { modules: string[] }] | "off";
     "no-restricted-globals"?: ["error", ...{ name: string; message: string }[]] | "off";
     "no-restricted-properties"?: ["error", ...{ property: string; message: string }[]] | "off";
@@ -147,11 +191,20 @@ const STORAGES = ["localStorage", "sessionStorage"];
 /** The one module in the web app that reaches the browser's storage. */
 export const DEVICE_STORAGE = "apps/poc/src/storage.ts";
 
-/** The web's source: what the page runs, its app's and its design system's. */
-const WEB_SOURCES = ["apps/poc/src", "packages/web-ui/src"];
-const STORAGE_MESSAGE =
-  `Reach storage only through deviceStorage in ${DEVICE_STORAGE}: with site data blocked, ` +
-  "even reading it throws, and a throw while rendering takes the whole page down.";
+const WEB_APP_SOURCES = "apps/web/src";
+/** The web's source: what the page runs, its apps' and its design system's. */
+const WEB_SOURCES = ["apps/poc/src", WEB_APP_SOURCES, "packages/web-ui/src"];
+const STORAGE_WHY =
+  "with site data blocked, even reading it throws, and a throw while rendering takes the whole page down.";
+const STORAGE_MESSAGE = `Reach storage only through deviceStorage in ${DEVICE_STORAGE}: ${STORAGE_WHY}`;
+const WEB_APP_STORAGE_MESSAGE = `${WEB_APP_SOURCES} reaches storage only through one device-storage module of its own: ${STORAGE_WHY}`;
+
+/** The window's size, and the desktop app's bridge, as globals and as properties of anything. */
+const SIZE_GLOBALS = ["innerWidth", "innerHeight", "outerWidth", "outerHeight", "bazhen"];
+const SIZE_MESSAGE =
+  "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and " +
+  "only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the " +
+  "host through useHost() (docs/app-architecture.md §5, §7, §9).";
 
 function packagePatterns(name: string, message: string): Pattern {
   const dir = PACKAGE_DIR[name];
@@ -169,9 +222,25 @@ type Exempt = {
   takesBareTest?: boolean;
   takesUnstable?: boolean;
   takesState?: boolean;
+  takesEntry?: boolean;
 };
 
-function restrictions(area: Area, smallTest: boolean, exempt: Exempt = {}): Restriction {
+/** Each way an import from another of an area's files can spell `module`, which is in its `src/`. */
+const spellings = (module: string) => {
+  const stem = module.replace(/^src\//, "").replace(/\.tsx?$/, "");
+  return [".tsx", ".ts", ".js", ""].flatMap((ext) => [
+    `./${stem}${ext}`,
+    `../${stem}${ext}`,
+    ...(ext === "" ? [] : [`**/${stem}${ext}`]),
+  ]);
+};
+
+function restrictions(
+  area: Area,
+  smallTest: boolean,
+  exempt: Exempt = {},
+  layer?: Layer,
+): Restriction {
   const where = `${area.dir} (tech-stack-and-scaffold.md §3, docs/standards/code.md)`;
   const patterns: Pattern[] = [
     ...area.banned.map((p) => packagePatterns(p, `${where} must not import ${p}.`)),
@@ -238,6 +307,47 @@ function restrictions(area: Area, smallTest: boolean, exempt: Exempt = {}): Rest
       message: `${where} takes widgets from the wrappers in ${area.onlyThrough.via} (docs/standards/ui.md).`,
     });
   }
+  if (area.entry !== undefined && exempt.takesEntry !== true) {
+    patterns.push({
+      group: spellings(area.entry.module),
+      message:
+        `${where}: only ${area.entry.importedBy.map((f) => `${area.dir}/${f}`).join(", ")} and ` +
+        `tests import ${area.dir}/${area.entry.module}, which builds the app; the rest take what ` +
+        "it builds from their layer's hooks (docs/app-architecture.md §2).",
+    });
+  }
+  for (const only of area.onlyInLayers ?? []) {
+    if (layer !== undefined && only.layers.includes(layer.folder)) continue;
+    patterns.push({
+      group: only.packages,
+      message: `${where} takes ${only.packages.join(", ")} only in ${only.layers.map((l) => `${area.dir}/src/${l}/`).join(", ")} (docs/app-architecture.md §9).`,
+    });
+  }
+  if (
+    area.sizeQueriesIn !== undefined &&
+    (layer === undefined || !area.sizeQueriesIn.includes(layer.folder))
+  ) {
+    patterns.push({
+      group: ["**"],
+      importNamePattern: "^useMediaQuery$",
+      message: SIZE_MESSAGE,
+    });
+  }
+  if (layer !== undefined) {
+    const here = `${area.dir}/src/${layer.folder}/`;
+    patterns.push(
+      ...layer.notFrom.map((folder) => ({
+        group: [`**/${folder}/**`],
+        message: `${here} may not import ${area.dir}/src/${folder}/: a folder imports only those below it (docs/app-architecture.md §2, §9).`,
+      })),
+    );
+    if (layer.notLibs?.length) {
+      patterns.push({
+        group: layer.notLibs,
+        message: `${here} may not import ${layer.notLibs.join(", ")} (docs/app-architecture.md §9).`,
+      });
+    }
+  }
   if (smallTest) {
     patterns.push({
       group: SMALL_TEST_BANS,
@@ -246,6 +356,32 @@ function restrictions(area: Area, smallTest: boolean, exempt: Exempt = {}): Rest
     });
   }
   return ["error", { patterns }];
+}
+
+/** The overrides of an area's tests, or of one folder's: small, then medium. Tests may take the entry. */
+function testOverrides(area: Area, base: Override["rules"], layer?: Layer): Override[] {
+  const under = layer === undefined ? area.dir : `${area.dir}/src/${layer.folder}`;
+  return [
+    {
+      files: [`${under}/**/*.test.ts`, `${under}/**/*.test.tsx`],
+      rules: {
+        ...base,
+        "no-restricted-imports": restrictions(
+          area,
+          area.medium !== true,
+          { takesEntry: true },
+          layer,
+        ),
+      },
+    },
+    {
+      files: [`${under}/**/*.medium.test.ts`],
+      rules: {
+        ...base,
+        "no-restricted-imports": restrictions(area, false, { takesEntry: true }, layer),
+      },
+    },
+  ];
 }
 
 function overrides(): Override[] {
@@ -259,6 +395,17 @@ function overrides(): Override[] {
           "no-restricted-imports": restrictions(area, false),
         },
       },
+      ...(area.entry === undefined
+        ? []
+        : [
+            {
+              files: area.entry.importedBy.map((f) => `${area.dir}/${f}`),
+              rules: {
+                ...base,
+                "no-restricted-imports": restrictions(area, false, { takesEntry: true }),
+              },
+            },
+          ]),
       ...(area.playwrightTestIn === undefined
         ? []
         : [
@@ -303,20 +450,7 @@ function overrides(): Override[] {
               },
             },
           ]),
-      {
-        files: [`${area.dir}/**/*.test.ts`, `${area.dir}/**/*.test.tsx`],
-        rules: {
-          ...base,
-          "no-restricted-imports": restrictions(area, area.medium !== true),
-        },
-      },
-      {
-        files: [`${area.dir}/**/*.medium.test.ts`],
-        rules: {
-          ...base,
-          "no-restricted-imports": restrictions(area, false),
-        },
-      },
+      ...testOverrides(area, base),
       ...(area.staticOnly === undefined
         ? []
         : [
@@ -327,6 +461,18 @@ function overrides(): Override[] {
               },
             } satisfies Override,
           ]),
+      // A folder's files after the area's, so its rule replaces the area's for them; its tests'
+      // after its own, for the same reason.
+      ...(area.layers ?? []).flatMap((layer): Override[] => [
+        {
+          files: [
+            `${area.dir}/src/${layer.folder}/**/*.ts`,
+            `${area.dir}/src/${layer.folder}/**/*.tsx`,
+          ],
+          rules: { ...base, "no-restricted-imports": restrictions(area, false, {}, layer) },
+        },
+        ...testOverrides(area, base, layer),
+      ]),
     ];
   });
   return [
@@ -343,25 +489,51 @@ function overrides(): Override[] {
       rules: { "bazhen/icon-only": "error" },
     },
     { files: ["packages/web-ui/src/Icon.tsx"], rules: { "bazhen/icon-only": "off" } },
-    // Bare, and as a property of anything: window, globalThis, self, or destructured.
-    {
-      files: WEB_SOURCES.map((dir) => `${dir}/**`),
-      rules: {
-        "no-restricted-globals": [
-          "error",
-          ...STORAGES.map((name) => ({ name, message: STORAGE_MESSAGE })),
-        ],
-        "no-restricted-properties": [
-          "error",
-          ...STORAGES.map((property) => ({ property, message: STORAGE_MESSAGE })),
-        ],
-      },
-    },
+    // Bare, and as a property of anything: window, globalThis, self, or destructured. A folder that
+    // may read the size comes after its app, as one override replaces another's list.
+    ...WEB_SOURCES.flatMap((dir): Override[] => {
+      const area = MATRIX.find((a) => dir.startsWith(`${a.dir}/`));
+      const storage = dir === WEB_APP_SOURCES ? WEB_APP_STORAGE_MESSAGE : STORAGE_MESSAGE;
+      const readers = area?.sizeQueriesIn ?? [];
+      return [
+        { files: [`${dir}/**`], rules: globalBans(storage, area?.sizeQueriesIn !== undefined) },
+        ...(readers.length === 0
+          ? []
+          : [{ files: readers.map((f) => `${dir}/${f}/**`), rules: globalBans(storage, false) }]),
+      ];
+    }),
     {
       files: [DEVICE_STORAGE],
       rules: { "no-restricted-globals": "off", "no-restricted-properties": "off" },
     },
+    // The window's size only where the app decides layout; the files that may read it come after.
+    ...MATRIX.flatMap((area): Override[] =>
+      area.sizeQueriesIn === undefined
+        ? []
+        : [
+            { files: [`${area.dir}/src/**`], rules: { "bazhen/size-query": "error" } },
+            {
+              files: area.sizeQueriesIn.map((f) => `${area.dir}/src/${f}/**`),
+              rules: { "bazhen/size-query": "off" },
+            },
+          ],
+    ),
   ];
+}
+
+/** The storage bans, with `message`, and with the size and bridge bans when `sized`. */
+function globalBans(message: string, sized: boolean): Override["rules"] {
+  const names = [
+    ...STORAGES.map((name) => ({ name, message })),
+    ...(sized ? SIZE_GLOBALS.map((name) => ({ name, message: SIZE_MESSAGE })) : []),
+  ];
+  return {
+    "no-restricted-globals": ["error", ...names],
+    "no-restricted-properties": [
+      "error",
+      ...names.map(({ name, message: why }) => ({ property: name, message: why })),
+    ],
+  };
 }
 
 export const config = {
@@ -390,6 +562,7 @@ export const config = {
     "bazhen/start-guard": "error",
     "bazhen/stdio-guard": "off",
     "bazhen/icon-only": "off",
+    "bazhen/size-query": "off",
     "bazhen/static-import": "off",
   },
   overrides: overrides(),

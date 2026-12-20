@@ -6,8 +6,9 @@ and the widgets are `docs/standards/ui.md`.
 
 **This is the target design, and most of it isn't built.** Today's web client is a proof of
 concept, in `apps/poc`; the app described here is written fresh beside it (§10), and where this
-says `apps/web` it means the new app. `apps/web` and `apps/electron` don't exist yet, and every
-other piece not on main yet is marked _(planned)_ where it appears, with what stands today.
+says `apps/web` it means the new app. `apps/web` holds its folder rules (§9) and is being filled in;
+`apps/electron` doesn't exist yet, and every other piece not on main yet is marked _(planned)_
+where it appears, with what stands today.
 
 The **desktop app** is the Electron app in `apps/electron`; this doc says "desktop app" for the
 product and `apps/electron` for the folder.
@@ -78,6 +79,9 @@ terminal/       xterm.js and its stream: a widget the Agent and Shell screens em
   doesn't matter.
 - **`@bazhen/web-ui`** is the only importer of React Aria and React Stately, and imports nothing
   of an app: the theme's storage is passed in.
+- **`src/app.tsx`**, beside the folders, builds the app from a client and a host (`createApp`).
+  Only the entry, `src/main.tsx`, and tests import it; the rest take what it builds through their
+  layer's hooks.
 
 ## 3. State
 
@@ -302,19 +306,23 @@ data.
 
 ## 9. How the rules are held
 
-The new app's first PR adds its import rules to `scripts/lint-config.ts`'s matrix, so it starts
-with no crossings and no allowances. oxlint has `no-restricted-imports` but no zone rule, so each
-folder gets patterns banning the import paths that reach a folder it may not, as the e2e
-page-base rule already does; a custom rule in `scripts/lint-plugin.ts` only where patterns can't
+The new app's import rules are in `scripts/lint-config.ts`'s matrix, as its `apps/web` area's
+`layers`, so it started with no crossings and no allowances. oxlint has `no-restricted-imports` but
+no zone rule, so each folder gets patterns banning the import paths that reach a folder it may not,
+as the e2e page-base rule does; a custom rule in `scripts/lint-plugin.ts` only where patterns can't
 say it. The proof of concept isn't held to them.
 
-- `screens/` may not import `client/` or `store/`; `subjects/` may not import `shell/` or
-  `screens/`; `client/` may not import React.
+- Each folder imports only those below it (§2): `screens/` may not import `client/` or `store/`;
+  `subjects/` may not import `client/`, `host/`, `terminal/`, `shell/` or `screens/`; `client/`
+  imports none of the others, nor React.
 - `packages/web-ui` can't depend on an app: a package boundary, which the matrix holds.
-- Size queries (`matchMedia` on width or height, `innerWidth`, `useMediaQuery`) and `window.bazhen`
-  only in web-ui's `viewport.ts`, `shell/` and `host/`. Other media queries (reduced motion,
-  colour scheme) stay where they are.
+- Size queries and `window.bazhen` only in `shell/` and `host/`: `innerWidth` and its kin as globals
+  or properties, `useMediaQuery`, and `matchMedia` on the viewport's width, height, aspect ratio or
+  orientation, or on a query the `bazhen/size-query` rule can't read. Other media queries (reduced
+  motion, colour scheme) are written as literals wherever they are needed. web-ui's `viewport.ts`,
+  which turns the size into a class, is the design system's.
 - `@xterm/*` only in `terminal/`.
+- `src/app.tsx` only from `src/main.tsx` and tests.
 
 Patterns match an import's text, so review watches for new spellings.
 
@@ -326,8 +334,9 @@ The proof of concept keeps working until the new app covers what it does:
    done.
 2. The proof of concept moves to `apps/poc`, with every path that names it, and gets fixes only
    from then on: done.
-3. A new `apps/web` starts with its rules, then `client/`, `store/`, `subjects/` and `host/`, then
-   the shell and its screens, all on `@bazhen/web-ui`, with React Compiler on from the start.
+3. A new `apps/web` starts with its rules (done), then `client/`, `store/`, `subjects/` and
+   `host/`, then the shell and its screens, all on `@bazhen/web-ui`, with React Compiler on from
+   the start.
 4. Each screen lands as its view does: Needs you first, then the fleet, an agent and shells.
 5. The daemon serves `apps/web`, and `apps/poc` is deleted.
 

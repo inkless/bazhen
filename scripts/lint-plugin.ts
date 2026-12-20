@@ -11,6 +11,8 @@
 // `icon-only`: the web draws an `svg` in one place, `Icon`, which draws Lucide's icons from
 // design/icons/; a screen with an `svg` of its own would be an icon outside the set. It refuses an
 // svg element made by JSX or `createElement`, and any raw HTML.
+// `size-query`: a `matchMedia` that may ask the window's size. Where it is on, only the shell
+// decides what shows at which size, so a screen fits the space it is given.
 
 import { CHILD_PROCESS_MODULES, CHILD_PROCESS_STARTS } from "./child-process.ts";
 
@@ -532,11 +534,39 @@ const iconOnly = {
   },
 };
 
+/** A media feature of the viewport's size or shape. */
+const SIZE_FEATURE =
+  /(?:^|[^\w-])(?:(?:min|max)-)?(?:device-)?(?:width|height|aspect-ratio|orientation)\b/i;
+const SIZE_QUERY =
+  "Only the shell reads the window's size, as a size class from packages/web-ui's viewport.ts, " +
+  "and gives each screen its space (docs/app-architecture.md §7, §9). A query of another " +
+  "feature, such as reduced motion, is written as a literal here, so this rule can read it.";
+
+/**
+ * `size-query`: a `matchMedia` call, bare or as a method, whose query asks the viewport's width,
+ * height, aspect ratio or orientation, or can't be read: one held in a variable or a template with
+ * a substitution. `matchMedia` handed on as a value is for review.
+ */
+const sizeQuery = {
+  create(context: Context) {
+    return {
+      CallExpression(node: Node) {
+        if (calleeName(node["callee"]) !== "matchMedia") return;
+        const query = moduleName(nodes(node["arguments"])[0]);
+        if (query === undefined || SIZE_FEATURE.test(query)) {
+          context.report({ node, message: SIZE_QUERY });
+        }
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "bazhen" },
   rules: {
     "icon-only": iconOnly,
     "signal-guard": signalGuard,
+    "size-query": sizeQuery,
     "start-guard": startGuard,
     "static-import": staticImport,
     "stdio-guard": stdioGuard,

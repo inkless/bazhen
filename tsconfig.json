@@ -11,6 +11,9 @@
       "path": "apps/poc"
     },
     {
+      "path": "apps/web"
+    },
+    {
       "path": "tests/e2e"
     },
     {

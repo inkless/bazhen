@@ -45,7 +45,8 @@ Each layer has one job:
   async child process at all.
 - `packages/web-ui` is the design system: the tokens, the stylesheets and the one wrapper of each
   widget, for every web app. It imports no app.
-- `apps/poc` is the client: it talks to the daemon only through the protocol.
+- `apps/poc` is the proof-of-concept client: it talks to the daemon only through the protocol.
+- `apps/web` is the app that replaces it, in layered folders (`docs/app-architecture.md` §2).
 
 The allowlist is each package's `package.json` dependencies: pnpm lets a package import only
 what it declares. Lint adds what `package.json` can't express: Node built-ins and
@@ -53,6 +54,12 @@ imports by relative path into another package. The matrix data is `MATRIX` in
 `scripts/lint-config.ts`, and a medium test fails if a `package.json` declares a workspace
 package its area bans. Change the matrix there, run `make lint-config`, and commit both files.
 Moving a package boundary is a design change, so say why in the commit.
+
+Within a package, an area's `layers` hold each folder of its source to the folders below it, and
+`onlyInLayers` keeps a library to the folders named. `sizeQueriesIn` names the folders that alone
+may read the window's size, and `entry` the module only the entry and tests import. A folder's
+override comes after its area's, since a later override replaces an earlier one's rule rather
+than adding to it.
 
 ## TypeScript
 
