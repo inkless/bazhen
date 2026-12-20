@@ -335,24 +335,18 @@ impl Thread {
 
 #[cfg(test)]
 mod tests {
-    use bazhen_protocol::events::TaskCreated;
-    use bazhen_protocol::ids::TaskId;
-    use bazhen_protocol::nullable::Nullable;
+    use bazhen_protocol::events::DevicePaired;
+    use bazhen_protocol::ids::DeviceId;
     use bazhen_store::{AppendError, NewEvent};
 
     use super::*;
     use crate::testing::{TempDir, runtime};
 
     fn created(n: u8) -> NewEvent {
-        NewEvent::TaskCreated {
-            task: TaskId::mint(1, [n; 16]),
-            actor: "human".to_owned(),
-            payload: TaskCreated {
-                title: "Ship".to_owned(),
-                brief: "b".to_owned(),
-                owner_agent_id: None,
-                parent_task_id: None,
-                delegated_from: Nullable::Null,
+        NewEvent::DevicePaired {
+            device: DeviceId::mint(1, [n; 16]),
+            payload: DevicePaired {
+                name: "phone".to_owned(),
             },
         }
     }

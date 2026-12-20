@@ -12,8 +12,8 @@ use bazhen_protocol::events::{
     event_kind,
 };
 use bazhen_protocol::ids::{
-    AgentId, AssignmentId, AttachmentId, AttentionId, DeviceId, EnvironmentId, MessageId, NoticeId,
-    ObservedId, TaskId, TerminalId, is_id,
+    AgentId, AttachmentId, AttentionId, DeviceId, EnvironmentId, MessageId, NoticeId, ObservedId,
+    TerminalId, is_id,
 };
 use bazhen_protocol::record::Record;
 use rusqlite::{Connection, OptionalExtension, Transaction};

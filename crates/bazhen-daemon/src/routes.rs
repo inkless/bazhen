@@ -9,7 +9,6 @@ pub(crate) use path_id::PathId;
 
 use std::sync::{Arc, OnceLock};
 
-use axum::body::Bytes;
 use axum::extract::DefaultBodyLimit;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::ws::WebSocketUpgrade;
@@ -25,13 +24,12 @@ use bazhen_protocol::daemon::{
     ErrorCode, ErrorResponse, HealthResponse, HealthStatus, StopResponse, StoreHealth,
 };
 use bazhen_protocol::events::EVENT_FRAME_MAX_BYTES;
-use bazhen_protocol::ids::TaskId;
-use bazhen_store::{NewTask, Reads, SnapshotError, SnapshotView, TaskReadError};
+use bazhen_store::{Reads, SnapshotError, SnapshotView};
 use tokio_util::sync::CancellationToken;
 
 use crate::accept::Held;
 use crate::agent_routes;
-use crate::callers::{self, Caller};
+use crate::callers;
 use crate::events::{self, Streaming};
 use crate::guard::{self, Allowlists, Arrival, Refusal};
 use crate::heartbeat::{HEARTBEAT, Heartbeat};

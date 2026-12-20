@@ -527,10 +527,19 @@ fn held_by(session: &str, holders: &[String]) -> String {
     )
 }
 
+/// An agent as a person knows it: by its name and its id, or by its id alone when it has none.
+fn named(id: &str, name: &str) -> String {
+    if name.is_empty() {
+        format!("agent {id}")
+    } else {
+        format!("{name} ({id})")
+    }
+}
+
 /// An agent holding a session, by name and id, and the state it is in: a lost or exited agent
 /// still holds its session, as respawning it resumes that session.
 fn holder(id: &str, name: &str, state: &str) -> String {
-    format!("{}, which is {state}", crate::task_mail::named(id, name))
+    format!("{}, which is {state}", named(id, name))
 }
 
 /// What one try at following came to.
@@ -921,7 +930,7 @@ async fn rebound(
                     }
                     others.push(match reads.agent_name_and_state(&id)? {
                         Some((name, state)) => holder(&id, name.as_deref().unwrap_or(""), &state),
-                        None => crate::task_mail::named(&id, ""),
+                        None => named(&id, ""),
                     });
                 }
                 if !others.is_empty() {

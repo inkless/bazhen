@@ -1,10 +1,8 @@
 //! The read models each event changes, applied inside the transaction that records it. A type
 //! gets its projection here in the change that first appends it.
 
-use bazhen_protocol::edge::is_task_brief;
 use bazhen_protocol::events::{EnvironmentHarnessVersion, NoticeClosed};
 use bazhen_protocol::ids::{EnvironmentId, Id, NoticeId};
-use bazhen_protocol::tasks::is_task_title;
 use rusqlite::{OptionalExtension, Transaction};
 
 use crate::events::{AppendError, NewEvent, int};

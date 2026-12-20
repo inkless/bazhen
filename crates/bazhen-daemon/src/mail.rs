@@ -146,12 +146,6 @@ impl std::fmt::Display for Sending {
     }
 }
 
-impl From<bazhen_store::TaskReadError> for Sending {
-    fn from(err: bazhen_store::TaskReadError) -> Self {
-        Self::Internal(err.to_string())
-    }
-}
-
 impl From<OnceError> for Sending {
     fn from(err: OnceError) -> Self {
         Self::Once(err)
@@ -489,26 +483,6 @@ pub(crate) fn bazhen(body: &str) -> NewMail<'_> {
         sender: MessageSender::Bazhen,
         words: None,
     }
-}
-
-/// The human's own `words` to `agent`, framed as `body`, as `send_under` sends Bazhen's, but past
-/// the limit too (`queue_written`).
-pub(crate) fn send_written_under(
-    w: &StoreWriter<'_>,
-    harnesses: &Harnesses,
-    agent: &AgentId,
-    key: &str,
-    (body, words): (&str, &str),
-    fresh: &mut Vec<Queued>,
-) -> Result<SendMessageResponse, Sending> {
-    once_under(w, agent, key, body, || {
-        let mail = NewMail {
-            body,
-            sender: MessageSender::Human,
-            words: Some(words),
-        };
-        queue_written(w, harnesses, agent, mail, fresh)
-    })
 }
 
 /// The words of `from`, an agent, or of the human for `None`, to `agent`, which it reads as

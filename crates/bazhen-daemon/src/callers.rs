@@ -2070,15 +2070,10 @@ mod tests {
 
         /// Commits an event through `store`'s writer, which says the store committed it.
         fn commit_one(store: &Writer) {
-            let created = bazhen_store::NewEvent::TaskCreated {
-                task: bazhen_protocol::ids::TaskId::mint(1, [3; 16]),
-                actor: "human".to_owned(),
-                payload: bazhen_protocol::events::TaskCreated {
-                    title: "Ship".to_owned(),
-                    brief: "b".to_owned(),
-                    owner_agent_id: None,
-                    parent_task_id: None,
-                    delegated_from: bazhen_protocol::nullable::Nullable::Null,
+            let created = bazhen_store::NewEvent::DevicePaired {
+                device: bazhen_protocol::ids::DeviceId::mint(1, [3; 16]),
+                payload: bazhen_protocol::events::DevicePaired {
+                    name: "phone".to_owned(),
                 },
             };
             runtime()

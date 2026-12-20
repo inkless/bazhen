@@ -424,7 +424,6 @@ async fn shells(
     if let Err(why) = crate::channels::follow::booted(store, &agents, &shared.hooks).await {
         tracing::warn!("bazhen: the running agents' titles won't be read at start: {why}");
     }
-    crate::task_lift::at_start(store, &agents).await;
     if let Err(err) = shells.sweep_restarts().await {
         tracing::warn!(
             "bazhen: terminals on holders this build can't fully serve weren't read: {err}"
