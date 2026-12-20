@@ -1,36 +1,30 @@
 //! `POST /v1/tasks/delegate`: part of a task an agent coordinates or leads, handed to another
 //! agent as a subtask the delegating agent owns.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::Extension;
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use bazhen_core::roles::RoleBook;
 use bazhen_core::task::{Refusal, TaskRefused, check_delegate};
-use bazhen_harness::Harnesses;
-use bazhen_protocol::agents::{LaunchAgentRequest, PermissionMode};
+use bazhen_daemon::layer::{Caller, Launch, LaunchError, LayerTx, RouteCore, Undelivered};
+use bazhen_protocol::agents::PermissionMode;
 use bazhen_protocol::edge::edge;
-use bazhen_protocol::ids::{AgentId, AssignmentId, AttentionId, TaskId};
-use bazhen_protocol::mail::AttentionKind;
-use bazhen_protocol::mail_events::AttentionOpened;
+use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::tasks::{
-    CreateTaskResponse, DelegateTaskRequest, Launch, TaskDetail, TaskState,
+    CreateTaskResponse, DelegateTaskRequest, Launch as Launching, TaskDetail, TaskState,
 };
-use bazhen_store::{NewTask, Reads, Store, Writer as StoreWriter};
+use bazhen_store::Gated;
+use bazhen_work_config::Snapshot;
 use serde::Serialize;
 
-use super::{Grant, Granting, Under, brief_of, check_caller, granting};
-use crate::agents::{AgentError, Agents};
-use crate::attention::printable;
-use crate::callers::{Caller, caller_of};
-use crate::failure::failure_detail;
-use crate::mail::{CLOSED_CALLER, Queued, Sending};
-use crate::roles::RolesNow;
-use crate::routes::Shared;
-use crate::task_mail::summary_title;
+use super::{Grant, Granting, Under, answer, brief_of, check_caller, once_in, roles};
+use crate::store::task_reads::TaskReads;
+use crate::store::tasks::{NewTask, create_task};
 
 /// The delegation as the TypeScript daemon kept it under its key: the agent as resolved, and
 /// no agent when it launches one.
@@ -43,7 +37,7 @@ struct KeptDelegate<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     agent_id: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    launch: Option<&'a Launch>,
+    launch: Option<&'a Launching>,
     role: &'a str,
     title: &'a str,
     brief: &'a str,
@@ -53,37 +47,36 @@ struct KeptDelegate<'a> {
 /// the one task it coordinates or leads, and gives it to the agent named, by name or id, or to
 /// one it launches for it. Only an agent delegates.
 pub(crate) async fn delegate(
-    State(shared): State<Shared>,
-    caller: Option<Extension<Caller>>,
+    State(core): State<RouteCore>,
+    Extension(caller): Extension<Caller>,
     body: Bytes,
 ) -> Response {
-    let delegated = async {
-        let req =
-            edge::<DelegateTaskRequest>(&body).map_err(|refused| Sending::Invalid(refused.0))?;
-        let run = shared.agents.clone().ok_or(Sending::Unavailable)?;
-        let caller = caller_of(caller);
-        match req.launch.clone() {
-            Some(launch) => launch_and_delegate(shared.clone(), run, caller, req, launch).await,
-            None => delegate_to_named(&shared, run, caller, req).await,
-        }
-    };
-    match delegated.await {
-        Ok(response) => axum::Json(response).into_response(),
-        Err(err) => granting(err),
+    answer(delegated(&core, &caller, &body).await)
+}
+
+async fn delegated(
+    core: &RouteCore,
+    caller: &Caller,
+    body: &[u8],
+) -> Result<CreateTaskResponse, Granting> {
+    let req =
+        edge::<DelegateTaskRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
+    match req.launch.clone() {
+        Some(launch) => launch_and_delegate(core, caller, req, launch).await,
+        None => delegate_to_named(core, caller, req).await,
     }
 }
 
 /// The delegation to the running agent the request names.
 async fn delegate_to_named(
-    shared: &Shared,
-    run: Arc<Agents>,
-    caller: Option<AgentId>,
+    core: &RouteCore,
+    caller: &Caller,
     req: DelegateTaskRequest,
 ) -> Result<CreateTaskResponse, Granting> {
-    let roles = shared.roles.current();
-    shared
-        .store
-        .run(move |store| {
+    let roles = roles(core);
+    let by = caller.agent().cloned();
+    core.acting_for(caller)
+        .write(move |tx| {
             // The edge takes a request only with an agent or a launch, and one with a launch
             // is delegated elsewhere, so this refusal is never reached.
             let reference = req
@@ -91,12 +84,12 @@ async fn delegate_to_named(
                 .as_ref()
                 .ok_or_else(|| refused(Refusal::Conflict, "name the agent, or launch one"))?
                 .as_str();
-            let agent = store
+            let agent = tx
                 .reads()
                 .resolve_agent(reference)?
-                .ok_or_else(|| Sending::Unnamed(reference.to_owned()))?;
+                .ok_or_else(|| Undelivered::unnamed(reference))?;
             let kept = serde_json::to_string(&KeptDelegate {
-                caller: caller.as_ref().map(AgentId::as_str),
+                caller: by.as_ref().map(AgentId::as_str),
                 from_task_id: req.from_task_id.as_deref(),
                 agent_id: Some(&agent),
                 launch: None,
@@ -104,42 +97,36 @@ async fn delegate_to_named(
                 title: &req.title,
                 brief: &req.brief,
             })?;
-            let delegating = Delegating {
-                caller: caller.as_ref(),
-                from_task: req.from_task_id.as_deref(),
-                agent: &agent,
-                role: &req.role,
-                title: &req.title,
-                brief: &req.brief,
-                roles: &roles,
-                key: &req.idempotency_key,
-            };
-            let mut queued = Vec::new();
-            let response = store.once(&req.idempotency_key, &kept, |w| {
-                delegating.record(w, run.harnesses(), &mut queued)
-            })?;
-            // Committed: handed over here, as `assign` hands its mail over.
-            run.hand(queued);
-            Ok::<_, Granting>(response)
+            once_in(tx, &req.idempotency_key, &kept, || {
+                Delegating {
+                    caller: by.as_ref(),
+                    from_task: req.from_task_id.as_deref(),
+                    agent: &agent,
+                    role: &req.role,
+                    title: &req.title,
+                    brief: &req.brief,
+                    roles: &roles,
+                    key: &req.idempotency_key,
+                }
+                .record(tx)
+            })
         })
-        .await
-        .map_err(|err| Sending::Internal(err.to_string()))?
+        .await?
 }
 
-/// The delegation to an agent launched for it. A key already answered is answered so before any
-/// check. Every refusal the delegation can be read for is answered before anything starts. The
-/// launch, the delegation and any escalation then run to their end on the daemon's tasks, whether
-/// or not the caller waits.
+/// The delegation to an agent launched for it, in the write that records the launch: a
+/// delegation refused launches nothing. A key already answered is answered so before any check,
+/// and every refusal the delegation can be read for is answered before anything starts.
 async fn launch_and_delegate(
-    shared: Shared,
-    run: Arc<Agents>,
-    caller: Option<AgentId>,
+    core: &RouteCore,
+    caller: &Caller,
     req: DelegateTaskRequest,
-    launch: Launch,
+    launch: Launching,
 ) -> Result<CreateTaskResponse, Granting> {
-    let roles = shared.roles.current();
+    let roles = roles(core);
+    let by = caller.agent().cloned();
     let kept = serde_json::to_string(&KeptDelegate {
-        caller: caller.as_ref().map(AgentId::as_str),
+        caller: by.as_ref().map(AgentId::as_str),
         from_task_id: req.from_task_id.as_deref(),
         agent_id: None,
         launch: Some(&launch),
@@ -147,6 +134,7 @@ async fn launch_and_delegate(
         title: &req.title,
         brief: &req.brief,
     })?;
+    let acting = core.acting_for(caller);
     let prepared = {
         let (req, launch, kept, roles) = (
             req.clone(),
@@ -154,72 +142,92 @@ async fn launch_and_delegate(
             kept.clone(),
             Arc::clone(&roles),
         );
-        shared
-            .store
-            .run(move |store| {
-                let prior = store.write(|w| {
-                    Ok::<_, Granting>(w.replay::<CreateTaskResponse>(&req.idempotency_key, &kept)?)
-                })?;
-                if let Some(prior) = prior {
-                    return Ok(Err(prior));
+        acting
+            .write(move |tx| {
+                if let Some(prior) = replayed(tx, &req.idempotency_key, &kept)? {
+                    return Ok::<_, Granting>(Err(prior));
                 }
-                Ok::<_, Granting>(Ok(prepare(
-                    store.reads(),
-                    caller.as_ref(),
-                    &req,
-                    &launch,
-                    &roles.book,
-                )?))
+                Ok(Ok(prepare(tx, by.as_ref(), &req, &launch, roles.book())?))
             })
-            .await
-            .map_err(|err| Sending::Internal(err.to_string()))??
+            .await??
     };
     let Prepared { by, cwd, mode } = match prepared {
         Ok(prepared) => prepared,
         Err(prior) => return Ok(prior),
     };
-    let request = LaunchAgentRequest {
-        idempotency_key: format!("{}:launch:{by}", req.idempotency_key),
+    let agent = Launch {
+        idempotency_key: format!("delegate:{}", req.idempotency_key),
         harness: launch.harness,
         cwd,
         project: None,
-        theme: None,
         name: launch.name.clone(),
-        role: Some(req.role.clone()),
+        theme: None,
         compact_window_tokens: None,
         model: None,
         permission_mode: mode,
-        session: None,
+        prompt: roles.launch_prompt(Some(&req.role)),
+        labels: BTreeMap::new(),
+        by: Some(by.clone()),
+        role: Some(req.role.clone()),
     };
-    let launched = Launched {
-        shared,
-        roles,
-        req,
-        kept,
-        by,
-        request,
-    };
-    run.completing(
-        move |agents| async move { Ok::<_, AgentError>(launched.delegate(agents).await) },
-    )
-    .await
-    .map_err(Granting::Launch)?
+    let (key, again) = (req.idempotency_key.clone(), kept.clone());
+    let launched = acting
+        .launch(agent, move |tx, agent| {
+            once_in(tx, &req.idempotency_key, &kept, || {
+                Delegating {
+                    caller: Some(&by),
+                    from_task: req.from_task_id.as_deref(),
+                    agent: agent.as_str(),
+                    role: &req.role,
+                    title: &req.title,
+                    brief: &req.brief,
+                    roles: &roles,
+                    key: &req.idempotency_key,
+                }
+                .record(tx)
+            })
+        })
+        .await;
+    match launched {
+        Ok((_, Some(response))) => Ok(response),
+        // A launch its key already made, by a request like this one that ran beside it: what
+        // that request's delegation answered.
+        Ok((_, None)) => acting
+            .write(move |tx| replayed(tx, &key, &again))
+            .await??
+            .ok_or_else(|| Granting::Internal("a repeated launch left no delegation".to_owned())),
+        Err(LaunchError::Also(err)) => Err(err),
+        Err(LaunchError::Refused(err)) => Err(Granting::Launch(err)),
+        Err(LaunchError::Unavailable) => Err(Granting::NoTerminals),
+    }
+}
+
+/// What the delegation under `key` first answered, if it was asked as `kept`.
+fn replayed(
+    tx: &LayerTx<'_>,
+    key: &str,
+    kept: &str,
+) -> Result<Option<CreateTaskResponse>, Granting> {
+    tx.replay(key, kept).map_err(|err| match err {
+        bazhen_daemon::layer::OnceError::Conflict(_) => Granting::Conflict(key.to_owned()),
+        err => err.into(),
+    })
 }
 
 /// What a launching delegation is launched with, after each refusal that can be read before a
 /// launch, so nothing starts for a delegation refused anyway.
 fn prepare(
-    reads: Reads<'_>,
+    gated: &Gated<'_>,
     caller: Option<&AgentId>,
     req: &DelegateTaskRequest,
-    launch: &Launch,
+    launch: &Launching,
     book: &RoleBook,
 ) -> Result<Prepared, Granting> {
     if book.get(&req.role).is_none() {
         return Err(Granting::NoRole(req.role.clone()));
     }
     let Delegation { by, parent, .. } =
-        check_delegation(reads, caller, req.from_task_id.as_deref(), &req.role, book)?;
+        check_delegation(gated, caller, req.from_task_id.as_deref(), &req.role, book)?;
     // The subtask as its grant will tell it. Its id is as long as the one it will get, and names
     // no task the store has, so no handoff note is read for it.
     let subtask = TaskDetail {
@@ -234,23 +242,24 @@ fn prepare(
         subtasks: Vec::new(),
         notes: Vec::new(),
     };
-    brief_of(reads, &subtask, &req.role, book, Some(by), Some(by))?;
-    let delegator = reads.agent_launch(by.as_str())?;
+    brief_of(gated, &subtask, &req.role, book, Some(by), Some(by))?;
+    let delegator = gated.reads().launched_with(by.as_str())?;
     let mode = delegator.as_ref().and_then(|d| d.permission_mode);
     if let Some(mode) = mode
         && !mode.fits(launch.harness)
     {
-        return Err(Granting::Launch(AgentError::Invalid(format!(
+        return Err(Undelivered::invalid(format!(
             "{by} runs in permission mode {}, which {} doesn't take, so it can't delegate to a \
              launch on it",
             mode.as_str(),
             launch.harness.as_str()
-        ))));
+        ))
+        .into());
     }
     let cwd = match (&launch.cwd, delegator) {
         (Some(cwd), _) => cwd.clone(),
         (None, Some(delegator)) => delegator.cwd,
-        (None, None) => return Err(Sending::Unnamed(by.as_str().to_owned()).into()),
+        (None, None) => return Err(Undelivered::unnamed(by.as_str()).into()),
     };
     Ok(Prepared {
         by: by.clone(),
@@ -267,152 +276,6 @@ struct Prepared {
     mode: Option<PermissionMode>,
 }
 
-/// A delegation whose agent is yet to be launched.
-struct Launched {
-    shared: Shared,
-    roles: Arc<RolesNow>,
-    req: DelegateTaskRequest,
-    kept: String,
-    by: AgentId,
-    request: LaunchAgentRequest,
-}
-
-impl Launched {
-    /// Launches the agent, settled, and delegates to it. A delegation refused leaves the agent
-    /// running with no work, so the human is told of it, once per launch.
-    async fn delegate(self, agents: Arc<Agents>) -> Result<CreateTaskResponse, Granting> {
-        let launched = agents
-            .launch_by(&self.request, &self.by)
-            .await
-            .map_err(Granting::Launch)?;
-        let agent = launched.agent_id;
-        let delegated = {
-            let (req, kept, by, agent, roles, agents) = (
-                self.req.clone(),
-                self.kept,
-                self.by.clone(),
-                agent.clone(),
-                Arc::clone(&self.roles),
-                Arc::clone(&agents),
-            );
-            self.shared
-                .store
-                .run(move |store| {
-                    let delegating = Delegating {
-                        caller: Some(&by),
-                        from_task: req.from_task_id.as_deref(),
-                        agent: agent.as_str(),
-                        role: &req.role,
-                        title: &req.title,
-                        brief: &req.brief,
-                        roles: &roles,
-                        key: &req.idempotency_key,
-                    };
-                    let mut queued = Vec::new();
-                    let response = store.once(&req.idempotency_key, &kept, |w| {
-                        delegating.record(w, agents.harnesses(), &mut queued)
-                    })?;
-                    agents.hand(queued);
-                    Ok::<_, Granting>(response)
-                })
-                .await
-                .map_err(|err| Sending::Internal(err.to_string()))?
-        };
-        let Err(err) = delegated else {
-            return delegated;
-        };
-        let unworked = Unworked::of(
-            &self.request.idempotency_key,
-            agent,
-            self.by,
-            self.req.title,
-            &err,
-        );
-        match self
-            .shared
-            .store
-            .run(move |store| unworked.raise(store))
-            .await
-        {
-            Ok(Ok(())) => {}
-            Ok(Err(raising)) => {
-                tracing::warn!(
-                    "bazhen: an unworked agent's escalation failed: {}",
-                    raising.message()
-                );
-            }
-            Err(raising) => {
-                tracing::warn!("bazhen: an unworked agent's escalation failed: {raising}");
-            }
-        }
-        Err(err)
-    }
-}
-
-/// An agent launched for a delegation that was then refused.
-pub(super) struct Unworked {
-    /// The key it is raised under, once per launch.
-    key: String,
-    agent: AgentId,
-    by: AgentId,
-    title: String,
-    why: String,
-}
-
-impl Unworked {
-    /// `agent`, which `by` launched under `launch_key` to delegate `title` to, the delegation then
-    /// refused as `err` says. The reason is told as a failure's detail is: a store's or a
-    /// runtime's error can carry a secret.
-    pub(super) fn of(
-        launch_key: &str,
-        agent: AgentId,
-        by: AgentId,
-        title: String,
-        err: &Granting,
-    ) -> Self {
-        Self {
-            key: format!("{launch_key}:refused"),
-            agent,
-            by,
-            title,
-            why: failure_detail(&err.message()),
-        }
-    }
-
-    /// Puts the agent in the human's inbox, once per launch, while it runs with no work: it
-    /// would otherwise run on unseen. One closing or gone, or given work since, isn't raised.
-    pub(super) fn raise(self, store: &mut Store) -> Result<(), Granting> {
-        let summary = printable(&format!(
-            "{} launched this agent to delegate {} to it, but the delegation was then refused \
-             ({}). Close it if it isn't needed.",
-            self.by,
-            summary_title(&self.title),
-            self.why
-        ));
-        store.once(&self.key, "{}", |w| {
-            let reads = w.reads();
-            let open = reads
-                .agent_state(self.agent.as_str())?
-                .is_some_and(|state| !CLOSED_CALLER.contains(&state.as_str()));
-            if !open || !reads.active_assignments_of(&self.agent)?.is_empty() {
-                return Ok(None::<AttentionId>);
-            }
-            let (id, _) = w.open_attention(AttentionOpened {
-                agent_id: self.agent.clone(),
-                summary,
-                kind: Some(AttentionKind::Escalation),
-                task_id: None,
-                message_id: None,
-                tool_use_id: None,
-                main_agent: true,
-                detail: None,
-            })?;
-            Ok::<_, Granting>(Some(id))
-        })?;
-        Ok(())
-    }
-}
-
 /// A subtask, as its delegating agent asks for it, and whom it goes to.
 struct Delegating<'a> {
     caller: Option<&'a AgentId>,
@@ -423,7 +286,7 @@ struct Delegating<'a> {
     role: &'a Role,
     title: &'a str,
     brief: &'a str,
-    roles: &'a RolesNow,
+    roles: &'a Snapshot,
     /// The verb's key, which the mail's keys are derived from.
     key: &'a str,
 }
@@ -431,29 +294,20 @@ struct Delegating<'a> {
 impl Delegating<'_> {
     /// Checks it as the TypeScript daemon did, in its order, makes the subtask its caller owns
     /// and grants the role on it, under the assignment the caller delegates from.
-    fn record(
-        &self,
-        w: &StoreWriter<'_>,
-        harnesses: &Harnesses,
-        queued: &mut Vec<Queued>,
-    ) -> Result<CreateTaskResponse, Granting> {
-        if self.roles.book.get(self.role).is_none() {
+    fn record(&self, tx: &LayerTx<'_>) -> Result<CreateTaskResponse, Granting> {
+        let book = self.roles.book();
+        if book.get(self.role).is_none() {
             return Err(Granting::NoRole(self.role.clone()));
         }
-        let reads = w.reads();
-        let Delegation { by, parent, from } = check_delegation(
-            reads,
-            self.caller,
-            self.from_task,
-            self.role,
-            &self.roles.book,
-        )?;
+        let Delegation { by, parent, from } =
+            check_delegation(tx, self.caller, self.from_task, self.role, book)?;
         if self.agent == by.as_str() {
             return Err(refused(
                 Refusal::Forbidden,
                 "an agent can't delegate to itself",
             ));
         }
+        let reads = TaskReads(tx);
         let mut above = match &from {
             Some(from) => reads.granters(from)?,
             None => Vec::new(),
@@ -468,7 +322,8 @@ impl Delegating<'_> {
                 ),
             ));
         }
-        let made = w.create_task(
+        let made = create_task(
+            tx,
             &NewTask {
                 caller: Some(by.clone()),
                 key: self.key.to_owned(),
@@ -476,7 +331,7 @@ impl Delegating<'_> {
                 brief: self.brief.to_owned(),
                 parent: Some(parent.clone()),
             },
-            &self.roles.book,
+            book,
         )?;
         let granted = Grant {
             caller: Some(by),
@@ -490,7 +345,7 @@ impl Delegating<'_> {
                 by,
             },
         }
-        .record(w, harnesses, queued)?;
+        .record(tx)?;
         let mut event_ids = vec![made.event];
         event_ids.extend(granted.event_ids);
         Ok(CreateTaskResponse {
@@ -512,7 +367,7 @@ struct Delegation<'a> {
 /// coordinates or leads. It reads only, so a launch can be refused by it before an agent is
 /// started.
 fn check_delegation<'a>(
-    reads: Reads<'_>,
+    gated: &Gated<'_>,
     caller: Option<&'a AgentId>,
     from_task: Option<&str>,
     role: &Role,
@@ -521,12 +376,12 @@ fn check_delegation<'a>(
     let Some(by) = caller else {
         return Err(refused(Refusal::Forbidden, "only an agent delegates"));
     };
-    check_caller(reads, Some(by))?;
+    check_caller(gated, Some(by))?;
     let parent = match from_task {
         Some(id) => TaskId::parse(id).ok_or_else(|| Granting::NoTask(id.to_owned()))?,
-        None => delegating_task(reads, by, book)?,
+        None => delegating_task(gated, by, book)?,
     };
-    let view = reads
+    let view = TaskReads(gated)
         .task_view(&parent)?
         .ok_or_else(|| Granting::NoTask(parent.as_str().to_owned()))?;
     let from = check_delegate(&view, by, role, book)?;
@@ -535,9 +390,13 @@ fn check_delegation<'a>(
 
 /// The one task `agent` holds a role on that grants anything, which a delegation that names no
 /// task is part of.
-fn delegating_task(reads: Reads<'_>, agent: &AgentId, book: &RoleBook) -> Result<TaskId, Granting> {
+fn delegating_task(
+    gated: &Gated<'_>,
+    agent: &AgentId,
+    book: &RoleBook,
+) -> Result<TaskId, Granting> {
     let mut held: Vec<TaskId> = Vec::new();
-    for assignment in reads.active_assignments_of(agent)? {
+    for assignment in TaskReads(gated).active_assignments_of(agent)? {
         if !book.rules(&assignment.role).grants.is_empty() && !held.contains(&assignment.task_id) {
             held.push(assignment.task_id);
         }

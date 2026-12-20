@@ -140,7 +140,7 @@ mod tests {
             assert_eq!(task.key, row["key"].as_str().unwrap());
             let kept: Value = serde_json::from_str(row["response"].as_str().unwrap()).unwrap();
             assert_eq!(
-                task.request_text().unwrap(),
+                task.request_text_assigning(None).unwrap(),
                 kept["request"].as_str().unwrap()
             );
         }

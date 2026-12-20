@@ -3,21 +3,19 @@
 use axum::Extension;
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use bazhen_core::task::{Refusal, TaskRefused};
+use bazhen_daemon::layer::{Caller, LayerTx, RouteCore, Undelivered, printable};
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_protocol::mail::AttentionKind;
-use bazhen_protocol::mail_events::AttentionOpened;
 use bazhen_protocol::tasks::{EscalateRequest, EscalateResponse, TaskState};
-use bazhen_store::Writer as StoreWriter;
+use rusqlite::OptionalExtension as _;
 use serde::Serialize;
 
-use super::{Granting, check_caller, granting};
-use crate::attention::printable;
-use crate::callers::{Caller, caller_of};
-use crate::mail::Sending;
-use crate::routes::Shared;
+use super::{Granting, answer, check_caller, once_in};
+use crate::attention::ESCALATION;
+use crate::store::task_reads::TaskReads;
 
 /// How many of an agent's escalations may wait for the human at once.
 const OPEN_ESCALATIONS: usize = 5;
@@ -36,35 +34,37 @@ struct KeptEscalate<'a> {
 /// of its own tasks when it names one. Only an agent escalates; the human has nobody to escalate
 /// to. It sends no mail, so it answers on a daemon that runs no agents.
 pub(crate) async fn escalate(
-    State(shared): State<Shared>,
-    caller: Option<Extension<Caller>>,
+    State(core): State<RouteCore>,
+    Extension(caller): Extension<Caller>,
     body: Bytes,
 ) -> Response {
-    let escalated = async {
-        let req = edge::<EscalateRequest>(&body).map_err(|refused| Sending::Invalid(refused.0))?;
-        let caller = caller_of(caller);
-        shared
-            .store
-            .run(move |store| {
-                let kept = serde_json::to_string(&KeptEscalate {
-                    caller: caller.as_ref().map(AgentId::as_str),
+    answer(escalated(&core, &caller, &body).await)
+}
+
+async fn escalated(
+    core: &RouteCore,
+    caller: &Caller,
+    body: &[u8],
+) -> Result<EscalateResponse, Granting> {
+    let req = edge::<EscalateRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
+    let by = caller.agent().cloned();
+    core.acting_for(caller)
+        .write(move |tx| {
+            let kept = serde_json::to_string(&KeptEscalate {
+                caller: by.as_ref().map(AgentId::as_str),
+                summary: &req.summary,
+                task_id: req.task_id.as_deref(),
+            })?;
+            once_in(tx, &req.idempotency_key, &kept, || {
+                Escalating {
+                    caller: by.as_ref(),
                     summary: &req.summary,
                     task_id: req.task_id.as_deref(),
-                })?;
-                let escalating = Escalating {
-                    caller: caller.as_ref(),
-                    summary: &req.summary,
-                    task_id: req.task_id.as_deref(),
-                };
-                store.once(&req.idempotency_key, &kept, |w| escalating.record(w))
+                }
+                .record(tx)
             })
-            .await
-            .map_err(|err| Sending::Internal(err.to_string()))?
-    };
-    match escalated.await {
-        Ok(response) => axum::Json(response).into_response(),
-        Err(err) => granting(err),
-    }
+        })
+        .await?
 }
 
 /// An escalation, as its caller asks it.
@@ -76,16 +76,15 @@ struct Escalating<'a> {
 
 impl Escalating<'_> {
     /// Checks it as the TypeScript daemon did, in its order, and raises it.
-    fn record(&self, w: &StoreWriter<'_>) -> Result<EscalateResponse, Granting> {
+    fn record(&self, tx: &LayerTx<'_>) -> Result<EscalateResponse, Granting> {
         let Some(caller) = self.caller else {
             return Err(refused(Refusal::Forbidden, "only an agent escalates"));
         };
-        let reads = w.reads();
-        check_caller(reads, Some(caller))?;
+        check_caller(tx, Some(caller))?;
         if let Some(task_id) = self.task_id {
             let task =
                 TaskId::parse(task_id).ok_or_else(|| Granting::NoTask(task_id.to_owned()))?;
-            let view = reads
+            let view = TaskReads(tx)
                 .task_view(&task)?
                 .ok_or_else(|| Granting::NoTask(task_id.to_owned()))?;
             if view.state != TaskState::Open {
@@ -102,22 +101,33 @@ impl Escalating<'_> {
                 ));
             }
         }
-        let open: Vec<_> = reads
+        let open: Vec<_> = tx
+            .reads()
             .open_attention(caller.as_str())?
             .into_iter()
             .filter(|item| item.kind == AttentionKind::Escalation)
             .collect();
-        if let Some(same) = open
-            .iter()
-            .find(|item| item.task_id.as_deref() == self.task_id)
-        {
-            return Err(refused(
-                Refusal::Conflict,
-                &format!(
-                    "{} already asks the human this; wait for its answer",
-                    same.id
-                ),
-            ));
+        for item in &open {
+            // What the core raised kept its task on the item; what the layer raises, here.
+            let about = match &item.task_id {
+                Some(task) => Some(task.clone()),
+                None => tx
+                    .query_row(
+                        "SELECT task_id FROM escalations WHERE attention_id = ?",
+                        [item.id.as_str()],
+                        |row| row.get::<_, String>(0),
+                    )
+                    .optional()?,
+            };
+            if about.as_deref() == self.task_id {
+                return Err(refused(
+                    Refusal::Conflict,
+                    &format!(
+                        "{} already asks the human this; wait for its answer",
+                        item.id
+                    ),
+                ));
+            }
         }
         if open.len() >= OPEN_ESCALATIONS {
             return Err(refused(
@@ -130,21 +140,18 @@ impl Escalating<'_> {
         }
         let summary = printable(self.summary);
         if summary.is_empty() {
-            return Err(Sending::Invalid(
+            return Err(Undelivered::invalid(
                 "the summary has nothing printable: say what the human should know".to_owned(),
             )
             .into());
         }
-        let (attention_id, _) = w.open_attention(AttentionOpened {
-            agent_id: caller.clone(),
-            summary,
-            kind: Some(AttentionKind::Escalation),
-            task_id: self.task_id.map(str::to_owned),
-            message_id: None,
-            tool_use_id: None,
-            main_agent: true,
-            detail: None,
-        })?;
+        let attention_id = tx.raise(ESCALATION, caller, &summary)?;
+        if let Some(task) = self.task_id {
+            tx.execute(
+                "INSERT INTO escalations (attention_id, task_id) VALUES (?, ?)",
+                (attention_id.as_str(), task),
+            )?;
+        }
         Ok(EscalateResponse { attention_id })
     }
 }

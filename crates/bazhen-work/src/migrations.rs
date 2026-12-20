@@ -4,11 +4,18 @@
 
 use bazhen_store::Migration;
 
-pub(crate) const MIGRATIONS: &[Migration] = &[Migration {
-    name: "2026-12-20-adopt-tasks",
-    sql: include_str!("migrations/2026-12-20-adopt-tasks.sql"),
-    run: None,
-}];
+pub(crate) const MIGRATIONS: &[Migration] = &[
+    Migration {
+        name: "2026-12-20-adopt-tasks",
+        sql: include_str!("migrations/2026-12-20-adopt-tasks.sql"),
+        run: None,
+    },
+    Migration {
+        name: "2026-12-20-escalations",
+        sql: include_str!("migrations/2026-12-20-escalations.sql"),
+        run: None,
+    },
+];
 
 /// The core's tables the layer takes over, and their indexes, which its first migration rebuilds.
 pub(crate) const ADOPTS: &[&str] = &[
@@ -24,8 +31,8 @@ pub(crate) const ADOPTS: &[&str] = &[
 ];
 
 /// What the layer's SQL may touch: what it adopts, the tables its first migration rebuilds them
-/// in, and the names its recursive reads give their CTEs, since SQLite names a CTE as what the
-/// reads inside it go through.
+/// in, the tables it makes, and the names its recursive reads give their CTEs, since SQLite names
+/// a CTE as what the reads inside it go through.
 pub(crate) const OWNS: &[&str] = &[
     "tasks",
     "assignments",
@@ -39,6 +46,7 @@ pub(crate) const OWNS: &[&str] = &[
     "tasks_new",
     "assignments_new",
     "task_notes_new",
+    "escalations",
     "work_under",
     "work_up",
     "work_down",

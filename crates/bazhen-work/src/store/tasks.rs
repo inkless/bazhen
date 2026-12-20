@@ -3,12 +3,12 @@
 
 use bazhen_core::roles::RoleBook;
 use bazhen_core::task::{TaskRefused, granting_assignment};
-use bazhen_daemon::layer::{ActingCore, LayerTx, Unavailable};
+use bazhen_daemon::layer::{LayerTx, Unavailable};
 use bazhen_protocol::edge::is_task_brief;
 use bazhen_protocol::events::TaskCreated;
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::nullable::Nullable;
-use bazhen_protocol::tasks::{CreateTaskResponse, TaskState, is_task_title};
+use bazhen_protocol::tasks::{TaskState, is_task_title};
 use bazhen_store::{AppendError, Gated, LayerEvent, OnceError};
 use serde::Serialize;
 
@@ -74,16 +74,6 @@ pub(crate) struct MadeTask {
 }
 
 impl NewTask {
-    /// The text a repeat of this request must match, as the TypeScript daemon wrote it, so a key
-    /// it recorded replays here.
-    ///
-    /// # Errors
-    ///
-    /// `serde_json`'s, which a struct of strings never meets.
-    pub(crate) fn request_text(&self) -> serde_json::Result<String> {
-        self.request_text_assigning(None)
-    }
-
     /// The text a repeat of this request must match when it also asks for `assign`.
     ///
     /// # Errors
@@ -135,37 +125,6 @@ impl From<serde_json::Error> for CreateTaskError {
     fn from(err: serde_json::Error) -> Self {
         Self::Json(err.into())
     }
-}
-
-/// Makes `task` for its caller through `acting`, the caller's handle, or answers what its key was
-/// first answered. An agent that can't act, closing or gone, makes none. A key first used for
-/// another request is refused naming the key as the caller gave it.
-///
-/// # Errors
-///
-/// [`CreateTaskError`]; nothing is recorded then.
-pub(crate) async fn create(
-    acting: &ActingCore,
-    task: NewTask,
-    book: RoleBook,
-) -> Result<CreateTaskResponse, CreateTaskError> {
-    let request = task.request_text()?;
-    let key = task.key.clone();
-    acting
-        .once(&key, &request, move |tx| {
-            let made = create_task(tx, &task, &book)?;
-            Ok(CreateTaskResponse {
-                task_id: made.task_id,
-                assignment_id: None,
-                event_ids: vec![made.event],
-            })
-        })
-        .await?
-        .map_err(|err| match err {
-            // The key as the caller gave it, as the core named it, not as the layer keeps it.
-            CreateTaskError::Once(OnceError::Conflict(_)) => OnceError::Conflict(key).into(),
-            err => err,
-        })
 }
 
 /// Makes `task` in `tx`, before any grant. An agent's subtask is a delegation, which needs the
@@ -263,8 +222,42 @@ mod tests {
     use bazhen_daemon::testing::Daemon;
     use serde_json::Value;
 
+    use bazhen_daemon::layer::ActingCore;
+    use bazhen_protocol::tasks::CreateTaskResponse;
+
     use super::*;
     use crate::testing::{acting, daemon, hides_the_secret, latest_event, on_store, system};
+
+    /// Makes `task` for its caller through `acting`, the caller's handle, as `POST /v1/tasks` makes
+    /// one it is asked to assign no one, or answers what its key was first answered. An agent that can't act, closing or gone, makes none. A key first used for
+    /// another request is refused naming the key as the caller gave it.
+    ///
+    /// # Errors
+    ///
+    /// [`CreateTaskError`]; nothing is recorded then.
+    async fn create(
+        acting: &ActingCore,
+        task: NewTask,
+        book: RoleBook,
+    ) -> Result<CreateTaskResponse, CreateTaskError> {
+        let request = task.request_text_assigning(None)?;
+        let key = task.key.clone();
+        acting
+            .once(&key, &request, move |tx| {
+                let made = create_task(tx, &task, &book)?;
+                Ok(CreateTaskResponse {
+                    task_id: made.task_id,
+                    assignment_id: None,
+                    event_ids: vec![made.event],
+                })
+            })
+            .await?
+            .map_err(|err| match err {
+                // The key as the caller gave it, as the core named it, not as the layer keeps it.
+                CreateTaskError::Once(OnceError::Conflict(_)) => OnceError::Conflict(key).into(),
+                err => err,
+            })
+    }
 
     fn fixture() -> Value {
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -351,14 +344,14 @@ mod tests {
         for request in log["requests"].as_array().unwrap() {
             let task = asked(request);
             let expected = &recorded.iter().find(|(key, _)| *key == task.key).unwrap().1;
-            assert_eq!(task.request_text().unwrap(), *expected);
+            assert_eq!(task.request_text_assigning(None).unwrap(), *expected);
         }
         let daemon = daemon();
         let parent = asked(&log["requests"][0]);
         made(&daemon, &parent).unwrap();
         assert_eq!(
             kept_request(&daemon, &format!("layer:work:once:{}", parent.key)),
-            parent.request_text().unwrap()
+            parent.request_text_assigning(None).unwrap()
         );
     }
 
@@ -373,7 +366,7 @@ mod tests {
         };
         let (key, request, response) = (
             parent.key.clone(),
-            parent.request_text().unwrap(),
+            parent.request_text_assigning(None).unwrap(),
             answered.clone(),
         );
         on_store(&daemon, move |store| {

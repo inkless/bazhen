@@ -413,8 +413,6 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("GET", "/v1/caller"),
     ("GET", "/v1/roles"),
     ("GET", "/v1/daemon/doctor"),
-    ("POST", "/v1/tasks/delegate"),
-    ("POST", "/v1/escalations"),
     ("POST", "/v1/agents/:id/messages"),
     ("POST", "/v1/agents/:id/rename"),
     ("POST", "/v1/messages/wait"),

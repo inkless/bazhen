@@ -64,7 +64,9 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
             "/tasks/{id}/unassign",
             post(unassign).with_state(core.clone()),
         )
-        .both("/tasks/{id}/finish", post(finish).with_state(core))
+        .both("/tasks/{id}/finish", post(finish).with_state(core.clone()))
+        .both("/tasks/delegate", post(delegate).with_state(core.clone()))
+        .both("/escalations", post(escalate).with_state(core))
 }
 
 /// What of [`routes`] an agent may call: all of it.
@@ -76,6 +78,8 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/tasks/{id}/messages"),
     ("POST", "/tasks/{id}/unassign"),
     ("POST", "/tasks/{id}/finish"),
+    ("POST", "/tasks/delegate"),
+    ("POST", "/escalations"),
 ];
 
 /// What a verb answers when the store did nothing: the status the TypeScript daemon gave each.
@@ -183,6 +187,8 @@ pub(crate) enum Granting {
     Launch(Refused),
     /// The verb's key was first used for another request: the key as its caller gave it.
     Conflict(String),
+    /// The daemon runs no terminals to launch an agent on.
+    NoTerminals,
     /// What no verb expects, which its answer doesn't say.
     Internal(String),
 }
@@ -200,6 +206,7 @@ impl Granting {
             Self::Send(err) => err.to_string(),
             Self::Launch(err) => err.to_string(),
             Self::Conflict(key) => conflict(key),
+            Self::NoTerminals => "this daemon runs no terminals".to_owned(),
             Self::Internal(err) => err.clone(),
         }
     }
@@ -285,6 +292,11 @@ pub(crate) fn granting(err: Granting) -> Response {
             fail(StatusCode::CONFLICT, ErrorCode::Conflict, &message)
         }
         Granting::Conflict(_) => fail(StatusCode::CONFLICT, ErrorCode::Conflict, &message),
+        Granting::NoTerminals => fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            ErrorCode::Unavailable,
+            &message,
+        ),
         Granting::Create(err) => internal(&err),
         Granting::Internal(err) => internal(&err),
         Granting::Send(err) => err.response(),
@@ -1127,3 +1139,9 @@ fn new_role<'b>(
     }
     Ok(book.get(role))
 }
+
+mod delegate;
+mod escalate;
+
+use delegate::delegate;
+use escalate::escalate;
