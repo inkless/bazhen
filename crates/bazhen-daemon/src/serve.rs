@@ -655,12 +655,21 @@ async fn run_on(
         .with_runs(crate::doctor::Runs::new(
             Arc::clone(&commands) as Arc<dyn bazhen_harness::RunPort>
         ))
-        .with_web(bundle)
-        .with_files(crate::files::Tree::new(
-            PathBuf::from(&startup.paths.notebook),
-            startup.uid,
-            startup.writers,
-        ));
+        .with_web(bundle);
+    // Where a file can't be opened without following a link, none is served.
+    match bazhen_fs_trust::beneath_supported() {
+        Ok(()) => {
+            shared = shared.with_files(crate::files::Tree::new(
+                PathBuf::from(&startup.paths.notebook),
+                startup.uid,
+                startup.writers,
+            ));
+        }
+        Err(err) => tracing::warn!(
+            "bazhen: files: none is served, as this system can't open one without following a \
+             link: {err}"
+        ),
+    }
     if let Some(notifier) = notifier {
         shared = shared.with_permission(notifier);
     }

@@ -174,6 +174,56 @@ pub fn open_beneath(root: &Path, below: &Path) -> io::Result<File> {
     opened(root, below)
 }
 
+/// Whether this system can open by `open_beneath` at all, or why not: a Linux kernel without
+/// `openat2` (before 5.6) or one that forbids it, as a seccomp filter may, or a macOS before 11,
+/// whose kernel has no `O_NOFOLLOW_ANY` and may ignore the flag. Ask it once, at start, and serve
+/// nothing by `open_beneath` where it fails.
+///
+/// # Errors
+///
+/// `openat2`'s own error on Linux; `Unsupported` on a macOS before 11.
+pub fn beneath_supported() -> io::Result<()> {
+    supported()
+}
+
+/// Whether the Darwin kernel of `release` (`uname -r`, as `20.6.0`) is macOS 11's or later, so
+/// it knows `O_NOFOLLOW_ANY`. An unreadable release is taken for an older one.
+#[must_use]
+pub fn darwin_knows_nofollow_any(release: &str) -> bool {
+    release
+        .split('.')
+        .next()
+        .and_then(|major| major.parse::<u32>().ok())
+        .is_some_and(|major| major >= 20)
+}
+
+#[cfg(target_os = "linux")]
+fn supported() -> io::Result<()> {
+    use rustix::fs::{Mode, OFlags, ResolveFlags};
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
+    rustix::fs::openat2(
+        rustix::fs::CWD,
+        ".",
+        flags,
+        Mode::empty(),
+        ResolveFlags::BENEATH,
+    )?;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn supported() -> io::Result<()> {
+    let release = rustix::system::uname();
+    if darwin_knows_nofollow_any(&release.release().to_string_lossy()) {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "macOS before 11 has no O_NOFOLLOW_ANY",
+        ))
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn opened(root: &Path, below: &Path) -> io::Result<File> {
     use std::os::unix::fs::OpenOptionsExt as _;
@@ -200,6 +250,11 @@ fn opened(root: &Path, below: &Path) -> io::Result<File> {
     use std::os::unix::fs::OpenOptionsExt as _;
 
     use rustix::fs::OFlags;
+    // An older kernel may ignore the flag and follow a link: refused, whatever start decided.
+    static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*SUPPORTED.get_or_init(|| supported().is_ok()) {
+        return Err(io::ErrorKind::Unsupported.into());
+    }
     let flags = OFlags::NOFOLLOW_ANY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY;
     File::options()
         .read(true)
@@ -479,6 +534,23 @@ mod tests {
                 None
             ]
         );
+    }
+
+    #[test]
+    fn knows_o_nofollow_any_from_macos_11_s_darwin_20_on_and_takes_an_unreadable_release_for_older()
+    {
+        assert_eq!(
+            [
+                "20.0.0", "24.6.0", "100.1", "19.6.0", "10.8.0", "", "x.1", "-20.0"
+            ]
+            .map(darwin_knows_nofollow_any),
+            [true, true, true, false, false, false, false, false]
+        );
+    }
+
+    #[test]
+    fn can_open_beneath_a_folder_on_the_system_the_tests_run_on() {
+        assert_eq!(beneath_supported().map_err(|err| err.to_string()), Ok(()));
     }
 
     #[test]

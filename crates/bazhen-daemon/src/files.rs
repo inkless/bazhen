@@ -9,7 +9,8 @@
 //!
 //! A page of another site can't read a file either: it may not frame one, and a `<script>`,
 //! stylesheet or image it points here is refused, by `Sec-Fetch-Site` where the browser sends it
-//! and by `Cross-Origin-Resource-Policy` where it doesn't.
+//! and by `Cross-Origin-Resource-Policy` where it doesn't. `same-site` is refused too, so a client
+//! served from another port of the same host reads a file only through the proxy, as one origin.
 //!
 //! A path is read as it was sent and each segment decoded once, here: a `%25` names a file with a
 //! `%` in its name, never another escape. No symlink is followed below the folder, wherever it
@@ -88,7 +89,12 @@ impl Tree {
             });
         }
         // Not blocking, so a FIFO is answered rather than waited on.
-        let file = open_beneath(&root, below).map_err(|_| Refusal::Missing)?;
+        let file = open_beneath(&root, below).map_err(|err| {
+            if let Some(cause) = system_cause(&err).filter(|cause| first_time(cause)) {
+                tracing::warn!("bazhen: files: a file isn't served, as {cause}");
+            }
+            Refusal::Missing
+        })?;
         let meta = file.metadata().map_err(|_| Refusal::Missing)?;
         if !meta.is_file() {
             return Err(Refusal::Missing);
@@ -98,6 +104,36 @@ impl Tree {
             None => Ok(file),
         }
     }
+}
+
+/// Why `err` refused a file where the system, not the file, is the cause: said in the log, as
+/// the human sees only a 404. Never the path.
+fn system_cause(err: &std::io::Error) -> Option<&'static str> {
+    use rustix::io::Errno;
+    let code = err.raw_os_error();
+    if code == Some(Errno::NOSYS.raw_os_error()) {
+        Some("the kernel has no openat2 (Linux 5.6 has it), so no file is")
+    } else if code == Some(Errno::PERM.raw_os_error()) {
+        Some("openat2 isn't permitted here, as a seccomp filter may forbid it, so no file is")
+    } else if code == Some(Errno::XDEV.raw_os_error()) {
+        Some("a folder below the folder served is another mount, which isn't crossed")
+    } else if err.kind() == std::io::ErrorKind::Unsupported {
+        Some("this system can't open a file without following a link, so no file is")
+    } else {
+        None
+    }
+}
+
+/// Whether `cause` is said for the first time since the daemon started.
+fn first_time(cause: &'static str) -> bool {
+    static SAID: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    SAID.lock().is_ok_and(|mut said| {
+        let first = !said.contains(&cause);
+        if first {
+            said.push(cause);
+        }
+        first
+    })
 }
 
 /// The path below the folder that `raw`, as it was sent, names: each segment decoded once, then
@@ -625,6 +661,34 @@ mod tests {
         assert_eq!(
             (status, entries.each_ref().map(|entry| mode(entry))),
             (403, before)
+        );
+    }
+
+    #[test]
+    fn names_once_a_cause_of_the_system_s_for_a_file_refused_but_none_for_the_file_s_own() {
+        use rustix::io::Errno;
+        let causes = [
+            Errno::NOSYS,
+            Errno::PERM,
+            Errno::XDEV,
+            Errno::NOENT,
+            Errno::LOOP,
+        ]
+        .map(|errno| system_cause(&std::io::Error::from(errno)));
+        let unsupported = system_cause(&std::io::ErrorKind::Unsupported.into());
+        assert_eq!(
+            (
+                causes.map(|cause| cause.is_some()),
+                unsupported.is_some(),
+                causes[2].map(first_time),
+                causes[2].map(first_time),
+            ),
+            (
+                [true, true, true, false, false],
+                true,
+                Some(true),
+                Some(false)
+            )
         );
     }
 
