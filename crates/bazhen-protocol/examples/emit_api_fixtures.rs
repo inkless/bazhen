@@ -31,7 +31,7 @@ use bazhen_protocol::daemon::{
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::edge::{EdgeCheck, edge};
 use bazhen_protocol::events::{
-    ClientEventFrame, EVENT_KINDS, Event, EventFrame, EventStreamQuery, event_kind, typed,
+    ClientEventFrame, Event, EventFrame, EventStreamQuery, sent_kinds, typed,
 };
 use bazhen_protocol::ids::TaskId;
 use bazhen_protocol::input::{has_keystrokes, without_replies};
@@ -239,8 +239,7 @@ fn at_edge<T: DeserializeOwned + Serialize + EdgeCheck>(wire: &Value) -> Result<
 /// The event types whose payload the stream cuts to the keys a client is sent.
 static CUT: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     let mut generator = bazhen_protocol::schema::generator();
-    EVENT_KINDS
-        .iter()
+    sent_kinds()
         .filter(|kind| {
             typed::payload(kind, &mut generator)
                 .is_some_and(|payload| typed::streamed(kind, &payload).is_some())
@@ -270,7 +269,10 @@ fn read_frame(wire: &Value) -> Result<Parsed, String> {
 /// `event` with its payload read through its type's Rust payload, or cut to the keys the stream
 /// sends.
 fn typed_event(mut event: Event) -> Result<Event, String> {
-    if let Some(kind) = event_kind(&event.kind).filter(|kind| CUT.contains(&kind.name)) {
+    if let Some(kind) = sent_kinds()
+        .find(|kind| kind.name == event.kind)
+        .filter(|kind| CUT.contains(&kind.name))
+    {
         if let Some(payload) = event.payload.as_object_mut() {
             payload.retain(|key, _| kind.streamed.contains(&key.as_str()));
         }

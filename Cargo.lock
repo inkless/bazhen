@@ -613,6 +613,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bazhen-daemon",
+ "bazhen-protocol",
  "bazhen-store",
  "bazhen-work-config",
  "rusqlite",

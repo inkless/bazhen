@@ -7,6 +7,7 @@ mod commute;
 mod config;
 #[cfg(test)]
 mod daemon;
+mod events;
 mod mail;
 mod migrations;
 mod roles;
@@ -18,6 +19,7 @@ use bazhen_daemon::layer::Layer;
 pub const fn layer() -> Layer {
     Layer {
         migrations: migrations::MIGRATIONS,
+        events: events::EVENTS,
         roles: Some(roles::read),
         mail: Some(mail::word),
         ..Layer::named("work")

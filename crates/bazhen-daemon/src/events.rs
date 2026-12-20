@@ -675,8 +675,8 @@ mod tests {
             .unwrap()
             .execute(
                 "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
-                 VALUES ((SELECT id FROM host), '2026-11-01T00:00:00.000Z', 'task.created',
-                   'task', 't', 'system', '\"brief\"')",
+                 VALUES ((SELECT id FROM host), '2026-11-01T00:00:00.000Z',
+                   'attachment.started', 'attachment', 't', 'system', '\"mode\"')",
                 (),
             )
             .unwrap();
@@ -1178,14 +1178,16 @@ mod tests {
         assert_eq!(heard(&mut ws), None);
     }
 
-    /// Writes a row of type `kind` straight into the log, as a build with other types would.
+    /// Writes a row of type `kind` straight into the log, as a build with other types would, about
+    /// the entity its type's name starts with.
     fn stored(dir: &TempDir, kind: &str, payload: &str) {
         let db = rusqlite::Connection::open(dir.path().join("bazhen.db")).unwrap();
+        let entity = kind.split('.').next().unwrap();
         db.execute(
             "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
-             VALUES ((SELECT id FROM host), '2026-11-01T00:00:00.000Z', ?1, 'task', 't',
-               'system', ?2)",
-            (kind, payload),
+             VALUES ((SELECT id FROM host), '2026-11-01T00:00:00.000Z', ?1, ?2, 't',
+               'system', ?3)",
+            (kind, entity, payload),
         )
         .unwrap();
     }
@@ -1195,7 +1197,7 @@ mod tests {
         let dir = TempDir::new("feed-broken");
         let (mut store, mut feed) = opened(&dir);
         append(&mut store, 1);
-        stored(&dir, "task.created", r#""brief""#);
+        stored(&dir, "attachment.started", r#""mode""#);
         assert!(matches!(feed.next(store.reads()), Err(Broke::Frame(_))));
         assert!(matches!(feed.next(store.reads()), Err(Broke::Frame(_))));
     }

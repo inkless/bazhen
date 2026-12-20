@@ -1073,6 +1073,14 @@ mod tests {
         }
     }
 
+    /// An event whose projection writes a row that points at it: an environment registered.
+    fn registered() -> NewEvent {
+        NewEvent::EnvironmentRegistered {
+            environment: EnvironmentId::mint(1, [9; 16]),
+            payload: serde_json::from_str(r#"{"kind":"local"}"#).unwrap(),
+        }
+    }
+
     fn append(store: &mut Store, event: &NewEvent) -> u64 {
         store.write(|w| w.append(event)).unwrap()
     }
@@ -1337,7 +1345,7 @@ mod tests {
     fn retires_old_events_no_projection_points_at_and_keeps_those_one_does() {
         let dir = TempDir::new("retire");
         let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
-        let kept = append(&mut store, &paired(1));
+        let kept = append(&mut store, &registered());
         visit(&store);
         let ended = visit(&store);
         age(&store);
@@ -1449,14 +1457,11 @@ mod tests {
     #[test]
     fn streams_only_a_types_streamed_keys_in_its_order_whatever_the_values_hold() {
         let corrupt = stored(
-            "task.created",
-            "task",
-            r#"{"brief":{"secret":true},"extra":1,"parentTaskId":7,"title":["x"],"title":"t"}"#,
+            "attachment.started",
+            "attachment",
+            r#"{"secret":{"x":true},"extra":1,"mode":7,"terminalId":["x"],"terminalId":"t"}"#,
         );
-        assert_eq!(
-            streamed_payload(&corrupt),
-            r#"{"title":"t","parentTaskId":7}"#
-        );
+        assert_eq!(streamed_payload(&corrupt), r#"{"terminalId":"t","mode":7}"#);
         let unported = stored(
             "mailbox.queued",
             "message",
@@ -1471,13 +1476,13 @@ mod tests {
     #[test]
     fn refuses_to_stream_a_known_type_about_another_entity_or_a_payload_that_isnt_an_object() {
         let refusals = [
-            stored("task.created", "agent", "{}").frame(&crate::Kinds::core()),
-            stored("task.created", "task", r#""brief""#).frame(&crate::Kinds::core()),
-            stored("task.created", "task", "{").frame(&crate::Kinds::core()),
+            stored("attachment.started", "agent", "{}").frame(&crate::Kinds::core()),
+            stored("attachment.started", "attachment", r#""mode""#).frame(&crate::Kinds::core()),
+            stored("attachment.started", "attachment", "{").frame(&crate::Kinds::core()),
         ];
         assert!(
             matches!(&refusals[0], Err(FrameError::OtherEntity { registered, entity, .. })
-                if registered == "task" && entity == "agent"),
+                if registered == "attachment" && entity == "agent"),
             "{:?}",
             refusals[0]
         );
@@ -1515,7 +1520,7 @@ mod tests {
 
     #[test]
     fn refuses_to_stream_a_payload_that_isnt_an_object_without_quoting_it() {
-        let refused = stored("task.created", "task", r#""s3cret""#)
+        let refused = stored("attachment.started", "attachment", r#""s3cret""#)
             .frame(&crate::Kinds::core())
             .unwrap_err();
         let told = [format!("{refused}"), format!("{refused:?}")];
@@ -1645,7 +1650,7 @@ mod tests {
 
             #[test]
             fn refuses_or_frames_any_text_without_panicking(payload in ".{0,40}") {
-                let _ = stored("task.created", "task", &payload).frame(&crate::Kinds::core());
+                let _ = stored("attachment.started", "attachment", &payload).frame(&crate::Kinds::core());
             }
         }
     }
@@ -1787,7 +1792,7 @@ mod tests {
         let mut store = Store::open_layered(&dir.db("a.db"), &[NOTES]).unwrap();
         let owner = store.owner("notes").unwrap();
         let before = store.reads().latest_event_id().unwrap();
-        for kind in ["task.created", "note.lost"] {
+        for kind in ["agent.closed", "note.lost"] {
             let refused = store.write(|w| w.append_layer(owner, &LayerActor::User, &kept(kind)));
             assert!(
                 matches!(refused, Err(AppendError::Refused { event, .. }) if event == kind),

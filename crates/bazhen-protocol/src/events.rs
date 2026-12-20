@@ -57,8 +57,8 @@ const fn registered(
     }
 }
 
-/// Every event type the daemon records, held by the store's fixture to those the TypeScript daemon
-/// registered.
+/// Every event type the daemon's core records. With [`WORK_EVENT_KINDS`], the store's fixture holds
+/// them to those the TypeScript daemon registered.
 pub const EVENT_KINDS: &[EventKind] = &[
     registered("environment.registered", "environment", &["kind"]),
     registered(
@@ -213,6 +213,12 @@ pub const EVENT_KINDS: &[EventKind] = &[
     registered("notice.opened", "notice", &["kind", "summary", "device"]),
     registered("notice.closed", "notice", &["reason", "by", "fromDevice"]),
     registered("lease.granted", "terminal", &["attachmentId", "epoch"]),
+];
+
+/// The event types the work layer records: its tasks and who works on them. The work layer
+/// registers them, not the core; they are here because a client is sent them as it is sent the
+/// core's.
+pub const WORK_EVENT_KINDS: &[EventKind] = &[
     registered(
         "task.created",
         "task",
@@ -233,9 +239,14 @@ pub const EVENT_KINDS: &[EventKind] = &[
     registered("assignment.ended", "assignment", &["reason"]),
 ];
 
-/// The registered type named `name`.
+/// The core's registered type named `name`.
 pub fn event_kind(name: &str) -> Option<&'static EventKind> {
     EVENT_KINDS.iter().find(|kind| kind.name == name)
+}
+
+/// Every event type a client is sent: the core's, then the work layer's.
+pub fn sent_kinds() -> impl Iterator<Item = &'static EventKind> {
+    EVENT_KINDS.iter().chain(WORK_EVENT_KINDS)
 }
 
 /// One event, as the stream sends it.

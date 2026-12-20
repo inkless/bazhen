@@ -596,8 +596,8 @@ mod tests {
             streamed: &[],
         };
         const CREATED: EventKind = EventKind {
-            name: "task.created",
-            entity: "task",
+            name: "agent.closed",
+            entity: "agent",
             streamed: &[],
         };
         const RENAMED: EventKind = EventKind {
@@ -626,7 +626,7 @@ mod tests {
         assert_eq!(
             clashes(MIGRATIONS, &layers).unwrap(),
             [
-                "notes appends task.created, a core event type",
+                "notes appends agent.closed, a core event type",
                 "notes appends note.renamed_terminal about a terminal, a core entity",
                 "pins appends note.kept, which notes appends",
             ]

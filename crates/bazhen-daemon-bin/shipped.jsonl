@@ -1,0 +1,6 @@
+{"layer":"work","event":"task.created","entity":"task"}
+{"layer":"work","event":"task.finished","entity":"task"}
+{"layer":"work","event":"task.owner_changed","entity":"task"}
+{"layer":"work","event":"task.noted","entity":"task"}
+{"layer":"work","event":"assignment.granted","entity":"assignment"}
+{"layer":"work","event":"assignment.ended","entity":"assignment"}
