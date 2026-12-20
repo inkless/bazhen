@@ -29,15 +29,15 @@ pub(crate) enum Gate {
     /// out.
     TestNamespace,
     /// The tests that start holders in scopes of a systemd user manager, which only CI's
-    /// containment job gives: `test-all` in nextest's `containment` profile, which selects them,
-    /// where every other run leaves them out.
+    /// containment job gives: `test-all` built for their binaries alone, in nextest's
+    /// `containment` profile, which selects them, where every other run leaves them out.
     TestContainment,
     /// `make dev`'s tests, which run the release daemon that their make target builds first:
     /// `test-all` built for their binary alone, in nextest's `make-dev` profile, which selects
     /// them, where every other run leaves them out.
     TestMakeDev,
     /// The holder's tests and the chaos tests of its stand-in daemon, ignored ones included: what
-    /// `test-all` runs of the two crates, which only a sandbox runs.
+    /// `test-all` runs of the two crates, built for them alone, which only a sandbox runs.
     TestHolder,
     /// Which code `test` runs, as `test` runs it under cargo-llvm-cov, then its reports in
     /// `target/coverage/rust`. On demand: neither `check` nor CI runs it.
@@ -218,6 +218,31 @@ const NAMESPACE_PROFILE: [&str; 2] = ["--profile", "namespace"];
 /// containment tests, which are ignored as signalling processes, as every test that starts a
 /// holder is.
 const CONTAINMENT_PROFILE: [&str; 2] = ["--profile", "containment"];
+/// What `test-containment` builds in place of `test-all`'s whole workspace: the two binaries its
+/// profile runs. bazhen-holder is selected too, for its `sandbox-tripwire`, as in `MAKE_DEV_SCOPE`.
+const CONTAINMENT_SCOPE: [&str; 10] = [
+    "-p",
+    "bazhen-host-guard",
+    "-p",
+    "bazhen-capped",
+    "-p",
+    "bazhen-holder",
+    "--test",
+    "containment",
+    "--test",
+    "scope",
+];
+/// The holder binary the containment tests start, which they find in the target directory: with
+/// `--all-features`, its `sandbox-tripwire` is on. `CONTAINMENT_SCOPE` builds none of the holder's
+/// own tests, which would build it.
+const CONTAINMENT_HOLDER: [&str; 6] = [
+    "cargo",
+    "build",
+    "-p",
+    "bazhen-holder",
+    "--bin",
+    "bazhen-holder",
+];
 /// What `test-make-dev` adds to `test-all`: the profile `.config/nextest.toml` gives `make dev`'s
 /// tests, which are ignored as signalling processes, as every test that starts a daemon is.
 const MAKE_DEV_PROFILE: [&str; 2] = ["--profile", "make-dev"];
@@ -234,13 +259,10 @@ const MAKE_DEV_SCOPE: [&str; 6] = [
     "--test",
     "make_dev",
 ];
-/// What `test-holder` adds to `test-all`: the holder's crate, whose `tests/binary` runs the holder
-/// through its binary, and the stand-in daemon's, whose `tests/chaos.rs` deals holders a daemon's
-/// faults.
-const HOLDER_FILTER: [&str; 2] = [
-    "-E",
-    "package(bazhen-holder) | package(bazhen-stand-in-daemon)",
-];
+/// What `test-holder` builds and runs in place of `test-all`'s whole workspace: the holder's crate,
+/// whose `tests/binary` runs the holder through its binary, and the stand-in daemon's, whose
+/// `tests/chaos.rs` deals holders a daemon's faults.
+const HOLDER_SCOPE: [&str; 4] = ["-p", "bazhen-holder", "-p", "bazhen-stand-in-daemon"];
 
 /// The variable cargo reads its job count from.
 const BUILD_JOBS: &str = "CARGO_BUILD_JOBS";
@@ -265,6 +287,19 @@ const BUILD_JOBS: &str = "CARGO_BUILD_JOBS";
 /// peaked at 5.0 GiB, but 8 no lower than with it. An 8-job peak above 5 GiB is a crate grown, to
 /// look into, not a job to drop.
 const MAX_BUILD_JOBS: usize = 8;
+
+/// `test-all`, built for what `scope` selects in place of the whole workspace, then `tail`.
+fn test_all_in(scope: &'static [&'static str], tail: &'static [&'static str]) -> Vec<&'static str> {
+    TEST_ALL
+        .iter()
+        .flat_map(|arg| match *arg {
+            "--workspace" => scope,
+            _ => std::slice::from_ref(arg),
+        })
+        .chain(tail)
+        .copied()
+        .collect()
+}
 
 const INSTALL_TOOLCHAIN: &str = "The Rust gates need cargo, rustfmt and clippy: install rustup, \
                                  which installs the toolchain rust-toolchain.toml pins.";
@@ -295,20 +330,23 @@ impl Gate {
             Self::Test => vec![TEST.to_vec()],
             Self::TestAll => vec![TEST_ALL.to_vec()],
             Self::TestNamespace => vec![[TEST, &NAMESPACE_PROFILE[..]].concat()],
-            Self::TestContainment => vec![[TEST_ALL, &CONTAINMENT_PROFILE[..]].concat()],
-            Self::TestMakeDev => vec![
-                TEST_ALL
-                    .iter()
-                    .flat_map(|arg| match *arg {
-                        "--workspace" => &MAKE_DEV_SCOPE[..],
-                        _ => std::slice::from_ref(arg),
-                    })
-                    .chain(&MAKE_DEV_PROFILE)
-                    .copied()
+            Self::TestContainment => vec![test_all_in(&CONTAINMENT_SCOPE, &CONTAINMENT_PROFILE)],
+            Self::TestMakeDev => vec![test_all_in(&MAKE_DEV_SCOPE, &MAKE_DEV_PROFILE)],
+            Self::TestHolder => vec![test_all_in(&HOLDER_SCOPE, &[])],
+            Self::Coverage => vec![COVERAGE.to_vec()],
+        }
+    }
+
+    /// The commands the gate runs before its own, which take none of its arguments.
+    fn prerequisites(self) -> Vec<Vec<&'static str>> {
+        match self {
+            Self::TestContainment => vec![
+                CONTAINMENT_HOLDER
+                    .into_iter()
+                    .chain(bazhen_rails::TEST_BUILD)
                     .collect(),
             ],
-            Self::TestHolder => vec![[TEST_ALL, &HOLDER_FILTER[..]].concat()],
-            Self::Coverage => vec![COVERAGE.to_vec()],
+            _ => vec![],
         }
     }
 
@@ -842,6 +880,11 @@ pub(crate) fn run(
             }
             let _ = writeln!(err, "{}", gate.hint());
             return Exit::Failed;
+        }
+    }
+    for argv in gate.prerequisites() {
+        if let Some(exit) = failed(host.run(&argv, &env, false), &argv, err) {
+            return exit;
         }
     }
     let slice = slice.args();
@@ -1387,43 +1430,81 @@ mod tests {
         );
     }
 
-    #[test]
-    fn runs_test_holder_as_test_all_with_its_ignored_tests_of_the_holder_and_its_stand_in() {
-        let command = &Gate::TestHolder.commands()[0];
-        let extra: Vec<&str> = command
-            .iter()
-            .copied()
-            .filter(|a| !TEST_ALL.contains(a))
-            .collect();
-        assert_eq!(
-            extra,
-            [
-                "-E",
-                "package(bazhen-holder) | package(bazhen-stand-in-daemon)"
-            ]
-        );
-        assert_eq!(command[..TEST_ALL.len()], *TEST_ALL);
+    /// `test-all`, built for `scope` in place of the whole workspace, then `tail`.
+    fn test_all_for(scope: &[&'static str], tail: &[&'static str]) -> Vec<&'static str> {
+        let workspace = TEST_ALL.iter().position(|a| *a == "--workspace").unwrap();
+        [
+            &TEST_ALL[..workspace],
+            scope,
+            &TEST_ALL[workspace + 1..],
+            tail,
+        ]
+        .concat()
     }
 
     #[test]
-    fn runs_test_containment_as_test_all_with_its_ignored_tests_in_the_containment_profile() {
-        let command = &Gate::TestContainment.commands()[0];
-        let extra: Vec<&str> = command
-            .iter()
-            .copied()
-            .filter(|a| !TEST_ALL.contains(a))
-            .collect();
-        assert_eq!(extra, ["--profile", "containment"]);
-        assert_eq!(command[..TEST_ALL.len()], *TEST_ALL);
-        assert!(command.windows(2).any(|w| w == ["--run-ignored", "all"]));
+    fn runs_test_holder_as_test_all_built_for_the_holder_and_its_stand_in_alone() {
+        assert_eq!(
+            Gate::TestHolder.commands(),
+            [test_all_for(
+                &["-p", "bazhen-holder", "-p", "bazhen-stand-in-daemon"],
+                &[]
+            )]
+        );
+    }
+
+    #[test]
+    fn runs_test_containment_as_test_all_built_for_its_two_binaries_in_its_profile() {
+        assert_eq!(
+            Gate::TestContainment.commands(),
+            [test_all_for(
+                &[
+                    "-p",
+                    "bazhen-host-guard",
+                    "-p",
+                    "bazhen-capped",
+                    "-p",
+                    "bazhen-holder",
+                    "--test",
+                    "containment",
+                    "--test",
+                    "scope",
+                ],
+                &["--profile", "containment"]
+            )]
+        );
+    }
+
+    #[test]
+    fn builds_the_holder_test_containment_starts_with_its_tripwire_before_its_tests() {
+        let runs = runs_with_ci(Some("true"), "test-containment", &["a_test"]);
+        let want: Vec<&str> = [
+            "cargo",
+            "build",
+            "-p",
+            "bazhen-holder",
+            "--bin",
+            "bazhen-holder",
+        ]
+        .into_iter()
+        .chain(bazhen_rails::TEST_BUILD)
+        .collect();
+        assert_eq!(runs[1], want);
+        assert!(runs[1].iter().any(|a| a == "--all-features"), "{runs:?}");
+        assert_eq!(runs[2][0], "cargo-nextest", "{runs:?}");
+        for name in NAMES.into_iter().filter(|n| *n != "test-containment") {
+            let runs = runs_with_ci(Some("true"), name, &[]);
+            assert!(
+                !runs.iter().any(|r| r[..2] == ["cargo", "build"]),
+                "{name}: {runs:?}"
+            );
+        }
     }
 
     #[test]
     fn runs_test_make_dev_as_test_all_built_for_the_make_dev_binary_alone_in_its_profile() {
         let command = &Gate::TestMakeDev.commands()[0];
-        let workspace = TEST_ALL.iter().position(|a| *a == "--workspace").unwrap();
-        let want: Vec<&str> = [
-            &TEST_ALL[..workspace],
+        let want = test_all_for(
             &[
                 "-p",
                 "bazhen-daemon-bin",
@@ -1432,10 +1513,8 @@ mod tests {
                 "--test",
                 "make_dev",
             ],
-            &TEST_ALL[workspace + 1..],
             &["--profile", "make-dev"],
-        ]
-        .concat();
+        );
         assert_eq!(*command, want);
         assert!(command.windows(2).any(|w| w == ["--run-ignored", "all"]));
     }

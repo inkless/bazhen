@@ -204,10 +204,6 @@ coverage-rust: ## Which code the Rust tests run, less those that signal processe
 test-capped-namespace: ## capped in PID namespaces of its own: CI's Linux runner only
 	exec scripts/xtask.sh capped --memory 6G --time 10m -- scripts/xtask.sh xtask gate test-namespace $(value ARGS)
 
-.PHONY: test-rust-containment
-test-rust-containment: ## The Rust tests of holders and capped in real systemd scopes: CI's containment job only
-	exec scripts/xtask.sh capped --memory 6G --time 20m -- scripts/xtask.sh xtask gate test-containment $(value ARGS)
-
 .PHONY: test
 test: ## The small tests
 	exec scripts/xtask.sh capped --memory 4G --time 10m -- node_modules/.bin/vitest run --project unit $(value ARGS)
@@ -241,9 +237,8 @@ test-holder: ## The holder's Rust tests and the stand-in daemon's chaos tests: a
 	exec scripts/xtask.sh capped --memory 6G --time 30m -- scripts/xtask.sh xtask gate test-holder $(value ARGS)
 
 .PHONY: test-containment
-test-containment: ## Holders and capped in real systemd scopes: CI's containment job
-	$(MAKE) build-holder
-	$(MAKE) test-rust-containment
+test-containment: ## Holders and capped in real systemd scopes: CI's containment job only
+	exec scripts/xtask.sh capped --memory 6G --time 20m -- scripts/xtask.sh xtask gate test-containment $(value ARGS)
 
 # make dev's suite: the daemon's make_dev tests, which run the release daemon built here first.
 # nextest's make-dev profile runs them, and every other profile leaves them out.

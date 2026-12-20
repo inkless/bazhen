@@ -210,8 +210,8 @@ fn random() -> Result<String> {
     }))
 }
 
-/// The holder built into the target directory this test binary is somewhere under, as the
-/// workspace's tests build it.
+/// The holder built into the target directory this test binary is somewhere under, as
+/// `make test-containment` builds it first.
 fn holder_binary() -> Result<PathBuf> {
     let exe = std::env::current_exe()?;
     exe.ancestors()
@@ -220,7 +220,7 @@ fn holder_binary() -> Result<PathBuf> {
         .find(|holder| holder.is_file())
         .ok_or_else(|| {
             format!(
-                "no bazhen-holder above {}: run the workspace's tests, which build it",
+                "no bazhen-holder above {}: run make test-containment, which builds it",
                 exe.display()
             )
             .into()
