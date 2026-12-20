@@ -44,21 +44,31 @@ pub(crate) enum Policy {
 #[derive(Debug, Clone, Copy)]
 pub struct Owner {
     owns: &'static [&'static str],
+    adopts: bool,
     pub(crate) events: &'static [EventKind],
     pub(crate) attention: &'static [crate::AttentionKindSpec],
 }
 
 impl Owner {
     pub(crate) const fn new(
-        owns: &'static [&'static str],
+        (owns, adopts): (&'static [&'static str], &'static [&'static str]),
         events: &'static [EventKind],
         attention: &'static [crate::AttentionKindSpec],
     ) -> Self {
         Self {
             owns,
+            adopts: !adopts.is_empty(),
             events,
             attention,
         }
+    }
+
+    /// Whether the layer adopts a table a core migration made, so took over the routes that
+    /// wrote it, and with them the idempotency keys their callers gave the core. It says only
+    /// whether, not which: a layer adopting any table is answered every key the core answered.
+    #[must_use]
+    pub const fn adopts(&self) -> bool {
+        self.adopts
     }
 }
 

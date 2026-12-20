@@ -187,8 +187,12 @@ pub const MESSAGE_TEXT_RULE: &str = "a message can't hold control characters but
                                      characters";
 
 /// A message's body, as each request that mails one to an agent holds it: its length, then what a
-/// note may hold.
-fn message_body(body: &str) -> Result<(), Refused> {
+/// note may hold. A layer sending words no request carried holds them to it too.
+///
+/// # Errors
+///
+/// [`Refused`], naming the rule `body` breaks.
+pub fn message_body(body: &str) -> Result<(), Refused> {
     holds(
         (1..=MESSAGE_BODY_MAX_CHARS).contains(&chars(body)),
         MESSAGE_BODY_RULE,
