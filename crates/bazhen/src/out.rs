@@ -4,12 +4,23 @@
 
 use std::io::{self, Write};
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct Out {
     closed: bool,
     err_closed: bool,
     /// The lines kept instead of printed, stdout's and stderr's in the order they came.
     kept: Option<Vec<String>>,
+}
+
+/// The kept lines are what an agent or a mail said: it shows how many there are, never the text.
+impl std::fmt::Debug for Out {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Out")
+            .field("closed", &self.closed)
+            .field("err_closed", &self.err_closed)
+            .field("kept_lines", &self.kept.as_ref().map(Vec::len))
+            .finish()
+    }
 }
 
 impl Out {
@@ -47,5 +58,24 @@ impl Out {
         } else if !self.err_closed && writeln!(io::stderr().lock(), "{text}").is_err() {
             self.err_closed = true;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Out;
+    use crate::redaction::hides_the_secret;
+
+    #[test]
+    fn kept_lines_show_how_many_there_are_but_never_the_text() {
+        let mut out = Out::keeping();
+        out.line("a mail saying s3cret");
+        out.err("an agent saying s3cret");
+        hides_the_secret(&out, &["kept_lines: Some(2)"]);
+    }
+
+    #[test]
+    fn an_out_that_prints_shows_no_kept_lines() {
+        hides_the_secret(&Out::default(), &["kept_lines: None"]);
     }
 }
