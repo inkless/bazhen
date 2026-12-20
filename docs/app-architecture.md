@@ -6,8 +6,8 @@ and the widgets are `docs/standards/ui.md`.
 
 **This is the target design, and most of it isn't built.** Today's `apps/web` is a proof of
 concept; the app described here is written fresh beside it (§10), and where this says `apps/web`
-it means the new app. `apps/electron`, `apps/poc` and `packages/web-ui` don't exist yet, and every
-other piece not on main yet is marked _(planned)_ where it appears, with what stands today.
+it means the new app. `apps/electron` and `apps/poc` don't exist yet, and every other piece not
+on main yet is marked _(planned)_ where it appears, with what stands today.
 
 The **desktop app** is the Electron app in `apps/electron`; this doc says "desktop app" for the
 product and `apps/electron` for the folder.
@@ -46,8 +46,7 @@ prove the daemon (§6).
 
 ## 2. The layers
 
-`apps/web`'s folders, each importing only those below it, on the shared `packages/web-ui`
-_(planned; today the design system is `apps/web/src/ui`)_:
+`apps/web`'s folders, each importing only those below it, on the shared `packages/web-ui`:
 
 ```
 screens/        Needs you, Fleet, Agent, Shells, Tasks, … : what each screen draws
@@ -321,7 +320,8 @@ Patterns match an import's text, so review watches for new spellings.
 
 The proof of concept keeps working until the new app covers what it does:
 
-1. `apps/web/src/ui` becomes `packages/web-ui` (`@bazhen/web-ui`).
+1. The design system, once `apps/web`'s `src/ui`, becomes `packages/web-ui` (`@bazhen/web-ui`):
+   done.
 2. `apps/web` becomes `apps/poc`, with every path that names it. It gets fixes only from then on.
 3. A new `apps/web` starts with its rules, then `client/`, `store/`, `subjects/` and `host/`, then
    the shell and its screens, all on `@bazhen/web-ui`, with React Compiler on from the start.
