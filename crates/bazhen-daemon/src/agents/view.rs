@@ -256,6 +256,7 @@ mod tests {
                     prompt: given,
                     labels: std::collections::BTreeMap::new(),
                 },
+                None,
                 nothing,
             ))
             .unwrap();

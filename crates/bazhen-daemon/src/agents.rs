@@ -719,18 +719,93 @@ impl Agents {
     /// Launches one agent for a layer, as the human's launch does, on the prompt and labels
     /// `given`, and what `also` writes in the transaction that records it. A repeat of the key answers what
     /// the first did and runs `also` no more, answering none of what it wrote.
+    ///
+    /// Launched by `by`, it is held as `launch_by` holds an agent's launch, in `by`'s own
+    /// permission mode, and answered once it has settled.
     pub(crate) async fn launch_given<T, E>(
         &self,
         req: &LaunchAgentRequest,
         given: Given,
+        by: Option<&AgentId>,
         also: impl FnOnce(&StoreWriter<'_>, &AgentId) -> Result<T, E> + Send + 'static,
     ) -> Result<(LaunchAgentResponse, Option<T>), Refusal<E>>
     where
         T: Send + 'static,
         E: Send + 'static,
     {
-        let (answer, _, wrote) = self.launch_recorded(req, None, Some(given), also).await?;
-        Ok((answer, wrote))
+        let Some(by) = by else {
+            let (answer, _, wrote) = self.launch_recorded(req, None, Some(given), also).await?;
+            return Ok((answer, wrote));
+        };
+        let req = &self.in_launchers_mode(req, by).await?;
+        let (answer, settled, wrote) = self
+            .launch_recorded(req, Some(by), Some(given.clone()), also)
+            .await?;
+        if settled {
+            return Ok((answer, wrote));
+        }
+        drop(self.deps.turns.take(answer.agent_id.as_str()).await);
+        let nothing = |_: &StoreWriter<'_>, _: &AgentId| Ok::<(), Infallible>(());
+        match self
+            .launch_recorded(req, Some(by), Some(given), nothing)
+            .await
+        {
+            Ok((answer, _, _)) => Ok((answer, None)),
+            Err(Refusal::Agent(err)) => Err(err.into()),
+            Err(Refusal::Also(never)) => match never {},
+        }
+    }
+
+    /// `req` in the permission mode of `by`, who launches it, so no agent widens what it may do
+    /// by launching one: refused where it asks for another, or `by`'s doesn't fit its harness.
+    async fn in_launchers_mode(
+        &self,
+        req: &LaunchAgentRequest,
+        by: &AgentId,
+    ) -> Result<LaunchAgentRequest, AgentError> {
+        let (store, id) = (self.deps.store.clone(), by.clone());
+        let launcher = self
+            .deps
+            .tracker
+            .spawn_blocking(move || -> Result<_, AgentError> {
+                Ok(store.reader()?.reads().agent_launch(id.as_str())?)
+            })
+            .await
+            .map_err(|err| {
+                AgentError::Internal(format!(
+                    "a launcher's permission mode's read {}",
+                    crate::joined::ended(&err)
+                ))
+            })??
+            .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?;
+        let mode = launcher.permission_mode;
+        let named = |mode: Option<PermissionMode>| {
+            mode.map_or_else(
+                || "the harness's own default".to_owned(),
+                |mode| format!("permission mode {}", mode.as_str()),
+            )
+        };
+        if req.permission_mode.is_some() && req.permission_mode != mode {
+            return Err(AgentError::Invalid(format!(
+                "{by} runs in {}, so an agent it launches runs in it too, not in {}",
+                named(mode),
+                named(req.permission_mode)
+            )));
+        }
+        if let Some(mode) = mode
+            && !mode.fits(req.harness)
+        {
+            return Err(AgentError::Invalid(format!(
+                "{by} runs in permission mode {}, which {} doesn't take, so it can't launch an \
+                 agent on it",
+                mode.as_str(),
+                req.harness.as_str()
+            )));
+        }
+        Ok(LaunchAgentRequest {
+            permission_mode: mode,
+            ..req.clone()
+        })
     }
 
     /// The folder `req` launches in, resolved, and beneath `by`'s own when an agent launches it,

@@ -27,7 +27,7 @@ pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode
 use bazhen_protocol::edge::is_key_length;
 pub use bazhen_protocol::ids::{AgentId, AttentionId};
 pub use bazhen_protocol::mail::{AttentionAction, SendMessageResponse};
-pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName};
+pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName, Role};
 pub use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::waits::{CORE_WAITS, is_wait_kind};
 pub use bazhen_store::{
@@ -289,6 +289,14 @@ pub struct Launch {
     /// so a label holds an id or a configuration's name, a task's id or a role's name, and never
     /// a person's words, not even as a slug.
     pub labels: BTreeMap<LabelWord, LabelWord>,
+    /// The agent that launches it, if one does: the launch is recorded as that agent's, held to
+    /// its launch limits, in a folder beneath its own and in its permission mode, and answered
+    /// once it has settled. A launch made for an agent's call is always that agent's own.
+    pub by: Option<AgentId>,
+    /// The role the core records the agent in, checked against the roles it reads. Only while
+    /// the core still records an agent's role and serves it on the agent, and gone when it stops:
+    /// only the work layer's delegation sets it. The prompt is still the layer's own.
+    pub role: Option<Role>,
 }
 
 impl fmt::Debug for Launch {
@@ -305,6 +313,8 @@ impl fmt::Debug for Launch {
             .field("permission_mode", &self.permission_mode)
             .field("prompt_len", &self.prompt.len())
             .field("label_keys", &self.labels.keys().collect::<Vec<_>>())
+            .field("by", &self.by)
+            .field("role", &self.role)
             .finish()
     }
 }
@@ -447,6 +457,15 @@ impl Handle {
             let rule = LAYER_KEY_RULE.to_owned();
             return Err(LaunchError::Refused(Refused(AgentError::Invalid(rule))));
         }
+        let by = match (&actor, launch.by) {
+            (LayerActor::Agent(caller), Some(by)) if &by != caller => {
+                let only =
+                    format!("an agent's call launches only as that agent, {caller}, not {by}");
+                return Err(LaunchError::Refused(Refused(AgentError::Invalid(only))));
+            }
+            (LayerActor::Agent(caller), _) => Some(caller.clone()),
+            (_, by) => by,
+        };
         let agents = Arc::clone(self.agents.get().ok_or(LaunchError::Unavailable)?);
         let req = LaunchAgentRequest {
             idempotency_key: format!("layer:{}:{}", self.layer, launch.idempotency_key),
@@ -455,7 +474,7 @@ impl Handle {
             project: launch.project,
             theme: launch.theme,
             name: launch.name,
-            role: None,
+            role: launch.role,
             compact_window_tokens: launch.compact_window_tokens,
             model: launch.model,
             permission_mode: launch.permission_mode,
@@ -484,9 +503,9 @@ impl Handle {
             Ok((out, queued.into_inner()))
         };
         let launched = agents
-            .completing(
-                move |agents| async move { Ok(agents.launch_given(&req, given, also).await) },
-            )
+            .completing(move |agents| async move {
+                Ok(agents.launch_given(&req, given, by.as_ref(), also).await)
+            })
             .await;
         match launched {
             Ok(Ok((answer, wrote))) => Ok((
@@ -1474,7 +1493,8 @@ mod tests {
     use tower::ServiceExt as _;
 
     use super::*;
-    use crate::agents::tests::{Fixture, Setup, setup_with};
+    use crate::agents::tests::{Fixture, Setup, request, setup_with};
+    use crate::config::LaunchLimits;
     use crate::events::{Cursor, Feed, Next};
     use crate::roles::RolesNow;
     use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
@@ -2188,9 +2208,15 @@ mod tests {
     /// The agents, on a store opened with `LAYER`, `stub` serving their harness, and the handle of
     /// what `LAYER` starts, launching on them.
     fn launching(stub: &StubHarness) -> (Fixture, WorkCore) {
+        launching_limited(stub, LaunchLimits::default())
+    }
+
+    /// The same, an agent's launches held to `limits`.
+    fn launching_limited(stub: &StubHarness, limits: LaunchLimits) -> (Fixture, WorkCore) {
         let f = setup_with(Setup {
             harnesses: stub.served_as(HarnessId::ClaudeCode),
             layers: SEGMENTS,
+            launch_limits: limits,
             ..Setup::default()
         });
         let agents = Launcher::default();
@@ -2236,6 +2262,8 @@ mod tests {
             permission_mode: None,
             prompt: "Keep the notes short.".to_owned(),
             labels: BTreeMap::new(),
+            by: None,
+            role: None,
         }
     }
 
@@ -2640,6 +2668,272 @@ mod tests {
                 ],
             )
         );
+    }
+
+    /// An agent the human launched in `~/repo`, in permission mode `mode`, for a layer's launch to
+    /// be by.
+    fn launcher(f: &Fixture, key: &str, mode: Option<PermissionMode>) -> AgentId {
+        let asked = LaunchAgentRequest {
+            permission_mode: mode,
+            ..request(key)
+        };
+        runtime().block_on(f.launch(asked)).unwrap().agent_id
+    }
+
+    /// The agent that launched `agent`, as its launch recorded it, and its role and permission
+    /// mode.
+    fn launched_as(
+        f: &Fixture,
+        agent: &AgentId,
+    ) -> (Option<String>, Option<Role>, Option<PermissionMode>) {
+        let reader = f.store.reader().unwrap();
+        let reads = reader.reads();
+        let event = reads
+            .events(0, 1000)
+            .unwrap()
+            .into_iter()
+            .find(|e| e.kind == "agent.launched" && e.entity_id == agent.as_str())
+            .unwrap();
+        let payload: serde_json::Value = serde_json::from_str(&event.payload).unwrap();
+        let launch = reads.agent_launch(agent.as_str()).unwrap().unwrap();
+        (
+            payload["launchedBy"].as_str().map(str::to_owned),
+            launch.role,
+            launch.permission_mode,
+        )
+    }
+
+    /// What the core refused a layer's launch with, if it refused it.
+    fn refusal<T>(launched: Result<T, LaunchError<AppendError>>) -> Option<AgentError> {
+        match launched {
+            Err(LaunchError::Refused(Refused(err))) => Some(err),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn launches_an_agent_by_another_as_its_own_in_its_mode_and_the_role_given_on_the_prompt_given()
+    {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let by = launcher(&f, "k-0", Some(PermissionMode::Plan));
+        let ours = Launch {
+            by: Some(by.clone()),
+            role: Some(Role::worker()),
+            ..launch("k-1")
+        };
+        let agent = runtime()
+            .block_on(core.launch(ours, keeping))
+            .unwrap()
+            .0
+            .agent_id;
+        let instructions = stub
+            .launches
+            .lock()
+            .unwrap()
+            .last()
+            .and_then(|l| l.instructions.clone());
+        assert_eq!(
+            (launched_as(&f, &agent), instructions),
+            (
+                (
+                    Some(by.as_str().to_owned()),
+                    Some(Role::worker()),
+                    Some(PermissionMode::Plan)
+                ),
+                Some("Keep the notes short.".to_owned())
+            )
+        );
+    }
+
+    #[test]
+    fn refuses_a_launch_by_an_agent_past_its_limits_outside_its_folder_or_out_of_its_mode() {
+        let stub = StubHarness::new(pull());
+        let limits = LaunchLimits {
+            max_launched: 1,
+            max_depth: 3,
+        };
+        let (f, core) = launching_limited(&stub, limits);
+        let by = launcher(&f, "k-0", Some(PermissionMode::Plan));
+        let by_it = |key: &str| Launch {
+            by: Some(by.clone()),
+            ..launch(key)
+        };
+        runtime()
+            .block_on(core.launch(by_it("k-1"), keeping))
+            .unwrap();
+        let before = f.types().len();
+        let asked = [
+            by_it("k-2"),
+            Launch {
+                cwd: "~".to_owned(),
+                ..by_it("k-3")
+            },
+            Launch {
+                permission_mode: Some(PermissionMode::AcceptEdits),
+                ..by_it("k-4")
+            },
+            Launch {
+                harness: HarnessId::Codex,
+                ..by_it("k-5")
+            },
+            Launch {
+                role: Some(Role::parse("nobody").unwrap()),
+                ..launch("k-6")
+            },
+        ];
+        let refused = asked
+            .into_iter()
+            .map(|asked| refusal(runtime().block_on(core.launch(asked, keeping))))
+            .collect::<Vec<_>>();
+        let home = f
+            .store
+            .reader()
+            .unwrap()
+            .reads()
+            .agent_cwd(by.as_str())
+            .unwrap()
+            .unwrap();
+        let home = std::path::Path::new(&home)
+            .parent()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let root = format!("{home}/repo");
+        assert_eq!(
+            (refused, f.types().len()),
+            (
+                vec![
+                    Some(AgentError::Conflict(
+                        "1 agents you launched are still open, the most at once (1): close one \
+                         you no longer need to launch another"
+                            .to_owned()
+                    )),
+                    Some(AgentError::Forbidden(format!(
+                        "an agent launches agents only under the directory it was launched in, \
+                         {root}: {home} is not under it"
+                    ))),
+                    Some(AgentError::Invalid(format!(
+                        "{by} runs in permission mode plan, so an agent it launches runs in it \
+                         too, not in permission mode acceptEdits"
+                    ))),
+                    Some(AgentError::Invalid(format!(
+                        "{by} runs in permission mode plan, which codex doesn't take, so it \
+                         can't launch an agent on it"
+                    ))),
+                    Some(AgentError::Invalid(
+                        "no role is defined as nobody: bazhen roles lists them".to_owned()
+                    )),
+                ],
+                before
+            )
+        );
+    }
+
+    #[test]
+    fn launches_for_an_agent_s_call_only_as_that_agent_and_for_the_human_s_as_given() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let [caller, other] = ["k-0", "k-00"].map(|key| launcher(&f, key, None));
+        let agents = Launcher::default();
+        agents.get_or_init(|| Arc::clone(&f.agents));
+        let owner = f.store.owner(LAYER.name).unwrap();
+        let route = RouteCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let (agent, human) = (
+            route.acting_for(&Caller(Some(caller.clone()))),
+            route.acting_for(&Caller(None)),
+        );
+        let launched = |acting: &ActingCore, asked: Launch| {
+            runtime()
+                .block_on(acting.launch(asked, keeping))
+                .map(|(answer, _)| answer.agent_id)
+        };
+        let as_itself = launched(&agent, launch("k-1")).unwrap();
+        let as_other = launched(
+            &agent,
+            Launch {
+                by: Some(other.clone()),
+                ..launch("k-2")
+            },
+        );
+        let wider = launched(
+            &agent,
+            Launch {
+                permission_mode: Some(PermissionMode::AcceptEdits),
+                ..launch("k-3")
+            },
+        );
+        let for_other = launched(
+            &human,
+            Launch {
+                by: Some(other.clone()),
+                ..launch("k-4")
+            },
+        )
+        .unwrap();
+        drop(core);
+        assert_eq!(
+            (
+                launched_as(&f, &as_itself).0,
+                refusal(as_other),
+                refusal(wider),
+                launched_as(&f, &for_other).0,
+            ),
+            (
+                Some(caller.as_str().to_owned()),
+                Some(AgentError::Invalid(format!(
+                    "an agent's call launches only as that agent, {caller}, not {other}"
+                ))),
+                Some(AgentError::Invalid(format!(
+                    "{caller} runs in the harness's own default, so an agent it launches runs \
+                     in it too, not in permission mode acceptEdits"
+                ))),
+                Some(other.as_str().to_owned()),
+            )
+        );
+    }
+
+    #[test]
+    fn answers_a_repeat_of_an_agent_s_launch_still_starting_once_it_has_settled() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let by = launcher(&f, "k-0", None);
+        let held = crate::terminals::fake::Held::shut();
+        let holding = held.clone();
+        f.fake().set(|state| state.hold_creates = Some(holding));
+        let asked = || Launch {
+            by: Some(by.clone()),
+            ..launch("k-1")
+        };
+        let (first, again) = runtime().block_on(async {
+            let tracker = TaskTracker::new();
+            let run = |core: WorkCore, asked: Launch| {
+                tracker.spawn(async move { core.launch(asked, keeping).await })
+            };
+            let first = run(core.clone(), asked());
+            held.reached().await;
+            let starting = f
+                .store
+                .reader()
+                .unwrap()
+                .reads()
+                .events(0, 1000)
+                .unwrap()
+                .into_iter()
+                .rev()
+                .find(|e| e.kind == "agent.launched")
+                .unwrap()
+                .entity_id;
+            let again = run(core.clone(), asked());
+            // Until the repeat waits on the first's turn, or, held to no settling, has answered.
+            while !f.agents.waits_on(&starting) && !again.is_finished() {
+                tokio::task::yield_now().await;
+            }
+            held.go.add_permits(1);
+            (first.await.unwrap().unwrap(), again.await.unwrap().unwrap())
+        });
+        assert_eq!((again.0, again.1), (first.0, None));
     }
 
     #[test]

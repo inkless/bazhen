@@ -1727,6 +1727,7 @@ pub(crate) mod tests {
                     prompt: given.clone(),
                     labels: std::collections::BTreeMap::new(),
                 },
+                None,
                 nothing,
             ))
             .unwrap()
