@@ -255,7 +255,8 @@ fn opened(root: &Path, below: &Path) -> io::Result<File> {
     if !*SUPPORTED.get_or_init(|| supported().is_ok()) {
         return Err(io::ErrorKind::Unsupported.into());
     }
-    let flags = OFlags::NOFOLLOW_ANY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY;
+    // O_NOFOLLOW_ANY refuses a link at the file too; beside O_NOFOLLOW, macOS answers EINVAL.
+    let flags = OFlags::NOFOLLOW_ANY | OFlags::NONBLOCK | OFlags::NOCTTY;
     File::options()
         .read(true)
         .custom_flags(flags.bits().cast_signed())
