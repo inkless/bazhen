@@ -255,6 +255,17 @@ if [ "$2" = run ]; then
   [ "${NEXTEST_EXPERIMENTAL_LIBTEST_JSON:-}" = 1 ] || exit 101
   # A run that ends before any test starts, saying why on stderr, as a rail or capped that stops.
   if [ "${STUB_RUN_FAILS:-}" = 1 ]; then echo "stub nextest: couldn't start the run" >&2; exit 1; fi
+  if [ "${STUB_MUTATED_RUN_FAILS:-}" = 1 ] && grep -q MUTATED crates/x/src/lib.rs; then
+    echo "stub nextest: couldn't start the run under the mutant" >&2
+    exit 1
+  fi
+  # A run with the mutant undone after one under it, as the recheck of a kill is, that ends so.
+  if grep -q MUTATED crates/x/src/lib.rs; then
+    : > "$STUB_LOG.mutated"
+  elif [ "${STUB_UNDONE_RUN_FAILS:-}" = 1 ] && [ -e "$STUB_LOG.mutated" ]; then
+    echo "stub nextest: couldn't start the run with the mutant undone" >&2
+    exit 1
+  fi
   # As a build of only some crates fails where the workspace's, unifying more features, builds.
   case "$*" in *--package*) [ "${STUB_NARROW_BUILD_FAILS:-}" = 1 ] && exit 101 ;; esac
   echo "RUN IN: $(pwd)" >> "$STUB_LOG"

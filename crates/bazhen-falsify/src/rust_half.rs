@@ -1278,7 +1278,7 @@ impl Unmutated {
                 passing
             ));
         }
-        let had = RunHad {
+        let had = RunHad::Unmutated {
             judging,
             narrowed: self.passed_wide.is_some(),
         };
@@ -1306,36 +1306,58 @@ impl Unmutated {
     }
 }
 
-/// How the unmutated run was had: whether it judged the tests at all, and whether the run its
-/// result came from built only the crates they need, though a run with the whole workspace
-/// followed it.
+/// Which run of the new Rust tests a result came from.
 #[derive(Clone, Copy)]
-struct RunHad {
-    judging: bool,
-    narrowed: bool,
+enum RunHad<'a> {
+    /// The unmutated run: whether it judged the tests at all, and whether the run its result came
+    /// from built only the crates they need, though a run with the whole workspace followed it.
+    Unmutated { judging: bool, narrowed: bool },
+    /// A run under the mutant named.
+    Mutated(&'a str),
+    /// The rerun of the tests that failed under the mutant named, with it undone.
+    Undone(&'a str),
 }
 
-/// What to say of the unmutated run when it ended non-zero with no test result: how it ended, and
-/// the end of what it said on stderr, where capped and the rail that starts it say why they
-/// stopped. A test that never ran is judged INVALID like one that failed, and nothing else tells
-/// the two apart. `None` when there was no run, for a run that passed or gave a result, whose
-/// output is told of its test, and for one stopped at its time cap, which its verdict says.
-fn unreached(ran: &Ran, events: &[TestEvent], had: RunHad) -> Option<String> {
-    if !had.judging || ran.exit == Some(0) || ran.timed_out || !events.is_empty() {
+/// What to say of a run of the new Rust tests when it ended non-zero with no test result: how it
+/// ended, and the end of what it said on stderr, where capped and the rail that starts it say why
+/// they stopped. A run that never started is judged like one whose tests all failed, or under a
+/// mutant like one that killed none, and nothing else tells the two apart. `None` when there was
+/// no run, for a run that passed or gave a result, whose output is told of its test, for one
+/// stopped at its time cap, which its verdict says, and for a mutant cargo couldn't compile:
+/// cargo-mutants lists many, and each kills no test because it builds none.
+fn unreached(ran: &Ran, events: &[TestEvent], had: RunHad<'_>) -> Option<String> {
+    let unbuilt = matches!(had, RunHad::Mutated(_))
+        && ran
+            .err
+            .lines()
+            .any(|l| l.starts_with("error: could not compile "));
+    if matches!(had, RunHad::Unmutated { judging: false, .. })
+        || unbuilt
+        || ran.exit == Some(0)
+        || ran.timed_out
+        || !events.is_empty()
+    {
         return None;
     }
     let how = ran.exit.map_or_else(
         || "was ended by a signal".to_owned(),
         |code| format!("exited {code}"),
     );
-    let which = if had.narrowed {
-        ", built with only the crates they need,"
-    } else {
-        ""
+    let which = match had {
+        RunHad::Unmutated {
+            narrowed: false, ..
+        } => "the unmutated run of the new Rust tests".to_owned(),
+        RunHad::Unmutated { narrowed: true, .. } => {
+            "the unmutated run of the new Rust tests, built with only the crates they need,"
+                .to_owned()
+        }
+        RunHad::Mutated(mutant) => format!("the run of the new Rust tests under mutant `{mutant}`"),
+        RunHad::Undone(mutant) => {
+            format!("the rerun of the new Rust tests with mutant `{mutant}` undone")
+        }
     };
     Some(format!(
-        "falsify: the unmutated run of the new Rust tests{which} gave no test result: it {how}, \
-         and the end of what it said was:\n{}",
+        "falsify: {which} gave no test result: it {how}, and the end of what it said was:\n{}",
         indented_tail(&without_capped_report(&ran.err))
     ))
 }
@@ -1534,7 +1556,11 @@ impl MutantRuns<'_> {
                     self.runner
                         .run_tests(self.scope, &nextest_filter(confirmed), self.limits)?;
                 leaks.judge(&recheck, confirmed, "recheck");
-                let passes_again = passing(&test_events(&recheck.out, self.targets));
+                let rechecked = test_events(&recheck.out, self.targets);
+                if let Some(why) = unreached(&recheck, &rechecked, RunHad::Undone(&mutant.name)) {
+                    say(&why);
+                }
+                let passes_again = passing(&rechecked);
                 for t in confirmed.iter().filter(|t| passes_again(t)) {
                     killed_by.insert(t.key(), (cut.index, mutant.name.clone()));
                 }
@@ -1623,10 +1649,14 @@ impl MutantRuns<'_> {
             let tried = self
                 .runner
                 .run_tests(self.scope, &nextest_filter(tests), self.limits)?;
+            let events = test_events(&tried.out, self.targets);
+            if let Some(why) = unreached(&tried, &events, RunHad::Mutated(&mutant.name)) {
+                say(&why);
+            }
             built = built.take().or(tried.built_in);
             out_of_time |= tried.timed_out;
             out_of_memory |= tried.memory_killed;
-            let failed: BTreeSet<String> = test_events(&tried.out, self.targets)
+            let failed: BTreeSet<String> = events
                 .iter()
                 .filter(|r| failed_on_assertion(r, |f, l| self.test_code.holds(&original, f, l)))
                 .map(|r| r.test.clone())
@@ -1979,66 +2009,101 @@ mod tests {
     use crate::text::PRINTED_LINE_MAX;
 
     #[test]
-    fn says_how_an_unmutated_run_that_gave_no_test_result_ended_and_the_end_of_what_it_said() {
+    fn says_how_a_run_that_gave_no_test_result_ended_and_the_end_of_what_it_said() {
         let ran = |exit, err: &str| Ran {
             exit,
             err: err.to_owned(),
             ..Ran::default()
         };
         let err = "capped: peak 1 MiB of 6.0 GiB\nscripts/xtask.sh: couldn't make /t/lock\n";
-        let judged = RunHad {
+        let judged = RunHad::Unmutated {
             judging: true,
             narrowed: false,
         };
         let said = |which: &str, how: &str, tail: &str| {
             Some(format!(
-                "falsify: the unmutated run of the new Rust tests{which} gave no test result: it \
-                 {how}, and the end of what it said was:\n{tail}"
+                "falsify: {which} gave no test result: it {how}, and the end of what it said \
+                 was:\n{tail}"
             ))
         };
-        let narrowed = RunHad {
+        let narrowed = RunHad::Unmutated {
+            judging: true,
             narrowed: true,
-            ..judged
         };
+        // A name, not a place: a failure whose report names a place in product code isn't the
+        // test's own.
+        let mutant = "replace b -> u8 with 0";
+        let unmutated = "the unmutated run of the new Rust tests";
+        let lock = "  scripts/xtask.sh: couldn't make /t/lock";
+        // A mutant cargo can't compile, which kills no test; the same with the mutant undone
+        // would be a break of the tree's own.
+        let unbuilt = "error[E0308]: mismatched types\n\
+                       error: could not compile `x` (lib) due to 1 previous error\n";
         assert_eq!(
             [
                 unreached(&ran(Some(1), err), &[], judged),
                 unreached(&ran(None, ""), &[], judged),
                 unreached(&ran(Some(101), err), &[], narrowed),
+                unreached(&ran(Some(1), err), &[], RunHad::Mutated(mutant)),
+                unreached(&ran(None, err), &[], RunHad::Undone(mutant)),
+                unreached(&ran(Some(101), unbuilt), &[], RunHad::Undone(mutant)),
             ],
             [
-                said("", "exited 1", "  scripts/xtask.sh: couldn't make /t/lock"),
-                said("", "was ended by a signal", "  (nothing)"),
+                said(unmutated, "exited 1", lock),
+                said(unmutated, "was ended by a signal", "  (nothing)"),
                 said(
-                    ", built with only the crates they need,",
+                    "the unmutated run of the new Rust tests, built with only the crates they \
+                     need,",
                     "exited 101",
-                    "  scripts/xtask.sh: couldn't make /t/lock"
+                    lock
+                ),
+                said(
+                    &format!("the run of the new Rust tests under mutant `{mutant}`"),
+                    "exited 1",
+                    lock
+                ),
+                said(
+                    &format!("the rerun of the new Rust tests with mutant `{mutant}` undone"),
+                    "was ended by a signal",
+                    lock
+                ),
+                said(
+                    &format!("the rerun of the new Rust tests with mutant `{mutant}` undone"),
+                    "exited 101",
+                    "  error[E0308]: mismatched types\n  error: could not compile `x` (lib) due to 1 \
+                     previous error"
                 ),
             ]
         );
-        // No run, a run that passed or gave a result, whose output is told of its test, and one
-        // stopped at its time cap, which its verdict says, say nothing of the kind.
+        // No run, a run that passed or gave a result, whose output is told of its test, one
+        // stopped at its time cap, which its verdict says, and a mutant that doesn't build say
+        // nothing of the kind.
         let targets = BTreeMap::from([("bazhen-x::bazhen_x".to_owned(), "bazhen-x".to_owned())]);
         let started = test_events(
             r#"{"type":"test","event":"started","name":"bazhen-x::bazhen_x$tests::t"}"#,
             &targets,
         );
-        let unjudged = RunHad {
+        let unjudged = RunHad::Unmutated {
             judging: false,
-            ..judged
+            narrowed: false,
         };
-        let capped = Ran {
+        let capped = || Ran {
             timed_out: true,
             ..ran(None, err)
         };
+        let mutated = RunHad::Mutated(mutant);
         assert_eq!(
             [
                 unreached(&Ran::default(), &[], unjudged),
                 unreached(&ran(Some(0), err), &[], judged),
                 unreached(&ran(Some(100), err), &started, judged),
-                unreached(&capped, &[], judged),
+                unreached(&capped(), &[], judged),
+                unreached(&ran(Some(0), err), &[], mutated),
+                unreached(&ran(Some(100), err), &started, mutated),
+                unreached(&capped(), &[], mutated),
+                unreached(&ran(Some(101), unbuilt), &[], mutated),
             ],
-            [None, None, None, None]
+            [None, None, None, None, None, None, None, None]
         );
     }
 

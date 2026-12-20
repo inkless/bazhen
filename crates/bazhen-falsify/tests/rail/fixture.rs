@@ -501,6 +501,13 @@ pub(crate) const IN_PRODUCT: &str = "crates/x/src/lib.rs:5:5";
 pub(crate) const IN_UNCHANGED_PRODUCT: &str = "crates/x/src/lib.rs:2:5";
 
 /// A cargo-mutants listing entry for a mutant of `b` that makes its `    2` into `    0`.
+/// `said`, for a failure's message, with the fixture library's path written `<lib>`. Falsify
+/// takes a failure whose report names a place outside test code, as a mutant of the library is
+/// named, as no assertion of the test's own, so it would judge such a test's control broken.
+pub(crate) fn unplaced(said: &str) -> String {
+    said.replace(LIB, "<lib>")
+}
+
 pub(crate) fn mutant_of_b(name: &str) -> Value {
     mutant_of_b_as(name, "    2", "    0 /* MUTATED */")
 }
