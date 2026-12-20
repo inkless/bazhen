@@ -95,13 +95,15 @@ HEAVY_CRATES = [
 [CFG_ALLOWED]
 test = "nextest and clippy's --all-targets build the test configuration"
 feature = """\
-  bazhen-holder's sandbox-tripwire, and the protocol crates' schema, are each on in every test \
-  build, by the crate's dev-dependency on itself, which the workspace's clippy and nextest build; \
-  and off in the crate as it ships, which lint checks too, in each crate's as-shipped pass \
-  (`alone_as_shipped` in crates/bazhen-xtask/src/gate.rs). CFG_VALUES holds it to those, and to \
-  bazhen-host-guard's holders, which is the other way round: on by default, so every build has it \
-  but bazhen-capped's, which takes the crate without it, and bazhen-capped's own two passes lint \
-  the crate with it off"""
+  bazhen-holder's sandbox-tripwire, the protocol crates' schema, and bazhen-daemon's testing (the \
+  parts its tests and a layer's build the daemon from, src/testing.rs), are each on in every test \
+  build, by the crate's dev-dependency on itself (bazhen-daemon's testing by bazhen-work's too), \
+  which the workspace's clippy and nextest build; and off in the crate as it ships, which lint \
+  checks too, in each crate's as-shipped pass (`alone_as_shipped` in \
+  crates/bazhen-xtask/src/gate.rs). CFG_VALUES holds it to those, and to bazhen-host-guard's \
+  holders, which is the other way round: on by default, so every build has it but \
+  bazhen-capped's, which takes the crate without it, and bazhen-capped's own two passes lint the \
+  crate with it off"""
 target_os = """\
   `rust-linux` builds Linux and `rust-macos` builds macOS, each running clippy and nextest; \
   CFG_VALUES holds it to those two"""
@@ -109,7 +111,7 @@ target_os = """\
 # The values a CFG_ALLOWED key that takes one may be given: only those a gate builds.
 [CFG_VALUES]
 target_os = ["linux", "macos"]
-feature = ["holders", "sandbox-tripwire", "schema"]
+feature = ["holders", "sandbox-tripwire", "schema", "testing"]
 
 # The modules that may define a macro_rules! macro, each with why. Clippy doesn't lint inside a
 # macro's expansion, so a macro of ours wrapping `.unwrap()` hides it from `unwrap_used`; a macro

@@ -5,6 +5,8 @@
 #[cfg(test)]
 mod commute;
 mod config;
+#[cfg(test)]
+mod daemon;
 mod mail;
 mod migrations;
 mod roles;
