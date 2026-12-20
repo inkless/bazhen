@@ -175,6 +175,13 @@ inherits = "release"
 lto = true
 codegen-units = 1
 
+# Line tables, not full debuginfo: a backtrace still names each frame's function, file and line,
+# and the test build's memory peak drops well below its cap. In `dev`, which `test` inherits, so
+# that `cargo build` and the tests build each crate once between them: docs/standards/rust.md
+# § Build profiles.
+[profile.dev]
+debug = "line-tables-only"
+
 # Every daemon start hashes the whole holder build with bazhen-client's SHA-256, and a debug
 # holder is tens of megabytes: unoptimized, that hash is most of a test daemon's start.
 [profile.dev.package.bazhen-client]

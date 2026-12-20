@@ -837,6 +837,15 @@ object, still fails the stream with 1011.
 The root `Cargo.toml` holds the profiles, and `ROOT_TABLES` in
 `crates/bazhen-standards/src/manifests.rs` pins them.
 
+- **`dev`**, which `test` inherits, keeps line tables, not full debuginfo
+  (`debug = "line-tables-only"`): a panic's backtrace still names each frame's function, file and
+  line, but a debugger sees no locals. The test gates' build is the largest a gate makes, and its
+  peak is mostly the LLVM codegen of bazhen-daemon's unit tests. In test-real's container at 8
+  jobs, line tables peaked at 3.8-4.0 GiB of the 6 GiB cap, where full debuginfo peaked at
+  4.1-4.8, and built in 42-51 s against 55-72. The setting is in `dev`, not a `test` profile of its
+  own: `test` applies to every crate `cargo test` builds, dependencies too, so a `test` that differs
+  from `dev` makes `cargo build` (`make build-holder`, the holder the containment tests start) and
+  the tests build each crate twice.
 - **`release`** builds the binaries `make build-*` builds: the ones `make dev` runs, and the ones
   the api, e2e, test-real and falsify suites run. nextest's own test binaries build the `dev`
   profile. `release` uses thin LTO over 16 codegen units, so cross-crate inlining happens with

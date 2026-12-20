@@ -52,7 +52,10 @@ pub const LICENSE: &str = "MIT OR Apache-2.0";
 /// profile every build here uses, thin LTO over all cores; the holder's, which must unwind: the
 /// holder catches a panic in its terminal engine and replaces the engine, and under `abort` the
 /// panic would end the holder and hang its terminal up; and `dist`, full LTO over one codegen unit,
-/// for a binary shipped to users. bazhen-client is optimized in `dev`, which `test` inherits:
+/// for a binary shipped to users. `dev`, which `test` inherits, keeps line tables, not full
+/// debuginfo: backtraces keep each frame's function, file and line, and the test gates' build
+/// stays well under its memory cap; a `test` profile of its own would make `cargo build` and the
+/// tests build every crate twice. bazhen-client is optimized in `dev`, which `test` inherits:
 /// every daemon start hashes the whole holder build with bazhen-client's SHA-256, and a debug
 /// holder is tens of megabytes, so unoptimized that hash is most of a test daemon's start. Any
 /// other table (a patch, a test profile) is refused.
@@ -81,6 +84,9 @@ panic = "unwind"
 inherits = "release"
 lto = true
 codegen-units = 1
+
+[profile.dev]
+debug = "line-tables-only"
 
 [profile.dev.package.bazhen-client]
 opt-level = 3
