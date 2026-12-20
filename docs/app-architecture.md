@@ -253,10 +253,12 @@ the packaged build on a stock machine.
 **Routes.** One typed table, each route with a parser, a builder and typed search params, read
 through one hook, on path URLs: `/needs-you`, `/agents/:id`, `/shells/:id`, `/tasks`,
 `/tasks/:id`, `/settings`; later `/projects/:id`, `/notebook/*path`. Routes never take `/v1`,
-`/assets` or `/files`, where `/files/…` _(planned, with `/v1/files`)_ serves sandboxed files and
-must never reach the app. The daemon serves the page for every other GET, a path with dots
-included _(planned; today only a path whose last segment has no dot)_. Deep links and
-notifications open the same paths.
+`/assets` or `/files`. The daemon never answers a path under `/v1` or `/files` with the page,
+so `/files/…` _(planned, with `/v1/files`)_ is its sandboxed-file route's alone: a grant URL
+reaches its file or a 404, never the app. Under `/assets` a path is the bundle's file or a 404.
+The daemon serves the page for every other GET, a path with dots included, so
+`/notebook/notes/plan.md` reaches the app. The three names are matched as sent: `/V1/…` and
+`/%66iles/…` reach no route, and load the page. Deep links and notifications open the same paths.
 
 **Size classes** _(planned; today the one threshold is `ONE_PANE`, in
 `apps/web/src/shells/layout.ts`)_. One source, web-ui's `viewport.ts`: `compact` (under 700 px wide or 500 tall),

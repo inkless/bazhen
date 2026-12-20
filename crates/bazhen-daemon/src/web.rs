@@ -1,7 +1,9 @@
-//! The built web client, for every GET or HEAD that reached no API route. A path that names no
-//! file loads the app, so a reload on any of its views works; a missing asset is a 404, never the
-//! app served as a script. The bundle is read on each request, so a rebuild needs no restart, and
-//! a daemon started before the first build serves it once it exists.
+//! The built web client, for every GET or HEAD that reached no API route. A path whose first
+//! segment is `v1` or `files` is a route's, never the app's, so a URL there can only reach what its
+//! route serves. Under `assets` a path is that file or a 404, never the app served as a script. Any
+//! other path is the bundle's file there or, failing one, the app, dots and all, so a reload on any
+//! of its views works. The bundle is read on each request, so a rebuild needs no restart, and a
+//! daemon started before the first build serves it once it exists.
 //!
 //! The path is read as it was sent. The TypeScript daemon's router decoded escapes, and the URL
 //! parser in front of it dropped `.` and `..` segments; a browser sends neither for the bundle's
@@ -19,8 +21,13 @@ use bazhen_protocol::nullable::Nullable;
 /// What the page answers when there is no bundle to serve.
 pub(crate) const NOT_BUILT: &str = "The web app isn't built. Run `make build`, then reload.";
 
-/// Vite names these by their content, so a new build never reuses a name.
-const ASSETS: &str = "/assets/";
+/// The first segments of a path the app never takes: the API's, and the file grants'. Matched as
+/// sent, as the router matches them: any other spelling reaches no route, and loads the app.
+const ROUTED: [&str; 2] = ["v1", "files"];
+
+/// The first segment of the bundle's scripts and styles. Vite names these by their content, so a
+/// new build never reuses a name.
+const ASSETS: &str = "assets";
 
 /// On every page response: no sniffing a type, no referrer, and no framing by another site.
 const HEADERS: [(&str, &str); 3] = [
@@ -149,10 +156,10 @@ pub(crate) fn app(bundle: &Bundle, state: &State) -> (Nullable<String>, Option<S
 
 /// The page at the request's path, from the bundle at `root`.
 pub(crate) async fn page(bundle: Arc<Bundle>, request: Request) -> Response {
-    if !matches!(*request.method(), Method::GET | Method::HEAD) {
+    let path = request.uri().path().to_owned();
+    if !matches!(*request.method(), Method::GET | Method::HEAD) || ROUTED.contains(&first(&path)) {
         return crate::routes::not_found();
     }
-    let path = request.uri().path().to_owned();
     match tokio::task::spawn_blocking(move || look(&bundle, &path)).await {
         Ok(Page::File { body, kind, asset }) => {
             let cache = if asset {
@@ -198,14 +205,12 @@ fn look(bundle: &Bundle, path: &str) -> Page {
         return Page::NotBuilt;
     }
     let root = bundle.dist();
-    let asset = path.starts_with(ASSETS);
-    // A path naming a file that isn't there is a 404; only a view's path loads the app.
-    let view = !asset && !path.rsplit('/').next().unwrap_or(path).contains('.');
+    let asset = first(path) == ASSETS;
     let file = bundled(root, path).or_else(|| {
-        if view {
-            bundled(root, "/index.html")
-        } else {
+        if asset {
             None
+        } else {
+            bundled(root, "/index.html")
         }
     });
     match file {
@@ -216,6 +221,11 @@ fn look(bundle: &Bundle, path: &str) -> Page {
         },
         None => Page::Missing,
     }
+}
+
+/// The first segment of a request's path, as it was sent.
+fn first(path: &str) -> &str {
+    path.split('/').nth(1).unwrap_or_default()
 }
 
 /// A path segment that can name only a file inside the directory it is in. A NUL can't reach a
@@ -333,6 +343,7 @@ mod tests {
     const HOST: &str = "127.0.0.1:7900";
     const INDEX: &str = "<!doctype html><title>Bazhen</title>";
     const SCRIPT: &str = "console.log('app')";
+    const ICON: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>";
 
     /// This process's uid, which the daemon serves a bundle for.
     fn me() -> u32 {
@@ -357,6 +368,7 @@ mod tests {
         std::fs::create_dir_all(root.join("assets")).unwrap();
         std::fs::write(root.join("index.html"), INDEX).unwrap();
         std::fs::write(root.join("assets/index-abc123.js"), SCRIPT).unwrap();
+        std::fs::write(root.join("icon.svg"), ICON).unwrap();
         std::fs::write(root.join(".env"), "SECRET=1").unwrap();
         std::fs::write(dir.join("secret.txt"), "SECRET=1").unwrap();
         std::os::unix::fs::symlink(dir.join("secret.txt"), root.join("linked.txt")).unwrap();
@@ -366,7 +378,7 @@ mod tests {
         for entry in [&root, &root.join("assets")] {
             chmod(entry, 0o755);
         }
-        for file in [".env", "index.html", "assets/index-abc123.js"] {
+        for file in [".env", "index.html", "icon.svg", "assets/index-abc123.js"] {
             chmod(&root.join(file), 0o644);
         }
         for file in ["assets/up%2fsecret.txt", "assets/up\\secret.txt"] {
@@ -407,7 +419,7 @@ mod tests {
     }
 
     /// An answer's status, the headers asked for, and its body as text.
-    #[derive(Debug, PartialEq, Eq)]
+    #[derive(Debug, Clone, PartialEq, Eq)]
     struct Answer {
         status: u16,
         headers: Vec<Option<String>>,
@@ -492,6 +504,141 @@ mod tests {
     }
 
     #[test]
+    fn loads_the_app_on_a_path_with_dots_so_a_notebook_file_s_path_reaches_it() {
+        let dir = TempDir::new("web");
+        let router = daemon(&bundle(&dir), true);
+        let read = [
+            "content-type",
+            "cache-control",
+            "content-security-policy",
+            "x-content-type-options",
+            "referrer-policy",
+        ];
+        let page = Answer {
+            status: 200,
+            headers: [
+                "text/html; charset=utf-8",
+                "no-cache",
+                "frame-ancestors 'none'",
+                "nosniff",
+                "no-referrer",
+            ]
+            .map(|v| Some(v.to_owned()))
+            .to_vec(),
+            body: INDEX.to_owned(),
+        };
+        let answers = ["/notebook/notes/plan.md", "/favicon.ico", "/a.b/c"]
+            .map(|path| asking(&router, "GET", path, &[], &read));
+        assert_eq!(answers, [page.clone(), page.clone(), page]);
+    }
+
+    #[test]
+    fn answers_a_head_on_a_deep_path_with_the_pages_headers_and_no_body() {
+        let dir = TempDir::new("web");
+        let router = daemon(&bundle(&dir), true);
+        let read = ["content-type", "cache-control", "content-security-policy"];
+        assert_eq!(
+            asking(&router, "HEAD", "/notebook/notes/plan.md", &[], &read),
+            Answer {
+                status: 200,
+                headers: [
+                    "text/html; charset=utf-8",
+                    "no-cache",
+                    "frame-ancestors 'none'"
+                ]
+                .map(|v| Some(v.to_owned()))
+                .to_vec(),
+                body: String::new(),
+            }
+        );
+    }
+
+    #[test]
+    fn never_loads_the_app_under_files_or_assets_but_does_on_a_name_that_only_starts_so() {
+        let dir = TempDir::new("web");
+        let router = daemon(&bundle(&dir), true);
+        let refused = [
+            "/files",
+            "/files/",
+            "/files/grant/plan.md",
+            "/files/grant/notes",
+            "/assets",
+            "/assets/",
+            "/assets/index-gone.js",
+            "/assets/view",
+        ]
+        .map(|path| {
+            let answer = ask(&router, "GET", path, &[]);
+            (answer.status, answer.body.contains(INDEX))
+        });
+        assert_eq!(refused, [(404, false); 8]);
+        let beside =
+            ["/filesx/a", "/assetsy", "/v1x/a.md"].map(|path| ask(&router, "GET", path, &[]));
+        assert_eq!(
+            beside.map(|answer| (answer.status, answer.body == INDEX)),
+            [(200, true); 3]
+        );
+    }
+
+    #[test]
+    fn answers_a_files_path_with_a_plain_404_while_the_app_isnt_built() {
+        let empty = TempDir::new("web-unbuilt");
+        let router = daemon(&unbuilt(&empty), true);
+        let answers = ["/files/grant/plan.md", "/notebook/plan.md"].map(|path| {
+            let answer = ask(&router, "GET", path, &[]);
+            (answer.status, answer.body == NOT_BUILT)
+        });
+        assert_eq!(answers, [(404, false), (404, true)]);
+    }
+
+    /// A reserved name is matched as the request sent it, as the router matches `/v1`: any other
+    /// spelling reaches no route, so it is the app's to answer.
+    #[test]
+    fn loads_the_app_on_any_other_spelling_of_a_reserved_name() {
+        let dir = TempDir::new("web");
+        let router = daemon(&bundle(&dir), false);
+        let spellings = [
+            "/V1/health",
+            "/%76%31/health",
+            "/Files/grant/plan.md",
+            "/%66iles/grant/plan.md",
+            "/ASSETS/index-abc123.js",
+        ]
+        .map(|path| ask(&router, "GET", path, &[]).body == INDEX);
+        assert_eq!(spellings, [true; 5]);
+        let sent = [
+            "/v1/health",
+            "/files/grant/plan.md",
+            "/assets/index-abc123.js",
+        ]
+        .map(|path| ask(&router, "GET", path, &[]).body == INDEX);
+        assert_eq!(sent, [false; 3]);
+    }
+
+    #[test]
+    fn serves_a_file_at_the_bundles_root_as_itself() {
+        let dir = TempDir::new("web");
+        let router = daemon(&bundle(&dir), true);
+        assert_eq!(
+            asking(
+                &router,
+                "GET",
+                "/icon.svg",
+                &[],
+                &["content-type", "cache-control"]
+            ),
+            Answer {
+                status: 200,
+                headers: vec![
+                    Some("image/svg+xml; charset=utf-8".to_owned()),
+                    Some("no-cache".to_owned()),
+                ],
+                body: ICON.to_owned(),
+            }
+        );
+    }
+
+    #[test]
     fn caches_hashed_assets_for_good_and_the_apps_page_not_at_all() {
         let dir = TempDir::new("web");
         let router = daemon(&bundle(&dir), true);
@@ -518,8 +665,12 @@ mod tests {
     fn answers_a_missing_file_404_rather_than_serving_the_apps_page_in_its_place() {
         let dir = TempDir::new("web");
         let router = daemon(&bundle(&dir), true);
-        let statuses = ["/assets/index-gone.js", "/favicon.ico", "/assets/view"]
-            .map(|path| ask(&router, "GET", path, &[]).status);
+        let statuses = [
+            "/assets/index-gone.js",
+            "/assets/gone/index.html",
+            "/assets/view",
+        ]
+        .map(|path| ask(&router, "GET", path, &[]).status);
         assert_eq!(statuses, [404; 3]);
     }
 
@@ -550,10 +701,7 @@ mod tests {
         let dir = TempDir::new("web");
         let router = daemon(&bundle(&dir), true);
         let answers = ["/.env", "/linked.txt"].map(|path| ask(&router, "GET", path, &[]));
-        assert_eq!(
-            answers.map(|a| (a.status, a.body.contains("SECRET"))),
-            [(404, false); 2]
-        );
+        assert_eq!(answers.map(|a| a.body), [INDEX; 2].map(str::to_owned));
     }
 
     #[test]
