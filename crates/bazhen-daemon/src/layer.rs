@@ -321,8 +321,8 @@ impl fmt::Debug for Launch {
 
 /// The rule a layer's own key holds to, as a refusal of its launch names it. A launch's key is
 /// kept beside the layer's once keys, which start with `once:`.
-pub const LAYER_KEY_RULE: &str = "a layer's idempotencyKey is 1 to 200 characters, and a launch's doesn't start with once: or \
-     deliver:";
+pub const LAYER_KEY_RULE: &str = "a layer's idempotencyKey is 1 to 200 characters, and a launch's doesn't start with once:, \
+     deliver: or by:";
 
 /// Why a layer's launch launched nothing.
 #[derive(Debug, thiserror::Error)]
@@ -453,7 +453,8 @@ impl Handle {
         E: Send + 'static,
     {
         let key = &launch.idempotency_key;
-        if !is_key_length(key) || key.starts_with("once:") || key.starts_with("deliver:") {
+        let kept_apart = ["once:", "deliver:", "by:"];
+        if !is_key_length(key) || kept_apart.iter().any(|start| key.starts_with(start)) {
             let rule = LAYER_KEY_RULE.to_owned();
             return Err(LaunchError::Refused(Refused(AgentError::Invalid(rule))));
         }
@@ -468,7 +469,12 @@ impl Handle {
         };
         let agents = Arc::clone(self.agents.get().ok_or(LaunchError::Unavailable)?);
         let req = LaunchAgentRequest {
-            idempotency_key: format!("layer:{}:{}", self.layer, launch.idempotency_key),
+            // An agent's key is its own: another agent giving the same one launches an agent of
+            // its own, never answered with the first's.
+            idempotency_key: match &by {
+                Some(by) => format!("layer:{}:by:{by}:{}", self.layer, launch.idempotency_key),
+                None => format!("layer:{}:{}", self.layer, launch.idempotency_key),
+            },
             harness: launch.harness,
             cwd: launch.cwd,
             project: launch.project,
@@ -690,6 +696,9 @@ impl WorkCore {
     /// the transaction that records it, its writes the system's: a refusal of either records
     /// nothing. Its answer is the launch's, and what `also` answered, none for a repeat of the
     /// key, which answers what the first launch did without running `also` again.
+    ///
+    /// It takes [`Launch::by`] as given, so never launch for a route's caller through it: an
+    /// agent's call launches through [`ActingCore::launch`], which launches only as that agent.
     ///
     /// # Errors
     ///
@@ -2850,6 +2859,14 @@ mod tests {
                 .map(|(answer, _)| answer.agent_id)
         };
         let as_itself = launched(&agent, launch("k-1")).unwrap();
+        let naming_itself = launched(
+            &agent,
+            Launch {
+                by: Some(caller.clone()),
+                ..launch("k-5")
+            },
+        )
+        .unwrap();
         let as_other = launched(
             &agent,
             Launch {
@@ -2876,11 +2893,13 @@ mod tests {
         assert_eq!(
             (
                 launched_as(&f, &as_itself).0,
+                launched_as(&f, &naming_itself).0,
                 refusal(as_other),
                 refusal(wider),
                 launched_as(&f, &for_other).0,
             ),
             (
+                Some(caller.as_str().to_owned()),
                 Some(caller.as_str().to_owned()),
                 Some(AgentError::Invalid(format!(
                     "an agent's call launches only as that agent, {caller}, not {other}"
@@ -2891,6 +2910,85 @@ mod tests {
                 ))),
                 Some(other.as_str().to_owned()),
             )
+        );
+    }
+
+    #[test]
+    fn launches_an_agent_of_its_own_for_each_agent_giving_one_key() {
+        let stub = StubHarness::new(pull());
+        let (f, _core) = launching(&stub);
+        let [first, second] = ["k-0", "k-00"].map(|key| launcher(&f, key, None));
+        let agents = Launcher::default();
+        agents.get_or_init(|| Arc::clone(&f.agents));
+        let owner = f.store.owner(LAYER.name).unwrap();
+        let route = RouteCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let [by_first, by_second, again] = [&first, &second, &first].map(|by| {
+            runtime()
+                .block_on(
+                    route
+                        .acting_for(&Caller(Some(by.clone())))
+                        .launch(launch("k-1"), keeping),
+                )
+                .unwrap()
+                .0
+                .agent_id
+        });
+        assert_eq!(
+            (
+                by_first != by_second,
+                again == by_first,
+                launched_as(&f, &by_first).0,
+                launched_as(&f, &by_second).0,
+            ),
+            (
+                true,
+                true,
+                Some(first.as_str().to_owned()),
+                Some(second.as_str().to_owned()),
+            ),
+            "each agent's key its own, a repeat of it answered with its own launch"
+        );
+    }
+
+    #[test]
+    fn refuses_a_launch_by_an_agent_that_has_ended_and_answers_its_repeat_as_first() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let by = launcher(&f, "k-0", Some(PermissionMode::AcceptEdits));
+        let launched = |key: &str| {
+            runtime()
+                .block_on(core.launch(
+                    Launch {
+                        by: Some(by.clone()),
+                        ..launch(key)
+                    },
+                    keeping,
+                ))
+                .map(|(answer, _)| answer.agent_id)
+        };
+        let first = launched("k-1").unwrap();
+        let ended = by.clone();
+        runtime()
+            .block_on(f.store.run(move |store| {
+                store.write(|w| {
+                    w.append(&bazhen_store::NewEvent::Agent {
+                        agent: ended,
+                        actor: "system".to_owned(),
+                        change: bazhen_store::AgentChange::Lost,
+                    })
+                })
+            }))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (launched("k-1").ok(), refusal(launched("k-2"))),
+            (
+                Some(first),
+                Some(AgentError::Conflict(format!(
+                    "{by} is lost, so it launches no agent"
+                )))
+            ),
+            "a repeat answered as first, in the mode first launched in; a new launch refused"
         );
     }
 
@@ -3044,7 +3142,7 @@ mod tests {
     fn refuses_a_launch_whose_own_key_starts_as_the_layer_s_once_keys_do() {
         let stub = StubHarness::new(pull());
         let (f, core) = launching(&stub);
-        let said = ["once:k-1", "deliver:k-1", "once", "k-1:once:"].map(|key| {
+        let said = ["once:k-1", "deliver:k-1", "by:k-1", "once", "k-1:once:"].map(|key| {
             match runtime().block_on(core.launch(launch(key), keeping)) {
                 Ok(_) => Ok(()),
                 Err(LaunchError::Refused(refused)) => Err(refused.to_string()),
@@ -3054,7 +3152,11 @@ mod tests {
         let refused = Err(LAYER_KEY_RULE.to_owned());
         assert_eq!(
             (said, stub.launches.lock().unwrap().len(), notes_of(&f)),
-            ([refused.clone(), refused, Ok(()), Ok(())], 2, 2)
+            (
+                [refused.clone(), refused.clone(), refused, Ok(()), Ok(())],
+                2,
+                2
+            )
         );
     }
 

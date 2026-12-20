@@ -737,7 +737,10 @@ impl Agents {
             let (answer, _, wrote) = self.launch_recorded(req, None, Some(given), also).await?;
             return Ok((answer, wrote));
         };
-        let req = &self.in_launchers_mode(req, by).await?;
+        let req = &match self.as_first_asked(req).await? {
+            Some(first) => first,
+            None => self.in_launchers_mode(req, by).await?,
+        };
         let (answer, settled, wrote) = self
             .launch_recorded(req, Some(by), Some(given.clone()), also)
             .await?;
@@ -756,8 +759,29 @@ impl Agents {
         }
     }
 
+    /// `req` as the launch first answered under its key was asked, for a repeat of it: in the mode
+    /// the first was launched in where `req` names none, so the repeat is answered as the first
+    /// was, whatever has become of its launcher since. `None` for a key not yet answered.
+    async fn as_first_asked(
+        &self,
+        req: &LaunchAgentRequest,
+    ) -> Result<Option<LaunchAgentRequest>, AgentError> {
+        let key = req.idempotency_key.clone();
+        let prior = self.write(move |w| Ok(w.recall(&key)?)).await?;
+        Ok(prior.map(|prior| {
+            let first = serde_json::from_value::<LaunchRecord>(prior)
+                .ok()
+                .and_then(|prior| prior.request.permission_mode);
+            LaunchAgentRequest {
+                permission_mode: req.permission_mode.or(first),
+                ..req.clone()
+            }
+        }))
+    }
+
     /// `req` in the permission mode of `by`, who launches it, so no agent widens what it may do
-    /// by launching one: refused where it asks for another, or `by`'s doesn't fit its harness.
+    /// by launching one: refused where it asks for another, or `by`'s doesn't fit its harness,
+    /// and for a launcher that has ended or is ending, which launches nothing.
     async fn in_launchers_mode(
         &self,
         req: &LaunchAgentRequest,
@@ -768,7 +792,11 @@ impl Agents {
             .deps
             .tracker
             .spawn_blocking(move || -> Result<_, AgentError> {
-                Ok(store.reader()?.reads().agent_launch(id.as_str())?)
+                let reader = store.reader()?;
+                let reads = reader.reads();
+                Ok(reads
+                    .agent_launch(id.as_str())?
+                    .zip(reads.agent_state(id.as_str())?))
             })
             .await
             .map_err(|err| {
@@ -778,6 +806,12 @@ impl Agents {
                 ))
             })??
             .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?;
+        let (launcher, state) = launcher;
+        if crate::mail::CLOSED_CALLER.contains(&state.as_str()) {
+            return Err(AgentError::Conflict(format!(
+                "{by} is {state}, so it launches no agent"
+            )));
+        }
         let mode = launcher.permission_mode;
         let named = |mode: Option<PermissionMode>| {
             mode.map_or_else(
