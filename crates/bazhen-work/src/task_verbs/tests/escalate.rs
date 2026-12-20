@@ -1,14 +1,15 @@
 //! `POST /v1/escalations`, its cases ported from the TypeScript daemon's tests.
 
 use bazhen_protocol::ids::AttentionId;
-use bazhen_protocol::mail_events::AttentionClosedReason;
+use bazhen_protocol::mail::AttentionKind;
+use bazhen_protocol::mail_events::{AttentionClosedReason, AttentionOpened};
 
 use super::*;
 
 /// Asks, as `caller`, that `summary` be put in the human's inbox, about `task` when it names one.
 fn escalate_as(
     f: &Fixture,
-    caller: Option<&AgentId>,
+    by: Option<&AgentId>,
     key: &str,
     summary: &str,
     task: Option<&str>,
@@ -18,8 +19,8 @@ fn escalate_as(
         body["taskId"] = json!(task);
     }
     let response = f.runtime.block_on(escalate(
-        State(f.shared.clone()),
-        Some(Extension(Caller(caller.cloned()))),
+        State(f.core.clone()),
+        Extension(caller(by.cloned())),
         Bytes::from(body.to_string()),
     ));
     let status = response.status().as_u16();
@@ -44,9 +45,10 @@ fn raised_id(answer: &(u16, Value)) -> String {
 fn escalations(f: &Fixture) -> Vec<(String, String, Option<String>, String)> {
     sql(f, |db| {
         db.prepare(
-            "SELECT id, agent_session_id, task_id, summary FROM attention_items
-             WHERE kind = 'escalation' AND state = 'open' AND main_agent = 1
-             ORDER BY created_event_id",
+            "SELECT a.id, a.agent_session_id, coalesce(a.task_id, e.task_id), a.summary
+             FROM attention_items a LEFT JOIN escalations e ON e.attention_id = a.id
+             WHERE a.kind = 'escalation' AND a.state = 'open' AND a.main_agent = 1
+             ORDER BY a.created_event_id",
         )?
         .query_map((), |row| {
             Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
@@ -75,7 +77,7 @@ fn leading_a_subtask(f: &Fixture, agent: &AgentId) -> (String, String, String) {
 
 #[test]
 fn raises_an_agents_escalation_about_its_own_task_in_the_humans_inbox_answering_its_id() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
     let id = raised_id(&escalate_as(
@@ -98,7 +100,7 @@ fn raises_an_agents_escalation_about_its_own_task_in_the_humans_inbox_answering_
 
 #[test]
 fn refuses_the_human_and_an_agent_escalating_about_a_task_not_its_own_recording_nothing() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
     let before = events(&f);
@@ -117,7 +119,7 @@ fn refuses_the_human_and_an_agent_escalating_about_a_task_not_its_own_recording_
 
 #[test]
 fn refuses_an_escalation_from_an_agent_gone_or_about_no_task_or_one_not_open() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
     assert_eq!(
@@ -143,7 +145,7 @@ fn refuses_an_escalation_from_an_agent_gone_or_about_no_task_or_one_not_open() {
 
 #[test]
 fn refuses_a_second_open_escalation_about_the_same_task_or_none_but_takes_one_about_another() {
-    let f = fixture(pull());
+    let f = fixture();
     let first = made(&f, "c1", "b");
     let second = made(&f, "c2", "b");
     granted_id(&assign_as(&f, None, &first, "a1", f.to.as_str(), "worker"));
@@ -179,7 +181,7 @@ fn refuses_a_second_open_escalation_about_the_same_task_or_none_but_takes_one_ab
 
 #[test]
 fn refuses_a_sixth_open_escalation_after_one_already_asking_and_takes_one_once_one_is_dismissed() {
-    let f = fixture(pull());
+    let f = fixture();
     let tasks: Vec<String> = (0..5)
         .map(|n| owned_by(&f, &f.to, &format!("c{n}")))
         .collect();
@@ -199,12 +201,10 @@ fn refuses_a_sixth_open_escalation_after_one_already_asking_and_takes_one_once_o
     let again = refused(&escalate_as(&f, Some(&f.to), "e7", "Why?", Some(&tasks[0])));
     let sixth = refused(&escalate_as(&f, Some(&f.to), "e5", "Why?", None));
     let first = AttentionId::parse(&ids[0]).unwrap();
-    f.runtime
-        .block_on(f.shared.store.run(move |store| {
-            store.write(|w| w.close_attention(&first, AttentionClosedReason::Dismissed, "user"))
-        }))
-        .unwrap()
-        .unwrap();
+    on_store(&f, move |store| {
+        store.write(|w| w.close_attention(&first, AttentionClosedReason::Dismissed, "user"))
+    })
+    .unwrap();
     assert_eq!(
         (
             again,
@@ -229,26 +229,48 @@ fn refuses_a_sixth_open_escalation_after_one_already_asking_and_takes_one_once_o
 }
 
 #[test]
+fn takes_an_escalation_about_a_task_whose_last_one_was_dismissed_though_its_task_stays_on_record() {
+    let f = fixture();
+    let task = owned_by(&f, &f.to, "c");
+    let first = raised_id(&escalate_as(&f, Some(&f.to), "e1", "Why?", Some(&task)));
+    let dismissed = AttentionId::parse(&first).unwrap();
+    on_store(&f, move |store| {
+        store.write(|w| w.close_attention(&dismissed, AttentionClosedReason::Dismissed, "user"))
+    })
+    .unwrap();
+    let kept: i64 = sql(&f, |db| {
+        db.query_row("SELECT count(*) FROM escalations", (), |row| row.get(0))
+    });
+    let again = escalate_as(&f, Some(&f.to), "e2", "Why?", Some(&task));
+    assert_eq!((kept, again.0), (1, 200), "{}", again.1);
+    assert_eq!(
+        escalations(&f)
+            .into_iter()
+            .map(|(id, _, about, _)| (id, about))
+            .collect::<Vec<_>>(),
+        [(raised_id(&again), Some(task))]
+    );
+}
+
+#[test]
 fn neither_matches_nor_counts_an_open_item_of_another_kind_on_the_agent() {
-    let f = fixture(pull());
+    let f = fixture();
     let agent = f.to.clone();
-    f.runtime
-        .block_on(f.shared.store.run(move |store| {
-            store.write(|w| {
-                w.open_attention(AttentionOpened {
-                    agent_id: agent,
-                    summary: "Task done.".to_owned(),
-                    kind: Some(AttentionKind::TaskDone),
-                    task_id: None,
-                    message_id: None,
-                    tool_use_id: None,
-                    main_agent: true,
-                    detail: None,
-                })
+    on_store(&f, move |store| {
+        store.write(|w| {
+            w.open_attention(AttentionOpened {
+                agent_id: agent,
+                summary: "Task done.".to_owned(),
+                kind: Some(AttentionKind::TaskDone),
+                task_id: None,
+                message_id: None,
+                tool_use_id: None,
+                main_agent: true,
+                detail: None,
             })
-        }))
-        .unwrap()
-        .unwrap();
+        })
+    })
+    .unwrap();
     raised_id(&escalate_as(&f, Some(&f.to), "e0", "Why?", None));
     for n in 1..5 {
         let task = owned_by(&f, &f.to, &format!("c{n}"));
@@ -272,7 +294,7 @@ fn neither_matches_nor_counts_an_open_item_of_another_kind_on_the_agent() {
 
 #[test]
 fn counts_an_escalation_a_lift_raised_on_the_agent_toward_its_cap() {
-    let f = fixture(pull());
+    let f = fixture();
     let (task, lead, sub) = leading_a_subtask(&f, &f.to);
     assert_eq!(unassign_as(&f, None, &task, "u", &lead).0, 200);
     let lifted: Vec<Option<String>> = escalations(&f).into_iter().map(|e| e.2).collect();
@@ -303,17 +325,17 @@ fn counts_an_escalation_a_lift_raised_on_the_agent_toward_its_cap() {
 
 #[test]
 fn refuses_an_owner_that_no_longer_holds_its_subtask_before_and_after_it_moves_up() {
-    let f = fixture(pull());
+    let f = fixture();
     let (_, lead, sub) = leading_a_subtask(&f, &f.to);
     let ended = AssignmentId::parse(&lead).unwrap();
     f.runtime
-        .block_on(f.shared.store.run(move |store| {
-            store.write(|w| w.end_assignment(None, &ended, AssignmentEndedReason::Unassigned))
+        .block_on(crate::testing::system(&f).write(move |tx| {
+            crate::store::task_verbs::end_assignment(tx, &ended, AssignmentEndedReason::Unassigned)
         }))
         .unwrap()
         .unwrap();
     let stranded = refused(&escalate_as(&f, Some(&f.to), "e1", "Mine?", Some(&sub)));
-    let g = fixture(pull());
+    let g = fixture();
     let (task, lead, moved) = leading_a_subtask(&g, &g.to);
     assert_eq!(unassign_as(&g, None, &task, "u", &lead).0, 200);
     let mine = |task: &str| (403, format!("{task} is not one of your tasks"));
@@ -328,25 +350,23 @@ fn refuses_an_owner_that_no_longer_holds_its_subtask_before_and_after_it_moves_u
 
 #[test]
 fn keeps_an_item_about_no_task_the_store_names_apart_from_an_escalation_about_none() {
-    let f = fixture(pull());
+    let f = fixture();
     let agent = f.to.clone();
-    f.runtime
-        .block_on(f.shared.store.run(move |store| {
-            store.write(|w| {
-                w.open_attention(AttentionOpened {
-                    agent_id: agent,
-                    summary: "s".to_owned(),
-                    kind: Some(AttentionKind::Escalation),
-                    task_id: Some("not a task".to_owned()),
-                    message_id: None,
-                    tool_use_id: None,
-                    main_agent: true,
-                    detail: None,
-                })
+    on_store(&f, move |store| {
+        store.write(|w| {
+            w.open_attention(AttentionOpened {
+                agent_id: agent,
+                summary: "s".to_owned(),
+                kind: Some(AttentionKind::Escalation),
+                task_id: Some("not a task".to_owned()),
+                message_id: None,
+                tool_use_id: None,
+                main_agent: true,
+                detail: None,
             })
-        }))
-        .unwrap()
-        .unwrap();
+        })
+    })
+    .unwrap();
     for n in 0..3 {
         let task = owned_by(&f, &f.to, &format!("c{n}"));
         raised_id(&escalate_as(
@@ -389,7 +409,7 @@ fn keeps_an_item_about_no_task_the_store_names_apart_from_an_escalation_about_no
 
 #[test]
 fn answers_a_replayed_escalation_as_it_first_did_and_refuses_its_key_for_another() {
-    let f = fixture(pull());
+    let f = fixture();
     let first = escalate_as(&f, Some(&f.to), "e", "Why?", None);
     assert_eq!(
         [
@@ -413,7 +433,7 @@ fn answers_a_replayed_escalation_as_it_first_did_and_refuses_its_key_for_another
 
 #[test]
 fn shows_the_human_an_escalation_on_one_line_without_control_characters_and_refuses_none_left() {
-    let f = fixture(pull());
+    let f = fixture();
     let task = made(&f, "c", "b");
     granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
     raised_id(&escalate_as(

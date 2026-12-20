@@ -13,7 +13,8 @@ use serde_json::{Value, json};
 use super::*;
 use crate::testing::{acting, on_store, segment};
 
-// PORTING: mod broadcast; mod delegate; mod delegate_launch; mod escalate;
+mod escalate;
+// PORTING: mod broadcast; mod delegate; mod delegate_launch;
 
 /// The daemon, its store opened with the work layer, and the handle the layer's routes are given.
 pub(super) struct Fixture {
