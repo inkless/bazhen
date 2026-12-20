@@ -421,9 +421,9 @@ fn rust_controls_needed(found: &Found<'_>) -> Vec<String> {
             "\nNo mutant of the change showed these Rust tests can fail, and no control's break \
              held for them, so each needs a control of its own: a commit on the branch whose \
              message holds a ```diff block breaking code the test's crate compiles outside its \
-             tests, and a line naming the test by its full path. Falsify applies the break, and \
-             the test must pass at HEAD, fail twice under it on an assertion of its own, and pass \
-             again once it is undone:\n{}",
+             tests, or a script at the top of scripts/ that code names, and a line naming the \
+             test by its full path. Falsify applies the break, and the test must pass at HEAD, \
+             fail twice under it on an assertion of its own, and pass again once it is undone:\n{}",
             indented(&lines)
         ));
     }
@@ -811,10 +811,11 @@ mod tests {
                     "\nNo mutant of the change showed these Rust tests can fail, and no control's \
                      break held for them, so each needs a control of its own: a commit on the \
                      branch whose message holds a ```diff block breaking code the test's crate \
-                     compiles outside its tests, and a line naming the test by its full path. \
-                     Falsify applies the break, and the test must pass at HEAD, fail twice under \
-                     it on an assertion of its own, and pass again once it is undone:\n  Control: \
-                     m::tests::t: <what you broke> -> <how it failed>"
+                     compiles outside its tests, or a script at the top of scripts/ that code \
+                     names, and a line naming the test by its full path. Falsify applies the \
+                     break, and the test must pass at HEAD, fail twice under it on an assertion of \
+                     its own, and pass again once it is undone:\n  Control: m::tests::t: <what \
+                     you broke> -> <how it failed>"
                         .to_owned(),
                     "\nThese Rust tests' names keep them from running alone, so neither a mutant \
                      nor a control can judge them. Rename each, to a name no other test in its \

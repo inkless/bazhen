@@ -38,7 +38,8 @@ runs.
    `git commit --cleanup=verbatim` so the block keeps its blank lines:
    `Control: <module::path::test_name>: <what you broke> -> <how the test failed>`.
    Falsify applies the break, and the test must fail twice on its assertion, then pass once it is
-   undone. Break product code the crate builds outside its tests, never a `#[cfg(test)]` item,
+   undone. Break product code the crate builds outside its tests, or a script at the top of
+   `scripts/` that code names (not cargo's runner), never a `#[cfg(test)]` item,
    a block a `cfg!(test)` decides, a test-only module, a module behind a dev-only feature, a
    dev-dependency or a build script, and add no `#[track_caller]`: falsify refuses those. Nor a
    function only a `cfg!`-gated block calls, which falsify can't tell from product code. A
