@@ -1130,16 +1130,16 @@ What differs:
   though a test module inside a compiled file does. Not one that `.cargo/config.toml` names, as
   cargo's runner that starts every test binary falsify runs, nor one `standards/signals.toml`
   names, both as HEAD has them; and a change to a script's whole-line `#` comments alone, its
-  `#!` line aside, changes no code. Then,
-  after the unmutated run and before any mutant, it applies each break at HEAD: the test must
-  fail under it twice on an assertion of its own and pass again once it is undone, and is then
-  CONTROLLED, with the break's commit printed beside it. A break that doesn't hold, a
-  `Control:` commit with no block, or a break the 75 min deadline left unrun leaves the test
-  INVALID, with why. At most 20 commits may carry a Rust control's break, each run up to three
-  times; give the controls of tests that break the same code one commit. A test whose name
-  can't be run alone, or that shares its name in its crate, the base's tests included, takes
-  neither a mutant nor a control: falsify asks to rename it. A `Control:` line naming a Rust
-  test the branch doesn't add names no new test, and fails falsify. A Rust test that replaces a TypeScript test file needs neither a mutant nor a control: the commit that deletes the
+  `#!` line aside, changes no code. Then, after the unmutated run and before any mutant, it applies
+  each break at HEAD: the test must fail under it twice on an assertion of its own and pass again
+  once it is undone, and is then CONTROLLED, with the break's commit printed beside it. A break that
+  doesn't hold, a `Control:` commit with no block, or a break the 75 min deadline left unrun leaves
+  the test INVALID, with why. At most 20 commits may carry a Rust control's break, each run up to
+  three times; give the controls of tests that break the same code one commit. A test whose name
+  can't be run alone, or that shares its name in its crate, the base's tests included, takes neither
+  a mutant nor a control: falsify asks to rename it. A `Control:` line naming a Rust test the branch
+  doesn't add names no new test, and fails falsify.
+  A Rust test that replaces a TypeScript test file needs neither a mutant nor a control: the commit that deletes the
   file and adds the Rust tests says so with one trailer per deleted file, naming it by its path in
   the repository: `Port: tests/cli/tasks.test.ts`. Each new test of an integration test file under `crates/<crate>/tests/` that commit adds, and no later commit changes, that passes unmutated is PORTED, which counts as killed; one that fails unmutated is still INVALID. A commit that also changes a crate's `crates/<crate>/src/` ports nothing: its tests are judged as any new test is. A `Port:` line naming anything but a `*.test.ts` file its own commit deletes, and HEAD doesn't have, fails the check before any test runs. A test moved to another crate or module with its source unchanged is named by a `Moved: <old target> › <old path> -> <new target> › <new path>` line, a side naming a test or a module of them, and is MOVED, which counts as killed, when it passes unmutated and its `fn` item is the base's byte for byte apart from its own indentation (`testing.md` § Controls for INVALID tests). Each test process runs under the cargo runner's
   memory cap (`testing.md` § Memory and time caps), and a mutant whose run had one killed there is

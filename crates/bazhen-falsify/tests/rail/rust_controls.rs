@@ -1,8 +1,8 @@
-//! A new Rust test's control: a commit whose message holds a ```` ```diff ```` block breaking code
-//! the test's crate compiles outside its tests, or a script at the top of `scripts/` that code
-//! names, and a line naming the test by its full path. The
-//! Rust half checks each break before any test runs, then runs it at HEAD: the test must fail
-//! under it twice on an assertion of its own, and pass again once it is undone.
+//! A new Rust test's control: a commit whose message holds a ```` ```diff ```` block breaking
+//! code the test's crate compiles outside its tests, or a script at the top of `scripts/` that
+//! code names, and a line naming the test by its full path. The Rust half checks each break
+//! before any test runs, then runs it at HEAD: the test must fail under it twice on an assertion
+//! of its own, and pass again once it is undone.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
