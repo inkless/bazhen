@@ -83,7 +83,8 @@ impl From<serde_json::Error> for TaskVerbError {
 }
 
 /// Notes the task for its caller, through `acting`, the caller's handle, or answers what its key
-/// was first answered. The note carries the role its agent holds on the task, if any.
+/// was first answered. The note carries the role its agent holds on the task, if any. A key first
+/// used for another note is refused naming the key as the caller gave it.
 ///
 /// # Errors
 ///
@@ -129,6 +130,11 @@ pub(crate) async fn note_task(
             })
         })
         .await?
+        .map_err(|err| match err {
+            // The key as the caller gave it, as the core named it, not as the layer keeps it.
+            TaskVerbError::Once(OnceError::Conflict(_)) => OnceError::Conflict(key).into(),
+            err => err,
+        })
 }
 
 /// A role on a task that a verb gives an agent, its checks already passed.

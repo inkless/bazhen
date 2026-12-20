@@ -12,6 +12,8 @@ mod mail;
 mod migrations;
 mod roles;
 mod store;
+#[cfg(test)]
+mod testing;
 
 use bazhen_daemon::layer::Layer;
 

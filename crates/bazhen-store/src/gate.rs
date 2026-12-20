@@ -95,8 +95,13 @@ fn lock(gate: &Gate) -> MutexGuard<'_, Option<Policy>> {
 }
 
 /// Whether a statement that may touch `owns` may take `context`'s action: read or write a row of
-/// a table of its own, select, recurse or call a function, by itself or through a view or trigger
-/// of its own; nothing else.
+/// a table of its own, select, recurse or call a function, by itself or through a view, trigger
+/// or CTE of its own; nothing else.
+///
+/// SQLite names the view, trigger or CTE a read goes through, so a layer's recursive query names
+/// its CTE among what it owns. That widens nothing: each read inside one is still held to the
+/// layer's own tables, as every statement's is, whether the body was vetted when a migration made
+/// a view or written as the query ran.
 fn decide(owns: &[&str], context: &AuthContext<'_>) -> Authorization {
     let owned = |name: &str| owns.iter().any(|o| o.eq_ignore_ascii_case(name));
     // `count(*)` reads a table with no database named. A layer can't attach one or make a
@@ -482,6 +487,7 @@ mod tests {
         "tally",
         "counted_tally",
         "over_core",
+        "walk",
     ];
     const LAYER: Segment = Segment {
         name: "a layer",
@@ -692,6 +698,49 @@ mod tests {
             })
             .unwrap();
         assert_eq!((purged, tally, denied(over_core)), (true, 7, true));
+    }
+
+    #[test]
+    fn reads_a_layer_s_rows_through_a_cte_it_names_among_what_it_owns_and_no_core_row() {
+        let dir = TempDir::new("gate-cte");
+        let (mut store, _) = layered(&dir);
+        store
+            .write(|w| {
+                w.connection()
+                    .execute("INSERT INTO notes (id, body) VALUES (1, 'a'), (2, 'b')", ())
+            })
+            .unwrap();
+        let owner = store.owner(LAYER.name).unwrap();
+        let walked = |sql: &'static str| {
+            Reader::open(&dir.db("a.db"))
+                .unwrap()
+                .gated(owner, |gated| {
+                    gated.query_row(sql, (), |r| r.get::<_, i64>(0))
+                })
+                .unwrap()
+        };
+        let own = walked(
+            "WITH RECURSIVE walk (id) AS (
+               SELECT id FROM notes WHERE id = 1
+               UNION SELECT n.id FROM notes n JOIN walk ON n.id = walk.id + 1
+             ) SELECT count(*) FROM walk",
+        );
+        let core = walked(
+            "WITH RECURSIVE walk (id) AS (
+               SELECT rowid FROM agent_sessions
+               UNION SELECT id FROM walk WHERE id < 0
+             ) SELECT count(*) FROM walk",
+        );
+        let unowned = walked(
+            "WITH RECURSIVE other (id) AS (
+               SELECT id FROM notes WHERE id = 1
+               UNION SELECT n.id FROM notes n JOIN other ON n.id = other.id + 1
+             ) SELECT count(*) FROM other",
+        );
+        assert_eq!(
+            (own.ok(), denied(core), denied(unowned)),
+            (Some(2), true, true)
+        );
     }
 
     #[test]

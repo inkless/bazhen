@@ -262,15 +262,15 @@ impl TaskReads<'_, '_> {
     pub(crate) fn above_on_tree(self, task: &TaskId) -> Result<Vec<AgentId>, TaskReadError> {
         let rows: Vec<AgentRow> = rows(
             self.0,
-            "WITH RECURSIVE up (id, parent) AS (
+            "WITH RECURSIVE work_up (id, parent) AS (
                SELECT id, parent_task_id FROM tasks WHERE id = ?
                UNION ALL
-               SELECT t.id, t.parent_task_id FROM tasks t JOIN up ON t.id = up.parent
+               SELECT t.id, t.parent_task_id FROM tasks t JOIN work_up ON t.id = work_up.parent
              )
-             SELECT owner_agent_id AS agent FROM tasks WHERE id IN (SELECT id FROM up)
+             SELECT owner_agent_id AS agent FROM tasks WHERE id IN (SELECT id FROM work_up)
                AND owner_agent_id IS NOT NULL
              UNION
-             SELECT agent_session_id FROM assignments WHERE task_id IN (SELECT id FROM up)
+             SELECT agent_session_id FROM assignments WHERE task_id IN (SELECT id FROM work_up)
                AND state = 'active' AND role IN ('coordinator', 'lead')",
             [task.as_str()],
         )?;
@@ -286,13 +286,13 @@ impl TaskReads<'_, '_> {
     pub(crate) fn granters(self, assignment: &AssignmentId) -> Result<Vec<AgentId>, TaskReadError> {
         let rows: Vec<AgentRow> = rows(
             self.0,
-            "WITH RECURSIVE up (id, parent, agent, depth) AS (
+            "WITH RECURSIVE work_up (id, parent, agent, depth) AS (
                SELECT id, parent_assignment_id, agent_session_id, 0 FROM assignments WHERE id = ?
                UNION ALL
-               SELECT a.id, a.parent_assignment_id, a.agent_session_id, up.depth + 1
-                 FROM assignments a JOIN up ON a.id = up.parent
+               SELECT a.id, a.parent_assignment_id, a.agent_session_id, work_up.depth + 1
+                 FROM assignments a JOIN work_up ON a.id = work_up.parent
              )
-             SELECT agent FROM up WHERE depth > 0 ORDER BY depth",
+             SELECT agent FROM work_up WHERE depth > 0 ORDER BY depth",
             [assignment.as_str()],
         )?;
         Ok(rows.into_iter().map(|r| r.agent).collect())
@@ -314,12 +314,13 @@ impl TaskReads<'_, '_> {
         rows(
             self.0,
             &format!(
-                "WITH RECURSIVE under (id) AS (
+                "WITH RECURSIVE work_under (id) AS (
                    SELECT id FROM assignments WHERE parent_assignment_id IN ({marks})
                    UNION
-                   SELECT a.id FROM assignments a JOIN under ON a.parent_assignment_id = under.id
+                   SELECT a.id FROM assignments a
+                     JOIN work_under ON a.parent_assignment_id = work_under.id
                  )
-                 {ASSIGNMENT} WHERE state = 'active' AND id IN (SELECT id FROM under)
+                 {ASSIGNMENT} WHERE state = 'active' AND id IN (SELECT id FROM work_under)
                  ORDER BY created_event_id"
             ),
             rusqlite::params_from_iter(assignments.iter().map(AssignmentId::as_str)),
@@ -335,12 +336,13 @@ impl TaskReads<'_, '_> {
     pub(crate) fn open_subtasks_under(self, task: &TaskId) -> Result<Vec<TaskId>, TaskReadError> {
         let rows: Vec<TaskRow> = rows(
             self.0,
-            "WITH RECURSIVE down (id, depth) AS (
+            "WITH RECURSIVE work_down (id, depth) AS (
                SELECT id, 1 FROM tasks WHERE parent_task_id = ?
                UNION ALL
-               SELECT t.id, down.depth + 1 FROM tasks t JOIN down ON t.parent_task_id = down.id
+               SELECT t.id, work_down.depth + 1 FROM tasks t
+                 JOIN work_down ON t.parent_task_id = work_down.id
              )
-             SELECT d.id FROM down d JOIN tasks t ON t.id = d.id WHERE t.state = 'open'
+             SELECT d.id FROM work_down d JOIN tasks t ON t.id = d.id WHERE t.state = 'open'
              ORDER BY d.depth DESC, t.created_event_id",
             [task.as_str()],
         )?;

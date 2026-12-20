@@ -148,14 +148,14 @@ pub(crate) fn end_assignments(
 pub(crate) fn end_descendants(gated: &Gated<'_>, event: u64) -> Result<(), AppendError> {
     let event = int(event)?;
     gated.execute(
-        "WITH RECURSIVE under (id) AS (
+        "WITH RECURSIVE work_under (id) AS (
            SELECT a.id FROM assignments a JOIN assignments p ON a.parent_assignment_id = p.id
              WHERE p.updated_event_id = ? AND p.state = 'ended'
            UNION
-           SELECT a.id FROM assignments a JOIN under ON a.parent_assignment_id = under.id
+           SELECT a.id FROM assignments a JOIN work_under ON a.parent_assignment_id = work_under.id
          )
          UPDATE assignments SET state = 'ended', end_reason = 'parent_ended', updated_event_id = ?
-         WHERE state = 'active' AND id IN (SELECT id FROM under)",
+         WHERE state = 'active' AND id IN (SELECT id FROM work_under)",
         (event, event),
     )?;
     Ok(())

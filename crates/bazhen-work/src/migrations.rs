@@ -23,8 +23,9 @@ pub(crate) const ADOPTS: &[&str] = &[
     "task_notes_agent",
 ];
 
-/// What the layer's SQL may touch: what it adopts, and the tables its first migration rebuilds
-/// them in.
+/// What the layer's SQL may touch: what it adopts, the tables its first migration rebuilds them
+/// in, and the names its recursive reads give their CTEs, since SQLite names a CTE as what the
+/// reads inside it go through.
 pub(crate) const OWNS: &[&str] = &[
     "tasks",
     "assignments",
@@ -38,6 +39,9 @@ pub(crate) const OWNS: &[&str] = &[
     "tasks_new",
     "assignments_new",
     "task_notes_new",
+    "work_under",
+    "work_up",
+    "work_down",
 ];
 
 #[cfg(test)]

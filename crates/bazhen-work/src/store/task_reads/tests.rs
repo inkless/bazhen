@@ -3,9 +3,11 @@
 use bazhen_protocol::names::Role;
 use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState};
 
+use bazhen_daemon::layer::ActingCore;
+use bazhen_daemon::testing::Daemon;
+
 use super::*;
-use crate::Store;
-use crate::testing::TempDir;
+use crate::testing::{acting, daemon, on_store, system};
 
 pub(crate) fn agent(n: u8) -> AgentId {
     AgentId::parse(&format!("agent_0190a1b2c3d47abc8def0123456789a{n}")).unwrap()
@@ -47,13 +49,17 @@ fn sql(row: &Row) -> String {
     match *row {
         Row::Task(n, state, owner, parent, from, event) => format!(
             "INSERT INTO tasks (id, title, brief, state, owner_agent_id, parent_task_id, note,
-               delegated_from, created_event_id, updated_event_id)
-             VALUES ('{}', 'T{n}', 'brief {n}', '{state}', {}, {}, {}, {}, {event}, {event});",
+               delegated_from, created_event_id, updated_event_id, created_by)
+             VALUES ('{}', 'T{n}', 'brief {n}', '{state}', {}, {}, {}, {}, {event}, {event},
+               {});",
             task(n),
             text(owner.map(|a| agent(a).to_string())),
             text(parent.map(|t| task(t).to_string())),
             text((state != "open").then(|| format!("note {n}"))),
             text(from.map(|a| asgn(a).to_string())),
+            text(Some(
+                owner.map_or_else(|| "user".to_owned(), |a| agent(a).to_string())
+            )),
         ),
         Row::Asgn(n, on, by, role, parent, ended, event) => format!(
             "INSERT INTO assignments (id, task_id, agent_session_id, role, parent_assignment_id,
@@ -68,8 +74,8 @@ fn sql(row: &Row) -> String {
         ),
         Row::Note(event, on, by, role, words, handoff) => format!(
             "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text,
-               handoff)
-             VALUES ({event}, '{}', {}, {}, '{words}', {});",
+               handoff, at)
+             VALUES ({event}, '{}', {}, {}, '{words}', {}, '2026-11-20T00:00:00.000Z');",
             task(on),
             text(by.map(|a| agent(a).to_string())),
             text(role.map(str::to_owned)),
@@ -78,10 +84,112 @@ fn sql(row: &Row) -> String {
     }
 }
 
-/// A store holding agents 1 to 4, twenty events, and `rows` in their order.
-pub(crate) fn holding(rows: &[Row]) -> (TempDir, Store) {
-    let dir = TempDir::new("task-reads");
-    let store = Store::open(&dir.db("tasks.db")).unwrap();
+/// The daemon, its store opened with the layer, holding agents 1 to 4 beside its own, twenty
+/// events more, and rows laid down.
+pub(crate) struct Held {
+    pub(crate) daemon: Daemon,
+}
+
+impl Held {
+    /// What `job` reads through the layer's gate, in one snapshot.
+    pub(crate) fn read<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(TaskReads<'_, '_>) -> T + Send + 'static,
+    ) -> T {
+        self.daemon
+            .runtime
+            .block_on(system(&self.daemon).read(|gated| Ok(job(TaskReads(gated)))))
+            .unwrap()
+            .unwrap()
+    }
+
+    pub(crate) const fn reads(&self) -> HeldReads<'_> {
+        HeldReads(self)
+    }
+
+    /// Runs `sql` on the store, past the gate, as a projection would.
+    pub(crate) fn execute(&self, sql: &str) {
+        let sql = sql.to_owned();
+        on_store(&self.daemon, move |store| {
+            store.write(|w| w.connection().execute_batch(&sql)).unwrap();
+        });
+    }
+
+    /// The count `sql` answers.
+    pub(crate) fn count(&self, sql: &'static str) -> i64 {
+        self.read(move |reads| reads.0.query_row(sql, (), |row| row.get(0)).unwrap())
+    }
+
+    /// The handle `caller`'s verbs act through, the human's as `None`.
+    pub(crate) fn acting(&self, caller: Option<u8>) -> ActingCore {
+        acting(&self.daemon, caller.map(agent).as_ref())
+    }
+}
+
+/// The task reads, each in a snapshot of its own.
+pub(crate) struct HeldReads<'a>(&'a Held);
+
+type Read<T> = Result<T, TaskReadError>;
+
+impl HeldReads<'_> {
+    pub(crate) fn task_view(&self, id: &TaskId) -> Read<Option<bazhen_core::task::TaskView>> {
+        let id = id.clone();
+        self.0.read(move |r| r.task_view(&id))
+    }
+
+    pub(crate) fn stranded(&self) -> Read<Vec<Stranded>> {
+        self.0.read(|r| r.stranded())
+    }
+
+    pub(crate) fn task(&self, id: &TaskId) -> Read<Option<Task>> {
+        let id = id.clone();
+        self.0.read(move |r| r.task(&id))
+    }
+
+    pub(crate) fn open_task_count(&self) -> rusqlite::Result<u64> {
+        self.0.read(|r| r.open_task_count())
+    }
+
+    pub(crate) fn granters(&self, id: &AssignmentId) -> Read<Vec<AgentId>> {
+        let id = id.clone();
+        self.0.read(move |r| r.granters(&id))
+    }
+
+    pub(crate) fn active_under(&self, ids: &[AssignmentId]) -> Read<Vec<Assignment>> {
+        let ids = ids.to_vec();
+        self.0.read(move |r| r.active_under(&ids))
+    }
+
+    pub(crate) fn above_on_tree(&self, id: &TaskId) -> Read<Vec<AgentId>> {
+        let id = id.clone();
+        self.0.read(move |r| r.above_on_tree(&id))
+    }
+
+    pub(crate) fn open_subtasks_under(&self, id: &TaskId) -> Read<Vec<TaskId>> {
+        let id = id.clone();
+        self.0.read(move |r| r.open_subtasks_under(&id))
+    }
+
+    pub(crate) fn pending_handoff(&self, id: &TaskId) -> Read<Option<TaskNote>> {
+        let id = id.clone();
+        self.0.read(move |r| r.pending_handoff(&id))
+    }
+
+    pub(crate) fn task_detail(&self, id: &TaskId) -> Read<Option<TaskDetail>> {
+        let id = id.clone();
+        self.0.read(move |r| r.task_detail(&id))
+    }
+
+    pub(crate) fn active_assignments_of(&self, agent: &AgentId) -> Read<Vec<Assignment>> {
+        let agent = agent.clone();
+        self.0.read(move |r| r.active_assignments_of(&agent))
+    }
+}
+
+/// The daemon with the layer, holding agents 1 to 4, twenty events more, and `rows` in their
+/// order.
+pub(crate) fn holding(rows: &[Row]) -> Held {
+    let held = Held { daemon: daemon() };
     let event = "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
            SELECT id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;";
     let agents = (1..=4).map(|n| {
@@ -94,14 +202,15 @@ pub(crate) fn holding(rows: &[Row]) -> (TempDir, Store) {
     });
     let all: Vec<String> = std::iter::repeat_n(event.to_owned(), 20)
         .chain(std::iter::once(
-            "INSERT INTO environments (id, kind, created_event_id) VALUES ('env_local', 'local', 1);"
+            "INSERT OR IGNORE INTO environments (id, kind, created_event_id)
+             VALUES ('env_local', 'local', 1);"
                 .to_owned(),
         ))
         .chain(agents)
         .chain(rows.iter().map(sql))
         .collect();
-    store.db.execute_batch(&all.concat()).unwrap();
-    (dir, store)
+    held.execute(&all.concat());
+    held
 }
 
 pub(crate) fn role(key: &str) -> Role {
@@ -110,7 +219,7 @@ pub(crate) fn role(key: &str) -> Role {
 
 #[test]
 fn reads_a_task_with_only_its_active_assignments_and_open_subtasks_and_none_for_no_task() {
-    let (_dir, store) = holding(&[
+    let store = holding(&[
         Row::Task(1, "open", Some(1), None, None, 1),
         Row::Asgn(1, 1, 2, "worker", None, None, 2),
         Row::Asgn(2, 1, 3, "reviewer", None, Some("unassigned"), 3),
@@ -147,7 +256,7 @@ fn reads_a_task_with_only_its_active_assignments_and_open_subtasks_and_none_for_
 
 #[test]
 fn strands_an_open_subtask_whose_delegating_assignment_ended_or_whose_parent_changed_owner() {
-    let (_dir, store) = holding(&[
+    let store = holding(&[
         Row::Task(1, "open", Some(1), None, None, 1),
         Row::Asgn(1, 1, 2, "lead", None, None, 2),
         Row::Asgn(2, 1, 3, "lead", None, Some("unassigned"), 3),
@@ -194,7 +303,7 @@ fn strands_an_open_subtask_whose_delegating_assignment_ended_or_whose_parent_cha
 
 #[test]
 fn moves_a_stranded_subtask_to_its_parents_owner_with_what_made_that_one_the_owner() {
-    let (_dir, store) = holding(&[
+    let store = holding(&[
         Row::Task(1, "open", None, None, None, 1),
         Row::Asgn(1, 1, 1, "coordinator", None, None, 2),
         Row::Task(2, "open", Some(1), Some(1), Some(1), 3),
@@ -213,25 +322,22 @@ fn moves_a_stranded_subtask_to_its_parents_owner_with_what_made_that_one_the_own
 
 #[test]
 fn moves_a_stranded_subtask_up_as_delegated_from_none_where_its_parents_names_no_assignment() {
-    let (_dir, store) = holding(&[
+    let store = holding(&[
         Row::Task(1, "open", Some(1), None, None, 1),
         Row::Task(2, "open", Some(2), Some(1), None, 2),
         Row::Asgn(2, 2, 3, "lead", None, Some("unassigned"), 3),
         Row::Task(3, "open", Some(3), Some(2), Some(2), 4),
     ]);
     // An assignment whose id an older store wrote in a shape this one doesn't read as one.
-    store
-        .db
-        .execute_batch(&format!(
-            "INSERT INTO assignments (id, task_id, agent_session_id, role, state,
+    store.execute(&format!(
+        "INSERT INTO assignments (id, task_id, agent_session_id, role, state,
                created_event_id, updated_event_id)
              VALUES ('legacy-7', '{}', '{}', 'lead', 'active', 5, 5);
              UPDATE tasks SET delegated_from = 'legacy-7' WHERE id = '{}';",
-            task(1),
-            agent(2),
-            task(2)
-        ))
-        .unwrap();
+        task(1),
+        agent(2),
+        task(2)
+    ));
     assert_eq!(
         store.reads().stranded().map_err(|err| err.to_string()),
         Ok(vec![Stranded {
@@ -244,7 +350,7 @@ fn moves_a_stranded_subtask_up_as_delegated_from_none_where_its_parents_names_no
 
 #[test]
 fn reads_a_task_as_mail_names_it_and_counts_the_open_ones() {
-    let (_dir, store) = holding(&[
+    let store = holding(&[
         Row::Task(1, "open", Some(1), None, None, 1),
         Row::Task(2, "done", None, Some(1), None, 2),
         Row::Task(3, "open", None, Some(1), None, 3),
@@ -265,7 +371,7 @@ fn reads_a_task_as_mail_names_it_and_counts_the_open_ones() {
 
 #[test]
 fn reads_the_agents_an_assignment_was_granted_under_nearest_first_across_tasks() {
-    let (_dir, store) = holding(&[
+    let store = holding(&[
         Row::Task(1, "open", None, None, None, 1),
         Row::Asgn(1, 1, 1, "coordinator", None, None, 2),
         Row::Asgn(2, 1, 2, "lead", Some(1), None, 3),
@@ -280,7 +386,7 @@ fn reads_the_agents_an_assignment_was_granted_under_nearest_first_across_tasks()
 
 #[test]
 fn finds_each_active_assignment_under_others_however_deep_past_ended_ones() {
-    let (_dir, store) = holding(&[
+    let store = holding(&[
         Row::Task(1, "open", None, None, None, 1),
         Row::Asgn(1, 1, 1, "coordinator", None, None, 2),
         Row::Asgn(2, 1, 2, "lead", Some(1), Some("unassigned"), 3),
@@ -302,7 +408,7 @@ fn finds_each_active_assignment_under_others_however_deep_past_ended_ones() {
 fn reads_the_owners_coordinators_and_leads_of_a_task_and_every_task_above_it() {
     // Agent 1 coordinates, 2 leads and 3 owns, each and nothing else; 4 is a worker, and a lead
     // no longer.
-    let (_dir, store) = holding(&[
+    let store = holding(&[
         Row::Task(1, "open", None, None, None, 1),
         Row::Asgn(1, 1, 1, "coordinator", None, None, 2),
         Row::Asgn(2, 1, 4, "worker", None, None, 3),
@@ -319,7 +425,7 @@ fn reads_the_owners_coordinators_and_leads_of_a_task_and_every_task_above_it() {
 
 #[test]
 fn lists_a_tasks_open_subtasks_however_deep_the_deepest_first() {
-    let (_dir, store) = holding(&[
+    let store = holding(&[
         Row::Task(1, "open", None, None, None, 1),
         Row::Task(2, "open", None, Some(1), None, 2),
         Row::Task(3, "cancelled", None, Some(1), None, 3),
@@ -345,19 +451,19 @@ fn hands_on_the_latest_handoff_written_since_the_task_was_last_granted_and_no_ot
             Row::Note(7, 1, Some(1), Some("worker"), "progress", false),
         ]
     };
-    let (_dir, store) = holding(&rows(4));
+    let store = holding(&rows(4));
     let handed = store.reads().pending_handoff(&task(1)).unwrap();
     assert_eq!(
         handed.map(|n| (n.event_id, n.text)),
         Some((6, "latest".to_owned()))
     );
-    let (_again, regranted) = holding(&rows(8));
+    let regranted = holding(&rows(8));
     assert_eq!(regranted.reads().pending_handoff(&task(1)).unwrap(), None);
 }
 
 #[test]
 fn reads_a_task_in_full_with_every_assignment_its_subtasks_and_its_notes_oldest_first() {
-    let (_dir, store) = holding(&[
+    let store = holding(&[
         Row::Task(1, "done", Some(1), None, None, 1),
         Row::Asgn(1, 1, 2, "worker", None, Some("completed"), 2),
         Row::Asgn(2, 1, 3, "reviewer", None, None, 3),
@@ -406,7 +512,7 @@ fn reads_a_task_in_full_with_every_assignment_its_subtasks_and_its_notes_oldest_
 
 #[test]
 fn reads_an_agents_active_assignments_on_every_task_oldest_first() {
-    let (_dir, store) = holding(&[
+    let store = holding(&[
         Row::Task(1, "open", None, None, None, 1),
         Row::Task(2, "open", None, None, None, 2),
         Row::Asgn(1, 2, 1, "worker", None, None, 3),
@@ -424,28 +530,19 @@ fn reads_an_agents_active_assignments_on_every_task_oldest_first() {
 }
 
 #[test]
-fn reads_a_task_in_full_only_in_a_transaction_of_its_own() {
-    let (_dir, mut store) = holding(&[Row::Task(1, "open", None, None, None, 1)]);
-    let inside = store
-        .write(|w| Ok::<_, rusqlite::Error>(w.reads().task_detail(&task(1)).map(|_| ())))
+fn reads_a_task_in_full_inside_a_write_as_the_write_sees_it() {
+    let held = holding(&[Row::Task(1, "open", None, None, None, 1)]);
+    let title = held
+        .daemon
+        .runtime
+        .block_on(system(&held.daemon).write(|tx| {
+            tx.execute(
+                "UPDATE tasks SET title = 'Renamed' WHERE id = ?",
+                [task(1).as_str()],
+            )?;
+            Ok::<_, TaskReadError>(TaskReads(tx).task_detail(&task(1))?.map(|t| t.title))
+        }))
         .unwrap();
-    assert!(
-        matches!(inside, Err(TaskReadError::Sqlite(_))),
-        "{inside:?}"
-    );
-    assert!(store.reads().task_detail(&task(1)).unwrap().is_some());
-}
-
-#[test]
-fn reads_a_task_in_full_inside_a_writers_transaction_as_the_writer_sees_it() {
-    let (_dir, mut store) = holding(&[Row::Task(1, "open", None, None, None, 1)]);
-    let title = store.write(|w| {
-        w.connection().execute(
-            "UPDATE tasks SET title = 'Renamed' WHERE id = ?",
-            [task(1).as_str()],
-        )?;
-        Ok::<_, TaskReadError>(w.task_detail(&task(1))?.map(|t| t.title))
-    });
     assert_eq!(
         title.map_err(|e| e.to_string()),
         Ok(Some("Renamed".to_owned()))

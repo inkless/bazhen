@@ -138,7 +138,8 @@ impl From<serde_json::Error> for CreateTaskError {
 }
 
 /// Makes `task` for its caller through `acting`, the caller's handle, or answers what its key was
-/// first answered. An agent that can't act, closing or gone, makes none.
+/// first answered. An agent that can't act, closing or gone, makes none. A key first used for
+/// another request is refused naming the key as the caller gave it.
 ///
 /// # Errors
 ///
@@ -160,6 +161,11 @@ pub(crate) async fn create(
             })
         })
         .await?
+        .map_err(|err| match err {
+            // The key as the caller gave it, as the core named it, not as the layer keeps it.
+            CreateTaskError::Once(OnceError::Conflict(_)) => OnceError::Conflict(key).into(),
+            err => err,
+        })
 }
 
 /// Makes `task` in `tx`, before any grant. An agent's subtask is a delegation, which needs the
@@ -254,11 +260,11 @@ pub(crate) fn open(gated: &Gated<'_>, agent: &AgentId) -> rusqlite::Result<bool>
 
 #[cfg(test)]
 mod tests {
-    use crate::redaction::hides_the_secret;
+    use bazhen_daemon::testing::Daemon;
     use serde_json::Value;
 
     use super::*;
-    use crate::testing::TempDir;
+    use crate::testing::{acting, daemon, hides_the_secret, latest_event, on_store, system};
 
     fn fixture() -> Value {
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -278,17 +284,55 @@ mod tests {
         }
     }
 
-    fn kept_request(store: &Store, key: &str) -> String {
-        let kept: String = store
-            .db
-            .query_row(
-                "SELECT response FROM idempotency_keys WHERE key = ?",
-                [key],
-                |row| row.get(0),
-            )
-            .unwrap();
-        let kept: Value = serde_json::from_str(&kept).unwrap();
-        kept["request"].as_str().unwrap().to_owned()
+    fn task(key: &str, caller: Option<&AgentId>) -> NewTask {
+        NewTask {
+            caller: caller.cloned(),
+            key: key.to_owned(),
+            title: "T".to_owned(),
+            brief: "b".to_owned(),
+            parent: None,
+        }
+    }
+
+    fn made(daemon: &Daemon, task: &NewTask) -> Result<CreateTaskResponse, CreateTaskError> {
+        let acting = acting(daemon, task.caller.as_ref());
+        daemon
+            .runtime
+            .block_on(create(&acting, task.clone(), RoleBook::new(Vec::new())))
+    }
+
+    /// The request kept under the store's `key`.
+    fn kept_request(daemon: &Daemon, key: &str) -> String {
+        let key = key.to_owned();
+        on_store(daemon, move |store| {
+            let kept: String = store
+                .write(|w| {
+                    w.connection().query_row(
+                        "SELECT response FROM idempotency_keys WHERE key = ?",
+                        [&key],
+                        |row| row.get(0),
+                    )
+                })
+                .unwrap();
+            let kept: Value = serde_json::from_str(&kept).unwrap();
+            kept["request"].as_str().unwrap().to_owned()
+        })
+    }
+
+    /// Who made task `task`, as its row keeps it, and its owner.
+    fn made_by(daemon: &Daemon, task: &TaskId) -> (String, Option<String>) {
+        let task = task.clone();
+        daemon
+            .runtime
+            .block_on(system(daemon).read(move |db| {
+                db.query_row(
+                    "SELECT created_by, owner_agent_id FROM tasks WHERE id = ?",
+                    [task.as_str()],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+            }))
+            .unwrap()
+            .unwrap()
     }
 
     #[test]
@@ -309,200 +353,197 @@ mod tests {
             let expected = &recorded.iter().find(|(key, _)| *key == task.key).unwrap().1;
             assert_eq!(task.request_text().unwrap(), *expected);
         }
-        let dir = TempDir::new("tasks-kept");
-        let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
+        let daemon = daemon();
         let parent = asked(&log["requests"][0]);
-        store
-            .create_task(&parent, &RoleBook::new(Vec::new()))
-            .unwrap();
+        made(&daemon, &parent).unwrap();
         assert_eq!(
-            kept_request(&store, &parent.key),
+            kept_request(&daemon, &format!("layer:work:once:{}", parent.key)),
             parent.request_text().unwrap()
         );
     }
 
     #[test]
+    fn answers_a_key_the_core_kept_for_the_same_request_as_it_answered_it() {
+        let daemon = daemon();
+        let parent = asked(&fixture()["log"]["requests"][0]);
+        let answered = CreateTaskResponse {
+            task_id: TaskId::mint(1, [7; 16]),
+            assignment_id: None,
+            event_ids: vec![1],
+        };
+        let (key, request, response) = (
+            parent.key.clone(),
+            parent.request_text().unwrap(),
+            answered.clone(),
+        );
+        on_store(&daemon, move |store| {
+            store
+                .write(|w| w.answered(&key, &request, &response))
+                .unwrap();
+        });
+        let before = latest_event(&daemon);
+        let other = NewTask {
+            brief: "else".to_owned(),
+            ..parent.clone()
+        };
+        assert_eq!(made(&daemon, &parent).unwrap(), answered);
+        assert!(matches!(
+            made(&daemon, &other),
+            Err(CreateTaskError::Once(OnceError::Conflict(_)))
+        ));
+        assert_eq!(latest_event(&daemon), before);
+    }
+
+    #[test]
     fn makes_a_task_once_per_key_and_refuses_the_key_for_another_request() {
-        let dir = TempDir::new("tasks-once");
-        let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
+        let daemon = daemon();
         let task = asked(&fixture()["log"]["requests"][0]);
-        let first = store
-            .create_task(&task, &RoleBook::new(Vec::new()))
-            .unwrap();
+        let first = made(&daemon, &task).unwrap();
+        let after = latest_event(&daemon);
         assert_eq!(
             (first.assignment_id.as_ref(), first.event_ids.as_slice()),
-            (None, &[1][..])
+            (None, &[after][..])
         );
-        assert_eq!(
-            store
-                .create_task(&task, &RoleBook::new(Vec::new()))
-                .unwrap(),
-            first
-        );
+        assert_eq!(made(&daemon, &task).unwrap(), first);
         let other = NewTask {
             brief: "else".to_owned(),
             ..task
         };
         assert!(matches!(
-            store.create_task(&other, &RoleBook::new(Vec::new())),
+            made(&daemon, &other),
             Err(CreateTaskError::Once(OnceError::Conflict(key))) if key == "create parent"
         ));
-        assert_eq!(store.reads().latest_event_id().unwrap(), 1);
+        assert_eq!(latest_event(&daemon), after);
     }
 
     #[test]
     fn refuses_a_parent_that_isnt_there_or_isnt_open_and_records_nothing() {
-        let dir = TempDir::new("tasks-parent");
-        let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
-        let parent = store
-            .create_task(
-                &asked(&fixture()["log"]["requests"][0]),
-                &RoleBook::new(Vec::new()),
-            )
+        let daemon = daemon();
+        let parent = made(&daemon, &asked(&fixture()["log"]["requests"][0]))
             .unwrap()
             .task_id;
         let under = |key: &str, parent: &TaskId| NewTask {
-            caller: None,
-            key: key.to_owned(),
-            title: "Child".to_owned(),
-            brief: "b".to_owned(),
             parent: Some(parent.clone()),
+            ..task(key, None)
         };
         let missing = TaskId::mint(1, [9; 16]);
         assert!(matches!(
-            store.create_task(&under("a", &missing), &RoleBook::new(Vec::new())),
+            made(&daemon, &under("a", &missing)),
             Err(CreateTaskError::NoParent(id)) if id == missing.as_str()
         ));
-        store
-            .db
-            .execute(
-                "UPDATE tasks SET state = 'done' WHERE id = ?",
-                [parent.as_str()],
-            )
+        let done = parent.clone();
+        daemon
+            .runtime
+            .block_on(system(&daemon).write(move |tx| {
+                tx.execute(
+                    "UPDATE tasks SET state = 'done' WHERE id = ?",
+                    [done.as_str()],
+                )
+            }))
+            .unwrap()
             .unwrap();
-        let refused = store.create_task(&under("b", &parent), &RoleBook::new(Vec::new()));
+        let before = latest_event(&daemon);
+        let refused = made(&daemon, &under("b", &parent));
         assert!(
             matches!(refused, Err(CreateTaskError::ParentClosed(ref state)) if state == "done"),
             "{refused:?}"
         );
-        assert_eq!(store.reads().latest_event_id().unwrap(), 1);
-        let keys: i64 = store
-            .db
-            .query_row("SELECT count(*) FROM idempotency_keys", (), |row| {
-                row.get(0)
-            })
-            .unwrap();
+        assert_eq!(latest_event(&daemon), before);
+        let keys: i64 = on_store(&daemon, |store| {
+            store
+                .write(|w| {
+                    w.connection().query_row(
+                        "SELECT count(*) FROM idempotency_keys WHERE key LIKE 'layer:work:%'",
+                        (),
+                        |row| row.get(0),
+                    )
+                })
+                .unwrap()
+        });
         assert_eq!(keys, 1);
     }
 
     #[test]
     fn makes_an_agents_task_owned_by_it_and_none_for_an_agent_that_cant_act() {
-        let dir = TempDir::new("tasks-agent");
-        let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
-        let agent =
-            |n: char| AgentId::parse(&format!("agent_0190a1b2c3d47abc8def0123456789a{n}")).unwrap();
-        store
-            .db
-            .execute_batch(&format!(
-                "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
-                   SELECT id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{{}}' FROM host;
-                 INSERT INTO environments (id, kind, created_event_id) VALUES ('env_local', 'local', 1);
-                 INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
-                   created_event_id, updated_event_id) VALUES
-                   ('{}', 'env_local', 'claude-code', 'p', '/', 'running', 1, 1),
-                   ('{}', 'env_local', 'claude-code', 'p', '/', 'closing', 1, 1),
-                   ('{}', 'env_local', 'claude-code', 'p', '/', 'lost', 1, 1);",
-                agent('1'),
-                agent('2'),
-                agent('3'),
-            ))
-            .unwrap();
-        let task = |key: &str, caller| NewTask {
-            caller: Some(caller),
-            key: key.to_owned(),
-            title: "T".to_owned(),
-            brief: "b".to_owned(),
-            parent: None,
-        };
-        let made = store
-            .create_task(&task("mine", agent('1')), &RoleBook::new(Vec::new()))
-            .unwrap();
-        let (actor, owner): (String, String) = store
-            .db
-            .query_row(
-                "SELECT e.actor, t.owner_agent_id FROM tasks t JOIN events e ON e.id = t.created_event_id
-                 WHERE t.id = ?",
-                [made.task_id.as_str()],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .unwrap();
-        assert_eq!([actor.as_str(), owner.as_str()], [agent('1').as_str(); 2]);
+        let daemon = daemon();
+        let mine = made(&daemon, &task("mine", Some(&daemon.to)))
+            .unwrap()
+            .task_id;
         assert_eq!(
-            kept_request(&store, "mine"),
-            format!(
-                r#"{{"caller":"{}","title":"T","brief":"b"}}"#,
-                agent('1').as_str()
+            made_by(&daemon, &mine),
+            (
+                daemon.to.as_str().to_owned(),
+                Some(daemon.to.as_str().to_owned())
             )
         );
-        for (key, caller) in [
-            ("closing", agent('2')),
-            ("lost", agent('3')),
-            ("unknown", agent('4')),
-        ] {
-            let refused = store.create_task(&task(key, caller.clone()), &RoleBook::new(Vec::new()));
+        assert_eq!(
+            kept_request(&daemon, "layer:work:once:mine"),
+            format!(
+                r#"{{"caller":"{}","title":"T","brief":"b"}}"#,
+                daemon.to.as_str()
+            )
+        );
+        daemon.try_set_state(&daemon.peer, "closing").unwrap();
+        let unknown = AgentId::parse("agent_0190a1b2c3d47abc8def0123456789a4").unwrap();
+        let before = latest_event(&daemon);
+        for (key, caller) in [("closing", daemon.peer.clone()), ("unknown", unknown)] {
+            let refused = made(&daemon, &task(key, Some(&caller)));
             assert!(
                 matches!(&refused, Err(CreateTaskError::NoCaller(id)) if id == caller.as_str()),
                 "{refused:?}"
             );
         }
-        assert_eq!(store.reads().latest_event_id().unwrap(), 2);
+        daemon.try_set_state(&daemon.to, "lost").unwrap();
+        let after_lost = latest_event(&daemon);
+        assert!(matches!(
+            made(&daemon, &task("lost", Some(&daemon.to))),
+            Err(CreateTaskError::NoCaller(_))
+        ));
+        assert_eq!(
+            (latest_event(&daemon), before <= after_lost),
+            (after_lost, true)
+        );
     }
 
     #[test]
     fn reads_a_brief_as_written_by_whoever_made_the_task_whoever_owns_it_now() {
-        let dir = TempDir::new("tasks-brief-author");
-        let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
-        let agent = AgentId::parse("agent_0190a1b2c3d47abc8def0123456789a1").unwrap();
-        store
-            .db
-            .execute_batch(&format!(
-                "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
-                   SELECT id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{{}}' FROM host;
-                 INSERT INTO environments (id, kind, created_event_id) VALUES ('env_local', 'local', 1);
-                 INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
-                   created_event_id, updated_event_id) VALUES
-                   ('{agent}', 'env_local', 'claude-code', 'p', '/', 'running', 1, 1);"
-            ))
-            .unwrap();
-        let book = RoleBook::new(Vec::new());
-        let task = |key: &str, caller: Option<AgentId>| NewTask {
-            caller,
-            key: key.to_owned(),
-            title: "T".to_owned(),
-            brief: "b".to_owned(),
-            parent: None,
-        };
-        let humans = store
-            .create_task(&task("human", None), &book)
+        let daemon = daemon();
+        let humans = made(&daemon, &task("human", None)).unwrap().task_id;
+        let cores = made(&daemon, &task("core", None)).unwrap().task_id;
+        let agents = made(&daemon, &task("agent", Some(&daemon.to)))
             .unwrap()
             .task_id;
-        let agents = store
-            .create_task(&task("agent", Some(agent.clone())), &book)
+        let (moved, made_by_core) = (agents.clone(), cores.clone());
+        daemon
+            .runtime
+            .block_on(system(&daemon).write(move |tx| {
+                super::super::task_verbs::change_owner(tx, &moved, None, None)?;
+                // A task the core made names the human `human`.
+                tx.execute(
+                    "UPDATE tasks SET created_by = 'human' WHERE id = ?",
+                    [made_by_core.as_str()],
+                )?;
+                Ok::<_, AppendError>(())
+            }))
             .unwrap()
-            .task_id;
-        store
-            .write(|w| w.change_owner(&agents, None, None))
             .unwrap();
+        assert_eq!(made_by(&daemon, &humans).0, "user");
         let missing = TaskId::mint(1, [9; 16]);
-        let reads = store.reads();
-        assert_eq!(
-            (
-                reads.brief_author(&humans).unwrap(),
-                reads.brief_author(&agents).unwrap(),
-                reads.brief_author(&missing).is_err(),
-            ),
-            (None, Some(agent), true)
-        );
+        let to = daemon.to.clone();
+        let authors = daemon
+            .runtime
+            .block_on(system(&daemon).read(move |db| {
+                let reads = TaskReads(db);
+                Ok((
+                    reads.brief_author(&humans).unwrap(),
+                    reads.brief_author(&cores).unwrap(),
+                    reads.brief_author(&agents).unwrap(),
+                    reads.brief_author(&missing).is_err(),
+                ))
+            }))
+            .unwrap()
+            .unwrap();
+        assert_eq!(authors, (None, None, Some(to), true));
     }
 
     #[test]
