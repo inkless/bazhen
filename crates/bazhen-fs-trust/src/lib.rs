@@ -4,7 +4,7 @@
 //! never repair: a mode or an owner is the user's to change, not the daemon's.
 
 use std::fmt;
-use std::fs::{self, Metadata};
+use std::fs::{self, File, Metadata};
 use std::io;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Component, Path, PathBuf};
@@ -151,6 +151,60 @@ pub fn ancestry_refusal(path: &Path, root: &Path, uid: u32, writers: Writers) ->
             Err(source) => Some(Refused::Unreadable { path, source }),
             Ok(meta) => untrusted(&meta, uid, writers).map(|why| Refused::Untrusted { path, why }),
         })
+}
+
+/// The file at `below`, plain names under the folder `root`, opened to read without blocking or
+/// taking a terminal, where no entry on the way, the file included, is a symlink: a folder swapped
+/// for one after its path was checked leads nowhere, never out of `root` nor through a link. It
+/// isn't checked for trust here; check it by its handle. On Linux the kernel walks from a handle
+/// on `root`, beneath it and on its mount alone (`openat2`). A kernel older than 5.6 has no
+/// `openat2` and refuses every file, failing closed. On macOS `O_NOFOLLOW_ANY` refuses a symlink
+/// anywhere in the path, so `root` is taken by its canonical path.
+///
+/// # Errors
+///
+/// `InvalidInput` for a `below` that is empty or holds anything but plain names; otherwise the
+/// open's own error, as `ELOOP` for a link on the way, `ENOENT` for nothing there, `EXDEV` for a
+/// mount crossed, or `ENOSYS` for a kernel without `openat2`.
+pub fn open_beneath(root: &Path, below: &Path) -> io::Result<File> {
+    let mut parts = below.components().peekable();
+    if parts.peek().is_none() || !parts.all(|part| matches!(part, Component::Normal(_))) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    opened(root, below)
+}
+
+#[cfg(target_os = "linux")]
+fn opened(root: &Path, below: &Path) -> io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+
+    use rustix::fs::{Mode, OFlags, ResolveFlags};
+    let dir = File::options()
+        .read(true)
+        .custom_flags(OFlags::DIRECTORY.bits().cast_signed())
+        .open(root)?;
+    let flags =
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
+    let resolve = ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS | ResolveFlags::NO_XDEV;
+    Ok(File::from(rustix::fs::openat2(
+        &dir,
+        below,
+        flags,
+        Mode::empty(),
+        resolve,
+    )?))
+}
+
+#[cfg(target_os = "macos")]
+fn opened(root: &Path, below: &Path) -> io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+
+    use rustix::fs::OFlags;
+    let flags = OFlags::NOFOLLOW_ANY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY;
+    File::options()
+        .read(true)
+        .custom_flags(flags.bits().cast_signed())
+        .open(fs::canonicalize(root)?.join(below))
 }
 
 #[cfg(test)]
@@ -370,6 +424,96 @@ mod tests {
                 Writers::in_databases(PASSWD, "dev:x:1000:\n", 1000, 1000),
             ],
             [Writers::Owner; 5]
+        );
+    }
+
+    /// `root` with `notes/plan.md` in it, beside a folder outside it holding a secret, and in it a
+    /// link to each of a folder inside, a folder outside and a file inside; its folders the user's
+    /// alone to write.
+    fn linked_tree(dir: &TempDir) -> PathBuf {
+        let root = dir.0.join("root");
+        fs::create_dir_all(root.join("notes")).unwrap();
+        fs::create_dir_all(dir.0.join("outside")).unwrap();
+        fs::write(root.join("notes/plan.md"), "PLAN").unwrap();
+        fs::write(dir.0.join("outside/plan.md"), "SECRET").unwrap();
+        std::os::unix::fs::symlink(root.join("notes"), root.join("linked")).unwrap();
+        std::os::unix::fs::symlink(dir.0.join("outside"), root.join("out")).unwrap();
+        std::os::unix::fs::symlink(root.join("notes/plan.md"), root.join("plan.md")).unwrap();
+        for folder in [&root, &root.join("notes")] {
+            mode(folder, 0o755);
+        }
+        root
+    }
+
+    fn read_beneath(root: &Path, below: &str) -> Option<String> {
+        let mut text = String::new();
+        io::Read::read_to_string(&mut open_beneath(root, Path::new(below)).ok()?, &mut text)
+            .ok()?;
+        Some(text)
+    }
+
+    #[test]
+    fn opens_a_file_below_the_root_through_its_folders_but_none_through_a_link_or_out_of_it() {
+        let dir = TempDir::new();
+        let root = linked_tree(&dir);
+        assert_eq!(
+            [
+                "notes/plan.md",
+                "linked/plan.md",
+                "out/plan.md",
+                "plan.md",
+                "../outside/plan.md",
+                "notes/../notes/plan.md",
+                "/notes/plan.md",
+                "",
+            ]
+            .map(|below| read_beneath(&root, below)),
+            [
+                Some("PLAN".to_owned()),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None
+            ]
+        );
+    }
+
+    #[test]
+    fn opens_nothing_through_a_folder_swapped_for_a_link_after_its_path_was_checked() {
+        let dir = TempDir::new();
+        let root = linked_tree(&dir);
+        let checked = ancestry_refusal(&root.join("notes"), &root, me(), Writers::Owner).is_none();
+        fs::rename(root.join("notes"), root.join("moved")).unwrap();
+        std::os::unix::fs::symlink(dir.0.join("outside"), root.join("notes")).unwrap();
+        assert_eq!(
+            (
+                checked,
+                read_beneath(&root, "notes/plan.md"),
+                read_beneath(&root, "moved/plan.md"),
+            ),
+            (true, None, Some("PLAN".to_owned()))
+        );
+    }
+
+    #[test]
+    fn opens_a_file_its_children_dont_inherit_and_a_fifo_without_waiting_on_a_writer() {
+        let dir = TempDir::new();
+        let root = linked_tree(&dir);
+        let made = std::process::Command::new("mkfifo")
+            .arg(root.join("pipe"))
+            .status()
+            .unwrap();
+        assert!(made.success(), "mkfifo: {made}");
+        let file = open_beneath(&root, Path::new("notes/plan.md")).unwrap();
+        let fifo = open_beneath(&root, Path::new("pipe")).unwrap();
+        assert_eq!(
+            [&file, &fifo].map(|f| rustix::io::fcntl_getfd(f)
+                .unwrap()
+                .contains(rustix::io::FdFlags::CLOEXEC)),
+            [true, true]
         );
     }
 }

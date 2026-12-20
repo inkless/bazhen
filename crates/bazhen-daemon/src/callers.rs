@@ -469,16 +469,15 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
 pub(crate) const SELF_IDENTIFIED: &[&str] = &["/v1/hooks", "/v1/hooks/ack"];
 
 /// Whether `path` is one `pattern` names, as Hono matches it: each `:name` one segment, not empty,
-/// and a last `*` the rest of the path, one segment or more, none of them empty.
+/// and a last `*` whatever rest the path has, an empty one or none at all included, so a route
+/// it names is named whatever a handler below it would take.
 pub(crate) fn matches(pattern: &str, path: &str) -> bool {
     let mut path = path.split('/');
     let mut pattern = pattern.split('/').peekable();
     loop {
         match (pattern.next(), path.next()) {
             (None, None) => return true,
-            (Some("*"), Some(s)) if pattern.peek().is_none() => {
-                return !s.is_empty() && path.all(|s| !s.is_empty());
-            }
+            (Some("*"), _) if pattern.peek().is_none() => return true,
             (Some(p), Some(s)) if p.starts_with(':') && !s.is_empty() => {}
             (Some(p), Some(s)) if p == s => {}
             _ => return false,
@@ -1472,7 +1471,7 @@ mod tests {
     }
 
     #[test]
-    fn matches_a_trailing_star_to_one_or_more_segments_none_of_them_empty() {
+    fn matches_a_trailing_star_to_any_rest_of_the_path_empty_included_but_no_other_route() {
         let pattern = "/v1/files/*";
         assert_eq!(
             [
@@ -1484,9 +1483,10 @@ mod tests {
                 "/v1/files/a/",
                 "/v1/filesx/a",
                 "/v1/views/a",
+                "/v1",
             ]
             .map(|path| matches(pattern, path)),
-            [true, true, false, false, false, false, false, false]
+            [true, true, true, true, true, true, false, false, false]
         );
         // Only a last segment is one: elsewhere a star is the name it spells.
         assert_eq!(

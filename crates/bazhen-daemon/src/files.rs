@@ -7,25 +7,34 @@
 //! is only a sanity line beside it. It refuses a file another user could have changed, but the
 //! user's private group can have other members (a sync daemon, say), and an agent is the user.
 //!
+//! A page of another site can't read a file either: it may not frame one, and a `<script>`,
+//! stylesheet or image it points here is refused, by `Sec-Fetch-Site` where the browser sends it
+//! and by `Cross-Origin-Resource-Policy` where it doesn't.
+//!
 //! A path is read as it was sent and each segment decoded once, here: a `%25` names a file with a
 //! `%` in its name, never another escape. No symlink is followed below the folder, wherever it
-//! leads, and nothing the daemon serves from here has its mode changed.
+//! leads, even one a folder was swapped for after its path was checked: the file is opened by a
+//! walk no link can turn (`bazhen_fs_trust::open_beneath`). The folders' trust is still checked by
+//! path, so a swap may pass that check, but it can't lead out of the folder or through a link.
+//! Nothing the daemon serves from here has its mode changed.
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use axum::body::Body;
-use axum::extract::State;
-use axum::http::{StatusCode, Uri, header};
+use axum::extract::{Request, State};
+use axum::http::{HeaderName, HeaderValue, StatusCode, Uri, header};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use bazhen_fs_trust::{Refused, Untrusted, Writers, ancestry_refusal, untrusted};
+use axum::routing::{MethodRouter, get};
+use bazhen_fs_trust::{Refused, Untrusted, Writers, ancestry_refusal, open_beneath, untrusted};
 use bazhen_protocol::daemon::ErrorCode;
 
 use crate::routes::Shared;
 
-/// On every answer: an inert, opaque document, whatever the file holds, that loads nothing and
-/// can't be framed, and whose type is never sniffed.
-const HEADERS: [(&str, &str); 4] = [
+/// On every answer: an inert, opaque document, whatever the file holds, that loads nothing, can't
+/// be framed, and no page of another origin may load, and whose type is never sniffed.
+const HEADERS: [(&str, &str); 5] = [
     (
         "content-security-policy",
         "sandbox; default-src 'none'; frame-ancestors 'none'",
@@ -33,7 +42,11 @@ const HEADERS: [(&str, &str); 4] = [
     ("x-content-type-options", "nosniff"),
     ("referrer-policy", "no-referrer"),
     ("cache-control", "no-cache"),
+    ("cross-origin-resource-policy", "same-origin"),
 ];
+
+/// What a browser says of a request a page of another site made, which this route refuses.
+const OTHER_SITES: [&str; 2] = ["cross-site", "same-site"];
 
 /// The folder served, and who may write what it serves.
 #[derive(Debug)]
@@ -50,6 +63,8 @@ enum Refusal {
     Missing,
     #[error("this file isn't served, as someone else could change it or a folder on its way: {0}")]
     Untrusted(Untrusted),
+    #[error("a file isn't served to a page of another site")]
+    OtherSite,
 }
 
 impl Tree {
@@ -61,7 +76,6 @@ impl Tree {
 
     /// The file at `below`, opened once and checked by its handle.
     fn open(&self, below: &Path) -> Result<File, Refusal> {
-        use std::os::unix::fs::OpenOptionsExt as _;
         let root = std::fs::canonicalize(&self.root).map_err(|_| Refusal::Missing)?;
         let path = root.join(below);
         let folder = path.parent().unwrap_or(&root);
@@ -74,13 +88,7 @@ impl Tree {
             });
         }
         // Not blocking, so a FIFO is answered rather than waited on.
-        let flags = rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK;
-        let flags = i32::try_from(flags.bits()).map_err(|_| Refusal::Missing)?;
-        let file = File::options()
-            .read(true)
-            .custom_flags(flags)
-            .open(&path)
-            .map_err(|_| Refusal::Missing)?;
+        let file = open_beneath(&root, below).map_err(|_| Refusal::Missing)?;
         let meta = file.metadata().map_err(|_| Refusal::Missing)?;
         if !meta.is_file() {
             return Err(Refusal::Missing);
@@ -121,8 +129,33 @@ fn decoded(segment: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
+/// The route: `GET` (and so `HEAD`) served, any other method answered as no route, and every
+/// answer, whichever, refused to another site's page and carrying `HEADERS`.
+pub(crate) fn route() -> MethodRouter<crate::routes::Shared> {
+    get(serve)
+        .fallback(crate::routes::unrouted)
+        .layer(middleware::from_fn(fenced))
+}
+
+/// `request` answered, unless a page of another site made it, with `HEADERS` on the answer.
+async fn fenced(request: Request, next: Next) -> Response {
+    let site = request.headers().get("sec-fetch-site");
+    let mut answer = if site.is_some_and(|site| OTHER_SITES.iter().any(|other| site == *other)) {
+        refused(&Refusal::OtherSite)
+    } else {
+        next.run(request).await
+    };
+    for (name, value) in HEADERS {
+        answer.headers_mut().insert(
+            HeaderName::from_static(name),
+            HeaderValue::from_static(value),
+        );
+    }
+    answer
+}
+
 /// `GET /v1/files/<path>`.
-pub(crate) async fn serve(State(shared): State<Shared>, uri: Uri) -> Response {
+async fn serve(State(shared): State<Shared>, uri: Uri) -> Response {
     let named = uri.path().strip_prefix("/files/").and_then(below);
     let (Some(tree), Some(below)) = (shared.files, named) else {
         return refused(&Refusal::Missing);
@@ -130,7 +163,6 @@ pub(crate) async fn serve(State(shared): State<Shared>, uri: Uri) -> Response {
     let kind = crate::web::content_type(&below);
     match tokio::task::spawn_blocking(move || tree.open(&below)).await {
         Ok(Ok(file)) => (
-            HEADERS,
             [(header::CONTENT_TYPE, kind)],
             Body::from_stream(tokio_util::io::ReaderStream::new(
                 tokio::fs::File::from_std(file),
@@ -145,13 +177,9 @@ pub(crate) async fn serve(State(shared): State<Shared>, uri: Uri) -> Response {
 fn refused(refusal: &Refusal) -> Response {
     let (status, code) = match refusal {
         Refusal::Missing => (StatusCode::NOT_FOUND, ErrorCode::NotFound),
-        Refusal::Untrusted(_) => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
+        Refusal::Untrusted(_) | Refusal::OtherSite => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
     };
-    (
-        HEADERS,
-        crate::routes::fail(status, code, &refusal.to_string()),
-    )
-        .into_response()
+    crate::routes::fail(status, code, &refusal.to_string())
 }
 
 #[cfg(test)]
@@ -230,28 +258,35 @@ mod tests {
     }
 
     /// An answer's status, the headers named, and its body as text.
-    #[derive(Debug, PartialEq, Eq)]
+    #[derive(Clone, Debug, PartialEq, Eq)]
     struct Answer {
         status: u16,
         headers: Vec<Option<String>>,
         body: String,
     }
 
-    const READ: [&str; 5] = [
+    const READ: [&str; 6] = [
         "content-type",
         "content-security-policy",
         "x-content-type-options",
         "referrer-policy",
         "cache-control",
+        "cross-origin-resource-policy",
     ];
 
     fn ask(router: &Router, method: &str, path: &str) -> Answer {
-        let request = Request::builder()
+        ask_with(router, method, path, &[])
+    }
+
+    fn ask_with(router: &Router, method: &str, path: &str, headers: &[(&str, &str)]) -> Answer {
+        let mut request = Request::builder()
             .method(method)
             .uri(path)
-            .header("host", HOST)
-            .body(axum::body::Body::empty())
-            .unwrap();
+            .header("host", HOST);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let request = request.body(axum::body::Body::empty()).unwrap();
         crate::testing::runtime().block_on(async {
             let response = router.clone().oneshot(request).await.unwrap();
             let headers = READ
@@ -287,6 +322,7 @@ mod tests {
             "nosniff",
             "no-referrer",
             "no-cache",
+            "same-origin",
         ]
         .map(|v| Some(v.to_owned()))
         .to_vec()
@@ -329,6 +365,57 @@ mod tests {
                 headers: sandboxed("application/json"),
                 body: MISSING.to_owned(),
             }
+        );
+    }
+
+    #[test]
+    fn refuses_a_file_to_a_page_of_another_site_but_serves_its_own_and_one_the_human_opened() {
+        let dir = TempDir::new("files");
+        let router = daemon(tree(&folder(&dir), Writers::Owner));
+        let asked = |site: Option<&str>| {
+            let headers: Vec<_> = site
+                .map(|site| ("sec-fetch-site", site))
+                .into_iter()
+                .collect();
+            ask_with(&router, "GET", "/v1/files/notes/plan.md", &headers)
+        };
+        let other = Answer {
+            status: 403,
+            headers: sandboxed("application/json"),
+            body:
+                r#"{"error":"forbidden","message":"a file isn't served to a page of another site"}"#
+                    .to_owned(),
+        };
+        let served = Answer {
+            status: 200,
+            headers: sandboxed("application/octet-stream"),
+            body: "PLAN".to_owned(),
+        };
+        assert_eq!(
+            [
+                Some("cross-site"),
+                Some("same-site"),
+                Some("same-origin"),
+                Some("none"),
+                None
+            ]
+            .map(asked),
+            [other.clone(), other, served.clone(), served.clone(), served]
+        );
+    }
+
+    #[test]
+    fn sandboxes_the_answer_to_a_method_it_doesnt_serve() {
+        let dir = TempDir::new("files");
+        let router = daemon(tree(&folder(&dir), Writers::Owner));
+        let answer = ask(&router, "POST", "/v1/files/notes/plan.md");
+        assert_eq!(
+            (
+                answer.status,
+                &answer.headers[1..],
+                answer.body.contains("PLAN")
+            ),
+            (404, &sandboxed("")[1..], false)
         );
     }
 
@@ -437,14 +524,11 @@ mod tests {
     fn serves_no_folder_no_fifo_and_never_waits_on_one() {
         let dir = TempDir::new("files");
         let root = folder(&dir);
-        rustix::fs::mknodat(
-            rustix::fs::CWD,
-            root.join("pipe"),
-            rustix::fs::FileType::Fifo,
-            rustix::fs::Mode::from_raw_mode(0o644),
-            0,
-        )
-        .unwrap();
+        let made = std::process::Command::new("mkfifo")
+            .arg(root.join("pipe"))
+            .status()
+            .unwrap();
+        assert!(made.success(), "mkfifo: {made}");
         let router = daemon(tree(&root, Writers::Owner));
         assert_eq!(
             [

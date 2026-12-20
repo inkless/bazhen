@@ -54,6 +54,7 @@ fn serves_the_human_a_file_sandboxed_and_nothing_outside_the_folder_however_it_i
             read.header("content-type"),
             read.header("content-security-policy"),
             read.header("x-content-type-options"),
+            read.header("cross-origin-resource-policy"),
         ),
         (
             200,
@@ -61,6 +62,7 @@ fn serves_the_human_a_file_sandboxed_and_nothing_outside_the_folder_however_it_i
             Some("application/octet-stream"),
             Some(SANDBOX),
             Some("nosniff"),
+            Some("same-origin"),
         )
     );
     assert_eq!(
@@ -70,6 +72,36 @@ fn serves_the_human_a_file_sandboxed_and_nothing_outside_the_folder_however_it_i
     assert_eq!(
         (missing.status, missing.error().unwrap().message),
         (404, "no such file".to_owned())
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_a_file_to_a_page_of_another_site_that_the_human_s_own_page_is_served() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (daemon, _root) = serving(0o755).unwrap();
+    let from = |site: &str| {
+        daemon
+            .call_with(
+                "GET",
+                "/v1/files/notes/plan.md",
+                &[("sec-fetch-site", site)],
+                None::<&()>,
+            )
+            .unwrap()
+    };
+    let answers = ["cross-site", "same-site", "same-origin"].map(from);
+    assert_eq!(
+        answers.each_ref().map(|reply| (
+            reply.status,
+            reply.text().contains("PLAN"),
+            reply.header("cross-origin-resource-policy"),
+        )),
+        [
+            (403, false, Some("same-origin")),
+            (403, false, Some("same-origin")),
+            (200, true, Some("same-origin")),
+        ]
     );
 }
 

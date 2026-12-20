@@ -554,7 +554,7 @@ pub(crate) fn not_found() -> Response {
 
 /// What a path no route serves answers. An upgrade there is refused bare, as the TypeScript
 /// daemon refused an upgrade it routed nowhere.
-async fn unrouted(headers: HeaderMap) -> Response {
+pub(crate) async fn unrouted(headers: HeaderMap) -> Response {
     if upgrading(&headers) {
         return refuse_upgrade(StatusCode::NOT_FOUND);
     }
@@ -718,7 +718,7 @@ fn core_routes(on: On) -> Listed {
         .both("/events", get(stream))
         .both("/views", get(crate::views::socket))
         .both("/views/{name}", get(crate::views::one))
-        .both("/files/{*path}", get(crate::files::serve))
+        .both("/files/{*path}", crate::files::route())
         .both("/terminals/{id}/stream", get(crate::stream::route::stream))
         .both("/tasks", post(create_task))
         .both("/tasks/{id}", get(show_task))
