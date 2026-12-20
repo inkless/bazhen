@@ -400,6 +400,26 @@ fn check_launch_limits(
     Ok(())
 }
 
+/// Holds what the checks before the write settled for a launch by `by`: that it is in `by`'s
+/// permission mode, on a harness that takes that mode. A launch that isn't was asked past them,
+/// a fault of the daemon's own.
+fn check_launchers_mode(
+    reads: bazhen_store::Reads<'_>,
+    by: &AgentId,
+    launch: &Recording,
+) -> Result<(), AgentError> {
+    let mode = reads
+        .agent_launch(by.as_str())?
+        .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?
+        .permission_mode;
+    if launch.permission_mode != mode || mode.is_some_and(|mode| !mode.fits(launch.harness)) {
+        return Err(AgentError::Internal(format!(
+            "a launch by {by} was asked outside its permission mode"
+        )));
+    }
+    Ok(())
+}
+
 /// Where `cwd` leads, refused unless that lies under where `root` leads.
 fn beneath(cwd: &str, root: &str) -> Result<String, AgentError> {
     let within = std::fs::canonicalize(root).map_err(|err| {
@@ -744,10 +764,7 @@ impl Agents {
             let (answer, _, wrote) = self.launch_recorded(req, None, Some(given), also).await?;
             return Ok((answer, wrote));
         };
-        let req = &match self.as_first_asked(req).await? {
-            Some(first) => first,
-            None => self.in_launchers_mode(req, by).await?,
-        };
+        let req = &self.in_launchers_mode(req, by).await?;
         let (answer, settled, wrote) = self
             .launch_recorded(req, Some(by), Some(given.clone()), also)
             .await?;
@@ -764,26 +781,6 @@ impl Agents {
             Err(Refusal::Agent(err)) => Err(err.into()),
             Err(Refusal::Also(never)) => match never {},
         }
-    }
-
-    /// `req` as the launch first answered under its key was asked, for a repeat of it: in the mode
-    /// the first was launched in where `req` names none, so the repeat is answered as the first
-    /// was, whatever has become of its launcher since. `None` for a key not yet answered.
-    async fn as_first_asked(
-        &self,
-        req: &LaunchAgentRequest,
-    ) -> Result<Option<LaunchAgentRequest>, AgentError> {
-        let key = req.idempotency_key.clone();
-        let prior = self.write(move |w| Ok(w.recall(&key)?)).await?;
-        Ok(prior.map(|prior| {
-            let first = serde_json::from_value::<LaunchRecord>(prior)
-                .ok()
-                .and_then(|prior| prior.request.permission_mode);
-            LaunchAgentRequest {
-                permission_mode: req.permission_mode.or(first),
-                ..req.clone()
-            }
-        }))
     }
 
     /// `req` in the permission mode of `by`, who launches it, so no agent widens what it may do
@@ -1225,6 +1222,7 @@ fn record(
     // a launch its key already answered is replayed above, not counted again.
     if let Some(by) = &launch.launched_by {
         check_launch_limits(reads, by, limits)?;
+        check_launchers_mode(reads, by, &launch)?;
     }
     let (name, name_ordinal) = match &asked.name {
         None => {
@@ -2009,6 +2007,30 @@ pub(crate) mod tests {
                     before,
                     first
                 )
+            );
+        });
+    }
+
+    #[test]
+    fn refuses_to_record_a_launch_by_an_agent_asked_outside_its_permission_mode() {
+        let f = setup();
+        runtime().block_on(async {
+            let planning = LaunchAgentRequest {
+                permission_mode: Some(PermissionMode::Plan),
+                ..request("k-1")
+            };
+            let by = f.launch(planning).await.unwrap().agent_id;
+            let before = f.events().len();
+            let outside = f.agents.launch_as(&request("k-2"), Some(&by)).await;
+            assert_eq!(
+                (outside.map_err(|e| e.to_string()), f.events().len()),
+                (
+                    Err(format!(
+                        "a launch by {by} was asked outside its permission mode"
+                    )),
+                    before
+                ),
+                "no check before the write took the launcher's mode: the write itself refuses it"
             );
         });
     }
