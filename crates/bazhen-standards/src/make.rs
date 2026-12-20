@@ -72,6 +72,11 @@ pub const RUST_GATE_TARGETS: [(&str, &str); 4] = [
 /// with no step before it. The install is a no-op where the lockfile is current.
 pub const GATE_DEPS: [(&str, &[&str]); 1] = [("test-rust", &["install"])];
 
+/// The first dep of each step of `check` that runs node or a tool in `node_modules`, itself or
+/// through a dep: a fresh checkout has no packages installed, so the gate would be red on that
+/// alone until a later step installed them. The install is a no-op where the lockfile is current.
+pub const PACKAGES_DEP: &str = "install";
+
 /// What `check`'s own command is, around its steps: `scripts/check.sh` runs each step as a make
 /// of its own, in order, whether the last was green or red, so one red gate doesn't hide what the
 /// others find. It is the one target whose deps are words of its command and not `$(MAKE)` lines,
@@ -1161,6 +1166,25 @@ fn pinned_failures(targets: &BTreeMap<String, Target>) -> Vec<Finding> {
         }
     }
     let check_steps = deps_of("check");
+    for step in check_steps.iter().filter(|s| {
+        targets
+            .get(s.as_str())
+            .and_then(|t| t.deps.first())
+            .map(String::as_str)
+            != Some(PACKAGES_DEP)
+            && reaches_packages(targets, s)
+    }) {
+        out.push(Finding::new(
+            "makefile.gate-install",
+            MAKEFILE,
+            format!(
+                "the \"{step}\" target, a step of \"check\", runs node or a tool in node_modules, \
+                 itself or through a dep, so its first dep must be `{PACKAGES_DEP}` (PACKAGES_DEP \
+                 in crates/bazhen-standards/src/make.rs): in a fresh checkout it would be red for \
+                 want of the packages alone."
+            ),
+        ));
+    }
     let halves: Vec<String> = CHECK_HALVES.iter().flat_map(|half| deps_of(half)).collect();
     let both = CHECK_HALVES.join(" and ");
     for step in check_steps
@@ -1190,6 +1214,30 @@ fn pinned_failures(targets: &BTreeMap<String, Target>) -> Vec<Finding> {
         ));
     }
     out
+}
+
+/// Whether `name`, or a target it runs through its deps, runs node or a tool in `node_modules`.
+fn reaches_packages(targets: &BTreeMap<String, Target>, name: &str) -> bool {
+    let mut seen = BTreeSet::new();
+    let mut todo = vec![name];
+    while let Some(next) = todo.pop() {
+        if !seen.insert(next) {
+            continue;
+        }
+        let Some(target) = targets.get(next) else {
+            continue;
+        };
+        let runs_packages = target.command.as_deref().is_some_and(|command| {
+            command
+                .split_ascii_whitespace()
+                .any(|word| word == "node" || word.starts_with("node_modules/"))
+        });
+        if runs_packages {
+            return true;
+        }
+        todo.extend(target.deps.iter().map(String::as_str));
+    }
+    false
 }
 
 /// Why a package.json holds a script make should run, or can't be read.
@@ -1242,8 +1290,9 @@ check-rust: ## Half
 
 .PHONY: format-check
 format-check: ## Formatting
+	$(MAKE) install
 	$(MAKE) gate-fmt
-	exec oxfmt --check $(value ARGS)
+	exec node_modules/.bin/oxfmt --check $(value ARGS)
 
 .PHONY: install
 install:
@@ -1694,6 +1743,39 @@ web-build: ## The web client
         assert_eq!(
             broken("\texec chmod -R g-w,o-w apps/web/dist\n", ""),
             ["makefile.stale-argless"]
+        );
+    }
+
+    #[test]
+    fn installs_the_packages_first_in_each_step_of_check_that_runs_node() {
+        assert_eq!(
+            broken(
+                "format-check: ## Formatting\n\t$(MAKE) install\n",
+                "format-check: ## Formatting\n"
+            ),
+            ["makefile.gate-install"]
+        );
+        assert_eq!(
+            broken(
+                "\t$(MAKE) install\n\t$(MAKE) gate-fmt\n",
+                "\t$(MAKE) gate-fmt\n\t$(MAKE) install\n"
+            ),
+            ["makefile.gate-install"]
+        );
+        let through_a_dep = |first: &str| {
+            broken(
+                "\n.PHONY: rust-schema-check\nrust-schema-check:\n",
+                &format!(
+                    "\n.PHONY: tool\ntool:\n\texec node scripts/tool.ts $(value ARGS)\n\n\
+                     .PHONY: rust-schema-check\nrust-schema-check:\n{first}\t$(MAKE) tool\n"
+                ),
+            )
+        };
+        assert_eq!(through_a_dep(""), ["makefile.gate-install"]);
+        assert_eq!(through_a_dep("\t$(MAKE) install\n"), Vec::<&str>::new());
+        assert_eq!(
+            with_target("\texec node scripts/tool.ts $(value ARGS)"),
+            Vec::<&str>::new()
         );
     }
 
