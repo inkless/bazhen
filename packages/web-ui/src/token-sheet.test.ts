@@ -23,7 +23,7 @@ const SURFACES = [
 ];
 
 // Every foreground the screens draw over every background it is drawn on (app.css, ui.css, and
-// a component's own sheet, such as apps/web/src/app-keys/ShortcutList.css).
+// a component's own sheet, such as apps/poc/src/app-keys/ShortcutList.css).
 const TEXT_ON = {
   "color-text": SURFACES,
   "color-text-muted": SURFACES,

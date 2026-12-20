@@ -81,7 +81,7 @@ const SIBLING_TESTS = [".test.ts", ".test.tsx", ".medium.test.ts", ".medium.test
 const STORIES_TEST = "tests/e2e/gallery.spec.ts";
 
 /** Where the gallery finds story files: the web app's source and the design system's. */
-const STORY_DIRS = ["apps/web/src/", "packages/web-ui/src/"];
+const STORY_DIRS = ["apps/poc/src/", "packages/web-ui/src/"];
 
 /** The test that covers a source file from elsewhere than beside it, if one does. */
 export const coveringTest = (
@@ -168,7 +168,7 @@ const TOKEN_FILES = new Set([TOKENS_CSS, "packages/web-ui/src/token-sheet.ts"]);
  * The app icon, which the browser and the OS draw as an image outside any page, where no token
  * resolves. docs/standards/ui.md, under Adding a colour, names the palette steps it holds.
  */
-const ICON_FILES = new Set(["apps/web/public/icon.svg"]);
+const ICON_FILES = new Set(["apps/poc/public/icon.svg"]);
 
 /** The custom properties a stylesheet declares, wherever it declares them. */
 export function declaredTokens(css: string): Set<string> {
@@ -210,7 +210,7 @@ function offTokenLiteral(literal: string, tokens: Set<string>): boolean {
 }
 
 /**
- * Lines of a file in apps/web that go around the semantic tokens: a hex colour (`%23` in a data
+ * Lines of a file in apps/poc that go around the semantic tokens: a hex colour (`%23` in a data
  * URI too), a colour function, a named colour, a system colour outside forced colours, or a
  * `var()` naming anything but one of `tokens`. CSS is read declaration by declaration; scripts and
  * markup by their string literals and attribute values, so prose and comments don't count.
@@ -238,7 +238,7 @@ export function offTokenLines(
 /** A terminal set's scope, which `TerminalView` puts on its host. */
 const TERMINAL_SCOPE = /\[data-terminal(?![\w-])|\.terminal-host(?![\w-])/;
 /** The terminal's own code, which draws in whichever set it is given. */
-const TERMINAL_DIR = "apps/web/src/terminal/";
+const TERMINAL_DIR = "apps/poc/src/terminal/";
 
 /** The tokens a stylesheet declares only in a terminal set's scope, `[data-terminal="…"]`. */
 export function terminalTokens(css: string): Set<string> {
@@ -283,7 +283,7 @@ export function terminalTokenStrays(
  * builds left out.
  */
 const webFiles = () =>
-  [...filesUnder("apps/web"), ...filesUnder("packages/web-ui")]
+  [...filesUnder("apps/poc"), ...filesUnder("packages/web-ui")]
     .filter((f) => !/\/(node_modules|dist|dist-gallery|dist-types)\//.test(f))
     .filter((f) => /\.(css|tsx?|html|svg)$/.test(f) && !/\.test\.tsx?$/.test(f));
 
@@ -333,7 +333,7 @@ export function sizeClasses(css: string): Map<string, number> {
  * written in app.css and again in shells/layout.ts, whose matchMedia follows it.
  */
 const BREAKPOINT_EXCEPTIONS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
-  ["apps/web/src/app.css", "apps/web/src/shells/layout.ts"].map((file) => [
+  ["apps/poc/src/app.css", "apps/poc/src/shells/layout.ts"].map((file) => [
     file,
     new Set(["(width < 700px)", "(min-width: 70rem)"]),
   ]),

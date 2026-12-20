@@ -9,11 +9,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-type Vite = typeof import("../apps/web/node_modules/vite/dist/node/index.js");
+type Vite = typeof import("../apps/poc/node_modules/vite/dist/node/index.js");
 type DevServer = Awaited<ReturnType<Vite["createServer"]>>;
 
-const web = fileURLToPath(new URL("../apps/web/", import.meta.url));
-const vite = new URL("../apps/web/node_modules/vite/dist/node/index.js", import.meta.url).href;
+const web = fileURLToPath(new URL("../apps/poc/", import.meta.url));
+const vite = new URL("../apps/poc/node_modules/vite/dist/node/index.js", import.meta.url).href;
 const LAN = "192.168.1.20";
 const STOP_MS = 5000;
 /**

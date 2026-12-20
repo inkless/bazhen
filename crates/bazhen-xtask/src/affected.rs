@@ -62,7 +62,7 @@ const DOCS_DIRS: [&str; 3] = ["docs/", "site/", ".agents/skills/"];
 /// names, run for them. e2e drives the client. Kept so by
 /// `names_every_crate_source_that_reads_the_web_client_or_the_design`.
 const WEB_PATHS: [&str; 6] = [
-    "apps/web/",
+    "apps/poc/",
     "design/",
     "packages/web-ui/",
     "scripts/token-source.",
@@ -77,17 +77,17 @@ fn in_web(path: &str) -> bool {
 /// `(path, crate)`: a file, or a folder ending in `/`, of `WEB_PATHS` the crate's tests read.
 const WEB_READ_BY: [(&str, &str); 4] = [
     // `looks_for_the_bundle_where_the_web_clients_build_leaves_it`, in src/web.rs.
-    ("apps/web/vite.config.ts", "bazhen-daemon"),
-    ("apps/web/index.html", "bazhen-daemon"),
+    ("apps/poc/vite.config.ts", "bazhen-daemon"),
+    ("apps/poc/index.html", "bazhen-daemon"),
     // `finds_every_module_vites_config_imports_of_the_client_under_src_dev`, below.
-    ("apps/web/vite.config.ts", "bazhen-xtask::bin/bazhen-xtask"),
-    ("apps/web/src/dev/", "bazhen-xtask::bin/bazhen-xtask"),
+    ("apps/poc/vite.config.ts", "bazhen-xtask::bin/bazhen-xtask"),
+    ("apps/poc/src/dev/", "bazhen-xtask::bin/bazhen-xtask"),
 ];
 
 /// Whether `path` is of what `make dev`, which `make test-api` runs, starts vite with: its
 /// config, the modules the config imports (`src/dev/`), its package and the rest outside `src/`.
 fn starts_dev_server(path: &str) -> bool {
-    path.strip_prefix("apps/web/")
+    path.strip_prefix("apps/poc/")
         .is_some_and(|rest| !rest.starts_with("src/") || rest.starts_with("src/dev/"))
 }
 
@@ -1230,7 +1230,7 @@ mod tests {
                 "crates/bazhen-leafy/src/lib.rs",
                 "crates/bazhen-leaf/src/lib.rs",
             ),
-            ("apps/webx/src/a.tsx", "apps/web/src/a.tsx"),
+            ("apps/pocx/src/a.tsx", "apps/poc/src/a.tsx"),
             ("apps/notify-mac/a.swift", "design/a.svg"),
             ("packages/protocol/src/a.ts", "docs/a.md"),
             ("tests/other/a.spec.ts", "tests/e2e/a.spec.ts"),
@@ -1273,12 +1273,12 @@ mod tests {
         // Each row's control differs from it in one part: docs, which runs no e2e.
         for (web, rust, control) in [
             (
-                &["apps/web/src/a.tsx"][..],
+                &["apps/poc/src/a.tsx"][..],
                 &["bazhen-falsify::census"][..],
                 &["docs/a.md"][..],
             ),
             (
-                &["apps/web/src/b/c.css", "apps/web/src/a.svg"],
+                &["apps/poc/src/b/c.css", "apps/poc/src/a.svg"],
                 &[],
                 &["docs/b/c.css", "docs/a.svg"],
             ),
@@ -1375,9 +1375,9 @@ mod tests {
     #[test]
     fn runs_no_rust_shard_gate_or_fuzz_beyond_the_readers_for_a_web_change_with_its_baselines() {
         let selection = on_pr(&[
-            "apps/web/src/app.css",
-            "apps/web/src/ui/Button.tsx",
-            "apps/web/src/ui/Button.test.ts",
+            "apps/poc/src/app.css",
+            "apps/poc/src/ui/Button.tsx",
+            "apps/poc/src/ui/Button.test.ts",
             "docs/standards/ui.md",
             "tests/e2e/layout.spec.ts",
             "tests/e2e/gallery.spec.ts-snapshots/button--busy--dark-1280.png",
@@ -1408,7 +1408,7 @@ mod tests {
 
     #[test]
     fn runs_the_tests_that_read_a_web_file_and_api_for_what_make_dev_starts_vite_with() {
-        let config = on_pr(&["apps/web/vite.config.ts"]);
+        let config = on_pr(&["apps/poc/vite.config.ts"]);
         assert_eq!(
             (config.rust, config.api),
             (
@@ -1420,9 +1420,9 @@ mod tests {
                 true
             )
         );
-        let page = on_pr(&["apps/web/index.html"]);
+        let page = on_pr(&["apps/poc/index.html"]);
         assert_eq!((page.rust, page.api), (only(&["bazhen-daemon"]), true));
-        let dev = on_pr(&["apps/web/src/dev/loopback.ts"]);
+        let dev = on_pr(&["apps/poc/src/dev/loopback.ts"]);
         assert_eq!(
             (dev.rust, dev.api),
             (
@@ -1430,9 +1430,9 @@ mod tests {
                 true
             )
         );
-        assert!(on_pr(&["apps/web/package.json"]).api);
+        assert!(on_pr(&["apps/poc/package.json"]).api);
         // Controls: the client's own source, and a file of the same name elsewhere in it.
-        for path in ["apps/web/src/loopback.ts", "apps/web/src/vite.config.ts"] {
+        for path in ["apps/poc/src/loopback.ts", "apps/poc/src/vite.config.ts"] {
             let selection = on_pr(&[path]);
             assert_eq!(
                 (selection.rust, selection.api),
@@ -1446,14 +1446,14 @@ mod tests {
     fn runs_a_crate_changed_with_the_web_client_as_it_would_alone() {
         let leaf = ["crates/bazhen-leaf/src/lib.rs"];
         let alone = on_pr(&leaf);
-        let with_web = on_pr(&[leaf[0], "apps/web/src/a.css", "design/a.svg"]);
+        let with_web = on_pr(&[leaf[0], "apps/poc/src/a.css", "design/a.svg"]);
         assert_eq!(
             (&with_web.rust, with_web.api, with_web.e2e, with_web.gates),
             (&alone.rust, false, true, true)
         );
         // Control: the crate is what runs Rust, and what runs the gates.
-        assert_ne!(on_pr(&["apps/web/src/a.css"]).rust, alone.rust);
-        assert!(!on_pr(&["apps/web/src/a.css"]).gates);
+        assert_ne!(on_pr(&["apps/poc/src/a.css"]).rust, alone.rust);
+        assert!(!on_pr(&["apps/poc/src/a.css"]).gates);
     }
 
     #[test]
@@ -1655,7 +1655,7 @@ mod tests {
             &["docs/a.md"],
             &["crates/bazhen-leaf/src/lib.rs"],
             &["crates/bazhen-daemon/src/lib.rs"],
-            &["apps/web/src/a.tsx"],
+            &["apps/poc/src/a.tsx"],
         ] {
             let lines = on_pr(paths).lines();
             let keys: Vec<&str> = lines
@@ -1694,7 +1694,7 @@ mod tests {
         for paths in [
             &[][..],
             &["docs/a.md"],
-            &["apps/web/src/a.tsx"],
+            &["apps/poc/src/a.tsx"],
             &["crates/bazhen-daemon/src/lib.rs"],
         ] {
             assert_eq!(on_pr(paths).fuzz, only(&[]), "{paths:?}");
@@ -1861,7 +1861,7 @@ mod tests {
     fn under_dev(spec: &str) -> bool {
         stays_below(spec)
             && spec.strip_prefix("./").is_some_and(|rest| {
-                rest.starts_with("src/dev/") && starts_dev_server(&format!("apps/web/{rest}"))
+                rest.starts_with("src/dev/") && starts_dev_server(&format!("apps/poc/{rest}"))
             })
     }
 
@@ -1870,7 +1870,7 @@ mod tests {
     #[test]
     fn finds_every_module_vites_config_imports_of_the_client_under_src_dev() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let config = fs::read_to_string(root.join("apps/web/vite.config.ts")).unwrap();
+        let config = fs::read_to_string(root.join("apps/poc/vite.config.ts")).unwrap();
         let relative: Vec<&str> = specifiers(&config)
             .into_iter()
             .filter(|s| s.starts_with('.'))
@@ -1880,7 +1880,7 @@ mod tests {
         for spec in relative {
             assert!(under_dev(spec), "vite.config.ts imports {spec}");
         }
-        for dev in fs::read_dir(root.join("apps/web/src/dev")).unwrap() {
+        for dev in fs::read_dir(root.join("apps/poc/src/dev")).unwrap() {
             let path = dev.unwrap().path();
             let text = fs::read_to_string(&path).unwrap();
             for spec in specifiers(&text).into_iter().filter(|s| s.starts_with('.')) {
@@ -1931,7 +1931,7 @@ mod tests {
         assert_eq!(leaving, ["../a", "./../b", "../c", "../d", "../e"]);
     }
 
-    /// Where a crate's source may name `apps/web`, `design/` or `"apps"`: `(file, what the line
+    /// Where a crate's source may name `apps/poc`, `design/` or `"apps"`: `(file, what the line
     /// holds, why)`. Each reads nothing of `WEB_PATHS` that `WEB_READ_BY` doesn't name.
     const WEB_MENTIONS: [(&str, &str, &str); 28] = [
         (
@@ -1942,7 +1942,7 @@ mod tests {
         ),
         (
             "crates/bazhen-standards/src/web_tools.rs",
-            "\"apps/web/\",",
+            "\"apps/poc/\",",
             "what pins skips, where the standards refuse a tool named; its tests read none",
         ),
         (
@@ -1967,7 +1967,7 @@ mod tests {
         ),
         (
             "crates/bazhen-xtask/tests/pins.rs",
-            "\"apps/web/\",",
+            "\"apps/poc/\",",
             "what its scan skips, and reads none of",
         ),
         (
@@ -1992,7 +1992,7 @@ mod tests {
         ),
         (
             "crates/bazhen-daemon/src/web.rs",
-            "apps/web/dist",
+            "apps/poc/dist",
             "the bundle served: a build output",
         ),
         (
@@ -2007,12 +2007,12 @@ mod tests {
         ),
         (
             "crates/bazhen-falsify/src/changes.rs",
-            "\"apps/web/src/b/c.tsx\"",
+            "\"apps/poc/src/b/c.tsx\"",
             "a fixture's path",
         ),
         (
             "crates/bazhen-falsify/tests/census.rs",
-            "apps/web/src/terminal/takeover.test.ts",
+            "apps/poc/src/terminal/takeover.test.ts",
             "census reads every TypeScript file: one of READERS",
         ),
         (
@@ -2032,32 +2032,32 @@ mod tests {
         ),
         (
             "crates/bazhen-standards/src/capped.rs",
-            "cd apps/web",
+            "cd apps/poc",
             "a Makefile line, as a fixture",
         ),
         (
             "crates/bazhen-standards/src/flags.rs",
-            "\"apps/web/font.woff2\"",
+            "\"apps/poc/font.woff2\"",
             "a fixture's path",
         ),
         (
             "crates/bazhen-standards/src/make.rs",
-            "chmod -R g-w,o-w apps/web/dist",
+            "chmod -R g-w,o-w apps/poc/dist",
             "the Makefile's build line, and fixtures of it",
         ),
         (
             "crates/bazhen-standards/src/make.rs",
-            "cd apps/web && exec vite build",
+            "cd apps/poc && exec vite build",
             "the Makefile's build line, and fixtures of it",
         ),
         (
             "crates/bazhen-standards/src/make.rs",
-            "\"apps/web/makefile\"",
+            "\"apps/poc/makefile\"",
             "a path in a scratch tree",
         ),
         (
             "crates/bazhen-standards/src/make.rs",
-            "\"apps/web/package.json\",",
+            "\"apps/poc/package.json\",",
             "a path in a scratch tree",
         ),
         (
@@ -2067,7 +2067,7 @@ mod tests {
         ),
         (
             "crates/bazhen/tests/cli/doctor.rs",
-            "/repo/apps/web/dist",
+            "/repo/apps/poc/dist",
             "doctor's output, as a fixture",
         ),
         (
@@ -2153,7 +2153,7 @@ mod tests {
                 .any(|(f, holds, _)| *f == file && line.contains(holds))
         };
         let mentions = text.lines().enumerate().filter(|(_, line)| {
-            let named = ["apps/web", "design/"].iter().any(|dir| {
+            let named = ["apps/poc", "design/"].iter().any(|dir| {
                 line.match_indices(dir).any(|(at, _)| {
                     !line
                         .get(..at)
@@ -2233,8 +2233,8 @@ mod tests {
         assert_eq!(skipped_by_pins(&pins), WEB_PATHS);
         // Controls: a list that skips one more, and a file with none.
         assert_eq!(
-            skipped_by_pins("const SKIPPED: [&str; 2] = [\"apps/web/\", \"docs/\"];\nx(\"y\");"),
-            ["apps/web/", "docs/"]
+            skipped_by_pins("const SKIPPED: [&str; 2] = [\"apps/poc/\", \"docs/\"];\nx(\"y\");"),
+            ["apps/poc/", "docs/"]
         );
         assert_eq!(
             skipped_by_pins("const TOOLS: [&str; 1] = [\"a\"];"),
@@ -2297,7 +2297,7 @@ mod tests {
         let file = "crates/bazhen-leaf/src/lib.rs";
         for read in [
             "const T: &str = include_str!(\"../../../design/tokens.json\");",
-            "let p = root.join(\"apps/web/package.json\");",
+            "let p = root.join(\"apps/poc/package.json\");",
             "let p = root.join(\"apps\").join(\"web\");",
             "let p = root.join(\"apps/\").join(\"web\");",
             "let p = root.join(\"design\").join(\"x\");",
@@ -2325,14 +2325,14 @@ mod tests {
         assert_eq!(
             unheld_reads(
                 "crates/bazhen-daemon/src/web.rs",
-                "checkout.join(\"apps/web/dist\")"
+                "checkout.join(\"apps/poc/dist\")"
             ),
             [] as [String; 0]
         );
         assert_eq!(
             unheld_reads(
                 "crates/bazhen-daemon/src/web.rs",
-                "root.join(\"apps/web/package.json\")"
+                "root.join(\"apps/poc/package.json\")"
             )
             .len(),
             1

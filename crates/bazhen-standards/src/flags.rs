@@ -166,7 +166,7 @@ mod tests {
                     "let trustflags = rustflagsx + my_rustflags_set;\n"
                 ),
                 (
-                    "apps/web/font.woff2",
+                    "apps/poc/font.woff2",
                     b"\xff\xfe rust flags \x00"
                         .escape_ascii()
                         .to_string()

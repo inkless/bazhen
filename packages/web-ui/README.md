@@ -11,4 +11,4 @@ Each module is its own entry point: an app imports the module by its file,
 barrel. Every module a subpath reaches is the public surface, so a module meant only for the
 package's own modules says so in its name, and no app imports it.
 
-Tests and stories are not exported: the gallery in `apps/web` finds the stories by file pattern.
+Tests and stories are not exported: the gallery in `apps/poc` finds the stories by file pattern.

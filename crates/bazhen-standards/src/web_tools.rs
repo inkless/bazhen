@@ -9,7 +9,7 @@ use crate::tree::Tree;
 /// The prefixes of the paths pins skips. xtask's test of its selection holds this list to its
 /// `WEB_PATHS` and to pins' `SKIPPED`.
 pub const WEB_PATHS: [&str; 6] = [
-    "apps/web/",
+    "apps/poc/",
     "design/",
     "packages/web-ui/",
     "scripts/token-source.",

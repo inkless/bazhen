@@ -36,7 +36,7 @@ const HEADERS: [(&str, &str); 3] = [
     ("content-security-policy", "frame-ancestors 'none'"),
 ];
 
-/// Where `make build` leaves the web client: `apps/web/dist` in the checkout whose
+/// Where `make build` leaves the web client: `apps/poc/dist` in the checkout whose
 /// `target/<profile>` this binary runs from, served only while no one but `uid` can change it.
 ///
 /// Whoever else could write what the page serves would run their script on the daemon's own
@@ -71,7 +71,7 @@ impl Bundle {
             .unwrap_or_else(|| Path::new("/"))
             .to_path_buf();
         Self {
-            dist: checkout.join("apps/web/dist"),
+            dist: checkout.join("apps/poc/dist"),
             checkout,
             uid,
         }
@@ -893,13 +893,13 @@ mod tests {
             [
                 web.join("vite.config.ts").exists(),
                 web.join("index.html").exists(),
-                built.ends_with("apps/web/dist"),
+                built.ends_with("apps/poc/dist"),
             ],
             [true; 3]
         );
         assert_eq!(
             Bundle::of(Path::new("/repo/target/debug/bazhen-daemon"), 0).dist(),
-            Path::new("/repo/apps/web/dist")
+            Path::new("/repo/apps/poc/dist")
         );
     }
 
@@ -939,7 +939,7 @@ mod tests {
         for entry in [
             dir.path(),
             &dir.path().join("apps"),
-            &dir.path().join("apps/web"),
+            &dir.path().join("apps/poc"),
         ] {
             chmod(entry, 0o775);
         }

@@ -299,12 +299,12 @@ fn says_who_the_web_serves_where_the_app_is_and_the_risk_of_each_pairing() -> Re
             json!({
                 "externalOrigins": ["https://box.tail.ts.net", "http://192.168.1.5:7900", "http://localhost:7901"],
                 "from": "config", "allowInsecureOrigins": true,
-                "pairing": { "mode": "always", "required": true }, "app": "/repo/apps/web/dist",
+                "pairing": { "mode": "always", "required": true }, "app": "/repo/apps/poc/dist",
             }),
             &[
                 "external origins: https://box.tail.ts.net, http://192.168.1.5:7900, http://localhost:7901 (from config)",
                 "  warning: plain HTTP to another host (http://192.168.1.5:7900); anyone on the network can read the traffic, device tokens included",
-                "web app: served from /repo/apps/web/dist",
+                "web app: served from /repo/apps/poc/dist",
                 "pairing: required on every origin (web.pairing = \"always\"); `bazhen devices pair`",
             ],
         ),

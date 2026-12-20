@@ -302,7 +302,7 @@ mod tests {
     fn reverts_source_scripts_lists_and_the_makefile_but_never_a_test() {
         let revertible = [
             "packages/core/src/a.ts",
-            "apps/web/src/b/c.tsx",
+            "apps/poc/src/b/c.tsx",
             "scripts/falsify.ts",
             "scripts/sub/x.tsx",
             "standards/signals.toml",

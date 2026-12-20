@@ -15,12 +15,12 @@ const repo = fileURLToPath(new URL("..", import.meta.url));
 
 const FIXTURES: Record<string, string> = {
   "packages/protocol/src/a.ts":
-    'export { a } from "../../../apps/web/src/api.ts";\n' +
-    'export { b } from "../../web/src/api.ts";\n',
+    'export { a } from "../../../apps/poc/src/api.ts";\n' +
+    'export { b } from "../../poc/src/api.ts";\n',
   "tests/e2e/b.medium.test.ts":
-    'export { readFileSync } from "node:fs";\nexport { web } from "@bazhen/web";\n',
+    'export { readFileSync } from "node:fs";\nexport { poc } from "@bazhen/poc";\n',
   "packages/protocol/src/c.test.ts": 'export { readFileSync } from "node:fs";\n',
-  "apps/web/src/d.tsx": 'export { Button } from "react-aria-components";\n',
+  "apps/poc/src/d.tsx": 'export { Button } from "react-aria-components";\n',
   "packages/web-ui/src/e.tsx": 'export { Button } from "react-aria-components";\n',
   "packages/web-ui/src/Menu.tsx":
     'export { UNSTABLE_Toast as Toast } from "react-aria-components";\n',
@@ -30,12 +30,12 @@ const FIXTURES: Record<string, string> = {
   "packages/web-ui/src/toasts.ts": 'export { ToastQueue } from "react-stately";\n',
   "packages/web-ui/src/Lazy.tsx":
     'export const toast = import("react-aria-components").then((m) => m.UNSTABLE_Toast);\n',
-  "apps/web/src/g.ts": "export const queue = import(`react-stately`);\n",
+  "apps/poc/src/g.ts": "export const queue = import(`react-stately`);\n",
   "packages/web-ui/src/Popover.tsx": 'export { ToastQueue } from "react-stately";\n',
   "packages/web-ui/src/i.ts":
-    'export { a } from "../../../apps/web/src/api.ts";\nexport { web } from "@bazhen/web";\n',
+    'export { a } from "../../../apps/poc/src/api.ts";\nexport { poc } from "@bazhen/poc";\n',
   "packages/web-ui/src/y.ts": 'export const a = localStorage.getItem("k");\n',
-  "apps/web/src/f.ts": 'export { ToastQueue } from "react-stately";\n',
+  "apps/poc/src/f.ts": 'export { ToastQueue } from "react-stately";\n',
   "tests/e2e/u.spec.ts":
     'export { test } from "@playwright/test";\nexport { expect } from "@playwright/test";\n',
   "tests/e2e/v.ts": 'import * as playwright from "@playwright/test";\nexport { playwright };\n',
@@ -49,15 +49,15 @@ const FIXTURES: Record<string, string> = {
   "tests/e2e/bare-stem.spec.ts": 'export { test } from "./page-base";\n',
   "tests/e2e/gallery.spec.ts": 'export { test } from "./page-base.ts";\n',
   "tests/e2e/page.ts": 'export { test } from "@playwright/test";\n',
-  "apps/web/src/z.ts":
+  "apps/poc/src/z.ts":
     'export const a = localStorage.getItem("k");\n' +
     "export const b = window.sessionStorage;\n" +
     'export const c = globalThis["localStorage"];\n' +
     "export const { localStorage: d } = window;\n" +
     "export const e = (localStorage: { k: string }) => localStorage.k;\n",
-  "apps/web/src/storage.ts": "export const storage = () => window.localStorage ?? localStorage;\n",
+  "apps/poc/src/storage.ts": "export const storage = () => window.localStorage ?? localStorage;\n",
   "tests/e2e/h.spec.ts":
-    'export { web } from "@bazhen/web";\nexport { a } from "../../apps/web/src/api.ts";\n',
+    'export { poc } from "@bazhen/poc";\nexport { a } from "../../apps/poc/src/api.ts";\n',
   "tests/support/f.test.ts": 'export { readFileSync } from "node:fs";\n',
   "tests/support/g.medium.test.ts": 'export { readFileSync } from "node:fs";\n',
 };
@@ -113,7 +113,7 @@ describe("the generated oxlint config, run by oxlint", () => {
         "eslint(no-restricted-imports)",
         "import(no-nodejs-modules)",
       ],
-      "apps/web/src/d.tsx": ["eslint(no-restricted-imports)"],
+      "apps/poc/src/d.tsx": ["eslint(no-restricted-imports)"],
       "packages/web-ui/src/e.tsx": [],
       // React Aria's UNSTABLE_ exports only in the one module an upgrade looks at.
       "packages/web-ui/src/Menu.tsx": ["eslint(no-restricted-imports)"],
@@ -122,7 +122,7 @@ describe("the generated oxlint config, run by oxlint", () => {
       "packages/web-ui/src/toasts.ts": [],
       // Widgets load only by a static import, which is all the matrix reads.
       "packages/web-ui/src/Lazy.tsx": ["bazhen(static-import)"],
-      "apps/web/src/g.ts": ["bazhen(static-import)"],
+      "apps/poc/src/g.ts": ["bazhen(static-import)"],
       "packages/web-ui/src/Popover.tsx": ["eslint(no-restricted-imports)"],
       // The design system imports no app, by its name or by a path into it.
       "packages/web-ui/src/i.ts": [
@@ -130,13 +130,13 @@ describe("the generated oxlint config, run by oxlint", () => {
         "eslint(no-restricted-imports)",
       ],
       "packages/web-ui/src/y.ts": ["eslint(no-restricted-globals)"],
-      "apps/web/src/f.ts": ["eslint(no-restricted-imports)"],
+      "apps/poc/src/f.ts": ["eslint(no-restricted-imports)"],
       // Storage only through the web app's storage module; a name of the code's own is no use of it.
-      "apps/web/src/z.ts": [
+      "apps/poc/src/z.ts": [
         "eslint(no-restricted-globals)",
         ...Array(3).fill("eslint(no-restricted-properties)"),
       ],
-      "apps/web/src/storage.ts": [],
+      "apps/poc/src/storage.ts": [],
       "tests/e2e/h.spec.ts": ["eslint(no-restricted-imports)", "eslint(no-restricted-imports)"],
       // Playwright's `test` comes only through the module that stops each page's routes.
       "tests/e2e/u.spec.ts": ["eslint(no-restricted-imports)"],
@@ -181,7 +181,7 @@ describe("each package.json, against the import matrix", () => {
   it("declares no workspace package that its area bans", () => {
     expect(bannedDeclarations()).toEqual({
       "packages/protocol": [],
-      "apps/web": [],
+      "apps/poc": [],
       "packages/web-ui": [],
       "tests/e2e": [],
     });

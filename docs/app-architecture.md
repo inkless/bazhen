@@ -4,10 +4,10 @@ How Bazhen's app is built: where it runs, its layers, how it holds the daemon's 
 differs between a browser tab and the desktop app, and the rules that keep it that way. The look
 and the widgets are `docs/standards/ui.md`.
 
-**This is the target design, and most of it isn't built.** Today's `apps/web` is a proof of
-concept; the app described here is written fresh beside it (§10), and where this says `apps/web`
-it means the new app. `apps/electron` and `apps/poc` don't exist yet, and every other piece not
-on main yet is marked _(planned)_ where it appears, with what stands today.
+**This is the target design, and most of it isn't built.** Today's web client is a proof of
+concept, in `apps/poc`; the app described here is written fresh beside it (§10), and where this
+says `apps/web` it means the new app. `apps/web` and `apps/electron` don't exist yet, and every
+other piece not on main yet is marked _(planned)_ where it appears, with what stands today.
 
 The **desktop app** is the Electron app in `apps/electron`; this doc says "desktop app" for the
 product and `apps/electron` for the folder.
@@ -195,7 +195,7 @@ offers `bazhen start` in a terminal. From a good capture it strips what the GUI 
 add (`ELECTRON_*`, `NODE_OPTIONS`, `CHROME_*`, an AppImage's variables) and starts the daemon by
 absolute path under it. Otherwise the app and its daemon could resolve two homes.
 
-**Where the page comes from** _(planned; today the daemon serves the build from `apps/web/dist`
+**Where the page comes from** _(planned; today the daemon serves the build from `apps/poc/dist`
 on disk, `crates/bazhen-daemon/src/web.rs`)_. The daemon carries the built page in its binary and serves it; the
 desktop app opens `http://127.0.0.1:<port>/`. The page's version is the daemon's, there is nothing
 on disk to tamper with, and the page is same-origin with the API, as a tab is. A daemon built in a
@@ -261,7 +261,7 @@ The daemon serves the page for every other GET, a path with dots included, so
 `/%66iles/…` reach no route, and load the page. Deep links and notifications open the same paths.
 
 **Size classes** _(planned; today the one threshold is `ONE_PANE`, in
-`apps/web/src/shells/layout.ts`)_. One source, web-ui's `viewport.ts`: `compact` (under 700 px wide or 500 tall),
+`apps/poc/src/shells/layout.ts`)_. One source, web-ui's `viewport.ts`: `compact` (under 700 px wide or 500 tall),
 `regular`, `wide`. Only `shell/` reads it and decides which panes show and how. Screens get the
 space they're given; a component still uses CSS media and container queries to draw itself at a
 size.
@@ -322,9 +322,10 @@ Patterns match an import's text, so review watches for new spellings.
 
 The proof of concept keeps working until the new app covers what it does:
 
-1. The design system, once `apps/web`'s `src/ui`, becomes `packages/web-ui` (`@bazhen/web-ui`):
+1. The design system, once the proof of concept's `src/ui`, becomes `packages/web-ui` (`@bazhen/web-ui`):
    done.
-2. `apps/web` becomes `apps/poc`, with every path that names it. It gets fixes only from then on.
+2. The proof of concept moves to `apps/poc`, with every path that names it, and gets fixes only
+   from then on: done.
 3. A new `apps/web` starts with its rules, then `client/`, `store/`, `subjects/` and `host/`, then
    the shell and its screens, all on `@bazhen/web-ui`, with React Compiler on from the start.
 4. Each screen lands as its view does: Needs you first, then the fleet, an agent and shells.

@@ -58,12 +58,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
                 ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
               },
               {
                 "group": [
@@ -99,12 +99,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
                 ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
               },
               {
                 "group": [
@@ -168,12 +168,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
                 ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
               },
               {
                 "group": [
@@ -208,12 +208,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
                 ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
               },
               {
                 "group": [
@@ -258,12 +258,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
                 ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
               },
               {
                 "group": [
@@ -291,12 +291,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
                 ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
               },
               {
                 "group": [
@@ -331,12 +331,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
                 ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
               },
               {
                 "group": [
@@ -410,12 +410,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
                 ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
               },
               {
                 "group": [
@@ -451,8 +451,8 @@
     },
     {
       "files": [
-        "apps/web/**/*.ts",
-        "apps/web/**/*.tsx"
+        "apps/poc/**/*.ts",
+        "apps/poc/**/*.tsx"
       ],
       "rules": {
         "import/no-nodejs-modules": "error",
@@ -469,13 +469,13 @@
                   "!@bazhen/protocol/web",
                   "!@bazhen/protocol/id"
                 ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+                "message": "apps/poc (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
               },
               {
                 "group": [
                   "ws"
                 ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+                "message": "apps/poc (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
               },
               {
                 "group": [
@@ -484,7 +484,7 @@
                   "react-stately",
                   "react-stately/*"
                 ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+                "message": "apps/poc (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
               }
             ]
           }
@@ -493,8 +493,8 @@
     },
     {
       "files": [
-        "apps/web/**/*.test.ts",
-        "apps/web/**/*.test.tsx"
+        "apps/poc/**/*.test.ts",
+        "apps/poc/**/*.test.tsx"
       ],
       "rules": {
         "import/no-nodejs-modules": "error",
@@ -511,13 +511,13 @@
                   "!@bazhen/protocol/web",
                   "!@bazhen/protocol/id"
                 ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+                "message": "apps/poc (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
               },
               {
                 "group": [
                   "ws"
                 ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+                "message": "apps/poc (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
               },
               {
                 "group": [
@@ -526,7 +526,7 @@
                   "react-stately",
                   "react-stately/*"
                 ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+                "message": "apps/poc (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
               },
               {
                 "group": [
@@ -564,7 +564,7 @@
     },
     {
       "files": [
-        "apps/web/**/*.medium.test.ts"
+        "apps/poc/**/*.medium.test.ts"
       ],
       "rules": {
         "import/no-nodejs-modules": "error",
@@ -581,13 +581,13 @@
                   "!@bazhen/protocol/web",
                   "!@bazhen/protocol/id"
                 ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+                "message": "apps/poc (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
               },
               {
                 "group": [
                   "ws"
                 ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+                "message": "apps/poc (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
               },
               {
                 "group": [
@@ -596,7 +596,7 @@
                   "react-stately",
                   "react-stately/*"
                 ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+                "message": "apps/poc (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
               }
             ]
           }
@@ -605,8 +605,8 @@
     },
     {
       "files": [
-        "apps/web/**/*.ts",
-        "apps/web/**/*.tsx"
+        "apps/poc/**/*.ts",
+        "apps/poc/**/*.tsx"
       ],
       "rules": {
         "bazhen/static-import": [
@@ -635,12 +635,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
                 ],
-                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
               },
               {
                 "group": [
@@ -692,12 +692,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
                 ],
-                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
               },
               {
                 "group": [
@@ -734,12 +734,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
                 ],
-                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
               },
               {
                 "group": [
@@ -785,12 +785,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
                 ],
-                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
               },
               {
                 "group": [
@@ -871,12 +871,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
                 ],
-                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
               },
               {
                 "group": [
@@ -1098,8 +1098,8 @@
     },
     {
       "files": [
-        "apps/web/src/**/*.ts",
-        "apps/web/src/**/*.tsx",
+        "apps/poc/src/**/*.ts",
+        "apps/poc/src/**/*.tsx",
         "packages/web-ui/src/**/*.ts",
         "packages/web-ui/src/**/*.tsx"
       ],
@@ -1117,7 +1117,7 @@
     },
     {
       "files": [
-        "apps/web/src/**",
+        "apps/poc/src/**",
         "packages/web-ui/src/**"
       ],
       "rules": {
@@ -1125,29 +1125,29 @@
           "error",
           {
             "name": "localStorage",
-            "message": "Reach storage only through deviceStorage in apps/web/src/storage.ts: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+            "message": "Reach storage only through deviceStorage in apps/poc/src/storage.ts: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
           },
           {
             "name": "sessionStorage",
-            "message": "Reach storage only through deviceStorage in apps/web/src/storage.ts: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+            "message": "Reach storage only through deviceStorage in apps/poc/src/storage.ts: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
           }
         ],
         "no-restricted-properties": [
           "error",
           {
             "property": "localStorage",
-            "message": "Reach storage only through deviceStorage in apps/web/src/storage.ts: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+            "message": "Reach storage only through deviceStorage in apps/poc/src/storage.ts: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
           },
           {
             "property": "sessionStorage",
-            "message": "Reach storage only through deviceStorage in apps/web/src/storage.ts: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+            "message": "Reach storage only through deviceStorage in apps/poc/src/storage.ts: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
           }
         ]
       }
     },
     {
       "files": [
-        "apps/web/src/storage.ts"
+        "apps/poc/src/storage.ts"
       ],
       "rules": {
         "no-restricted-globals": "off",

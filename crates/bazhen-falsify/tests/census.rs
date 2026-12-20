@@ -35,7 +35,7 @@ const READS_SHADOW: [&str; 1] = ["packages/protocol/src/gen-protocol.medium.test
 /// patterns falsify reads paths into `target/` with, and those that name a `target` in a
 /// comment's prose or a test's fixture.
 const MENTIONS_TARGET: [&str; 2] = [
-    "apps/web/src/terminal/takeover.test.ts",
+    "apps/poc/src/terminal/takeover.test.ts",
     "scripts/falsify-read.ts",
 ];
 

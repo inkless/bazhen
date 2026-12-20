@@ -21,7 +21,7 @@ const TOOLS: [&str; 4] = [
 /// prefixes of their paths: none installs a tool, and a change to them doesn't run this test. A
 /// test of `affected.rs` holds this list to its `WEB_PATHS`.
 const SKIPPED: [&str; 6] = [
-    "apps/web/",
+    "apps/poc/",
     "design/",
     "packages/web-ui/",
     "scripts/token-source.",

@@ -44,7 +44,7 @@
           "mode": "always",
           "required": true
         },
-        "app": "/r/apps/web/dist"
+        "app": "/r/apps/poc/dist"
       },
       "notifications": {
         "desktop": true,
@@ -576,7 +576,7 @@
           "mode": "always",
           "required": true
         },
-        "app": "/r/apps/web/dist"
+        "app": "/r/apps/poc/dist"
       },
       "notifications": {
         "desktop": true,
@@ -700,7 +700,7 @@
           "mode": "always",
           "required": true
         },
-        "app": "/r/apps/web/dist"
+        "app": "/r/apps/poc/dist"
       },
       "notifications": {
         "desktop": true,
@@ -824,7 +824,7 @@
           "mode": "always",
           "required": true
         },
-        "app": "/r/apps/web/dist"
+        "app": "/r/apps/poc/dist"
       },
       "notifications": {
         "desktop": false,
@@ -949,7 +949,7 @@
           "mode": "always",
           "required": true
         },
-        "app": "/r/apps/web/dist"
+        "app": "/r/apps/poc/dist"
       },
       "notifications": {
         "desktop": true,
@@ -1074,7 +1074,7 @@
           "mode": "always",
           "required": true
         },
-        "app": "/r/apps/web/dist"
+        "app": "/r/apps/poc/dist"
       },
       "notifications": {
         "desktop": true,
@@ -1199,7 +1199,7 @@
           "mode": "always",
           "required": true
         },
-        "app": "/r/apps/web/dist"
+        "app": "/r/apps/poc/dist"
       },
       "notifications": {
         "desktop": true,
@@ -1324,7 +1324,7 @@
           "mode": "always",
           "required": true
         },
-        "app": "/r/apps/web/dist"
+        "app": "/r/apps/poc/dist"
       },
       "notifications": {
         "desktop": true,
@@ -1449,7 +1449,7 @@
           "mode": "always",
           "required": true
         },
-        "app": "/r/apps/web/dist"
+        "app": "/r/apps/poc/dist"
       },
       "notifications": {
         "desktop": true,
@@ -1574,7 +1574,7 @@
           "mode": "always",
           "required": true
         },
-        "app": "/r/apps/web/dist"
+        "app": "/r/apps/poc/dist"
       },
       "notifications": {
         "desktop": true,
@@ -2256,7 +2256,7 @@
             "any": [1]
           }
         },
-        "app": "/r/apps/web/dist",
+        "app": "/r/apps/poc/dist",
         "fieldFromANewerDaemon": {
           "any": [1]
         }

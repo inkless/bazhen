@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Where story files are: the app's source and the design system's. */
-const SOURCES = ["../../apps/web/src/", "../../packages/web-ui/src/"].map((dir) =>
+const SOURCES = ["../../apps/poc/src/", "../../packages/web-ui/src/"].map((dir) =>
   fileURLToPath(new URL(dir, import.meta.url)),
 );
 
@@ -19,7 +19,7 @@ const kebab = (name: string) =>
 /**
  * The id of every story the story files under `dirs` export, read from their source, so the
  * gallery's spec can make a test of each before any page opens: the title of each file's default
- * export and the name of each `export const`, as `apps/web/src/gallery/gallery.ts` names them.
+ * export and the name of each `export const`, as `apps/poc/src/gallery/gallery.ts` names them.
  * The spec checks the list against the gallery's own.
  */
 export function storyIdsInSource(dirs: readonly string[] = SOURCES): string[] {
