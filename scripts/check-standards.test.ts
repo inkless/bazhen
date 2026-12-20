@@ -782,6 +782,11 @@ describe("layerStrays", () => {
       "apps/web/src/util.ts",
       "apps/web/src/client/View.tsx",
       "apps/web/src/screen/a.tsx",
+      "apps/web/src/screens/x.mts",
+      "apps/web/src/subjects/x.cts",
+      "apps/web/src/shell/x.jsx",
+      "apps/web/src/client/x.jsx",
+      "apps/web/src/client/x.mts",
     ];
     expect(layerStrays([...held, ...stray], MATRIX).map((f) => f.split(":")[0])).toEqual(stray);
   });

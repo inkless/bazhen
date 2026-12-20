@@ -906,9 +906,9 @@ function checkStories(): void {
 /**
  * The files of an area with layers that the layers don't hold: each file of its `src/` sits in one
  * of the layers' folders, or is its entry, a module that imports the entry, or a test of either.
- * A folder no layer names has no import rule, so through it any folder could reach any other. A
- * layer that holds only `.ts` has no `.tsx`, since JSX brings in React's runtime. `files` are
- * repository-relative.
+ * A folder no layer names has no import rule, so through it any folder could reach any other. Its
+ * files are `.ts` or `.tsx`, which the rules' globs match, and only `.ts` in a layer that holds no
+ * JSX, since JSX brings in React's runtime. `files` are repository-relative.
  */
 export function layerStrays(files: readonly string[], areas: readonly Area[]): string[] {
   const strays: string[] = [];
@@ -943,10 +943,16 @@ export function layerStrays(files: readonly string[], areas: readonly Area[]): s
       const layer = folders.get(folder);
       if (layer === undefined) {
         strays.push(`${file}: ${src}${folder}/ is none of ${area.dir}'s layers. ${fix}`);
-      } else if (layer.tsOnly === true && file.endsWith(".tsx")) {
+      } else if (layer.tsOnly === true && !file.endsWith(".ts")) {
         strays.push(
           `${file}: ${src}${folder}/ holds only .ts: JSX would bring in React's runtime, which it ` +
-            "may not import (docs/app-architecture.md §2). Draw it in a layer above.",
+            "may not import, and the import rules read only .ts and .tsx (docs/app-architecture.md " +
+            "§2, §9). Draw it in a layer above.",
+        );
+      } else if (!/\.tsx?$/.test(file)) {
+        strays.push(
+          `${file}: ${src} holds only .ts and .tsx, the files its import rules read ` +
+            "(docs/app-architecture.md §9). Rename it.",
         );
       }
     }

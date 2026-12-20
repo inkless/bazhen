@@ -139,7 +139,6 @@ const ENTRY: Record<string, string> = {
   "apps/web/src/screens/c.ts": lines('export { createApp } from "../app.tsx";'),
   "apps/web/src/screens/inbox/c.ts": lines('export { createApp } from "../../app.tsx";'),
   "apps/web/src/app.test.ts": lines('export { createApp } from "./app.tsx";'),
-  "apps/web/src/screens/d.test.ts": lines('export { createApp } from "../app.tsx";'),
 };
 
 // A folder's tests keep its bans, as well as a small test's, and may import the app's module.
@@ -338,7 +337,6 @@ describe("the new app's layers, run by oxlint", () => {
       "apps/web/src/screens/c.ts": [`1 ${IMPORT}`],
       "apps/web/src/screens/inbox/c.ts": [`1 ${IMPORT}`],
       "apps/web/src/app.test.ts": [],
-      "apps/web/src/screens/d.test.ts": [],
     });
   });
 

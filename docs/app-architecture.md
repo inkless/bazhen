@@ -315,9 +315,9 @@ say it. The proof of concept isn't held to them.
 - Each folder imports only those below it (§2): `screens/` may not import `client/` or `store/`;
   `subjects/` may not import `client/`, `host/`, `terminal/`, `shell/` or `screens/`; `client/`
   imports none of the others, nor React, and holds only `.ts`, since JSX brings in React's runtime.
-- `src/` holds only the layers' folders, `app.tsx`, `main.tsx` and their tests, which
-  `make check` checks: a folder no layer names would have no rule, and any folder could reach
-  any other through it.
+- `src/` holds only the layers' folders, `app.tsx`, `main.tsx` and their tests, all `.ts` or
+  `.tsx`, the files the import rules read, which `make check` checks: a folder no layer names
+  would have no rule, and any folder could reach any other through it.
 - `packages/web-ui` can't depend on an app: a package boundary, which the matrix holds.
 - Size queries and `window.bazhen` only in `shell/` and `host/`: `innerWidth`, `visualViewport` and
   their kin as globals or properties, `useMediaQuery`, web-ui's `viewport.ts`, and `matchMedia` on
