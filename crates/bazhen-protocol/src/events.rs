@@ -217,7 +217,9 @@ pub const EVENT_KINDS: &[EventKind] = &[
 
 /// The event types the work layer records: its tasks and who works on them. The work layer
 /// registers them, not the core; they are here because a client is sent them as it is sent the
-/// core's.
+/// core's. Only the work layer, through its `Layer.events`, this crate's schema and the readers
+/// of its fixtures, and test stand-ins for the work layer name them: the daemon's and the store's
+/// product code never does, so the core stays blind to which layer runs.
 pub const WORK_EVENT_KINDS: &[EventKind] = &[
     registered(
         "task.created",
@@ -244,7 +246,9 @@ pub fn event_kind(name: &str) -> Option<&'static EventKind> {
     EVENT_KINDS.iter().find(|kind| kind.name == name)
 }
 
-/// Every event type a client is sent: the core's, then the work layer's.
+/// Every event type a client is sent: the core's, then the work layer's. For the schema of a frame
+/// and what reads frames as a client does; the daemon's and the store's product code never call
+/// it, as they know only the core's types and those their layers register.
 pub fn sent_kinds() -> impl Iterator<Item = &'static EventKind> {
     EVENT_KINDS.iter().chain(WORK_EVENT_KINDS)
 }
