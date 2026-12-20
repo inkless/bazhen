@@ -483,7 +483,8 @@ const DECLARATION = /\.d\.(?<family>[cm]?)ts$/;
 const isOutputFamily = (value: string | undefined): value is OutputFamily =>
   value === "" || value === "m" || value === "c";
 
-const stemOf = (file: string) => file.replace(DECLARATION, "").replace(COMPILED_SOURCE, "");
+const stemOf = (file: string) =>
+  DECLARATION.test(file) ? file.replace(DECLARATION, "") : file.replace(COMPILED_SOURCE, "");
 
 const outputFamily = (file: string): OutputFamily | undefined => {
   const ext = COMPILED_SOURCE.exec(file)?.groups?.["ext"];
@@ -602,7 +603,8 @@ function fileClashFailures(files: readonly string[]): string[] {
     const [sameStem] = sameStemSources;
     if (sameStem === undefined) continue;
     const { js, declaration } = OUTPUTS_BY_FAMILY[family];
-    const outputs = `${sameStem.replace(COMPILED_SOURCE, "")}${js} and ${declaration}`;
+    const stem = stemOf(sameStem);
+    const outputs = `${stem}${js} and ${stem}${declaration}`;
     const differing = partsInOtherCase(sameStem, file);
     out.push(
       `${sameStem} and ${file} compile to the same outputs, ${outputs}` +

@@ -528,7 +528,7 @@ describe("caseClashFailures", () => {
   it("names two sources whose outputs are one once case is ignored", () => {
     expect(caseClashFailures(["web/gallery/gallery.ts", "web/gallery/Gallery.tsx"])).toEqual([
       "web/gallery/Gallery.tsx and web/gallery/gallery.ts compile to the same outputs, " +
-        "web/gallery/Gallery.js and .d.ts, and differ in case in their name, which a " +
+        "web/gallery/Gallery.js and web/gallery/Gallery.d.ts, and differ in case in their name, which a " +
         "case-insensitive filesystem, such as the macOS and Windows defaults, can't tell apart; " +
         "rename one.",
     ]);
@@ -536,7 +536,7 @@ describe("caseClashFailures", () => {
 
   it("says when the folder, or both folder and name, is what differs in case", () => {
     expect(caseClashFailures(["Web/a.ts", "web/a.tsx"])).toEqual([
-      "Web/a.ts and web/a.tsx compile to the same outputs, Web/a.js and .d.ts, and differ " +
+      "Web/a.ts and web/a.tsx compile to the same outputs, Web/a.js and Web/a.d.ts, and differ " +
         "in case in their folder, which a case-insensitive filesystem, such as the macOS and " +
         "Windows defaults, can't tell apart; rename one.",
       "Web/ and web/ are folders that differ only in case, which a case-insensitive filesystem, " +
@@ -549,31 +549,31 @@ describe("caseClashFailures", () => {
 
   it("names two sources in one case that differ only in extension", () => {
     expect(caseClashFailures(["web/a.ts", "web/a.tsx"])).toEqual([
-      "web/a.ts and web/a.tsx compile to the same outputs, web/a.js and .d.ts; rename one.",
+      "web/a.ts and web/a.tsx compile to the same outputs, web/a.js and web/a.d.ts; rename one.",
     ]);
   });
 
   it("refuses a TypeScript source beside a JavaScript one of its family", () => {
     expect(caseClashFailures(["web/a.ts", "web/A.js"])).toEqual([
-      "web/A.js and web/a.ts compile to the same outputs, web/A.js and .d.ts, and differ in " +
+      "web/A.js and web/a.ts compile to the same outputs, web/A.js and web/A.d.ts, and differ in " +
         "case in their name, which a case-insensitive filesystem, such as the macOS and Windows " +
         "defaults, can't tell apart; rename one.",
     ]);
     expect(caseClashFailures(["web/a.tsx", "web/a.jsx"])).toEqual([
-      "web/a.jsx and web/a.tsx compile to the same outputs, web/a.js and .d.ts; rename one.",
+      "web/a.jsx and web/a.tsx compile to the same outputs, web/a.js and web/a.d.ts; rename one.",
     ]);
   });
 
   it("names the module family's outputs for .mts and .mjs", () => {
     expect(caseClashFailures(["web/a.mts", "web/A.mjs"])).toEqual([
-      "web/A.mjs and web/a.mts compile to the same outputs, web/A.mjs and .d.mts, and differ " +
+      "web/A.mjs and web/a.mts compile to the same outputs, web/A.mjs and web/A.d.mts, and differ " +
         "in case in their name, which a case-insensitive filesystem, such as the macOS and " +
         "Windows defaults, can't tell apart; rename one.",
     ]);
   });
 
   it("names the commonjs family's outputs for .cts and .cjs", () => {
-    expect(caseClashFailures(["web/a.cts", "web/A.cjs"])[0]).toContain("web/A.cjs and .d.cts");
+    expect(caseClashFailures(["web/a.cts", "web/A.cjs"])[0]).toContain("web/A.cjs and web/A.d.cts");
   });
 
   it("passes sources of different output families, which emit different files", () => {
@@ -696,6 +696,16 @@ describe("caseClashFailures", () => {
     expect(caseClashFailures(["web/a.ts", "web/A.tsx", "web/a.d.ts"]).join("\n")).toContain(
       "web/A.tsx emits web/A.d.ts, and web/a.d.ts differs",
     );
+  });
+
+  it("keys a declaration by the stem it follows, which may itself end in a source extension", () => {
+    expect(
+      caseClashFailures(["web/x.ts.d.ts", "web/X.ts", "web/a.js.d.ts", "web/A.js.ts"]),
+    ).toEqual([
+      "web/A.js.ts emits web/A.js.d.ts, and web/a.js.d.ts differs from it in case in its name, " +
+        "which a case-insensitive filesystem, such as the macOS and Windows defaults, can't " +
+        "tell apart; rename one.",
+    ]);
   });
 
   it("passes a declaration file of the spelling its source emits, or of another family", () => {
