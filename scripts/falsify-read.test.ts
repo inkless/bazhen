@@ -237,7 +237,7 @@ describe("workspaceExports", () => {
     expect(
       workspaceExports([
         ["packages/protocol", protocol],
-        ["apps/web", '{"name":"@bazhen/web"}'],
+        ["apps/poc", '{"name":"@bazhen/poc"}'],
         ["apps/list", '{"name":"@bazhen/list","exports":["./a.ts"]}'],
         [
           "packages/ui",

@@ -48,7 +48,7 @@ export type Area = {
 
 const PACKAGE_DIR: Record<string, string> = {
   "@bazhen/protocol": "packages/protocol",
-  "@bazhen/web": "apps/web",
+  "@bazhen/poc": "apps/poc",
   "@bazhen/web-ui": "packages/web-ui",
 };
 
@@ -64,7 +64,7 @@ const WEB_PROTOCOL = ["web", "id"];
 export const MATRIX: Area[] = [
   {
     dir: "packages/protocol",
-    banned: ["@bazhen/web", "@bazhen/web-ui"],
+    banned: ["@bazhen/poc", "@bazhen/web-ui"],
     platformFree: true,
     thirdParty: RUNTIME_LIBS,
   },
@@ -78,10 +78,10 @@ export const MATRIX: Area[] = [
       adds: "its daemon's agents closed",
       bareFor: ["gallery.spec.ts"],
     },
-    banned: ["@bazhen/web", "@bazhen/web-ui"],
+    banned: ["@bazhen/poc", "@bazhen/web-ui"],
   },
   {
-    dir: "apps/web",
+    dir: "apps/poc",
     banned: [],
     onlySubpaths: { "@bazhen/protocol": WEB_PROTOCOL },
     platformFree: true,
@@ -92,7 +92,7 @@ export const MATRIX: Area[] = [
   // The design system: the one place widgets are wrapped, for every web app, and it imports no app.
   {
     dir: "packages/web-ui",
-    banned: ["@bazhen/web"],
+    banned: ["@bazhen/poc"],
     onlySubpaths: { "@bazhen/protocol": WEB_PROTOCOL },
     platformFree: true,
     thirdParty: RUNTIME_LIBS,
@@ -145,10 +145,10 @@ type Restriction = ["error", { patterns: Pattern[] }];
 
 const STORAGES = ["localStorage", "sessionStorage"];
 /** The one module in the web app that reaches the browser's storage. */
-export const DEVICE_STORAGE = "apps/web/src/storage.ts";
+export const DEVICE_STORAGE = "apps/poc/src/storage.ts";
 
 /** The web's source: what the page runs, its app's and its design system's. */
-const WEB_SOURCES = ["apps/web/src", "packages/web-ui/src"];
+const WEB_SOURCES = ["apps/poc/src", "packages/web-ui/src"];
 const STORAGE_MESSAGE =
   `Reach storage only through deviceStorage in ${DEVICE_STORAGE}: with site data blocked, ` +
   "even reading it throws, and a throw while rendering takes the whole page down.";

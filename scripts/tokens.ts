@@ -44,7 +44,7 @@ export const JSON_OUT = "packages/web-ui/src/tokens.generated.json";
 
 export const FONTS_DIR = "design/fonts";
 /** Where the page ships a bundled family's licence. */
-export const licenceOut = (family: string) => `apps/web/public/fonts/${family}-OFL.txt`;
+export const licenceOut = (family: string) => `apps/poc/public/fonts/${family}-OFL.txt`;
 
 const DIR = RESOLVER.slice(0, RESOLVER.lastIndexOf("/") + 1);
 

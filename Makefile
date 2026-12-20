@@ -388,28 +388,28 @@ daemon-dev: ## The daemon, in the foreground until Ctrl-C
 # shortcuts that stop or restart the server.
 .PHONY: web-dev
 web-dev: ## The web client's dev server
-	cd apps/web && exec node_modules/.bin/vite $(value ARGS) < /dev/null
+	cd apps/poc && exec node_modules/.bin/vite $(value ARGS) < /dev/null
 
 # The daemon serves a build no one but its owner may write, whatever the umask made it.
 .PHONY: web-build
 web-build: ## The web client's build
-	cd apps/web && exec node_modules/.bin/vite build $(value ARGS)
-	exec chmod -R g-w,o-w apps/web/dist
+	cd apps/poc && exec node_modules/.bin/vite build $(value ARGS)
+	exec chmod -R g-w,o-w apps/poc/dist
 
 .PHONY: web-preview
 web-preview: ## Serve the web client's build
-	cd apps/web && exec node_modules/.bin/vite preview $(value ARGS)
+	cd apps/poc && exec node_modules/.bin/vite preview $(value ARGS)
 
-# The gallery's own build, kept out of apps/web/dist: the daemon serves that folder to other machines.
+# The gallery's own build, kept out of apps/poc/dist: the daemon serves that folder to other machines.
 .PHONY: gallery-build
-gallery-build: ## The gallery's build, in apps/web/dist-gallery
-	cd apps/web && exec node_modules/.bin/vite build --mode gallery $(value ARGS)
+gallery-build: ## The gallery's build, in apps/poc/dist-gallery
+	cd apps/poc && exec node_modules/.bin/vite build --mode gallery $(value ARGS)
 
 # On BAZHEN_GALLERY_PORT (7902), on loopback only. On no terminal's input, as web-dev is.
 .PHONY: gallery-preview
 gallery-preview: ## Build the gallery, then serve it on 127.0.0.1 (default port 7902)
 	$(MAKE) gallery-build
-	cd apps/web && exec node_modules/.bin/vite preview --mode gallery $(value ARGS) < /dev/null
+	cd apps/poc && exec node_modules/.bin/vite preview --mode gallery $(value ARGS) < /dev/null
 
 # The browser suite, run in its folder, where playwright.config.ts is.
 .PHONY: test-e2e

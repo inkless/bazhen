@@ -16,7 +16,7 @@ check rejects a pull request whose new test passes without your change.
 2. **Name the behaviour, not the function.** For example, "starts over once a view is attached
    again".
 3. **Copy the nearest exemplar:**
-   - plain behaviour: `apps/web/src/terminal/reconnect.test.ts`;
+   - plain behaviour: `apps/poc/src/terminal/reconnect.test.ts`;
    - a property: `packages/protocol/src/holder-frame.property.test.ts`, which uses fast-check;
    - temporary files: `scripts/falsify-read.medium.test.ts`.
 4. **Run it and watch it fail:** `make test-file ARGS='<path> -t "<name>"'`. It must fail on an

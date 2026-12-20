@@ -8,7 +8,7 @@
       "path": "packages/web-ui"
     },
     {
-      "path": "apps/web"
+      "path": "apps/poc"
     },
     {
       "path": "tests/e2e"

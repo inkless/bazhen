@@ -20,7 +20,7 @@ writes them. `symbols-ranges.json` lists the symbols face's code points, as incl
 
 ## Licence
 
-The licence notice ships with the page, at `apps/web/public/fonts/LICENSE.txt`: JetBrains Mono's
+The licence notice ships with the page, at `apps/poc/public/fonts/LICENSE.txt`: JetBrains Mono's
 OFL 1.1 and the icon sets' licences, from the archive's `OFL.txt` and `README.md`.
 
 The OFL keeps a Reserved Font Name from a modified version, and these faces are cut from the

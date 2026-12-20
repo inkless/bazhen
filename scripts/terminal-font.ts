@@ -19,8 +19,8 @@ export const ARCHIVE_URL = `https://github.com/ryanoasis/nerd-fonts/releases/dow
 export const ARCHIVE_SHA256 = "04d5e8f903693f9dd13e16f867e994834e681eb3c72c0d337a770dcda09010cf";
 export const FONTTOOLS = "fonttools[woff]==4.68.0";
 
-export const FONT_DIR = fileURLToPath(new URL("../apps/web/src/terminal/font/", import.meta.url));
-const NOTICE = fileURLToPath(new URL("../apps/web/public/fonts/LICENSE.txt", import.meta.url));
+export const FONT_DIR = fileURLToPath(new URL("../apps/poc/src/terminal/font/", import.meta.url));
+const NOTICE = fileURLToPath(new URL("../apps/poc/public/fonts/LICENSE.txt", import.meta.url));
 
 /** The upstream Mono faces, and what each is cut into. */
 export const TEXT_FACES = ["Regular", "Bold", "Italic", "BoldItalic"] as const;
@@ -150,7 +150,7 @@ writes them. \`symbols-ranges.json\` lists the symbols face's code points, as in
 
 ## Licence
 
-The licence notice ships with the page, at \`apps/web/public/fonts/LICENSE.txt\`: JetBrains Mono's
+The licence notice ships with the page, at \`apps/poc/public/fonts/LICENSE.txt\`: JetBrains Mono's
 OFL 1.1 and the icon sets' licences, from the archive's \`OFL.txt\` and \`README.md\`.
 
 The OFL keeps a Reserved Font Name from a modified version, and these faces are cut from the

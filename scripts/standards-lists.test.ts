@@ -17,7 +17,7 @@ const VALID: Readonly<Record<string, string>> = {
     'why = "fixtures"',
     "fixture = true",
   ].join("\n"),
-  "tests.toml": ["[COVERED_ELSEWHERE]", '"apps/web/src/App.tsx" = "tests/e2e/health.spec.ts"'].join(
+  "tests.toml": ["[COVERED_ELSEWHERE]", '"apps/poc/src/App.tsx" = "tests/e2e/health.spec.ts"'].join(
     "\n",
   ),
 };
@@ -46,7 +46,7 @@ describe("parseLists", () => {
       { code: /[\s\S]*/, why: "fixtures", fixture: true },
     ]);
     expect(lists.COVERED_ELSEWHERE).toEqual({
-      "apps/web/src/App.tsx": "tests/e2e/health.spec.ts",
+      "apps/poc/src/App.tsx": "tests/e2e/health.spec.ts",
     });
   });
 
@@ -90,7 +90,7 @@ describe("parseLists", () => {
     expect(() =>
       parseLists(
         withFile("tests.toml", (t) =>
-          t.replace(/\[COVERED_ELSEWHERE\][\s\S]*/, 'COVERED_ELSEWHERE = ["apps/web/src/App.tsx"]'),
+          t.replace(/\[COVERED_ELSEWHERE\][\s\S]*/, 'COVERED_ELSEWHERE = ["apps/poc/src/App.tsx"]'),
         ),
       ),
     ).toThrow("standards/tests.toml: COVERED_ELSEWHERE must be a table.");

@@ -69,7 +69,7 @@ Contributing, for people and agents: [AGENTS.md](AGENTS.md) and [docs/standards/
 - `crates/bazhen-holder-engine` — a terminal's screen and compact history, for the PTY holder (Rust)
 - `crates/bazhen-pid` — a process's session, group and socket peer as the kernel answers them,
   never taking the 0 it gives for one outside this PID namespace for a pid (Rust)
-- `apps/web` — React + Vite client, drawn with the design system's widgets
+- `apps/poc` — the web client's proof of concept, React + Vite, drawn with the design system's widgets
 - `packages/protocol` — shared types, schemas, and the protocol id clients compare with the daemon's
 - `packages/web-ui` — the design system: tokens, stylesheets, and the widgets that wrap React Aria
   Components (`docs/standards/ui.md`)

@@ -18,13 +18,13 @@ describe("coveringTest", () => {
   it("is the gallery's smoke test for a web story, the design system's or the app's", () => {
     expect([
       coveringTest("packages/web-ui/src/Button.stories.tsx", {}),
-      coveringTest("apps/web/src/terminal/terminal.stories.tsx", {}),
+      coveringTest("apps/poc/src/terminal/terminal.stories.tsx", {}),
     ]).toEqual(["tests/e2e/gallery.spec.ts", "tests/e2e/gallery.spec.ts"]);
   });
 
   it("is the listed test for a listed file", () => {
     expect(
-      coveringTest("apps/web/src/App.tsx", { "apps/web/src/App.tsx": "tests/e2e/a.spec.ts" }),
+      coveringTest("apps/poc/src/App.tsx", { "apps/poc/src/App.tsx": "tests/e2e/a.spec.ts" }),
     ).toBe("tests/e2e/a.spec.ts");
   });
 
@@ -326,7 +326,7 @@ describe("storyGaps", () => {
         story(
           'import { Foo } from "@bazhen/web-ui/Foo.tsx";',
           "Foo",
-          "apps/web/src/x/foo.stories.tsx",
+          "apps/poc/src/x/foo.stories.tsx",
         ),
       ),
     ).toEqual([]);
@@ -518,7 +518,7 @@ describe("storyGaps", () => {
           "packages/web-ui/src/icons.generated.tsx": exports,
           "packages/web-ui/src/story-kit.tsx": exports,
           "packages/web-ui/src/Foo.stories.tsx": exports,
-          "apps/web/src/fleet/Fleet.tsx": exports,
+          "apps/poc/src/fleet/Fleet.tsx": exports,
           "packages/web-ui/src/theme.ts": exports,
           "packages/web-ui/src/Lamp.tsx": exports,
         },

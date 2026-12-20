@@ -23,7 +23,7 @@ describe("readLists", () => {
   it("reads the repository's own lists on import", () => {
     expect([
       STANDARDS_LISTS.PRODUCT_CHOKEPOINTS.includes("crates/bazhen-holder/src/guard.rs"),
-      "apps/web/src/App.tsx" in STANDARDS_LISTS.COVERED_ELSEWHERE,
+      "apps/poc/src/App.tsx" in STANDARDS_LISTS.COVERED_ELSEWHERE,
     ]).toEqual([true, true]);
   });
 
