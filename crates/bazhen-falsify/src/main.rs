@@ -72,6 +72,7 @@ fn main() -> ExitCode {
     };
     // A link it can't remove is left for the script's sweep.
     let _ = remove_own_link(&env, &root);
+    let env = bazhen_falsify::pinned::rail_env(env, &root);
     match entry(&args, sandboxed()) {
         Entry::Refuse => {
             say(

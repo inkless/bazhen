@@ -17,8 +17,10 @@ use rustix::event::{PollFd, PollFlags, poll};
 /// would make the wait end on something else, or never end.
 pub fn emit_self() -> io::Result<()> {
     rustix::stdio::dup2_stdout(File::open("/dev/null")?)?;
-    let stdin = rustix::stdio::stdin();
-    let mut fds = [PollFd::new(&stdin, PollFlags::IN)];
+    let mut fds = [PollFd::from_borrowed_fd(
+        rustix::stdio::stdin(),
+        PollFlags::IN,
+    )];
     loop {
         match poll(&mut fds, None) {
             Ok(_) => break,

@@ -77,11 +77,9 @@ impl Runner {
         self.cargo_env.clone()
     }
 
-    /// `capped`'s rail, from the tree the runner was built from.
-    pub(crate) fn capped(&self) -> Command {
-        let mut command = Command::new(self.rail_root.join("scripts/xtask.sh"));
-        command.arg("capped");
-        command
+    /// The capped built from the tree the runner was built from, as [`crate::pinned::capped`].
+    pub(crate) fn capped(&self) -> Result<Command, Unjudged> {
+        crate::pinned::capped(&self.rail_root, &self.cargo_env)
     }
 
     /// Runs `command` in the worktree, its output to `file`, its stderr to `err_file` if given.
@@ -145,7 +143,7 @@ impl Runner {
 
     /// `pnpm <args>` in the worktree, under capped: the end of what it said if it failed.
     fn pnpm_failure(&self, args: &[&str], log: &str) -> Result<Option<String>, Unjudged> {
-        let mut command = self.capped();
+        let mut command = self.capped()?;
         command.args(["--memory", RUN_MEMORY, "--time", INSTALL_TIME, "--", "pnpm"]);
         command.args(args);
         let (ok, said) = self.logged(command, log)?;
@@ -203,7 +201,7 @@ impl Runner {
         if !self.dir.join("Cargo.toml").exists() {
             return Ok((Some(json!({ "rust-suites": {} })), String::new()));
         }
-        let mut command = self.capped();
+        let mut command = self.capped()?;
         command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
         command.args(["cargo-nextest", "nextest", "list"]);
         command.args(selection);
@@ -236,7 +234,7 @@ impl Runner {
 
     /// The mutants cargo-mutants lists with `selection`, each file's in turn.
     pub(crate) fn list_mutants(&self, selection: &[&OsStr]) -> Result<Vec<Mutant>, String> {
-        let mut command = self.capped();
+        let mut command = self.capped().map_err(|e| e.to_string())?;
         command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
         command.args([
             "cargo-mutants",
@@ -278,7 +276,7 @@ impl Runner {
 
     /// `cargo metadata` of the tree, with the test build's options, or why it can't be had.
     pub(crate) fn metadata(&self) -> Result<Result<Value, String>, Unjudged> {
-        let mut command = self.capped();
+        let mut command = self.capped()?;
         command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
         command.args(["cargo", "metadata", "--format-version", "1"]);
         command.args(TEST_BUILD);
@@ -315,7 +313,7 @@ impl Runner {
         env.remove(&OsString::from("RUST_BACKTRACE"));
         env.remove(&OsString::from("RUST_LIB_BACKTRACE"));
         let time = format!("{}s", limits.run_ms.div_ceil(1000));
-        let mut command = self.capped();
+        let mut command = self.capped()?;
         command.args([
             bazhen_rails::OWN_SCOPE_FLAG,
             "--memory",

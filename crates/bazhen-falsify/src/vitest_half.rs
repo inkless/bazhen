@@ -15,7 +15,7 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use bazhen_rails::Env;
@@ -333,8 +333,7 @@ impl Repo<'_> {
     ) -> Result<Logged, Unjudged> {
         let path = dir.join(log);
         let out = fs::File::create(&path)?;
-        let mut command = Command::new(self.rail_root.join("scripts/xtask.sh"));
-        command.arg("capped");
+        let mut command = crate::pinned::capped(self.rail_root, env)?;
         if own_scope {
             command.arg(bazhen_rails::OWN_SCOPE_FLAG);
         }
@@ -445,11 +444,9 @@ pub fn judge_branch(
     sweep_stale(&top, &env)?;
     // Under capped, whose time cap ends a server that hangs: falsify signals nothing. Its cap is
     // the whole run's, as make test-falsify caps it.
-    let mut serve = Command::new(rail_root.join("scripts/xtask.sh"));
+    let mut serve = crate::pinned::capped(rail_root, &step_env(&env))?;
     serve
-        .args([
-            "capped", "--memory", RUN_MEMORY, "--time", SERVE_TIME, "--", "node",
-        ])
+        .args(["--memory", RUN_MEMORY, "--time", SERVE_TIME, "--", "node"])
         .arg(rail_root.join("scripts/falsify-serve.ts"))
         .arg("--serve")
         .current_dir(&top)
@@ -1389,15 +1386,14 @@ fn cargo(
     err: &str,
 ) -> Result<Cargo, Unjudged> {
     let time = format!("{}s", CARGO_TIMEOUT_MS.div_ceil(1000));
-    let mut command = Command::new(repo.rail_root.join("scripts/xtask.sh"));
-    command.args([
-        "capped", "--memory", RUN_MEMORY, "--time", &time, "--", "cargo",
-    ]);
+    let cargo_env = cargo_env(&repo.top, &repo.env);
+    let mut command = crate::pinned::capped(repo.rail_root, &cargo_env)?;
+    command.args(["--memory", RUN_MEMORY, "--time", &time, "--", "cargo"]);
     command
         .args(args)
         .current_dir(dir)
         .env_clear()
-        .envs(cargo_env(&repo.top, &repo.env))
+        .envs(cargo_env)
         .stdin(Stdio::null())
         .stdout(fs::File::create(dir.join(out))?)
         .stderr(fs::File::create(dir.join(err))?);

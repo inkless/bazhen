@@ -363,7 +363,7 @@ impl Runner {
         package: &str,
         root: &str,
     ) -> Result<Result<BTreeSet<String>, String>, Unjudged> {
-        let mut command = self.capped();
+        let mut command = self.capped()?;
         command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
         command.args(["cargo", "build", "-p", package]);
         command.args(TEST_BUILD);
