@@ -270,18 +270,22 @@ const BUILD_JOBS: &str = "CARGO_BUILD_JOBS";
 /// The most jobs a test gate builds with when its caller names none. Every test gate runs under the
 /// Makefile's 6G cap, but cargo's default is a job per core, and bazhen-daemon's unit-test rustc
 /// runs an LLVM codegen unit per job it holds. It reaches its codegen late in the build, when it
-/// gets most of them, so the build's peak follows the job count. Measured in test-real's container:
+/// gets most of them, so the build's peak follows the job count. Measured in test-real's container,
+/// with full debuginfo:
 ///
 /// | jobs | build's peak | that rustc  |
 /// |------|--------------|-------------|
 /// | 16   | 8.0 GiB      | 6.8 GiB     |
-/// | 8    | 3.9-4.6 GiB  | 3.3-3.7 GiB |
+/// | 8    | 3.9-5.4 GiB  | 3.3-3.7 GiB |
+/// | 6    | 4.3-4.6 GiB  |             |
 /// | 4    | 3.6 GiB      | 2.6 GiB     |
 ///
-/// 8 leaves the build's worst peak at about 77% of the cap, not the half that a cap of twice the
-/// peak would (docs/standards/testing.md): 4 jobs peaked at most a GiB lower and built slower,
-/// 115 s against 59-104, and the whole gate's peak, 5.2-5.3 GiB, is its test run's, not its
-/// build's.
+/// 4 jobs peaked at most a GiB lower than 8 and built slower, 115 s against 59-104; 6, measured
+/// beside 8, peaked no lower. `dev`'s line tables in place of full debuginfo took 8 jobs' peak from
+/// 4.1-5.4 GiB to 3.7-4.0 and its build from 55-72 s to 42-51, on two or three runs of each
+/// (docs/standards/rust.md § Build profiles): about two thirds of the cap, not the half that a cap
+/// of twice the peak would (docs/standards/testing.md). The whole gate's peak is its build's: its
+/// tests stayed under 2.4 GiB.
 ///
 /// An incremental build splits each crate into 256 codegen units, not 16: without it, 16 jobs
 /// peaked at 5.0 GiB, but 8 no lower than with it. An 8-job peak above 5 GiB is a crate grown, to

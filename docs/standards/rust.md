@@ -296,9 +296,9 @@ runner, which caps what `cargo run` and `cargo bench` start too), `.cargo/mutant
 `DENY_CONFIG`, `CARGO_CONFIG`, `MUTANTS_CONFIG`, `NEXTEST_CONFIG` and `XTASK_WRAPPER`, compared as
 TOML values (the script by its lines less comments). Each fails when a file differs, so a lint
 level, the toolchain or a gate changes only in a commit that changes the check and this page with
-it. The root manifest holds no other table (a patch, an
-excluded crate, a profile § Build profiles doesn't list; the one dev override, `bazhen-client` at opt-level 3, is pinned
-because every daemon start hashes the holder build with it), and a workspace dependency is an
+it. The root manifest holds no other table (a patch, an excluded crate, a profile § Build profiles
+doesn't list; the dev settings, `debug = "line-tables-only"` and `bazhen-client` at opt-level 3, are
+pinned for the reasons § Build profiles and `ROOT_TABLES` give), and a workspace dependency is an
 exact version or a path to
 `crates/<name>`. The checks also fail on anything that would loosen them from beside: cargo config in any
 other `.cargo` directory, whose `rustflags` can turn lints off; a second `clippy.toml` or
@@ -837,6 +837,18 @@ object, still fails the stream with 1011.
 The root `Cargo.toml` holds the profiles, and `ROOT_TABLES` in
 `crates/bazhen-standards/src/manifests.rs` pins them.
 
+- **`dev`**, which `test` inherits, keeps line tables, not full debuginfo
+  (`debug = "line-tables-only"`): a panic's backtrace still names each frame's function, file and
+  line, though in optimized code, such as bazhen-client's opt-level 3 build, an inlined frame may
+  fold into its caller; a debugger sees no locals. The test gates' build is the largest a gate
+  makes, and its peak is mostly the LLVM codegen of bazhen-daemon's unit tests. In test-real's
+  container at 8 jobs, line tables peaked at 3.7-4.0 GiB of the 6 GiB cap, about two thirds of it,
+  where full debuginfo peaked at 4.1-5.4, and built in 42-51 s against 55-72. That rests on two or
+  three runs of each, and the gap between the two ranges is small: a clear shift, not a proven
+  bound. The setting is in `dev`, not a `test` profile of its own: `test` applies to every crate
+  `cargo test` builds, dependencies too, so a `test` that differs from `dev` makes `cargo build`
+  (`make build-holder`, the holder the containment tests start) and the tests build each crate
+  twice.
 - **`release`** builds the binaries `make build-*` builds: the ones `make dev` runs, and the ones
   the api, e2e, test-real and falsify suites run. nextest's own test binaries build the `dev`
   profile. `release` uses thin LTO over 16 codegen units, so cross-crate inlining happens with
