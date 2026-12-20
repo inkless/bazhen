@@ -12,7 +12,10 @@ bazhen-store = { workspace = true }
 bazhen-work-config = { workspace = true }
 
 [dev-dependencies]
+axum = { workspace = true }
+bazhen-daemon = { workspace = true, features = ["testing"] }
 rusqlite = { workspace = true }
+tower = { workspace = true }
 
 [lints]
 workspace = true
