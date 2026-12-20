@@ -281,11 +281,11 @@ const BUILD_JOBS: &str = "CARGO_BUILD_JOBS";
 /// | 4    | 3.6 GiB      | 2.6 GiB     |
 ///
 /// 4 jobs peaked at most a GiB lower than 8 and built slower, 115 s against 59-104; 6, measured
-/// beside 8, peaked no lower. `dev`'s line tables in place of full debuginfo took 8 jobs' peak to
-/// 3.8-4.0 GiB and its build from 55-72 s to 42-51 (docs/standards/rust.md § Build profiles):
-/// about two thirds of the cap, not the half that a cap of twice the peak would
-/// (docs/standards/testing.md). The whole gate's peak is its build's: its tests stayed under 2.4
-/// GiB.
+/// beside 8, peaked no lower. `dev`'s line tables in place of full debuginfo took 8 jobs' peak from
+/// 4.1-5.4 GiB to 3.7-4.0 and its build from 55-72 s to 42-51, on two or three runs of each
+/// (docs/standards/rust.md § Build profiles): about two thirds of the cap, not the half that a cap
+/// of twice the peak would (docs/standards/testing.md). The whole gate's peak is its build's: its
+/// tests stayed under 2.4 GiB.
 ///
 /// An incremental build splits each crate into 256 codegen units, not 16: without it, 16 jobs
 /// peaked at 5.0 GiB, but 8 no lower than with it. An 8-job peak above 5 GiB is a crate grown, to

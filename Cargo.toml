@@ -176,9 +176,9 @@ lto = true
 codegen-units = 1
 
 # Line tables, not full debuginfo: a backtrace still names each frame's function, file and line,
-# and the test build's memory peak drops well below its cap. In `dev`, which `test` inherits, so
-# that `cargo build` and the tests build each crate once between them: docs/standards/rust.md
-# § Build profiles.
+# and the test build's memory peak drops to about two thirds of its cap. In `dev`, which `test`
+# inherits, so that `cargo build` and the tests build each crate once between them:
+# docs/standards/rust.md § Build profiles.
 [profile.dev]
 debug = "line-tables-only"
 

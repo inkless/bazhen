@@ -53,12 +53,12 @@ pub const LICENSE: &str = "MIT OR Apache-2.0";
 /// holder catches a panic in its terminal engine and replaces the engine, and under `abort` the
 /// panic would end the holder and hang its terminal up; and `dist`, full LTO over one codegen unit,
 /// for a binary shipped to users. `dev`, which `test` inherits, keeps line tables, not full
-/// debuginfo: backtraces keep each frame's function, file and line, and the test gates' build
-/// stays well under its memory cap; a `test` profile of its own would make `cargo build` and the
-/// tests build every crate twice. bazhen-client is optimized in `dev`, which `test` inherits:
-/// every daemon start hashes the whole holder build with bazhen-client's SHA-256, and a debug
-/// holder is tens of megabytes, so unoptimized that hash is most of a test daemon's start. Any
-/// other table (a patch, a test profile) is refused.
+/// debuginfo: backtraces keep each frame's function, file and line, and the test gates' build peaks
+/// at about two thirds of its memory cap; a `test` profile of its own would make `cargo build` and
+/// the tests build every crate twice. bazhen-client is optimized in `dev` too: every daemon start
+/// hashes the whole holder build with bazhen-client's SHA-256, and a debug holder is tens of
+/// megabytes, so unoptimized that hash is most of a test daemon's start. Any other table (a patch,
+/// a test profile) is refused.
 pub const ROOT_TABLES: &str = r#"
 [workspace]
 members = ["crates/*"]
@@ -686,6 +686,10 @@ mod tests {
             ),
             (
                 root.replace("codegen-units = 1\n", "codegen-units = 16\n"),
+                "root-manifest.differs Cargo.toml",
+            ),
+            (
+                root.replace("line-tables-only", "full"),
                 "root-manifest.differs Cargo.toml",
             ),
             (no_release, "root-manifest.missing Cargo.toml"),
