@@ -103,7 +103,8 @@ pub struct Layer {
 pub type HookError = Box<dyn std::error::Error + Send + Sync>;
 
 /// A layer's hook on an agent's close ([`Layer::on_close`]).
-pub type CloseHook = fn(&LayerTx<'_>, &AgentId) -> Result<Vec<u64>, HookError>;
+/// It is given the agent closed and the id of the event that recorded it closed.
+pub type CloseHook = fn(&LayerTx<'_>, &AgentId, u64) -> Result<Vec<u64>, HookError>;
 
 /// A layer's hook on the daemon's start ([`Layer::at_start`]).
 pub type StartHook = fn(&LayerTx<'_>) -> Result<(), HookError>;
@@ -921,6 +922,17 @@ impl LayerTx<'_> {
         .map_err(Undelivered)
     }
 
+    /// A new id of kind `K` for an entity the layer makes, minted now as the core mints its own.
+    ///
+    /// # Errors
+    ///
+    /// [`AppendError::NoId`] when the kernel gives no random bytes.
+    pub fn mint<K: bazhen_protocol::ids::Kind>(
+        &self,
+    ) -> Result<bazhen_protocol::ids::Id<K>, AppendError> {
+        self.writer.mint()
+    }
+
     /// Withdraws the open item `id`, of one of the layer's kinds, in this transaction: it no
     /// longer needs the human, and closes as stale.
     ///
@@ -1438,6 +1450,7 @@ impl OnCloses {
         w: &bazhen_store::Writer<'_>,
         harnesses: &Harnesses,
         agent: &AgentId,
+        closed: u64,
         queued: &mut Vec<Queued>,
     ) -> rusqlite::Result<Vec<u64>> {
         let mut ids = Vec::new();
@@ -1455,6 +1468,7 @@ impl OnCloses {
                         queued: &mine,
                     },
                     agent,
+                    closed,
                 )
             })?;
             match ran {
@@ -2445,9 +2459,13 @@ mod tests {
     /// The agent `noting_start` tells of each start.
     static START_TOLD: OnceLock<AgentId> = OnceLock::new();
 
-    /// Adds a note, tells `CLOSE_TOLD` that `agent` closed, and appends `note.kept`.
-    fn noting_close(tx: &LayerTx<'_>, agent: &AgentId) -> Result<Vec<u64>, HookError> {
-        tx.execute("INSERT INTO notes (body) VALUES ('closed')", ())?;
+    /// Adds a note naming the event that recorded `agent` closed, tells `CLOSE_TOLD` that it
+    /// closed, and appends `note.kept`.
+    fn noting_close(tx: &LayerTx<'_>, agent: &AgentId, closed: u64) -> Result<Vec<u64>, HookError> {
+        tx.execute(
+            "INSERT INTO notes (body) VALUES (?)",
+            [format!("closed:{closed}")],
+        )?;
         let to = CLOSE_TOLD.get().ok_or("no agent to tell")?;
         tx.deliver(to, &format!("closed:{agent}"), "An agent closed.")?;
         Ok(vec![tx.append(&kept())?])
@@ -2533,6 +2551,49 @@ mod tests {
         assert_eq!(
             (after_first, after_told),
             ((true, 3, vec![told.clone()]), (true, 3, vec![]))
+        );
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn gives_a_layer_s_hook_on_a_close_the_id_of_the_event_that_recorded_it() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let stub = StubHarness::new(pull());
+        let f = setup_with(Setup {
+            harnesses: stub.served_as(HarnessId::ClaudeCode),
+            layers: SEGMENTS,
+            closing: HOOKED_LAYERS,
+            ..Setup::default()
+        });
+        let agents = Launcher::default();
+        agents.get_or_init(|| Arc::clone(&f.agents));
+        let owner = f.store.owner(LAYER.name).unwrap();
+        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let [closing_one, told] = ["k-1", "k-2"].map(|key| {
+            runtime()
+                .block_on(core.launch(launch(key), keeping))
+                .unwrap()
+                .0
+                .agent_id
+        });
+        CLOSE_TOLD.set(told).unwrap();
+        runtime()
+            .block_on(
+                f.agents
+                    .close(closing_one.as_str(), &closing(&format!("c-{closing_one}"))),
+            )
+            .unwrap();
+        let recorded = f
+            .store
+            .reader()
+            .unwrap()
+            .reads()
+            .last_event_id(closing_one.as_str(), "agent.closed")
+            .unwrap();
+        assert_eq!(
+            last_note(&f),
+            recorded.map(|id| format!("closed:{id}")),
+            "the hook is given the id of the agent.closed event, not one of those after it"
         );
     }
 
@@ -2759,6 +2820,21 @@ mod tests {
             (raised.unwrap(), said),
             (true, vec![serde_json::json!("Note 4 went stale")])
         );
+    }
+
+    /// The body of the newest note.
+    fn last_note(f: &Fixture) -> Option<String> {
+        let owner = f.store.owner(LAYER.name).unwrap();
+        f.store
+            .reader()
+            .unwrap()
+            .gated(owner)
+            .query_row(
+                "SELECT body FROM notes ORDER BY rowid DESC LIMIT 1",
+                (),
+                |row| row.get(0),
+            )
+            .ok()
     }
 
     fn notes_of(f: &Fixture) -> i64 {

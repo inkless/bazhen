@@ -856,6 +856,20 @@ impl Reads<'_> {
 }
 
 impl Writer<'_> {
+    /// A new id of kind `K`, minted now, for an entity a layer makes.
+    ///
+    /// # Errors
+    ///
+    /// [`AppendError::NoId`] when the kernel gives no random bytes.
+    pub fn mint<K: bazhen_protocol::ids::Kind>(
+        &self,
+    ) -> Result<bazhen_protocol::ids::Id<K>, AppendError> {
+        Ok(bazhen_protocol::ids::Id::mint(
+            crate::now_ms(),
+            crate::urandom().map_err(AppendError::NoId)?,
+        ))
+    }
+
     /// A new terminal's id, minted now.
     ///
     /// # Errors

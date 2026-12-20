@@ -204,7 +204,8 @@ pub(crate) fn record_closed(
             tracing::warn!("bazhen: agent {agent} closes telling no one granted under it: {err}");
             Vec::new()
         });
-    let mut ids = vec![append(w, agent, actor, AgentChange::Closed)?];
+    let closed = append(w, agent, actor, AgentChange::Closed)?;
+    let mut ids = vec![closed];
     for message in w.reads().in_flight_mail(agent.as_str())? {
         ids.push(w.append(&NewEvent::Mail {
             message,
@@ -228,7 +229,7 @@ pub(crate) fn record_closed(
     ids.extend(
         closing
             .layers
-            .run(w, &closing.harnesses, agent, &mut queued)?,
+            .run(w, &closing.harnesses, agent, closed, &mut queued)?,
     );
     Ok(Closed {
         ids,

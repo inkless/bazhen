@@ -42,7 +42,6 @@ use crate::peer::Peers;
 use crate::roles::Roles;
 use crate::shell_routes;
 use crate::shells::Shells;
-use crate::tasks::{self, Refused};
 use crate::terminal_routes;
 use crate::waits::On;
 use crate::writer::Writer;
@@ -502,52 +501,6 @@ async fn stream(
         })
 }
 
-/// A task for its caller, made once per idempotency key, with the role the body asks to grant on
-/// it, granted in the same write.
-async fn create_task(
-    State(shared): State<Shared>,
-    caller: Option<Extension<Caller>>,
-    body: Bytes,
-) -> Response {
-    let (task, assign) = match tasks::asked(&body) {
-        Ok(asked) => asked,
-        Err(Refused::Invalid(message)) => {
-            return fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, &message);
-        }
-    };
-    let task = NewTask {
-        caller: callers::caller_of(caller),
-        ..task
-    };
-    crate::task_verbs::create(shared, task, assign).await
-}
-
-/// Task `id` in full, to any caller: its brief and note, every assignment it has had, its
-/// subtasks and its notes.
-async fn show_task(State(shared): State<Shared>, PathId(id): PathId) -> Response {
-    let unknown = |id: &str| {
-        fail(
-            StatusCode::NOT_FOUND,
-            ErrorCode::NotFound,
-            &format!("no task {id}"),
-        )
-    };
-    let Some(task) = TaskId::parse(&id) else {
-        return unknown(&id);
-    };
-    let store = shared.store.clone();
-    let read = tokio::task::spawn_blocking(move || -> Result<_, TaskReadError> {
-        store.reader()?.reads().task_detail(&task)
-    })
-    .await;
-    match read {
-        Ok(Ok(Some(detail))) => axum::Json(detail).into_response(),
-        Ok(Ok(None)) => unknown(&id),
-        Ok(Err(err)) => internal(&err),
-        Err(err) => internal(&crate::joined::said(&err)),
-    }
-}
-
 pub(crate) fn not_found() -> Response {
     (StatusCode::NOT_FOUND, "404 Not Found").into_response()
 }
@@ -720,15 +673,6 @@ fn core_routes(on: On) -> Listed {
         .both("/views/{name}", get(crate::views::one))
         .both("/files/{*path}", crate::files::route())
         .both("/terminals/{id}/stream", get(crate::stream::route::stream))
-        .both("/tasks", post(create_task))
-        .both("/tasks/{id}", get(show_task))
-        .both("/tasks/{id}/notes", post(crate::task_verbs::note))
-        .both("/tasks/{id}/assign", post(crate::task_verbs::assign))
-        .both("/tasks/{id}/messages", post(crate::task_verbs::broadcast))
-        .both("/tasks/{id}/unassign", post(crate::task_verbs::unassign))
-        .both("/escalations", post(crate::task_verbs::escalate))
-        .both("/tasks/delegate", post(crate::task_verbs::delegate))
-        .both("/tasks/{id}/finish", post(crate::task_verbs::finish))
         // Whoever pairs and revokes devices is the owner at this machine: over HTTP, a paired
         // device could let in another, or keep out the owner's.
         .socket_only("/pairing/codes", post(paired::issue))

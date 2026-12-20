@@ -31,10 +31,6 @@ mod readiness;
 mod redaction;
 mod shipped;
 mod snapshot;
-mod task_events;
-mod task_reads;
-mod task_verbs;
-mod tasks;
 mod terminals;
 #[cfg(test)]
 mod testing;
@@ -76,10 +72,6 @@ pub use migrations::{MIGRATIONS, Migration, NUMBERED_MIGRATIONS};
 pub use readiness::{STARTS, Waiting};
 pub use shipped::unlike_shipped;
 pub use snapshot::{OpeningGiveUp, SnapshotError, SnapshotView};
-pub use task_events::{AssignmentChange, TaskChange};
-pub use task_reads::{Stranded, TaskReadError};
-pub use task_verbs::{NewGrant, NewNote, TaskVerbError};
-pub use tasks::{Assigning, CreateTaskError, MadeTask, NewTask};
 pub use terminals::{AgentTerminal, RuntimeRow, ShellRow, start_unsettled, takes_exit};
 pub use views::{ViewError, ViewerClass};
 

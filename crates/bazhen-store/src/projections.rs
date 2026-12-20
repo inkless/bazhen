@@ -25,31 +25,6 @@ pub(crate) fn project(
 ) -> Result<(), AppendError> {
     let id = at.id;
     match event {
-        NewEvent::TaskCreated { task, payload, .. } => {
-            // As the TypeScript projection parsed it: a title or brief it would refuse is a bug in
-            // whatever appended it, and nothing of it is recorded.
-            if !is_task_title(&payload.title) || !is_task_brief(&payload.brief) {
-                return Err(AppendError::Refused {
-                    event: event.name(),
-                    reason: "its title or brief isn't one a task holds".to_owned(),
-                });
-            }
-            tx.execute(
-                "INSERT INTO tasks (id, title, brief, state, owner_agent_id, parent_task_id,
-                   delegated_from, created_event_id, updated_event_id)
-                 VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?)",
-                (
-                    task.as_str(),
-                    &payload.title,
-                    &payload.brief,
-                    payload.owner_agent_id.as_ref().map(Id::as_str),
-                    payload.parent_task_id.as_ref().map(Id::as_str),
-                    payload.delegated_from.value().map(Id::as_str),
-                    int(id)?,
-                    int(id)?,
-                ),
-            )?;
-        }
         // The devices table carries the token's hash, which no event may, so the store writes it
         // beside these events rather than from them.
         NewEvent::DevicePaired { .. } | NewEvent::DeviceRevoked { .. } => {}
@@ -108,14 +83,6 @@ pub(crate) fn project(
         NewEvent::Attention {
             attention, change, ..
         } => crate::mail_events::project_attention(tx, at, attention.as_str(), change)?,
-        NewEvent::Task {
-            task,
-            actor,
-            change,
-        } => crate::task_events::project_task(tx, at, task.as_str(), actor, change)?,
-        NewEvent::Assignment {
-            assignment, change, ..
-        } => crate::task_events::project_assignment(tx, at, assignment.as_str(), change)?,
         NewEvent::LeaseGranted { terminal, payload } => {
             attachments::granted(tx, id, terminal, payload)?;
         }
