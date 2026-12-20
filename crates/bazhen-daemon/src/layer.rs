@@ -435,7 +435,7 @@ impl Handle {
         job: impl FnOnce(&Gated<'_>) -> rusqlite::Result<T> + Send + 'static,
     ) -> Result<rusqlite::Result<T>, Unavailable> {
         let (store, owner) = (self.store.clone(), self.owner);
-        tokio::task::spawn_blocking(move || job(&store.reader()?.gated(owner)))
+        tokio::task::spawn_blocking(move || store.reader()?.gated(owner, job)?)
             .await
             .map_err(|_| Unavailable)
     }
@@ -2851,13 +2851,16 @@ mod tests {
         f.store
             .reader()
             .unwrap()
-            .gated(owner)
-            .query_row(
-                "SELECT body FROM notes ORDER BY rowid DESC LIMIT 1",
-                (),
-                |row| row.get(0),
-            )
-            .ok()
+            .gated(owner, |gated| {
+                gated
+                    .query_row(
+                        "SELECT body FROM notes ORDER BY rowid DESC LIMIT 1",
+                        (),
+                        |row| row.get(0),
+                    )
+                    .ok()
+            })
+            .unwrap()
     }
 
     fn notes_of(f: &Fixture) -> i64 {
@@ -2865,8 +2868,10 @@ mod tests {
         f.store
             .reader()
             .unwrap()
-            .gated(owner)
-            .query_row("SELECT count(*) FROM notes", (), |row| row.get(0))
+            .gated(owner, |gated| {
+                gated.query_row("SELECT count(*) FROM notes", (), |row| row.get(0))
+            })
+            .unwrap()
             .unwrap()
     }
 

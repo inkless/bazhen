@@ -307,13 +307,15 @@ async fn layer_judgement(
     let mut judging = tokio::task::spawn_blocking(move || {
         let _turn = turn;
         let reader = kinds.reader(&store)?;
-        let judged = (spec.judge)(&WaitCall {
-            fields: &fields,
-            caller: caller.as_ref(),
-            resumed,
-            first,
-            store: &reader.gated(owner),
-        });
+        let judged = reader.gated(owner, |store| {
+            (spec.judge)(&WaitCall {
+                fields: &fields,
+                caller: caller.as_ref(),
+                resumed,
+                first,
+                store,
+            })
+        })?;
         // A refusal may be a read failing, which a judge can say only as a refusal, so its reader
         // isn't read through again.
         if judged.is_ok() {

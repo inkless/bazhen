@@ -529,13 +529,41 @@ mod tests {
             .unwrap();
         let reader = Reader::open(&dir.db("a.db")).unwrap();
         let read: String = reader
-            .gated(owner)
-            .query_row("SELECT body FROM notes", (), |r| r.get(0))
+            .gated(owner, |gated| {
+                gated.query_row("SELECT body FROM notes", (), |r| r.get(0))
+            })
+            .unwrap()
             .unwrap();
         assert_eq!(
             (written, epoch, events, read),
             (vec!["ab".to_owned()], true, true, "ab".to_owned())
         );
+    }
+
+    #[test]
+    fn reads_a_layer_s_job_in_one_snapshot_whatever_commits_between_its_statements() {
+        let dir = TempDir::new("gate-snapshot");
+        let (mut store, owner) = layered(&dir);
+        let reader = Reader::open(&dir.db("a.db")).unwrap();
+        let count = |gated: &Gated<'_>| -> i64 {
+            gated
+                .query_row("SELECT count(*) FROM notes", (), |r| r.get(0))
+                .unwrap()
+        };
+        let (before, after) = reader
+            .gated(owner, |gated| {
+                let before = count(gated);
+                store
+                    .write(|w| {
+                        w.gated(owner)
+                            .execute("INSERT INTO notes (body) VALUES ('a')", ())
+                    })
+                    .unwrap();
+                (before, count(gated))
+            })
+            .unwrap();
+        let next = reader.gated(owner, count).unwrap();
+        assert_eq!((before, after, next), (0, 0, 1));
     }
 
     #[test]
@@ -557,6 +585,8 @@ mod tests {
             "RELEASE s",
             "BEGIN",
             "COMMIT",
+            "ROLLBACK",
+            "END",
             "SELECT id FROM events",
             "SELECT count(*) FROM host",
             "DELETE FROM events",
@@ -577,7 +607,10 @@ mod tests {
         let reader = Reader::open(&dir.db("a.db")).unwrap();
         let read: Vec<(&str, bool)> = refused
             .iter()
-            .map(|sql| (*sql, denied(reader.gated(owner).execute(sql, ()))))
+            .map(|sql| {
+                let refused = reader.gated(owner, |gated| gated.execute(sql, ())).unwrap();
+                (*sql, denied(refused))
+            })
             .collect();
         let all: Vec<(&str, bool)> = refused.iter().map(|sql| (*sql, true)).collect();
         assert_eq!((written, read), (all.clone(), all));
@@ -654,8 +687,10 @@ mod tests {
             .unwrap();
         let reader = Reader::open(&dir.db("a.db")).unwrap();
         let over_core = reader
-            .gated(owner)
-            .query_row("SELECT count(*) FROM over_core", (), |r| r.get::<_, i64>(0));
+            .gated(owner, |gated| {
+                gated.query_row("SELECT count(*) FROM over_core", (), |r| r.get::<_, i64>(0))
+            })
+            .unwrap();
         assert_eq!((purged, tally, denied(over_core)), (true, 7, true));
     }
 
@@ -688,23 +723,27 @@ mod tests {
             )
             .unwrap();
         let reader = Reader::open(&dir.db("a.db")).unwrap();
-        let reads = reader.gated(owner).reads();
-        let read = |agent: &str| {
-            (
-                reads.agent_state(agent).unwrap(),
-                reads.agent_project(agent).unwrap(),
-                reads.agent_cwd(agent).unwrap(),
-            )
-        };
-        let some = |text: &str| Some(text.to_owned());
-        assert_eq!(
-            (read("agent_1"), read("agent_2"), reads.epoch().unwrap()),
-            (
-                (some("running"), some("p"), some("/r")),
-                (None, None, None),
-                reader.reads().epoch().unwrap()
-            )
-        );
+        reader
+            .gated(owner, |gated| {
+                let reads = gated.reads();
+                let read = |agent: &str| {
+                    (
+                        reads.agent_state(agent).unwrap(),
+                        reads.agent_project(agent).unwrap(),
+                        reads.agent_cwd(agent).unwrap(),
+                    )
+                };
+                let some = |text: &str| Some(text.to_owned());
+                assert_eq!(
+                    (read("agent_1"), read("agent_2"), reads.epoch().unwrap()),
+                    (
+                        (some("running"), some("p"), some("/r")),
+                        (None, None, None),
+                        reader.reads().epoch().unwrap()
+                    )
+                );
+            })
+            .unwrap();
     }
 
     #[test]
@@ -745,45 +784,49 @@ mod tests {
             })
             .unwrap();
         let reader = Reader::open(&dir.db("a.db")).unwrap();
-        let reads = reader.gated(owner).reads();
-        let id = |found: Option<String>| found.unwrap_or_default();
-        assert_eq!(
-            (
-                [
-                    id(reads.resolve_agent("scout").unwrap()),
-                    id(reads.resolve_agent(agent.as_str()).unwrap())
-                ],
-                reads.agent_name_and_state(agent.as_str()).unwrap(),
-                reads.launched_with(agent.as_str()).unwrap(),
-                reads
-                    .open_attention(agent.as_str())
-                    .unwrap()
-                    .into_iter()
-                    .map(|item| item.id)
-                    .collect::<Vec<_>>(),
-                reads.latest_event_id().unwrap(),
-            ),
-            (
-                [agent.as_str().to_owned(), agent.as_str().to_owned()],
-                Some((Some("scout".to_owned()), "running".to_owned())),
-                Some(LaunchedWith {
-                    harness: HarnessId::parse("codex").unwrap(),
-                    project: "p".to_owned(),
-                    cwd: "/r".to_owned(),
-                    permission_mode: Some(PermissionMode::ReadOnly),
-                }),
-                vec![item],
-                newest,
-            )
-        );
-        assert_eq!(
-            (
-                reads.resolve_agent("nobody").unwrap(),
-                reads.launched_with("agent_2").unwrap(),
-                reads.open_attention("agent_2").unwrap(),
-            ),
-            (None, None, Vec::new())
-        );
+        reader
+            .gated(owner, |gated| {
+                let reads = gated.reads();
+                let id = |found: Option<String>| found.unwrap_or_default();
+                assert_eq!(
+                    (
+                        [
+                            id(reads.resolve_agent("scout").unwrap()),
+                            id(reads.resolve_agent(agent.as_str()).unwrap())
+                        ],
+                        reads.agent_name_and_state(agent.as_str()).unwrap(),
+                        reads.launched_with(agent.as_str()).unwrap(),
+                        reads
+                            .open_attention(agent.as_str())
+                            .unwrap()
+                            .into_iter()
+                            .map(|item| item.id)
+                            .collect::<Vec<_>>(),
+                        reads.latest_event_id().unwrap(),
+                    ),
+                    (
+                        [agent.as_str().to_owned(), agent.as_str().to_owned()],
+                        Some((Some("scout".to_owned()), "running".to_owned())),
+                        Some(LaunchedWith {
+                            harness: HarnessId::parse("codex").unwrap(),
+                            project: "p".to_owned(),
+                            cwd: "/r".to_owned(),
+                            permission_mode: Some(PermissionMode::ReadOnly),
+                        }),
+                        vec![item],
+                        newest,
+                    )
+                );
+                assert_eq!(
+                    (
+                        reads.resolve_agent("nobody").unwrap(),
+                        reads.launched_with("agent_2").unwrap(),
+                        reads.open_attention("agent_2").unwrap(),
+                    ),
+                    (None, None, Vec::new())
+                );
+            })
+            .unwrap();
     }
 
     #[test]

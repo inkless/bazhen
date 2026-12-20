@@ -485,9 +485,21 @@ impl Reader {
         Reads(&self.db)
     }
 
-    /// Reads from outside the core, of what `owner` owns alone.
-    pub fn gated(&self, owner: Owner) -> Gated<'_> {
-        Gated::new(&self.db, &self.gate, owner)
+    /// Runs `job`, reads from outside the core of what `owner` owns alone, in one snapshot: every
+    /// statement it runs reads the database as the first did, whatever the writer commits
+    /// meanwhile. The snapshot is a read transaction the store opens and rolls back, which the
+    /// gate keeps `job` from ending or nesting. It holds the write-ahead log's frames from that
+    /// first read for as long as `job` runs, so a job does its reads and returns: it waits on
+    /// nothing else.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, opening the transaction; what `job` answers is its own.
+    pub fn gated<T>(&self, owner: Owner, job: impl FnOnce(&Gated<'_>) -> T) -> rusqlite::Result<T> {
+        let snapshot = self.db.unchecked_transaction()?;
+        let read = job(&Gated::new(&snapshot, &self.gate, owner));
+        snapshot.rollback()?;
+        Ok(read)
     }
 }
 
