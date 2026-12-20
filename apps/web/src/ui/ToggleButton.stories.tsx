@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { Case } from "../gallery/kit.tsx";
-import type { StoryMeta } from "../gallery/gallery.ts";
 import { ToggleButton } from "./ToggleButton.tsx";
+import { Case, type StoryMeta } from "./story-kit.tsx";
 
 export default { title: "ToggleButton", component: ToggleButton } satisfies StoryMeta;
 

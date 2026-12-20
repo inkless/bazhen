@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { Case } from "../gallery/kit.tsx";
-import type { StoryMeta } from "../gallery/gallery.ts";
 import { Button } from "./Button.tsx";
 import { Menu, type MenuEntry } from "./Menu.tsx";
+import { Case, type StoryMeta } from "./story-kit.tsx";
 
 export default { title: "Menu", component: Menu } satisfies StoryMeta;
 

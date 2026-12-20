@@ -1,6 +1,11 @@
 import { useSyncExternalStore } from "react";
-import { deviceStorage, type DeviceStorage } from "../storage.ts";
 import type { Scheme } from "./token-sheet.ts";
+
+/** Where a theme store keeps the device's choice; writing `null` forgets it. */
+export interface ThemeStorage {
+  read(key: string): string | null;
+  write(key: string, value: string | null): void;
+}
 
 export const THEMES = ["system", "light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];
@@ -12,10 +17,10 @@ export const parseTheme = (stored: string | null): Theme =>
   THEMES.find((t) => t === stored) ?? "system";
 
 /** The device's stored theme. */
-export const loadTheme = (storage: Pick<DeviceStorage, "read">): Theme =>
+export const loadTheme = (storage: Pick<ThemeStorage, "read">): Theme =>
   parseTheme(storage.read(THEME_KEY));
 
-export function saveTheme(theme: Theme, storage: Pick<DeviceStorage, "write">) {
+export function saveTheme(theme: Theme, storage: Pick<ThemeStorage, "write">) {
   storage.write(THEME_KEY, theme === "system" ? null : theme);
 }
 
@@ -33,7 +38,7 @@ export function applyTheme(
 
 /** What a theme store reads from the page; the browser's own in the app, fakes in tests. */
 export interface ThemeHost {
-  readonly storage: DeviceStorage;
+  readonly storage: ThemeStorage;
   readonly root: Pick<HTMLElement, "dataset">;
   readonly matchMedia: (query: string) => {
     readonly matches: boolean;
@@ -96,19 +101,8 @@ export function themeStore(host: ThemeHost): ThemeStore {
   };
 }
 
-let shared: ThemeStore | undefined;
-
-/** The page's one store, made on first use, so a module import touches no browser API. */
-export const pageTheme = (): ThemeStore =>
-  (shared ??= themeStore({
-    storage: deviceStorage,
-    root: document.documentElement,
-    matchMedia: (query) => matchMedia(query),
-    events: window,
-  }));
-
-/** A store's theme, the page's unless given one, and a setter that stores and applies it. */
-export function useTheme(store: ThemeStore = pageTheme()): [Theme, (theme: Theme) => void] {
+/** A store's theme, and a setter that stores and applies it. */
+export function useTheme(store: ThemeStore): [Theme, (theme: Theme) => void] {
   const theme = useSyncExternalStore(store.subscribe, store.theme);
   return [theme, store.choose];
 }

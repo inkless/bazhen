@@ -1,11 +1,11 @@
 import { useState } from "react";
-import type { StoryMeta } from "../gallery/gallery.ts";
 import { Button } from "./Button.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { Menu } from "./Menu.tsx";
 import { Popover } from "./Popover.tsx";
 import { Toasts } from "./Toast.tsx";
 import { toastQueue } from "./toasts.ts";
+import type { StoryMeta } from "./story-kit.tsx";
 
 export default { title: "Dialog", component: Dialog } satisfies StoryMeta;
 

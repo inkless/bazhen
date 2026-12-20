@@ -1,7 +1,7 @@
-import type { StoryMeta } from "../gallery/gallery.ts";
 import { Button } from "./Button.tsx";
 import { ToggleButton } from "./ToggleButton.tsx";
 import { Toolbar } from "./Toolbar.tsx";
+import type { StoryMeta } from "./story-kit.tsx";
 
 export default { title: "Toolbar", component: Toolbar } satisfies StoryMeta;
 

@@ -1,7 +1,7 @@
-import type { StoryMeta } from "../gallery/gallery.ts";
 import { Button } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
 import { Tooltip } from "./Tooltip.tsx";
+import type { StoryMeta } from "./story-kit.tsx";
 
 export default { title: "Tooltip", component: Tooltip } satisfies StoryMeta;
 

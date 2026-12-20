@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { Case } from "../gallery/kit.tsx";
-import type { StoryMeta } from "../gallery/gallery.ts";
 import { Toasts } from "./Toast.tsx";
 import { type ToastContent, toastQueue } from "./toasts.ts";
+import { Case, type StoryMeta } from "./story-kit.tsx";
 
 export default { title: "Toast", component: Toasts } satisfies StoryMeta;
 

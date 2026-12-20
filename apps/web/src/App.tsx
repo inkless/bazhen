@@ -7,6 +7,7 @@ import { Dashboard } from "./Dashboard.tsx";
 import { Pairing } from "./Pairing.tsx";
 import { inTerminal } from "./terminal/focus.ts";
 import { KeyBar } from "./terminal/KeyBar.tsx";
+import { pageTheme } from "./theme.ts";
 import { Button } from "./ui/Button.tsx";
 import { StatusChip } from "./ui/StatusChip.tsx";
 import { ThemeSwitch } from "./ui/ThemeSwitch.tsx";
@@ -86,7 +87,7 @@ export function App() {
               ))}
             </dl>
           )}
-          <ThemeSwitch />
+          <ThemeSwitch store={pageTheme()} />
         </header>
         {status.kind === "unpaired" && <Pairing onPaired={probe} />}
         {status.kind === "ok" && (

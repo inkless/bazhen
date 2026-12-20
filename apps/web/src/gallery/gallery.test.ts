@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  coarseDeclarations,
-  frameUrl,
-  indexUrl,
-  parseView,
-  rootDeclarations,
-  sheetTokens,
-  storyIndex,
-} from "./gallery.ts";
+import { coarseDeclarations, frameUrl, indexUrl, parseView, storyIndex } from "./gallery.ts";
 
 const Story = () => null;
 
@@ -128,32 +120,5 @@ describe("the coarse input's tokens", () => {
         :root { --duration-fast: 0ms; }
       }`;
     expect(coarseDeclarations(css)).toEqual([["--size-hit-min", "44px"]]);
-  });
-});
-
-/** A stylesheet with tokens at its root and others in a media query, a theme and a nested rule. */
-const SHEET = `
-  :root { --space-2: 2px; --size-row: 36px; --space-4: 4px; --spacer: 1px; --space-Big: 9px; }
-  @media (pointer: coarse) {
-    :root { --space-8: 8px; --space-2: 3px; }
-  }
-  :root[data-theme="dark"] { --space-6: 6px; }
-  :root { --space-4: 5px; .nested { --space-10: 10px; } }`;
-
-describe("the stylesheet's root tokens", () => {
-  it("are the declarations at the root itself, in order, in no media query, theme or rule", () => {
-    expect(rootDeclarations(SHEET).map((d) => `${d.property}: ${d.value}`)).toEqual([
-      "--space-2: 2px",
-      "--size-row: 36px",
-      "--space-4: 4px",
-      "--spacer: 1px",
-      "--space-Big: 9px",
-      "--space-4: 5px",
-    ]);
-  });
-
-  it("name a category's tokens once each, in order, and only names a token's shape", () => {
-    expect(sheetTokens(SHEET, "space")).toEqual(["space-2", "space-4"]);
-    expect(sheetTokens(SHEET, "size")).toEqual(["size-row"]);
   });
 });

@@ -1,5 +1,5 @@
 import { Keyboard } from "react-aria-components";
-import { isApple } from "../terminal/keymap.ts";
+import { isApple } from "./keys.ts";
 import { chordLabel } from "./chord.ts";
 
 export type KbdProps = {

@@ -1,6 +1,5 @@
-import { Case } from "../gallery/kit.tsx";
-import type { StoryMeta } from "../gallery/gallery.ts";
 import { Button, type ButtonProps } from "./Button.tsx";
+import { Case, type StoryMeta } from "./story-kit.tsx";
 
 export default { title: "Button", component: Button } satisfies StoryMeta;
 

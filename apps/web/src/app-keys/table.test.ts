@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonical, chordKeys } from "../terminal/keymap.ts";
+import { canonical, chordKeys } from "../ui/keys.ts";
 import { browserKeeps } from "./conflicts.ts";
 import { APP_KEY_TABLE, chordFor, DEFAULT_BINDINGS } from "./table.ts";
 

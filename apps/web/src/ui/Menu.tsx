@@ -9,7 +9,7 @@ import {
   type Key,
   type PopoverProps,
 } from "react-aria-components";
-import { canonical } from "../terminal/keymap.ts";
+import { canonical } from "./keys.ts";
 import { Icon } from "./Icon.tsx";
 import type { IconName } from "./icons.generated.tsx";
 import { Kbd } from "./Kbd.tsx";

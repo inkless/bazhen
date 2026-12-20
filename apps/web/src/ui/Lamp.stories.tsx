@@ -1,7 +1,6 @@
-import { Case } from "../gallery/kit.tsx";
-import type { StoryMeta } from "../gallery/gallery.ts";
 import { Lamp } from "./Lamp.tsx";
 import { LAMP_STATES } from "./tone.ts";
+import { Case, type StoryMeta } from "./story-kit.tsx";
 
 export default { title: "Lamp", component: Lamp } satisfies StoryMeta;
 

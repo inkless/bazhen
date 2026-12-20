@@ -1,6 +1,6 @@
 import { chordCases } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
-import { NAMED_KEYS } from "../terminal/keymap.ts";
+import { NAMED_KEYS } from "./keys.ts";
 import { chordLabel } from "./chord.ts";
 
 describe("chordLabel", () => {

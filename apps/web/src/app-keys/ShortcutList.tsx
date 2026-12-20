@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { isApple } from "../terminal/keymap.ts";
+import { isApple } from "../ui/keys.ts";
 import { Button } from "../ui/Button.tsx";
 import { Kbd } from "../ui/Kbd.tsx";
 import { SearchField } from "../ui/SearchField.tsx";

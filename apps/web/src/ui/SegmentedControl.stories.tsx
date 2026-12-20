@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { Case } from "../gallery/kit.tsx";
-import type { StoryMeta } from "../gallery/gallery.ts";
 import { SegmentedControl, type Segment } from "./SegmentedControl.tsx";
+import { Case, type StoryMeta } from "./story-kit.tsx";
 
 export default { title: "SegmentedControl", component: SegmentedControl } satisfies StoryMeta;
 

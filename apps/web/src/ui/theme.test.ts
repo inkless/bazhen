@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-import { deviceStorageOf } from "../storage.ts";
 import {
   loadTheme,
   parseTheme,
@@ -45,11 +44,13 @@ function fakePage(systemDark: boolean, stored: string | null = null) {
   const storageListeners: ((e: { key: string | null; newValue: string | null }) => void)[] = [];
   const root: { dataset: Record<string, string> } = { dataset: {} };
   const host: ThemeHost = {
-    storage: deviceStorageOf(() => ({
-      getItem: (k) => items.get(k) ?? null,
-      setItem: (k, v) => void items.set(k, v),
-      removeItem: (k) => void items.delete(k),
-    })),
+    storage: {
+      read: (k) => items.get(k) ?? null,
+      write: (k, v) => {
+        if (v === null) items.delete(k);
+        else items.set(k, v);
+      },
+    },
     root,
     matchMedia: (query) => {
       const listeners: (() => void)[] = [];

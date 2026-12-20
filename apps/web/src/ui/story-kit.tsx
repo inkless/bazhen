@@ -1,5 +1,15 @@
-import { createContext, useContext, type ReactNode } from "react";
-import type { Scheme } from "../ui/token-sheet.ts";
+import { createContext, useContext, type ComponentType, type ReactNode } from "react";
+import type { Scheme } from "./token-sheet.ts";
+
+/**
+ * A story file's default export, in the Component Story Format's shape. `component` is the
+ * component the file covers; it is left out only by a story of no component, such as the colour
+ * tokens.
+ */
+export interface StoryMeta {
+  readonly title: string;
+  readonly component?: ComponentType<never>;
+}
 
 /** The scheme a story is drawn in: its pane's on the index, its page's alone. */
 export const SchemeContext = createContext<Scheme>("light");
