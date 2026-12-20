@@ -400,7 +400,8 @@ failure.
 `test-make-dev` or `test-holder`, runs the `k`th of `n` slices of the tests:
 nextest's `--partition slice:<k>/<n>`, every `n`th test of the run, counted across all its test
 binaries. It narrows the run, so CI runs every slice of
-`test-all` side by side, each a leg of the check `rust (linux)` or `rust (macos)` that passes only
+`test-all` side by side, each a leg of the check `rust (linux)` or `rust (macos)` (in CI's runs,
+`macos / rust (macos)`; bare in a run of `.github/workflows/macos.yml` alone) that passes only
 when all of them did, and between them they run each test once
 (`crates/bazhen-standards/src/workflows.rs` checks that a job's legs name each slice once). xtask takes it only as two numbers
 with `1 <= k <= n`, and writes the argument nextest gets itself.
