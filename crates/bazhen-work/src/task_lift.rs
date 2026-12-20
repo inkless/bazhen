@@ -2,17 +2,28 @@
 //! stranded it: an unassign's, a finish's, a close's, and once at start for what a store was left
 //! holding.
 
-use std::sync::Arc;
+use bazhen_daemon::layer::{AppendError, HookError, LayerTx, Undelivered};
 
-use bazhen_harness::Harnesses;
-use bazhen_protocol::mail::AttentionKind;
-use bazhen_protocol::mail_events::AttentionOpened;
-use bazhen_store::{Stranded, Writer as StoreWriter};
-
-use crate::agents::Agents;
-use crate::mail::{Queued, Sending};
+use crate::attention::ESCALATION;
+use crate::store::task_reads::{Stranded, TaskReadError, TaskReads};
+use crate::store::task_verbs::change_owner;
 use crate::task_mail::{fell_to_the_human, owned_mail};
-use crate::task_verbs::{Tell, reachable, tell};
+use crate::telling::{Tell, reachable, tell};
+
+/// Why a lift wrote nothing.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum LiftError {
+    #[error(transparent)]
+    Read(#[from] TaskReadError),
+    #[error(transparent)]
+    Append(#[from] AppendError),
+    #[error(transparent)]
+    Undelivered(#[from] Undelivered),
+    #[error(transparent)]
+    Sqlite(#[from] rusqlite::Error),
+    #[error("no task {0}")]
+    NoTask(String),
+}
 
 /// What a lift did.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -24,26 +35,23 @@ pub(crate) struct Lifted {
 }
 
 /// Moves every stranded subtask up a level, and again, until none is left, mailing each new
-/// owner. A move can strand the level below, but each pass lifts one
-/// level, so it ends within as many passes as there are open tasks, and one more finds none left.
+/// owner, as the doing of whoever `tx` writes for. A move can strand the level below, but each
+/// pass lifts one level, so it ends within as many passes as there are open tasks, and one more
+/// finds none left.
 ///
 /// # Errors
 ///
-/// A read or an append that failed, or mail refused other than for an agent that takes none now;
-/// the write is rolled back then.
-pub(crate) fn lift_stranded(
-    w: &StoreWriter<'_>,
-    harnesses: &Harnesses,
-    fresh: &mut Vec<Queued>,
-) -> Result<Lifted, Sending> {
-    let bound = w.reads().open_task_count()?.saturating_add(1);
+/// [`LiftError`]: a read or an append that failed, or mail refused other than for an agent that
+/// takes none now; the write is rolled back then.
+pub(crate) fn lift_stranded(tx: &LayerTx<'_>) -> Result<Lifted, LiftError> {
+    let bound = TaskReads(tx).open_task_count()?.saturating_add(1);
     let mut event_ids = Vec::new();
     let ended = passes(bound, || {
-        let stranded = w.reads().stranded()?;
+        let stranded = TaskReads(tx).stranded()?;
         for lifted in &stranded {
-            event_ids.extend(lift(w, harnesses, lifted, fresh)?);
+            event_ids.extend(lift(tx, lifted)?);
         }
-        Ok::<_, Sending>(!stranded.is_empty())
+        Ok::<_, LiftError>(!stranded.is_empty())
     })?;
     Ok(Lifted {
         event_ids,
@@ -64,22 +72,16 @@ fn passes<E>(bound: u64, mut pass: impl FnMut() -> Result<bool, E>) -> Result<bo
 /// Moves one subtask up. An owner that is gone can't take it, so it falls to the human rather
 /// than up a tree whose other owners' standing nothing has checked, and the agent that delegated
 /// it is escalated to the human.
-fn lift(
-    w: &StoreWriter<'_>,
-    harnesses: &Harnesses,
-    lifted: &Stranded,
-    fresh: &mut Vec<Queued>,
-) -> Result<Vec<u64>, Sending> {
-    let reads = w.reads();
-    let task = reads
+fn lift(tx: &LayerTx<'_>, lifted: &Stranded) -> Result<Vec<u64>, LiftError> {
+    let task = TaskReads(tx)
         .task(&lifted.task_id)?
-        .ok_or_else(|| Sending::Internal(format!("no task {}", lifted.task_id)))?;
+        .ok_or_else(|| LiftError::NoTask(lifted.task_id.to_string()))?;
     let owner = match &lifted.owner_agent_id {
-        Some(owner) if reachable(reads, owner)? => Some(owner.clone()),
+        Some(owner) if reachable(tx, owner)? => Some(owner.clone()),
         _ => None,
     };
     let delegated_from = owner.as_ref().and(lifted.delegated_from.clone());
-    let moved = w.change_owner(&lifted.task_id, owner.clone(), delegated_from)?;
+    let moved = change_owner(tx, &lifted.task_id, owner.clone(), delegated_from)?;
     let mut event_ids = vec![moved];
     match owner {
         Some(owner) => {
@@ -87,20 +89,11 @@ fn lift(
                 body: owned_mail(&task),
                 agent: owner,
             }];
-            event_ids.extend(tell(w, harnesses, to, None, fresh)?);
+            event_ids.extend(tell(tx, moved, to, None)?);
         }
         None => {
             if let Some(previous) = &task.owner_agent_id {
-                w.open_attention(AttentionOpened {
-                    agent_id: previous.clone(),
-                    summary: fell_to_the_human(&task, previous),
-                    kind: Some(AttentionKind::Escalation),
-                    task_id: Some(task.id.as_str().to_owned()),
-                    message_id: None,
-                    tool_use_id: None,
-                    main_agent: true,
-                    detail: None,
-                })?;
+                tx.raise(ESCALATION, previous, &fell_to_the_human(&task, previous))?;
             }
         }
     }
@@ -108,28 +101,18 @@ fn lift(
 }
 
 /// Lifts what the store was left holding stranded, before the daemon takes any command: by a
-/// daemon that stopped between writes of its own, or one that didn't lift in each. Its mail waits
-/// on the channel until the drain starts. A lift that fails, or outruns its bound, is logged, and
-/// the daemon starts all the same: what it lifted is kept.
-pub(crate) async fn at_start(store: &crate::writer::Writer, agents: &Arc<Agents>) {
-    let run = Arc::clone(agents);
-    let lifted = store
-        .run(move |store| {
-            let mut queued = Vec::new();
-            let lifted = store.write(|w| lift_stranded(w, run.harnesses(), &mut queued))?;
-            Ok::<_, Sending>((lifted, queued))
-        })
-        .await;
-    match lifted {
-        Ok(Ok((lifted, queued))) => {
-            agents.hand(queued);
-            if lifted.outran {
-                tracing::warn!("bazhen: subtasks are still stranded after lifting every level");
-            }
-        }
-        Ok(Err(err)) => tracing::warn!("bazhen: stranded subtasks weren't lifted at start: {err}"),
-        Err(err) => tracing::warn!("bazhen: stranded subtasks weren't lifted at start: {err}"),
+/// daemon that stopped between writes of its own, or one that didn't lift in each. Its mail goes
+/// once the start's write commits. A lift that outruns its bound is logged, and what it lifted is
+/// kept.
+///
+/// # Errors
+///
+/// [`LiftError`]; the daemon logs it, keeps nothing the lift wrote, and starts all the same.
+pub(crate) fn at_start(tx: &LayerTx<'_>) -> Result<(), HookError> {
+    if lift_stranded(tx)?.outran {
+        tracing::warn!("bazhen: subtasks are still stranded after lifting every level");
     }
+    Ok(())
 }
 
 #[cfg(test)]

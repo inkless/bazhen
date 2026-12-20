@@ -18,14 +18,11 @@ fn passes_until_one_does_nothing_and_says_so_or_stops_at_its_bound() {
 }
 
 mod properties {
-    use bazhen_harness::Delivery;
-    use bazhen_protocol::agents::HarnessId;
     use proptest::prelude::*;
 
     use super::super::lift_stranded;
-    use crate::mail::tests::taking;
-    use crate::testing::TempDir;
-    use crate::testing::stub_harness::StubHarness;
+    use crate::store::task_reads::TaskReads;
+    use crate::testing::{daemon, on_store, system};
 
     /// A task as drawn: which earlier task it is under, who owns it (0 the human), which of its
     /// parent's assignments it was delegated under, and its own assignments, each an agent and
@@ -69,7 +66,8 @@ mod properties {
             );
         }
         sql.push(
-            "INSERT INTO environments (id, kind, created_event_id) VALUES ('env_local', 'local', 1);"
+            "INSERT OR IGNORE INTO environments (id, kind, created_event_id)
+             VALUES ('env_local', 'local', 1);"
                 .to_owned(),
         );
         for (n, gone) in (1u8..=3).zip(closed) {
@@ -94,8 +92,8 @@ mod properties {
             };
             sql.push(format!(
                 "INSERT INTO tasks (id, title, brief, state, owner_agent_id, parent_task_id,
-                   delegated_from, created_event_id, updated_event_id)
-                 VALUES ('{}', 'T', 'b', 'open', {}, {}, NULL, {e}, {e});",
+                   delegated_from, created_event_id, updated_event_id, created_by)
+                 VALUES ('{}', 'T', 'b', 'open', {}, {}, NULL, {e}, {e}, 'user');",
                 task(i),
                 text((*owner > 0).then(|| agent(*owner))),
                 text(parent.map(task)),
@@ -133,19 +131,25 @@ mod properties {
             tasks in proptest::collection::vec(drawn(), 1..7),
             closed in any::<[bool; 3]>(),
         ) {
-            let dir = TempDir::new("lift");
-            let mut store = bazhen_store::Store::open(&dir.path().join("bazhen.db")).unwrap();
-            let harnesses = StubHarness::new(taking(Delivery::Pull)).served_as(HarnessId::ClaudeCode);
+            let daemon = daemon();
             let sql = rows(&tasks, closed);
-            let lifted = store
-                .write(|w| {
-                    w.connection().execute_batch(&sql)?;
-                    let mut queued = Vec::new();
-                    lift_stranded(w, &harnesses, &mut queued)
-                })
+            on_store(&daemon, move |store| {
+                store.write(|w| w.connection().execute_batch(&sql)).unwrap();
+            });
+            let system = system(&daemon);
+            let lifted = daemon
+                .runtime
+                .block_on(system.write(lift_stranded))
+                .unwrap()
+                .unwrap();
+            let left = daemon
+                .runtime
+                .block_on(system.read(|gated| Ok(TaskReads(gated).stranded())))
+                .unwrap()
+                .unwrap()
                 .unwrap();
             prop_assert!(!lifted.outran);
-            prop_assert_eq!(store.reads().stranded().unwrap(), Vec::new());
+            prop_assert_eq!(left, Vec::new());
         }
     }
 }

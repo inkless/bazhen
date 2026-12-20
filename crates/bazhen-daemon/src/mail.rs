@@ -39,19 +39,19 @@ use crate::routes::{PathId, Shared, fail, internal};
 
 /// A message's limit in the mailbox, once composed, in UTF-16 code units as `body.length` counts
 /// them (`MAIL_LIMIT`).
-pub(crate) const MAIL_LIMIT: usize = 20_000;
+pub const MAIL_LIMIT: usize = 20_000;
 
 /// How long `text` is as the mailbox counts it: in UTF-16 code units, as `body.length` does.
-pub(crate) fn length(text: &str) -> usize {
+pub fn length(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
 /// The agent states that take no more mail: one closing or closed gives its mail up, and one that
 /// failed never started, with nothing to give it up (`GONE`).
-pub(crate) const GONE: [&str; 3] = ["closing", "closed", "failed"];
+pub const GONE: [&str; 3] = ["closing", "closed", "failed"];
 
 /// The caller states from which an agent may no longer send (`CLOSED_CALLER`).
-pub(crate) const CLOSED_CALLER: [&str; 4] = ["closing", "closed", "failed", "lost"];
+pub const CLOSED_CALLER: [&str; 4] = ["closing", "closed", "failed", "lost"];
 
 /// How many times a message is pushed before it is given up as undeliverable.
 const PUSH_ATTEMPTS: u32 = 3;

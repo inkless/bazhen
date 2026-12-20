@@ -1,14 +1,11 @@
 //! What the task verbs tell agents. An agent may know nothing of Bazhen, so the mail that gives it
 //! a task carries everything it needs to answer.
 
+use bazhen_daemon::layer::{MAIL_LIMIT, length, printable, whole};
 use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::tasks::{Task, TaskDetail, TaskOutcome};
 use bazhen_protocol::text::{literal, note_escaped, quote_note};
-
-use crate::attention::printable;
-use crate::devices::whole;
-use crate::mail::{MAIL_LIMIT, length};
 
 /// The most UTF-16 units a task's title takes in such an item, its quotes included. [`literal`]
 /// writes a title up to twice as long as it is, escaping each `"` and `\`, and [`printable`]

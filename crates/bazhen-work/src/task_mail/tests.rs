@@ -487,5 +487,5 @@ fn a_handoff_shows_how_long_its_note_is_but_never_the_note() {
         by: None,
         role: None,
     };
-    crate::redaction::hides_the_secret(&handoff, &["text: 19", "2026-11-16T12:00:00.000Z"]);
+    crate::testing::hides_the_secret(&handoff, &["text: 19", "2026-11-16T12:00:00.000Z"]);
 }

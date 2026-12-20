@@ -41,7 +41,10 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::agents::{AgentError, Agents, Given, Refusal};
+pub use crate::attention::printable;
 pub use crate::callers::Caller;
+pub use crate::devices::whole;
+pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Queued, Sending};
 use crate::roles::ReadNow;
 pub use crate::routes::fail;
@@ -363,6 +366,13 @@ impl Undelivered {
     #[must_use]
     pub fn response(&self) -> Response {
         crate::mail::refusal(&self.0)
+    }
+
+    /// Whether it was refused for an agent that takes no mail now, gone or never there, as a
+    /// layer that tells agents what it did passes over: what it did happened all the same.
+    #[must_use]
+    pub const fn to_no_one(&self) -> bool {
+        matches!(self.0, Sending::NoAgent(_) | Sending::Gone { .. })
     }
 }
 

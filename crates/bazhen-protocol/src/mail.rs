@@ -492,6 +492,16 @@ impl AttentionKind {
         Self::StuckStarting,
     ];
 
+    /// The kinds the core raises: every known kind but `escalation` and `task_done`, which the
+    /// work layer raises, and which the wire keeps until the core drops them.
+    pub const CORE: [Self; 5] = [
+        Self::Approval,
+        Self::Question,
+        Self::Failed,
+        Self::Undeliverable,
+        Self::StuckStarting,
+    ];
+
     /// The kind's name, as it is stored and written.
     pub fn as_str(&self) -> &str {
         match self {

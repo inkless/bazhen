@@ -206,7 +206,7 @@ fn attention_clashes(layers: &[Segment], out: &mut Vec<String>) {
     for layer in layers {
         for kind in layer.attention {
             if kind.name.is_empty()
-                || AttentionKind::KNOWN
+                || AttentionKind::CORE
                     .iter()
                     .any(|core| core.as_str() == kind.name)
             {
@@ -522,7 +522,7 @@ mod tests {
                 "note.stale",
                 &[AttentionAction::Reply, AttentionAction::Dismiss],
             ),
-            kind("escalation", &[AttentionAction::Dismiss]),
+            kind("approval", &[AttentionAction::Dismiss]),
             kind("", &[]),
             kind(
                 "note.lost",
@@ -541,7 +541,7 @@ mod tests {
         assert_eq!(
             clashes(MIGRATIONS, &[layer("notes", NOTES), layer("other", OTHER)]).unwrap(),
             [
-                "notes raises \"escalation\", a core kind of item, or one with no name",
+                "notes raises \"approval\", a core kind of item, or one with no name",
                 "notes raises \"\", a core kind of item, or one with no name",
                 "notes's note.lost offers Allow, which a layer's item can't: only reply and dismiss",
                 "notes's note.lost offers Resend, which a layer's item can't: only reply and dismiss",

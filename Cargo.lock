@@ -618,11 +618,13 @@ dependencies = [
  "bazhen-protocol",
  "bazhen-store",
  "bazhen-work-config",
+ "proptest",
  "rusqlite",
  "serde",
  "serde_json",
  "thiserror",
  "tower",
+ "tracing",
 ]
 
 [[package]]

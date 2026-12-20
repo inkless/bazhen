@@ -2,6 +2,7 @@
 //! binary through `bazhen_daemon::layer`. It brings nothing yet; its tables, events, routes and
 //! work move here from the core a step at a time.
 
+mod attention;
 #[cfg(test)]
 mod commute;
 mod config;
@@ -12,6 +13,9 @@ mod mail;
 mod migrations;
 mod roles;
 mod store;
+mod task_lift;
+mod task_mail;
+mod telling;
 #[cfg(test)]
 mod testing;
 
@@ -25,6 +29,8 @@ pub const fn layer() -> Layer {
         adopts: migrations::ADOPTS,
         migrations: migrations::MIGRATIONS,
         events: events::EVENTS,
+        attention: attention::KINDS,
+        at_start: Some(task_lift::at_start),
         roles: Some(roles::read),
         mail: Some(mail::word),
         ..Layer::named("work")
