@@ -4,7 +4,7 @@ The icon set of every Bazhen client: a subset of [Lucide](https://lucide.dev)'s 
 for byte from the `lucide-static` release `lucide.json` pins. Lucide is under the ISC licence, and
 its Feather-derived icons under the MIT licence; `LICENSE` is upstream's file whole.
 
-The web client's `Icon` draws these through `apps/web/src/ui/icons.generated.tsx`, which
+The web client's `Icon` draws these through `packages/web-ui/src/icons.generated.tsx`, which
 `make icons` writes from them. Native clients read the SVGs themselves.
 
 ## Icons

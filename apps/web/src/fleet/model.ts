@@ -9,7 +9,7 @@ import {
   type StateSnapshot,
   type TerminalState,
 } from "@bazhen/protocol/web";
-import type { Tone } from "../ui/tone.ts";
+import type { Tone } from "@bazhen/web-ui/tone.ts";
 
 /**
  * The tone of an agent's or a shell's state: positive while it runs, danger once it is lost or

@@ -10,9 +10,9 @@ import {
 } from "@bazhen/protocol/web";
 import { Refused, assignTask, createTask, fetchTask, finishTask, unassignTask } from "../api.ts";
 import { agentLabel, agentLabelOf, shortId } from "../fleet/model.ts";
-import { Button } from "../ui/Button.tsx";
-import { ConfirmDialog } from "../ui/ConfirmDialog.tsx";
-import { StatusChip } from "../ui/StatusChip.tsx";
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
+import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import {
   agentTasks,
   assignableAgents,

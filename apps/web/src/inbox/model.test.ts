@@ -7,7 +7,7 @@ import {
   type Notice,
   type StateSnapshot,
 } from "@bazhen/protocol/web";
-import { TONES } from "../ui/tone.ts";
+import { TONES } from "@bazhen/web-ui/tone.ts";
 import {
   KINDS,
   answersInTerminal,

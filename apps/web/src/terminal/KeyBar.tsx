@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Button } from "../ui/Button.tsx";
-import { ToggleButton } from "../ui/ToggleButton.tsx";
-import { Toolbar } from "../ui/Toolbar.tsx";
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { ToggleButton } from "@bazhen/web-ui/ToggleButton.tsx";
+import { Toolbar } from "@bazhen/web-ui/Toolbar.tsx";
 import { useMediaQuery } from "../shells/layout.ts";
 import { deviceStorage } from "../storage.ts";
 import { keyBar, wantsKeyBar, type BarKey } from "./bar-keys.ts";

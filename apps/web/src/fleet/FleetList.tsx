@@ -1,7 +1,7 @@
 import type { Shell } from "@bazhen/protocol/web";
 import { shellCount } from "../shells/model.ts";
-import { Lamp } from "../ui/Lamp.tsx";
-import { StatusChip } from "../ui/StatusChip.tsx";
+import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
+import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { STATE_TONE, agentLabel, exitText, type Fleet } from "./model.ts";
 
 /**

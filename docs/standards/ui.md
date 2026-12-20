@@ -5,29 +5,29 @@ consistent with the rest and cheap to re-theme.
 How the app is put together (its layers, state, routes, the host and the desktop app) is
 `docs/app-architecture.md` (today's `apps/web` is the proof of concept).
 
-| Rule                                                                                         | Enforced by                                                                     |
-| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Screens use only semantic tokens: no literal colours, no primitives                          | `make check` (`scripts/check-standards.ts`)                                     |
-| The tokens are valid DTCG and the generated CSS is what `design/tokens/` makes               | `make check` (`scripts/tokens.ts --check`)                                      |
-| The bundled fonts in `design/fonts/` are the files their pinned release holds, byte for byte | `make check` (hashes), `make fonts-verify` (upstream)                           |
-| Every text/background pair the UI draws meets WCAG 2.2 AA, in every theme                    | `make test` (`apps/web/src/ui/token-sheet.test.ts`)                             |
-| A new pair of foreground and background is added to that test                                | review                                                                          |
-| Screens take interactive widgets from `apps/web/src/ui/`, never from `react-aria-components` | `make lint` (`onlyThrough` in `scripts/lint-config.ts`, `bazhen/static-import`) |
-| Every component `apps/web/src/ui/` exports is the `component` of a story                     | `make check` (`scripts/check-standards.ts`)                                     |
-| A width query breaks at a size class's width, in px                                          | `make check` (`scripts/check-standards.ts`)                                     |
-| Every story passes axe's WCAG 2.2 AA rules, in both schemes at both widths                   | e2e and gallery (`tests/e2e/gallery.spec.ts`)                                   |
-| Every story draws as its baseline, to the pixel, in both schemes at both widths              | gallery (`tests/e2e/gallery.spec.ts`)                                           |
-| Interactive targets are at least `--size-hit-min`                                            | review; axe's `target-size` (24 px) in the gallery                              |
-| Icons are drawn by `Icon`, from the vendored set in `design/icons/`; no other `svg` element  | `make lint` (`bazhen/icon-only`), review for the rest                           |
-| A keystroke's path does no work beyond sending it; work over 50 ms yields                    | review                                                                          |
-| The page stays ready for a strict CSP: no `eval`, no HTML strings, no remote script          | review                                                                          |
-| The page reaches storage only through `deviceStorage` (`apps/web/src/storage.ts`)            | `make lint` (`scripts/lint-config.ts`)                                          |
+| Rule                                                                                             | Enforced by                                                                     |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Screens use only semantic tokens: no literal colours, no primitives                              | `make check` (`scripts/check-standards.ts`)                                     |
+| The tokens are valid DTCG and the generated CSS is what `design/tokens/` makes                   | `make check` (`scripts/tokens.ts --check`)                                      |
+| The bundled fonts in `design/fonts/` are the files their pinned release holds, byte for byte     | `make check` (hashes), `make fonts-verify` (upstream)                           |
+| Every text/background pair the UI draws meets WCAG 2.2 AA, in every theme                        | `make test` (`packages/web-ui/src/token-sheet.test.ts`)                         |
+| A new pair of foreground and background is added to that test                                    | review                                                                          |
+| Screens take interactive widgets from `packages/web-ui/src/`, never from `react-aria-components` | `make lint` (`onlyThrough` in `scripts/lint-config.ts`, `bazhen/static-import`) |
+| Every component `packages/web-ui/src/` exports is the `component` of a story                     | `make check` (`scripts/check-standards.ts`)                                     |
+| A width query breaks at a size class's width, in px                                              | `make check` (`scripts/check-standards.ts`)                                     |
+| Every story passes axe's WCAG 2.2 AA rules, in both schemes at both widths                       | e2e and gallery (`tests/e2e/gallery.spec.ts`)                                   |
+| Every story draws as its baseline, to the pixel, in both schemes at both widths                  | gallery (`tests/e2e/gallery.spec.ts`)                                           |
+| Interactive targets are at least `--size-hit-min`                                                | review; axe's `target-size` (24 px) in the gallery                              |
+| Icons are drawn by `Icon`, from the vendored set in `design/icons/`; no other `svg` element      | `make lint` (`bazhen/icon-only`), review for the rest                           |
+| A keystroke's path does no work beyond sending it; work over 50 ms yields                        | review                                                                          |
+| The page stays ready for a strict CSP: no `eval`, no HTML strings, no remote script              | review                                                                          |
+| The page reaches storage only through `deviceStorage` (`apps/web/src/storage.ts`)                | `make lint` (`scripts/lint-config.ts`)                                          |
 
 ## Tokens
 
 The tokens live once, in `design/tokens/`, as Design Tokens Community Group (DTCG) 2025.10 JSON,
 because no one platform owns them. Every platform's code is generated from them and never edited
-by hand: `make tokens` writes the web's `apps/web/src/ui/tokens.generated.css` and
+by hand: `make tokens` writes the web's `packages/web-ui/src/tokens.generated.css` and
 `tokens.generated.json`, and `make check` fails when either isn't what the source makes, when
 the source isn't valid DTCG of the part Bazhen reads (`scripts/token-source.ts`), or when a
 colour's `hex` isn't its components'.
@@ -147,7 +147,7 @@ one story a category, in its _Tokens_ stories, which read the list from the gene
    matches (a hover background is step 4, body text is step 12), and its dark step to
    `design/tokens/modes/dark.tokens.json`. Run `make tokens`.
 3. Add each pair it is drawn with to `TEXT_ON` or `SEEN_ON` in
-   `apps/web/src/ui/token-sheet.test.ts` (a terminal colour to `TERMINAL_TEXT_ON` or
+   `packages/web-ui/src/token-sheet.test.ts` (a terminal colour to `TERMINAL_TEXT_ON` or
    `TERMINAL_SEEN_ON`), and run `make test`.
 4. A new hue is a new 12-step scale in `primitives.tokens.json`, light and dark.
 
@@ -233,17 +233,18 @@ restart, is drawn dark and keeps the user's own setting.
 ## Icons
 
 Icons are [Lucide](https://lucide.dev)'s (ISC), a subset of its SVGs vendored in `design/icons/`,
-pinned to a release in `design/icons/lucide.json`, with its licence notices. The SVGs are the source for every
-client; the web draws them through `apps/web/src/ui/Icon.tsx`, from `icons.generated.tsx`, which
-`make icons` writes and `make check` finds stale.
+pinned to a release in `design/icons/lucide.json`, with its licence notices. The SVGs are the source
+for every client; the web draws them through `packages/web-ui/src/Icon.tsx`, from
+`icons.generated.tsx`, which `make icons` writes and `make check` finds stale.
 
 - `<Icon name="check" />` is how a screen draws one. `name` is typed from the generated file, so a
   name the set lacks fails `make typecheck`. `make lint` (`bazhen/icon-only`) fails, in
-  `apps/web/src` outside `apps/web/src/ui/Icon.tsx`: a JSX `<svg>`; `createElement("svg")` (also
-  `React.createElement` and any `x.createElement`) and `createElementNS(ns, "svg")`;
-  `dangerouslySetInnerHTML`; an assignment to `innerHTML` or `outerHTML`; and `insertAdjacentHTML`.
-  It doesn't see an svg whose tag is a variable, an SVG file or `data:` URI used as an image or a
-  CSS background, or HTML written another way: review keeps those out.
+  `apps/web/src` and `packages/web-ui/src` outside `packages/web-ui/src/Icon.tsx`: a JSX `<svg>`;
+  `createElement("svg")` (also `React.createElement` and any `x.createElement`) and
+  `createElementNS(ns, "svg")`; `dangerouslySetInnerHTML`; an assignment to `innerHTML` or
+  `outerHTML`; and `insertAdjacentHTML`. It doesn't see an svg whose tag is a variable, an SVG file
+  or `data:` URI used as an image or a CSS background, or HTML written another way: review keeps
+  those out.
 - An icon takes the text's colour, so it follows the theme and forced colours; it has no colour or
   `className` of its own. `size` is `sm` or `md` (`--size-icon-sm`, `--size-icon-md`).
 - With no `label` it is decoration, hidden from assistive technology: the text beside it, or the
@@ -257,7 +258,7 @@ client; the web draws them through `apps/web/src/ui/Icon.tsx`, from `icons.gener
 
 Behaviour comes from [React Aria Components](https://react-spectrum.adobe.com/react-aria/)
 (Adobe, Apache-2.0): keyboard, touch, focus and screen-reader handling, unstyled. Screens don't
-import it. Each widget is a wrapper in `apps/web/src/ui/` that fixes its props and owns its CSS
+import it. Each widget is a wrapper in `packages/web-ui/src/` that fixes its props and owns its CSS
 in `ui.css`, styled on React Aria's `data-*` states (`data-hovered`, `data-pressed`,
 `data-focus-visible`, `data-selected`) rather than `:hover` and `:focus`, which stick after a
 tap on a phone. A selected row or tab is `surface.selected` with a 3px `accent` bar on its start
@@ -330,17 +331,16 @@ translated strings ship for `en-US` only (`optimizeLocales` in `apps/web/vite.co
 locale the UI is translated into goes in that list too. It gets a story in the gallery.
 
 React Aria marks a component it may still change in any release `UNSTABLE_`. Its toast is one in
-1.22.1, and `apps/web/src/ui/Toast.tsx` is the one module that takes it: the lint matrix refuses an
-`UNSTABLE_` import anywhere else, so an upgrade has one file and its stories to check. The app
+1.22.1, and `packages/web-ui/src/Toast.tsx` is the one module that takes it: the lint matrix refuses
+an `UNSTABLE_` import anywhere else, so an upgrade has one file and its stories to check. The app
 loads React Aria and React Stately only by a static import, the one form the matrix reads: an
-`import()`, a type's `import("…")` or a `require` of either is refused anywhere in it. React
-Stately has the same toast API without the prefix (`ToastQueue`, `useToastState`), so the matrix
-lets only `apps/web/src/ui/toasts.ts` and `apps/web/src/ui/Toast.tsx` import React Stately. A
-screen shows a toast with `toast()` from `apps/web/src/ui/toasts.ts`, onto the app's one queue,
-which `Toasts` draws. The change that first mounts `Toasts` in the app adds the e2e pair
-the gallery can't hold, since it has no terminal: with a failure toast up and the terminal
-focused, F6 sends ESC [17~ to the program and focus stays; and from outside the terminal, F6
-reaches the toasts' region.
+`import()`, a type's `import("…")` or a `require` of either is refused anywhere in it. React Stately
+has the same toast API without the prefix (`ToastQueue`, `useToastState`), so the matrix lets only
+`packages/web-ui/src/toasts.ts` and `packages/web-ui/src/Toast.tsx` import React Stately. A screen
+shows a toast with `toast()` from `packages/web-ui/src/toasts.ts`, onto the app's one queue, which
+`Toasts` draws. The change that first mounts `Toasts` in the app adds the e2e pair the gallery can't
+hold, since it has no terminal: with a failure toast up and the terminal focused, F6 sends ESC [17~
+to the program and focus stays; and from outside the terminal, F6 reaches the toasts' region.
 
 Not everything needs one. A list that navigates, like the fleet, stays a native list of
 buttons: React Aria's `GridList` is a selection widget, with `role="grid"`. Native inputs and
@@ -402,12 +402,12 @@ through a port forward.
 
 A story file is `X.stories.tsx` beside the component, in the Component Story Format's shape. Its
 default export is `{ title, component }`, with `satisfies StoryMeta`
-(`apps/web/src/ui/story-kit.tsx`). `component` names what the file covers, and only a story of no
-component, such as the colour tokens, leaves it out. Each named export is a story: a function component that
-takes no props that shows one variant or state, or a few as labelled rows (`Case` in
-`apps/web/src/ui/story-kit.tsx`). A story uses the wrappers in `apps/web/src/ui/` and semantic
-tokens only, as a screen does. One that needs the scheme it is drawn in reads `useScheme()`, never
-the page's root.
+(`packages/web-ui/src/story-kit.tsx`). `component` names what the file covers, and only a story of
+no component, such as the colour tokens, leaves it out. Each named export is a story: a function
+component that takes no props that shows one variant or state, or a few as labelled rows (`Case` in
+`packages/web-ui/src/story-kit.tsx`). A story uses the wrappers in `packages/web-ui/src/` and
+semantic tokens only, as a screen does. One that needs the scheme it is drawn in reads
+`useScheme()`, never the page's root.
 
 The index shows the chosen story twice, in a light pane and a dark pane, each a `color-scheme` of
 its own. _Coarse input_ sets the tokens of `@media (pointer: coarse)` on both, so finger sizes
@@ -448,19 +448,20 @@ story makes or a story with none. What axe can't decide (`incomplete`, such as c
 image) doesn't fail: each test attaches it to the report for the review to read. A changed look is redrawn with `make gallery-baselines`, which
 drops the baselines of a story that's gone, and the review reads the images' diff.
 
-Every component `apps/web/src/ui/` exports needs a story whose default export, an object literal,
-names it as `component`, imported from that file. Components live in `.tsx` files, where every
-value export is read as one. A `.ts` file there holds helpers and constants, so the check holds
-it to what can't make an element: types from anywhere, but values only from react's hooks, other
-`.ts` modules and the generated tokens, and no re-export or `import()`. It doesn't read the
-`.ts` modules a file there takes values from, so one may take them only from a module that makes
-no element either, which review checks. The standards check reads each export by its declaration (`export function Button`), so it refuses
-`export { … }`, `export *` and an anonymous `export default` there. Types need no story, and
-neither does what a generator writes there (`icons.generated.tsx`, listed in
-`scripts/check-standards.ts`), whose data a component with a story draws (`ICONS`, through
-`Icon`). Nor does the kit that stories are written with, `apps/web/src/ui/story-kit.tsx`, which
-is no widget; it sits beside the widgets so that their stories import nothing outside
-`apps/web/src/ui/`. Any other helper only stories use belongs in `apps/web/src/gallery/`.
+Every component `packages/web-ui/src/` exports needs a story whose default export, an object
+literal, names it as `component`, imported from that file. Components live in `.tsx` files, where
+every value export is read as one. A `.ts` file there holds helpers and constants, so the check
+holds it to what can't make an element: types from anywhere, but values only from react's hooks,
+other `.ts` modules and the generated tokens, and no re-export or `import()`. It doesn't read the
+`.ts` modules a file there takes values from, so one may take them only from a module that makes no
+element either, which review checks. The standards check reads each export by its declaration
+(`export function Button`), so it refuses `export { … }`, `export *` and an anonymous
+`export default` there. Types need no story, and neither does what a generator writes there
+(`icons.generated.tsx`, listed in `scripts/check-standards.ts`), whose data a component with a story
+draws (`ICONS`, through `Icon`). Nor does the kit that stories are written with,
+`packages/web-ui/src/story-kit.tsx`, which is no widget; it sits beside the widgets so that their
+stories import nothing outside `packages/web-ui/src/`. Any other helper only stories use belongs in
+`apps/web/src/gallery/`.
 
 ## The app shell
 
@@ -469,7 +470,7 @@ scroll and a terminal's scroll fight over the same swipe, and the terminal ends 
 below the fold. So:
 
 - `.app` (`apps/web/src/app.css`) is the part of the window the user sees, `--app-top` and
-  `--app-height`, which `apps/web/src/ui/viewport.ts` sets from the visual viewport. `html` and
+  `--app-height`, which `packages/web-ui/src/viewport.ts` sets from the visual viewport. `html` and
   `body` don't scroll or bounce.
 - Only a pane whose content can outgrow it scrolls, inside itself and without chaining
   (`overflow: auto; overscroll-behavior: contain`): the rail, a list in the centre, the notices,
@@ -477,7 +478,7 @@ below the fold. So:
   one thing at a time. An agent's terminals get the rest, less their fixed chrome (status lines,
   the dock's and shells' headers and tabs), and `tests/e2e/layout.spec.ts` holds each screen to it. Anything else fills its parent through flex with `min-height: 0`; no
   height is in `vh`. A one-finger drag over nothing that scrolls that way doesn't move the page
-  (`apps/web/src/ui/pan-guard.ts`): with the keyboard up iOS would pan it, sliding the app off
+  (`packages/web-ui/src/pan-guard.ts`): with the keyboard up iOS would pan it, sliding the app off
   what the user sees. A pinch and a drag in a text field are left alone, and so is a drag's
   first 10px where anything scrolls either way, since a swipe can lean the wrong way at first.
   React Aria's modals and popovers prevent it themselves.

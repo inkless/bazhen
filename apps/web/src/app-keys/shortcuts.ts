@@ -1,4 +1,4 @@
-import { chordLabel } from "../ui/chord.ts";
+import { chordLabel } from "@bazhen/web-ui/chord.ts";
 import type { AppAction } from "./actions.ts";
 import { APP_KEY_TABLE, KEY_GROUPS, type KeyGroup } from "./table.ts";
 

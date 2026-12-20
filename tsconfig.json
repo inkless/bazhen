@@ -5,6 +5,9 @@
       "path": "packages/protocol"
     },
     {
+      "path": "packages/web-ui"
+    },
+    {
       "path": "apps/web"
     },
     {

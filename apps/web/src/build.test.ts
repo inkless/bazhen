@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { RuntimeReportState } from "@bazhen/protocol/web";
 import { RUNTIME_TONE, isAnotherBuild } from "./build.ts";
-import { TONES } from "./ui/tone.ts";
+import { TONES } from "@bazhen/web-ui/tone.ts";
 
 const OURS = "a".repeat(64);
 

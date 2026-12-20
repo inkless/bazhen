@@ -11,13 +11,13 @@ import {
 import { TerminalView } from "../terminal/TerminalView.tsx";
 import { deviceStorage } from "../storage.ts";
 import { newTerminalTheme } from "../terminal/settings.ts";
-import { Button } from "../ui/Button.tsx";
-import { ConfirmDialog } from "../ui/ConfirmDialog.tsx";
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
 import { AttachCommand } from "./AttachCommand.tsx";
 import { Dock } from "../shells/Dock.tsx";
 import { useDockLayout, useTabbedDock } from "../shells/layout.ts";
 import { linkedShells, shellLabel } from "../shells/model.ts";
-import { StatusChip } from "../ui/StatusChip.tsx";
+import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { AgentRename } from "./AgentRename.tsx";
 import { STATE_TONE, agentActions, agentLabel, exitText, isEnded, restartNote } from "./model.ts";
 

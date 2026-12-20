@@ -67,6 +67,15 @@
               },
               {
                 "group": [
+                  "@bazhen/web-ui",
+                  "@bazhen/web-ui/**",
+                  "**/packages/web-ui/**",
+                  "**/web-ui/src/**"
+                ],
+                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web-ui."
+              },
+              {
+                "group": [
                   "ws",
                   "@xterm/*"
                 ],
@@ -96,6 +105,15 @@
                   "**/web/src/**"
                 ],
                 "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui",
+                  "@bazhen/web-ui/**",
+                  "**/packages/web-ui/**",
+                  "**/web-ui/src/**"
+                ],
+                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web-ui."
               },
               {
                 "group": [
@@ -159,6 +177,15 @@
               },
               {
                 "group": [
+                  "@bazhen/web-ui",
+                  "@bazhen/web-ui/**",
+                  "**/packages/web-ui/**",
+                  "**/web-ui/src/**"
+                ],
+                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web-ui."
+              },
+              {
+                "group": [
                   "ws",
                   "@xterm/*"
                 ],
@@ -187,6 +214,15 @@
                   "**/web/src/**"
                 ],
                 "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui",
+                  "@bazhen/web-ui/**",
+                  "**/packages/web-ui/**",
+                  "**/web-ui/src/**"
+                ],
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web-ui."
               },
               {
                 "group": [
@@ -228,6 +264,15 @@
                   "**/web/src/**"
                 ],
                 "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui",
+                  "@bazhen/web-ui/**",
+                  "**/packages/web-ui/**",
+                  "**/web-ui/src/**"
+                ],
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web-ui."
               }
             ]
           }
@@ -252,6 +297,15 @@
                   "**/web/src/**"
                 ],
                 "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui",
+                  "@bazhen/web-ui/**",
+                  "**/packages/web-ui/**",
+                  "**/web-ui/src/**"
+                ],
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web-ui."
               },
               {
                 "group": [
@@ -283,6 +337,15 @@
                   "**/web/src/**"
                 ],
                 "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui",
+                  "@bazhen/web-ui/**",
+                  "**/packages/web-ui/**",
+                  "**/web-ui/src/**"
+                ],
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web-ui."
               },
               {
                 "group": [
@@ -356,6 +419,15 @@
               },
               {
                 "group": [
+                  "@bazhen/web-ui",
+                  "@bazhen/web-ui/**",
+                  "**/packages/web-ui/**",
+                  "**/web-ui/src/**"
+                ],
+                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web-ui."
+              },
+              {
+                "group": [
                   "@playwright/test"
                 ],
                 "importNamePattern": "^(?:test|default)$",
@@ -412,7 +484,7 @@
                   "react-stately",
                   "react-stately/*"
                 ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in apps/web/src/ui (docs/standards/ui.md)."
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
               }
             ]
           }
@@ -454,7 +526,7 @@
                   "react-stately",
                   "react-stately/*"
                 ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in apps/web/src/ui (docs/standards/ui.md)."
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
               },
               {
                 "group": [
@@ -524,7 +596,7 @@
                   "react-stately",
                   "react-stately/*"
                 ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in apps/web/src/ui (docs/standards/ui.md)."
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
               }
             ]
           }
@@ -552,8 +624,8 @@
     },
     {
       "files": [
-        "apps/web/src/ui/**/*.ts",
-        "apps/web/src/ui/**/*.tsx"
+        "packages/web-ui/**/*.ts",
+        "packages/web-ui/**/*.tsx"
       ],
       "rules": {
         "import/no-nodejs-modules": "error",
@@ -563,6 +635,15 @@
             "patterns": [
               {
                 "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
                   "@bazhen/protocol",
                   "@bazhen/protocol/**",
                   "**/packages/protocol/**",
@@ -570,7 +651,7 @@
                   "!@bazhen/protocol/web",
                   "!@bazhen/protocol/id"
                 ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
               },
               {
                 "group": [
@@ -578,20 +659,21 @@
                   "react-aria-components/*"
                 ],
                 "importNamePattern": "^UNSTABLE_",
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in apps/web/src/ui/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in packages/web-ui/src/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
               },
               {
                 "group": [
                   "react-stately",
                   "react-stately/*"
                 ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Stately only in apps/web/src/ui/toasts.ts, apps/web/src/ui/Toast.tsx: its toast queue is React Aria's unstable toast API without the prefix (docs/standards/ui.md)."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Stately only in packages/web-ui/src/toasts.ts, packages/web-ui/src/Toast.tsx: its toast queue is React Aria's unstable toast API without the prefix (docs/standards/ui.md)."
               },
               {
                 "group": [
-                  "ws"
+                  "ws",
+                  "@xterm/*"
                 ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
               }
             ]
           }
@@ -600,7 +682,7 @@
     },
     {
       "files": [
-        "apps/web/src/ui/Toast.tsx"
+        "packages/web-ui/src/Toast.tsx"
       ],
       "rules": {
         "import/no-nodejs-modules": "error",
@@ -610,6 +692,15 @@
             "patterns": [
               {
                 "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
                   "@bazhen/protocol",
                   "@bazhen/protocol/**",
                   "**/packages/protocol/**",
@@ -617,13 +708,14 @@
                   "!@bazhen/protocol/web",
                   "!@bazhen/protocol/id"
                 ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
               },
               {
                 "group": [
-                  "ws"
+                  "ws",
+                  "@xterm/*"
                 ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
               }
             ]
           }
@@ -632,7 +724,7 @@
     },
     {
       "files": [
-        "apps/web/src/ui/toasts.ts"
+        "packages/web-ui/src/toasts.ts"
       ],
       "rules": {
         "import/no-nodejs-modules": "error",
@@ -642,6 +734,15 @@
             "patterns": [
               {
                 "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
                   "@bazhen/protocol",
                   "@bazhen/protocol/**",
                   "**/packages/protocol/**",
@@ -649,7 +750,7 @@
                   "!@bazhen/protocol/web",
                   "!@bazhen/protocol/id"
                 ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
               },
               {
                 "group": [
@@ -657,13 +758,14 @@
                   "react-aria-components/*"
                 ],
                 "importNamePattern": "^UNSTABLE_",
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in apps/web/src/ui/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in packages/web-ui/src/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
               },
               {
                 "group": [
-                  "ws"
+                  "ws",
+                  "@xterm/*"
                 ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
               }
             ]
           }
@@ -672,8 +774,8 @@
     },
     {
       "files": [
-        "apps/web/src/ui/**/*.test.ts",
-        "apps/web/src/ui/**/*.test.tsx"
+        "packages/web-ui/**/*.test.ts",
+        "packages/web-ui/**/*.test.tsx"
       ],
       "rules": {
         "import/no-nodejs-modules": "error",
@@ -683,6 +785,15 @@
             "patterns": [
               {
                 "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
                   "@bazhen/protocol",
                   "@bazhen/protocol/**",
                   "**/packages/protocol/**",
@@ -690,7 +801,7 @@
                   "!@bazhen/protocol/web",
                   "!@bazhen/protocol/id"
                 ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
               },
               {
                 "group": [
@@ -698,20 +809,21 @@
                   "react-aria-components/*"
                 ],
                 "importNamePattern": "^UNSTABLE_",
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in apps/web/src/ui/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in packages/web-ui/src/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
               },
               {
                 "group": [
                   "react-stately",
                   "react-stately/*"
                 ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Stately only in apps/web/src/ui/toasts.ts, apps/web/src/ui/Toast.tsx: its toast queue is React Aria's unstable toast API without the prefix (docs/standards/ui.md)."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Stately only in packages/web-ui/src/toasts.ts, packages/web-ui/src/Toast.tsx: its toast queue is React Aria's unstable toast API without the prefix (docs/standards/ui.md)."
               },
               {
                 "group": [
-                  "ws"
+                  "ws",
+                  "@xterm/*"
                 ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
               },
               {
                 "group": [
@@ -749,7 +861,7 @@
     },
     {
       "files": [
-        "apps/web/src/ui/**/*.medium.test.ts"
+        "packages/web-ui/**/*.medium.test.ts"
       ],
       "rules": {
         "import/no-nodejs-modules": "error",
@@ -759,6 +871,15 @@
             "patterns": [
               {
                 "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
                   "@bazhen/protocol",
                   "@bazhen/protocol/**",
                   "**/packages/protocol/**",
@@ -766,7 +887,7 @@
                   "!@bazhen/protocol/web",
                   "!@bazhen/protocol/id"
                 ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
               },
               {
                 "group": [
@@ -774,21 +895,41 @@
                   "react-aria-components/*"
                 ],
                 "importNamePattern": "^UNSTABLE_",
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in apps/web/src/ui/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in packages/web-ui/src/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
               },
               {
                 "group": [
                   "react-stately",
                   "react-stately/*"
                 ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Stately only in apps/web/src/ui/toasts.ts, apps/web/src/ui/Toast.tsx: its toast queue is React Aria's unstable toast API without the prefix (docs/standards/ui.md)."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Stately only in packages/web-ui/src/toasts.ts, packages/web-ui/src/Toast.tsx: its toast queue is React Aria's unstable toast API without the prefix (docs/standards/ui.md)."
               },
               {
                 "group": [
-                  "ws"
+                  "ws",
+                  "@xterm/*"
                 ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
               }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/web-ui/**/*.ts",
+        "packages/web-ui/**/*.tsx"
+      ],
+      "rules": {
+        "bazhen/static-import": [
+          "error",
+          {
+            "modules": [
+              "react-aria-components",
+              "react-aria-components/*",
+              "react-stately",
+              "react-stately/*"
             ]
           }
         ]
@@ -958,7 +1099,9 @@
     {
       "files": [
         "apps/web/src/**/*.ts",
-        "apps/web/src/**/*.tsx"
+        "apps/web/src/**/*.tsx",
+        "packages/web-ui/src/**/*.ts",
+        "packages/web-ui/src/**/*.tsx"
       ],
       "rules": {
         "bazhen/icon-only": "error"
@@ -966,7 +1109,7 @@
     },
     {
       "files": [
-        "apps/web/src/ui/Icon.tsx"
+        "packages/web-ui/src/Icon.tsx"
       ],
       "rules": {
         "bazhen/icon-only": "off"
@@ -974,7 +1117,8 @@
     },
     {
       "files": [
-        "apps/web/src/**"
+        "apps/web/src/**",
+        "packages/web-ui/src/**"
       ],
       "rules": {
         "no-restricted-globals": [

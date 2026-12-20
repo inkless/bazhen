@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { cssDeclarations, type Scheme } from "../ui/token-sheet.ts";
+import { cssDeclarations, type Scheme } from "@bazhen/web-ui/token-sheet.ts";
 
 export interface Story {
   /** Storybook's: the title and the export's name, each in kebab case, joined by `--`. */

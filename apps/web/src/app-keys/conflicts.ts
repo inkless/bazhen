@@ -1,5 +1,5 @@
 import type { AppKey, KeysProblem, KeysResponse } from "@bazhen/protocol/web";
-import { canonical, chordKeys } from "../ui/keys.ts";
+import { canonical, chordKeys } from "@bazhen/web-ui/keys.ts";
 import { shownKey } from "./actions.ts";
 import { APP_KEY_TABLE } from "./table.ts";
 

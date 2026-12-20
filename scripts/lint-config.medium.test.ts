@@ -21,16 +21,20 @@ const FIXTURES: Record<string, string> = {
     'export { readFileSync } from "node:fs";\nexport { web } from "@bazhen/web";\n',
   "packages/protocol/src/c.test.ts": 'export { readFileSync } from "node:fs";\n',
   "apps/web/src/d.tsx": 'export { Button } from "react-aria-components";\n',
-  "apps/web/src/ui/e.tsx": 'export { Button } from "react-aria-components";\n',
-  "apps/web/src/ui/Menu.tsx": 'export { UNSTABLE_Toast as Toast } from "react-aria-components";\n',
-  "apps/web/src/ui/Toast.tsx":
+  "packages/web-ui/src/e.tsx": 'export { Button } from "react-aria-components";\n',
+  "packages/web-ui/src/Menu.tsx":
+    'export { UNSTABLE_Toast as Toast } from "react-aria-components";\n',
+  "packages/web-ui/src/Toast.tsx":
     'export { UNSTABLE_Toast } from "react-aria-components";\n' +
     'export type { ToastQueue } from "react-stately";\n',
-  "apps/web/src/ui/toasts.ts": 'export { ToastQueue } from "react-stately";\n',
-  "apps/web/src/ui/Lazy.tsx":
+  "packages/web-ui/src/toasts.ts": 'export { ToastQueue } from "react-stately";\n',
+  "packages/web-ui/src/Lazy.tsx":
     'export const toast = import("react-aria-components").then((m) => m.UNSTABLE_Toast);\n',
   "apps/web/src/g.ts": "export const queue = import(`react-stately`);\n",
-  "apps/web/src/ui/Popover.tsx": 'export { ToastQueue } from "react-stately";\n',
+  "packages/web-ui/src/Popover.tsx": 'export { ToastQueue } from "react-stately";\n',
+  "packages/web-ui/src/i.ts":
+    'export { a } from "../../../apps/web/src/api.ts";\nexport { web } from "@bazhen/web";\n',
+  "packages/web-ui/src/y.ts": 'export const a = localStorage.getItem("k");\n',
   "apps/web/src/f.ts": 'export { ToastQueue } from "react-stately";\n',
   "tests/e2e/u.spec.ts":
     'export { test } from "@playwright/test";\nexport { expect } from "@playwright/test";\n',
@@ -110,16 +114,22 @@ describe("the generated oxlint config, run by oxlint", () => {
         "import(no-nodejs-modules)",
       ],
       "apps/web/src/d.tsx": ["eslint(no-restricted-imports)"],
-      "apps/web/src/ui/e.tsx": [],
+      "packages/web-ui/src/e.tsx": [],
       // React Aria's UNSTABLE_ exports only in the one module an upgrade looks at.
-      "apps/web/src/ui/Menu.tsx": ["eslint(no-restricted-imports)"],
-      "apps/web/src/ui/Toast.tsx": [],
+      "packages/web-ui/src/Menu.tsx": ["eslint(no-restricted-imports)"],
+      "packages/web-ui/src/Toast.tsx": [],
       // React Stately, whose toast queue is the same unstable API unprefixed, only in the toast's two.
-      "apps/web/src/ui/toasts.ts": [],
+      "packages/web-ui/src/toasts.ts": [],
       // Widgets load only by a static import, which is all the matrix reads.
-      "apps/web/src/ui/Lazy.tsx": ["bazhen(static-import)"],
+      "packages/web-ui/src/Lazy.tsx": ["bazhen(static-import)"],
       "apps/web/src/g.ts": ["bazhen(static-import)"],
-      "apps/web/src/ui/Popover.tsx": ["eslint(no-restricted-imports)"],
+      "packages/web-ui/src/Popover.tsx": ["eslint(no-restricted-imports)"],
+      // The design system imports no app, by its name or by a path into it.
+      "packages/web-ui/src/i.ts": [
+        "eslint(no-restricted-imports)",
+        "eslint(no-restricted-imports)",
+      ],
+      "packages/web-ui/src/y.ts": ["eslint(no-restricted-globals)"],
       "apps/web/src/f.ts": ["eslint(no-restricted-imports)"],
       // Storage only through the web app's storage module; a name of the code's own is no use of it.
       "apps/web/src/z.ts": [
@@ -172,6 +182,7 @@ describe("each package.json, against the import matrix", () => {
     expect(bannedDeclarations()).toEqual({
       "packages/protocol": [],
       "apps/web": [],
+      "packages/web-ui": [],
       "tests/e2e": [],
     });
   });

@@ -7,7 +7,7 @@
     "rewriteRelativeImportExtensions": false
   },
   "include": [
-    "packages/*/src/**/*.test.ts",
+    "packages/protocol/src/**/*.test.ts",
     "tests/support/*.ts",
     "tests/e2e/support/*.ts",
     "scripts/*.ts"
@@ -15,6 +15,9 @@
   "references": [
     {
       "path": "packages/protocol"
+    },
+    {
+      "path": "packages/web-ui"
     },
     {
       "path": "apps/web"

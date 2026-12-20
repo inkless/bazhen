@@ -6,14 +6,13 @@
   "type": "module",
   "dependencies": {
     "@bazhen/protocol": "workspace:*",
+    "@bazhen/web-ui": "workspace:*",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/addon-unicode11": "0.9.0",
     "@xterm/addon-webgl": "0.19.0",
     "@xterm/xterm": "6.0.0",
     "react": "19.3.1",
-    "react-aria-components": "1.22.1",
-    "react-dom": "19.3.1",
-    "react-stately": "3.51.0"
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@react-aria/optimize-locales-plugin": "2.1.0",

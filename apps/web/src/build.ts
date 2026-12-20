@@ -1,5 +1,5 @@
 import { HealthResponse, type RuntimeReportState } from "@bazhen/protocol/web";
-import type { Tone } from "./ui/tone.ts";
+import type { Tone } from "@bazhen/web-ui/tone.ts";
 
 const Spoken = HealthResponse.pick({ protocolId: true });
 

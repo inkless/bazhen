@@ -1,11 +1,11 @@
 // The web's icons, from the vendored Lucide subset in design/icons/: writes
-// apps/web/src/ui/icons.generated.tsx, one JSX fragment of shapes an icon, and the type of their
-// names, so a name that isn't in the subset is a type error.
-// With `--check`, writes nothing and fails when the generated file is stale, a file isn't plain
-// Lucide stroke art, or README.md's list and the files disagree. It reads only the repository.
-// With `--verify`, fetches the release design/icons/lucide.json pins and fails when its tarball's
-// integrity or a vendored file differs from upstream's. It needs the network, so `make check`
-// leaves it to the nightly run and to whoever adds an icon or bumps the pin.
+// packages/web-ui/src/icons.generated.tsx, one JSX fragment of shapes an icon, and the type of
+// their names, so a name that isn't in the subset is a type error. With `--check`, writes nothing
+// and fails when the generated file is stale, a file isn't plain Lucide stroke art, or README.md's
+// list and the files disagree. It reads only the repository. With `--verify`, fetches the release
+// design/icons/lucide.json pins and fails when its tarball's integrity or a vendored file differs
+// from upstream's. It needs the network, so `make check` leaves it to the nightly run and to
+// whoever adds an icon or bumps the pin.
 
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,7 +16,7 @@ import { isMain } from "./is-main.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const ICONS_DIR = "design/icons";
-const GENERATED = "apps/web/src/ui/icons.generated.tsx";
+const GENERATED = "packages/web-ui/src/icons.generated.tsx";
 
 /** One drawn shape: an element of a fixed list, with the attributes it may carry. */
 export type Shape = { tag: string; attrs: [name: string, value: string][] };

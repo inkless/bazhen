@@ -1,6 +1,6 @@
 import type { AppKey } from "@bazhen/protocol/web";
 import type { KeyChord } from "../terminal/keymap.ts";
-import { canonical, chordKeys } from "../ui/keys.ts";
+import { canonical, chordKeys } from "@bazhen/web-ui/keys.ts";
 
 /** A keydown as an app key reads it: its chord, and which key was pressed, by where it sits. */
 export interface AppKeyEvent extends KeyChord {

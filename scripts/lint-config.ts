@@ -49,6 +49,7 @@ export type Area = {
 const PACKAGE_DIR: Record<string, string> = {
   "@bazhen/protocol": "packages/protocol",
   "@bazhen/web": "apps/web",
+  "@bazhen/web-ui": "packages/web-ui",
 };
 
 const RUNTIME_LIBS = ["ws", "@xterm/*"];
@@ -63,7 +64,7 @@ const WEB_PROTOCOL = ["web", "id"];
 export const MATRIX: Area[] = [
   {
     dir: "packages/protocol",
-    banned: ["@bazhen/web"],
+    banned: ["@bazhen/web", "@bazhen/web-ui"],
     platformFree: true,
     thirdParty: RUNTIME_LIBS,
   },
@@ -77,7 +78,7 @@ export const MATRIX: Area[] = [
       adds: "its daemon's agents closed",
       bareFor: ["gallery.spec.ts"],
     },
-    banned: ["@bazhen/web"],
+    banned: ["@bazhen/web", "@bazhen/web-ui"],
   },
   {
     dir: "apps/web",
@@ -85,18 +86,19 @@ export const MATRIX: Area[] = [
     onlySubpaths: { "@bazhen/protocol": WEB_PROTOCOL },
     platformFree: true,
     thirdParty: ["ws"],
-    onlyThrough: { packages: WIDGET_LIBS, via: "apps/web/src/ui" },
+    onlyThrough: { packages: WIDGET_LIBS, via: "packages/web-ui" },
     staticOnly: WIDGET_LIBS,
   },
-  // After apps/web, whose rule it replaces for these files: the one place widgets are wrapped.
+  // The design system: the one place widgets are wrapped, for every web app, and it imports no app.
   {
-    dir: "apps/web/src/ui",
-    banned: [],
+    dir: "packages/web-ui",
+    banned: ["@bazhen/web"],
     onlySubpaths: { "@bazhen/protocol": WEB_PROTOCOL },
     platformFree: true,
-    thirdParty: ["ws"],
-    unstableIn: "Toast.tsx",
-    stateIn: ["toasts.ts", "Toast.tsx"],
+    thirdParty: RUNTIME_LIBS,
+    staticOnly: WIDGET_LIBS,
+    unstableIn: "src/Toast.tsx",
+    stateIn: ["src/toasts.ts", "src/Toast.tsx"],
   },
   // Repository scripts: Node tools with no package bans, listed so their small tests get the
   // small-test bans.
@@ -144,6 +146,9 @@ type Restriction = ["error", { patterns: Pattern[] }];
 const STORAGES = ["localStorage", "sessionStorage"];
 /** The one module in the web app that reaches the browser's storage. */
 export const DEVICE_STORAGE = "apps/web/src/storage.ts";
+
+/** The web's source: what the page runs, its app's and its design system's. */
+const WEB_SOURCES = ["apps/web/src", "packages/web-ui/src"];
 const STORAGE_MESSAGE =
   `Reach storage only through deviceStorage in ${DEVICE_STORAGE}: with site data blocked, ` +
   "even reading it throws, and a throw while rendering takes the whole page down.";
@@ -334,13 +339,13 @@ function overrides(): Override[] {
     },
     // Icons are drawn in one component: no other code in the web app makes an svg of its own.
     {
-      files: ["apps/web/src/**/*.ts", "apps/web/src/**/*.tsx"],
+      files: WEB_SOURCES.flatMap((dir) => [`${dir}/**/*.ts`, `${dir}/**/*.tsx`]),
       rules: { "bazhen/icon-only": "error" },
     },
-    { files: ["apps/web/src/ui/Icon.tsx"], rules: { "bazhen/icon-only": "off" } },
+    { files: ["packages/web-ui/src/Icon.tsx"], rules: { "bazhen/icon-only": "off" } },
     // Bare, and as a property of anything: window, globalThis, self, or destructured.
     {
-      files: ["apps/web/src/**"],
+      files: WEB_SOURCES.map((dir) => `${dir}/**`),
       rules: {
         "no-restricted-globals": [
           "error",

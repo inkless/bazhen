@@ -56,13 +56,15 @@ const FULL_DIRS: [&str; 5] = [
 /// skills are read by agents and by the standards gate, which `check` runs on every change.
 const DOCS_DIRS: [&str; 3] = ["docs/", "site/", ".agents/skills/"];
 
-/// The web client, the design, and the scripts `make tokens` writes the client's tokens from the
-/// design with, by the prefixes of their paths: no crate builds on, embeds or lists them, so of
-/// Rust only the readers that read them, and those `WEB_READ_BY` names, run for them. e2e drives
-/// the client. Kept so by `names_every_crate_source_that_reads_the_web_client_or_the_design`.
-const WEB_PATHS: [&str; 5] = [
+/// The web client, its design system, the design, and the scripts `make tokens` writes the
+/// client's tokens from the design with, by the prefixes of their paths: no crate builds on,
+/// embeds or lists them, so of Rust only the readers that read them, and those `WEB_READ_BY`
+/// names, run for them. e2e drives the client. Kept so by
+/// `names_every_crate_source_that_reads_the_web_client_or_the_design`.
+const WEB_PATHS: [&str; 6] = [
     "apps/web/",
     "design/",
+    "packages/web-ui/",
     "scripts/token-source.",
     "scripts/tokens.",
     "scripts/tokens-web.",
@@ -1288,8 +1290,8 @@ mod tests {
             ),
             (
                 &[
-                    "apps/web/src/ui/tokens.generated.css",
-                    "apps/web/src/ui/tokens.generated.json",
+                    "packages/web-ui/src/tokens.generated.css",
+                    "packages/web-ui/src/tokens.generated.json",
                     "design/tokens/base.tokens.json",
                 ],
                 &[],
@@ -1457,7 +1459,7 @@ mod tests {
     #[test]
     fn draws_the_gallery_for_the_client_and_the_design_and_for_what_runs_everything() {
         for path in [
-            "apps/web/src/ui/Button.tsx",
+            "packages/web-ui/src/Button.tsx",
             "design/a.svg",
             "scripts/tokens.ts",
         ] {

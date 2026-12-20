@@ -1,4 +1,4 @@
-import { canonical, MODIFIERS } from "../ui/keys.ts";
+import { canonical, MODIFIERS } from "@bazhen/web-ui/keys.ts";
 
 /** The parts of a keyboard event a key map reads. */
 export interface KeyChord {

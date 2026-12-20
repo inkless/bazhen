@@ -1,5 +1,5 @@
 import { deviceStorage } from "./storage.ts";
-import { themeStore, type ThemeStore } from "./ui/theme.ts";
+import { themeStore, type ThemeStore } from "@bazhen/web-ui/theme.ts";
 
 let shared: ThemeStore | undefined;
 
