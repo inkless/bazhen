@@ -6,12 +6,14 @@
 
 use serde_json::Value;
 
-/// A feature only tests may turn on: the crates that may declare it, and the crate it builds in,
-/// where it builds one.
+/// A feature only tests may turn on: the crates that may declare it, the crate it builds in,
+/// where it builds one, and a crate's feature it turns on that only tests may either, where it
+/// turns one on.
 pub(crate) struct Guard {
     pub(crate) feature: &'static str,
     pub(crate) declarers: &'static [&'static str],
     pub(crate) builds: Option<&'static str>,
+    pub(crate) turns_on: Option<(&'static str, &'static str)>,
 }
 
 /// Schemars, which the protocol crates' schema derives need.
@@ -19,13 +21,18 @@ pub(crate) const SCHEMA: Guard = Guard {
     feature: "schema",
     declarers: &["bazhen-protocol", "bazhen-holder-proto"],
     builds: Some("schemars"),
+    turns_on: None,
 };
 
-/// The daemon's parts for tests, among them a runtime in memory and fake terminals.
+/// The daemon's parts for tests, among them a runtime in memory and fake terminals, and tokio's
+/// `test-util`, which pauses its clock, that they lean on. Any feature named `testing` the
+/// manifests turn on outside a dev-dependency is refused, a third-party crate's too, as is any
+/// forwarding to one: that fails safe, and no crate of the workspace has one.
 pub(crate) const TESTING: Guard = Guard {
     feature: "testing",
     declarers: &["bazhen-daemon"],
     builds: None,
+    turns_on: Some(("tokio", "test-util")),
 };
 
 const GUARDS: [&Guard; 2] = [&SCHEMA, &TESTING];
@@ -72,6 +79,9 @@ pub(crate) fn in_tree(printed: &str) -> Vec<String> {
                         .declarers
                         .iter()
                         .any(|name| *line == format!("{name} feature \"{}\"", guard.feature))
+                    || guard
+                        .turns_on
+                        .is_some_and(|(on, feature)| *line == format!("{on} feature \"{feature}\""))
             })
         })
         .map(|line| format!("the shipped build reaches {line}"))
@@ -112,6 +122,14 @@ fn in_manifest(package: &Value, guard: &Guard) -> Result<Vec<String>, String> {
         .get("features")
         .and_then(Value::as_object)
         .ok_or_else(|| format!("{name}: no `features` object"))?;
+    let dependencies = package
+        .get("dependencies")
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("{name}: no `dependencies` list"))?;
+    let renamed: Vec<(&str, &str)> = dependencies
+        .iter()
+        .filter_map(|d| Some((d.get("rename")?.as_str()?, d.get("name")?.as_str()?)))
+        .collect();
     let mut found = Vec::new();
     if features.contains_key(feature) && !declarer {
         found.push(format!(
@@ -126,29 +144,38 @@ fn in_manifest(package: &Value, guard: &Guard) -> Result<Vec<String>, String> {
         let itself = declarer && own == feature;
         for enabled in enables.iter().filter_map(Value::as_str) {
             let aliases = enabled == feature && declarer;
-            let builds = guard.builds.is_some_and(|built| names(enabled, built));
-            if forwards(enabled, feature) || (!itself && (aliases || builds)) {
+            let builds = guard
+                .builds
+                .is_some_and(|built| names(enabled, built, &renamed));
+            let turns_on = guard.turns_on.is_some_and(|(on, feature)| {
+                names(enabled, on, &renamed) && forwards(enabled, feature)
+            });
+            if forwards(enabled, feature) || (!itself && (aliases || builds || turns_on)) {
                 found.push(format!("{name}'s feature `{own}` turns on `{enabled}`"));
             }
         }
     }
-    let dependencies = package
-        .get("dependencies")
-        .and_then(Value::as_array)
-        .ok_or_else(|| format!("{name}: no `dependencies` list"))?;
     for dependency in dependencies {
         let kind = dependency.get("kind").and_then(Value::as_str);
-        let named = dependency
-            .get("features")
-            .and_then(Value::as_array)
-            .is_some_and(|f| f.contains(&Value::from(feature)));
-        if named && kind != Some("dev") {
-            let on = dependency
-                .get("name")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
+        if kind == Some("dev") {
+            continue;
+        }
+        let on = dependency
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let names_feature = |wanted: &str| {
+            dependency
+                .get("features")
+                .and_then(Value::as_array)
+                .is_some_and(|f| f.contains(&Value::from(wanted)))
+        };
+        let tests_only = [Some(feature)].into_iter().chain([guard
+            .turns_on
+            .and_then(|(crate_name, wanted)| (crate_name == on).then_some(wanted))]);
+        for named in tests_only.flatten().filter(|wanted| names_feature(wanted)) {
             found.push(format!(
-                "{name} turns on {on}'s `{feature}` in a {} dependency",
+                "{name} turns on {on}'s `{named}` in a {} dependency",
                 kind.unwrap_or("normal")
             ));
         }
@@ -157,11 +184,19 @@ fn in_manifest(package: &Value, guard: &Guard) -> Result<Vec<String>, String> {
 }
 
 /// Whether a feature's entry turns `built` on: as the optional dependency, by its implicit
-/// feature, or by one of its own features.
-fn names(enabled: &str, built: &str) -> bool {
-    let crate_name = enabled.split_once('/').map_or(enabled, |(name, _)| name);
-    let crate_name = crate_name.strip_prefix("dep:").unwrap_or(crate_name);
-    crate_name.trim_end_matches('?') == built
+/// feature, or by one of its own features, under its own name or one a dependency in `renamed`
+/// gives it, each as the name it is used by and the package's.
+fn names(enabled: &str, built: &str, renamed: &[(&str, &str)]) -> bool {
+    let used = enabled.split_once('/').map_or(enabled, |(name, _)| name);
+    let used = used
+        .strip_prefix("dep:")
+        .unwrap_or(used)
+        .trim_end_matches('?');
+    let package = renamed
+        .iter()
+        .find(|(rename, _)| *rename == used)
+        .map_or(used, |(_, package)| package);
+    package == built
 }
 
 /// Whether a feature's entry turns on another crate's `feature`: `<crate>/<feature>` or
@@ -202,6 +237,7 @@ mod tests {
                 &json!({ "default": [], "testing": ["tokio/test-util"] }),
                 &json!([
                     { "name": "tokio", "kind": null, "features": [] },
+                    { "name": "tokio", "kind": "dev", "features": ["test-util"] },
                     { "name": "bazhen-daemon", "kind": "dev", "features": ["testing"] },
                 ]),
             ),
@@ -264,6 +300,60 @@ mod tests {
                 )]
             );
         }
+    }
+
+    #[test]
+    fn finds_tokios_test_util_in_the_shipped_tree() {
+        let tree = "tokio v1.0.0\ntokio feature \"default\"\n";
+        assert_eq!(in_tree(tree), Vec::<String>::new());
+        assert_eq!(
+            in_tree(&format!("{tree}tokio feature \"test-util\"\n")),
+            vec!["the shipped build reaches tokio feature \"test-util\"".to_owned()]
+        );
+    }
+
+    #[test]
+    fn finds_tokios_test_util_turned_on_outside_the_daemons_testing() {
+        for kind in [Value::Null, json!("build")] {
+            let mut packages = clean();
+            packages.push(member(
+                "bazhen-daemon-bin",
+                &json!({}),
+                &json!([{ "name": "tokio", "kind": kind, "features": ["rt", "test-util"] }]),
+            ));
+            let kind = kind.as_str().unwrap_or("normal").to_owned();
+            assert_eq!(
+                found(&packages),
+                vec![format!(
+                    "bazhen-daemon-bin turns on tokio's `test-util` in a {kind} dependency"
+                )]
+            );
+        }
+        for (name, enabled) in [
+            ("bazhen-work", "tokio/test-util"),
+            ("bazhen-daemon", "tokio?/test-util"),
+        ] {
+            let mut packages = clean();
+            packages.push(member(name, &json!({ "x": [enabled] }), &json!([])));
+            assert_eq!(
+                found(&packages),
+                vec![format!("{name}'s feature `x` turns on `{enabled}`")]
+            );
+        }
+    }
+
+    #[test]
+    fn finds_tokios_test_util_turned_on_under_a_name_a_dependency_gives_it() {
+        let mut packages = clean();
+        packages.push(member(
+            "bazhen-work",
+            &json!({ "x": ["tk/test-util"], "y": ["tk/rt"] }),
+            &json!([{ "name": "tokio", "rename": "tk", "kind": null, "features": [] }]),
+        ));
+        assert_eq!(
+            found(&packages),
+            vec!["bazhen-work's feature `x` turns on `tk/test-util`".to_owned()]
+        );
     }
 
     #[test]
