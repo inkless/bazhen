@@ -51,8 +51,8 @@ already checked (listed at the end).
    the behaviour the test names? Does the break of each Rust test it reports
    CONTROLLED break the code the test names, not code beside it that also happens to fail it? When
    a break changes a `scripts/*.sh`, does the test run that script, directly or through what it
-   starts? A crate naming the script in a literal only makes the break eligible. Does a behaviour
-   the daemon can observe have its test in the black-box suite too?
+   starts? A file its crate compiles naming the script in a literal only makes the break
+   eligible. Does a behaviour the daemon can observe have its test in the black-box suite too?
 8. **Web** (`ui.md`). Does a key's path to the daemon stay free of other work, and does any
    task that can run over 50 ms yield? Does the page still avoid `eval`, HTML strings and
    script from another origin?
