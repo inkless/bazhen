@@ -240,6 +240,16 @@ impl Daemon {
         ))
     }
 
+    /// The handle the routes of the layer named `layer` are given, which reads the daemon's
+    /// config folder: what a layer's test calls its routes with.
+    ///
+    /// # Errors
+    ///
+    /// The store wasn't opened with a layer of that name.
+    pub fn try_route_core(&self, layer: &'static str) -> Result<RouteCore, Failed> {
+        self.route_core(layer)
+    }
+
     fn route_core(&self, layer: &'static str) -> Result<RouteCore, Failed> {
         let owner = self.owner(layer)?;
         Ok(RouteCore::new(
@@ -329,6 +339,14 @@ impl Daemon {
         let handed = self.deliver_handed().len();
         self.settle();
         handed
+    }
+
+    /// Delivers what the agents' writes have handed over so far, as `hand_over_all` does;
+    /// answers the agent each was for, in the order handed over.
+    pub fn handed_to(&self) -> Vec<AgentId> {
+        let handed = self.deliver_handed();
+        self.settle();
+        handed.into_iter().map(|queued| queued.agent).collect()
     }
 
     pub(crate) fn deliver_handed(&self) -> Vec<Queued> {

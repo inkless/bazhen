@@ -24,6 +24,13 @@ pub(crate) use shipped::mail;
 pub(crate) use shipped::try_roles_with;
 pub use stub_harness::StubHarness;
 
+/// The caller the caller guard would find for a request from `agent`, the human for `None`, as a
+/// layer's test calls its routes as: only a test makes one so.
+#[must_use]
+pub const fn caller(agent: Option<bazhen_protocol::ids::AgentId>) -> crate::callers::Caller {
+    crate::callers::Caller(agent)
+}
+
 /// Why a part couldn't be built, or a store's job couldn't run.
 pub type Failed = Box<dyn std::error::Error + Send + Sync>;
 
