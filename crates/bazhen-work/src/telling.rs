@@ -13,7 +13,8 @@ pub(crate) struct Tell {
 
 /// Mails each agent but the caller its body, in `tx`, about event `about`, the one it tells of: a
 /// retry of the verb replays its answer and sends nothing again, and a later write that tells the
-/// same agent the same thing tells it again, as its event is another. An agent that can't take
+/// same agent the same thing tells it again, as its event is another; so does one write that tells
+/// an agent twice. An agent that can't take
 /// mail now, gone or never there, goes untold: what it is told of happened all the same, and the
 /// dashboard shows it. Mail past the limit refuses the write, whoever it is for.
 ///
@@ -27,11 +28,12 @@ pub(crate) fn tell(
     caller: Option<&AgentId>,
 ) -> Result<Vec<u64>, Undelivered> {
     let mut event_ids = Vec::new();
-    for one in to {
+    for (nth, one) in to.into_iter().enumerate() {
         if caller == Some(&one.agent) {
             continue;
         }
-        let key = format!("tell:{about}:{}", one.agent);
+        // Its place among them too: a verb may tell one agent two things.
+        let key = format!("tell:{about}:{nth}:{}", one.agent);
         match tx.deliver(&one.agent, &key, &one.body) {
             Ok(sent) => event_ids.extend(sent.event_ids),
             Err(refused) if refused.to_no_one() => {}

@@ -47,9 +47,9 @@ pub use crate::devices::whole;
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Queued, Sending};
 use crate::roles::ReadNow;
-pub use crate::routes::fail;
 pub use crate::routes::path_id::PathId;
 use crate::routes::{Gate, Shared, Stop, http_router_with, socket_router_with};
+pub use crate::routes::{fail, internal};
 use crate::writer::Writer;
 
 /// What a layer brings to the daemon.
@@ -373,6 +373,29 @@ impl Undelivered {
     #[must_use]
     pub const fn to_no_one(&self) -> bool {
         matches!(self.0, Sending::NoAgent(_) | Sending::Gone { .. })
+    }
+
+    /// Refuses mail `body` past the mailbox's limit, as a verb checks what it will tell before it
+    /// writes anything, so it is refused even when no one it tells takes mail now.
+    ///
+    /// # Errors
+    ///
+    /// [`Undelivered`] when `body` is past [`MAIL_LIMIT`].
+    pub fn within_limit(body: &str) -> Result<(), Self> {
+        crate::mail::within_limit(body).map_err(Self)
+    }
+
+    /// No agent the store knows by `reference`, its id or its live name, as the core's send
+    /// refuses mail to one.
+    #[must_use]
+    pub fn unnamed(reference: &str) -> Self {
+        Self(Sending::Unnamed(reference.to_owned()))
+    }
+
+    /// A request the edge refused, for `reason`, as the core's send refuses a body it can't take.
+    #[must_use]
+    pub const fn invalid(reason: String) -> Self {
+        Self(Sending::Invalid(reason))
     }
 }
 

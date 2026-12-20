@@ -23,6 +23,7 @@ use rusqlite::{Connection, Params, Row, Statement};
 
 use bazhen_protocol::agents::{HarnessId, PermissionMode};
 use bazhen_protocol::events::EventKind;
+use bazhen_protocol::names::Role;
 
 use crate::attention::AttentionItem;
 use crate::events::Reads;
@@ -396,6 +397,7 @@ impl CoreReads<'_> {
             project: launch.project,
             cwd: launch.cwd,
             permission_mode: launch.permission_mode,
+            role: launch.role,
         }))
     }
 
@@ -418,8 +420,8 @@ impl CoreReads<'_> {
     }
 }
 
-/// How an agent was launched, as a layer reads it: its harness, its project and directory, and
-/// what it may do unasked.
+/// How an agent was launched, as a layer reads it: its harness, its project and directory, what
+/// it may do unasked, and the role it was launched in.
 #[derive(Clone, PartialEq, Eq)]
 pub struct LaunchedWith {
     pub harness: HarnessId,
@@ -428,6 +430,8 @@ pub struct LaunchedWith {
     pub cwd: String,
     /// What every start lets it do unasked; none for the harness's own setting.
     pub permission_mode: Option<PermissionMode>,
+    /// The role whose prompt it was launched with; none for one launched in no role.
+    pub role: Option<Role>,
 }
 
 /// Its project and directory are named by a person, and a directory holds their home's: it shows
@@ -439,6 +443,7 @@ impl std::fmt::Debug for LaunchedWith {
             .field("project", &self.project.len())
             .field("cwd", &self.cwd.len())
             .field("permission_mode", &self.permission_mode)
+            .field("role", &self.role)
             .finish()
     }
 }
@@ -458,10 +463,11 @@ mod tests {
             project: "payroll".to_owned(),
             cwd: "/home/dana/payroll".to_owned(),
             permission_mode: None,
+            role: None,
         };
         assert_eq!(
             format!("{launched:?}"),
-            "LaunchedWith { harness: Codex, project: 7, cwd: 18, permission_mode: None }"
+            "LaunchedWith { harness: Codex, project: 7, cwd: 18, permission_mode: None, role: None }"
         );
     }
 
@@ -817,9 +823,10 @@ mod tests {
             .execute_batch(&format!(
                 "INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
                  INSERT INTO agent_sessions
-                   (id, environment_id, harness, project, cwd, state, name, permission_mode,
+                   (id, environment_id, harness, project, cwd, state, name, permission_mode, role,
                     created_event_id, updated_event_id)
-                 VALUES ('{agent}', 'env_1', 'codex', 'p', '/r', 'running', 'scout', 'readOnly', 1, 1);"
+                 VALUES ('{agent}', 'env_1', 'codex', 'p', '/r', 'running', 'scout', 'readOnly',
+                   'reviewer', 1, 1);"
             ))
             .unwrap();
         let (item, newest) = store
@@ -861,6 +868,7 @@ mod tests {
                             project: "p".to_owned(),
                             cwd: "/r".to_owned(),
                             permission_mode: Some(PermissionMode::ReadOnly),
+                            role: Role::parse("reviewer"),
                         }),
                         vec![item],
                         newest,

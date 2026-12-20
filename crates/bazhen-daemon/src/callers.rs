@@ -413,14 +413,7 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("GET", "/v1/caller"),
     ("GET", "/v1/roles"),
     ("GET", "/v1/daemon/doctor"),
-    ("POST", "/v1/tasks"),
     ("POST", "/v1/tasks/delegate"),
-    ("GET", "/v1/tasks/:id"),
-    ("POST", "/v1/tasks/:id/assign"),
-    ("POST", "/v1/tasks/:id/unassign"),
-    ("POST", "/v1/tasks/:id/finish"),
-    ("POST", "/v1/tasks/:id/notes"),
-    ("POST", "/v1/tasks/:id/messages"),
     ("POST", "/v1/escalations"),
     ("POST", "/v1/agents/:id/messages"),
     ("POST", "/v1/agents/:id/rename"),
@@ -2670,8 +2663,10 @@ mod tests {
             let layered = crate::layer::Routes::default()
                 .both("/agents/{id}/{what}", axum::routing::get(made))
                 .both("/tasks/archive", axum::routing::get(made));
-            let open =
-                std::sync::Arc::from([("GET".to_owned(), "/v1/agents/:id/:what".to_owned())]);
+            let open = std::sync::Arc::from([
+                ("GET".to_owned(), "/v1/agents/:id/:what".to_owned()),
+                ("GET".to_owned(), "/v1/tasks/:id".to_owned()),
+            ]);
             let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone())
                 .with_agent_open(open);
             shared.peers = reading(Ok(peer(150, &[100, 10, 1], None)));

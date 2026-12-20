@@ -15,6 +15,8 @@ mod roles;
 mod store;
 mod task_lift;
 mod task_mail;
+mod task_verbs;
+mod tasks;
 mod telling;
 #[cfg(test)]
 mod testing;
@@ -31,6 +33,8 @@ pub const fn layer() -> Layer {
         events: events::EVENTS,
         attention: attention::KINDS,
         at_start: Some(task_lift::at_start),
+        routes: task_verbs::routes,
+        agent_open: task_verbs::AGENT_OPEN,
         roles: Some(roles::read),
         mail: Some(mail::word),
         ..Layer::named("work")

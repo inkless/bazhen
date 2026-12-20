@@ -7,6 +7,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+axum = { workspace = true }
 bazhen-core = { workspace = true }
 bazhen-daemon = { workspace = true }
 bazhen-json = { workspace = true }
@@ -20,7 +21,6 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
-axum = { workspace = true }
 bazhen-daemon = { workspace = true, features = ["testing"] }
 proptest = { workspace = true }
 tower = { workspace = true }

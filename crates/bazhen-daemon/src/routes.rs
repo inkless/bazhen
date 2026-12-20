@@ -370,7 +370,7 @@ async fn stop(State(shared): State<Shared>) -> axum::Json<StopResponse> {
 
 /// What a failure no route expects answers: the error is logged, and the client told nothing of
 /// it, as Hono answers one.
-pub(crate) fn internal(err: &dyn std::fmt::Display) -> Response {
+pub fn internal(err: &dyn std::fmt::Display) -> Response {
     tracing::error!("bazhen: {err}");
     (StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response()
 }

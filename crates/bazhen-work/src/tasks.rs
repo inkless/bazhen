@@ -2,18 +2,46 @@
 //! TypeScript daemon would have. Each field is held to the edge's rule for it, and every
 //! rule broken is named, as zod names every issue.
 
+use axum::Extension;
+use axum::body::Bytes;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::response::Response;
+use bazhen_daemon::layer::{Caller, RouteCore, fail};
+use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{
     BRIEF_RULE, KEY_RULE, OBJECT_RULE, PARENT_RULE, TITLE_RULE, is_key, new_brief_broken,
     task_title,
 };
 use bazhen_protocol::ids::TaskId;
 use bazhen_protocol::tasks::Grant;
-use bazhen_store::NewTask;
 use serde_json::Value;
+
+use crate::store::tasks::NewTask;
+
+/// `POST /v1/tasks`: a task for its caller, made once per idempotency key, with the role the body
+/// asks to grant on it, granted in the same write.
+pub(crate) async fn create(
+    State(core): State<RouteCore>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Response {
+    let (task, assign) = match asked(&body) {
+        Ok(asked) => asked,
+        Err(Refused::Invalid(message)) => {
+            return fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, &message);
+        }
+    };
+    let task = NewTask {
+        caller: caller.agent().cloned(),
+        ..task
+    };
+    crate::task_verbs::create(&core, &caller, task, assign).await
+}
 
 /// Why a body makes no task.
 #[derive(Debug, PartialEq, Eq)]
-pub enum Refused {
+pub(crate) enum Refused {
     /// It breaks the schema's rules, which the message names.
     Invalid(String),
 }
@@ -25,7 +53,7 @@ pub enum Refused {
 /// # Errors
 ///
 /// [`Refused`], saying why.
-pub fn asked(body: &[u8]) -> Result<(NewTask, Option<Grant>), Refused> {
+pub(crate) fn asked(body: &[u8]) -> Result<(NewTask, Option<Grant>), Refused> {
     let Ok(Value::Object(body)) = bazhen_json::from_slice(body) else {
         return Err(Refused::Invalid(OBJECT_RULE.to_owned()));
     };
