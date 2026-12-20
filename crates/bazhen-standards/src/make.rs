@@ -72,10 +72,15 @@ pub const RUST_GATE_TARGETS: [(&str, &str); 4] = [
 /// with no step before it. The install is a no-op where the lockfile is current.
 pub const GATE_DEPS: [(&str, &[&str]); 1] = [("test-rust", &["install"])];
 
-/// The first dep of each step of `check` that runs node or a tool in `node_modules`, itself or
-/// through a dep: a fresh checkout has no packages installed, so the gate would be red on that
-/// alone until a later step installed them. The install is a no-op where the lockfile is current.
+/// The first dep of each step of `check` that runs node, pnpm, npx or a tool in `node_modules`,
+/// itself or through a dep: a fresh checkout has no packages installed, so the gate would be red
+/// on that alone until a later step installed them. The install is a no-op where the lockfile is
+/// current. A rail that starts node from Rust, as test-rust's census tests do, shows no such word
+/// in its recipe, so `GATE_DEPS` pins its install instead.
 pub const PACKAGES_DEP: &str = "install";
+
+/// The programs that run node, or read the packages pnpm installs, by their name.
+const PACKAGE_PROGRAMS: [&str; 3] = ["node", "pnpm", "npx"];
 
 /// What `check`'s own command is, around its steps: `scripts/check.sh` runs each step as a make
 /// of its own, in order, whether the last was green or red, so one red gate doesn't hide what the
@@ -1216,9 +1221,10 @@ fn pinned_failures(targets: &BTreeMap<String, Target>) -> Vec<Finding> {
     out
 }
 
-/// Whether `name`, or a target it runs through its deps, runs node or a tool in `node_modules`.
+/// Whether `name`, or a target it runs through its deps but `PACKAGES_DEP`, runs one of
+/// `PACKAGE_PROGRAMS` by any path, or a tool in `node_modules`.
 fn reaches_packages(targets: &BTreeMap<String, Target>, name: &str) -> bool {
-    let mut seen = BTreeSet::new();
+    let mut seen = BTreeSet::from([PACKAGES_DEP]);
     let mut todo = vec![name];
     while let Some(next) = todo.pop() {
         if !seen.insert(next) {
@@ -1227,17 +1233,25 @@ fn reaches_packages(targets: &BTreeMap<String, Target>, name: &str) -> bool {
         let Some(target) = targets.get(next) else {
             continue;
         };
-        let runs_packages = target.command.as_deref().is_some_and(|command| {
-            command
-                .split_ascii_whitespace()
-                .any(|word| word == "node" || word.starts_with("node_modules/"))
-        });
-        if runs_packages {
+        if target
+            .command
+            .as_deref()
+            .is_some_and(|command| command.split_ascii_whitespace().any(runs_packages))
+        {
             return true;
         }
         todo.extend(target.deps.iter().map(String::as_str));
     }
     false
+}
+
+/// Whether a command's `word` is a program that runs node or reads the installed packages.
+fn runs_packages(word: &str) -> bool {
+    let program = word.rsplit('/').next().unwrap_or(word);
+    PACKAGE_PROGRAMS.contains(&program)
+        || word.starts_with("node_modules/")
+        || word.starts_with("./node_modules/")
+        || word.contains("/node_modules/")
 }
 
 /// Why a package.json holds a script make should run, or can't be read.
@@ -1762,17 +1776,33 @@ web-build: ## The web client
             ),
             ["makefile.gate-install"]
         );
-        let through_a_dep = |first: &str| {
+        let through_a_dep = |first: &str, tool: &str| {
             broken(
                 "\n.PHONY: rust-schema-check\nrust-schema-check:\n",
                 &format!(
-                    "\n.PHONY: tool\ntool:\n\texec node scripts/tool.ts $(value ARGS)\n\n\
+                    "\n.PHONY: tool\ntool:\n\t{tool} $(value ARGS)\n\n\
                      .PHONY: rust-schema-check\nrust-schema-check:\n{first}\t$(MAKE) tool\n"
                 ),
             )
         };
-        assert_eq!(through_a_dep(""), ["makefile.gate-install"]);
-        assert_eq!(through_a_dep("\t$(MAKE) install\n"), Vec::<&str>::new());
+        for tool in [
+            "exec node scripts/tool.ts",
+            "exec /usr/bin/node scripts/tool.ts",
+            "exec pnpm exec tsc -b",
+            "exec npx tsc -b",
+            "exec ./node_modules/.bin/tsc -b",
+            "cd tools/site && exec ../../node_modules/.bin/vite build",
+        ] {
+            assert_eq!(through_a_dep("", tool), ["makefile.gate-install"], "{tool}");
+            assert_eq!(
+                through_a_dep("\t$(MAKE) install\n", tool),
+                Vec::<&str>::new(),
+                "{tool}"
+            );
+        }
+        for tool in ["exec scripts/node-tool.sh", "exec cargo run --bin nodes"] {
+            assert_eq!(through_a_dep("", tool), Vec::<&str>::new(), "{tool}");
+        }
         assert_eq!(
             with_target("\texec node scripts/tool.ts $(value ARGS)"),
             Vec::<&str>::new()
