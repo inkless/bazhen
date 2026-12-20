@@ -1315,6 +1315,8 @@ mod tests {
                     permission_mode: None,
                     prompt: "p".to_owned(),
                     labels: std::collections::BTreeMap::new(),
+                    by: None,
+                    role: None,
                 };
                 let nothing = |_: &LayerTx<'_>, _: &_| Ok::<(), std::convert::Infallible>(());
                 let said = match core.launch(launch, nothing).await {

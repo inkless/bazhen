@@ -375,6 +375,13 @@ fn check_launch_limits(
     by: &AgentId,
     limits: LaunchLimits,
 ) -> Result<(), AgentError> {
+    if let Some(state) = reads.agent_state(by.as_str())?
+        && crate::mail::CLOSED_CALLER.contains(&state.as_str())
+    {
+        return Err(AgentError::Conflict(format!(
+            "{by} is {state}, so it launches no agent"
+        )));
+    }
     let open = reads.live_launched_by(by)?;
     if open >= limits.max_launched {
         return Err(AgentError::Conflict(format!(
@@ -388,6 +395,26 @@ fn check_launch_limits(
             "you were launched {} launches down, the deepest that may launch: delegate to an \
              agent that is already running",
             limits.max_depth
+        )));
+    }
+    Ok(())
+}
+
+/// Holds what the checks before the write settled for a launch by `by`: that it is in `by`'s
+/// permission mode, on a harness that takes that mode. A launch that isn't was asked past them,
+/// a fault of the daemon's own.
+fn check_launchers_mode(
+    reads: bazhen_store::Reads<'_>,
+    by: &AgentId,
+    launch: &Recording,
+) -> Result<(), AgentError> {
+    let mode = reads
+        .agent_launch(by.as_str())?
+        .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?
+        .permission_mode;
+    if launch.permission_mode != mode || mode.is_some_and(|mode| !mode.fits(launch.harness)) {
+        return Err(AgentError::Internal(format!(
+            "a launch by {by} was asked outside its permission mode"
         )));
     }
     Ok(())
@@ -719,18 +746,94 @@ impl Agents {
     /// Launches one agent for a layer, as the human's launch does, on the prompt and labels
     /// `given`, and what `also` writes in the transaction that records it. A repeat of the key answers what
     /// the first did and runs `also` no more, answering none of what it wrote.
+    ///
+    /// Launched by `by`, it is held as `launch_by` holds an agent's launch, in `by`'s own
+    /// permission mode, and answered once it has settled.
     pub(crate) async fn launch_given<T, E>(
         &self,
         req: &LaunchAgentRequest,
         given: Given,
+        by: Option<&AgentId>,
         also: impl FnOnce(&StoreWriter<'_>, &AgentId) -> Result<T, E> + Send + 'static,
     ) -> Result<(LaunchAgentResponse, Option<T>), Refusal<E>>
     where
         T: Send + 'static,
         E: Send + 'static,
     {
-        let (answer, _, wrote) = self.launch_recorded(req, None, Some(given), also).await?;
-        Ok((answer, wrote))
+        let Some(by) = by else {
+            let (answer, _, wrote) = self.launch_recorded(req, None, Some(given), also).await?;
+            return Ok((answer, wrote));
+        };
+        let req = &self.in_launchers_mode(req, by).await?;
+        let (answer, settled, wrote) = self
+            .launch_recorded(req, Some(by), Some(given.clone()), also)
+            .await?;
+        if settled {
+            return Ok((answer, wrote));
+        }
+        drop(self.deps.turns.take(answer.agent_id.as_str()).await);
+        let nothing = |_: &StoreWriter<'_>, _: &AgentId| Ok::<(), Infallible>(());
+        match self
+            .launch_recorded(req, Some(by), Some(given), nothing)
+            .await
+        {
+            Ok((answer, _, _)) => Ok((answer, None)),
+            Err(Refusal::Agent(err)) => Err(err.into()),
+            Err(Refusal::Also(never)) => match never {},
+        }
+    }
+
+    /// `req` in the permission mode of `by`, who launches it, so no agent widens what it may do
+    /// by launching one: refused where it asks for another, or `by`'s doesn't fit its harness.
+    /// One that has ended is refused in the write that records the launch.
+    async fn in_launchers_mode(
+        &self,
+        req: &LaunchAgentRequest,
+        by: &AgentId,
+    ) -> Result<LaunchAgentRequest, AgentError> {
+        let (store, id) = (self.deps.store.clone(), by.clone());
+        let launcher = self
+            .deps
+            .tracker
+            .spawn_blocking(move || -> Result<_, AgentError> {
+                Ok(store.reader()?.reads().agent_launch(id.as_str())?)
+            })
+            .await
+            .map_err(|err| {
+                AgentError::Internal(format!(
+                    "a launcher's permission mode's read {}",
+                    crate::joined::ended(&err)
+                ))
+            })??
+            .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?;
+        let mode = launcher.permission_mode;
+        let named = |mode: Option<PermissionMode>| {
+            mode.map_or_else(
+                || "the harness's own default".to_owned(),
+                |mode| format!("permission mode {}", mode.as_str()),
+            )
+        };
+        if req.permission_mode.is_some() && req.permission_mode != mode {
+            return Err(AgentError::Invalid(format!(
+                "{by} runs in {}, so an agent it launches runs in it too, not in {}",
+                named(mode),
+                named(req.permission_mode)
+            )));
+        }
+        if let Some(mode) = mode
+            && !mode.fits(req.harness)
+        {
+            return Err(AgentError::Invalid(format!(
+                "{by} runs in permission mode {}, which {} doesn't take, so it can't launch an \
+                 agent on it",
+                mode.as_str(),
+                req.harness.as_str()
+            )));
+        }
+        Ok(LaunchAgentRequest {
+            permission_mode: mode,
+            ..req.clone()
+        })
     }
 
     /// The folder `req` launches in, resolved, and beneath `by`'s own when an agent launches it,
@@ -1119,6 +1222,7 @@ fn record(
     // a launch its key already answered is replayed above, not counted again.
     if let Some(by) = &launch.launched_by {
         check_launch_limits(reads, by, limits)?;
+        check_launchers_mode(reads, by, &launch)?;
     }
     let (name, name_ordinal) = match &asked.name {
         None => {
@@ -1903,6 +2007,58 @@ pub(crate) mod tests {
                     before,
                     first
                 )
+            );
+        });
+    }
+
+    #[test]
+    fn refuses_to_record_a_launch_by_an_agent_asked_outside_its_permission_mode() {
+        let f = setup();
+        runtime().block_on(async {
+            let planning = LaunchAgentRequest {
+                permission_mode: Some(PermissionMode::Plan),
+                ..request("k-1")
+            };
+            let by = f.launch(planning).await.unwrap().agent_id;
+            let before = f.events().len();
+            let outside = f.agents.launch_as(&request("k-2"), Some(&by)).await;
+            assert_eq!(
+                (outside.map_err(|e| e.to_string()), f.events().len()),
+                (
+                    Err(format!(
+                        "a launch by {by} was asked outside its permission mode"
+                    )),
+                    before
+                ),
+                "no check before the write took the launcher's mode: the write itself refuses it"
+            );
+        });
+    }
+
+    #[test]
+    fn refuses_a_launch_by_an_agent_that_has_ended_in_the_write_that_would_record_it() {
+        let f = setup();
+        runtime().block_on(async {
+            let by = f.launch(request("k-1")).await.unwrap().agent_id;
+            let ended = by.clone();
+            f.store
+                .run(move |store| {
+                    store.write(|w| {
+                        lifecycle::append(w, &ended, bazhen_store::Actor::System, AgentChange::Lost)
+                    })
+                })
+                .await
+                .unwrap()
+                .unwrap();
+            let before = f.events().len();
+            let refused = f.agents.launch_as(&request("k-2"), Some(&by)).await;
+            assert_eq!(
+                (refused.map_err(|e| e.to_string()), f.events().len()),
+                (
+                    Err(format!("{by} is lost, so it launches no agent")),
+                    before
+                ),
+                "no check before the write reads the launcher: the write itself refuses it"
             );
         });
     }
