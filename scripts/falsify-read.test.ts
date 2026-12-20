@@ -239,10 +239,18 @@ describe("workspaceExports", () => {
         ["packages/protocol", protocol],
         ["apps/web", '{"name":"@bazhen/web"}'],
         ["apps/list", '{"name":"@bazhen/list","exports":["./a.ts"]}'],
+        [
+          "packages/ui",
+          JSON.stringify({
+            name: "@bazhen/ui",
+            exports: { "./*.test.ts": null, "./*": "./src/*" },
+          }),
+        ],
       ]),
     ).toEqual({
       "@bazhen/protocol": "packages/protocol/src/index.ts",
       "@bazhen/protocol/id": "packages/protocol/src/id.ts",
+      "@bazhen/ui/*": "packages/ui/src/*",
     });
     expect(workspaceExports([["apps/bad", "{"]])).toMatch(/^apps\/bad\/package\.json isn't JSON: /);
   });

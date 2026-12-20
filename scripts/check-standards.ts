@@ -278,8 +278,10 @@ export function terminalTokenStrays(
     );
 }
 
-/** The web's stylesheets, scripts and markup, its app's and its design system's, its tests and its
- * builds left out. */
+/**
+ * The web's stylesheets, scripts and markup, its app's and its design system's, its tests and its
+ * builds left out.
+ */
 const webFiles = () =>
   [...filesUnder("apps/web"), ...filesUnder("packages/web-ui")]
     .filter((f) => !/\/(node_modules|dist|dist-gallery|dist-types)\//.test(f))
@@ -734,8 +736,11 @@ const STATIC_IMPORT = /\bimport\s*(type\b\s*)?([^;]*?)\s*from\s*["']([^"']+)["']
 const RE_EXPORT = /\bexport\s*(?:type\b\s*)?(?:\*|\{)[^;]*?from\s*["']([^"']+)["']/g;
 const DYNAMIC_IMPORT = /(?<!\btypeof\s*)\bimport\s*\(/g;
 
-/** Whether a `.ts` file of the design system may take values from `spec`: none of them makes an
-element. */ const takesValuesFrom = (spec: string) =>
+/**
+ * Whether a `.ts` file of the design system may take values from `spec`: none of them makes an
+ * element.
+ */
+const takesValuesFrom = (spec: string) =>
   spec === "react" ||
   spec === "./tokens.generated.json" ||
   (/^\.\.?\//.test(spec) && spec.endsWith(".ts"));

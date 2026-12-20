@@ -1,0 +1,14 @@
+/* A story's labelled row (`Case`), wherever its stories are drawn. */
+.story-case {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.story-case > :first-child {
+  min-width: 8rem;
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}

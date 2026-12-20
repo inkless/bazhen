@@ -520,10 +520,14 @@ describe("storyGaps", () => {
           "packages/web-ui/src/Foo.stories.tsx": exports,
           "apps/web/src/fleet/Fleet.tsx": exports,
           "packages/web-ui/src/theme.ts": exports,
+          "packages/web-ui/src/Lamp.tsx": exports,
         },
         {},
       ),
-    ).toEqual([]);
+    ).toEqual([
+      "packages/web-ui/src/Lamp.tsx: ICONS has no story. Add Lamp.stories.tsx beside it whose " +
+        "default export is { title, component: ICONS } (docs/standards/ui.md, The gallery).",
+    ]);
   });
 });
 

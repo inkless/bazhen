@@ -80,20 +80,6 @@
 }
 
 /* A story's labelled row: what it shows, then the component in that state. */
-.gallery-case {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-12);
-}
-
-.gallery-case > :first-child {
-  min-width: 8rem;
-  color: var(--color-text-muted);
-  font: var(--typography-caption);
-  letter-spacing: var(--typography-caption-letter-spacing);
-}
-
 @media (forced-colors: active) {
   .gallery-list a[aria-current="page"] {
     border-inline-start-color: Highlight;

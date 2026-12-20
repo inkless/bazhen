@@ -6,7 +6,7 @@ const Story = () => null;
 describe("the story index", () => {
   it("lists each named export as a story, under its file's title, with Storybook's id", () => {
     const index = storyIndex({
-      "@bazhen/web-ui/ToggleButton.stories.tsx": {
+      "../../../../packages/web-ui/src/ToggleButton.stories.tsx": {
         default: { title: "ToggleButton" },
         WithIcon: Story,
       },
@@ -18,12 +18,15 @@ describe("the story index", () => {
 
   it("orders stories by title, then by name", () => {
     const index = storyIndex({
-      "@bazhen/web-ui/Tabs.stories.tsx": {
+      "../../../../packages/web-ui/src/Tabs.stories.tsx": {
         default: { title: "Tabs" },
         Selected: Story,
         Disabled: Story,
       },
-      "@bazhen/web-ui/Button.stories.tsx": { default: { title: "Button" }, Variants: Story },
+      "../../../../packages/web-ui/src/Button.stories.tsx": {
+        default: { title: "Button" },
+        Variants: Story,
+      },
     });
     expect(index.map((s) => s.id)).toEqual([
       "button--variants",
@@ -39,22 +42,30 @@ describe("the story index", () => {
 
   it("refuses a file whose default export has no title, naming the file", () => {
     expect(() =>
-      storyIndex({ "@bazhen/web-ui/Bad.stories.tsx": { default: {}, Only: Story } }),
-    ).toThrow("@bazhen/web-ui/Bad.stories.tsx");
+      storyIndex({
+        "../../../../packages/web-ui/src/Bad.stories.tsx": { default: {}, Only: Story },
+      }),
+    ).toThrow("../../../../packages/web-ui/src/Bad.stories.tsx");
   });
 
   it("refuses a named export that isn't a component, naming the file and the export", () => {
     expect(() =>
       storyIndex({
-        "@bazhen/web-ui/Tabs.stories.tsx": { default: { title: "Tabs" }, Args: { args: {} } },
+        "../../../../packages/web-ui/src/Tabs.stories.tsx": {
+          default: { title: "Tabs" },
+          Args: { args: {} },
+        },
       }),
-    ).toThrow("@bazhen/web-ui/Tabs.stories.tsx: Args is no story");
+    ).toThrow("../../../../packages/web-ui/src/Tabs.stories.tsx: Args is no story");
   });
 
   it("refuses two stories with one id, naming both files", () => {
     expect(() =>
       storyIndex({
-        "@bazhen/web-ui/A.stories.tsx": { default: { title: "Button" }, Rest: Story },
+        "../../../../packages/web-ui/src/A.stories.tsx": {
+          default: { title: "Button" },
+          Rest: Story,
+        },
         "../fleet/B.stories.tsx": { default: { title: "button" }, Rest: Story },
       }),
     ).toThrow(/A\.stories\.tsx.*B\.stories\.tsx|B\.stories\.tsx.*A\.stories\.tsx/);

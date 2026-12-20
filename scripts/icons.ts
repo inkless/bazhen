@@ -1,11 +1,11 @@
 // The web's icons, from the vendored Lucide subset in design/icons/: writes
 // packages/web-ui/src/icons.generated.tsx, one JSX fragment of shapes an icon, and the type of
-// their names, so a name that isn't in the subset is a type error. With `--check`, writes nothing
-// and fails when the generated file is stale, a file isn't plain Lucide stroke art, or README.md's
-// list and the files disagree. It reads only the repository. With `--verify`, fetches the release
-// design/icons/lucide.json pins and fails when its tarball's integrity or a vendored file differs
-// from upstream's. It needs the network, so `make check` leaves it to the nightly run and to
-// whoever adds an icon or bumps the pin.
+// their names, so a name that isn't in the subset is a type error.
+// With `--check`, writes nothing and fails when the generated file is stale, a file isn't plain
+// Lucide stroke art, or README.md's list and the files disagree. It reads only the repository.
+// With `--verify`, fetches the release design/icons/lucide.json pins and fails when its tarball's
+// integrity or a vendored file differs from upstream's. It needs the network, so `make check`
+// leaves it to the nightly run and to whoever adds an icon or bumps the pin.
 
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";

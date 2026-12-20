@@ -1,5 +1,6 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from "react";
 import type { Scheme } from "./token-sheet.ts";
+import "./story-kit.css";
 
 /**
  * A story file's default export, in the Component Story Format's shape. `component` is the
@@ -19,7 +20,7 @@ export const useScheme = () => useContext(SchemeContext);
 /** One labelled row of a story: what it shows, then the component in that state. */
 export function Case({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="gallery-case">
+    <div className="story-case">
       <span>{label}</span>
       {children}
     </div>
