@@ -514,6 +514,9 @@ describe("storyGaps", () => {
   });
 });
 
+const emitsFailures = (files: string[]) =>
+  caseClashFailures(files).filter((f) => f.includes(" emits "));
+
 describe("caseClashFailures", () => {
   it("names two paths that differ only in case", () => {
     expect(caseClashFailures(["docs/README.md", "docs/Readme.md"])).toEqual([
@@ -654,6 +657,65 @@ describe("caseClashFailures", () => {
       ]),
     ).toEqual([
       "x/baz is a file and x/Baz/ is a folder; they differ only in case, which a " +
+        "case-insensitive filesystem, such as the macOS and Windows defaults, can't tell apart; " +
+        "rename one.",
+    ]);
+  });
+
+  it("names a declaration file beside a source of its family that emits it in another case", () => {
+    expect(caseClashFailures(["web/a.d.ts", "web/A.ts"])).toEqual([
+      "web/A.ts emits web/A.d.ts, and web/a.d.ts differs from it in case in its name, which a " +
+        "case-insensitive filesystem, such as the macOS and Windows defaults, can't tell apart; " +
+        "rename one.",
+    ]);
+    expect(caseClashFailures(["web/a.d.ts", "web/A.tsx"])).toHaveLength(1);
+    expect(caseClashFailures(["web/a.d.ts", "web/A.js"])).toHaveLength(1);
+    expect(caseClashFailures(["web/a.d.ts", "web/A.jsx"])).toHaveLength(1);
+    expect(caseClashFailures(["web/a.d.mts", "web/A.mts"])).toEqual([
+      "web/A.mts emits web/A.d.mts, and web/a.d.mts differs from it in case in its name, which " +
+        "a case-insensitive filesystem, such as the macOS and Windows defaults, can't tell " +
+        "apart; rename one.",
+    ]);
+    expect(caseClashFailures(["web/a.d.mts", "web/A.mjs"])).toHaveLength(1);
+    expect(caseClashFailures(["web/a.d.cts", "web/A.cts"])).toHaveLength(1);
+    expect(caseClashFailures(["web/a.d.cts", "web/A.cjs"])).toHaveLength(1);
+  });
+
+  it("says when the folder, or both folder and name, is what a declaration differs in", () => {
+    expect(emitsFailures(["Web/a.ts", "web/a.d.ts"])).toEqual([
+      "Web/a.ts emits Web/a.d.ts, and web/a.d.ts differs from it in case in its folder, which a " +
+        "case-insensitive filesystem, such as the macOS and Windows defaults, can't tell apart; " +
+        "rename one.",
+    ]);
+    expect(emitsFailures(["Web/A.ts", "web/a.d.ts"])[0]).toContain(
+      "in case in its folder and name",
+    );
+  });
+
+  it("names a declaration against the source that differs, not one of its own spelling", () => {
+    expect(caseClashFailures(["web/a.ts", "web/A.tsx", "web/a.d.ts"]).join("\n")).toContain(
+      "web/A.tsx emits web/A.d.ts, and web/a.d.ts differs",
+    );
+  });
+
+  it("passes a declaration file of the spelling its source emits, or of another family", () => {
+    expect(
+      caseClashFailures([
+        "web/a.js",
+        "web/a.d.ts",
+        "web/b.ts",
+        "web/c.d.ts",
+        "web/D.mts",
+        "web/d.d.ts",
+        "web/E.cts",
+        "web/e.d.mts",
+        "web/F.mjs",
+        "web/f.d.cts",
+        "web/X.ts",
+        "web/x.d.ts",
+      ]),
+    ).toEqual([
+      "web/X.ts emits web/X.d.ts, and web/x.d.ts differs from it in case in its name, which a " +
         "case-insensitive filesystem, such as the macOS and Windows defaults, can't tell apart; " +
         "rename one.",
     ]);

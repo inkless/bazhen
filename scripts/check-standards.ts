@@ -478,6 +478,13 @@ const OUTPUTS_BY_FAMILY: Readonly<Record<OutputFamily, { js: string; declaration
   c: { js: ".cjs", declaration: ".d.cts" },
 };
 
+const DECLARATION = /\.d\.(?<family>[cm]?)ts$/;
+
+const isOutputFamily = (value: string | undefined): value is OutputFamily =>
+  value === "" || value === "m" || value === "c";
+
+const stemOf = (file: string) => file.replace(DECLARATION, "").replace(COMPILED_SOURCE, "");
+
 const outputFamily = (file: string): OutputFamily | undefined => {
   const ext = COMPILED_SOURCE.exec(file)?.groups?.["ext"];
   if (ext === undefined) return undefined;
@@ -490,8 +497,7 @@ const folderOf = (file: string) => file.slice(0, file.lastIndexOf("/") + 1);
 function partsInOtherCase(first: string, second: string): string | undefined {
   const folder = folderOf(first) !== folderOf(second);
   const name =
-    first.slice(folderOf(first).length).replace(COMPILED_SOURCE, "") !==
-    second.slice(folderOf(second).length).replace(COMPILED_SOURCE, "");
+    stemOf(first.slice(folderOf(first).length)) !== stemOf(second.slice(folderOf(second).length));
   if (folder && name) return "folder and name";
   return folder ? "folder" : name ? "name" : undefined;
 }
@@ -501,8 +507,11 @@ function partsInOtherCase(first: string, second: string): string | undefined {
  * can't hold apart: paths equal once lower-cased, or sources of one output family whose stems are,
  * since they compile to the same files beside each other (see `OUTPUTS_BY_FAMILY`). The second also
  * catches `a.ts` beside `a.tsx`, which share their outputs on every filesystem, while `a.ts` beside
- * `a.mts` doesn't clash: they emit `a.js` and `a.mjs`. A file beside a folder, or a folder beside
- * another, that agree once lower-cased clash too (see `folderClashFailures`).
+ * `a.mts` doesn't clash: they emit `a.js` and `a.mjs`. A declaration, `a.d.ts` and likewise
+ * `.d.mts` and `.d.cts`, clashes with a source of its family that emits its name in another case;
+ * in the same case it passes, being no clash for a filesystem and either `tsc`'s to refuse or the
+ * normal `a.d.ts` beside `a.js`. A file beside a folder, or a folder beside another, that agree
+ * once lower-cased clash too (see `folderClashFailures`).
  */
 export function caseClashFailures(files: readonly string[]): string[] {
   return [...fileClashFailures(files), ...folderClashFailures(files)];
@@ -566,7 +575,8 @@ function folderClashFailures(files: readonly string[]): string[] {
 
 function fileClashFailures(files: readonly string[]): string[] {
   const paths = new Map<string, string>();
-  const stems = new Map<string, string>();
+  const sourcesByStem = new Map<string, string[]>();
+  const declarations: { file: string; family: OutputFamily }[] = [];
   const out: string[] = [];
   for (const file of files.toSorted()) {
     const lower = file.toLowerCase();
@@ -579,14 +589,18 @@ function fileClashFailures(files: readonly string[]): string[] {
       continue;
     }
     paths.set(lower, file);
+    const declared = DECLARATION.exec(file)?.groups?.["family"];
+    if (isOutputFamily(declared)) {
+      declarations.push({ file, family: declared });
+      continue;
+    }
     const family = outputFamily(file);
     if (family === undefined) continue;
     const key = `${family}:${lower.replace(COMPILED_SOURCE, "")}`;
-    const sameStem = stems.get(key);
-    if (sameStem === undefined) {
-      stems.set(key, file);
-      continue;
-    }
+    const sameStemSources = sourcesByStem.get(key) ?? [];
+    sourcesByStem.set(key, [...sameStemSources, file]);
+    const [sameStem] = sameStemSources;
+    if (sameStem === undefined) continue;
     const { js, declaration } = OUTPUTS_BY_FAMILY[family];
     const outputs = `${sameStem.replace(COMPILED_SOURCE, "")}${js} and ${declaration}`;
     const differing = partsInOtherCase(sameStem, file);
@@ -596,6 +610,15 @@ function fileClashFailures(files: readonly string[]): string[] {
           ? "; rename one."
           : `, and differ in case in their ${differing}, which a case-insensitive filesystem, such as ` +
             "the macOS and Windows defaults, can't tell apart; rename one."),
+    );
+  }
+  for (const { file, family } of declarations) {
+    const sources = sourcesByStem.get(`${family}:${stemOf(file).toLowerCase()}`) ?? [];
+    const source = sources.find((candidate) => partsInOtherCase(candidate, file) !== undefined);
+    if (source === undefined) continue;
+    out.push(
+      `${source} emits ${stemOf(source)}${OUTPUTS_BY_FAMILY[family].declaration}, and ${file} ` +
+        `differs from it in case in its ${partsInOtherCase(source, file)}, ${CANT_TELL_APART}`,
     );
   }
   return out;
