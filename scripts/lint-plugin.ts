@@ -538,8 +538,8 @@ const iconOnly = {
 const SIZE_FEATURE =
   /(?:^|[^\w-])(?:(?:min|max)-)?(?:device-)?(?:width|height|aspect-ratio|orientation)\b/i;
 const SIZE_QUERY =
-  "Only the shell reads the window's size, as a size class from packages/web-ui's viewport.ts, " +
-  "and gives each screen its space (docs/app-architecture.md §7, §9). A query of another " +
+  "Only the shell and the host read the window's size: the shell picks what shows at each size, " +
+  "through packages/web-ui's viewport.ts, and gives each screen its space (docs/app-architecture.md §7, §9). A query of another " +
   "feature, such as reduced motion, is written as a literal here, so this rule can read it.";
 
 /**

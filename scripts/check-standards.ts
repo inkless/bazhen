@@ -10,6 +10,7 @@ import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cssDeclarations } from "../packages/web-ui/src/token-sheet.ts";
 import { isMain } from "./is-main.ts";
+import { type Area, MATRIX } from "./lint-config.ts";
 import {
   SIGNAL_CHOKEPOINTS,
   allowedSignalFailures,
@@ -902,6 +903,61 @@ function checkStories(): void {
   );
 }
 
+/**
+ * The files of an area with layers that the layers don't hold: each file of its `src/` sits in one
+ * of the layers' folders, or is its entry, a module that imports the entry, or a test of either.
+ * A folder no layer names has no import rule, so through it any folder could reach any other. A
+ * layer that holds only `.ts` has no `.tsx`, since JSX brings in React's runtime. `files` are
+ * repository-relative.
+ */
+export function layerStrays(files: readonly string[], areas: readonly Area[]): string[] {
+  const strays: string[] = [];
+  for (const area of areas) {
+    if (area.layers === undefined) continue;
+    const src = `${area.dir}/src/`;
+    const roots = area.entry
+      ? [area.entry.module, ...area.entry.importedBy].map((f) => f.replace(/^src\//, ""))
+      : [];
+    const isRoot = (name: string) =>
+      roots.some((r) => {
+        const stem = r.replace(/\.tsx?$/, "");
+        return name === r || new RegExp(`^${stem}\\.(?:[a-z]+\\.)?test\\.ts$`).test(name);
+      });
+    const folders = new Map(area.layers.map((l) => [l.folder, l]));
+    const fix =
+      "Move it into a layer, or name the folder among the layers in scripts/lint-config.ts's " +
+      "MATRIX with what it may import (docs/app-architecture.md §2, §9).";
+    for (const file of files) {
+      if (!file.startsWith(src)) continue;
+      const rest = file.slice(src.length);
+      const slash = rest.indexOf("/");
+      if (slash === -1) {
+        if (!isRoot(rest)) {
+          strays.push(
+            `${file}: ${src} holds only its layers' folders and ${roots.join(", ")}. ${fix}`,
+          );
+        }
+        continue;
+      }
+      const folder = rest.slice(0, slash);
+      const layer = folders.get(folder);
+      if (layer === undefined) {
+        strays.push(`${file}: ${src}${folder}/ is none of ${area.dir}'s layers. ${fix}`);
+      } else if (layer.tsOnly === true && file.endsWith(".tsx")) {
+        strays.push(
+          `${file}: ${src}${folder}/ holds only .ts: JSX would bring in React's runtime, which it ` +
+            "may not import (docs/app-architecture.md §2). Draw it in a layer above.",
+        );
+      }
+    }
+  }
+  return strays;
+}
+
+function checkLayers(): void {
+  failures.push(...layerStrays(repoFiles(), MATRIX));
+}
+
 function checkSuppressions(): void {
   for (const file of repoFiles().filter((f) => SUPPRESSION_FILES.test(f))) {
     failures.push(...suppressionFailures(file, readFileSync(join(root, file), "utf8")));
@@ -914,6 +970,7 @@ export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkWebTokens,
   checkBreakpoints,
   checkStories,
+  checkLayers,
   checkSignalChokepoints,
   checkSuppressions,
   checkCaseClashes,

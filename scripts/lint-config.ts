@@ -54,8 +54,11 @@ export type Area = {
   entry?: { module: string; importedBy: string[] };
 };
 
-/** A folder of an area's `src/`: which of the area's other folders and which libraries it may not import. */
-export type Layer = { folder: string; notFrom: string[]; notLibs?: string[] };
+/**
+ * A folder of an area's `src/`: which of the area's other folders and which libraries it may not
+ * import, and whether it holds only `.ts`, so no JSX brings in React's runtime.
+ */
+export type Layer = { folder: string; notFrom: string[]; notLibs?: string[]; tsOnly?: boolean };
 
 const PACKAGE_DIR: Record<string, string> = {
   "@bazhen/protocol": "packages/protocol",
@@ -79,6 +82,7 @@ const WEB_LAYERS: Layer[] = [
     folder: "client",
     notFrom: ["host", "store", "subjects", "terminal", "shell", "screens"],
     notLibs: REACT,
+    tsOnly: true,
   },
   { folder: "host", notFrom: ["client", "store", "subjects", "terminal", "shell", "screens"] },
   { folder: "store", notFrom: ["host", "subjects", "terminal", "shell", "screens"] },
@@ -200,11 +204,21 @@ const STORAGE_MESSAGE = `Reach storage only through deviceStorage in ${DEVICE_ST
 const WEB_APP_STORAGE_MESSAGE = `${WEB_APP_SOURCES} reaches storage only through one device-storage module of its own: ${STORAGE_WHY}`;
 
 /** The window's size, and the desktop app's bridge, as globals and as properties of anything. */
-const SIZE_GLOBALS = ["innerWidth", "innerHeight", "outerWidth", "outerHeight", "bazhen"];
+const SIZE_GLOBALS = [
+  "innerWidth",
+  "innerHeight",
+  "outerWidth",
+  "outerHeight",
+  "visualViewport",
+  "bazhen",
+];
+/** The design system's module that follows the viewport's size. */
+const SIZE_MODULES = ["@bazhen/web-ui/viewport", "@bazhen/web-ui/viewport.*"];
 const SIZE_MESSAGE =
-  "Only shell/ reads the window's size, as a size class from packages/web-ui's viewport.ts, and " +
-  "only host/ reaches the desktop app's bridge: a screen gets the space it is given and asks the " +
-  "host through useHost() (docs/app-architecture.md §5, §7, §9).";
+  "Only shell/ and host/ read the window's size or reach the desktop app's bridge " +
+  "(window.bazhen): the shell picks what shows at each size, through packages/web-ui's " +
+  "viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() " +
+  "(docs/app-architecture.md §5, §7, §9).";
 
 function packagePatterns(name: string, message: string): Pattern {
   const dir = PACKAGE_DIR[name];
@@ -327,11 +341,10 @@ function restrictions(
     area.sizeQueriesIn !== undefined &&
     (layer === undefined || !area.sizeQueriesIn.includes(layer.folder))
   ) {
-    patterns.push({
-      group: ["**"],
-      importNamePattern: "^useMediaQuery$",
-      message: SIZE_MESSAGE,
-    });
+    patterns.push(
+      { group: ["**"], importNamePattern: "^useMediaQuery$", message: SIZE_MESSAGE },
+      { group: SIZE_MODULES, message: SIZE_MESSAGE },
+    );
   }
   if (layer !== undefined) {
     const here = `${area.dir}/src/${layer.folder}/`;

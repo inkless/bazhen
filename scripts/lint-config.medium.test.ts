@@ -63,57 +63,118 @@ const FIXTURES: Record<string, string> = {
   "tests/support/g.medium.test.ts": 'export { readFileSync } from "node:fs";\n',
 };
 
-// The new app's folders, each importing only those below it (docs/app-architecture.md §2, §9).
-const WEB_APP_FIXTURES: Record<string, string> = {
-  "apps/web/src/client/a.ts":
-    'export { a } from "../store/z.ts";\nexport { b } from "react";\nexport { c } from "./c.ts";\n',
-  "apps/web/src/store/a.ts":
-    'export { a } from "../client/z.ts";\nexport { b } from "../subjects/z.ts";\n' +
-    'export { c } from "react";\n',
-  "apps/web/src/subjects/a.ts":
-    'export { a } from "../store/z.ts";\nexport { b } from "../client/z.ts";\n' +
-    'export { c } from "../shell/z.ts";\nexport { d } from "../host/z.ts";\n',
-  "apps/web/src/subjects/b.ts": 'export { Terminal } from "@xterm/xterm";\n',
-  "apps/web/src/terminal/a.ts":
-    'export { Terminal } from "@xterm/xterm";\nexport { a } from "../client/z.ts";\n' +
-    'export { b } from "../subjects/z.ts";\n',
-  "apps/web/src/shell/a.ts":
-    'export { a } from "../subjects/z.ts";\nexport { b } from "../screens/z.ts";\n',
-  "apps/web/src/screens/inbox/a.tsx":
-    'export { a } from "../../subjects/z.ts";\nexport { b } from "../../shell/z.ts";\n' +
-    'export { c } from "../../host/z.ts";\nexport { d } from "../../terminal/z.ts";\n' +
-    'export { e } from "../../store/z.ts";\nexport { f } from "../../client/z.ts";\n',
-  // The window's size and the desktop app's bridge, read where layout is decided and nowhere else.
-  "apps/web/src/screens/b.ts":
-    "export const w = innerWidth;\nexport const h = window.outerHeight;\n" +
-    "export const b = window.bazhen;\n" +
-    'export const m = matchMedia("(max-width: 700px)");\n' +
-    'export const r = matchMedia("(prefers-reduced-motion: reduce)");\n' +
-    'export { useMediaQuery } from "./media.ts";\n',
-  "apps/web/src/shell/b.ts":
-    "export const w = innerWidth;\nexport const h = window.outerHeight;\n" +
-    'export const m = matchMedia("(max-width: 700px)");\n' +
-    'export { useMediaQuery } from "./media.ts";\n',
-  "apps/web/src/host/a.ts": 'export const b = window.bazhen;\nexport { a } from "../store/z.ts";\n',
-  "apps/web/src/shell/c.ts": 'export const a = localStorage.getItem("k");\n',
-  // The module that builds the app, imported by the entry and tests alone.
-  "apps/web/src/main.tsx": 'export { createApp } from "./app.tsx";\n',
-  "apps/web/src/other.ts": 'export { createApp } from "./app.tsx";\n',
-  "apps/web/src/screens/c.ts": 'export { createApp } from "../app.tsx";\n',
-  "apps/web/src/screens/inbox/c.ts": 'export { createApp } from "../../app.tsx";\n',
-  "apps/web/src/app.test.ts": 'export { createApp } from "./app.tsx";\n',
-  // A test is held to its folder's bans, as well as to a small test's.
-  "apps/web/src/client/c.test.ts":
-    'export { a } from "../store/z.ts";\nexport { createApp } from "../app.tsx";\n' +
-    'export { readFileSync } from "node:fs";\n',
-  "apps/web/src/d.ts":
-    'export { poc } from "@bazhen/poc";\nexport { a } from "../../poc/src/api.ts";\n',
-  "packages/web-ui/src/j.ts":
-    'export { a } from "@bazhen/web";\nexport { b } from "../../../apps/web/src/client/a.ts";\n',
-  "apps/poc/src/k.ts": 'export { a } from "../../web/src/client/a.ts";\n',
+const lines = (...ls: string[]) => ls.map((l) => `${l}\n`).join("");
+
+// The new app's folders, each importing only those below it (docs/app-architecture.md §2, §9),
+// one fixture map per rule. An import names a file that isn't there, so no fixture imports another.
+const LAYERED: Record<string, string> = {
+  "apps/web/src/client/a.ts": lines(
+    'export { a } from "../store/z.ts";',
+    'export { b } from "./z.ts";',
+    'export { c } from "../host/z.ts";',
+  ),
+  "apps/web/src/store/a.ts": lines(
+    'export { a } from "../client/z.ts";',
+    'export { b } from "../subjects/z.ts";',
+  ),
+  "apps/web/src/subjects/a.ts": lines(
+    'export { a } from "../store/z.ts";',
+    'export { b } from "../client/z.ts";',
+    'export { c } from "../shell/z.ts";',
+    'export { d } from "../host/z.ts";',
+  ),
+  "apps/web/src/terminal/a.ts": lines(
+    'export { a } from "../client/z.ts";',
+    'export { b } from "../subjects/z.ts";',
+  ),
+  "apps/web/src/host/a.ts": lines('export { a } from "../store/z.ts";'),
+  "apps/web/src/shell/a.ts": lines(
+    'export { a } from "../subjects/z.ts";',
+    'export { b } from "../screens/z.ts";',
+    'export { c } from "../host/z.ts";',
+  ),
+  "apps/web/src/screens/inbox/a.tsx": lines(
+    'export { a } from "../../subjects/z.ts";',
+    'export { b } from "../../shell/z.ts";',
+    'export { c } from "../../host/z.ts";',
+    'export { d } from "../../terminal/z.ts";',
+    'export { e } from "../../store/z.ts";',
+    'export { f } from "../../client/z.ts";',
+  ),
 };
 
-type Diagnostic = { code?: string; filename?: string };
+const LIBRARIES: Record<string, string> = {
+  "apps/web/src/client/b.ts": lines(
+    'export { b } from "react";',
+    'export { c } from "react/jsx-runtime";',
+  ),
+  "apps/web/src/store/b.ts": lines('export { c } from "react";'),
+  "apps/web/src/subjects/b.ts": lines('export { Terminal } from "@xterm/xterm";'),
+  "apps/web/src/terminal/b.ts": lines('export { Terminal } from "@xterm/xterm";'),
+};
+
+// The window's size and the desktop app's bridge, read where layout is decided and nowhere else.
+const SIZED = lines(
+  "export const w = innerWidth;",
+  "export const h = window.outerHeight;",
+  "export const v = window.visualViewport;",
+  "export const b = window.bazhen;",
+  'export const m = matchMedia("(max-width: 700px)");',
+  'export const r = matchMedia("(prefers-reduced-motion: reduce)");',
+  'export { useMediaQuery } from "./media.ts";',
+  'export { followViewport } from "@bazhen/web-ui/viewport.ts";',
+  'export const a = localStorage.getItem("k");',
+);
+const SIZE: Record<string, string> = {
+  "apps/web/src/screens/b.ts": SIZED,
+  "apps/web/src/subjects/c.ts": SIZED,
+  "apps/web/src/shell/b.ts": SIZED,
+  "apps/web/src/host/b.ts": SIZED,
+};
+
+// The module that builds the app, imported by the entry and tests alone.
+const ENTRY: Record<string, string> = {
+  "apps/web/src/main.tsx": lines('export { createApp } from "./app.tsx";'),
+  "apps/web/src/other.ts": lines('export { createApp } from "./app.tsx";'),
+  "apps/web/src/screens/c.ts": lines('export { createApp } from "../app.tsx";'),
+  "apps/web/src/screens/inbox/c.ts": lines('export { createApp } from "../../app.tsx";'),
+  "apps/web/src/app.test.ts": lines('export { createApp } from "./app.tsx";'),
+  "apps/web/src/screens/d.test.ts": lines('export { createApp } from "../app.tsx";'),
+};
+
+// A folder's tests keep its bans, as well as a small test's, and may import the app's module.
+const TESTS: Record<string, string> = {
+  "apps/web/src/client/c.test.ts": lines(
+    'export { a } from "../store/z.ts";',
+    'export { createApp } from "../app.tsx";',
+    'export { readFileSync } from "node:fs";',
+  ),
+  "apps/web/src/screens/e.medium.test.ts": lines(
+    'export { a } from "../store/z.ts";',
+    'export { createApp } from "../app.tsx";',
+    'export { b } from "../subjects/z.ts";',
+  ),
+};
+
+const PACKAGES: Record<string, string> = {
+  "apps/web/src/d.ts": lines(
+    'export { poc } from "@bazhen/poc";',
+    'export { a } from "../../poc/src/api.ts";',
+  ),
+  "packages/web-ui/src/j.ts": lines(
+    'export { a } from "@bazhen/web";',
+    'export { b } from "../../../apps/web/src/client/a.ts";',
+  ),
+  "apps/poc/src/k.ts": lines('export { a } from "../../web/src/client/a.ts";'),
+};
+
+const WEB_APP_FIXTURES = { ...LAYERED, ...LIBRARIES, ...SIZE, ...ENTRY, ...TESTS, ...PACKAGES };
+
+type Diagnostic = {
+  code?: string;
+  filename?: string;
+  labels?: { span?: { line?: number } }[];
+};
 
 let dir = "";
 
@@ -135,19 +196,37 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-/** Rule codes oxlint reports for each of `fixtures`' files, sorted. */
-function ruleHits(fixtures: Record<string, string> = FIXTURES): Record<string, string[]> {
+function diagnostics(files: string[]): Diagnostic[] {
   const out = spawnSync(
     join(repo, "node_modules/.bin/oxlint"),
-    ["-c", ".oxlintrc.json", "--format", "json", ...Object.keys(fixtures)],
+    ["-c", ".oxlintrc.json", "--format", "json", ...files],
     { cwd: dir, encoding: "utf8" },
   );
   const parsed: { diagnostics: Diagnostic[] } = JSON.parse(out.stdout);
+  return parsed.diagnostics;
+}
+
+/** Rule codes oxlint reports for each of `fixtures`' files, sorted. */
+function ruleHits(fixtures: Record<string, string> = FIXTURES): Record<string, string[]> {
   const hits: Record<string, string[]> = Object.fromEntries(
     Object.keys(fixtures).map((file) => [file, []]),
   );
-  for (const d of parsed.diagnostics) (hits[d.filename ?? "?"] ??= []).push(d.code ?? "?");
+  for (const d of diagnostics(Object.keys(fixtures))) {
+    (hits[d.filename ?? "?"] ??= []).push(d.code ?? "?");
+  }
   return Object.fromEntries(Object.entries(hits).map(([file, codes]) => [file, codes.toSorted()]));
+}
+
+/** What oxlint reports for each of `fixtures`' files, as `<line> <rule>`, sorted. */
+function lineHits(fixtures: Record<string, string>): Record<string, string[]> {
+  const hits: Record<string, string[]> = Object.fromEntries(
+    Object.keys(fixtures).map((file) => [file, []]),
+  );
+  for (const d of diagnostics(Object.keys(fixtures))) {
+    const rule = (d.code ?? "?").replace(/^\w+\((.*)\)$/, "$1");
+    (hits[d.filename ?? "?"] ??= []).push(`${d.labels?.[0]?.span?.line ?? "?"} ${rule}`);
+  }
+  return Object.fromEntries(Object.entries(hits).map(([file, found]) => [file, found.toSorted()]));
 }
 
 describe("the generated oxlint config, run by oxlint", () => {
@@ -209,37 +288,72 @@ describe("the generated oxlint config, run by oxlint", () => {
   });
 });
 
-const IMPORT = "eslint(no-restricted-imports)";
+const IMPORT = "no-restricted-imports";
 
 describe("the new app's layers, run by oxlint", () => {
-  it("holds each folder to the folders below it, xterm to terminal, the size to shell and host, and the app's root to the entry", () => {
-    expect(ruleHits(WEB_APP_FIXTURES)).toEqual({
-      "apps/web/src/client/a.ts": [IMPORT, IMPORT],
-      "apps/web/src/store/a.ts": [IMPORT],
-      "apps/web/src/subjects/a.ts": [IMPORT, IMPORT, IMPORT],
-      "apps/web/src/subjects/b.ts": [IMPORT],
-      "apps/web/src/terminal/a.ts": [IMPORT],
-      "apps/web/src/shell/a.ts": [IMPORT],
-      "apps/web/src/screens/inbox/a.tsx": [IMPORT, IMPORT],
-      "apps/web/src/screens/b.ts": [
-        "bazhen(size-query)",
-        "eslint(no-restricted-globals)",
-        IMPORT,
-        "eslint(no-restricted-properties)",
-        "eslint(no-restricted-properties)",
-      ],
-      "apps/web/src/shell/b.ts": [],
-      "apps/web/src/host/a.ts": [IMPORT],
-      "apps/web/src/shell/c.ts": ["eslint(no-restricted-globals)"],
+  it("holds each folder to the folders below it", () => {
+    expect(lineHits(LAYERED)).toEqual({
+      "apps/web/src/client/a.ts": [`1 ${IMPORT}`, `3 ${IMPORT}`],
+      "apps/web/src/store/a.ts": [`2 ${IMPORT}`],
+      "apps/web/src/subjects/a.ts": [`2 ${IMPORT}`, `3 ${IMPORT}`, `4 ${IMPORT}`],
+      "apps/web/src/terminal/a.ts": [`2 ${IMPORT}`],
+      "apps/web/src/host/a.ts": [`1 ${IMPORT}`],
+      "apps/web/src/shell/a.ts": [`2 ${IMPORT}`],
+      "apps/web/src/screens/inbox/a.tsx": [`5 ${IMPORT}`, `6 ${IMPORT}`],
+    });
+  });
+
+  it("keeps React out of client/ and xterm in terminal/", () => {
+    expect(lineHits(LIBRARIES)).toEqual({
+      "apps/web/src/client/b.ts": [`1 ${IMPORT}`, `2 ${IMPORT}`],
+      "apps/web/src/store/b.ts": [],
+      "apps/web/src/subjects/b.ts": [`1 ${IMPORT}`],
+      "apps/web/src/terminal/b.ts": [],
+    });
+  });
+
+  it("lets only shell/ and host/ read the window's size or reach the bridge", () => {
+    const outside = [
+      "1 no-restricted-globals",
+      "2 no-restricted-properties",
+      "3 no-restricted-properties",
+      "4 no-restricted-properties",
+      "5 size-query",
+      `7 ${IMPORT}`,
+      `8 ${IMPORT}`,
+      "9 no-restricted-globals",
+    ];
+    expect(lineHits(SIZE)).toEqual({
+      "apps/web/src/screens/b.ts": outside,
+      "apps/web/src/subjects/c.ts": outside,
+      "apps/web/src/shell/b.ts": ["9 no-restricted-globals"],
+      "apps/web/src/host/b.ts": ["9 no-restricted-globals"],
+    });
+  });
+
+  it("lets only the entry and tests import the module that builds the app", () => {
+    expect(lineHits(ENTRY)).toEqual({
       "apps/web/src/main.tsx": [],
-      "apps/web/src/other.ts": [IMPORT],
-      "apps/web/src/screens/c.ts": [IMPORT],
-      "apps/web/src/screens/inbox/c.ts": [IMPORT],
+      "apps/web/src/other.ts": [`1 ${IMPORT}`],
+      "apps/web/src/screens/c.ts": [`1 ${IMPORT}`],
+      "apps/web/src/screens/inbox/c.ts": [`1 ${IMPORT}`],
       "apps/web/src/app.test.ts": [],
-      "apps/web/src/client/c.test.ts": [IMPORT, IMPORT, "import(no-nodejs-modules)"],
-      "apps/web/src/d.ts": [IMPORT, IMPORT],
-      "packages/web-ui/src/j.ts": [IMPORT, IMPORT],
-      "apps/poc/src/k.ts": [IMPORT],
+      "apps/web/src/screens/d.test.ts": [],
+    });
+  });
+
+  it("holds a folder's tests to its bans, as well as to a small test's", () => {
+    expect(lineHits(TESTS)).toEqual({
+      "apps/web/src/client/c.test.ts": [`1 ${IMPORT}`, "3 no-nodejs-modules", `3 ${IMPORT}`],
+      "apps/web/src/screens/e.medium.test.ts": [`1 ${IMPORT}`],
+    });
+  });
+
+  it("keeps the app and the other web packages out of each other", () => {
+    expect(lineHits(PACKAGES)).toEqual({
+      "apps/web/src/d.ts": [`1 ${IMPORT}`, `2 ${IMPORT}`],
+      "packages/web-ui/src/j.ts": [`1 ${IMPORT}`, `2 ${IMPORT}`],
+      "apps/poc/src/k.ts": [`1 ${IMPORT}`],
     });
   });
 });
