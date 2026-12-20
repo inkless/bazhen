@@ -14,7 +14,7 @@ use serde_json::json;
 
 use crate::fixture::{
     ASSERTION, CONTROL, Fx, IN_PRODUCT, IN_UNCHANGED_PRODUCT, LIB, Result, lib_after, mutant_of_b,
-    mutant_of_b_as, stops_within, with_fixture, write,
+    mutant_of_b_as, stops_within, unplaced, with_fixture, write,
 };
 
 const ZERO: &str = "replace b -> u8 with 0";
@@ -1293,6 +1293,64 @@ fn says_how_the_unmutated_run_ended_and_what_it_said_when_it_gave_no_test_result
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn says_how_a_run_under_a_mutant_ended_and_what_it_said_when_it_gave_no_test_result() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[&killing], &[])?;
+        let result = fx.against_base(&[("STUB_MUTATED_RUN_FAILS", "1")])?;
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains(&format!(
+                    "falsify: the run of the new Rust tests under mutant `{LIB}:5:5: {ZERO}` gave \
+                     no test result: it exited 1, and the end of what it said was:\n"
+                )),
+                result
+                    .output
+                    .contains("\n  stub nextest: couldn't start the run under the mutant\n"),
+            ),
+            (Some(1), true, true),
+            "{}\nThe stub log:\n{}",
+            unplaced(&result.output),
+            unplaced(&fx.stub_log())
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn says_how_the_rerun_with_a_killing_mutant_undone_ended_when_it_gave_no_test_result() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[&killing], &[])?;
+        let result = fx.against_base(&[("STUB_UNDONE_RUN_FAILS", "1")])?;
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains(&format!(
+                    "falsify: the rerun of the new Rust tests with mutant `{LIB}:5:5: {ZERO}` \
+                     undone gave no test result: it exited 1, and the end of what it said was:\n"
+                )),
+                result
+                    .output
+                    .contains("\n  stub nextest: couldn't start the run with the mutant undone\n"),
+            ),
+            (Some(1), true, true),
+            "{}\nThe stub log:\n{}",
+            unplaced(&result.output),
+            unplaced(&fx.stub_log())
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn installs_where_the_rust_tests_run_from_the_network_when_it_cant_offline() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     with_fixture(|fx| {
@@ -1441,8 +1499,9 @@ fn reports_a_mutant_whose_patch_leaves_the_file_unchanged_and_never_runs_it() ->
                     .contains("1 of the change's 3 Rust mutants run"),
             ),
             (Some(0), true, true, true, 4, true),
-            "{}",
-            result.output
+            "{}\nThe stub log:\n{}",
+            result.output,
+            fx.stub_log()
         );
         Ok(())
     })
