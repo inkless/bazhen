@@ -276,28 +276,36 @@ fn host_check(counted: &Ptys, starting: u64) -> HostCheck {
     }
 }
 
+/// A machine whose count a test sets.
+#[cfg(feature = "testing")]
+#[derive(Debug)]
+pub(crate) struct Machine(pub(crate) Mutex<Ptys>);
+
+#[cfg(feature = "testing")]
+impl CountPtys for Machine {
+    fn count(&self) -> Ptys {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+#[cfg(feature = "testing")]
+pub(crate) fn roomy() -> Ptys {
+    Ptys::Counted {
+        used: 10,
+        max: 4096,
+        exact: true,
+        limit: "kernel.pty.max",
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
 
-    /// A machine whose count a test sets.
-    #[derive(Debug)]
-    pub(crate) struct Machine(pub(crate) Mutex<Ptys>);
-
-    impl CountPtys for Machine {
-        fn count(&self) -> Ptys {
-            self.0.lock().unwrap().clone()
-        }
-    }
-
-    pub(crate) fn roomy() -> Ptys {
-        Ptys::Counted {
-            used: 10,
-            max: 4096,
-            exact: true,
-            limit: "kernel.pty.max",
-        }
-    }
+    pub(crate) use super::{Machine, roomy};
 
     /// A host with exactly `free` PTYs left after one more opens.
     fn leaving(free: u64, exact: bool) -> Ptys {

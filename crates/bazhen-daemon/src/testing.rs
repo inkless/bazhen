@@ -10,12 +10,19 @@ use crate::layer::Routes;
 use crate::routes::{Shared, Stop};
 use crate::writer::{Thread, Writer};
 
+mod daemon;
 #[cfg(test)]
 mod own;
+mod shipped;
+pub(crate) mod stub_harness;
+
+pub use daemon::{Daemon, pull, taking};
 #[cfg(test)]
 pub(crate) use own::*;
 #[cfg(test)]
-pub(crate) mod stub_harness;
+pub(crate) use shipped::mail;
+pub(crate) use shipped::try_roles_with;
+pub use stub_harness::StubHarness;
 
 /// Why a part couldn't be built, or a store's job couldn't run.
 pub type Failed = Box<dyn std::error::Error + Send + Sync>;

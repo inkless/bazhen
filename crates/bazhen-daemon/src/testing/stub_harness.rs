@@ -3,13 +3,13 @@
 //! harness rather than naming one.
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use bazhen_harness::{
-    ActivitySource, AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Delivery, Evidence,
-    Harness, HarnessDeps, HarnessDoctor, Harnesses, IngestContext, Ingested, LaunchError,
-    LaunchRequest, LaunchSpec, Listen, MailRefusal, Outgoing, PastSession, Pending, PushPort,
-    Pushed, ReadySource, Report, Resolution, RunPort, Session, SessionRef, production,
+    AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Evidence, Harness, HarnessDoctor,
+    Harnesses, IngestContext, Ingested, LaunchError, LaunchRequest, LaunchSpec, Listen,
+    MailRefusal, Outgoing, PastSession, Pending, PushPort, Pushed, Report, Resolution, RunPort,
+    Session, SessionRef,
 };
 use bazhen_protocol::agents::{ExternalRef, ExternalRefKind, HarnessId};
 use bazhen_protocol::shells::TuiTheme;
@@ -29,7 +29,7 @@ const THEMES: [TuiTheme; 1] = [TuiTheme::Dark];
 
 /// The stub, with what each call it has had was given.
 #[derive(Debug, Clone)]
-pub(crate) struct StubHarness {
+pub struct StubHarness {
     caps: Capabilities,
     /// The kind of ref its sessions are bound by, where a test names one; else the one of the
     /// harness it is served as.
@@ -65,7 +65,7 @@ pub(crate) struct StubHarness {
 }
 
 /// A message handed to the stub to push.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct StubPush {
     pub(crate) message_id: String,
     pub(crate) body: String,
@@ -73,8 +73,21 @@ pub(crate) struct StubPush {
     pub(crate) at: tokio::time::Instant,
 }
 
+impl std::fmt::Debug for StubPush {
+    /// Its body's length, not its words, as mail's are shown.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StubPush")
+            .field("message_id", &self.message_id)
+            .field("body_len", &self.body.len())
+            .field("session", &self.session)
+            .field("at", &self.at)
+            .finish()
+    }
+}
+
 impl StubHarness {
-    pub(crate) fn new(caps: Capabilities) -> Self {
+    /// A stub that can do what `caps` says, launching each agent at once.
+    pub fn new(caps: Capabilities) -> Self {
         Self {
             caps,
             session_kind: None,
@@ -96,11 +109,13 @@ impl StubHarness {
     }
 
     /// The same, listing `past` as any folder's past sessions.
+    #[cfg(test)]
     pub(crate) fn with_past(self, past: Vec<PastSession>) -> Self {
         Self { past, ..self }
     }
 
     /// The same, binding its sessions by `kind` whatever harness it is served as.
+    #[cfg(test)]
     pub(crate) fn binding(self, kind: ExternalRefKind) -> Self {
         Self {
             session_kind: Some(kind),
@@ -109,6 +124,7 @@ impl StubHarness {
     }
 
     /// The same, saying every session resumes.
+    #[cfg(test)]
     pub(crate) fn resuming(self) -> Self {
         Self {
             resumes: true,
@@ -117,6 +133,7 @@ impl StubHarness {
     }
 
     /// The same, saying a session is one agent's at a time.
+    #[cfg(test)]
     pub(crate) fn held_alone(self) -> Self {
         Self {
             held_alone: true,
@@ -125,6 +142,7 @@ impl StubHarness {
     }
 
     /// The same, refusing every resume with `refusal`, but no launch.
+    #[cfg(test)]
     pub(crate) fn refusing_resumes(self, refusal: LaunchError) -> Self {
         Self {
             resume_refusal: Some(refusal),
@@ -133,30 +151,44 @@ impl StubHarness {
     }
 
     /// The same, taking no mail for any agent, for `reason`.
+    #[cfg(test)]
     pub(crate) fn refusing_mail(mut self, reason: &str) -> Self {
         self.mail_refusal = Some(reason.to_owned());
         self
     }
 
     /// The same, answering its pushes with `answers` in turn.
+    #[cfg(test)]
     pub(crate) fn pushing(self, answers: impl IntoIterator<Item = Pushed>) -> Self {
-        self.pushed.lock().unwrap().extend(answers);
+        self.pushed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend(answers);
         self
     }
 
     /// Holds the next push open until what this answers is sent or dropped.
+    #[cfg(test)]
     pub(crate) fn holding_push(&self) -> tokio::sync::oneshot::Sender<()> {
         let (open, gate) = tokio::sync::oneshot::channel();
-        *self.gate.lock().unwrap() = Some(gate);
+        *self.gate.lock().unwrap_or_else(PoisonError::into_inner) = Some(gate);
         open
     }
 
     /// The same, refusing every launch with `refusal`.
+    #[cfg(test)]
     pub(crate) fn refusing(refusal: LaunchError) -> Self {
         Self {
             refusal: Some(refusal),
             ..Self::new(pull())
         }
+    }
+
+    /// The kind of ref its sessions are bound by: a stub not served as a harness binds them as
+    /// the first harness does.
+    fn session_kind(&self) -> ExternalRefKind {
+        let [first, ..] = HarnessId::ALL;
+        self.session_kind.unwrap_or_else(|| first.session_kind())
     }
 
     /// Harnesses serving the stub alone, as `id`, its sessions bound as `id`'s are.
@@ -170,7 +202,9 @@ impl StubHarness {
 }
 
 /// What a harness whose hooks take mail can do.
+#[cfg(test)]
 pub(crate) fn pull() -> Capabilities {
+    use bazhen_harness::{ActivitySource, Delivery, ReadySource};
     Capabilities {
         delivery: Delivery::Pull,
         approvals: true,
@@ -181,7 +215,9 @@ pub(crate) fn pull() -> Capabilities {
 
 /// The harnesses this build serves, over a world that answers nothing and names each session
 /// `session-1`.
+#[cfg(test)]
 pub(crate) fn production_for_test() -> Harnesses {
+    use bazhen_harness::{HarnessDeps, production};
     production(HarnessDeps {
         new_session_id: Box::new(|| "session-1".to_owned()),
         hook_command: "exec '/state/hook/bazhen-hook'".to_owned(),
@@ -216,7 +252,10 @@ impl Harness for StubHarness {
         request: &'a LaunchRequest,
         _channel: Option<&'a dyn ChannelPort>,
     ) -> BoxFuture<'a, Result<LaunchSpec, LaunchError>> {
-        self.launches.lock().unwrap().push(request.clone());
+        self.launches
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(request.clone());
         if let Some(refusal) = &self.refusal {
             return ready(Err(refusal.clone()));
         }
@@ -226,7 +265,7 @@ impl Harness for StubHarness {
             // Whatever it was asked for, it draws for its one theme.
             theme: request.theme.map(|_| TuiTheme::Dark),
             session: Some(SessionRef {
-                kind: self.session_kind.unwrap_or(ExternalRefKind::ClaudeSession),
+                kind: self.session_kind(),
                 id: STUB_SESSION.to_owned(),
             }),
         }))
@@ -237,7 +276,10 @@ impl Harness for StubHarness {
         cwd: &'a str,
         _channel: Option<&'a dyn ChannelPort>,
     ) -> BoxFuture<'a, Result<Vec<PastSession>, LaunchError>> {
-        self.pasts_asked.lock().unwrap().push(cwd.to_owned());
+        self.pasts_asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(cwd.to_owned());
         ready(Ok(self.past.clone()))
     }
 
@@ -250,7 +292,7 @@ impl Harness for StubHarness {
     ) -> BoxFuture<'a, Result<LaunchSpec, LaunchError>> {
         self.forks
             .lock()
-            .unwrap()
+            .unwrap_or_else(PoisonError::into_inner)
             .push((request.clone(), session.to_owned()));
         if let Some(refusal) = &self.refusal {
             return ready(Err(refusal.clone()));
@@ -262,7 +304,7 @@ impl Harness for StubHarness {
             env: vec![("STUB_HOME".to_owned(), "/stub".to_owned())],
             theme: request.theme.map(|_| TuiTheme::Dark),
             session: Some(SessionRef {
-                kind: self.session_kind.unwrap_or(ExternalRefKind::ClaudeSession),
+                kind: self.session_kind(),
                 id: STUB_FORKED.to_owned(),
             }),
         }))
@@ -280,7 +322,7 @@ impl Harness for StubHarness {
         }
         self.resumes_asked
             .lock()
-            .unwrap()
+            .unwrap_or_else(PoisonError::into_inner)
             .push((request.clone(), session.clone()));
         if let Some(refusal) = &self.resume_refusal {
             return Some(ready(Err(refusal.clone())));
@@ -311,7 +353,10 @@ impl Harness for StubHarness {
     }
 
     fn listening(&self, agent: &Listen) -> bool {
-        self.listens.lock().unwrap().push(*agent);
+        self.listens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(*agent);
         false
     }
 
@@ -332,14 +377,25 @@ impl Harness for StubHarness {
         mail: &'a Outgoing<'a>,
         _port: &'a dyn PushPort,
     ) -> BoxFuture<'a, Pushed> {
-        self.pushes.lock().unwrap().push(StubPush {
-            message_id: mail.message_id.to_owned(),
-            body: mail.body.to_owned(),
-            session: mail.session.map(|s| s.id.clone()),
-            at: tokio::time::Instant::now(),
-        });
-        let answer = self.pushed.lock().unwrap().pop_front();
-        let gate = self.gate.lock().unwrap().take();
+        self.pushes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(StubPush {
+                message_id: mail.message_id.to_owned(),
+                body: mail.body.to_owned(),
+                session: mail.session.map(|s| s.id.clone()),
+                at: tokio::time::Instant::now(),
+            });
+        let answer = self
+            .pushed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pop_front();
+        let gate = self
+            .gate
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
         Box::pin(async move {
             if let Some(gate) = gate {
                 let _ = gate.await;

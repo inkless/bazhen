@@ -462,6 +462,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/hooks.rs::peer_of" = "reads the peer through Peers::read; parses no bytes"
 "crates/bazhen-daemon/src/harnesses.rs::served" = """\
   hands the environment the daemon captured to production as lookups by name; parses nothing"""
+"crates/bazhen-daemon/src/testing/stub_harness.rs::StubHarness::ingest" = """\
+  the test stub's Harness::ingest, built only under the daemon's `testing` feature, which the \
+  leak gate keeps out of every shipped build: it reads nothing of the report and answers that \
+  nothing was ingested"""
 "crates/bazhen-daemon/src/events.rs::stream" = """\
   splits the socket for over; decodes nothing itself. follow reads a client's frames only once \
   tungstenite has bounded them to 1 KiB, and only as serde's derive for a tag and a bool, dropping \

@@ -402,20 +402,26 @@ pub(crate) trait Terminals: Send + Sync + std::fmt::Debug {
     fn shutdown(&self) -> Answer<'_, ()>;
 }
 
-#[cfg(test)]
+#[cfg(feature = "testing")]
 pub(crate) mod fake {
     //! A runtime in memory: terminals that run until closed, whose foreground, exits and new
     //! processes a test sets, and whose creates, closes and reads it can make fail.
 
     use std::collections::{BTreeMap, BTreeSet};
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
     use bazhen_protocol::daemon::RuntimeReportState;
     use tokio::sync::{Semaphore, mpsc};
 
-    use super::*;
+    use super::{
+        AgentsFound, Answer, Compatibility, Containment, Event, Events, Exit, FoundAgent,
+        FoundShell, Kind, NewTerminal, Record, Recorded, Restart, RunningHolder,
+        RuntimeHealthReport, ShellForeground, ShellsFound, TerminalError, TerminalId,
+        TerminalScreen, Terminals, Unanswering,
+    };
 
     /// What a read fails with in a test whose runtime can't be read.
+    #[cfg(test)]
     pub(crate) fn unreadable() -> TerminalError {
         TerminalError::Other("the fake can't be read".to_owned())
     }
@@ -428,6 +434,7 @@ pub(crate) mod fake {
     pub(crate) const HOLDER_PID: u64 = 1 << 22;
     pub(crate) const HOLDER_START: u64 = 1_700_000_000;
     /// A mark a test has the fake read its holders with.
+    #[cfg(test)]
     pub(crate) const MARK: u64 = 4_200_017;
     /// The pid of a fake terminal's child at generation 0, as a peer's pid reads.
     pub(crate) const FIRST_CHILD_PID: i32 = (1 << 22) + 1000;
@@ -450,11 +457,12 @@ pub(crate) mod fake {
     }
 
     /// A create's refusal, as the fake refuses one it is set to.
+    #[cfg(test)]
     pub(crate) fn refused() -> TerminalError {
         TerminalError::Other("the fake refused".to_owned())
     }
 
-    #[derive(Debug, Default)]
+    #[derive(Default)]
     pub(crate) struct State {
         pub(crate) running: BTreeMap<String, Running>,
         /// Each environment new terminals were to start from, in the order it was given.
@@ -558,6 +566,7 @@ pub(crate) mod fake {
 
     impl Held {
         /// Every call waits until the test lets it go.
+        #[cfg(test)]
         pub(crate) fn shut() -> Self {
             Self {
                 reached: Arc::new(Semaphore::new(0)),
@@ -566,6 +575,7 @@ pub(crate) mod fake {
         }
 
         /// Every call goes on at once, having told the test it came.
+        #[cfg(test)]
         pub(crate) fn open() -> Self {
             Self {
                 reached: Arc::new(Semaphore::new(0)),
@@ -574,6 +584,7 @@ pub(crate) mod fake {
         }
 
         /// Every call waits for a permit of `go`, which the test keeps and adds to.
+        #[cfg(test)]
         pub(crate) fn gated(go: Arc<Semaphore>) -> Self {
             Self {
                 reached: Arc::new(Semaphore::new(0)),
@@ -582,6 +593,7 @@ pub(crate) mod fake {
         }
 
         /// Waits for the next call to reach it.
+        #[cfg(test)]
         pub(crate) async fn reached(&self) {
             self.reached.acquire().await.unwrap().forget();
         }
@@ -589,7 +601,9 @@ pub(crate) mod fake {
         pub(crate) async fn pass(held: Option<Self>) {
             if let Some(held) = held {
                 held.reached.add_permits(1);
-                held.go.acquire().await.unwrap().forget();
+                if let Ok(permit) = held.go.acquire().await {
+                    permit.forget();
+                }
             }
         }
     }
@@ -599,7 +613,18 @@ pub(crate) mod fake {
     pub(crate) enum Reach {
         #[default]
         Answers,
+        #[cfg(test)]
         Unreachable,
+    }
+
+    impl std::fmt::Debug for State {
+        /// How many terminals it runs: the screens it shows and the reads it was asked are left
+        /// out, as a terminal's content is.
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.debug_struct("State")
+                .field("running", &self.running.len())
+                .finish_non_exhaustive()
+        }
     }
 
     impl State {
@@ -630,6 +655,7 @@ pub(crate) mod fake {
 
     /// The locator the fake writes for `terminal_id`'s process of `generation`: its own socket,
     /// its one holder, and a child of that generation.
+    #[cfg(test)]
     pub(crate) fn locator_at(terminal_id: &str, generation: u64) -> Record<String> {
         marked_locator_at(terminal_id, generation, None)
     }
@@ -654,50 +680,82 @@ pub(crate) mod fake {
         Record::new(entries)
     }
 
+    /// `terminal_id` as a terminal's id, which every id a test gives the fake is.
+    fn terminal(terminal_id: &str) -> Result<TerminalId, TerminalError> {
+        TerminalId::parse(terminal_id)
+            .ok_or_else(|| TerminalError::Other(format!("{terminal_id} isn't a terminal's id")))
+    }
+
+    /// How a fake terminal's process exits: with 0.
+    fn exited() -> Result<bazhen_holder_proto::body::ExitStatus, TerminalError> {
+        let code = bazhen_holder_proto::body::ExitCode::new(0)
+            .map_err(|e| TerminalError::Other(e.to_string()))?;
+        Ok(bazhen_holder_proto::body::ExitStatus::Exited { code })
+    }
+
     /// The incarnation of `terminal_id` at `generation`, as the store records it.
+    #[cfg(test)]
     pub(crate) fn recorded_at(terminal_id: &str, generation: u64) -> Recorded {
         marked_recorded_at(terminal_id, generation, None)
     }
 
     /// The same, with its holder's `mark` where it has one.
+    #[cfg(test)]
     pub(crate) fn marked_recorded_at(
         terminal_id: &str,
         generation: u64,
         mark: Option<u64>,
     ) -> Recorded {
-        Recorded {
-            terminal_id: TerminalId::parse(terminal_id).unwrap(),
+        try_recorded_at(terminal_id, generation, mark).unwrap()
+    }
+
+    /// The same, failing where `terminal_id` isn't a terminal's id.
+    fn try_recorded_at(
+        terminal_id: &str,
+        generation: u64,
+        mark: Option<u64>,
+    ) -> Result<Recorded, TerminalError> {
+        Ok(Recorded {
+            terminal_id: terminal(terminal_id)?,
             locator: serde_json::to_string(&marked_locator_at(terminal_id, generation, mark))
-                .unwrap(),
-        }
+                .map_err(|e| TerminalError::Other(e.to_string()))?,
+        })
     }
 
     impl State {
         /// `terminal_id`'s process of `generation`, as the fake reads its holder now.
-        fn found(&self, terminal_id: &str, generation: u64) -> Recorded {
-            marked_recorded_at(terminal_id, generation, self.mark)
+        fn found(&self, terminal_id: &str, generation: u64) -> Result<Recorded, TerminalError> {
+            try_recorded_at(terminal_id, generation, self.mark)
         }
 
         /// The refused terminals it runs or ran of a kind `of` takes, their holders gone or not:
         /// a socket file outlives a holder that was killed.
-        fn refused_of(&self, of: impl Fn(&Kind) -> bool) -> Vec<TerminalId> {
+        fn refused_of(&self, of: impl Fn(&Kind) -> bool) -> Result<Vec<TerminalId>, TerminalError> {
             self.running
                 .iter()
                 .filter(|(id, running)| self.refused.contains(*id) && of(&running.spec.kind))
-                .map(|(id, _)| TerminalId::parse(id).unwrap())
+                .map(|(id, _)| terminal(id))
                 .collect()
         }
     }
 
     impl Fake {
+        /// The fake's state, as the last call left it even if that call panicked.
+        fn lock(&self) -> MutexGuard<'_, State> {
+            self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        }
+
+        #[cfg(test)]
         pub(crate) fn spec_of(&self, terminal_id: &str) -> NewTerminal {
-            self.state.lock().unwrap().running[terminal_id].spec.clone()
+            self.lock().running[terminal_id].spec.clone()
         }
 
+        #[cfg(test)]
         pub(crate) fn carries(&self, terminal_id: &str) -> bool {
-            self.state.lock().unwrap().running.contains_key(terminal_id)
+            self.lock().running.contains_key(terminal_id)
         }
 
+        #[cfg(test)]
         fn change(&self, terminal_id: &str, change: impl FnOnce(&mut Running)) {
             change(
                 self.state
@@ -709,6 +767,7 @@ pub(crate) mod fake {
             );
         }
 
+        #[cfg(test)]
         pub(crate) fn run_in_foreground(&self, terminal_id: &str, program: &str) {
             self.change(terminal_id, |running| {
                 running.foreground = Some(program.to_owned());
@@ -716,6 +775,7 @@ pub(crate) mod fake {
         }
 
         /// Its shell is back at its prompt, in `cwd` where one is given.
+        #[cfg(test)]
         pub(crate) fn at_prompt(&self, terminal_id: &str, cwd: Option<&str>) {
             self.change(terminal_id, |running| {
                 running.foreground = None;
@@ -724,52 +784,65 @@ pub(crate) mod fake {
         }
 
         /// Its process ends, and the exit is told to every listener.
+        #[cfg(test)]
         pub(crate) fn exit(&self, terminal_id: &str) {
-            let mut state = self.state.lock().unwrap();
-            let running = state.running.get_mut(terminal_id).unwrap();
+            self.try_exit(terminal_id).unwrap();
+        }
+
+        /// The same, failing where the fake runs no such terminal.
+        fn try_exit(&self, terminal_id: &str) -> Result<(), TerminalError> {
+            let mut state = self.lock();
+            let running = state
+                .running
+                .get_mut(terminal_id)
+                .ok_or_else(|| TerminalError::Other(format!("the fake runs no {terminal_id}")))?;
             running.exited = true;
             let generation = running.generation;
-            let found = state.found(terminal_id, generation);
+            let found = state.found(terminal_id, generation)?;
             state.tell(&Event::Exited(Exit {
-                terminal_id: TerminalId::parse(terminal_id).unwrap(),
+                terminal_id: terminal(terminal_id)?,
                 generation,
-                status: bazhen_holder_proto::body::ExitStatus::Exited {
-                    code: bazhen_holder_proto::body::ExitCode::new(0).unwrap(),
-                },
+                status: exited()?,
                 found: Some(found),
             }));
+            Ok(())
         }
 
         /// What ran it ends, told to no one, as a holder that died: its process is gone with it.
+        #[cfg(test)]
         pub(crate) fn gone(&self, terminal_id: &str) {
             self.change(terminal_id, |running| running.gone = true);
         }
 
         /// Its process sets its title to `title`, which is told to every listener.
+        #[cfg(test)]
         pub(crate) fn title(&self, terminal_id: &str, title: &str) {
-            let mut state = self.state.lock().unwrap();
+            let mut state = self.lock();
             state.running.get_mut(terminal_id).unwrap().title = title.to_owned();
             state.tell(&Event::Title(TerminalId::parse(terminal_id).unwrap()));
         }
 
         /// Its process sets its title to `title`, told to no one, as one set while events were
         /// missed.
+        #[cfg(test)]
         pub(crate) fn title_unseen(&self, terminal_id: &str, title: &str) {
             self.change(terminal_id, |running| running.title = title.to_owned());
         }
 
         /// What ran it ends, and its loss is told to every listener.
+        #[cfg(test)]
         pub(crate) fn lose(&self, terminal_id: &str) {
-            let mut state = self.state.lock().unwrap();
+            let mut state = self.lock();
             let running = state.running.get_mut(terminal_id).unwrap();
             running.gone = true;
             let generation = running.generation;
-            let lost = state.found(terminal_id, generation);
+            let lost = state.found(terminal_id, generation).unwrap();
             state.tell(&Event::Lost(lost));
         }
 
         /// A holder runs agent `agent_id` at `terminal_id`, at `generation`, told to no one, as
         /// one a create the daemon never saw answer started.
+        #[cfg(test)]
         pub(crate) fn start_unseen(
             &self,
             terminal_id: &str,
@@ -788,7 +861,7 @@ pub(crate) mod fake {
                 theme: None,
                 generation,
             };
-            self.state.lock().unwrap().running.insert(
+            self.lock().running.insert(
                 terminal_id.to_owned(),
                 Running {
                     spec,
@@ -803,6 +876,7 @@ pub(crate) mod fake {
         }
 
         /// Its holder is tagged with the harness session `session` its process was started on.
+        #[cfg(test)]
         pub(crate) fn tag_session(&self, terminal_id: &str, session: &str) {
             self.change(terminal_id, |running| {
                 if let Kind::Agent {
@@ -815,12 +889,14 @@ pub(crate) mod fake {
         }
 
         /// Its process ends, told to no one, as one that ended before anything watched it.
+        #[cfg(test)]
         pub(crate) fn exit_unseen(&self, terminal_id: &str) {
             self.change(terminal_id, |running| running.exited = true);
         }
 
         /// A process started outside the daemon runs in it, at the next generation, told to no
         /// one, as one started while the daemon was down.
+        #[cfg(test)]
         pub(crate) fn respawn_unseen(&self, terminal_id: &str) -> u64 {
             let mut generation = 0;
             self.change(terminal_id, |running| {
@@ -833,15 +909,17 @@ pub(crate) mod fake {
         }
 
         /// The same, told to every listener.
+        #[cfg(test)]
         pub(crate) fn respawn(&self, terminal_id: &str) {
             let generation = self.respawn_unseen(terminal_id);
-            let mut state = self.state.lock().unwrap();
-            let respawned = state.found(terminal_id, generation);
+            let mut state = self.lock();
+            let respawned = state.found(terminal_id, generation).unwrap();
             state.tell(&Event::Respawned(respawned));
         }
 
+        #[cfg(test)]
         pub(crate) fn set(&self, change: impl FnOnce(&mut State)) {
-            change(&mut self.state.lock().unwrap());
+            change(&mut self.lock());
         }
     }
 
@@ -857,12 +935,12 @@ pub(crate) mod fake {
     impl Terminals for Fake {
         fn create(&self, spec: NewTerminal) -> Answer<'_, Result<Record<String>, TerminalError>> {
             Box::pin(async move {
-                let held = self.state.lock().unwrap().hold_creates.clone();
+                let held = self.lock().hold_creates.clone();
                 Held::pass(held).await;
                 let id = spec.terminal_id.as_str().to_owned();
                 let generation = spec.generation;
                 let exits_as_created = {
-                    let mut state = self.state.lock().unwrap();
+                    let mut state = self.lock();
                     if let Some(refused) = &state.creates_refused {
                         return Err(refused.clone());
                     }
@@ -884,21 +962,26 @@ pub(crate) mod fake {
                     state.exit_as_created
                 };
                 if exits_as_created {
-                    self.exit(&id);
+                    self.try_exit(&id)?;
                     tokio::time::sleep(ANSWERS_AFTER_EXIT).await;
                 }
-                Ok(marked_locator_at(&id, 0, self.state.lock().unwrap().mark))
+                Ok(marked_locator_at(&id, 0, self.lock().mark))
             })
         }
 
         fn close<'a>(&'a self, terminal: &'a Recorded) -> Answer<'a, Result<(), TerminalError>> {
             Box::pin(async move {
                 let id = terminal.terminal_id.as_str();
-                if let Some(OnClose(seen)) = self.on_close.lock().unwrap().as_ref() {
+                if let Some(OnClose(seen)) = self
+                    .on_close
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .as_ref()
+                {
                     seen(id);
                 }
                 let held = {
-                    let mut state = self.state.lock().unwrap();
+                    let mut state = self.lock();
                     if state.fail_closes {
                         return Err(TerminalError::Other("the fake is unreachable".to_owned()));
                     }
@@ -919,7 +1002,7 @@ pub(crate) mod fake {
             terminal: &'a Recorded,
         ) -> Answer<'a, Result<Option<String>, TerminalError>> {
             Box::pin(async move {
-                let state = self.state.lock().unwrap();
+                let state = self.lock();
                 match state.running.get(terminal.terminal_id.as_str()) {
                     Some(running) if running.gone => {
                         Err(TerminalError::Gone("its holder is gone".to_owned()))
@@ -939,32 +1022,36 @@ pub(crate) mod fake {
         ) -> Answer<'a, Result<Vec<ShellForeground>, TerminalError>> {
             Box::pin(async move {
                 let held = {
-                    let mut state = self.state.lock().unwrap();
+                    let mut state = self.lock();
                     state.foreground_reads += 1;
                     state.hold_reads.clone()
                 };
-                if let Some(gate) = held {
-                    gate.acquire().await.unwrap().forget();
+                if let Some(gate) = held
+                    && let Ok(permit) = gate.acquire().await
+                {
+                    permit.forget();
                 }
-                let mut state = self.state.lock().unwrap();
+                let mut state = self.lock();
                 state.foreground_answers += 1;
                 if let Some(refused) = &state.reads_refused {
                     return Err(refused.clone());
                 }
                 let asked: BTreeSet<&str> =
                     terminals.iter().map(|t| t.terminal_id.as_str()).collect();
-                Ok(state
+                state
                     .running
                     .iter()
                     .filter(|(id, running)| {
                         asked.contains(id.as_str()) && !running.exited && !running.gone
                     })
-                    .map(|(id, running)| ShellForeground {
-                        terminal: recorded_at(id, running.generation),
-                        command: running.foreground.clone(),
-                        cwd: running.cwd.clone(),
+                    .map(|(id, running)| {
+                        Ok(ShellForeground {
+                            terminal: try_recorded_at(id, running.generation, None)?,
+                            command: running.foreground.clone(),
+                            cwd: running.cwd.clone(),
+                        })
                     })
-                    .collect())
+                    .collect()
             })
         }
 
@@ -975,7 +1062,7 @@ pub(crate) mod fake {
             brackets: bool,
         ) -> Answer<'a, Result<(), TerminalError>> {
             Box::pin(async move {
-                let mut state = self.state.lock().unwrap();
+                let mut state = self.lock();
                 let id = terminal.terminal_id.as_str().to_owned();
                 state.pasted.push((id, text.to_owned(), brackets));
                 state.pastes_refused.clone().map_or(Ok(()), Err)
@@ -989,7 +1076,7 @@ pub(crate) mod fake {
             history: u32,
         ) -> Answer<'a, Result<TerminalScreen, TerminalError>> {
             Box::pin(async move {
-                let mut state = self.state.lock().unwrap();
+                let mut state = self.lock();
                 let id = terminal.terminal_id.as_str().to_owned();
                 state.screens_read.push((id.clone(), history));
                 match state.running.get(&id) {
@@ -1021,7 +1108,7 @@ pub(crate) mod fake {
 
         fn reachable<'a>(&'a self, _recorded: &'a [Recorded]) -> Answer<'a, bool> {
             Box::pin(async {
-                let mut state = self.state.lock().unwrap();
+                let mut state = self.lock();
                 state.reach_reads += 1;
                 state.reach == Reach::Answers
             })
@@ -1029,9 +1116,9 @@ pub(crate) mod fake {
 
         fn shells(&self) -> Answer<'_, Result<ShellsFound, TerminalError>> {
             Box::pin(async {
-                let held = self.state.lock().unwrap().hold_inventory.clone();
+                let held = self.lock().hold_inventory.clone();
                 Held::pass(held).await;
-                let state = self.state.lock().unwrap();
+                let state = self.lock();
                 if let Some(refused) = &state.reads_refused {
                     return Err(refused.clone());
                 }
@@ -1044,29 +1131,29 @@ pub(crate) mod fake {
                         continue;
                     }
                     if state.unreadable.contains(id) {
-                        read.unreadable.push(TerminalId::parse(id).unwrap());
+                        read.unreadable.push(terminal(id)?);
                         continue;
                     }
                     if state.unservable.contains(id) {
-                        read.unservable.push(TerminalId::parse(id).unwrap());
+                        read.unservable.push(terminal(id)?);
                         continue;
                     }
                     read.found.push(FoundShell {
-                        terminal: state.found(id, running.generation),
+                        terminal: state.found(id, running.generation)?,
                         dead: running.exited,
                         linked_agent_id: linked_agent_id.clone(),
                     });
                 }
-                read.refused = state.refused_of(|kind| matches!(kind, Kind::Shell { .. }));
+                read.refused = state.refused_of(|kind| matches!(kind, Kind::Shell { .. }))?;
                 Ok(read)
             })
         }
 
         fn agents(&self) -> Answer<'_, Result<AgentsFound, TerminalError>> {
             Box::pin(async {
-                let held = self.state.lock().unwrap().hold_inventory.clone();
+                let held = self.lock().hold_inventory.clone();
                 Held::pass(held).await;
-                let state = self.state.lock().unwrap();
+                let state = self.lock();
                 if let Some(refused) = &state.reads_refused {
                     return Err(refused.clone());
                 }
@@ -1083,25 +1170,21 @@ pub(crate) mod fake {
                         continue;
                     }
                     if state.unreadable.contains(id) {
-                        read.unreadable.push(TerminalId::parse(id).unwrap());
+                        read.unreadable.push(terminal(id)?);
                         continue;
                     }
                     if state.unservable.contains(id) {
-                        read.unservable.push(TerminalId::parse(id).unwrap());
+                        read.unservable.push(terminal(id)?);
                         continue;
                     }
                     read.found.push(FoundAgent {
-                        terminal: state.found(id, running.generation),
-                        exit: running.exited.then(|| {
-                            bazhen_holder_proto::body::ExitStatus::Exited {
-                                code: bazhen_holder_proto::body::ExitCode::new(0).unwrap(),
-                            }
-                        }),
+                        terminal: state.found(id, running.generation)?,
+                        exit: running.exited.then(exited).transpose()?,
                         agent_id: agent_id.clone(),
                         harness_session: harness_session.clone(),
                     });
                 }
-                read.refused = state.refused_of(|kind| matches!(kind, Kind::Agent { .. }));
+                read.refused = state.refused_of(|kind| matches!(kind, Kind::Agent { .. }))?;
                 Ok(read)
             })
         }
@@ -1111,7 +1194,7 @@ pub(crate) mod fake {
             terminal: &'a Recorded,
         ) -> Answer<'a, Result<(u64, String), TerminalError>> {
             Box::pin(async move {
-                let mut state = self.state.lock().unwrap();
+                let mut state = self.lock();
                 let id = terminal.terminal_id.as_str();
                 state.titles_read.push(id.to_owned());
                 if let Some(refused) = state.titles_refused.pop_front() {
@@ -1129,7 +1212,7 @@ pub(crate) mod fake {
 
         fn gone<'a>(&'a self, terminal: &'a Recorded) -> Answer<'a, bool> {
             Box::pin(async move {
-                let state = self.state.lock().unwrap();
+                let state = self.lock();
                 let id = terminal.terminal_id.as_str();
                 !state.unproven.contains(id) && state.running.get(id).is_none_or(|r| r.gone)
             })
@@ -1141,7 +1224,7 @@ pub(crate) mod fake {
             recorded: Option<&'a Recorded>,
         ) -> Answer<'a, Result<Unanswering, TerminalError>> {
             Box::pin(async move {
-                let mut state = self.state.lock().unwrap();
+                let mut state = self.lock();
                 let id = terminal.as_str();
                 state.unanswering_asked += 1;
                 if state.running.get(id).is_none_or(|running| running.gone) {
@@ -1156,7 +1239,7 @@ pub(crate) mod fake {
                 let at_holder = recorded.is_some_and(|recorded| {
                     serde_json::from_str::<serde_json::Value>(&recorded.locator)
                         .ok()
-                        .and_then(|locator| locator["holderPid"].as_str().map(str::to_owned))
+                        .and_then(|locator| locator.get("holderPid")?.as_str().map(str::to_owned))
                         == Some(HOLDER_PID.to_string())
                 });
                 if !at_holder || state.unanswering_unproved.contains(id) {
@@ -1164,7 +1247,9 @@ pub(crate) mod fake {
                         "no holder recorded for it listens there".to_owned(),
                     ));
                 }
-                state.running.get_mut(id).unwrap().gone = true;
+                if let Some(running) = state.running.get_mut(id) {
+                    running.gone = true;
+                }
                 state.unanswering_ended.push(id.to_owned());
                 Ok(Unanswering::Ended { pid: HOLDER_PID })
             })
@@ -1176,7 +1261,7 @@ pub(crate) mod fake {
             since: std::time::Instant,
         ) -> Answer<'a, bool> {
             Box::pin(async move {
-                let state = self.state.lock().unwrap();
+                let state = self.lock();
                 let id = terminal.as_str();
                 since.elapsed() >= state.hello_margin
                     && !state.unproven.contains(id)
@@ -1186,7 +1271,7 @@ pub(crate) mod fake {
 
         fn unlink<'a>(&'a self, terminal: &'a Recorded) -> Answer<'a, Result<(), TerminalError>> {
             Box::pin(async move {
-                let mut state = self.state.lock().unwrap();
+                let mut state = self.lock();
                 if let Some(refused) = &state.unlinks_refused {
                     return Err(refused.clone());
                 }
@@ -1207,7 +1292,7 @@ pub(crate) mod fake {
             signal: bazhen_protocol::agents::Signal,
         ) -> Answer<'a, Result<(), TerminalError>> {
             Box::pin(async move {
-                let mut state = self.state.lock().unwrap();
+                let mut state = self.lock();
                 let id = terminal.terminal_id.as_str().to_owned();
                 match state.running.get(&id) {
                     Some(running) if !running.exited && !running.gone => {}
@@ -1231,7 +1316,7 @@ pub(crate) mod fake {
                 let id = terminal.terminal_id.as_str().to_owned();
                 let generation = restart.generation;
                 let held = {
-                    let mut state = self.state.lock().unwrap();
+                    let mut state = self.lock();
                     if let Some(refused) = &state.respawns_refused {
                         return Err(refused.clone());
                     }
@@ -1255,11 +1340,11 @@ pub(crate) mod fake {
                     state.hold_respawns.clone()
                 };
                 Held::pass(held).await;
-                let mut state = self.state.lock().unwrap();
+                let mut state = self.lock();
                 if state.answers_unknown {
                     return Err(TerminalError::Unknown("the fake didn't answer".to_owned()));
                 }
-                let respawned = state.found(&id, generation);
+                let respawned = state.found(&id, generation)?;
                 state.tell(&Event::Respawned(respawned));
                 // As the runtime answers a respawn: the locator it was asked by, of a later
                 // process, so its holder's mark is the one recorded.
@@ -1277,9 +1362,9 @@ pub(crate) mod fake {
 
         fn compatibility(&self) -> Answer<'_, Result<Compatibility, TerminalError>> {
             Box::pin(async {
-                let held = self.state.lock().unwrap().hold_compatibility.clone();
+                let held = self.lock().hold_compatibility.clone();
                 Held::pass(held).await;
-                let state = self.state.lock().unwrap();
+                let state = self.lock();
                 if let Some(refused) = &state.reads_refused {
                     return Err(refused.clone());
                 }
@@ -1288,17 +1373,16 @@ pub(crate) mod fake {
         }
 
         fn vouches(&self, pid: u64, start: u64, _: Option<u64>) -> bool {
-            (pid, start) == (HOLDER_PID, HOLDER_START)
-                && !self.state.lock().unwrap().holders_ended.contains(&pid)
+            (pid, start) == (HOLDER_PID, HOLDER_START) && !self.lock().holders_ended.contains(&pid)
         }
 
         fn replace_env(&self, env: BTreeMap<String, String>) {
-            self.state.lock().unwrap().envs.push(env);
+            self.lock().envs.push(env);
         }
 
         fn holders(&self) -> Answer<'_, Result<Vec<RunningHolder>, String>> {
             Box::pin(async {
-                if self.state.lock().unwrap().fail_holders {
+                if self.lock().fail_holders {
                     return Err("the fake can't list its holders".to_owned());
                 }
                 Ok(Vec::new())
@@ -1311,13 +1395,13 @@ pub(crate) mod fake {
 
         fn events(&self) -> Box<dyn Events> {
             let (tx, rx) = mpsc::unbounded_channel();
-            self.state.lock().unwrap().told.push(tx);
+            self.lock().told.push(tx);
             Box::new(Told(rx))
         }
 
         fn shutdown(&self) -> Answer<'_, ()> {
             Box::pin(async {
-                self.state.lock().unwrap().told.clear();
+                self.lock().told.clear();
             })
         }
     }

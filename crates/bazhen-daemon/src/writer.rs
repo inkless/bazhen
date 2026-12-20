@@ -41,7 +41,7 @@ pub(crate) struct Writer {
     /// The event types the store's events may have, the core's and its layers'.
     kinds: Arc<Kinds>,
     /// The jobs sent so far, for tests that pin how many a step costs.
-    #[cfg(test)]
+    #[cfg(feature = "testing")]
     sent: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
@@ -106,7 +106,7 @@ pub(crate) fn start(store: Store, path: &Path) -> std::io::Result<(Writer, Threa
             epoch,
             owners,
             kinds,
-            #[cfg(test)]
+            #[cfg(feature = "testing")]
             sent: std::sync::Arc::default(),
         },
         Thread { work, thread },
@@ -171,7 +171,7 @@ impl Writer {
     }
 
     fn send(&self, job: Job) -> Result<(), Closed> {
-        #[cfg(test)]
+        #[cfg(feature = "testing")]
         self.sent.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.work.send(Work::Job(job)).map_err(|_| Closed)
     }
@@ -312,7 +312,10 @@ impl Writer {
             sent: std::sync::Arc::default(),
         }
     }
+}
 
+#[cfg(feature = "testing")]
+impl Writer {
     /// How many jobs have been sent to the writer so far.
     pub(crate) fn jobs_sent(&self) -> u64 {
         self.sent.load(std::sync::atomic::Ordering::Relaxed)
