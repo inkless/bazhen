@@ -242,14 +242,17 @@ fn plain(segment: &str) -> bool {
 }
 
 /// The bundle's file at `path`, where it really is, and what it holds. Only a plain file inside
-/// the bundle counts: no dotfile, no empty, `.` or `..` segment, no escape left encoded, and
-/// nothing a symlink leads out to.
+/// the bundle counts: no dotfile, no empty, `.` or `..` segment, no escape left encoded, no name
+/// spelled other than the bundle spells it, and nothing a symlink leads out to.
 fn bundled(root: &Path, path: &str) -> Option<(PathBuf, Vec<u8>)> {
     let segments: Vec<&str> = path.split('/').skip(1).collect();
     if !segments.iter().all(|segment| plain(segment)) {
         return None;
     }
     let base = std::fs::canonicalize(root).ok()?;
+    if !spelled(&base, &segments) {
+        return None;
+    }
     let file = std::fs::canonicalize(base.join(segments.join("/"))).ok()?;
     let inside = file
         .strip_prefix(&base)
@@ -260,6 +263,20 @@ fn bundled(root: &Path, path: &str) -> Option<(PathBuf, Vec<u8>)> {
     // Read here too: a rebuild empties the bundle, and a file gone since is simply not found.
     let body = std::fs::read(&file).ok()?;
     Some((file, body))
+}
+
+/// Whether each of `segments` is, byte for byte, the name of an entry in the folder the ones
+/// before it lead to. A filesystem that folds case or normalizes names would open `ASSETS` as
+/// `assets`, so a name is matched as the request sent it, never as the filesystem resolves it.
+fn spelled(base: &Path, segments: &[&str]) -> bool {
+    let mut folder = base.to_path_buf();
+    segments.iter().all(|segment| {
+        let named = std::fs::read_dir(&folder).is_ok_and(|mut entries| {
+            entries.any(|entry| entry.is_ok_and(|entry| entry.file_name() == *segment))
+        });
+        folder.push(segment);
+        named
+    })
 }
 
 /// A file's type by its extension, from Hono's table, as the TypeScript daemon typed it.
@@ -620,6 +637,22 @@ mod tests {
         ]
         .map(|path| ask(&router, "GET", path, &[]).body == INDEX);
         assert_eq!(sent, [false; 3]);
+    }
+
+    #[test]
+    fn takes_a_name_only_as_the_bundle_spells_it() {
+        let dir = TempDir::new("web");
+        let root = std::fs::canonicalize(bundle(&dir)).unwrap();
+        assert_eq!(
+            [
+                ["assets", "index-abc123.js"],
+                ["ASSETS", "index-abc123.js"],
+                ["assets", "INDEX-abc123.js"],
+                ["assets", "index-abc123.jsx"],
+            ]
+            .map(|segments| spelled(&root, &segments)),
+            [true, false, false, false]
+        );
     }
 
     #[test]
