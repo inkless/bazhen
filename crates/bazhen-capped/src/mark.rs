@@ -42,16 +42,28 @@ pub fn split_exe_fd(argv: &[String]) -> Result<(Option<i32>, &[String]), Usage> 
     }
 }
 
-/// What a capped the runner started through descriptor `fd` does first: takes its own name back,
-/// then closes `fd`. macOS runs capped through its path, so it has its own name there.
+/// What a capped the runner started through descriptor `fd` does once it has its name: closes
+/// `fd`, so its command doesn't inherit it.
 ///
 /// # Errors
 ///
-/// When either call fails.
+/// When the close fails.
 pub fn take_exe_fd(fd: i32) -> std::io::Result<()> {
+    close_inherited(fd)
+}
+
+/// What every capped does first on Linux: names itself "bazhen-capped", which an exec through a
+/// descriptor (the runner's, or falsify's pinned copy) or through `/proc/<pid>/exe` (a scope's)
+/// names otherwise, so the scans that look for a capped by name find it. macOS names a process by
+/// its path, which capped's is.
+///
+/// # Errors
+///
+/// When the name can't be set.
+pub fn take_own_name() -> std::io::Result<()> {
     #[cfg(target_os = "linux")]
     crate::sys::name_self()?;
-    close_inherited(fd)
+    Ok(())
 }
 
 /// A process's start as macOS's `ps -o lstart=` gives it, in the C locale, with each run of

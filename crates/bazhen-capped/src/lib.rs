@@ -8,6 +8,7 @@ mod args;
 mod caps;
 mod cli;
 mod cover;
+mod emit;
 mod escape;
 mod helper;
 mod leaves;
@@ -36,6 +37,7 @@ pub use cover::{
     Cover, Escapes, INITS, Namespace, OWNER_ENV, OWNS_ENV, Owns, children_in, cover, cover_here,
     hides_pids, judge_claim, owner_above,
 };
+pub use emit::emit_self;
 pub use escape::{
     Escapee, Stopped, Stopping, Subreaper, TEST_HOST_MODE_ENV, counts_escapes, counts_escapes_here,
     tracer_pid, whole_number,
@@ -45,7 +47,9 @@ pub use leaves::{
     IN_SCOPE_FLAG, LEAVES, REFUSED, RUNNER_ROOM, enter_leaves, in_scope_args, split_in_scope,
     tests_memory,
 };
-pub use mark::{EXE_ENV, EXE_FD_FLAG, RUN_ENV, split_exe_fd, start_token, take_exe_fd};
+pub use mark::{
+    EXE_ENV, EXE_FD_FLAG, RUN_ENV, split_exe_fd, start_token, take_exe_fd, take_own_name,
+};
 pub use owned::{cpu_limit, owned_argv};
 pub use probe::{
     RunKind, Verdict, choose_mode, enclosed, judge_probe, probe_systemd, random, unit_name,

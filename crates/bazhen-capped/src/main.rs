@@ -34,10 +34,17 @@ fn in_scope(tests_max: u64, command: &[String]) -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    // Its first act, so the scans that look for a capped by name see it from the start.
+    if let Err(error) = bazhen_capped::take_own_name() {
+        say(&format!(
+            "capped: couldn't name itself bazhen-capped: {error}"
+        ));
+        return ExitCode::from(1);
+    }
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let argv = match bazhen_capped::split_exe_fd(&argv) {
         Ok((Some(fd), rest)) => {
-            // Its first act, so the command inherits no descriptor and the scans see its name.
+            // Next, so the command inherits no descriptor.
             if let Err(error) = bazhen_capped::take_exe_fd(fd) {
                 say(&format!(
                     "capped: couldn't close descriptor {fd} it was started through: {error}"
@@ -80,6 +87,16 @@ fn main() -> ExitCode {
             Err(usage) => {
                 say(&usage.to_string());
                 ExitCode::from(2)
+            }
+        };
+    }
+    if argv == [bazhen_rails::EMIT_SELF_FLAG] {
+        remove_link();
+        return match bazhen_capped::emit_self() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                say(&format!("capped: {error}"));
+                ExitCode::from(1)
             }
         };
     }
