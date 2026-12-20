@@ -11,7 +11,7 @@ use bazhen_holder_proto::body::{
     Count, ExitStatus, Generation, HistoryLines, Signal, Size, StartTime,
 };
 use bazhen_host_guard::holder::is_vouchable;
-use bazhen_host_guard::scope::{Containment, TerminalCaps, in_terminal_scope, probe_containment};
+use bazhen_host_guard::scope::{Containment, TerminalCaps, in_terminal_scope};
 use bazhen_protocol::ids::TerminalId;
 use tokio::sync::broadcast;
 
@@ -447,8 +447,9 @@ fn lists_each_holder_for_doctor_with_its_pid_memory_and_scope() {
     let runtime = runtime(&dir, Some(caps.clone()));
     let holders = Holders::default();
     block_on(async {
-        let scoped = matches!(probe_containment(&caps).await, Ok(Containment::Scoped(_)));
         let made = holders.keep(runtime.create(spec(&id(1), "/")).await.unwrap());
+        let verdict = runtime.containment().cloned();
+        let scoped = matches!(verdict, Some(Ok(Containment::Scoped(_))));
         let builds = runtime.builds().await.unwrap();
         let [build] = builds.as_slice() else {
             panic!("listed {builds:?}");
@@ -471,7 +472,11 @@ fn lists_each_holder_for_doctor_with_its_pid_memory_and_scope() {
         assert!(build.stats.is_some());
         assert_eq!(build.contained, in_terminal_scope(pid));
         if cfg!(target_os = "linux") {
-            assert_eq!(build.contained, Some(scoped));
+            assert_eq!(
+                build.contained,
+                Some(scoped),
+                "the runtime's own verdict was {verdict:?}"
+            );
         }
         holders.close(&runtime, &made).await.unwrap();
         runtime.shutdown().await;
