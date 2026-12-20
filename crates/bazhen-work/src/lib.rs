@@ -11,6 +11,7 @@ mod events;
 mod mail;
 mod migrations;
 mod roles;
+mod store;
 
 use bazhen_daemon::layer::Layer;
 

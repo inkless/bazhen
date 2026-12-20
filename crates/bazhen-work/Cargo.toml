@@ -7,15 +7,20 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+bazhen-core = { workspace = true }
 bazhen-daemon = { workspace = true }
+bazhen-json = { workspace = true }
 bazhen-protocol = { workspace = true }
 bazhen-store = { workspace = true }
 bazhen-work-config = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
 
 [dev-dependencies]
 axum = { workspace = true }
 bazhen-daemon = { workspace = true, features = ["testing"] }
-rusqlite = { workspace = true }
 tower = { workspace = true }
 
 [lints]

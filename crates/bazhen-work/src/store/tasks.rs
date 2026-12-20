@@ -3,24 +3,27 @@
 
 use bazhen_core::roles::RoleBook;
 use bazhen_core::task::{TaskRefused, granting_assignment};
+use bazhen_daemon::layer::{ActingCore, LayerTx, Unavailable};
+use bazhen_protocol::edge::is_task_brief;
 use bazhen_protocol::events::TaskCreated;
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::nullable::Nullable;
-use bazhen_protocol::tasks::{CreateTaskResponse, TaskState};
-use rusqlite::OptionalExtension;
+use bazhen_protocol::tasks::{CreateTaskResponse, TaskState, is_task_title};
+use bazhen_store::{AppendError, Gated, LayerEvent, OnceError};
 use serde::Serialize;
 
-use crate::{AppendError, NewEvent, OnceError, Store, TaskReadError, Writer};
+use super::task_events::{fields, int};
+use super::task_reads::{TaskReadError, TaskReads};
 
 /// A task the caller asks for, each field already held to the protocol's rules, its title
 /// trimmed: the human's, or an agent's, which owns it.
 #[derive(Clone, PartialEq, Eq)]
-pub struct NewTask {
-    pub caller: Option<AgentId>,
-    pub key: String,
-    pub title: String,
-    pub brief: String,
-    pub parent: Option<TaskId>,
+pub(crate) struct NewTask {
+    pub(crate) caller: Option<AgentId>,
+    pub(crate) key: String,
+    pub(crate) title: String,
+    pub(crate) brief: String,
+    pub(crate) parent: Option<TaskId>,
 }
 
 /// A brief is text an agent is told: it shows only how long it is.
@@ -54,20 +57,20 @@ struct Kept<'a> {
 /// resolved, and the role. The grant itself is the caller's to make, in the same write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Assigning<'a> {
-    pub agent_id: &'a str,
-    pub role: &'a str,
+pub(crate) struct Assigning<'a> {
+    pub(crate) agent_id: &'a str,
+    pub(crate) role: &'a str,
 }
 
 /// A task just made, in the write that made it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MadeTask {
-    pub task_id: TaskId,
+pub(crate) struct MadeTask {
+    pub(crate) task_id: TaskId,
     /// The `task.created` event's id.
-    pub event: u64,
+    pub(crate) event: u64,
     /// For an agent's subtask, the assignment on the parent it delegates under; none for one it
     /// makes as the parent's owner, or the human's.
-    pub delegated_from: Option<AssignmentId>,
+    pub(crate) delegated_from: Option<AssignmentId>,
 }
 
 impl NewTask {
@@ -77,7 +80,7 @@ impl NewTask {
     /// # Errors
     ///
     /// `serde_json`'s, which a struct of strings never meets.
-    pub fn request_text(&self) -> serde_json::Result<String> {
+    pub(crate) fn request_text(&self) -> serde_json::Result<String> {
         self.request_text_assigning(None)
     }
 
@@ -86,7 +89,7 @@ impl NewTask {
     /// # Errors
     ///
     /// `serde_json`'s, which a struct of strings never meets.
-    pub fn request_text_assigning(
+    pub(crate) fn request_text_assigning(
         &self,
         assign: Option<&Assigning<'_>>,
     ) -> serde_json::Result<String> {
@@ -102,7 +105,7 @@ impl NewTask {
 
 /// Why a task wasn't made.
 #[derive(Debug, thiserror::Error)]
-pub enum CreateTaskError {
+pub(crate) enum CreateTaskError {
     #[error("no task {0}")]
     NoParent(String),
     /// The calling agent is gone, or was never there.
@@ -120,8 +123,8 @@ pub enum CreateTaskError {
     Once(#[from] OnceError),
     #[error(transparent)]
     Append(#[from] AppendError),
-    #[error("can't mint a task id: {0}")]
-    Random(#[from] std::io::Error),
+    #[error(transparent)]
+    Unavailable(#[from] Unavailable),
     #[error(transparent)]
     Json(#[from] bazhen_json::Unquoted),
     #[error(transparent)]
@@ -134,99 +137,116 @@ impl From<serde_json::Error> for CreateTaskError {
     }
 }
 
-impl Store {
-    /// Makes `task` for its caller, or answers what its key was first answered. An agent that
-    /// can't act, closing or gone, makes none.
-    ///
-    /// # Errors
-    ///
-    /// [`CreateTaskError`]; nothing is recorded then.
-    pub fn create_task(
-        &mut self,
-        task: &NewTask,
-        book: &RoleBook,
-    ) -> Result<CreateTaskResponse, CreateTaskError> {
-        self.once(&task.key, &task.request_text()?, |w| {
-            let made = w.create_task(task, book)?;
+/// Makes `task` for its caller through `acting`, the caller's handle, or answers what its key was
+/// first answered. An agent that can't act, closing or gone, makes none.
+///
+/// # Errors
+///
+/// [`CreateTaskError`]; nothing is recorded then.
+pub(crate) async fn create(
+    acting: &ActingCore,
+    task: NewTask,
+    book: RoleBook,
+) -> Result<CreateTaskResponse, CreateTaskError> {
+    let request = task.request_text()?;
+    let key = task.key.clone();
+    acting
+        .once(&key, &request, move |tx| {
+            let made = create_task(tx, &task, &book)?;
             Ok(CreateTaskResponse {
                 task_id: made.task_id,
                 assignment_id: None,
                 event_ids: vec![made.event],
             })
         })
-    }
+        .await?
 }
 
-impl Writer<'_> {
-    /// Makes `task` in this write, before any grant. An agent's subtask is a delegation, which
-    /// needs the authority delegating would: it is made under the assignment on the parent that
-    /// grants, which `granting_assignment` picks, and is refused one where the agent has none and
-    /// doesn't own the parent.
-    ///
-    /// # Errors
-    ///
-    /// [`CreateTaskError`]; the write is rolled back then.
-    pub fn create_task(
-        &self,
-        task: &NewTask,
-        book: &RoleBook,
-    ) -> Result<MadeTask, CreateTaskError> {
-        if let Some(caller) = &task.caller
-            && !open(self, caller)?
-        {
-            return Err(CreateTaskError::NoCaller(caller.as_str().to_owned()));
-        }
-        let mut delegated_from = None;
-        if let Some(parent) = &task.parent {
-            let view = self
-                .reads()
-                .task_view(parent)?
-                .ok_or_else(|| CreateTaskError::NoParent(parent.as_str().to_owned()))?;
-            if view.state != TaskState::Open {
-                return Err(CreateTaskError::ParentClosed(
-                    view.state.as_str().to_owned(),
-                ));
-            }
-            delegated_from = granting_assignment(&view, task.caller.as_ref(), book)
-                .map_err(CreateTaskError::Refused)?
-                .map(|from| from.id.clone());
-        }
-        let id = TaskId::mint(crate::now_ms(), crate::urandom()?);
-        let event = self.append(&NewEvent::TaskCreated {
-            task: id.clone(),
-            actor: task
-                .caller
-                .as_ref()
-                .map_or("human", AgentId::as_str)
-                .to_owned(),
-            payload: TaskCreated {
-                title: task.title.clone(),
-                brief: task.brief.clone(),
-                owner_agent_id: task.caller.clone(),
-                parent_task_id: task.parent.clone(),
-                delegated_from: delegated_from
-                    .clone()
-                    .map_or(Nullable::Null, Nullable::Value),
-            },
-        })?;
-        Ok(MadeTask {
-            task_id: id,
-            event,
-            delegated_from,
-        })
+/// Makes `task` in `tx`, before any grant. An agent's subtask is a delegation, which needs the
+/// authority delegating would: it is made under the assignment on the parent that grants, which
+/// `granting_assignment` picks, and is refused one where the agent has none and doesn't own the
+/// parent. Who made it is kept with it as its event names its maker: the agent, or the human as
+/// `user`.
+///
+/// # Errors
+///
+/// [`CreateTaskError`]; the write is rolled back then.
+pub(crate) fn create_task(
+    tx: &LayerTx<'_>,
+    task: &NewTask,
+    book: &RoleBook,
+) -> Result<MadeTask, CreateTaskError> {
+    if let Some(caller) = &task.caller
+        && !open(tx, caller)?
+    {
+        return Err(CreateTaskError::NoCaller(caller.as_str().to_owned()));
     }
+    let mut delegated_from = None;
+    if let Some(parent) = &task.parent {
+        let view = TaskReads(tx)
+            .task_view(parent)?
+            .ok_or_else(|| CreateTaskError::NoParent(parent.as_str().to_owned()))?;
+        if view.state != TaskState::Open {
+            return Err(CreateTaskError::ParentClosed(
+                view.state.as_str().to_owned(),
+            ));
+        }
+        delegated_from = granting_assignment(&view, task.caller.as_ref(), book)
+            .map_err(CreateTaskError::Refused)?
+            .map(|from| from.id.clone());
+    }
+    // As the TypeScript projection parsed it: a title or brief it would refuse is a bug in
+    // whatever asked, and nothing of it is recorded.
+    if !is_task_title(&task.title) || !is_task_brief(&task.brief) {
+        return Err(AppendError::Refused {
+            event: "task.created",
+            reason: "its title or brief isn't one a task holds".to_owned(),
+        }
+        .into());
+    }
+    let id: TaskId = tx.mint()?;
+    let payload = TaskCreated {
+        title: task.title.clone(),
+        brief: task.brief.clone(),
+        owner_agent_id: task.caller.clone(),
+        parent_task_id: task.parent.clone(),
+        delegated_from: delegated_from
+            .clone()
+            .map_or(Nullable::Null, Nullable::Value),
+    };
+    let event = tx
+        .append(&LayerEvent {
+            kind: "task.created",
+            entity_id: id.as_str().to_owned(),
+            payload: fields(&payload)?,
+        })?
+        .id;
+    tx.execute(
+        "INSERT INTO tasks (id, title, brief, state, owner_agent_id, parent_task_id,
+           delegated_from, created_event_id, updated_event_id, created_by)
+         VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)",
+        (
+            id.as_str(),
+            &task.title,
+            &task.brief,
+            task.caller.as_ref().map(AgentId::as_str),
+            task.parent.as_ref().map(TaskId::as_str),
+            delegated_from.as_ref().map(AssignmentId::as_str),
+            int(event)?,
+            int(event)?,
+            task.caller.as_ref().map_or("user", AgentId::as_str),
+        ),
+    )?;
+    Ok(MadeTask {
+        task_id: id,
+        event,
+        delegated_from,
+    })
 }
 
 /// Whether `agent` can act: it is known, and not closing or gone.
-pub(crate) fn open(w: &Writer<'_>, agent: &AgentId) -> rusqlite::Result<bool> {
-    let state: Option<String> = w
-        .connection()
-        .query_row(
-            "SELECT state FROM agent_sessions WHERE id = ?",
-            [agent.as_str()],
-            |row| row.get(0),
-        )
-        .optional()?;
+pub(crate) fn open(gated: &Gated<'_>, agent: &AgentId) -> rusqlite::Result<bool> {
+    let state = gated.reads().agent_state(agent.as_str())?;
     Ok(state
         .as_deref()
         .is_some_and(|s| !matches!(s, "closing" | "closed" | "failed" | "lost")))

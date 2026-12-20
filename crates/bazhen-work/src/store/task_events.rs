@@ -19,7 +19,7 @@ use serde::Serialize;
 
 /// A change to a task after its creation.
 #[derive(Debug, Clone, PartialEq)]
-pub enum TaskChange {
+pub(crate) enum TaskChange {
     Finished(TaskFinished),
     OwnerChanged(TaskOwnerChanged),
     Noted(TaskNoted),
@@ -27,7 +27,7 @@ pub enum TaskChange {
 
 /// A change to an assignment.
 #[derive(Debug, Clone, PartialEq)]
-pub enum AssignmentChange {
+pub(crate) enum AssignmentChange {
     Granted(AssignmentGranted),
     Ended(AssignmentEnded),
 }
@@ -67,7 +67,7 @@ impl AssignmentChange {
 }
 
 /// A payload's fields, as the event stream carries them.
-fn fields(
+pub(crate) fn fields(
     payload: &impl Serialize,
 ) -> Result<serde_json::Map<String, serde_json::Value>, AppendError> {
     match serde_json::to_value(payload)? {
@@ -80,7 +80,7 @@ fn fields(
 }
 
 /// An event's id as a column holds it.
-fn int(id: u64) -> Result<i64, AppendError> {
+pub(crate) fn int(id: u64) -> Result<i64, AppendError> {
     i64::try_from(id).map_err(|_| AppendError::Refused {
         event: "layer",
         reason: format!("event {id} is past what a column holds"),

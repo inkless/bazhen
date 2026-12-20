@@ -43,7 +43,7 @@ const NOTE: &str = "SELECT n.event_id AS eventId, n.task_id AS taskId,
 
 /// A task read that failed.
 #[derive(Debug, thiserror::Error)]
-pub enum TaskReadError {
+pub(crate) enum TaskReadError {
     #[error("a stored row doesn't read as the protocol's: {0}")]
     Json(#[from] bazhen_json::Unquoted),
     #[error(transparent)]
@@ -59,10 +59,10 @@ impl From<serde_json::Error> for TaskReadError {
 /// A subtask whose owner no longer holds it, with the owner it moves up to: its parent's, and
 /// what made that one the parent's owner.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Stranded {
-    pub task_id: TaskId,
-    pub owner_agent_id: Option<AgentId>,
-    pub delegated_from: Option<AssignmentId>,
+pub(crate) struct Stranded {
+    pub(crate) task_id: TaskId,
+    pub(crate) owner_agent_id: Option<AgentId>,
+    pub(crate) delegated_from: Option<AssignmentId>,
 }
 
 /// A stranded row as stored, its parent's `delegated_from` not yet read as an assignment's id.
@@ -109,7 +109,7 @@ impl TaskReads<'_, '_> {
     /// # Errors
     ///
     /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub fn task_view(self, task: &TaskId) -> Result<Option<TaskView>, TaskReadError> {
+    pub(crate) fn task_view(self, task: &TaskId) -> Result<Option<TaskView>, TaskReadError> {
         let sql = format!(
             "SELECT t.state, t.owner_agent_id AS ownerAgentId, ({STRANDED}) AS stranded
              FROM tasks t WHERE t.id = ?"
@@ -150,7 +150,7 @@ impl TaskReads<'_, '_> {
     /// # Errors
     ///
     /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub fn task_detail(self, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadError> {
+    pub(crate) fn task_detail(self, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadError> {
         detail(self.0, task)
     }
 
@@ -163,7 +163,7 @@ impl TaskReads<'_, '_> {
     ///
     /// [`TaskReadError`] for no such task, for a maker that is neither the human nor an agent, or
     /// when `SQLite` fails.
-    pub fn brief_author(self, task: &TaskId) -> Result<Option<AgentId>, TaskReadError> {
+    pub(crate) fn brief_author(self, task: &TaskId) -> Result<Option<AgentId>, TaskReadError> {
         let actor: String = self.0.query_row(
             "SELECT created_by FROM tasks WHERE id = ?",
             [task.as_str()],
@@ -184,7 +184,7 @@ impl TaskReads<'_, '_> {
     /// # Errors
     ///
     /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub fn pending_handoff(self, task: &TaskId) -> Result<Option<TaskNote>, TaskReadError> {
+    pub(crate) fn pending_handoff(self, task: &TaskId) -> Result<Option<TaskNote>, TaskReadError> {
         let notes: Vec<TaskNote> = rows(
             self.0,
             &format!(
@@ -203,7 +203,7 @@ impl TaskReads<'_, '_> {
     /// # Errors
     ///
     /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub fn stranded(self) -> Result<Vec<Stranded>, TaskReadError> {
+    pub(crate) fn stranded(self) -> Result<Vec<Stranded>, TaskReadError> {
         let stranded: Vec<StrandedRow> = rows(
             self.0,
             &format!(
@@ -231,7 +231,7 @@ impl TaskReads<'_, '_> {
     /// # Errors
     ///
     /// [`TaskReadError`] when its row doesn't read as the protocol's, or `SQLite` fails.
-    pub fn task(self, task: &TaskId) -> Result<Option<Task>, TaskReadError> {
+    pub(crate) fn task(self, task: &TaskId) -> Result<Option<Task>, TaskReadError> {
         Ok(
             rows(self.0, &format!("{TASK} WHERE id = ?"), [task.as_str()])?
                 .into_iter()
@@ -244,7 +244,7 @@ impl TaskReads<'_, '_> {
     /// # Errors
     ///
     /// When `SQLite` fails.
-    pub fn open_task_count(self) -> rusqlite::Result<u64> {
+    pub(crate) fn open_task_count(self) -> rusqlite::Result<u64> {
         let count: i64 = self.0.query_row(
             "SELECT count(*) FROM tasks WHERE state = 'open'",
             [],
@@ -259,7 +259,7 @@ impl TaskReads<'_, '_> {
     /// # Errors
     ///
     /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub fn above_on_tree(self, task: &TaskId) -> Result<Vec<AgentId>, TaskReadError> {
+    pub(crate) fn above_on_tree(self, task: &TaskId) -> Result<Vec<AgentId>, TaskReadError> {
         let rows: Vec<AgentRow> = rows(
             self.0,
             "WITH RECURSIVE up (id, parent) AS (
@@ -283,7 +283,7 @@ impl TaskReads<'_, '_> {
     /// # Errors
     ///
     /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub fn granters(self, assignment: &AssignmentId) -> Result<Vec<AgentId>, TaskReadError> {
+    pub(crate) fn granters(self, assignment: &AssignmentId) -> Result<Vec<AgentId>, TaskReadError> {
         let rows: Vec<AgentRow> = rows(
             self.0,
             "WITH RECURSIVE up (id, parent, agent, depth) AS (
@@ -303,7 +303,7 @@ impl TaskReads<'_, '_> {
     /// # Errors
     ///
     /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub fn active_under(
+    pub(crate) fn active_under(
         self,
         assignments: &[AssignmentId],
     ) -> Result<Vec<Assignment>, TaskReadError> {
@@ -332,7 +332,7 @@ impl TaskReads<'_, '_> {
     /// # Errors
     ///
     /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub fn open_subtasks_under(self, task: &TaskId) -> Result<Vec<TaskId>, TaskReadError> {
+    pub(crate) fn open_subtasks_under(self, task: &TaskId) -> Result<Vec<TaskId>, TaskReadError> {
         let rows: Vec<TaskRow> = rows(
             self.0,
             "WITH RECURSIVE down (id, depth) AS (
@@ -353,7 +353,10 @@ impl TaskReads<'_, '_> {
     /// # Errors
     ///
     /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub fn active_assignments_of(self, agent: &AgentId) -> Result<Vec<Assignment>, TaskReadError> {
+    pub(crate) fn active_assignments_of(
+        self,
+        agent: &AgentId,
+    ) -> Result<Vec<Assignment>, TaskReadError> {
         rows(
             self.0,
             &format!(
@@ -370,7 +373,7 @@ impl TaskReads<'_, '_> {
     /// # Errors
     ///
     /// `SQLite`'s.
-    pub fn has_held(self, agent: &AgentId, role: &Role) -> rusqlite::Result<bool> {
+    pub(crate) fn has_held(self, agent: &AgentId, role: &Role) -> rusqlite::Result<bool> {
         self.0.query_row(
             "SELECT EXISTS (SELECT 1 FROM assignments WHERE agent_session_id = ? AND role = ?)",
             [agent.as_str(), role.as_str()],

@@ -2,6 +2,7 @@
 //! whose checks let it.
 
 use bazhen_core::task::{TaskRefused, check_note};
+use bazhen_daemon::layer::{ActingCore, LayerTx, Unavailable};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::task_events::{
@@ -9,22 +10,22 @@ use bazhen_protocol::task_events::{
     TaskOwnerChanged,
 };
 use bazhen_protocol::tasks::{TaskCommandResponse, TaskOutcome};
+use bazhen_store::{AppendError, OnceError};
 use serde::Serialize;
 
-use crate::tasks::open;
-use crate::{
-    AppendError, AssignmentChange, NewEvent, OnceError, Store, TaskChange, TaskReadError, Writer,
-};
+use super::task_events::{AssignmentChange, TaskChange, change_assignment, change_task};
+use super::task_reads::{TaskReadError, TaskReads};
+use super::tasks::open;
 
 /// A note the caller asks to add to a task, its text already held to the protocol's rules and
 /// trimmed: the human's, or an agent's.
 #[derive(Clone, PartialEq, Eq)]
-pub struct NewNote {
-    pub caller: Option<AgentId>,
-    pub task: TaskId,
-    pub key: String,
-    pub text: String,
-    pub handoff: bool,
+pub(crate) struct NewNote {
+    pub(crate) caller: Option<AgentId>,
+    pub(crate) task: TaskId,
+    pub(crate) key: String,
+    pub(crate) text: String,
+    pub(crate) handoff: bool,
 }
 
 /// A note is text an agent wrote: it shows only how long it is.
@@ -52,7 +53,7 @@ struct KeptNote<'a> {
 
 /// Why a task verb did nothing.
 #[derive(Debug, thiserror::Error)]
-pub enum TaskVerbError {
+pub(crate) enum TaskVerbError {
     #[error("no task {0}")]
     NoTask(TaskId),
     /// The calling agent is gone, or was never there.
@@ -71,6 +72,8 @@ pub enum TaskVerbError {
     Json(#[from] bazhen_json::Unquoted),
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
+    #[error(transparent)]
+    Unavailable(#[from] Unavailable),
 }
 
 impl From<serde_json::Error> for TaskVerbError {
@@ -79,153 +82,150 @@ impl From<serde_json::Error> for TaskVerbError {
     }
 }
 
-/// Who an event is from: the agent that called, or the human.
-fn actor(caller: Option<&AgentId>) -> String {
-    caller.map_or("human", AgentId::as_str).to_owned()
-}
-
-impl Store {
-    /// Notes the task for its caller, or answers what its key was first answered. The note
-    /// carries the role its agent holds on the task, if any.
-    ///
-    /// # Errors
-    ///
-    /// [`TaskVerbError`]; nothing is recorded then.
-    pub fn note_task(&mut self, note: &NewNote) -> Result<TaskCommandResponse, TaskVerbError> {
-        let kept = serde_json::to_string(&KeptNote {
-            caller: note.caller.as_ref().map(AgentId::as_str),
-            task_id: note.task.as_str(),
-            text: &note.text,
-            handoff: note.handoff,
-        })?;
-        self.once(&note.key, &kept, |w| {
+/// Notes the task for its caller, through `acting`, the caller's handle, or answers what its key
+/// was first answered. The note carries the role its agent holds on the task, if any.
+///
+/// # Errors
+///
+/// [`TaskVerbError`]; nothing is recorded then.
+pub(crate) async fn note_task(
+    acting: &ActingCore,
+    note: NewNote,
+) -> Result<TaskCommandResponse, TaskVerbError> {
+    let kept = serde_json::to_string(&KeptNote {
+        caller: note.caller.as_ref().map(AgentId::as_str),
+        task_id: note.task.as_str(),
+        text: &note.text,
+        handoff: note.handoff,
+    })?;
+    let key = note.key.clone();
+    acting
+        .once(&key, &kept, move |tx| {
             let caller = note.caller.as_ref();
             if let Some(agent) = caller
-                && !open(w, agent)?
+                && !open(tx, agent)?
             {
                 return Err(TaskVerbError::NoCaller(agent.clone()));
             }
-            let view = w
-                .reads()
+            let view = TaskReads(tx)
                 .task_view(&note.task)?
                 .ok_or_else(|| TaskVerbError::NoTask(note.task.clone()))?;
             check_note(&view, caller)?;
             let role = caller
                 .and_then(|agent| view.active.iter().find(|a| a.agent_id == *agent))
                 .map(|a| a.role.clone());
-            let noted = w.append(&NewEvent::Task {
-                task: note.task.clone(),
-                actor: actor(caller),
-                change: TaskChange::Noted(TaskNoted {
+            let noted = change_task(
+                tx,
+                note.task.as_str(),
+                caller,
+                &TaskChange::Noted(TaskNoted {
                     text: note.text.clone(),
                     handoff: note.handoff,
                     role,
                 }),
-            })?;
+            )?;
             Ok(TaskCommandResponse {
                 event_ids: vec![noted],
             })
         })
-    }
+        .await?
 }
 
 /// A role on a task that a verb gives an agent, its checks already passed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NewGrant<'a> {
-    pub caller: Option<&'a AgentId>,
-    pub task: &'a TaskId,
-    pub agent: &'a AgentId,
-    pub role: &'a Role,
+pub(crate) struct NewGrant<'a> {
+    pub(crate) task: &'a TaskId,
+    pub(crate) agent: &'a AgentId,
+    pub(crate) role: &'a Role,
     /// The assignment it is granted under: none when the human or the task's owner grants it.
-    pub parent: Option<AssignmentId>,
+    pub(crate) parent: Option<AssignmentId>,
 }
 
-impl Writer<'_> {
-    /// Records the grant, answering the new assignment's id and its event's.
-    ///
-    /// # Errors
-    ///
-    /// [`AppendError`]; nothing is recorded then.
-    pub fn grant(&self, grant: &NewGrant<'_>) -> Result<(AssignmentId, u64), AppendError> {
-        let id = AssignmentId::mint(
-            crate::now_ms(),
-            crate::urandom().map_err(AppendError::NoId)?,
-        );
-        let granted = self.append(&NewEvent::Assignment {
-            assignment: id.clone(),
-            actor: actor(grant.caller),
-            change: AssignmentChange::Granted(AssignmentGranted {
-                task_id: grant.task.clone(),
-                agent_id: grant.agent.clone(),
-                role: grant.role.clone(),
-                parent_assignment_id: grant.parent.clone(),
-            }),
-        })?;
-        Ok((id, granted))
-    }
+/// Records the grant in `tx`, answering the new assignment's id and its event's.
+///
+/// # Errors
+///
+/// [`AppendError`]; nothing is recorded then.
+pub(crate) fn grant(
+    tx: &LayerTx<'_>,
+    grant: &NewGrant<'_>,
+) -> Result<(AssignmentId, u64), AppendError> {
+    let id: AssignmentId = tx.mint()?;
+    let granted = change_assignment(
+        tx,
+        id.as_str(),
+        &AssignmentChange::Granted(AssignmentGranted {
+            task_id: grant.task.clone(),
+            agent_id: grant.agent.clone(),
+            role: grant.role.clone(),
+            parent_assignment_id: grant.parent.clone(),
+        }),
+    )?;
+    Ok((id, granted))
+}
 
-    /// Ends `assignment` for `reason`, by `caller`, and with it every one granted under it.
-    ///
-    /// # Errors
-    ///
-    /// [`AppendError`]: an assignment not active is refused.
-    pub fn end_assignment(
-        &self,
-        caller: Option<&AgentId>,
-        assignment: &AssignmentId,
-        reason: AssignmentEndedReason,
-    ) -> Result<u64, AppendError> {
-        self.append(&NewEvent::Assignment {
-            assignment: assignment.clone(),
-            actor: actor(caller),
-            change: AssignmentChange::Ended(AssignmentEnded { reason }),
-        })
-    }
+/// Ends `assignment` for `reason` in `tx`, and with it every one granted under it.
+///
+/// # Errors
+///
+/// [`AppendError`]: an assignment not active is refused.
+pub(crate) fn end_assignment(
+    tx: &LayerTx<'_>,
+    assignment: &AssignmentId,
+    reason: AssignmentEndedReason,
+) -> Result<u64, AppendError> {
+    change_assignment(
+        tx,
+        assignment.as_str(),
+        &AssignmentChange::Ended(AssignmentEnded { reason }),
+    )
+}
 
-    /// Finishes `task` as `outcome`, with `note`, by `caller`: every assignment on it ends, and
-    /// with each every one granted under it.
-    ///
-    /// # Errors
-    ///
-    /// [`AppendError`]: a task already finished is refused.
-    pub fn finish_task(
-        &self,
-        caller: Option<&AgentId>,
-        task: &TaskId,
-        outcome: TaskOutcome,
-        note: Option<&str>,
-    ) -> Result<u64, AppendError> {
-        self.append(&NewEvent::Task {
-            task: task.clone(),
-            actor: actor(caller),
-            change: TaskChange::Finished(TaskFinished {
-                outcome,
-                note: note.map(str::to_owned),
-            }),
-        })
-    }
+/// Finishes `task` as `outcome`, with `note`, in `tx`: every assignment on it ends, and with each
+/// every one granted under it.
+///
+/// # Errors
+///
+/// [`AppendError`]: a task already finished is refused.
+pub(crate) fn finish_task(
+    tx: &LayerTx<'_>,
+    task: &TaskId,
+    outcome: TaskOutcome,
+    note: Option<&str>,
+) -> Result<u64, AppendError> {
+    change_task(
+        tx,
+        task.as_str(),
+        None,
+        &TaskChange::Finished(TaskFinished {
+            outcome,
+            note: note.map(str::to_owned),
+        }),
+    )
+}
 
-    /// Moves `task` to `owner`, the human as `None`, delegated from `delegated_from`: the system's
-    /// doing, as a subtask moves up when its owner no longer holds it.
-    ///
-    /// # Errors
-    ///
-    /// [`AppendError`].
-    pub fn change_owner(
-        &self,
-        task: &TaskId,
-        owner: Option<AgentId>,
-        delegated_from: Option<AssignmentId>,
-    ) -> Result<u64, AppendError> {
-        self.append(&NewEvent::Task {
-            task: task.clone(),
-            actor: "system".to_owned(),
-            change: TaskChange::OwnerChanged(TaskOwnerChanged {
-                owner_agent_id: owner,
-                delegated_from,
-            }),
-        })
-    }
+/// Moves `task` to `owner`, the human as `None`, delegated from `delegated_from`, in `tx`, as a
+/// subtask moves up when its owner no longer holds it: the doing of whoever `tx` writes for, whose
+/// act stranded it, or the system's at start or when an agent closes.
+///
+/// # Errors
+///
+/// [`AppendError`].
+pub(crate) fn change_owner(
+    tx: &LayerTx<'_>,
+    task: &TaskId,
+    owner: Option<AgentId>,
+    delegated_from: Option<AssignmentId>,
+) -> Result<u64, AppendError> {
+    change_task(
+        tx,
+        task.as_str(),
+        None,
+        &TaskChange::OwnerChanged(TaskOwnerChanged {
+            owner_agent_id: owner,
+            delegated_from,
+        }),
+    )
 }
 
 #[cfg(test)]

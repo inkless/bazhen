@@ -24,6 +24,7 @@ use crate::agents::{Agents, AgentsDeps, prompts};
 use crate::budget::{Budget, Machine, roomy};
 use crate::callers::Caller;
 use crate::config::LaunchLimits;
+use crate::layer::{ActingCore, Launcher, RouteCore, WorkCore};
 use crate::mail::{PushTo, Queued};
 use crate::routes::path_id::PathId;
 use crate::routes::{Shared, Stop};
@@ -208,6 +209,60 @@ impl Daemon {
     /// The daemon's store.
     pub fn store(&self) -> Store {
         Store::of(self.shared.store.clone())
+    }
+
+    /// The handle the routes of the layer named `layer` act through for `caller`, the human as
+    /// `None`, launching on the daemon's agents: what a layer's test writes and reads with.
+    ///
+    /// # Errors
+    ///
+    /// The store wasn't opened with a layer of that name.
+    pub fn try_acting(
+        &self,
+        layer: &'static str,
+        caller: Option<AgentId>,
+    ) -> Result<ActingCore, Failed> {
+        Ok(self.route_core(layer)?.acting_for(&Caller(caller)))
+    }
+
+    /// The handle the layer named `layer` writes through as the system, as its hooks do.
+    ///
+    /// # Errors
+    ///
+    /// The store wasn't opened with a layer of that name.
+    pub fn try_system(&self, layer: &'static str) -> Result<WorkCore, Failed> {
+        let owner = self.owner(layer)?;
+        Ok(WorkCore::new(
+            self.shared.store.clone(),
+            owner,
+            layer,
+            self.launcher(),
+        ))
+    }
+
+    fn route_core(&self, layer: &'static str) -> Result<RouteCore, Failed> {
+        let owner = self.owner(layer)?;
+        Ok(RouteCore::new(
+            self.shared.store.clone(),
+            owner,
+            layer,
+            self.launcher(),
+        ))
+    }
+
+    fn owner(&self, layer: &str) -> Result<bazhen_store::Owner, Failed> {
+        self.shared
+            .store
+            .owner(layer)
+            .ok_or_else(|| Failed::from(format!("the store has no layer {layer}")))
+    }
+
+    fn launcher(&self) -> Launcher {
+        let launcher = Launcher::default();
+        if let Some(agents) = &self.shared.agents {
+            launcher.get_or_init(|| Arc::clone(agents));
+        }
+        launcher
     }
 
     /// Sends `body` to `to` under `key`, as `caller`, and waits for any push it starts; answers
