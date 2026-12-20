@@ -1,7 +1,6 @@
 //! What the daemon's own tests share, beyond what `testing` gives every crate's, and those under
 //! the names they had before it did, each failing as a panic.
 
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -112,7 +111,7 @@ pub(crate) struct FullBacklog {
 
 #[cfg(target_os = "linux")]
 impl FullBacklog {
-    pub(crate) fn at(socket: &Path) -> Self {
+    pub(crate) fn at(socket: &std::path::Path) -> Self {
         let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
         // Linux takes a second listen as the backlog's new length.
         rustix::net::listen(&listener, 0).unwrap();
