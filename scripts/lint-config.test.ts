@@ -29,25 +29,41 @@ describe("generated oxlint config", () => {
       protocol.filter((group) => /^@bazhen\/[^/*]+$/.test(group)),
       protocol.filter((group) => group.includes("web")),
     ]).toEqual([
-      ["@bazhen/web"],
-      ["@bazhen/web", "@bazhen/web/**", "**/apps/web/**", "**/web/src/**"],
+      ["@bazhen/web", "@bazhen/web-ui"],
+      [
+        "@bazhen/web",
+        "@bazhen/web/**",
+        "**/apps/web/**",
+        "**/web/src/**",
+        "@bazhen/web-ui",
+        "@bazhen/web-ui/**",
+        "**/packages/web-ui/**",
+        "**/web-ui/src/**",
+      ],
     ]);
   });
 
-  it("lets apps/web take React Aria only through its wrappers in src/ui", () => {
+  it("lets apps/web take React Aria only through the wrappers in packages/web-ui", () => {
     expect([
       banned("apps/web/**/*.ts").includes("react-aria-components"),
-      banned("apps/web/src/ui/**/*.ts").includes("react-aria-components"),
-      banned("apps/web/src/ui/**/*.ts").includes("**/packages/protocol/**"),
+      banned("packages/web-ui/**/*.ts").includes("react-aria-components"),
+      banned("packages/web-ui/**/*.ts").includes("**/packages/protocol/**"),
     ]).toEqual([true, false, true]);
   });
 
-  it("lets only the toast's two modules in src/ui take React Stately, and nothing outside src/ui", () => {
+  it("keeps packages/web-ui from importing the web app, by name or by path", () => {
+    expect([
+      banned("packages/web-ui/**/*.ts").includes("@bazhen/web"),
+      banned("packages/web-ui/**/*.ts").includes("**/apps/web/**"),
+    ]).toEqual([true, true]);
+  });
+
+  it("lets only the toast's two modules in packages/web-ui take React Stately", () => {
     expect([
       takesState("apps/web/**/*.ts"),
-      takesState("apps/web/src/ui/**/*.ts"),
-      takesState("apps/web/src/ui/toasts.ts"),
-      takesState("apps/web/src/ui/Toast.tsx"),
+      takesState("packages/web-ui/**/*.ts"),
+      takesState("packages/web-ui/src/toasts.ts"),
+      takesState("packages/web-ui/src/Toast.tsx"),
     ]).toEqual([false, false, true, true]);
   });
 
@@ -71,11 +87,11 @@ describe("the guards' exemptions", () => {
 });
 
 describe("the web app's storage ban", () => {
-  it("covers all of apps/web/src, and lifts only for its storage module", () => {
+  it("covers the app's and the design system's source, and lifts only for storage.ts", () => {
     const banning = config.overrides.filter((o) => Array.isArray(o.rules["no-restricted-globals"]));
     const lifting = config.overrides.filter((o) => o.rules["no-restricted-properties"] === "off");
     expect([banning.flatMap((o) => o.files), lifting.flatMap((o) => o.files)]).toEqual([
-      ["apps/web/src/**"],
+      ["apps/web/src/**", "packages/web-ui/src/**"],
       [DEVICE_STORAGE],
     ]);
   });
@@ -85,10 +101,15 @@ const overridesWith = (value: string) =>
   config.overrides.filter((o) => o.rules["bazhen/icon-only"] === value).flatMap((o) => o.files);
 
 describe("the web app's icon rule", () => {
-  it("is on for every ts and tsx of apps/web/src, and off for Icon alone", () => {
+  it("is on for the app's and the design system's ts and tsx, and off for Icon alone", () => {
     expect([overridesWith("error"), overridesWith("off")]).toEqual([
-      ["apps/web/src/**/*.ts", "apps/web/src/**/*.tsx"],
-      ["apps/web/src/ui/Icon.tsx"],
+      [
+        "apps/web/src/**/*.ts",
+        "apps/web/src/**/*.tsx",
+        "packages/web-ui/src/**/*.ts",
+        "packages/web-ui/src/**/*.tsx",
+      ],
+      ["packages/web-ui/src/Icon.tsx"],
     ]);
     expect(config.rules["bazhen/icon-only"]).toBe("off");
   });

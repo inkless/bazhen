@@ -1,9 +1,9 @@
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { applyTheme } from "../ui/theme.ts";
-import tokens from "../ui/tokens.generated.css?raw";
-import "../ui/tokens.generated.css";
-import "../ui/ui.css";
+import { applyTheme } from "@bazhen/web-ui/theme.ts";
+import tokens from "@bazhen/web-ui/tokens.generated.css?raw";
+import "@bazhen/web-ui/tokens.generated.css";
+import "@bazhen/web-ui/ui.css";
 import "./gallery.css";
 import { Failed, StoryCanvas } from "./Frame.tsx";
 import { GalleryPage } from "./GalleryPage.tsx";
@@ -12,12 +12,20 @@ import { coarseDeclarations, parseView, storyIndex, type Story } from "./gallery
 
 /**
  * Dev only (`/gallery.html` on the Vite dev server or `make gallery-preview`): every story, from
- * `*.stories.tsx`, or one alone with the page pinned to its scheme as the app pins a device's.
+ * the app's and the design system's `*.stories.tsx`, or one alone with the page pinned to its
+ * scheme as the app pins a device's.
  */
 function page(): ReactNode {
   let stories: Story[];
   try {
-    stories = storyIndex(import.meta.glob("../**/*.stories.tsx", { eager: true }));
+    stories = storyIndex(
+      import.meta.glob(
+        ["../**/*.stories.tsx", "../../../../packages/web-ui/src/**/*.stories.tsx"],
+        {
+          eager: true,
+        },
+      ),
+    );
   } catch (error) {
     return <Failed>{error instanceof Error ? error.message : String(error)}</Failed>;
   }

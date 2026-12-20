@@ -6,7 +6,7 @@ import {
   type Agent,
   type StateSnapshot,
 } from "@bazhen/protocol/web";
-import { TONES } from "../ui/tone.ts";
+import { TONES } from "@bazhen/web-ui/tone.ts";
 import {
   STATE_TONE,
   agentActions,

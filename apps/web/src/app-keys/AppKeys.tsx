@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { isApple } from "../ui/keys.ts";
+import { isApple } from "@bazhen/web-ui/keys.ts";
 import type { AppAction } from "./actions.ts";
 import { type AppKeyHandlers, appKeyHandlers, behindModal, listenForAppKeys } from "./listen.ts";
 import { DEFAULT_BINDINGS } from "./table.ts";

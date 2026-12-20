@@ -1,5 +1,5 @@
 import { wantsKeyBar, type Device } from "./terminal/bar-keys.ts";
-import { isApple } from "./ui/keys.ts";
+import { isApple } from "@bazhen/web-ui/keys.ts";
 
 /**
  * The key bar's device, and whether its browser is a mobile one, which an Android tablet asking

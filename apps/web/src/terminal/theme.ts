@@ -1,6 +1,6 @@
 import type { ITheme } from "@xterm/xterm";
 import type { Agent, TuiTheme } from "@bazhen/protocol/web";
-import { terminalColours, type Resolved } from "../ui/token-values.ts";
+import { terminalColours, type Resolved } from "@bazhen/web-ui/token-values.ts";
 
 const ANSI_TOKEN = "color-terminal-ansi-";
 /** `bright-red` as xterm.js names it, `brightRed`. */

@@ -3,7 +3,7 @@
 // the caller reads the files. scripts/tokens.ts writes the platforms' outputs from what this
 // resolves.
 
-import { inSrgb, toHex } from "../apps/web/src/ui/token-sheet.ts";
+import { inSrgb, toHex } from "../packages/web-ui/src/token-sheet.ts";
 
 export type Json =
   | null

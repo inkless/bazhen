@@ -6,7 +6,7 @@ import type {
   StateSnapshot,
 } from "@bazhen/protocol/web";
 import { agentLabelOf } from "../fleet/model.ts";
-import type { Tone } from "../ui/tone.ts";
+import type { Tone } from "@bazhen/web-ui/tone.ts";
 
 export interface InboxRow {
   readonly item: Attention;

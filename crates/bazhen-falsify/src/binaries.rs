@@ -32,7 +32,7 @@ pub struct Binaries {
 /// from the repository's root (`apps/daemon/src/main.ts`, which a test spawns), lead to, followed
 /// to their end; and whether any of them names a file under `SHADOW` by its URL. An import is
 /// relative, the first path it may name that `read` finds, or a workspace package's, as `exports`
-/// maps it to a file. `read` returns a file's text, or `None` where there is none.
+/// maps it to a file (`export_of`). `read` returns a file's text, or `None` where there is none.
 ///
 /// # Errors
 ///
@@ -68,7 +68,7 @@ pub fn binaries_of(
         for import in refs.imports {
             let imported = match import {
                 Import::Relative(named) => named.into_iter().find(|c| read(c).is_some()),
-                Import::Bare { specifier, .. } => exports.get(&specifier).cloned(),
+                Import::Bare { specifier, .. } => export_of(exports, &specifier),
             };
             visit(imported, own && path == test_path, &mut queue);
         }
@@ -77,6 +77,28 @@ pub fn binaries_of(
         }
     }
     Ok(found)
+}
+
+/// The file `exports` maps a package specifier to: the key that is the specifier, or else the key
+/// with one `*` that matches it, the longest before its `*` winning, as Node picks a subpath
+/// pattern, its `*` put into the file's (`@bazhen/web-ui/*` → `packages/web-ui/src/*`).
+#[must_use]
+pub fn export_of(exports: &BTreeMap<String, String>, specifier: &str) -> Option<String> {
+    if let Some(file) = exports.get(specifier) {
+        return Some(file.clone());
+    }
+    exports
+        .iter()
+        .filter_map(|(key, file)| {
+            let (before, after) = key.split_once('*')?;
+            let matched = specifier
+                .strip_prefix(before)?
+                .strip_suffix(after)
+                .filter(|m| !m.is_empty())?;
+            Some((before.len(), file.replacen('*', matched, 1)))
+        })
+        .max_by_key(|(len, _)| *len)
+        .map(|(_, file)| file)
 }
 
 /// The folders under `target/` a test runs a binary from, each with the cargo profile that fills
@@ -274,12 +296,20 @@ mod tests {
                 "tests/x/package.test.ts",
                 refs(vec![bare("@bazhen/d/h")], &[], &[]),
             ),
+            (
+                "tests/x/pattern.test.ts",
+                refs(vec![bare("@bazhen/k/w.ts")], &[], &[]),
+            ),
+            ("apps/k/src/w.ts", refs(vec![], &["release/w"], &[])),
         ] {
             reader.refs.insert(path.to_owned(), found);
         }
         let read = |path: &str| reader.refs.contains_key(path).then(String::new);
-        let exports: BTreeMap<String, String> =
-            [("@bazhen/d/h".to_owned(), "apps/d/src/h.ts".to_owned())].into();
+        let exports: BTreeMap<String, String> = [
+            ("@bazhen/d/h".to_owned(), "apps/d/src/h.ts".to_owned()),
+            ("@bazhen/k/*".to_owned(), "apps/k/src/*".to_owned()),
+        ]
+        .into();
         let of = |test: &str| binaries_of(test, &read, &exports, &reader);
         let both = |direct: &[&str], reached: &[&str]| Binaries {
             direct: strings(direct),
@@ -290,6 +320,7 @@ mod tests {
             [
                 of("tests/x/a.test.ts")?,
                 of("tests/x/package.test.ts")?,
+                of("tests/x/pattern.test.ts")?,
                 of("tests/x/spawns.test.ts")?,
             ],
             [
@@ -298,10 +329,48 @@ mod tests {
                     &["debug/b", "release/c", "release/d"]
                 ),
                 both(&["release-holder/h"], &["release-holder/h"]),
+                both(&["release/w"], &["release/w"]),
                 both(&[], &["release-holder/h"]),
             ]
         );
         Ok(())
+    }
+
+    #[test]
+    fn maps_a_specifier_by_its_own_key_or_else_by_the_longest_pattern_that_matches_it() {
+        let exports: BTreeMap<String, String> = [
+            ("@a/ui/*", "packages/ui/src/*"),
+            ("@a/ui/deep/*", "packages/ui/deep/*"),
+            ("@a/ui/x.ts", "packages/ui/own.ts"),
+            ("@a/css/*.css", "packages/css/styles/*.css"),
+            ("@a/p", "packages/p/src/index.ts"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect();
+        let of = |specifier: &str| export_of(&exports, specifier);
+        assert_eq!(
+            [
+                of("@a/ui/Button.tsx"),
+                of("@a/ui/deep/y.ts"),
+                of("@a/ui/x.ts"),
+                of("@a/css/base.css"),
+                of("@a/p"),
+            ],
+            [
+                Some("packages/ui/src/Button.tsx".to_owned()),
+                Some("packages/ui/deep/y.ts".to_owned()),
+                Some("packages/ui/own.ts".to_owned()),
+                Some("packages/css/styles/base.css".to_owned()),
+                Some("packages/p/src/index.ts".to_owned()),
+            ]
+        );
+        // Controls: nothing for the pattern's `*` to stand for, a suffix the pattern lacks, and a
+        // package no key names.
+        assert_eq!(
+            [of("@a/ui/"), of("@a/css/base.ts"), of("@a/q/x.ts")],
+            [None, None, None]
+        );
     }
 
     #[test]

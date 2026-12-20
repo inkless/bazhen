@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { pairDevice, Refused } from "./api.ts";
-import { Button } from "./ui/Button.tsx";
+import { Button } from "@bazhen/web-ui/Button.tsx";
 
 const MESSAGES: Partial<Record<NonNullable<Refused["code"]>, string>> = {
   pairing_failed: "That code is wrong or has expired. Run bazhen devices pair again for a new one.",

@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { cssDeclarations } from "../apps/web/src/ui/token-sheet.ts";
+import { cssDeclarations } from "../packages/web-ui/src/token-sheet.ts";
 import { isMain } from "./is-main.ts";
 import {
   SIGNAL_CHOKEPOINTS,
@@ -80,13 +80,18 @@ const SIBLING_TESTS = [".test.ts", ".test.tsx", ".medium.test.ts", ".medium.test
 /** The web's stories are covered by the gallery's smoke test, which opens every one of them. */
 const STORIES_TEST = "tests/e2e/gallery.spec.ts";
 
+/** Where the gallery finds story files: the web app's source and the design system's. */
+const STORY_DIRS = ["apps/web/src/", "packages/web-ui/src/"];
+
 /** The test that covers a source file from elsewhere than beside it, if one does. */
 export const coveringTest = (
   file: string,
   elsewhere: Readonly<Record<string, string>>,
 ): string | undefined =>
   elsewhere[file] ??
-  (file.startsWith("apps/web/src/") && file.endsWith(".stories.tsx") ? STORIES_TEST : undefined);
+  (STORY_DIRS.some((dir) => file.startsWith(dir)) && file.endsWith(".stories.tsx")
+    ? STORIES_TEST
+    : undefined);
 
 function checkSiblingTests(): void {
   const dirs = readdirSync(join(root, "packages"))
@@ -120,8 +125,9 @@ function checkSiblingTests(): void {
   }
 }
 
-// apps/web's screens use only its semantic tokens (docs/standards/ui.md); oxlint doesn't read CSS.
-const TOKENS_CSS = "apps/web/src/ui/tokens.generated.css";
+// The web's screens and widgets use only its semantic tokens (docs/standards/ui.md); oxlint doesn't
+// read CSS.
+const TOKENS_CSS = "packages/web-ui/src/tokens.generated.css";
 const COLOUR_FUNCTION = /\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(/i;
 const HEX_COLOUR = /(#|%23)[0-9a-f]{3,8}\b/i;
 const NAMED_COLOURS = new Set(
@@ -157,7 +163,7 @@ const SYSTEM_COLOURS = new Set(
 const FORCED_COLOURS = "@media (forced-colors: active)";
 const BORDER_STYLE = /\b(solid|dashed|dotted|double|groove|ridge|inset|outset)\b/;
 /** The generated tokens, and the code that draws every token from them. */
-const TOKEN_FILES = new Set([TOKENS_CSS, "apps/web/src/ui/token-sheet.ts"]);
+const TOKEN_FILES = new Set([TOKENS_CSS, "packages/web-ui/src/token-sheet.ts"]);
 /**
  * The app icon, which the browser and the OS draw as an image outside any page, where no token
  * resolves. docs/standards/ui.md, under Adding a colour, names the palette steps it holds.
@@ -272,9 +278,12 @@ export function terminalTokenStrays(
     );
 }
 
-/** apps/web's stylesheets, scripts and markup, its tests and its builds left out. */
+/**
+ * The web's stylesheets, scripts and markup, its app's and its design system's, its tests and its
+ * builds left out.
+ */
 const webFiles = () =>
-  filesUnder("apps/web")
+  [...filesUnder("apps/web"), ...filesUnder("packages/web-ui")]
     .filter((f) => !/\/(node_modules|dist|dist-gallery|dist-types)\//.test(f))
     .filter((f) => /\.(css|tsx?|html|svg)$/.test(f) && !/\.test\.tsx?$/.test(f));
 
@@ -693,9 +702,11 @@ export function suppressionFailures(path: string, source: string): string[] {
   );
 }
 
-// Every widget in apps/web/src/ui has a story in the gallery (docs/standards/ui.md), which is what
+// Every widget in packages/web-ui has a story in the gallery (docs/standards/ui.md), which is what
 // its screenshots and axe run read.
-const UI_DIR = "apps/web/src/ui/";
+const UI_DIR = "packages/web-ui/src/";
+/** How a module outside it names one of its files: the package's exports map `./*` to `./src/*`. */
+const UI_PACKAGE = "@bazhen/web-ui/";
 const IDENTIFIER = "[A-Za-z_$][\\w$]*";
 const VALUE_EXPORT = new RegExp(
   `^export\\s+(?:default\\s+)?(?:declare\\s+)?(?:async\\s+)?(?:abstract\\s+)?` +
@@ -706,13 +717,13 @@ const NAMED_IMPORT = /import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["']([^"']+)["']
 const DEFAULT_IMPORT = new RegExp(`import\\s+(${IDENTIFIER})\\s*from\\s*["']([^"']+)["']`, "g");
 const STORY_META = new RegExp(`export\\s+default\\s*\\{[^}]*?\\bcomponent\\s*:\\s*(${IDENTIFIER})`);
 
-/** What a generator writes into `ui/`: data that a component with a story draws. */
-const GENERATED_UI = new Set(["apps/web/src/ui/icons.generated.tsx"]);
+/** What a generator writes into the design system: data that a component with a story draws. */
+const GENERATED_UI = new Set(["packages/web-ui/src/icons.generated.tsx"]);
 
 /** What stories are written with: no widget, so it has no story of its own. */
-const STORY_KIT = "apps/web/src/ui/story-kit.tsx";
+const STORY_KIT = "packages/web-ui/src/story-kit.tsx";
 
-/** A source file in `ui/` whose components need stories. */
+/** A source file of the design system whose components need stories. */
 const isWidgetFile = (file: string) =>
   file.startsWith(UI_DIR) &&
   /\.tsx?$/.test(file) &&
@@ -725,26 +736,29 @@ const STATIC_IMPORT = /\bimport\s*(type\b\s*)?([^;]*?)\s*from\s*["']([^"']+)["']
 const RE_EXPORT = /\bexport\s*(?:type\b\s*)?(?:\*|\{)[^;]*?from\s*["']([^"']+)["']/g;
 const DYNAMIC_IMPORT = /(?<!\btypeof\s*)\bimport\s*\(/g;
 
-/** Whether a `.ts` file in `ui/` may take values from `spec`: none of them makes an element. */
+/**
+ * Whether a `.ts` file of the design system may take values from `spec`: none of them makes an
+ * element.
+ */
 const takesValuesFrom = (spec: string) =>
   spec === "react" ||
   spec === "./tokens.generated.json" ||
   (/^\.\.?\//.test(spec) && spec.endsWith(".ts"));
 
 /**
- * The values a `.ts` file in `ui/` may take from a module it otherwise may not, by name: each holds
- * state and makes no element. React Aria's toast queue is the one, since the app keeps a single
- * queue outside any component.
+ * The values a `.ts` file of the design system may take from a module it otherwise may not, by
+ * name: each holds state and makes no element. React Aria's toast queue is the one, since the app
+ * keeps a single queue outside any component.
  */
 const STATE_VALUES: Readonly<Record<string, readonly string[]>> = {
   "react-stately": ["ToastQueue"],
 };
 
 /**
- * What a `.ts` file in `ui/` takes that could make an element. Components live in `.tsx` files,
- * which the story check reads, so a `.ts` file there takes types from anywhere but values only from
- * react's hooks, other `.ts` modules, the generated tokens and `STATE_VALUES`, and re-exports and
- * loads nothing.
+ * What a `.ts` file of the design system takes that could make an element. Components live in
+ * `.tsx` files, which the story check reads, so a `.ts` file there takes types from anywhere but
+ * values only from react's hooks, other `.ts` modules, the generated tokens and `STATE_VALUES`, and
+ * re-exports and loads nothing.
  */
 function elementImports(source: string): string[] {
   const code = stripComments(source);
@@ -799,7 +813,10 @@ function storyComponent(file: string, source: string): string | undefined {
   const code = stripComments(source);
   const local = STORY_META.exec(code)?.[1];
   if (local === undefined) return undefined;
-  const from = (spec: string) => posix.normalize(posix.join(posix.dirname(file), spec));
+  const from = (spec: string) =>
+    spec.startsWith(UI_PACKAGE)
+      ? `${UI_DIR}${spec.slice(UI_PACKAGE.length)}`
+      : posix.normalize(posix.join(posix.dirname(file), spec));
   for (const [, names = "", spec = ""] of code.matchAll(NAMED_IMPORT)) {
     for (const name of names.split(",")) {
       const [imported = "", as = imported] = name
@@ -816,9 +833,9 @@ function storyComponent(file: string, source: string): string | undefined {
 }
 
 /**
- * Each value `ui/` exports that no story covers, and each export the check can't name. A story
- * covers an export when its default export's `component` is imported from the export's file under
- * the export's name. `ui` and `stories` are sources keyed by repository-relative path.
+ * Each value the design system exports that no story covers, and each export the check can't name.
+ * A story covers an export when its default export's `component` is imported from the export's file
+ * under the export's name. `ui` and `stories` are sources keyed by repository-relative path.
  */
 export function storyGaps(
   ui: Readonly<Record<string, string>>,
@@ -876,7 +893,7 @@ const sourcesOf = (files: string[]) =>
   Object.fromEntries(files.map((f) => [f, readFileSync(join(root, f), "utf8")]));
 
 function checkStories(): void {
-  const web = filesUnder("apps/web/src");
+  const web = STORY_DIRS.flatMap((dir) => filesUnder(dir.slice(0, -1)));
   failures.push(
     ...storyGaps(
       sourcesOf(web.filter(isWidgetFile)),

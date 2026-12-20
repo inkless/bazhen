@@ -309,8 +309,8 @@ Every new test must be shown to fail without the code it covers.
   literal title. A line names a test written with `.each` or `.for` by its title as written,
   placeholders and all, never by one case's title, and the names of the `describe` blocks around
   it, if it gives them, as written too; one line controls every case:
-  `Control: apps/web/src/ui/token-sheet.test.ts › the %s terminal set › %s on %s is readable text
-  in the set (4.5:1): <what you broke> -> <how every case failed>`.
+  `Control: packages/web-ui/src/token-sheet.test.ts › the %s terminal set › %s on %s is readable
+  text in the set (4.5:1): <what you broke> -> <how every case failed>`.
 
   The corpus's new cases are still matched by name alone when the base's corpus can't be read,
   and their break doesn't run: falsify checks that a `Control:` names them, prints why beside

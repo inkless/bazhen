@@ -3,8 +3,8 @@ import type { Agent } from "@bazhen/protocol/web";
 import { respawnAgent, signalAgent } from "../api.ts";
 import type { StartTheme } from "../terminal/settings.ts";
 import { inOtherTheme } from "../terminal/theme.ts";
-import { Button } from "../ui/Button.tsx";
-import { ConfirmDialog } from "../ui/ConfirmDialog.tsx";
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
 import { agentLabel, themeRespawn } from "./model.ts";
 
 /**

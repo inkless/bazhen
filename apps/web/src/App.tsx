@@ -8,11 +8,11 @@ import { Pairing } from "./Pairing.tsx";
 import { inTerminal } from "./terminal/focus.ts";
 import { KeyBar } from "./terminal/KeyBar.tsx";
 import { pageTheme } from "./theme.ts";
-import { Button } from "./ui/Button.tsx";
-import { StatusChip } from "./ui/StatusChip.tsx";
-import { ThemeSwitch } from "./ui/ThemeSwitch.tsx";
-import { guardPan } from "./ui/pan-guard.ts";
-import { followViewport } from "./ui/viewport.ts";
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
+import { ThemeSwitch } from "@bazhen/web-ui/ThemeSwitch.tsx";
+import { guardPan } from "@bazhen/web-ui/pan-guard.ts";
+import { followViewport } from "@bazhen/web-ui/viewport.ts";
 
 type Status =
   | { kind: "loading" }

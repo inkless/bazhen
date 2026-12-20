@@ -18,7 +18,9 @@ describe("design/icons", () => {
     const module = renderModule(
       Object.fromEntries(names.map((name) => [name, parseIcon(name, read(`${name}.svg`))])),
     );
-    expect(readFileSync(join(root, "apps/web/src/ui/icons.generated.tsx"), "utf8")).toBe(module);
+    expect(readFileSync(join(root, "packages/web-ui/src/icons.generated.tsx"), "utf8")).toBe(
+      module,
+    );
   });
 
   it("is listed in its README, and the README lists nothing else", () => {

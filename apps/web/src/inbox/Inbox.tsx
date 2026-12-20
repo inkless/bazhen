@@ -6,8 +6,8 @@ import {
   type StateSnapshot,
 } from "@bazhen/protocol/web";
 import { answer, dismiss, dismissNotice, reply, resend } from "../api.ts";
-import { Button } from "../ui/Button.tsx";
-import { StatusChip } from "../ui/StatusChip.tsx";
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import {
   CLOSED,
   KINDS,

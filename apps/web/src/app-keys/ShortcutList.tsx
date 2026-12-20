@@ -1,10 +1,10 @@
 import { useId, useState } from "react";
-import { isApple } from "../ui/keys.ts";
-import { Button } from "../ui/Button.tsx";
-import { Kbd } from "../ui/Kbd.tsx";
-import { SearchField } from "../ui/SearchField.tsx";
-import { SegmentedControl } from "../ui/SegmentedControl.tsx";
-import { Sheet } from "../ui/Sheet.tsx";
+import { isApple } from "@bazhen/web-ui/keys.ts";
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { Kbd } from "@bazhen/web-ui/Kbd.tsx";
+import { SearchField } from "@bazhen/web-ui/SearchField.tsx";
+import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
+import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import { useAppKey } from "./AppKeys.tsx";
 import { type ShortcutGroup, shortcutGroups } from "./shortcuts.ts";
 import { chordFor } from "./table.ts";

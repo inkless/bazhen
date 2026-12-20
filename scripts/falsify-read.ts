@@ -191,8 +191,10 @@ export const manifestNames = (manifest: string): string[] =>
 
 /**
  * The file each workspace package specifier names, from each package's `exports` map, as
- * `@bazhen/protocol/id` → `packages/protocol/src/id.ts`. `manifests` are the packages' folders
- * and their package.json text. A package.json that isn't JSON is why, by its folder.
+ * `@bazhen/protocol/id` → `packages/protocol/src/id.ts`. A subpath pattern stays one, its `*` in
+ * both (`@bazhen/web-ui/*` → `packages/web-ui/src/*`), for falsify to match an import against;
+ * a subpath the map withholds (`null`) names no file. `manifests` are the packages' folders and
+ * their package.json text. A package.json that isn't JSON is why, by its folder.
  */
 export function workspaceExports(manifests: [string, string][]): Record<string, string> | string {
   const files: Record<string, string> = {};

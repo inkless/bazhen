@@ -1,5 +1,5 @@
-import { ToggleButton } from "../ui/ToggleButton.tsx";
-import type { Scheme } from "../ui/token-sheet.ts";
+import { ToggleButton } from "@bazhen/web-ui/ToggleButton.tsx";
+import type { Scheme } from "@bazhen/web-ui/token-sheet.ts";
 import { Failed, StoryCanvas } from "./Frame.tsx";
 import { frameUrl, indexUrl, type Input, type Story } from "./gallery.ts";
 

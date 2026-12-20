@@ -2,11 +2,11 @@ import { useState } from "react";
 import { ShellName, type Shell } from "@bazhen/protocol/web";
 import { closeShell, Refused, renameShell, restartShell, unlinkShell } from "../api.ts";
 import { TerminalView } from "../terminal/TerminalView.tsx";
-import { Button } from "../ui/Button.tsx";
-import { ConfirmDialog } from "../ui/ConfirmDialog.tsx";
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
 import { AttachCommand } from "../fleet/AttachCommand.tsx";
 import { STATE_TONE, restartNote } from "../fleet/model.ts";
-import { StatusChip } from "../ui/StatusChip.tsx";
+import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { useAction } from "./action.ts";
 import { failedToStart, shellLabel } from "./model.ts";
 

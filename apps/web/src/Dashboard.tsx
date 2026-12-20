@@ -37,7 +37,7 @@ import { AgentTasks, TaskPage, TasksView } from "./tasks/Tasks.tsx";
 import { deviceStorage } from "./storage.ts";
 import { watchDaemonKeys } from "./terminal/daemon-keys.ts";
 import { newTerminalTheme } from "./terminal/settings.ts";
-import { Button } from "./ui/Button.tsx";
+import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ONE_PANE, useMediaQuery } from "./shells/layout.ts";
 import { ShellPane } from "./shells/ShellPane.tsx";
 import { ShellsRail } from "./shells/ShellsRail.tsx";

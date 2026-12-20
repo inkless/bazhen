@@ -1,7 +1,7 @@
 import { Component, useEffect, type ReactNode } from "react";
-import type { Scheme } from "../ui/token-sheet.ts";
+import type { Scheme } from "@bazhen/web-ui/token-sheet.ts";
 import type { Story } from "./gallery.ts";
-import { SchemeContext } from "../ui/story-kit.tsx";
+import { SchemeContext } from "@bazhen/web-ui/story-kit.tsx";
 
 /** What the page's `<html>` says once a story has drawn, or failed to: what tests wait for. */
 const markStory = (state: "ready" | "failed") => {

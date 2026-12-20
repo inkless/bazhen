@@ -3,8 +3,8 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { linkAppFiles, thisPlatform } from "./install.ts";
 import { startPageFaces } from "./terminal/font.ts";
-import "./ui/tokens.generated.css";
-import "./ui/ui.css";
+import "@bazhen/web-ui/tokens.generated.css";
+import "@bazhen/web-ui/ui.css";
 import "./app.css";
 
 linkAppFiles(document, thisPlatform());

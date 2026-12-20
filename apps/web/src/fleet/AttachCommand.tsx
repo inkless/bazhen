@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Button } from "../ui/Button.tsx";
+import { Button } from "@bazhen/web-ui/Button.tsx";
 
 /** The escape hatch: a command to attach a terminal emulator of the user's own (§4.5). */
 export function AttachCommand({ command }: { command: string }) {

@@ -20,7 +20,7 @@ import { holdsTerminalFocus } from "./focus.ts";
 import { keepInputAtCursor, watchSize } from "./input-at-cursor.ts";
 import { swallowAnswered } from "./queries.ts";
 import { closeNotice, offersInstall, pageNow, thisPlatform } from "../install.ts";
-import { isApple } from "../ui/keys.ts";
+import { isApple } from "@bazhen/web-ui/keys.ts";
 import { matchKey } from "./keymap.ts";
 import { statusText, type Status } from "./status.ts";
 import { Backoff } from "./reconnect.ts";
@@ -38,7 +38,7 @@ import { loadSettings, type TerminalSettings } from "./settings.ts";
 import { deviceStorage } from "../storage.ts";
 import { attachTakeover } from "./takeover.ts";
 import { terminalTheme } from "./theme.ts";
-import { LiveStatus } from "../ui/LiveStatus.tsx";
+import { LiveStatus } from "@bazhen/web-ui/LiveStatus.tsx";
 
 interface Report {
   readonly status: Status;

@@ -39,8 +39,8 @@ import {
 import { readWoff2, sha256 } from "./woff2.ts";
 
 export const RESOLVER = "design/tokens/bazhen.resolver.json";
-export const CSS_OUT = "apps/web/src/ui/tokens.generated.css";
-export const JSON_OUT = "apps/web/src/ui/tokens.generated.json";
+export const CSS_OUT = "packages/web-ui/src/tokens.generated.css";
+export const JSON_OUT = "packages/web-ui/src/tokens.generated.json";
 
 export const FONTS_DIR = "design/fonts";
 /** Where the page ships a bundled family's licence. */

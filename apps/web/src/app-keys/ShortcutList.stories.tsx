@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ShortcutList, type ShortcutListProps } from "./ShortcutList.tsx";
-import type { StoryMeta } from "../ui/story-kit.tsx";
+import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 
 export default { title: "ShortcutList", component: ShortcutList } satisfies StoryMeta;
 

@@ -5,14 +5,14 @@ import { useAppKey } from "../app-keys/AppKeys.tsx";
 import { stepThrough } from "../app-keys/step.ts";
 import { deviceStorage } from "../storage.ts";
 import { newTerminalTheme } from "../terminal/settings.ts";
-import { Button } from "../ui/Button.tsx";
-import { Tabs } from "../ui/Tabs.tsx";
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import { useAction } from "./action.ts";
 import { dockLayout, useDockLayout } from "./layout.ts";
 import { isBusy, linkedShells, shellLabel } from "./model.ts";
 import { STATE_TONE, agentLabel } from "../fleet/model.ts";
-import { Lamp } from "../ui/Lamp.tsx";
-import { StatusChip } from "../ui/StatusChip.tsx";
+import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
+import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { ShellPane } from "./ShellPane.tsx";
 
 /** The tab that holds the agent's own TUI where the screen is too narrow for both. */

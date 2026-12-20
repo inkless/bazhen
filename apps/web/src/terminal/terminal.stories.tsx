@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Terminal as Xterm } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import type { TuiTheme } from "@bazhen/protocol/web";
-import { contrast, tokenVar } from "../ui/token-sheet.ts";
-import { terminalColours, type Resolved } from "../ui/token-values.ts";
+import { contrast, tokenVar } from "@bazhen/web-ui/token-sheet.ts";
+import { terminalColours, type Resolved } from "@bazhen/web-ui/token-values.ts";
 import { terminalFont, terminalFontFamily } from "./font.ts";
 import { terminalTheme } from "./theme.ts";
-import type { StoryMeta } from "../ui/story-kit.tsx";
+import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 
 export default { title: "Terminal palette" } satisfies StoryMeta;
 

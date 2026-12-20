@@ -470,9 +470,9 @@ const staticImport = {
 };
 
 const DRAW_ICON =
-  "Draw an icon with <Icon name=... /> from apps/web/src/ui/Icon.tsx; add the icon to design/icons/ (make icons) if the set lacks it.";
+  "Draw an icon with <Icon name=... /> from packages/web-ui/src/Icon.tsx; add the icon to design/icons/ (make icons) if the set lacks it.";
 const NO_HTML =
-  "The web app sets no HTML (dangerouslySetInnerHTML, innerHTML, outerHTML, insertAdjacentHTML): it is how an svg of its own would get in. Draw an icon with <Icon /> (apps/web/src/ui/Icon.tsx).";
+  "The web app sets no HTML (dangerouslySetInnerHTML, innerHTML, outerHTML, insertAdjacentHTML): it is how an svg of its own would get in. Draw an icon with <Icon /> (packages/web-ui/src/Icon.tsx).";
 const SETS_HTML = new Set(["innerHTML", "outerHTML"]);
 
 const isHtmlKey = (key: unknown) => nameOf(key) === "dangerouslySetInnerHTML";
