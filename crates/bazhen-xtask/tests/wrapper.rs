@@ -1806,6 +1806,58 @@ fn a_run_waits_for_a_live_holder_of_the_lock_to_let_go_before_it_cleans() {
     );
 }
 
+// A run reads what the rail is built from while it still waits for the lock, so a run that reuses
+// holds the lock only to build, link and compare. `rustc -vV` is the read's last step.
+#[test]
+fn a_run_reads_the_rail_s_inputs_while_a_live_holder_still_has_the_lock() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let logged = logging(dir.path(), "w", &marks).unwrap();
+    let folder = dir.path().join("rustc-fake");
+    fs::create_dir(&folder).unwrap();
+    let read = marks.join("w-read");
+    runner(
+        &folder,
+        "rustc",
+        &format!(
+            ": >> {}\nPATH=${{PATH#*:}} exec rustc \"$@\"",
+            quoted(&read).unwrap()
+        ),
+    )
+    .unwrap();
+    let mut path = folder.into_os_string();
+    path.push(":");
+    path.push(&logged);
+    fs::create_dir_all(lock_in(&copy).parent().unwrap()).unwrap();
+    let holder = live_process().unwrap();
+    let pid = holder.id().to_string();
+    symlink(&pid, lock_in(&copy)).unwrap();
+    let mut run = spawn_waiting(&copy, &path, "600").unwrap();
+    // A second look at the holder: the run is waiting on the lock.
+    await_asked(&marks, "w", 2, &mut run).unwrap();
+    let during = (
+        read.exists(),
+        run.try_wait().unwrap(),
+        fs::read_link(lock_in(&copy)).ok(),
+        calls(&marks, "w"),
+    );
+    fs::remove_file(lock_in(&copy)).unwrap();
+    let run = run.wait_with_output().unwrap();
+    end(holder).unwrap();
+    assert_eq!(
+        (during, run.status.code(), calls(&marks, "w")),
+        (
+            (true, None, Some(PathBuf::from(pid)), vec![]),
+            Some(0),
+            vec!["clean".to_owned(), "build".to_owned()]
+        ),
+        "{}",
+        stderr(&run)
+    );
+}
+
 // A holder that never lets go is named, and the run runs no cargo.
 #[test]
 fn a_run_refuses_once_it_has_waited_its_time_naming_the_live_holder() {
