@@ -514,6 +514,9 @@ describe("storyGaps", () => {
   });
 });
 
+const emitsFailures = (files: string[]) =>
+  caseClashFailures(files).filter((f) => f.includes(" emits "));
+
 describe("caseClashFailures", () => {
   it("names two paths that differ only in case", () => {
     expect(caseClashFailures(["docs/README.md", "docs/Readme.md"])).toEqual([
@@ -525,7 +528,7 @@ describe("caseClashFailures", () => {
   it("names two sources whose outputs are one once case is ignored", () => {
     expect(caseClashFailures(["web/gallery/gallery.ts", "web/gallery/Gallery.tsx"])).toEqual([
       "web/gallery/Gallery.tsx and web/gallery/gallery.ts compile to the same outputs, " +
-        "web/gallery/Gallery.js and .d.ts, and differ in case in their name, which a " +
+        "web/gallery/Gallery.js and web/gallery/Gallery.d.ts, and differ in case in their name, which a " +
         "case-insensitive filesystem, such as the macOS and Windows defaults, can't tell apart; " +
         "rename one.",
     ]);
@@ -533,7 +536,7 @@ describe("caseClashFailures", () => {
 
   it("says when the folder, or both folder and name, is what differs in case", () => {
     expect(caseClashFailures(["Web/a.ts", "web/a.tsx"])).toEqual([
-      "Web/a.ts and web/a.tsx compile to the same outputs, Web/a.js and .d.ts, and differ " +
+      "Web/a.ts and web/a.tsx compile to the same outputs, Web/a.js and Web/a.d.ts, and differ " +
         "in case in their folder, which a case-insensitive filesystem, such as the macOS and " +
         "Windows defaults, can't tell apart; rename one.",
       "Web/ and web/ are folders that differ only in case, which a case-insensitive filesystem, " +
@@ -546,31 +549,31 @@ describe("caseClashFailures", () => {
 
   it("names two sources in one case that differ only in extension", () => {
     expect(caseClashFailures(["web/a.ts", "web/a.tsx"])).toEqual([
-      "web/a.ts and web/a.tsx compile to the same outputs, web/a.js and .d.ts; rename one.",
+      "web/a.ts and web/a.tsx compile to the same outputs, web/a.js and web/a.d.ts; rename one.",
     ]);
   });
 
   it("refuses a TypeScript source beside a JavaScript one of its family", () => {
     expect(caseClashFailures(["web/a.ts", "web/A.js"])).toEqual([
-      "web/A.js and web/a.ts compile to the same outputs, web/A.js and .d.ts, and differ in " +
+      "web/A.js and web/a.ts compile to the same outputs, web/A.js and web/A.d.ts, and differ in " +
         "case in their name, which a case-insensitive filesystem, such as the macOS and Windows " +
         "defaults, can't tell apart; rename one.",
     ]);
     expect(caseClashFailures(["web/a.tsx", "web/a.jsx"])).toEqual([
-      "web/a.jsx and web/a.tsx compile to the same outputs, web/a.js and .d.ts; rename one.",
+      "web/a.jsx and web/a.tsx compile to the same outputs, web/a.js and web/a.d.ts; rename one.",
     ]);
   });
 
   it("names the module family's outputs for .mts and .mjs", () => {
     expect(caseClashFailures(["web/a.mts", "web/A.mjs"])).toEqual([
-      "web/A.mjs and web/a.mts compile to the same outputs, web/A.mjs and .d.mts, and differ " +
+      "web/A.mjs and web/a.mts compile to the same outputs, web/A.mjs and web/A.d.mts, and differ " +
         "in case in their name, which a case-insensitive filesystem, such as the macOS and " +
         "Windows defaults, can't tell apart; rename one.",
     ]);
   });
 
   it("names the commonjs family's outputs for .cts and .cjs", () => {
-    expect(caseClashFailures(["web/a.cts", "web/A.cjs"])[0]).toContain("web/A.cjs and .d.cts");
+    expect(caseClashFailures(["web/a.cts", "web/A.cjs"])[0]).toContain("web/A.cjs and web/A.d.cts");
   });
 
   it("passes sources of different output families, which emit different files", () => {
@@ -654,6 +657,75 @@ describe("caseClashFailures", () => {
       ]),
     ).toEqual([
       "x/baz is a file and x/Baz/ is a folder; they differ only in case, which a " +
+        "case-insensitive filesystem, such as the macOS and Windows defaults, can't tell apart; " +
+        "rename one.",
+    ]);
+  });
+
+  it("names a declaration file beside a source of its family that emits it in another case", () => {
+    expect(caseClashFailures(["web/a.d.ts", "web/A.ts"])).toEqual([
+      "web/A.ts emits web/A.d.ts, and web/a.d.ts differs from it in case in its name, which a " +
+        "case-insensitive filesystem, such as the macOS and Windows defaults, can't tell apart; " +
+        "rename one.",
+    ]);
+    expect(caseClashFailures(["web/a.d.ts", "web/A.tsx"])).toHaveLength(1);
+    expect(caseClashFailures(["web/a.d.ts", "web/A.js"])).toHaveLength(1);
+    expect(caseClashFailures(["web/a.d.ts", "web/A.jsx"])).toHaveLength(1);
+    expect(caseClashFailures(["web/a.d.mts", "web/A.mts"])).toEqual([
+      "web/A.mts emits web/A.d.mts, and web/a.d.mts differs from it in case in its name, which " +
+        "a case-insensitive filesystem, such as the macOS and Windows defaults, can't tell " +
+        "apart; rename one.",
+    ]);
+    expect(caseClashFailures(["web/a.d.mts", "web/A.mjs"])).toHaveLength(1);
+    expect(caseClashFailures(["web/a.d.cts", "web/A.cts"])).toHaveLength(1);
+    expect(caseClashFailures(["web/a.d.cts", "web/A.cjs"])).toHaveLength(1);
+  });
+
+  it("says when the folder, or both folder and name, is what a declaration differs in", () => {
+    expect(emitsFailures(["Web/a.ts", "web/a.d.ts"])).toEqual([
+      "Web/a.ts emits Web/a.d.ts, and web/a.d.ts differs from it in case in its folder, which a " +
+        "case-insensitive filesystem, such as the macOS and Windows defaults, can't tell apart; " +
+        "rename one.",
+    ]);
+    expect(emitsFailures(["Web/A.ts", "web/a.d.ts"])[0]).toContain(
+      "in case in its folder and name",
+    );
+  });
+
+  it("names a declaration against the source that differs, not one of its own spelling", () => {
+    expect(caseClashFailures(["web/a.ts", "web/A.tsx", "web/a.d.ts"]).join("\n")).toContain(
+      "web/A.tsx emits web/A.d.ts, and web/a.d.ts differs",
+    );
+  });
+
+  it("keys a declaration by the stem it follows, which may itself end in a source extension", () => {
+    expect(
+      caseClashFailures(["web/x.ts.d.ts", "web/X.ts", "web/a.js.d.ts", "web/A.js.ts"]),
+    ).toEqual([
+      "web/A.js.ts emits web/A.js.d.ts, and web/a.js.d.ts differs from it in case in its name, " +
+        "which a case-insensitive filesystem, such as the macOS and Windows defaults, can't " +
+        "tell apart; rename one.",
+    ]);
+  });
+
+  it("passes a declaration file of the spelling its source emits, or of another family", () => {
+    expect(
+      caseClashFailures([
+        "web/a.js",
+        "web/a.d.ts",
+        "web/b.ts",
+        "web/c.d.ts",
+        "web/D.mts",
+        "web/d.d.ts",
+        "web/E.cts",
+        "web/e.d.mts",
+        "web/F.mjs",
+        "web/f.d.cts",
+        "web/X.ts",
+        "web/x.d.ts",
+      ]),
+    ).toEqual([
+      "web/X.ts emits web/X.d.ts, and web/x.d.ts differs from it in case in its name, which a " +
         "case-insensitive filesystem, such as the macOS and Windows defaults, can't tell apart; " +
         "rename one.",
     ]);
