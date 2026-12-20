@@ -61,7 +61,9 @@ fn not_commuting(layer: Segment) -> Vec<usize> {
         .collect()
 }
 
-/// How many core migrations make every table `layer` adopts.
+/// How many core migrations make every table `layer` adopts. Before them the store refuses the
+/// layer, as adopting what no core migration makes, and no database runs an adopting migration
+/// then: each that runs one had run every core migration of its day, these among them.
 fn adopted_by(layer: Segment) -> usize {
     let dir = TempDir::new(&format!("{}-adopted", layer.name));
     (0..=MIGRATIONS.len())

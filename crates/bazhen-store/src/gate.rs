@@ -144,6 +144,8 @@ fn secret(table: &str, column: &str) -> bool {
 /// Whether `index` is the name `SQLite` gives the index it makes itself for a `PRIMARY KEY` or
 /// `UNIQUE` of `table` that isn't its rowid: `sqlite_autoindex_`, the table's name, `_`, then a
 /// number. No statement can name its own index so, as `SQLite` keeps names that begin `sqlite_`.
+/// `table` is the one the authorizer says the index is on, never read from the name, which can't
+/// tell table `a`'s from table `a_b`'s.
 fn automatic(index: &str, table: &str) -> bool {
     let index = index.to_ascii_lowercase();
     let number = index
@@ -786,7 +788,7 @@ mod tests {
 
     #[test]
     fn lets_a_layer_s_migration_make_a_table_of_its_own_keyed_by_text_or_unique() {
-        const KEYED: &[&str] = &["notes", "keyed", "keyed_new"];
+        const KEYED: &[&str] = &["notes", "keyed", "keyed_new", "pair_x"];
         let dir = TempDir::new("gate-keyed");
         let (mut store, _) = layered(&dir);
         let tx = store.db.transaction().unwrap();
@@ -800,6 +802,13 @@ mod tests {
         let stray = migrating(&store.gate, KEYED, || {
             tx.execute_batch("CREATE TABLE stray (id TEXT PRIMARY KEY) STRICT")
         });
+        // Owning `pair_x` is no claim on `pair`, though `pair`'s index would read as `pair_x`'s.
+        let underscored = migrating(&store.gate, KEYED, || {
+            tx.execute_batch("CREATE TABLE pair_x (id TEXT PRIMARY KEY) STRICT")
+        });
+        let prefix = migrating(&store.gate, KEYED, || {
+            tx.execute_batch("CREATE TABLE pair (x TEXT UNIQUE) STRICT")
+        });
         let indexes: Vec<String> = tx
             .prepare("SELECT name FROM sqlite_master WHERE tbl_name = 'keyed' ORDER BY name")
             .unwrap()
@@ -810,6 +819,11 @@ mod tests {
         drop(tx);
         assert!(made.is_ok(), "{made:?}");
         assert!(denied(stray), "a table it doesn't own stays refused");
+        assert!(underscored.is_ok(), "{underscored:?}");
+        assert!(
+            denied(prefix),
+            "a table named as a prefix of its own stays refused"
+        );
         assert_eq!(
             indexes,
             [
