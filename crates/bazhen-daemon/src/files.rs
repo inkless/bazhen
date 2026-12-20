@@ -127,7 +127,12 @@ fn system_cause(err: &std::io::Error) -> Option<&'static str> {
 /// Whether `cause` is said for the first time since the daemon started.
 fn first_time(cause: &'static str) -> bool {
     static SAID: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
-    SAID.lock().is_ok_and(|mut said| {
+    first_in(&SAID, cause)
+}
+
+/// Whether `cause` isn't in `said` yet, which it is afterwards.
+fn first_in(said: &std::sync::Mutex<Vec<&'static str>>, cause: &'static str) -> bool {
+    said.lock().is_ok_and(|mut said| {
         let first = !said.contains(&cause);
         if first {
             said.push(cause);
@@ -676,12 +681,14 @@ mod tests {
         ]
         .map(|errno| system_cause(&std::io::Error::from(errno)));
         let unsupported = system_cause(&std::io::ErrorKind::Unsupported.into());
+        // A list of the test's own, so what the daemon's serving said can't count.
+        let said = std::sync::Mutex::new(Vec::new());
         assert_eq!(
             (
                 causes.map(|cause| cause.is_some()),
                 unsupported.is_some(),
-                causes[2].map(first_time),
-                causes[2].map(first_time),
+                causes[2].map(|cause| first_in(&said, cause)),
+                causes[2].map(|cause| first_in(&said, cause)),
             ),
             (
                 [true, true, true, false, false],

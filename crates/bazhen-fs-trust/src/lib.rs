@@ -199,15 +199,16 @@ pub fn darwin_knows_nofollow_any(release: &str) -> bool {
 
 #[cfg(target_os = "linux")]
 fn supported() -> io::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+
     use rustix::fs::{Mode, OFlags, ResolveFlags};
+    // From a handle on `/`, not the working directory, which may be gone or unreadable.
+    let top = File::options()
+        .read(true)
+        .custom_flags(OFlags::DIRECTORY.bits().cast_signed())
+        .open("/")?;
     let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
-    rustix::fs::openat2(
-        rustix::fs::CWD,
-        ".",
-        flags,
-        Mode::empty(),
-        ResolveFlags::BENEATH,
-    )?;
+    rustix::fs::openat2(&top, ".", flags, Mode::empty(), ResolveFlags::BENEATH)?;
     Ok(())
 }
 
