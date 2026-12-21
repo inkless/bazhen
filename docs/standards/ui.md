@@ -437,12 +437,19 @@ render of its own, such as a refusal, which can come after `Pressed` is done. Bo
 painted half-way leaves Chrome re-rastering part of a tile over it, and an edge can then shade one
 way or the other from run to run.
 
-The index shows the chosen story twice, in a light pane and a dark pane, each a `color-scheme` of
-its own. _Coarse input_ sets the tokens of `@media (pointer: coarse)` on both, so finger sizes
-can be seen under a mouse. An overlay a story opens, such as a dialog, is portalled to the page's
-body and drawn in the page's scheme, not the pane's. The exception is a story's toasts, which
-`Overlaid` in the story kit mounts in the story, so each pane holds its own. So the index panes are for looking, not the
-reference: each pane's _Open alone_ goes to the story by itself,
+The index shows one group at a time, the stories that share a title, each drawn once at the width
+the sidebar leaves. The address's hash picks it: `#button` is the group, and `#button--variants` the
+group scrolled to that story. The sidebar and the stories each scroll on their own, and the page
+never does. In the sidebar, _Filter stories_ narrows the links to those whose title and name hold
+every word typed; the theme switch pins the whole page's scheme, overlays included, and keeps it in
+the address as `theme=light|dark`; and _Coarse input_ sets the tokens of `@media (pointer: coarse)`
+on the page, so finger sizes can be seen under a mouse. A story file whose stories draw an overlay
+already open, such as a dialog or a menu, says `overlay: true` in its default export, and the index
+draws each of them only when its _Open_ is pressed: several open at once would fight over focus and
+cover the sidebar. A story's toasts, which `Overlaid` in the story kit mounts in the story, stay in
+its box.
+
+The index is for looking, not the reference: each story's _Open alone_ goes to it by itself,
 `/gallery.html?frame=<id>&scheme=light|dark[&input=coarse]`, with the page pinned to that
 scheme as the app pins a device's. That page is what tests and screenshots read.
 

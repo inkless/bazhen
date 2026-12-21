@@ -38,7 +38,8 @@ async function storyIds(page: Page): Promise<string[]> {
   // The sidebar draws once the stories are gathered: an empty list is a failure, not no stories.
   await expect(links.first()).toBeVisible();
   const hrefs = await Promise.all((await links.all()).map((link) => link.getAttribute("href")));
-  return hrefs.map((href) => new URLSearchParams(href ?? "").get("story") ?? "");
+  // A story's hash is its id, and a group's is its title alone.
+  return hrefs.map((href) => (href ?? "").slice(1)).filter((id) => id.includes("--"));
 }
 
 const read = (page: Page, expression: string) => page.evaluate<unknown>(expression);
@@ -276,24 +277,125 @@ test("a story that isn't there is refused in words", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-story", "failed");
 });
 
-test("the index draws the chosen story in a light pane and a dark one, each to its contents", async ({
+test("the index shows the stories of the one group its hash names, and follows it", async ({
   page,
 }) => {
-  await page.goto("/gallery.html?story=colour-tokens--semantic");
+  const shown = page.getByRole("main").getByRole("region");
+  await page.goto("/gallery.html#button");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Button");
+  await expect(shown.first()).toHaveAttribute("id", /^button--/);
+  const ids = STORIES.filter((id) => id.startsWith("button--"));
+  await expect(page.locator(".gallery-story")).toHaveCount(ids.length);
+
+  await page.getByRole("navigation").getByRole("link", { name: "Lamp", exact: true }).click();
+  await expect(page).toHaveURL(/#lamp$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lamp");
+
+  await page.goto("/gallery.html#no-such");
+  await expect(page.locator(".gallery-failed")).toHaveText("Nothing is at #no-such.");
+});
+
+const top = (element: Locator) => element.evaluate((el) => el.scrollTop);
+
+test("the index's sidebar and its stories each scroll alone, and a story's link scrolls to it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  // The first group, whose link is in view with the sidebar at its top, where it then opens.
+  await page.goto("/gallery.html");
+  const index = page.locator(".gallery-index");
+  const content = page.getByRole("main");
+  await expect(page.locator(".gallery-story").first()).toBeVisible();
+
+  await content.hover();
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => top(content)).toBeGreaterThan(0);
+  expect(await top(index)).toBe(0);
+  const at = await top(content);
+
+  await index.hover();
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => top(index)).toBeGreaterThan(0);
+  expect(await top(content)).toBe(at);
+  expect(await read(page, "document.scrollingElement?.scrollTop")).toBe(0);
+
+  await page.goto("/gallery.html#lamp");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lamp");
+  expect(await top(content)).toBe(0);
+
+  await page.goto("/gallery.html#tokens--type");
+  await expect(page.locator("#tokens--type")).toBeInViewport();
+  expect(await top(content)).toBeGreaterThan(0);
+});
+
+test("the index's theme switch draws its stories in the scheme, and a reload keeps it", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html#colour-tokens");
+  const story = page.getByRole("region", { name: "Colour tokens, Semantic" });
+  const swatch = story.getByRole("row").filter({ hasText: "--color-bg" }).locator("span");
   const swatches: (string | undefined)[] = [];
-  for (const scheme of SCHEMES) {
-    const pane = page.getByRole("region", { name: `Colour tokens, Semantic, ${scheme}` });
-    await expect(pane.getByRole("table", { name: `${scheme} colours` })).toBeVisible();
-    await expect(pane.getByRole("link", { name: "Open alone" })).toHaveAttribute(
+  for (const [label, scheme] of [
+    ["Light", "light"],
+    ["Dark", "dark"],
+  ] as const) {
+    await page.getByRole("radiogroup", { name: "Theme" }).getByText(label).click();
+    await expect(story.getByRole("table", { name: `${scheme} colours` })).toBeVisible();
+    await expect(story.getByRole("link", { name: "Open alone" })).toHaveAttribute(
       "href",
       `?frame=colour-tokens--semantic&scheme=${scheme}`,
     );
-    // The swatch resolves --color-bg itself, so it shows the scheme reaching inside the pane.
-    const swatch = pane.getByRole("row").filter({ hasText: "--color-bg" }).locator("span");
     swatches.push(await computed(swatch, "background-color"));
   }
   expect(swatches[0]).toMatch(/^(rgb|oklch|color)\(/);
   expect(swatches[0]).not.toBe(swatches[1]);
+
+  await page.reload();
+  await expect(page).toHaveURL(/theme=dark#colour-tokens$/);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});
+
+test("the index's filter narrows its links and leaves the stories shown", async ({ page }) => {
+  await page.goto("/gallery.html#button");
+  const nav = page.getByRole("navigation", { name: "Stories" });
+  await nav.getByRole("searchbox", { name: "Filter stories" }).fill("lamp states");
+  await expect(nav.getByRole("link")).toHaveText(["Lamp", "States"]);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Button");
+  await nav.getByRole("searchbox").fill("zzz");
+  await expect(nav.getByText("No story matches.")).toBeVisible();
+});
+
+const GROUPS = [...new Set(STORIES.map((id) => id.split("--")[0] ?? ""))];
+for (const group of GROUPS) {
+  test(`${group}'s stories together leave the index's sidebar in reach`, async ({ page }) => {
+    await page.goto(`/gallery.html#${group}`);
+    await expect(page.locator(".gallery-story").first()).toBeVisible();
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+    await expect(page.locator(".gallery-failed")).toHaveCount(0);
+    // By role, which a modal hides it from; and a real click, which an overlay over it takes.
+    const nav = page.getByRole("navigation", { name: "Stories" });
+    await nav.getByRole("button", { name: "Coarse input" }).click({ timeout: 5000 });
+    await expect(page).toHaveURL(/input=coarse/);
+  });
+}
+
+test("a story that draws an overlay open waits for its button on the index", async ({ page }) => {
+  await page.goto("/gallery.html#dialog--form");
+  const form = page.getByRole("region", { name: "Dialog, Form" });
+  const dialog = page.getByRole("dialog", { name: "Start an agent" });
+  for (let time = 0; time < 2; time++) {
+    await form.getByRole("button", { name: "Open", exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
+  // Another theme redraws the story, and leaves what was closed closed.
+  await page.getByRole("radiogroup", { name: "Theme" }).getByText("Dark").click();
+  await expect(form.getByRole("link", { name: "Open alone" })).toHaveAttribute(
+    "href",
+    "?frame=dialog--form&scheme=dark",
+  );
+  await expect(dialog).toHaveCount(0);
 });
 
 test("coarse input draws the coarse pointer's tokens under a mouse", async ({ page }) => {
@@ -303,13 +405,14 @@ test("coarse input draws the coarse pointer's tokens under a mouse", async ({ pa
   await page.goto("/gallery.html?frame=button--variants&scheme=light&input=coarse");
   expect(await computed(page.locator("html"), "--size-hit-min")).not.toBe(fine);
 
-  await page.goto("/gallery.html?story=button--variants");
-  await page.getByRole("button", { name: "Coarse input" }).click();
-  await expect(page).toHaveURL(/input=coarse/);
-  for (const scheme of SCHEMES) {
-    const pane = page.getByRole("region", { name: `Button, Variants, ${scheme}` });
-    expect(await computed(pane, "--size-hit-min")).not.toBe(fine);
-  }
+  await page.goto("/gallery.html#button");
+  const toggle = page.getByRole("button", { name: "Coarse input" });
+  await toggle.click();
+  await expect(page).toHaveURL(/input=coarse#button$/);
+  const story = page.getByRole("region", { name: "Button, Variants" });
+  expect(await computed(story, "--size-hit-min")).not.toBe(fine);
+  await toggle.click();
+  expect(await computed(story, "--size-hit-min")).toBe(fine);
 });
 
 test("a segmented control's tabs are one tab stop, the arrows select, and a disabled one is skipped", async ({

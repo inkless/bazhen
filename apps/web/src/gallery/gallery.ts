@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import type { ThemeStorage } from "@bazhen/web-ui/theme.ts";
 import { cssDeclarations, type Scheme } from "@bazhen/web-ui/token-sheet.ts";
 
 export interface Story {
@@ -8,12 +9,22 @@ export interface Story {
   readonly name: string;
   readonly file: string;
   readonly render: ComponentType;
+  /** Its file says it draws an overlay open (`StoryMeta.overlay`). */
+  readonly overlay: boolean;
+}
+
+/** The stories of one title: what the index shows at a time. */
+export interface Group {
+  /** The title in kebab case: the hash that opens it. */
+  readonly id: string;
+  readonly title: string;
+  readonly stories: readonly Story[];
 }
 
 export type Input = "fine" | "coarse";
 
 export type View =
-  | { readonly kind: "index"; readonly story: string | undefined; readonly input: Input }
+  | { readonly kind: "index"; readonly input: Input }
   | {
       readonly kind: "frame";
       readonly story: string;
@@ -55,6 +66,7 @@ export function storyIndex(modules: Readonly<Record<string, unknown>>): Story[] 
   for (const [file, module] of Object.entries(modules)) {
     const meta = isRecord(module) ? module["default"] : undefined;
     const title = isRecord(meta) ? meta["title"] : undefined;
+    const overlay = isRecord(meta) && meta["overlay"] === true;
     if (!isRecord(module) || typeof title !== "string" || title === "") {
       throw new Error(`${file}: its default export needs a title`);
     }
@@ -68,12 +80,53 @@ export function storyIndex(modules: Readonly<Record<string, unknown>>): Story[] 
       if (taken !== undefined) {
         throw new Error(`${file} and ${taken.file} both have the story ${id}`);
       }
-      byId.set(id, { id, title, name: sentence(name), file, render });
+      byId.set(id, { id, title, name: sentence(name), file, render, overlay });
     }
   }
   return [...byId.values()].toSorted(
     (a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id),
   );
+}
+
+/** The stories by title, in the order given. */
+export function groupsOf(stories: readonly Story[]): Group[] {
+  const groups = new Map<string, Group>();
+  for (const story of stories) {
+    const id = kebab(story.title);
+    const { title, stories: before } = groups.get(id) ?? { title: story.title, stories: [] };
+    groups.set(id, { id, title, stories: [...before, story] });
+  }
+  return [...groups.values()];
+}
+
+/** The groups' stories whose title and name together hold every word of `query`, case aside. */
+export function filterGroups(groups: readonly Group[], query: string): Group[] {
+  const wanted = query.toLowerCase().split(/\s+/);
+  return groups
+    .map((group) => ({
+      ...group,
+      stories: group.stories.filter((story) => {
+        const text = `${story.title} ${story.name}`.toLowerCase();
+        return wanted.every((word) => text.includes(word));
+      }),
+    }))
+    .filter((group) => group.stories.length > 0);
+}
+
+/** What a hash opens: a group, at one of its stories where it names one. */
+export interface Chosen {
+  readonly group: Group;
+  readonly story: Story | undefined;
+}
+
+/** What `hash` opens: `#button`, `#button--variants`, or the first group where it is empty. */
+export function chosenBy(hash: string, groups: readonly Group[]): Chosen | undefined {
+  const id = hash.replace(/^#/, "");
+  for (const group of groups) {
+    const story = group.stories.find((s) => s.id === id);
+    if (id === "" || id === group.id || story !== undefined) return { group, story };
+  }
+  return undefined;
 }
 
 const INPUTS: readonly Input[] = ["fine", "coarse"];
@@ -88,7 +141,7 @@ export function parseView(search: string): View {
     return { kind: "refused", reason: `input is fine or coarse, not "${inputParam}"` };
   }
   const frame = query.get("frame");
-  if (frame === null) return { kind: "index", story: query.get("story") ?? undefined, input };
+  if (frame === null) return { kind: "index", input };
   const schemeParam = query.get("scheme") ?? "";
   const scheme = SCHEMES.find((s) => s === schemeParam);
   if (scheme === undefined) {
@@ -100,12 +153,30 @@ export function parseView(search: string): View {
   return { kind: "frame", story: frame, scheme, input };
 }
 
-/** The query string of the index on a story. */
-export function indexUrl(story: string, input: Input): string {
-  const query = new URLSearchParams({ story });
-  if (input === "coarse") query.set("input", input);
-  return `?${query.toString()}`;
+/** `search` with `name` set to `value`, or without it for `null`. */
+function withParam(search: string, name: string, value: string | null): string {
+  const query = new URLSearchParams(search);
+  if (value === null) query.delete(name);
+  else query.set(name, value);
+  const text = query.toString();
+  return text === "" ? "" : `?${text}`;
 }
+
+/** The index's query string `search`, asking for `input`. */
+export const withInput = (search: string, input: Input) =>
+  withParam(search, "input", input === "coarse" ? input : null);
+
+/** The page's query string, read and replaced in place. */
+export interface PageQuery {
+  read(): string;
+  replace(search: string): void;
+}
+
+/** Keeps a theme store's choice in the page's query as `theme`, so a link carries it. */
+export const themeInQuery = (query: PageQuery): ThemeStorage => ({
+  read: () => new URLSearchParams(query.read()).get("theme"),
+  write: (_key, theme) => query.replace(withParam(query.read(), "theme", theme)),
+});
 
 /** The query string of one story's frame. */
 export function frameUrl(story: string, scheme: Scheme, input: Input): string {
@@ -117,10 +188,22 @@ export function frameUrl(story: string, scheme: Scheme, input: Input): string {
 const COARSE = "@media (pointer: coarse)";
 
 /**
- * The tokens a stylesheet sets for a coarse pointer, as `[property, value]`: what a frame sets on
- * its root to draw coarse input under a mouse, which no media query can be told to match.
+ * The tokens a stylesheet sets for a coarse pointer, as `[property, value]`: what `applyInput`
+ * sets on the page's root to draw coarse input under a mouse, which no media query can be told to match.
  */
 export const coarseDeclarations = (css: string): [string, string][] =>
   cssDeclarations(css)
     .filter((d) => d.within[0] === COARSE && d.property.startsWith("--"))
     .map((d) => [d.property, d.value]);
+
+/** Sets the coarse input's tokens on the page's root under coarse input, and clears them under fine. */
+export function applyInput(
+  input: Input,
+  coarse: readonly (readonly [string, string])[],
+  style: Pick<CSSStyleDeclaration, "setProperty" | "removeProperty">,
+): void {
+  for (const [property, value] of coarse) {
+    if (input === "coarse") style.setProperty(property, value);
+    else style.removeProperty(property);
+  }
+}

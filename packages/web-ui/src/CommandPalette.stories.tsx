@@ -3,7 +3,11 @@ import { CommandPalette, type PaletteGroup } from "./CommandPalette.tsx";
 import type { PaletteScope } from "./palette-scope.ts";
 import type { StoryMeta } from "./story-kit.tsx";
 
-export default { title: "CommandPalette", component: CommandPalette } satisfies StoryMeta;
+export default {
+  title: "CommandPalette",
+  component: CommandPalette,
+  overlay: true,
+} satisfies StoryMeta;
 
 const SCOPES: readonly PaletteScope[] = [
   { key: "actions", char: ">", word: "action", name: "Actions", what: "Actions and commands" },

@@ -1,14 +1,27 @@
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { startPageFaces } from "@bazhen/web-ui/font.ts";
-import { applyTheme } from "@bazhen/web-ui/theme.ts";
+import { applyTheme, themeStore } from "@bazhen/web-ui/theme.ts";
 import tokens from "@bazhen/web-ui/tokens.generated.css?raw";
 import "@bazhen/web-ui/tokens.generated.css";
 import "@bazhen/web-ui/ui.css";
 import "./gallery.css";
 import { Failed, StoryCanvas } from "./Frame.tsx";
 import { GalleryPage } from "./GalleryPage.tsx";
-import { coarseDeclarations, parseView, storyIndex, type Story } from "./gallery.ts";
+import {
+  applyInput,
+  coarseDeclarations,
+  parseView,
+  storyIndex,
+  themeInQuery,
+  type PageQuery,
+  type Story,
+} from "./gallery.ts";
+
+const query: PageQuery = {
+  read: () => location.search,
+  replace: (search) => history.replaceState(null, "", location.pathname + search + location.hash),
+};
 
 /**
  * Dev only (`/gallery.html` on the Vite dev server or `make gallery-preview`): every story, from
@@ -36,14 +49,29 @@ function page(): ReactNode {
   const view = parseView(location.search);
   if (view.kind === "refused") return <Failed>{view.reason}</Failed>;
   const coarse = coarseDeclarations(tokens);
-  if (view.kind === "index") {
-    return <GalleryPage stories={stories} chosen={view.story} input={view.input} coarse={coarse} />;
-  }
   const root = document.documentElement;
-  applyTheme(view.scheme, root);
-  if (view.input === "coarse") {
-    for (const [property, value] of coarse) root.style.setProperty(property, value);
+  applyInput(view.input, coarse, root.style);
+  if (view.kind === "index") {
+    const theme = themeStore({
+      storage: themeInQuery(query),
+      root,
+      // The one query a theme store asks, as a literal the lint can read.
+      matchMedia: () => matchMedia("(prefers-color-scheme: dark)"),
+      // Another tab's choice is in its own address.
+      events: { addEventListener: () => {} },
+    });
+    applyTheme(theme.theme(), root);
+    return (
+      <GalleryPage
+        stories={stories}
+        initialInput={view.input}
+        coarse={coarse}
+        theme={theme}
+        query={query}
+      />
+    );
   }
+  applyTheme(view.scheme, root);
   const story = stories.find((s) => s.id === view.story);
   return (
     <main className="gallery-frame">

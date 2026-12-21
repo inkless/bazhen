@@ -2,7 +2,11 @@ import { useState } from "react";
 import { ShortcutList, type ShortcutListProps } from "./ShortcutList.tsx";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 
-export default { title: "ShortcutList", component: ShortcutList } satisfies StoryMeta;
+export default {
+  title: "ShortcutList",
+  component: ShortcutList,
+  overlay: true,
+} satisfies StoryMeta;
 
 /** Open as the story draws, so its screenshot is the list; Escape or the close still close it. */
 function Open(props: Omit<ShortcutListProps, "isOpen" | "onOpenChange">) {

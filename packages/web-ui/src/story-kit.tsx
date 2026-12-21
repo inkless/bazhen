@@ -20,9 +20,15 @@ import "./story-kit.css";
 export interface StoryMeta {
   readonly title: string;
   readonly component?: ComponentType<never>;
+  /**
+   * Its stories draw an overlay already open, such as a dialog or a menu. The gallery's index,
+   * which shows a file's stories together, draws each of these only once asked to: several open at
+   * once would fight over focus and cover the index.
+   */
+  readonly overlay?: true;
 }
 
-/** The scheme a story is drawn in: its pane's on the index, its page's alone. */
+/** The scheme a story is drawn in: its page's. */
 export const SchemeContext = createContext<Scheme>("light");
 
 export const useScheme = () => useContext(SchemeContext);
@@ -39,8 +45,8 @@ export function Case({ label, children }: { label: string; children: ReactNode }
 
 /**
  * Its children, with every overlay they open mounted in the story rather than in the page's body,
- * so on the index each pane holds its own: a toast region is fixed to the window, and a pane
- * contains what is fixed in it. The element they mount in has no box of its own, so it moves
+ * so on the index each story holds its own: a toast region is fixed to the window, and a story's
+ * box there contains what is fixed in it. The element they mount in has no box of its own, so it moves
  * nothing, and where nothing contains it, as on a story's page alone, an overlay is drawn as it
  * would be in the body.
  */

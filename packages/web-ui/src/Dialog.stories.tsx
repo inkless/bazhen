@@ -7,7 +7,7 @@ import { Toasts } from "./Toast.tsx";
 import { toastQueue } from "./toasts.ts";
 import type { StoryMeta } from "./story-kit.tsx";
 
-export default { title: "Dialog", component: Dialog } satisfies StoryMeta;
+export default { title: "Dialog", component: Dialog, overlay: true } satisfies StoryMeta;
 
 /** Open as the story draws, so its screenshot is the dialog; Escape still closes it. */
 const useOpen = () => useState(true);

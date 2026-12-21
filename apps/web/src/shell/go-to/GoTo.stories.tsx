@@ -6,7 +6,7 @@ import type { AppAction } from "../keys/table.ts";
 import { goToSources } from "./go-to.fixture.ts";
 import { GoTo } from "./GoTo.tsx";
 
-export default { title: "GoTo", component: GoTo } satisfies StoryMeta;
+export default { title: "GoTo", component: GoTo, overlay: true } satisfies StoryMeta;
 
 const SOURCES = goToSources();
 

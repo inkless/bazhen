@@ -1,86 +1,160 @@
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { SearchField } from "@bazhen/web-ui/SearchField.tsx";
+import type { ThemeStore } from "@bazhen/web-ui/theme.ts";
+import { ThemeSwitch } from "@bazhen/web-ui/ThemeSwitch.tsx";
 import { ToggleButton } from "@bazhen/web-ui/ToggleButton.tsx";
 import type { Scheme } from "@bazhen/web-ui/token-sheet.ts";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Failed, StoryCanvas } from "./Frame.tsx";
-import { frameUrl, indexUrl, type Input, type Story } from "./gallery.ts";
+import {
+  applyInput,
+  chosenBy,
+  filterGroups,
+  frameUrl,
+  groupsOf,
+  withInput,
+  type Chosen,
+  type Group,
+  type Input,
+  type PageQuery,
+  type Story,
+} from "./gallery.ts";
 
-const SCHEMES: readonly Scheme[] = ["light", "dark"];
-
-/** The stories in their titles' order, each title once. */
-function byTitle(stories: readonly Story[]): [string, Story[]][] {
-  const groups = new Map<string, Story[]>();
-  for (const story of stories) groups.set(story.title, [...(groups.get(story.title) ?? []), story]);
-  return [...groups];
+function onHash(listener: () => void) {
+  window.addEventListener("hashchange", listener);
+  return () => window.removeEventListener("hashchange", listener);
 }
 
 /**
- * The sidebar of stories, and the chosen one in a light pane and a dark one side by side. Each
- * pane is a `color-scheme` of its own, which every token that differs by scheme resolves by: the
- * dev server refuses to be framed, so a pane can't be an iframe. An overlay a story opens is
- * portalled to the page's body and drawn in the page's scheme, so each pane links to its story
- * alone, where the page's scheme is the pane's.
+ * The index: a sidebar of every story, and the stories of the group the hash names, in the page's
+ * own scheme. Each scrolls on its own.
  */
 export function GalleryPage({
   stories,
-  chosen,
-  input,
+  initialInput,
   coarse,
+  theme,
+  query,
 }: {
   stories: readonly Story[];
-  chosen: string | undefined;
-  input: Input;
-  /** The tokens a coarse pointer sets, set on each pane under coarse input. */
+  initialInput: Input;
+  /** The tokens a coarse pointer sets, set on the page under coarse input. */
   coarse: readonly (readonly [string, string])[];
+  theme: ThemeStore;
+  query: PageQuery;
 }) {
-  const story = chosen === undefined ? stories[0] : stories.find((s) => s.id === chosen);
+  const [groups] = useState(() => groupsOf(stories));
+  const [input, setInput] = useState(initialInput);
+  const hash = useSyncExternalStore(onHash, () => location.hash);
+  const scheme = useSyncExternalStore(theme.subscribe, theme.scheme);
+  const chosen = chosenBy(hash, groups);
+  const content = useRef<HTMLElement>(null);
+
+  // The browser follows a hash before the group it names is drawn.
+  useLayoutEffect(() => {
+    const story = document.getElementById(hash.replace(/^#/, ""));
+    if (story !== null) story.scrollIntoView();
+    else content.current?.scrollTo(0, 0);
+  }, [hash]);
+
   return (
     <div className="gallery">
       <nav aria-label="Stories" className="gallery-sidebar">
-        <ToggleButton
-          isSelected={input === "coarse"}
-          onChange={(on) => {
-            if (story !== undefined) location.search = indexUrl(story.id, on ? "coarse" : "fine");
-          }}
-        >
-          Coarse input
-        </ToggleButton>
-        {byTitle(stories).map(([title, group]) => (
-          <section key={title}>
-            <h2 className="gallery-title">{title}</h2>
+        <div className="gallery-controls">
+          <ThemeSwitch store={theme} />
+          <ToggleButton
+            isSelected={input === "coarse"}
+            onChange={(on) => {
+              const next = on ? "coarse" : "fine";
+              applyInput(next, coarse, document.documentElement.style);
+              query.replace(withInput(query.read(), next));
+              setInput(next);
+            }}
+          >
+            Coarse input
+          </ToggleButton>
+        </div>
+        <Index groups={groups} chosen={chosen} />
+      </nav>
+      <main ref={content} className="gallery-content" tabIndex={0}>
+        {chosen === undefined ? (
+          <Failed>
+            {groups.length === 0 ? "There are no stories." : `Nothing is at ${hash}.`}
+          </Failed>
+        ) : (
+          <>
+            <h1 id={chosen.group.id} className="gallery-heading">
+              {chosen.group.title}
+            </h1>
+            {chosen.group.stories.map((story) => (
+              <StoryCard key={story.id} story={story} scheme={scheme} input={input} />
+            ))}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+/** A filter, and under it the groups it leaves, each a link over its stories' links. */
+function Index({ groups, chosen }: { groups: readonly Group[]; chosen: Chosen | undefined }) {
+  const [filter, setFilter] = useState("");
+  const shown = filterGroups(groups, filter);
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    list.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+  }, []);
+  return (
+    <>
+      <SearchField label="Filter stories" value={filter} onChange={setFilter} />
+      <div ref={list} className="gallery-index">
+        {shown.length === 0 && <p className="gallery-none">No story matches.</p>}
+        {shown.map(({ id, title, stories }) => (
+          <section key={id}>
+            <h2 className="gallery-title">
+              <a href={`#${id}`} aria-current={id === chosen?.group.id ? "page" : undefined}>
+                {title}
+              </a>
+            </h2>
             <ul className="gallery-list">
-              {group.map((s) => (
-                <li key={s.id}>
-                  <a href={indexUrl(s.id, input)} aria-current={s === story ? "page" : undefined}>
-                    {s.name}
+              {stories.map((story) => (
+                <li key={story.id}>
+                  <a
+                    href={`#${story.id}`}
+                    aria-current={story.id === chosen?.story?.id ? "location" : undefined}
+                  >
+                    {story.name}
                   </a>
                 </li>
               ))}
             </ul>
           </section>
         ))}
-      </nav>
-      <main className="gallery-panes">
-        {story === undefined ? (
-          <Failed>{chosen === undefined ? "There are no stories." : `No story ${chosen}.`}</Failed>
-        ) : (
-          SCHEMES.map((scheme) => (
-            <section
-              key={`${story.id} ${scheme} ${input}`}
-              aria-label={`${story.title}, ${story.name}, ${scheme}`}
-              className="gallery-pane"
-              style={{ colorScheme: scheme }}
-              ref={(pane) => {
-                if (input !== "coarse") return;
-                for (const [property, value] of coarse) pane?.style.setProperty(property, value);
-              }}
-            >
-              <a href={frameUrl(story.id, scheme, input)} className="gallery-alone">
-                Open alone
-              </a>
-              <StoryCanvas story={story} scheme={scheme} />
-            </section>
-          ))
+      </div>
+    </>
+  );
+}
+
+/**
+ * One story under its name. One that draws an overlay open waits for its button, which draws it
+ * afresh each time.
+ */
+function StoryCard({ story, scheme, input }: { story: Story; scheme: Scheme; input: Input }) {
+  const [opened, setOpened] = useState(0);
+  return (
+    <section id={story.id} aria-label={`${story.title}, ${story.name}`} className="gallery-story">
+      <header className="gallery-story-head">
+        <h2 className="gallery-story-name">{story.name}</h2>
+        {story.overlay && (
+          <Button size="sm" onPress={() => setOpened((n) => n + 1)}>
+            Open
+          </Button>
         )}
-      </main>
-    </div>
+        <a href={frameUrl(story.id, scheme, input)} className="gallery-alone">
+          Open alone
+        </a>
+      </header>
+      {(!story.overlay || opened > 0) && <StoryCanvas key={opened} story={story} scheme={scheme} />}
+    </section>
   );
 }
