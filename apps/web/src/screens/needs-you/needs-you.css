@@ -1,0 +1,101 @@
+.needs-you {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-16);
+}
+
+.needs-you-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.needs-you-head h1 {
+  margin: 0;
+  font: var(--typography-title);
+  letter-spacing: var(--typography-title-letter-spacing);
+}
+
+.needs-list {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.need {
+  display: grid;
+  gap: var(--space-6);
+  padding: var(--space-10) var(--space-12);
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+}
+
+.need-line,
+.need-closed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-8);
+  margin: 0;
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+}
+
+.need-agent {
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+}
+
+.need-summary {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.need-from,
+.need-waited,
+.need-note {
+  color: var(--color-text-secondary);
+}
+
+.need-note {
+  margin: 0;
+}
+
+.need-detail {
+  margin: 0;
+}
+
+.need-detail code,
+.need-note code {
+  font: var(--typography-code);
+  letter-spacing: var(--typography-code-letter-spacing);
+  font-variant-ligatures: none;
+  overflow-wrap: anywhere;
+}
+
+.need-actions,
+.need-reply,
+.needs-you-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.need-reply textarea {
+  font: var(--typography-field);
+  letter-spacing: var(--typography-field-letter-spacing);
+}
+
+.need-failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--color-tone-danger-fg);
+}

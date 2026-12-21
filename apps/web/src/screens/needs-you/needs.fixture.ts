@@ -1,0 +1,72 @@
+import type { NeedRow, ViewBody } from "@bazhen/protocol/web";
+import { type ReactNode, act, createElement } from "react";
+import { type Root, createRoot } from "react-dom/client";
+import { fakeHost } from "../../host/host.fixture.ts";
+import { HostContext } from "../../host/hooks.ts";
+import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
+
+const MESSAGE = `msg_${"0".repeat(12)}7${"0".repeat(3)}8${"0".repeat(15)}`;
+
+/** What the daemon answers an action: a message for a reply or a resend, as theirs carry one. */
+export function answered(path: string) {
+  return /\/(?:reply|resend)$/.test(path) ? { eventIds: [], messageId: MESSAGE } : { eventIds: [] };
+}
+
+/** An open approval of agent "api", or what `over` makes of it. */
+export function needRow(id: string, over: Partial<NeedRow> = {}): NeedRow {
+  return {
+    actions: [],
+    agentId: null,
+    agentLabel: "api",
+    answersInTerminal: false,
+    closeText: null,
+    closedAt: null,
+    detail: null,
+    device: null,
+    id,
+    kind: "approval",
+    label: "Approval",
+    openedAt: "2026-12-20T10:00:00Z",
+    source: "attention",
+    summary: `Allow ${id}`,
+    tone: "attention",
+    ...over,
+  };
+}
+
+/** A body of needs_you with these rows. */
+export function needsBody(
+  open: readonly NeedRow[],
+  closed: readonly NeedRow[] = [],
+  closedCount = closed.length,
+): ViewBody {
+  return { fields: { closedCount }, lists: { open: [...open], closed: [...closed] } };
+}
+
+/**
+ * A page of its own with stores over a fake client, `answer` making each action's reply, and a
+ * fake host. `unmount` ends every page `mount` made; a test file calls it after each test.
+ */
+export function mounted() {
+  const roots: Root[] = [];
+  const mount = (answer: (path: string) => unknown = answered) => {
+    const fake = fakeSubjects(answer);
+    const host = fakeHost();
+    const element = document.createElement("div");
+    document.body.append(element);
+    const root = createRoot(element);
+    roots.push(root);
+    const render = (node: ReactNode) =>
+      act(() =>
+        root.render(
+          createElement(HostContext, { value: host.host }, createElement(fake.Provide, null, node)),
+        ),
+      );
+    return { fake, host, element, render };
+  };
+  const unmount = () => {
+    for (const root of roots.splice(0)) act(() => root.unmount());
+    document.body.replaceChildren();
+  };
+  return { mount, unmount };
+}
