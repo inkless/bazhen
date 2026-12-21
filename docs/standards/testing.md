@@ -545,7 +545,10 @@ worktree's dependencies, it prints the end of what pnpm said.
 falsify (head) into three legs (`crates/bazhen-falsify/src/shard.rs`). Tests that share a
 control's break go to one shard together. Shard 1 also judges the TypeScript and reports the
 findings about the branch as a whole, such as a `Control:` line that names no new test. Local
-runs and `make test-real` don't shard.
+runs and `make test-real` don't shard. Each CI shard first asks `make falsify-judges-rust` whether
+HEAD's falsify would judge the branch's Rust, and installs cargo-nextest, cargo-mutants and the
+shells, which only the Rust half runs, only when it prints `rust=true`. A shard that skipped them
+and then needs one fails with the tool missing.
 
 The mutants are spread over the shards instead (`crates/bazhen-falsify/src/rust_half/cut.rs`).
 Every run, sharded or not, first finds the cut: the first 100 mutants of the listing, in turn,

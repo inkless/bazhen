@@ -599,16 +599,32 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - uses: ./.github/actions/apt-update
+      # falsify and capped are Rust, built from source by scripts/xtask.sh, so every shard needs
+      # the toolchain whatever the branch changes.
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      # Whether falsify judges the branch's Rust, by HEAD's falsify and the rule its runs decide it
+      # with: only its Rust half runs nextest, cargo-mutants and the real-shell tests, so a branch
+      # that changes no Rust input skips installing them. The base half runs the base's falsify on a
+      # branch that changes falsify, and HEAD's answer holds for it only while the branch leaves the
+      # rule as the base has it. A shard that guessed wrong finds a tool missing and fails; it never
+      # passes having skipped.
+      - name: Whether falsify judges Rust
+        id: scope
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: make -s falsify-judges-rust ARGS="--base origin/$BASE_REF" >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.rust == 'true'
+        uses: ./.github/actions/apt-update
       - name: Install the shells the tests run
+        if: steps.scope.outputs.rust == 'true'
         run: sudo apt-get install -y fish zsh
       - name: Mark the runner disposable
         run: sudo touch /etc/bazhen-disposable-host
       # Falsify lists the Rust tests with nextest, at the base and at HEAD, to find the new ones,
       # and runs them against the mutants cargo-mutants lists in the code the branch changed.
-      - name: Install the pinned Rust toolchain
-        run: rustup toolchain install
-      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+      - if: steps.scope.outputs.rust == 'true'
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-nextest@0.9.152,cargo-mutants@27.1.0
       - run: pnpm install --frozen-lockfile
