@@ -523,6 +523,7 @@ pre {
 
 .command-palette-item {
   display: flex;
+  box-sizing: border-box;
   align-items: center;
   gap: var(--space-10);
   min-height: 36px;
