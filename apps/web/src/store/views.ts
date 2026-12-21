@@ -66,7 +66,10 @@ export interface ViewStores {
   row(ref: ViewRef, list: string, id: string): Row | undefined;
   /** A list's ids in order, the same array until a change orders, adds or removes one. */
   order(ref: ViewRef, list: string): readonly string[] | undefined;
-  /** Stops listening to the client and stops every wait to open a view again. */
+  /**
+   * Closes every open view, stops listening to the client and stops every wait to open a view
+   * again. A view watched after answers an error, not loading.
+   */
   dispose(): void;
 }
 
@@ -74,12 +77,17 @@ export type Args = Readonly<Record<string, unknown>>;
 
 /**
  * The first wait before a view that failed is opened again, doubling to the last; it starts again
- * from the first once a change of the view applies.
+ * from the first once a change of the view applies, or a body comes whole but for one whose
+ * changes failed.
  */
 export const FIRST_REOPEN_MS = 500;
 export const LAST_REOPEN_MS = 30_000;
 
 const LOADING: Async<ViewBody> = { status: "loading" };
+const DISPOSED: Async<ViewBody> = {
+  status: "error",
+  error: { code: null, message: "this page's views were closed", retryable: false },
+};
 const NO_IDS: readonly string[] = [];
 
 /** Why the daemon closed a view, as the person reads it. */
@@ -107,6 +115,11 @@ interface Entry {
   listeners: Map<Topic, Set<() => void>>;
   reopen: number | null;
   wait: number;
+  /**
+   * Whether the view was last opened again because its changes couldn't be applied: then a
+   * body that comes whole isn't proof the view works, and the wait isn't started again.
+   */
+  changesFailed: boolean;
 }
 
 /**
@@ -126,6 +139,7 @@ export function keyOf(view: string, args: Args): string {
   return JSON.stringify([view, sorted(args)]);
 }
 
+/** Names `view` with `args`, which must be JSON: a function or a symbol in them throws. */
 export function viewRef(view: string, args: Args): ViewRef {
   return { view, args: structuredClone(args), key: keyOf(view, args) };
 }
@@ -209,6 +223,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
   const entries = new Map<string, Entry>();
   const bySub = new Map<number, Entry>();
   let nextSub = 0;
+  let disposed = false;
 
   function wake(entry: Entry, which: Iterable<Topic> | "all"): void {
     const sets =
@@ -265,6 +280,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
   }
 
   function whole(entry: Entry, body: ViewBody): void {
+    if (!entry.changesFailed) entry.wait = FIRST_REOPEN_MS;
     entry.body = body;
     entry.stale = false;
     entry.problem = null;
@@ -283,11 +299,13 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
       after = applyView(entry.body, ops);
     } catch (err) {
       if (!(err instanceof ViewApplyError)) throw err;
+      entry.changesFailed = true;
       again(entry, "its changes couldn't be applied", err);
       return;
     }
     entry.body = after;
     entry.wait = FIRST_REOPEN_MS;
+    entry.changesFailed = false;
     const touched = reindex(entry, ops, after);
     snap(entry);
     wake(entry, touched);
@@ -346,6 +364,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
       listeners: new Map(),
       reopen: null,
       wait: FIRST_REOPEN_MS,
+      changesFailed: false,
     };
     entries.set(ref.key, entry);
     bySub.set(entry.sub, entry);
@@ -354,7 +373,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
   }
 
   function release(entry: Entry): void {
-    if (--entry.readers > 0) return;
+    if (disposed || --entry.readers > 0) return;
     stopWaiting(entry);
     entries.delete(entry.ref.key);
     bySub.delete(entry.sub);
@@ -363,6 +382,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
 
   return {
     watch(ref, topic, listener) {
+      if (disposed) return () => undefined;
       const entry = acquire(ref);
       entry.readers++;
       const waiting = entry.listeners.get(topic) ?? new Set();
@@ -377,7 +397,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
         release(entry);
       };
     },
-    body: (ref) => entries.get(ref.key)?.snapshot ?? LOADING,
+    body: (ref) => entries.get(ref.key)?.snapshot ?? (disposed ? DISPOSED : LOADING),
     field: (ref, name) => entries.get(ref.key)?.body?.fields[name],
     row: (ref, list, id) => entries.get(ref.key)?.rows.get(list)?.get(id),
     order: (ref, list) => {
@@ -386,8 +406,15 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
       return entry.ids.get(list) ?? (list in entry.body.lists ? NO_IDS : undefined);
     },
     dispose() {
+      if (disposed) return;
+      disposed = true;
       for (const stop of unlisten) stop();
-      for (const entry of entries.values()) stopWaiting(entry);
+      for (const entry of entries.values()) {
+        stopWaiting(entry);
+        client.close(entry.sub);
+      }
+      entries.clear();
+      bySub.clear();
     },
   };
 }
