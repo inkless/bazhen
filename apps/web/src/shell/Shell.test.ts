@@ -217,6 +217,22 @@ const sheets = () =>
       document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")?.textContent ?? "",
   );
 
+/** The rows Go to lists, by label, or null while it is closed. */
+const goTo = () => {
+  const palette = document.querySelector(".command-palette:not([data-exiting])");
+  return palette === null
+    ? null
+    : [...palette.querySelectorAll(".command-palette-label")].map((label) => label.textContent);
+};
+
+/** Picks Go to's row labelled `label`, as a press on it does. */
+function pick(label: string) {
+  const row = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+    (item) => item.querySelector(".command-palette-label")?.textContent === label,
+  );
+  act(() => row?.click());
+}
+
 /** The landmarks named `name` anywhere in the page, a sheet's included. */
 const anywhere = (name: string) => regions(document.body).filter((region) => region === name);
 
@@ -339,6 +355,41 @@ describe("the shell's keys", () => {
     act(() => document.querySelector<HTMLElement>(".bz-shell-rail")?.focus());
     chord("KeyB", "B");
     expect(said(document.activeElement)).toBe("Fleet");
+  });
+
+  it("opens Go to on Mod+K, and closes it on the same key", () => {
+    openShell("/tasks");
+    chord("KeyK", "K");
+    const opened = goTo();
+    chord("KeyK", "K");
+    expect([opened?.length, goTo()]).toEqual([5, null]);
+  });
+
+  it("opens Go to from the rail's Go to button", () => {
+    const { container } = openShell("/tasks");
+    act(() => press(container, ".bz-shell-rail button", "Go to"));
+    expect(goTo()).toContain("Keyboard shortcuts");
+  });
+
+  it("lists in Go to only the actions the window's size can do now", () => {
+    resize(390, 844);
+    openShell("/tasks");
+    chord("KeyK", "K");
+    expect(goTo()).toEqual(["Needs you", "Move focus to the fleet", "Keyboard shortcuts"]);
+  });
+
+  it("does an action picked in Go to as its key does, once Go to has closed", () => {
+    openShell("/tasks");
+    chord("KeyK", "K");
+    pick("Keyboard shortcuts");
+    expect([goTo(), sheets()]).toEqual([null, ["Keyboard shortcuts"]]);
+  });
+
+  it("goes where a row picked in Go to leads", () => {
+    openShell("/tasks");
+    chord("KeyK", "K");
+    pick("Needs you");
+    expect([goTo(), window.location.pathname]).toEqual([null, "/needs-you"]);
   });
 
   it("opens the shortcut list on Mod+/", () => {

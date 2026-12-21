@@ -13,6 +13,8 @@ import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState }
 import { flushSync } from "react-dom";
 import { useNeedsYou } from "../subjects/needs-you.ts";
 import { ConnectionBanner, useAnotherBuildToast } from "./Connection.tsx";
+import { GoTo } from "./go-to/GoTo.tsx";
+import type { GoToAgent, GoToShell } from "./go-to/sources.ts";
 import { AppKeysProvider, useAppKey } from "./keys/AppKeys.tsx";
 import { ShortcutList } from "./keys/ShortcutList.tsx";
 import { type AppAction, chordFor } from "./keys/table.ts";
@@ -59,6 +61,10 @@ function useAppViewport(): void {
 }
 
 /** What each route's screen is called, where the shell names it: a compact window's tab. */
+// Go to finds agents and shells once the app reads their views; until then it finds actions.
+const NO_AGENTS: readonly GoToAgent[] = [];
+const NO_SHELLS: readonly GoToShell[] = [];
+
 const TITLES: Readonly<Record<RouteName, string>> = {
   "needs-you": "Needs you",
   agent: "Agent",
@@ -76,7 +82,7 @@ const hintFor = (action: AppAction) => {
 
 /**
  * What the rail holds: the way to Needs you, with its count, the fleet's place, and below them
- * `keys`, the button that opens the shortcut list, where the rail has it.
+ * `keys`, the buttons that open Go to and the shortcut list, where the rail has them.
  */
 function RailBody({ keys }: { keys?: ReactNode }) {
   return (
@@ -87,6 +93,15 @@ function RailBody({ keys }: { keys?: ReactNode }) {
       <div className="bz-shell-fleet" />
       {keys}
     </>
+  );
+}
+
+/** The button that opens Go to, as its key does, until a top bar holds it. */
+function GoToButton({ onPress, button }: { onPress: () => void; button: Ref<HTMLButtonElement> }) {
+  return (
+    <Button ref={button} variant="quiet" icon="search" {...hintFor("goto")} onPress={onPress}>
+      Go to
+    </Button>
   );
 }
 
@@ -312,6 +327,7 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
   const [railHidden, setRailHidden] = useState(false);
   const [detailsHidden, setDetailsHidden] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
+  const [goToOpen, setGoToOpen] = useState(false);
   const rail = useRef<HTMLElement>(null);
   const details = useRef<HTMLElement>(null);
   const showRail = useRef<HTMLButtonElement>(null);
@@ -319,6 +335,7 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
   const hideDetailsButton = useRef<HTMLButtonElement>(null);
   const stripFleet = useRef<HTMLButtonElement>(null);
   const keysButton = useRef<HTMLButtonElement>(null);
+  const goToButton = useRef<HTMLButtonElement>(null);
   const back = useRef<HTMLElement | null>(null);
   const centreRef = useRef<HTMLElement>(null);
   useFocusFallback(centreRef, path);
@@ -370,6 +387,19 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
         : openByKey(() => setKeysOpen(true), railInDrawer ? stripFleet : keysButton, back),
     keysOpen,
   );
+  const closeGoTo = () => closeByKey(() => setGoToOpen(false), back);
+  useAppKey(
+    "goto",
+    () =>
+      goToOpen
+        ? closeGoTo()
+        : openByKey(
+            () => setGoToOpen(true),
+            compact ? centreRef : railInDrawer ? stripFleet : goToButton,
+            back,
+          ),
+    goToOpen,
+  );
   useAppKey("fleet.focus", () => {
     // Each change is drawn before focus moves, so the rail it lands on is there.
     if (railInDrawer) openByKey(() => flushSync(() => setRailOpenAt(path)), stripFleet, back);
@@ -403,6 +433,18 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
       side={compact ? "bottom" : "end"}
       platformChoice={!compact}
     />
+  );
+  const overlays = (
+    <>
+      {shortcuts}
+      <GoTo
+        isOpen={goToOpen}
+        onOpenChange={setGoToOpen}
+        close={closeGoTo}
+        agents={NO_AGENTS}
+        shells={NO_SHELLS}
+      />
+    </>
   );
 
   if (compact) {
@@ -441,11 +483,20 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
             </>
           )}
         </Tabs>
-        {shortcuts}
+        {overlays}
       </div>
     );
   }
 
+  /**
+   * Opens an overlay from a rail button. The drawer closes under it, so focus waits on the strip's
+   * Fleet button, which reopens the drawer, for the overlay to give it back to.
+   */
+  const openFromRail = (open: (isOpen: boolean) => void) => {
+    flushSync(() => setRailOpenAt(null));
+    stripFleet.current?.focus();
+    open(true);
+  };
   const railRegion = (
     <Landmark
       as="nav"
@@ -457,16 +508,10 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
     >
       <RailBody
         keys={
-          <KeysButton
-            button={keysButton}
-            onPress={() => {
-              // The drawer closes under the list, so focus waits on the strip's Fleet button, which
-              // reopens it, for the list to give it back to.
-              flushSync(() => setRailOpenAt(null));
-              stripFleet.current?.focus();
-              setKeysOpen(true);
-            }}
-          />
+          <>
+            <GoToButton button={goToButton} onPress={() => openFromRail(setGoToOpen)} />
+            <KeysButton button={keysButton} onPress={() => openFromRail(setKeysOpen)} />
+          </>
         }
       />
     </Landmark>
@@ -548,7 +593,7 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
           </Landmark>
         )
       )}
-      {shortcuts}
+      {overlays}
     </div>
   );
 }
