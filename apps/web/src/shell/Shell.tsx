@@ -3,6 +3,7 @@ import "@bazhen/web-ui/ui.css";
 import "./shell.css";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
+import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import { Landmark } from "@bazhen/web-ui/Landmark.tsx";
 import { OverlayRoot } from "@bazhen/web-ui/OverlayRoot.tsx";
@@ -26,11 +27,16 @@ import { scrollPaneIn } from "./ScrollPane.tsx";
 import { useSizeClass } from "./size.ts";
 import { ToastsProvider } from "./toasts.tsx";
 
-/**
- * What fills the centre for each route, which the app hands the shell: it never imports a screen.
- * Each is given the route it shows, its params included.
- */
-export type Screens = Readonly<Record<RouteName, (route: Route) => ReactNode>>;
+/** What one route's screen draws, each part given the route it shows, its params included. */
+export interface Screen {
+  /** What fills the centre. */
+  readonly centre: (route: Route) => ReactNode;
+  /** What fills Details. A route without it has no Details, and nothing that opens or hides one. */
+  readonly details?: (route: Route) => ReactNode;
+}
+
+/** Each route's screen, which the app hands the shell: it never imports a screen. */
+export type Screens = Readonly<Record<RouteName, Screen>>;
 
 /** How many things need the person, once known. */
 function NeedsYouCount() {
@@ -74,6 +80,12 @@ const TITLES: Readonly<Record<RouteName, string>> = {
   tasks: "Tasks",
   task: "Task",
   settings: "Settings",
+};
+
+/** What a compact window's segment for the centre says, where that isn't the screen's title. */
+const CENTRE_SEGMENTS: Readonly<Partial<Record<RouteName, string>>> = {
+  agent: "Terminal",
+  shell: "Terminal",
 };
 
 /** The key hint a button that does an action shows: its first key now, when it has one. */
@@ -147,12 +159,19 @@ function Strip({ openFleet, fleet }: { openFleet: () => void; fleet: Ref<HTMLBut
 }
 
 /** Details, in a sheet or a compact window's tab. */
-function DetailsRegion() {
-  return <Landmark as="aside" role="complementary" label="Details" className="bz-shell-details" />;
+function DetailsRegion({ children }: { children: ReactNode }) {
+  return (
+    <Landmark as="aside" role="complementary" label="Details" className="bz-shell-details">
+      <div className="bz-shell-details-body">{children}</div>
+    </Landmark>
+  );
 }
 
 /** A compact window's tabs: Needs you, the fleet, and the screen the route names, if another. */
 type Tab = "needs-you" | "fleet" | "screen";
+
+/** What a compact window shows of a screen that has Details. */
+type Segment = "centre" | "details";
 
 const isTab = (id: string): id is Tab => id === "needs-you" || id === "fleet" || id === "screen";
 
@@ -161,8 +180,9 @@ const isTab = (id: string): id is Tab => id === "needs-you" || id === "fleet" ||
  * laid out by the window's size class (docs/app-architecture.md §7), and the app's keys for
  * everything in it. Large: all three side by side. Expanded: Details in a sheet from the end.
  * Medium: the rail too, in a drawer opened from a strip of the fleet's lamps. Compact: one region
- * at a time, under tabs, each landmark beside the tabs, not in `main`. Where the rail and Details
- * are panels, each can be hidden, and a button over the centre shows it again. The centre shows
+ * at a time, under tabs, each landmark beside the tabs, not in `main`, with the screen and its
+ * Details a segment each. Where the rail and Details are panels, each can be hidden, and a button
+ * over the centre shows it again. A route whose screen has no Details shows none. The centre shows
  * the screen the page's route names, or says no screen is there.
  */
 export function Shell({ screens, reload = reloadPage }: { screens: Screens; reload?: () => void }) {
@@ -328,11 +348,21 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
   // A drag over what can't scroll mustn't pan the page, as it would on a phone. Every class draws
   // the same frame element, so it is guarded once.
   useEffect(() => (frame.current === null ? undefined : guardPan(frame.current)), []);
-  // Each is kept for the path it was set at, so a move shows where it went: the drawer closes,
-  // and a compact window shows the screen.
-  const [railOpenAt, setRailOpenAt] = useState<string | null>(null);
-  const [detailsOpenAt, setDetailsOpenAt] = useState<string | null>(null);
-  const [picked, setPicked] = useState<{ path: string; tab: Tab } | null>(null);
+  // Each is dropped on a move, so a move shows where it went, there and back: the drawer and the
+  // sheet close, and a compact window shows the screen. A compact window's segment is kept apart
+  // from the sheet, so one that grows doesn't open a modal nobody asked for.
+  const [railAsked, setRailAsked] = useState(false);
+  const [sheetAsked, setSheetAsked] = useState(false);
+  const [segment, setSegment] = useState<Segment>("centre");
+  const [picked, setPicked] = useState<Tab | null>(null);
+  const [at, setAt] = useState(path);
+  if (at !== path) {
+    setAt(path);
+    setRailAsked(false);
+    setSheetAsked(false);
+    setSegment("centre");
+    setPicked(null);
+  }
   // Hiding the rail or Details is a preference, not a place, so it lasts across moves.
   const [railHidden, setRailHidden] = useState(false);
   const [detailsHidden, setDetailsHidden] = useState(false);
@@ -364,7 +394,7 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
       pressed,
     );
   const onHome = route?.name === "needs-you";
-  const tab = picked?.path === path ? picked.tab : onHome ? "needs-you" : "screen";
+  const tab = picked ?? (onHome ? "needs-you" : "screen");
   useEffect(() => {
     // `/`, a trailing slash or an id spelled another way: the address bar shows the route's own.
     if (route !== undefined && pathOf(route) !== path) navigate(route, { replace: true });
@@ -372,21 +402,25 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
 
   const compact = size === "compact";
   const railInDrawer = size === "medium";
-  const detailsInSheet = size !== "large";
+  const detailsInSheet = size === "medium" || size === "expanded";
   const railShown = railInDrawer || !railHidden;
-  const detailsShown = detailsInSheet || !detailsHidden;
+  const detailsOf = route === undefined ? undefined : screens[route.name].details;
+  const detailsBody = route === undefined ? undefined : detailsOf?.(route);
+  const hasDetails = detailsOf !== undefined;
+  const detailsShown = hasDetails && (detailsInSheet || !detailsHidden);
+  const detailsButton = hasDetails && (detailsInSheet || detailsHidden);
   // Open only where the window draws them as a drawer or a sheet: one kept open at another size
   // isn't drawn, so its key mustn't answer under another modal.
-  const railOpen = railInDrawer && railOpenAt === path;
-  const detailsOpen = detailsInSheet && detailsOpenAt === path;
+  const railOpen = railInDrawer && railAsked;
+  const detailsOpen = hasDetails && detailsInSheet && sheetAsked;
   const toggleDrawer = () =>
     railOpen
-      ? closeByKey(() => setRailOpenAt(null), back)
-      : openByKey(() => setRailOpenAt(path), stripFleet, back);
+      ? closeByKey(() => setRailAsked(false), back)
+      : openByKey(() => setRailAsked(true), stripFleet, back);
   const toggleSheet = () =>
     detailsOpen
-      ? closeByKey(() => setDetailsOpenAt(null), back)
-      : openByKey(() => setDetailsOpenAt(path), showDetails, back);
+      ? closeByKey(() => setSheetAsked(false), back)
+      : openByKey(() => setSheetAsked(true), showDetails, back);
   useAppKey("needs-you", () => navigate(HOME));
   // The key that opened a drawer or a sheet closes it from inside, as Escape does.
   useAppKey(
@@ -412,8 +446,8 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
   );
   useAppKey("fleet.focus", () => {
     // Each change is drawn before focus moves, so the rail it lands on is there.
-    if (railInDrawer) openByKey(() => flushSync(() => setRailOpenAt(path)), stripFleet, back);
-    else if (compact) flushSync(() => setPicked({ path, tab: "fleet" }));
+    if (railInDrawer) openByKey(() => flushSync(() => setRailAsked(true)), stripFleet, back);
+    else if (compact) flushSync(() => setPicked("fleet"));
     else flushSync(() => setRailHidden(false));
     rail.current?.focus();
   });
@@ -424,7 +458,9 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
   );
   useAppKey(
     "details.toggle",
-    compact ? undefined : () => (detailsInSheet ? toggleSheet() : hideDetails(detailsShown)),
+    compact || !hasDetails
+      ? undefined
+      : () => (detailsInSheet ? toggleSheet() : hideDetails(detailsShown)),
     detailsOpen,
   );
 
@@ -434,7 +470,7 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
         <RouteLink to={HOME}>Go to Needs you</RouteLink>
       </EmptyState>
     ) : (
-      screens[route.name](route)
+      screens[route.name].centre(route)
     );
   const shortcuts = (
     <ShortcutList
@@ -471,7 +507,7 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
           label="Regions"
           items={items}
           selected={tab}
-          onSelect={(id) => isTab(id) && setPicked({ path, tab: id })}
+          onSelect={(id) => isTab(id) && setPicked(id)}
         >
           {tab === "fleet" ? (
             <Landmark
@@ -484,13 +520,27 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
             >
               <RailBody />
             </Landmark>
+          ) : tab === "screen" && route !== undefined && hasDetails ? (
+            <SegmentedControl
+              mode="tabs"
+              label="Screen and Details"
+              items={[
+                { id: "centre", label: CENTRE_SEGMENTS[route.name] ?? TITLES[route.name] },
+                { id: "details", label: "Details" },
+              ]}
+              selected={segment}
+              onSelect={setSegment}
+            >
+              {segment === "details" ? (
+                <DetailsRegion>{detailsBody}</DetailsRegion>
+              ) : (
+                <Centre landing={centreRef}>{centre}</Centre>
+              )}
+            </SegmentedControl>
           ) : (
-            <>
-              <Centre landing={centreRef}>
-                {tab === "needs-you" ? screens["needs-you"](HOME) : centre}
-              </Centre>
-              {tab === "screen" && <DetailsRegion />}
-            </>
+            <Centre landing={centreRef}>
+              {tab === "needs-you" ? screens["needs-you"].centre(HOME) : centre}
+            </Centre>
           )}
         </Tabs>
         {overlays}
@@ -504,7 +554,7 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
    * key keeps it, so closing the overlay as its key does, as a pick in Go to does, goes back there.
    */
   const openFromRail = (open: (isOpen: boolean) => void) => {
-    flushSync(() => setRailOpenAt(null));
+    flushSync(() => setRailAsked(false));
     stripFleet.current?.focus();
     back.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     open(true);
@@ -536,13 +586,13 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
       data-rail={railShown ? undefined : "hidden"}
       data-details={detailsShown ? undefined : "hidden"}
     >
-      {railInDrawer && <Strip openFleet={() => setRailOpenAt(path)} fleet={stripFleet} />}
+      {railInDrawer && <Strip openFleet={() => setRailAsked(true)} fleet={stripFleet} />}
       {railInDrawer ? (
         <Sheet
           side="start"
           title="Fleet"
           isOpen={railOpen}
-          onOpenChange={(open) => setRailOpenAt(open ? path : null)}
+          onOpenChange={(open) => setRailAsked(open)}
         >
           {railRegion}
         </Sheet>
@@ -550,7 +600,7 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
         railShown && railRegion
       )}
       <Centre landing={centreRef}>
-        {!(railShown && detailsShown && !detailsInSheet) && (
+        {(!railShown || detailsButton) && (
           <div className="bz-shell-bar">
             {!railShown && (
               <Button
@@ -561,11 +611,11 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
                 Fleet
               </Button>
             )}
-            {!(detailsShown && !detailsInSheet) && (
+            {detailsButton && (
               <Button
                 ref={showDetails}
                 {...hintFor("details.toggle")}
-                onPress={() => (detailsInSheet ? setDetailsOpenAt(path) : hideDetails(false, true))}
+                onPress={() => (detailsInSheet ? setSheetAsked(true) : hideDetails(false, true))}
               >
                 Details
               </Button>
@@ -574,37 +624,38 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
         )}
         {centre}
       </Centre>
-      {detailsInSheet ? (
-        <Sheet
-          side="end"
-          title="Details"
-          isOpen={detailsOpen}
-          onOpenChange={(open) => setDetailsOpenAt(open ? path : null)}
-        >
-          <DetailsRegion />
-        </Sheet>
-      ) : (
-        detailsShown && (
-          <Landmark
-            as="aside"
-            role="complementary"
-            label="Details"
-            ref={details}
-            className="bz-shell-details"
-          >
-            <div className="bz-shell-details-head">
-              <h2 className="bz-shell-details-title">Details</h2>
-              <Button
-                ref={hideDetailsButton}
-                {...hintFor("details.toggle")}
-                onPress={() => hideDetails(true, true)}
-              >
-                Hide
-              </Button>
-            </div>
-          </Landmark>
-        )
-      )}
+      {detailsInSheet
+        ? hasDetails && (
+            <Sheet
+              side="end"
+              title="Details"
+              isOpen={detailsOpen}
+              onOpenChange={(open) => setSheetAsked(open)}
+            >
+              <DetailsRegion>{detailsBody}</DetailsRegion>
+            </Sheet>
+          )
+        : detailsShown && (
+            <Landmark
+              as="aside"
+              role="complementary"
+              label="Details"
+              ref={details}
+              className="bz-shell-details"
+            >
+              <div className="bz-shell-details-head">
+                <h2 className="bz-shell-details-title">Details</h2>
+                <Button
+                  ref={hideDetailsButton}
+                  {...hintFor("details.toggle")}
+                  onPress={() => hideDetails(true, true)}
+                >
+                  Hide
+                </Button>
+              </div>
+              <div className="bz-shell-details-body">{detailsBody}</div>
+            </Landmark>
+          )}
       {overlays}
     </div>
   );

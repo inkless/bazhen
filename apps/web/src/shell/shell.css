@@ -81,7 +81,18 @@ body {
 }
 
 .bz-shell-details {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
   border-inline-start: 1px solid var(--color-border);
+}
+
+/* What the screen puts in Details, scrolling under its head. */
+.bz-shell-details-body {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .bz-shell-details-head {
@@ -140,8 +151,8 @@ body {
   padding: var(--space-8);
 }
 
-/* A compact window's tabs fill the frame, and the region a tab shows fills the rest under them,
-   so a screen there scrolls inside itself as it does beside the rail. */
+/* A compact window's tabs fill the frame, and the region a tab or a segment shows fills the rest
+   under them, so a screen there scrolls inside itself as it does beside the rail. */
 .bz-shell[data-size="compact"] > .tabs,
 .bz-shell[data-size="compact"] .tab-panel {
   display: flex;
@@ -153,18 +164,23 @@ body {
   flex: 1;
 }
 
-.bz-shell[data-size="compact"] .tab-panel > :is(.bz-shell-centre, .bz-shell-rail) {
+.bz-shell[data-size="compact"]
+  .tab-panel
+  > :is(.bz-shell-centre, .bz-shell-rail, .bz-shell-details) {
   flex: 1;
   min-height: 0;
 }
 
-/* Details under the screen keeps to its content, and scrolls inside itself past 40% of the tab, so
-   a tall one leaves the screen most of it. */
-.bz-shell[data-size="compact"] .tab-panel > .bz-shell-details {
-  flex: 0 1 auto;
+/* The element the screen's segments and their panel share: React Aria's own, with no class. */
+.bz-shell[data-size="compact"] > .tabs > .tab-panel > div:has(> .segmented) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-height: 0;
-  max-block-size: 40%;
-  overflow: auto;
+}
+
+.bz-shell[data-size="compact"] > .tabs > .tab-panel > div > .segmented {
+  margin: var(--space-8);
 }
 
 /* A screen that fills it, as Needs you does, scrolls inside itself under the banner. */
