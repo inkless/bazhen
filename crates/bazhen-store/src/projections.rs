@@ -48,7 +48,7 @@ pub(crate) fn project(
         NewEvent::NoticeClosed { notice, payload } => {
             notice_closed(tx, id, event, notice, payload)?;
         }
-        NewEvent::NoticeReopened { notice } => notice_reopened(tx, id, event, notice)?,
+        NewEvent::NoticeReopened { notice, .. } => notice_reopened(tx, id, event, notice)?,
         NewEvent::EnvironmentRegistered {
             environment,
             payload,

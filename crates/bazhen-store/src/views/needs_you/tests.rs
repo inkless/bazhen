@@ -528,6 +528,7 @@ fn puts_an_item_opened_again_back_where_it_was_among_the_open_with_its_open_acti
             need: second.to_string(),
             key: "k".to_owned(),
             by: Viewer::OwnerSocket,
+            from_device: None,
         })
         .unwrap();
     let reopened = view(&store);

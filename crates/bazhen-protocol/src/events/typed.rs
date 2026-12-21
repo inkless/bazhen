@@ -131,7 +131,7 @@ pub const PAYLOADS: &[(&str, Payload)] = &[
     ("device.revoked", of::<super::DeviceRevoked>()),
     ("notice.opened", of::<super::NoticeOpened>()),
     ("notice.closed", of::<super::NoticeClosed>()),
-    ("notice.reopened", of::<super::Noted>()),
+    ("notice.reopened", of::<super::NoticeReopened>()),
     ("lease.granted", of::<super::LeaseGranted>()),
     ("task.created", of::<super::TaskCreated>()),
     ("task.finished", of::<TaskFinished>()),

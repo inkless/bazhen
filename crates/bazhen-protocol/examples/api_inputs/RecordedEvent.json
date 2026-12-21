@@ -1026,7 +1026,19 @@
     "name": "example 93",
     "wire": {
       "type": "notice.reopened",
-      "payload": {}
+      "payload": {
+        "by": "owner-socket",
+        "fromDevice": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      }
+    }
+  },
+  {
+    "name": "example 93, from a loopback browser",
+    "wire": {
+      "type": "notice.reopened",
+      "payload": {
+        "by": "owner-loopback"
+      }
     }
   },
   {
@@ -3889,6 +3901,8 @@
     "wire": {
       "type": "notice.reopened",
       "payload": {
+        "by": "owner-socket",
+        "fromDevice": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "fieldFromANewerDaemon": {
           "any": [1]
         }

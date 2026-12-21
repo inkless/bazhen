@@ -6,8 +6,8 @@ use std::num::NonZeroU32;
 
 use bazhen_protocol::events::{
     AttachmentEnded, AttachmentStarted, DevicePaired, DeviceRevoked, EnvironmentHarnessVersion,
-    EnvironmentRegistered, EventKind, LeaseGranted, Noted, NoticeClosed, NoticeOpened, ResetReason,
-    TerminalClosed, TerminalCwdChanged, TerminalFailed, TerminalForegroundChanged,
+    EnvironmentRegistered, EventKind, LeaseGranted, NoticeClosed, NoticeOpened, NoticeReopened,
+    ResetReason, TerminalClosed, TerminalCwdChanged, TerminalFailed, TerminalForegroundChanged,
     TerminalIncarnation, TerminalNeedsRestart, TerminalNoted, TerminalOpened, TerminalRenamed,
     event_kind,
 };
@@ -50,6 +50,7 @@ pub enum NewEvent {
     /// A notice the human dismissed, opened again.
     NoticeReopened {
         notice: NoticeId,
+        payload: NoticeReopened,
     },
     /// An environment terminals run in, which the `system` registers.
     EnvironmentRegistered {
@@ -228,7 +229,7 @@ impl NewEvent {
             Self::DevicePaired { device, .. } | Self::DeviceRevoked { device } => device.as_str(),
             Self::NoticeOpened { notice, .. }
             | Self::NoticeClosed { notice, .. }
-            | Self::NoticeReopened { notice } => notice.as_str(),
+            | Self::NoticeReopened { notice, .. } => notice.as_str(),
             Self::EnvironmentRegistered { environment, .. }
             | Self::HarnessVersion { environment, .. } => environment.as_str(),
             Self::Terminal { terminal, .. } | Self::LeaseGranted { terminal, .. } => {
@@ -269,7 +270,7 @@ impl NewEvent {
             Self::DeviceRevoked { .. } => serde_json::to_string(&DeviceRevoked {}),
             Self::NoticeOpened { payload, .. } => serde_json::to_string(payload),
             Self::NoticeClosed { payload, .. } => serde_json::to_string(payload),
-            Self::NoticeReopened { .. } => serde_json::to_string(&Noted {}),
+            Self::NoticeReopened { payload, .. } => serde_json::to_string(payload),
             Self::EnvironmentRegistered { payload, .. } => serde_json::to_string(payload),
             Self::HarnessVersion { payload, .. } => serde_json::to_string(payload),
             Self::Terminal { change, .. } => change.payload(),

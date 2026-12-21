@@ -3,15 +3,16 @@
 //! daemon's own finding that the request or the device is gone.
 
 use bazhen_core::attention;
-use bazhen_protocol::ids::{AttentionId, NoticeId};
+use bazhen_protocol::events::NoticeReopened;
+use bazhen_protocol::ids::{AttentionId, DeviceId, NoticeId};
 use bazhen_protocol::mail::{AttentionCloseReason, AttentionState};
-use bazhen_protocol::notices::NoticeCloseReason;
+use bazhen_protocol::notices::{NoticeCloseReason, NoticeReopener};
 use bazhen_protocol::views::ReopenNeedResponse;
 use rusqlite::OptionalExtension;
 use serde::Serialize;
 
 use crate::events::{AppendError, NewEvent, OnceError, Writer};
-use crate::{Store, Viewer};
+use crate::{Reads, Store, Viewer};
 
 /// A request to open a row again, by its id as the request named it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,6 +20,10 @@ pub struct Reopening {
     pub need: String,
     pub key: String,
     pub by: Viewer,
+    /// Advisory, as a dismissal's: the device whose shell a socket call came from, as that shell's
+    /// environment claimed. Recorded only from the Unix socket, and only for a device this daemon
+    /// paired.
+    pub from_device: Option<DeviceId>,
 }
 
 #[derive(Serialize)]
@@ -97,7 +102,7 @@ impl Store {
             let event = if let Some(item) = AttentionId::parse(&reopening.need) {
                 reopen_item(w, &item)?
             } else if let Some(notice) = NoticeId::parse(&reopening.need) {
-                reopen_notice(w, &notice, &reopening.by)?
+                reopen_notice(w, &notice, &reopening.by, reopening.from_device.as_ref())?
             } else {
                 return Err(ReopenError::NotFound(reopening.need.clone()));
             };
@@ -131,7 +136,12 @@ fn word<T: serde::de::DeserializeOwned>(text: String) -> serde_json::Result<T> {
     serde_json::from_value(serde_json::Value::String(text))
 }
 
-fn reopen_notice(w: &Writer<'_>, notice: &NoticeId, by: &Viewer) -> Result<u64, ReopenError> {
+fn reopen_notice(
+    w: &Writer<'_>,
+    notice: &NoticeId,
+    by: &Viewer,
+    from_device: Option<&DeviceId>,
+) -> Result<u64, ReopenError> {
     let closed: Option<(String, Option<String>)> = w
         .connection()
         .query_row(
@@ -144,11 +154,25 @@ fn reopen_notice(w: &Writer<'_>, notice: &NoticeId, by: &Viewer) -> Result<u64, 
     if !notice_reopens(&state, reason.as_deref()) {
         return Err(ReopenError::NotDismissed(notice.to_string()));
     }
-    if matches!(by, Viewer::Device(_)) {
-        return Err(ReopenError::ByDevice(notice.to_string()));
-    }
+    let by_whom = match by {
+        Viewer::OwnerSocket => NoticeReopener::OwnerSocket,
+        Viewer::OwnerLoopback => NoticeReopener::OwnerLoopback,
+        Viewer::Device(_) => return Err(ReopenError::ByDevice(notice.to_string())),
+    };
+    let from_device = match (by, from_device) {
+        (Viewer::OwnerSocket, Some(device))
+            if Reads(w.connection()).paired_ever(device.as_str())? =>
+        {
+            Some(device.clone())
+        }
+        _ => None,
+    };
     Ok(w.append(&NewEvent::NoticeReopened {
         notice: notice.clone(),
+        payload: NoticeReopened {
+            by: by_whom,
+            from_device,
+        },
     })?)
 }
 

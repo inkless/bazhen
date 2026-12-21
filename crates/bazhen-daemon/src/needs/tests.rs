@@ -24,6 +24,7 @@ fn reopened(f: &Fixture, need: &str, viewer: Option<Viewer>, body: &Value) -> (u
         State(f.shared.clone()),
         PathId(need.to_owned()),
         viewer.map(Extension),
+        HeaderMap::new(),
         Bytes::from(body.to_string()),
     ));
     seen(f, response)

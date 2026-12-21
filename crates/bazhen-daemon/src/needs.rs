@@ -4,21 +4,23 @@
 
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
+use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::views::ReopenNeedRequest;
 use bazhen_store::{OnceError, ReopenError, Reopening};
 
 use crate::paired::Viewer;
-use crate::routes::{PathId, Shared, fail, internal};
+use crate::routes::{PathId, Shared, fail, header, internal};
 
 pub(crate) async fn reopen(
     State(shared): State<Shared>,
     PathId(need): PathId,
     viewer: Option<Extension<Viewer>>,
+    headers: HeaderMap,
     body: Bytes,
 ) -> Response {
     let asked = match edge::<ReopenNeedRequest>(&body) {
@@ -31,16 +33,21 @@ pub(crate) async fn reopen(
             );
         }
     };
-    let by = match viewer.map(|Extension(v)| v) {
-        Some(Viewer::Device { id, .. }) => bazhen_store::Viewer::Device(id),
-        Some(Viewer::OwnerLoopback) => bazhen_store::Viewer::OwnerLoopback,
+    let (by, named) = match viewer.map(|Extension(v)| v) {
+        Some(Viewer::Device { id, .. }) => (bazhen_store::Viewer::Device(id), None),
+        Some(Viewer::OwnerLoopback) => (bazhen_store::Viewer::OwnerLoopback, None),
         // No gate ran, so this came over the socket.
-        None => bazhen_store::Viewer::OwnerSocket,
+        None => (
+            bazhen_store::Viewer::OwnerSocket,
+            header(&headers, "bazhen-device-id"),
+        ),
     };
     let reopening = Reopening {
         need,
         key: asked.idempotency_key,
         by,
+        // The store records it only for a notice, and only if that device was ever paired.
+        from_device: named.as_deref().and_then(DeviceId::parse),
     };
     let answer = shared
         .store

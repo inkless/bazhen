@@ -1263,7 +1263,7 @@ mod tests {
             "id": "attn_1", "source": "attention", "kind": "approval", "label": "Approval",
             "tone": "attention", "agentId": null, "agentLabel": "s3cret", "summary": "s3cret",
             "openedAt": "2026-12-14T10:00:00.000Z", "closedAt": null, "closeText": null,
-            "actions": [], "answersInTerminal": true, "detail": null, "device": null
+            "actions": [], "reopenable": false, "answersInTerminal": true, "detail": null, "device": null
         }))
         .unwrap();
         hides_the_secret(&row, &["attn_1", "approval"]);

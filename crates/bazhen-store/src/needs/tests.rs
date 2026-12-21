@@ -92,6 +92,7 @@ fn reopening(key: &str, need: &str, by: Viewer) -> Reopening {
         need: need.to_owned(),
         key: key.to_owned(),
         by,
+        from_device: None,
     }
 }
 
@@ -253,6 +254,57 @@ fn keeps_a_reopening_under_its_key_by_the_row_and_the_viewer() {
         [
             format!(r#"{{"need":"{need}","reopen":true,"by":"owner-socket"}}"#),
             format!(r#"{{"need":"{need}","reopen":true,"by":"{device}"}}"#),
+        ]
+    );
+}
+
+#[test]
+fn records_who_opened_a_notice_again_and_from_which_device_s_shell_only_if_paired_here() {
+    let dir = TempDir::new("reopen-by");
+    let mut store = Store::open(&dir.db("needs.db")).unwrap();
+    let (device, notice) = paired(&mut store);
+    let stranger = DeviceId::mint(1, [9; 16]);
+    let mut payloads = Vec::new();
+    for (n, (by, from)) in [
+        (Viewer::OwnerSocket, Some(device.clone())),
+        (Viewer::OwnerSocket, Some(stranger)),
+        (Viewer::OwnerLoopback, Some(device.clone())),
+        (Viewer::OwnerSocket, None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        store
+            .dismiss_notice(&Dismissal {
+                notice: notice.clone(),
+                key: format!("d{n}"),
+                by: Viewer::OwnerSocket,
+                from_device: None,
+            })
+            .unwrap();
+        store
+            .reopen_need(&Reopening {
+                from_device: from,
+                ..reopening(&format!("r{n}"), &notice, by)
+            })
+            .unwrap();
+        let payload: String = store
+            .db
+            .query_row(
+                "SELECT payload FROM events WHERE type = 'notice.reopened' ORDER BY id DESC",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        payloads.push(serde_json::from_str::<serde_json::Value>(&payload).unwrap());
+    }
+    assert_eq!(
+        payloads,
+        [
+            serde_json::json!({"by": "owner-socket", "fromDevice": device.as_str()}),
+            serde_json::json!({"by": "owner-socket"}),
+            serde_json::json!({"by": "owner-loopback"}),
+            serde_json::json!({"by": "owner-socket"}),
         ]
     );
 }
