@@ -222,6 +222,62 @@ fn refuses_before_it_applies_anything_a_break_of_a_test_file_test_support_a_mani
     })
 }
 
+/// The first line of a config beside a package's `src/`, which reverting never touches.
+const CONFIG_AT_HEAD: &str = "export default { base: \"/\" };";
+
+impl Leg {
+    /// Falsify's verdict on `caps`, its test also importing `config` as `import`, under one
+    /// control's marker break of `config`, which the branch adds beside `files`.
+    fn under_a_config_break(
+        &mut self,
+        config: &str,
+        import: &str,
+        files: &[(&str, &str)],
+    ) -> Result<Verdict> {
+        let test =
+            format!("{IMPORTS}{import}\nit(\"v\", () => {{}});\nit(\"caps\", () => {{}});\n");
+        let config_text = format!("{CONFIG_AT_HEAD}\n");
+        let mut branch = vec![(config, config_text.as_str()), (TEST, test.as_str())];
+        branch.extend_from_slice(files);
+        self.amend_branch(&branch)?;
+        let commit =
+            self.controlled(&[break_of(config, CONFIG_AT_HEAD, &marked(CONFIG_AT_HEAD))])?;
+        self.control_verdict(&[], &[commit])
+    }
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn controls_a_test_by_a_break_of_a_config_outside_src_it_imports_by_a_relative_path() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    judged(&controlled_verdict(), |leg| {
+        leg.under_a_config_break(
+            "packages/a/vite.config.ts",
+            "import config from \"../vite.config.ts\";",
+            &[],
+        )
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_a_control_s_break_of_a_config_in_a_package_the_test_imports_only_by_its_name()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let config = "packages/b/vite.config.ts";
+    judged(&uncontrolled(&not_imported(config)("<0>")), |leg| {
+        leg.under_a_config_break(
+            config,
+            "import { b } from \"@bazhen/b\";",
+            &[
+                ("packages/b/package.json", "{ \"name\": \"@bazhen/b\" }\n"),
+                ("packages/b/src/index.ts", "export const b = 2;\n"),
+            ],
+        )
+    })
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn controls_a_test_on_a_branch_with_no_source_change_by_a_break_of_code_the_test_pins() -> Result<()>

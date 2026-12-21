@@ -2,11 +2,11 @@
 //! source. A passing test related to none is a test of code the branch didn't change, and gets no
 //! verdict.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::Unreadable;
 use crate::calls::{FileRefs, Import, Reader};
-use crate::changes::is_revertible;
+use crate::changes::{is_revertible, is_script};
 
 /// The scripts that read the lists under `standards/`, of `paths` at HEAD as `read` gives them:
 /// each script that opens one, and each that imports such a script directly, sorted.
@@ -110,6 +110,25 @@ pub fn related_reverts(
     related
 }
 
+/// The TypeScript and JavaScript files of `at_head` that `refs` imports by a relative path, in the
+/// order found, wherever they live: what a control may break beside source, such as an app's
+/// `vite.config.ts` its test imports. A package imported by name adds none.
+#[must_use]
+pub fn imported_scripts(refs: &FileRefs, at_head: &BTreeSet<String>) -> Vec<String> {
+    let mut scripts: Vec<String> = Vec::new();
+    for import in &refs.imports {
+        let Import::Relative(named) = import else {
+            continue;
+        };
+        for path in named {
+            if is_script(path) && at_head.contains(path) && !scripts.contains(path) {
+                scripts.push(path.clone());
+            }
+        }
+    }
+    scripts
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -192,6 +211,40 @@ mod tests {
                 ]),
                 Vec::<String>::new(),
             ]
+        );
+    }
+
+    #[test]
+    fn admits_each_script_at_head_a_test_imports_by_a_relative_path_wherever_it_lives_and_no_other()
+    {
+        let refs = FileRefs {
+            imports: vec![
+                relative(&["site/vite.config.ts"]),
+                relative(&["tools/build", "tools/build.ts", "tools/build.tsx"]),
+                relative(&["site/data.json"]),
+                relative(&["site/gone.mjs"]),
+                relative(&["site/vite.config.ts"]),
+                Import::Bare {
+                    specifier: "@bazhen/a".to_owned(),
+                    workspace: Some("@bazhen/a".to_owned()),
+                },
+            ],
+            urls: paths(&["scripts/run.mjs"]),
+            ..FileRefs::default()
+        };
+        let at_head: BTreeSet<String> = paths(&[
+            "site/vite.config.ts",
+            "tools/build",
+            "tools/build.tsx",
+            "site/data.json",
+            "packages/a/vitest.config.ts",
+            "scripts/run.mjs",
+        ])
+        .into_iter()
+        .collect();
+        assert_eq!(
+            imported_scripts(&refs, &at_head),
+            paths(&["site/vite.config.ts", "tools/build.tsx"])
         );
     }
 

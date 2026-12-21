@@ -273,16 +273,20 @@ Every new test must be shown to fail without the code it covers.
   breaks, by its file and title as falsify prints them:
   `Control: <file> › <title>: <what you broke> -> <how the test failed>`. Falsify checks the break
   before any test runs as it checks a guard's, except that it may change source at HEAD, changed
-  by the branch or not, that the test file reaches in one step: a file it imports by a relative
-  path or names with `new URL(…, import.meta.url)`; any source under a workspace package it
-  imports (importing `@bazhen/protocol` makes all of `packages/protocol/src/` breakable); every
+  by the branch or not, that the test file reaches in one step: source it imports by a relative
+  path, and any TypeScript or JavaScript file it imports by a relative path wherever it lives, so
+  a test that imports an app's `vite.config.ts` may break it; source it names with
+  `new URL(…, import.meta.url)`; any source
+  under a workspace package it imports (importing `@bazhen/protocol` makes all of
+  `packages/protocol/src/` breakable, and nothing else in that folder); every
   `standards/*.toml` list, when it imports a script that reads them; the root `Makefile`,
   when it names it; and, for a test that runs a Rust binary it or a file it imports names, the
   Rust that binary is built from at HEAD, its crates' sources and manifests as cargo's record of
   the build lists them. So a test of a new function breaks that function and a characterization
-  test breaks the code it pins. It may not change a test file, test support, or a file that isn't
-  source (`package.json`, a vitest config). Then the test runs
-  at HEAD, where it must pass, and under each break that names it, where it must fail on an
+  test breaks the code it pins. It may not change a test file (`<name>.test.<ext>` or
+  `<name>.spec.<ext>`, for any TypeScript or JavaScript extension), test support, or any other
+  file that isn't source (`package.json`, a vitest config the test doesn't import). Then the test
+  runs at HEAD, where it must pass, and under each break that names it, where it must fail on an
   assertion of its own, as a GUARDED test must; it is then CONTROLLED, printed with the assertion
   that failed. Anything else leaves it INVALID with the reason, and falsify fails, printing the
   line each test still needs. A branch with no source change to revert is checked the same way,
@@ -392,10 +396,13 @@ Every new test must be shown to fail without the code it covers.
   lines, which nothing can undo, so a break that doesn't apply to HEAD says to commit with
   `--cleanup=verbatim` if that is why.
 
-  The names are the limit of the support-code rule: test support that the branch also changed, in no
-  folder named testing and in no file named `*fixture*`, can be broken by a guard or a control, and
-  the reviewer catches it by reading the break. So put test support in a folder named testing, as
-  `crates/bazhen-daemon/src/testing/` is, or in a file whose name holds `fixture`.
+  The names are the limit of the support-code rule. A guard or a control may not break a file in a
+  folder named `testing`, a file or folder whose name holds `fixture`, or a file in a folder named
+  `support` unless the test is in that same folder, as a test of the support is. Test support named
+  otherwise, that the branch also changed or that the test imports by a relative path, can be
+  broken, and the reviewer catches it by reading the break. So put test support in a folder named
+  testing, as `crates/bazhen-daemon/src/testing/` is, or support, as `tests/support/` is, or in a
+  file whose name holds `fixture`.
 
 - **Renamed and moved tests.** A test given a truer title, or moved to another test file, and
   nothing else isn't new. Read by title in its file, it looks new, and passing on the base it
