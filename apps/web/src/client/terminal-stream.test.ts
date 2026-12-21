@@ -1,5 +1,6 @@
 import { STREAM_FRAME_MAX_BYTES, type StreamServerFrame } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
+import { LAST_RETRY_MS, POLICY_CLOSE } from "./client.ts";
 import { PAGE, fakePage } from "./page.fixture.ts";
 import {
   FIRST_REATTACH_MS,
@@ -27,13 +28,20 @@ const lease = (driver: boolean, epoch: number, device?: string): StreamServerFra
   driverDevice: device,
 });
 
-/** A view of a terminal over a fake page, with what it was told and what its daemon can do. */
-function view() {
+/**
+ * A view of a terminal over a fake page, with what it was told and what its daemon can do. It
+ * closes its stream as it is told the first status `closesOn` picks.
+ */
+function view(closesOn: (status: StreamStatus) => boolean = () => false) {
   const fake = fakePage();
+  let cutOffs = 0;
   const statuses: StreamStatus[] = [];
   const drawn: unknown[] = [];
-  const stream = openTerminalStream(fake.env, "term_1", SIZE, {
-    status: (status) => statuses.push(status),
+  const stream = openTerminalStream({ ...fake.env, cutOff: () => cutOffs++ }, "term_1", SIZE, {
+    status: (status) => {
+      statuses.push(status);
+      if (closesOn(status)) stream.close();
+    },
     snapshot: (historyLines) => drawn.push({ historyLines }),
     output: (output) => drawn.push(new TextDecoder().decode(output)),
     geometry: (size) => drawn.push(size),
@@ -58,10 +66,24 @@ function view() {
     drawn,
     statuses,
     say,
+    cutOffs: () => cutOffs,
     status: () => statuses.at(-1),
     attach,
     /** What the view sent on its latest socket after its hello. */
     sent: () => fake.last().sent.slice(1),
+  };
+}
+
+const isLost = (status: StreamStatus) => status.kind === "reconnecting";
+const isLate = (status: StreamStatus) => status.kind === "attached" && status.late;
+
+/** Picks the first status that says a late socket is on time again. */
+function onTimeAgain() {
+  let was = false;
+  return (status: StreamStatus) => {
+    const back = was && !isLate(status);
+    was = isLate(status);
+    return back;
   };
 }
 
@@ -147,6 +169,17 @@ describe("a terminal's lease", () => {
 });
 
 describe("a terminal's input", () => {
+  it("asks for the lease again if the socket was lost before the first ask was answered", () => {
+    const { fake, stream, attach, sent } = view();
+    attach();
+    stream.type(bytes("a"));
+    fake.last().events.close(1006);
+    fake.advance(FIRST_REATTACH_MS);
+    attach();
+    stream.type(bytes("b"));
+    expect(sent()).toEqual([ENGAGE, "b"]);
+  });
+
   it("is dropped, not queued, while the socket is down", () => {
     const { fake, stream, attach, sent } = view();
     attach();
@@ -218,21 +251,54 @@ describe("a terminal's stream that is lost", () => {
   });
 
   it("gives up a socket that misses two pongs without waiting for its close", () => {
-    const { fake, attach, status } = view();
+    const { fake, attach, status, drawn } = view();
     attach();
+    const before = drawn.length;
     fake.advance(3 * PING_EVERY_MS);
     const given = [fake.at(0).closed, status()];
     fake.at(0).events.message(bytes("stale"));
     fake.advance(FIRST_REATTACH_MS);
-    expect([given, status(), fake.sockets.length]).toEqual([
+    expect([given, status(), fake.sockets.length, drawn.slice(before)]).toEqual([
       [true, { kind: "reconnecting" }],
       { kind: "reconnecting" },
       2,
+      [],
     ]);
   });
 });
 
+describe("a terminal's stream the daemon cut off", () => {
+  it("has the client check the pairing once, and tries on as rarely as the client does", () => {
+    const { fake, attach, cutOffs } = view();
+    attach();
+    fake.last().events.close(POLICY_CLOSE);
+    const waits = Array.from({ length: 9 }, () => waitAfterLoss(fake));
+    expect([cutOffs(), waits.slice(-2)]).toEqual([1, [LAST_RETRY_MS, LAST_RETRY_MS]]);
+  });
+});
+
 describe("a terminal's stream that ends", () => {
+  it.each<[string, (status: StreamStatus) => boolean]>([
+    ["lost", isLost],
+    ["late", isLate],
+  ])("stays closed when the view closes it as it is told the socket is %s", (_what, closesOn) => {
+    const { fake, attach } = view(closesOn);
+    attach();
+    fake.advance(2 * PING_EVERY_MS);
+    fake.at(0).events.close(1006);
+    fake.advance(LAST_REATTACH_MS);
+    expect([fake.sockets.length, fake.timers()]).toEqual([1, 0]);
+  });
+
+  it("hands on nothing more when the view closes it as it is told the socket is on time again", () => {
+    const { fake, attach, drawn } = view(onTimeAgain());
+    attach();
+    const before = drawn.length;
+    fake.advance(2 * PING_EVERY_MS);
+    fake.last().events.message(bytes("after"));
+    expect(drawn.slice(before)).toEqual([]);
+  });
+
   it.each<[string, string, StreamStatus]>([
     ["its terminal closed", '{"type":"closed"}', { kind: "ended", why: "closed" }],
     [

@@ -4,10 +4,10 @@ import {
   StreamServerFrame,
   parseJson,
 } from "@bazhen/protocol/web";
-import type { ClientEnv, Socket } from "./client.ts";
+import { type ClientEnv, LAST_RETRY_MS, POLICY_CLOSE, type Socket } from "./client.ts";
 import { Heartbeat } from "./heartbeat.ts";
 
-export type StreamEnv = Pick<
+export interface StreamEnv extends Pick<
   ClientEnv,
   | "socket"
   | "setTimeout"
@@ -17,7 +17,10 @@ export type StreamEnv = Pick<
   | "onOnline"
   | "protocol"
   | "log"
->;
+> {
+  /** The daemon cut this browser off, so the client is to ask whether it is still paired. */
+  cutOff(): void;
+}
 
 export interface GridSize {
   cols: number;
@@ -87,6 +90,11 @@ export function openTerminalStream(
   let socketId = 0;
   let over = false;
   let delay = FIRST_REATTACH_MS;
+  /**
+   * Whether the daemon cut this browser off since the view last had its screen. It goes on trying,
+   * as the browser may be paired again, but as rarely as the client does.
+   */
+  let cut = false;
   let retry: number | null = null;
   let beating: number | null = null;
   let heart = new Heartbeat();
@@ -104,6 +112,9 @@ export function openTerminalStream(
    * lease frame names could overwrite the grant of an engage that frame crossed on the way.
    */
   let claiming = false;
+
+  /** A timer, unless the view closed the stream as it was told of the change that needs one. */
+  const arm = (run: () => void, ms: number) => (over ? null : env.setTimeout(run, ms));
 
   const send = (frame: StreamClientFrame) => socket?.send(JSON.stringify(frame));
 
@@ -123,8 +134,8 @@ export function openTerminalStream(
   function lost(): void {
     drop();
     events.status({ kind: "reconnecting" });
-    retry = env.setTimeout(connect, delay);
-    delay = Math.min(delay * 2, LAST_REATTACH_MS);
+    retry = arm(connect, delay);
+    delay = Math.min(delay * 2, cut ? LAST_RETRY_MS : LAST_REATTACH_MS);
   }
 
   function stop(): void {
@@ -144,7 +155,7 @@ export function openTerminalStream(
 
   /** A dead socket's close can take minutes to come, so missed pongs reattach without it. */
   function beat(): void {
-    beating = env.setTimeout(() => {
+    beating = arm(() => {
       const found = heart.beat();
       if (found === "dead") {
         const old = socket;
@@ -167,6 +178,7 @@ export function openTerminalStream(
         return events.snapshot(frame.historyLines ?? null);
       case "snapshot_end":
         delay = FIRST_REATTACH_MS;
+        cut = false;
         return;
       case "geometry":
         return events.geometry({ cols: frame.cols, rows: frame.rows });
@@ -230,6 +242,7 @@ export function openTerminalStream(
         if (late) {
           late = false;
           tellAttached();
+          if (!mine()) return;
         }
         if (typeof data !== "string") return events.output(data);
         const frame = StreamServerFrame.safeParse(parseJson(data));
@@ -237,8 +250,13 @@ export function openTerminalStream(
         env.log("a terminal's stream sent a frame this page can't read", frame.error);
         end({ kind: "ended", why: "unreadable" });
       },
-      close() {
-        if (mine()) lost();
+      close(code) {
+        if (!mine()) return;
+        if (code === POLICY_CLOSE) {
+          cut = true;
+          env.cutOff();
+        }
+        lost();
       },
     });
   }

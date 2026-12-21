@@ -77,6 +77,7 @@ export function fakeStores(
     onDown: listen(downs),
     onUnpaired: listen(unpaireds),
     onAnotherBuild: listen(builds),
+    checkPairing: () => undefined,
     isUp: () => startsUp,
     start: () => undefined,
     stop: () => undefined,
