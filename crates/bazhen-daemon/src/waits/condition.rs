@@ -271,7 +271,7 @@ async fn targets(
 /// Where `req`'s condition stands: at its first judgement read alone, refusing a reply waited on
 /// by anyone but the agent `sender`, so the human's own mail too; after, from each commit's
 /// shared read. A target missing at the first judgement is unknown, unless the caller waited on
-/// it before. A wait on a layer's kind is the layer's to judge.
+/// it before. A wait on a layer's kind, a task's among them, is the layer's to judge.
 async fn judge(
     shared: &Shared,
     req: &WaitRequest,
@@ -279,11 +279,11 @@ async fn judge(
     sender: Option<&AgentId>,
     first: bool,
 ) -> Result<Judged<WaitResponse>, Unjudged> {
-    match &req.condition {
-        WaitCondition::Layer(wait) => {
-            layer_judgement(shared, wait, sender, req.resumed == Some(true), first).await
+    match req.condition.layer() {
+        Some(wait) => {
+            layer_judgement(shared, &wait, sender, req.resumed == Some(true), first).await
         }
-        _ => judge_core(shared, req, target, sender, first).await,
+        None => judge_core(shared, req, target, sender, first).await,
     }
 }
 
@@ -397,6 +397,7 @@ fn layer_answer(
         Err(WaitRefused::Unknown(said)) => {
             Ok(answer(true, WaitVerdict::Never, format!("{on}: {said}")))
         }
+        Err(WaitRefused::Failed(said)) => Err(Unjudged::Failed(format!("{on}: {said}"))),
     }
 }
 
@@ -432,7 +433,6 @@ async fn judge_core(
             judges::agent(&view, agent_id, *until, unknown, turn)
         }
         WaitCondition::Shell { shell_id, until } => judges::shell(&view, shell_id, *until, unknown),
-        WaitCondition::Task { task_id, .. } => judges::task(&view, task_id, unknown),
         WaitCondition::Reply { message_id } => {
             let sent = match &read {
                 Some(Found::Sent(sent)) => sent.as_ref(),
@@ -440,7 +440,7 @@ async fn judge_core(
             };
             judges::reply(&view, message_id, sent)
         }
-        WaitCondition::Layer(_) => {
+        WaitCondition::Task { .. } | WaitCondition::Layer(_) => {
             return Err(Unjudged::Failed(
                 "a layer's wait reached the core's judges".to_owned(),
             ));

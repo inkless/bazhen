@@ -142,6 +142,8 @@ pub enum WaitCondition {
         shell_id: TerminalId,
         until: ShellCondition,
     },
+    /// Read as the schema says, and judged by the layer that serves `task`, which
+    /// [`WaitCondition::layer`] hands it to.
     Task {
         #[serde(rename = "taskId")]
         task_id: TaskId,
@@ -156,8 +158,39 @@ pub enum WaitCondition {
     Layer(LayerWait),
 }
 
-/// The core's kinds of wait, by the `on` that names each.
-pub const CORE_WAITS: [&str; 4] = ["agent", "shell", "task", "reply"];
+/// The kinds of wait the core judges, by the `on` that names each.
+pub const CORE_WAITS: [&str; 3] = ["agent", "shell", "reply"];
+
+/// The kinds of wait the schema lists, in its order, each read as it says: the core's, and
+/// `task`, which a layer judges.
+pub const SCHEMA_WAITS: [&str; 4] = ["agent", "shell", "task", "reply"];
+
+impl WaitCondition {
+    /// The condition as the layer that judges it reads it: a layer's wait as it is, and a wait on
+    /// a task done as one on `task` with its `taskId` and `until`; `None` for a core wait.
+    #[must_use]
+    pub fn layer(&self) -> Option<LayerWait> {
+        match self {
+            Self::Layer(wait) => Some(wait.clone()),
+            Self::Task {
+                task_id,
+                until: TaskCondition::Done,
+            } => {
+                let mut fields = Map::new();
+                fields.insert(
+                    "taskId".to_owned(),
+                    Value::String(task_id.as_str().to_owned()),
+                );
+                fields.insert("until".to_owned(), Value::String("done".to_owned()));
+                Some(LayerWait {
+                    on: "task".to_owned(),
+                    fields,
+                })
+            }
+            Self::Agent { .. } | Self::Shell { .. } | Self::Reply { .. } => None,
+        }
+    }
+}
 
 /// The most fields a layer's wait takes, besides its `on`.
 pub const LAYER_WAIT_MAX_FIELDS: usize = 16;
@@ -295,7 +328,7 @@ impl<'de> Visitor<'de> for Entries {
             }
         }
         match on {
-            Some(on) if CORE_WAITS.contains(&on.as_str()) => Ok(Read::Core(entries)),
+            Some(on) if SCHEMA_WAITS.contains(&on.as_str()) => Ok(Read::Core(entries)),
             Some(on) => layer_wait(on, entries)
                 .map(Read::Layer)
                 .map_err(de::Error::custom),
@@ -574,7 +607,7 @@ mod tests {
             };
             let first_on = entries.iter().find(|(k, _)| *k == "on").map(|(_, v)| *v);
             let layer = !array
-                && first_on.is_some_and(|on| on.starts_with('"') && !super::CORE_WAITS.contains(&on.trim_matches('"')));
+                && first_on.is_some_and(|on| on.starts_with('"') && !super::SCHEMA_WAITS.contains(&on.trim_matches('"')));
             if layer {
                 let read = read(&text);
                 prop_assert!(

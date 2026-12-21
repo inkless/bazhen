@@ -134,6 +134,19 @@ async fn refused(path: &str, http: bool, body: &str) -> (bool, u16, Value) {
     (invalid, status, answer)
 }
 
+/// Whether `case` waits on a kind the schema lists and a layer judges, a task's, which the
+/// router of a daemon with no layers refuses as no layer's: the layer's own check of the corpus
+/// judges it.
+fn layer_judged(case: &Value) -> bool {
+    let body: Value =
+        serde_json::from_str(case["body"].as_str().unwrap_or_default()).unwrap_or(Value::Null);
+    case["schema"] == "WaitRequest"
+        && body["condition"]["on"].as_str().is_some_and(|on| {
+            bazhen_protocol::waits::SCHEMA_WAITS.contains(&on)
+                && !bazhen_protocol::waits::CORE_WAITS.contains(&on)
+        })
+}
+
 /// The corpus's cases, or why there are none.
 fn corpus() -> Vec<Value> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -159,6 +172,9 @@ fn each_route_refuses_as_invalid_what_the_edge_refuses_and_nothing_it_takes() {
         let Some((path, http)) = route(message) else {
             continue;
         };
+        if layer_judged(case) {
+            continue;
+        }
         let edge_refuses = match (&case["edge"]["taken"], &case["edge"]["refused"]) {
             (Value::Null, Value::Null) => continue,
             (_, Value::Null) => false,

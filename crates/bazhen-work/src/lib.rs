@@ -16,6 +16,7 @@ mod store;
 mod task_lift;
 mod task_mail;
 mod task_verbs;
+mod task_wait;
 mod tasks;
 mod telling;
 #[cfg(test)]
@@ -38,6 +39,7 @@ pub const fn layer() -> Layer {
         agent_open: task_verbs::AGENT_OPEN,
         roles: Some(roles::read),
         mail: Some(mail::word),
+        waits: task_wait::WAITS,
         ..Layer::named("work")
     }
 }

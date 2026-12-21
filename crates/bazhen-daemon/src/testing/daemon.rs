@@ -148,6 +148,7 @@ impl Daemon {
         let opened = bazhen_store::Store::open_layered(&path, segments)?;
         let (store, thread) = crate::writer::start(opened, &path)?;
         let on_close = crate::layer::OnCloses::of(&store, layers).map_err(Failed::from)?;
+        let waits = crate::layer::wait_kinds(&store, layers).map_err(Failed::from)?;
         let home = dir.path().join("home");
         std::fs::create_dir_all(home.join("repo"))?;
         let run = dir.path().join("run");
@@ -205,7 +206,8 @@ impl Daemon {
         let (to, peer) = (launch("launch-1")?, launch("launch-2")?);
         let mut shared = Shared::new(&"f".repeat(64), Stop::default(), store)
             .with_hooks(Arc::clone(agents.hooks()))
-            .with_agents(agents);
+            .with_agents(agents)
+            .with_layer_waits(waits);
         shared.roles = roles;
         shared.mail = super::shipped::mail();
         shared.push = Some(PushTo(Arc::new(Port)));
@@ -365,6 +367,36 @@ impl Daemon {
             Bytes::from(request),
         ));
         self.deliver_handed();
+        let status = response.status().as_u16();
+        let bytes = self
+            .runtime
+            .block_on(axum::body::to_bytes(response.into_body(), 1 << 20))?;
+        Ok((
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        ))
+    }
+
+    /// Answers `request`, as `POST /v1/waits` does over the socket, for `caller`, the human's as
+    /// `None`: its status and body.
+    ///
+    /// # Errors
+    ///
+    /// Reading the answer's body.
+    pub fn try_wait(
+        &self,
+        caller: Option<&AgentId>,
+        request: &Value,
+    ) -> Result<(u16, Value), Failed> {
+        let request = request.to_string();
+        let response = self.runtime.block_on(crate::waits::condition::wait(
+            State(self.shared.clone()),
+            axum::Extension(crate::waits::On::Socket),
+            Some(axum::Extension(Caller(caller.cloned()))),
+            None,
+            None,
+            Bytes::from(request),
+        ));
         let status = response.status().as_u16();
         let bytes = self
             .runtime

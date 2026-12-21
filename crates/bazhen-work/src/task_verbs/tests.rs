@@ -17,6 +17,7 @@ mod broadcast;
 mod delegate;
 mod delegate_launch;
 mod escalate;
+mod wait;
 
 /// The daemon, its store opened with the work layer, and the handle the layer's routes are given.
 pub(super) struct Fixture {

@@ -1085,6 +1085,8 @@ pub enum WaitRefused {
     /// What it waits on doesn't exist: 404 at a first judgement not resumed, after which the wait
     /// can never be met.
     Unknown(&'static str),
+    /// Its reads failed: the wait fails, as one whose reads of the core's rows fail does.
+    Failed(&'static str),
 }
 
 /// How many layers' judgements run at once, each on a blocking thread: a slow judge holds up the
@@ -2114,7 +2116,7 @@ mod tests {
             WaitKindSpec { on, judge }
         }
         const A: &[WaitKindSpec] = &[kind("note.read")];
-        const CORE: &[WaitKindSpec] = &[kind("task")];
+        const CORE: &[WaitKindSpec] = &[kind("agent")];
         const NAMELESS: &[WaitKindSpec] = &[kind("Note")];
         let refused = |layers: &[Layer]| {
             let dir = TempDir::new("layer-waits");
@@ -2135,7 +2137,7 @@ mod tests {
                 Ok(true),
                 Err("layer b serves a wait on note.read, which an earlier layer serves".to_owned()),
                 Err(
-                    "layer a serves a wait on \"task\", a core wait's kind or no kind's name"
+                    "layer a serves a wait on \"agent\", a core wait's kind or no kind's name"
                         .to_owned()
                 ),
                 Err(
