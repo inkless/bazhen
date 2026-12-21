@@ -6,7 +6,7 @@ use bazhen_protocol::ids::{EnvironmentId, Id, NoticeId};
 use rusqlite::{OptionalExtension, Transaction};
 
 use crate::events::{AppendError, NewEvent, int};
-use crate::{attachments, terminals};
+use crate::{attachments, needs, terminals};
 
 /// The event being applied: its id, when it was recorded, and the host that recorded it.
 #[derive(Debug, Clone, Copy)]
@@ -48,6 +48,7 @@ pub(crate) fn project(
         NewEvent::NoticeClosed { notice, payload } => {
             notice_closed(tx, id, event, notice, payload)?;
         }
+        NewEvent::NoticeReopened { notice } => notice_reopened(tx, id, event, notice)?,
         NewEvent::EnvironmentRegistered {
             environment,
             payload,
@@ -106,6 +107,39 @@ fn harness_version(
             &payload.version,
             int(id)?,
         ),
+    )?;
+    Ok(())
+}
+
+/// A notice opens again only from a dismissal, and forgets who dismissed it.
+fn notice_reopened(
+    tx: &Transaction<'_>,
+    id: u64,
+    event: &NewEvent,
+    notice: &NoticeId,
+) -> Result<(), AppendError> {
+    let closed: Option<(String, Option<String>)> = tx
+        .query_row(
+            "SELECT state, close_reason FROM notices WHERE id = ?",
+            [notice.as_str()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let refuse = |reason: String| AppendError::Refused {
+        event: event.name(),
+        reason,
+    };
+    let (state, reason) = closed.ok_or_else(|| refuse(format!("no notice {}", notice.as_str())))?;
+    if !needs::notice_reopens(&state, reason.as_deref()) {
+        return Err(refuse(format!(
+            "the notice is {state}, as {}",
+            reason.as_deref().unwrap_or("nothing")
+        )));
+    }
+    tx.execute(
+        "UPDATE notices SET state = 'open', close_reason = NULL, closed_by = NULL,
+           closed_from_device = NULL, updated_event_id = ? WHERE id = ?",
+        (int(id)?, notice.as_str()),
     )?;
     Ok(())
 }

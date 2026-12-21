@@ -1016,6 +1016,20 @@
     }
   },
   {
+    "name": "example 92",
+    "wire": {
+      "type": "attention.reopened",
+      "payload": {}
+    }
+  },
+  {
+    "name": "example 93",
+    "wire": {
+      "type": "notice.reopened",
+      "payload": {}
+    }
+  },
+  {
     "name": ".(type=environment.registered).payload.kind = \"local\"",
     "wire": {
       "type": "environment.registered",
@@ -3847,6 +3861,34 @@
       "type": "assignment.ended",
       "payload": {
         "reason": "completed",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 92, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "attention.reopened",
+      "payload": {
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 93, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "notice.reopened",
+      "payload": {
         "fieldFromANewerDaemon": {
           "any": [1]
         }

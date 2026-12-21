@@ -21,6 +21,7 @@ use bazhen_protocol::tasks::{
     AddTaskNoteRequest, AssignTaskRequest, BroadcastMessageRequest, CreateTaskRequest,
     DelegateTaskRequest, EscalateRequest, FinishTaskRequest, UnassignTaskRequest,
 };
+use bazhen_protocol::views::ReopenNeedRequest;
 use bazhen_protocol::waits::{
     LAYER_WAIT_MAX_BYTES, LAYER_WAIT_MAX_DEPTH, LAYER_WAIT_MAX_FIELDS, WaitCondition, WaitRequest,
 };
@@ -118,6 +119,7 @@ fuzz_target!(|body: &[u8]| {
     settled::<ReplyAttentionRequest>(body);
     settled::<DismissAttentionRequest>(body);
     settled::<ResendAttentionRequest>(body);
+    settled::<ReopenNeedRequest>(body);
     settled::<WaitMessagesRequest>(body);
     settled::<WaitRequest>(body);
     bounded(body);

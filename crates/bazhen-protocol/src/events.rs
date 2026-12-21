@@ -244,10 +244,12 @@ pub const EVENT_KINDS: &[EventKind] = &[
     ),
     registered("attention.answered", "attention", &["decision"]),
     registered("attention.closed", "attention", &["reason"]),
+    registered("attention.reopened", "attention", &[]),
     registered("device.paired", "device", &["name"]),
     registered("device.revoked", "device", &[]),
     registered("notice.opened", "notice", &["kind", "summary", "device"]),
     registered("notice.closed", "notice", &["reason", "by", "fromDevice"]),
+    registered("notice.reopened", "notice", &[]),
     registered("lease.granted", "terminal", &["attachmentId", "epoch"]),
 ];
 
@@ -652,7 +654,8 @@ pub struct TerminalRenamed {
 pub struct TerminalNoted {}
 
 /// The payload of `agent.lost`, `agent.respawn_requested`, `agent.closing`, `agent.closed`,
-/// `mailbox.emitted` and `mailbox.delivered`, which is empty.
+/// `mailbox.emitted`, `mailbox.delivered`, `attention.reopened` and `notice.reopened`, which is
+/// empty.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "Noted")]

@@ -15,7 +15,7 @@ use super::{ViewError, ViewerClass};
 use crate::agent_snapshot::kept_detail;
 use crate::agents::{ENDED, word};
 use crate::events::{Kinds, Reads};
-use crate::{AttentionView, OpenAttention};
+use crate::{AttentionView, OpenAttention, needs};
 
 /// How soon a kind wants the human: an approval, a question and a harness that hasn't come up
 /// hold an agent up, so they come first; then failures; then the rest, notices among them.
@@ -222,17 +222,11 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
     let agent_label = row
         .agent_label
         .unwrap_or_else(|| unknown_agent(agent_id.as_str()));
-    let close_text = if row.open {
-        None
-    } else {
-        Some(
-            row.close_reason
-                .map(word::<AttentionCloseReason>)
-                .transpose()?
-                .map_or("closed", item_closed)
-                .to_owned(),
-        )
-    };
+    let reason = row
+        .close_reason
+        .map(word::<AttentionCloseReason>)
+        .transpose()?;
+    let close_text = (!row.open).then(|| reason.map_or("closed", item_closed).to_owned());
     Ok(Need {
         urgency,
         event: if row.open {
@@ -256,6 +250,7 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
             closed_at: (!row.open).then_some(row.closed_at),
             close_text,
             actions,
+            reopenable: !row.open && needs::attention_reopens(reason),
             detail: kept_detail(row.detail.as_deref()),
             device: None,
         },
@@ -323,6 +318,9 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
         "device_paired" => ("New device", Tone::Danger),
         _ => ("Notice", Tone::Neutral),
     };
+    let reopenable = !row.open
+        && viewer == ViewerClass::Owner
+        && needs::notice_reopens("closed", row.close_reason.as_deref());
     let close_text = if row.open {
         None
     } else {
@@ -365,6 +363,7 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
             } else {
                 Vec::new()
             },
+            reopenable,
             answers_in_terminal: false,
             detail: None,
             device,

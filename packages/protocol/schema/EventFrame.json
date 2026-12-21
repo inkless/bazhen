@@ -4207,6 +4207,65 @@
                   "type": "string"
                 },
                 "entityType": {
+                  "const": "attention",
+                  "type": "string"
+                },
+                "id": {
+                  "maximum": 9007199254740991,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "payload": {
+                  "type": "object"
+                },
+                "ts": {
+                  "type": "string"
+                },
+                "type": {
+                  "const": "attention.reopened",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "ts",
+                "type",
+                "entityType",
+                "entityId",
+                "actor",
+                "causationId",
+                "correlationId",
+                "payload"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "actor": {
+                  "type": "string"
+                },
+                "causationId": {
+                  "anyOf": [
+                    {
+                      "maximum": 9007199254740991,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "correlationId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "entityId": {
+                  "type": "string"
+                },
+                "entityType": {
                   "const": "device",
                   "type": "string"
                 },
@@ -4480,6 +4539,65 @@
                 },
                 "type": {
                   "const": "notice.closed",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "ts",
+                "type",
+                "entityType",
+                "entityId",
+                "actor",
+                "causationId",
+                "correlationId",
+                "payload"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "actor": {
+                  "type": "string"
+                },
+                "causationId": {
+                  "anyOf": [
+                    {
+                      "maximum": 9007199254740991,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "correlationId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "entityId": {
+                  "type": "string"
+                },
+                "entityType": {
+                  "const": "notice",
+                  "type": "string"
+                },
+                "id": {
+                  "maximum": 9007199254740991,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "payload": {
+                  "type": "object"
+                },
+                "ts": {
+                  "type": "string"
+                },
+                "type": {
+                  "const": "notice.reopened",
                   "type": "string"
                 }
               },

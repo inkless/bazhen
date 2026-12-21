@@ -1184,6 +1184,12 @@
       "type": "object"
     }
   },
+  "attention.reopened": {
+    "entity": "attention",
+    "payload": {
+      "type": "object"
+    }
+  },
   "device.paired": {
     "entity": "device",
     "payload": {
@@ -1578,6 +1584,12 @@
         "summary",
         "device"
       ],
+      "type": "object"
+    }
+  },
+  "notice.reopened": {
+    "entity": "notice",
+    "payload": {
       "type": "object"
     }
   },
