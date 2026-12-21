@@ -304,6 +304,31 @@ fn refuses_a_control_with_no_break() -> Result<()> {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_a_break_that_doesn_t_apply_to_head_saying_what_git_said_in_the_repo_s_paths()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let misses_b = block(
+        LIB,
+        &[
+            "@@ -4,3 +4,3 @@",
+            " fn b() -> u8 {",
+            "-    9",
+            "+    3 /* BROKEN */",
+            " }",
+        ],
+    );
+    refused(&[misses_b], &[], |short| {
+        format!(
+            "the break in {short} doesn't apply to HEAD: patch failed: {LIB}:4; {LIB}: patch \
+             does not apply. All of a commit's ```diff blocks apply as one patch, so a block \
+             that fails refuses them all, and hunks of two blocks that overlap conflict. If \
+             git's message cleanup collapsed its blank lines, commit it with --cleanup=verbatim"
+        )
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn refuses_a_break_of_an_item_compiled_only_for_tests_inside_product_code() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     let lib = lib_then(

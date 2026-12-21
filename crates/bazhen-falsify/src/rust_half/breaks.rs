@@ -13,12 +13,13 @@ use serde_json::Value;
 
 use super::Limits;
 use super::{
-    LIST_TIME, RUN_MEMORY, Ran, Runner, TEST_BUILD, Unjudged, counted, git, passing, say, span,
+    LIST_TIME, RUN_MEMORY, Ran, Runner, TEST_BUILD, Unjudged, counted, git, git_said, passing, say,
+    span,
 };
 use crate::binaries::dep_info_sources;
 use crate::build_scope::Scope;
 use crate::controls::holds_path;
-use crate::guards::{Break, numstat_paths, reshapes};
+use crate::guards::{Break, numstat_paths, reshapes, unapplied};
 use crate::mutants::{Unmutate, hunks, unmutate};
 use crate::nextest::{RustTest, TestEvent, nextest_filter, packages_of, test_events};
 use crate::rust_source::{Gate, cfg_test_spans, gated_module_files, literals, rust_code};
@@ -462,12 +463,10 @@ fn break_paths(runner: &Runner, patch: &str) -> Result<Result<Vec<String>, Strin
     else {
         return Ok(Err("doesn't read as a patch".to_owned()));
     };
-    if read(&["--check"])?.is_none() {
-        return Ok(Err(
-            "doesn't apply to HEAD. If git's message cleanup collapsed its blank \
-                       lines, commit it with --cleanup=verbatim"
-                .to_owned(),
-        ));
+    let check = ["apply", "--recount", "--check", &file];
+    if let Err(said) = git_said(&check, &runner.dir, &runner.env)? {
+        let root = format!("{}/", runner.dir.display());
+        return Ok(Err(unapplied(&said.replace(&root, ""))));
     }
     Ok(match numstat_paths(&numstat) {
         Some(paths) if !reshapes(&summary) => Ok(paths),

@@ -221,7 +221,19 @@ pub(crate) fn isolated(env: &Env) -> Env {
         .collect()
 }
 
+/// `git <args>` in `dir`: what it printed, or a refusal of the run saying what it said.
 pub(crate) fn git(args: &[&str], dir: &Path, env: &Env) -> Result<String, Unjudged> {
+    git_said(args, dir, env)?.map_err(|said| {
+        Unjudged::Refused(format!("falsify: git {} failed: {said}", args.join(" ")))
+    })
+}
+
+/// `git <args>` in `dir`: what it printed, or what it said on stderr when it failed.
+pub(crate) fn git_said(
+    args: &[&str],
+    dir: &Path,
+    env: &Env,
+) -> Result<Result<String, String>, Unjudged> {
     let out = Command::new("git")
         .args(args)
         .current_dir(dir)
@@ -229,14 +241,11 @@ pub(crate) fn git(args: &[&str], dir: &Path, env: &Env) -> Result<String, Unjudg
         .envs(isolated(env))
         .stdin(Stdio::null())
         .output()?;
-    if !out.status.success() {
-        return Err(Unjudged::Refused(format!(
-            "falsify: git {} failed: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&out.stderr).trim()
-        )));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    Ok(if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_owned())
+    })
 }
 
 /// The milliseconds `FALSIFY_RUST_TIMEOUT_MS` gives, from 1 to 2^31 - 1, or the default.

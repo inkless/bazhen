@@ -571,15 +571,24 @@ fn refuses_a_break_that_creates_renames_or_changes_a_mode_or_is_binary() -> Resu
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn refuses_a_break_that_doesn_t_apply_to_head_saying_how_to_commit_one() -> Result<()> {
+fn refuses_a_break_that_doesn_t_apply_to_head_saying_what_git_said_and_that_blocks_apply_as_one()
+-> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     judged(&true, |leg| {
         let v7 = "export const v = 7;";
         let commit = leg.guarded(&[break_of(SOURCE, v7, &marked(v7))])?;
-        Ok(leg.guard_verdict(&[], &[commit])?.line.contains(
-            "the break in <0> doesn't apply to HEAD. If git's message cleanup collapsed its blank \
-             lines, commit it with --cleanup=verbatim",
-        ))
+        let line = leg.guard_verdict(&[], &[commit])?.line;
+        Ok([
+            format!(
+                "the break in <0> doesn't apply to HEAD: patch failed: {SOURCE}:1; {SOURCE}: patch \
+                 does not apply. All of a commit's ```diff blocks apply as one patch"
+            ),
+            "If git's message cleanup collapsed its blank lines, commit it with \
+             --cleanup=verbatim"
+                .to_owned(),
+        ]
+        .iter()
+        .all(|part| line.contains(part.as_str())))
     })
 }
 

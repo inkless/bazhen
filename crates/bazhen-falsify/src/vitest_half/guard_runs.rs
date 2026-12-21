@@ -24,7 +24,9 @@ use super::{
 use crate::binaries::{SHADOW, profile_of};
 use crate::calls::Reader;
 use crate::changes::{Change, is_revertible};
-use crate::guards::{BreakKind, BreakPlan, broken_path_refusal, numstat_paths, reshapes};
+use crate::guards::{
+    BreakKind, BreakPlan, broken_path_refusal, numstat_paths, reshapes, unapplied,
+};
 use crate::new_tests::unparsed_in;
 use crate::related::{imported_scripts, related_reverts};
 use crate::report::{Cases, Outcome, Report, Span};
@@ -283,11 +285,8 @@ pub(super) fn check_plans(
         let read_tree = ["read-tree", repo.head.as_str()];
         surely(&read_tree, scratch.git(repo, &read_tree, None)?)?;
         let apply = ["apply", "--cached", "--recount", "-"];
-        if scratch.git(repo, &apply, Some(&plan.patch))?.is_err() {
-            plan.refuse_all(&format!(
-                "the break in {short} doesn't apply to HEAD. If git's message cleanup collapsed \
-                 its blank lines, commit it with --cleanup=verbatim"
-            ));
+        if let Err(said) = scratch.git(repo, &apply, Some(&plan.patch))? {
+            plan.refuse_all(&format!("the break in {short} {}", unapplied(&said)));
             continue;
         }
         let mut changed = false;
