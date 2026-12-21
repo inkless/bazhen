@@ -1,0 +1,272 @@
+import { STREAM_FRAME_MAX_BYTES, type StreamServerFrame } from "@bazhen/protocol/web";
+import { describe, expect, it } from "vitest";
+import { PAGE, fakePage } from "./page.fixture.ts";
+import {
+  FIRST_REATTACH_MS,
+  LAST_REATTACH_MS,
+  PING_EVERY_MS,
+  type StreamStatus,
+  openTerminalStream,
+} from "./terminal-stream.ts";
+
+const ATTACHMENT = "att_0123456789ab7000800000000000000a";
+const SIZE = { cols: 80, rows: 24 };
+const DRIVING = { kind: "attached", driving: true, driven: null, late: false };
+const WATCHING = { kind: "attached", driving: false, driven: null, late: false };
+const HELLO = { type: "hello", protocolId: PAGE, mode: "interactive", ...SIZE };
+const ENGAGE = { type: "engage" };
+const PING = { type: "ping" };
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+
+const lease = (driver: boolean, epoch: number, device?: string): StreamServerFrame => ({
+  type: "lease",
+  driver,
+  epoch,
+  driven: device !== undefined,
+  driverDevice: device,
+});
+
+/** A view of a terminal over a fake page, with what it was told and what its daemon can do. */
+function view() {
+  const fake = fakePage();
+  const statuses: StreamStatus[] = [];
+  const drawn: unknown[] = [];
+  const stream = openTerminalStream(fake.env, "term_1", SIZE, {
+    status: (status) => statuses.push(status),
+    snapshot: (historyLines) => drawn.push({ historyLines }),
+    output: (output) => drawn.push(new TextDecoder().decode(output)),
+    geometry: (size) => drawn.push(size),
+    notice: (message) => drawn.push({ message }),
+  });
+  const say = (...frames: StreamServerFrame[]) => {
+    for (const frame of frames) fake.last().events.message(JSON.stringify(frame));
+  };
+  /** The daemon answers the view's hello with a snapshot, and `leased` before `attached`. */
+  const attach = (leased: StreamServerFrame = lease(false, 1)) => {
+    fake.last().events.open();
+    say({ type: "snapshot_start", historyLines: 500 }, { type: "geometry", ...SIZE }, leased);
+    fake.last().events.message(bytes("screen"));
+    say(
+      { type: "snapshot_end" },
+      { type: "attached", attachmentId: ATTACHMENT, resumeToken: "again" },
+    );
+  };
+  return {
+    fake,
+    stream,
+    drawn,
+    statuses,
+    say,
+    status: () => statuses.at(-1),
+    attach,
+    /** What the view sent on its latest socket after its hello. */
+    sent: () => fake.last().sent.slice(1),
+  };
+}
+
+/** Loses the latest socket, and answers how long the next one takes to open. */
+function waitAfterLoss(fake: ReturnType<typeof fakePage>): number {
+  const count = fake.sockets.length;
+  fake.last().events.close(1006);
+  let waited = 0;
+  while (fake.sockets.length === count && waited < 60_000) {
+    fake.advance(FIRST_REATTACH_MS);
+    waited += FIRST_REATTACH_MS;
+  }
+  return waited;
+}
+
+describe("a terminal's stream as it attaches", () => {
+  it("says hello on the terminal's own path, and hands on its screen in the order it came", () => {
+    const { fake, attach, drawn, statuses } = view();
+    attach();
+    expect({ path: fake.last().path, sent: fake.last().sent, drawn, statuses }).toEqual({
+      path: "/v1/terminals/term_1/stream",
+      sent: [HELLO],
+      drawn: [{ historyLines: 500 }, SIZE, "screen"],
+      statuses: [{ kind: "connecting" }, WATCHING],
+    });
+  });
+
+  it("sends a size that changed while it attached, once, and none while it hasn't", () => {
+    const { fake, stream, say, sent } = view();
+    fake.last().events.open();
+    stream.resize({ cols: 100, rows: 30 });
+    const before = sent();
+    say({ type: "attached", attachmentId: ATTACHMENT });
+    stream.resize({ cols: 100, rows: 30 });
+    expect([before, sent()]).toEqual([[], [{ type: "resize", cols: 100, rows: 30 }]]);
+  });
+});
+
+describe("a terminal's lease", () => {
+  it("is asked for just before the first key, which goes out without waiting for it", () => {
+    const { stream, attach, sent } = view();
+    attach(lease(false, 1, "Phone"));
+    const taken = [stream.type(bytes("a")), stream.type(bytes("b"))];
+    expect([taken, sent()]).toEqual([
+      [true, true],
+      [ENGAGE, "a", "b"],
+    ]);
+  });
+
+  it("isn't asked for twice when another view's lease crosses the ask", () => {
+    const { stream, attach, say, sent } = view();
+    attach();
+    stream.type(bytes("a"));
+    say(lease(false, 2, "Phone"));
+    stream.type(bytes("b"));
+    expect(sent()).toEqual([ENGAGE, "a", "b"]);
+  });
+
+  it("is asked for again by the first key after another view took it", () => {
+    const { stream, attach, say, sent, statuses } = view();
+    attach();
+    stream.type(bytes("a"));
+    say(lease(true, 2), lease(false, 3, "Phone"));
+    stream.type(bytes("b"));
+    expect([sent(), statuses.slice(-2)]).toEqual([
+      [ENGAGE, "a", ENGAGE, "b"],
+      [DRIVING, { ...WATCHING, driven: { device: "Phone" } }],
+    ]);
+  });
+
+  it("is never asked for by a report, which goes out only while this view drives", () => {
+    const { stream, attach, say, sent } = view();
+    attach();
+    const watching = stream.report(bytes("wheel"));
+    stream.type(bytes("a"));
+    say(lease(true, 2));
+    expect([watching, stream.report(bytes("focus")), sent()]).toEqual([
+      false,
+      true,
+      [ENGAGE, "a", "focus"],
+    ]);
+  });
+});
+
+describe("a terminal's input", () => {
+  it("is dropped, not queued, while the socket is down", () => {
+    const { fake, stream, attach, sent } = view();
+    attach();
+    fake.last().events.close(1006);
+    const typed = stream.type(bytes("lost"));
+    fake.advance(FIRST_REATTACH_MS);
+    attach();
+    expect([typed, sent()]).toEqual([false, []]);
+  });
+
+  it("goes out in frames no larger than the daemon takes", () => {
+    const { stream, attach, sent } = view();
+    attach();
+    stream.type(bytes("x".repeat(STREAM_FRAME_MAX_BYTES + 1)));
+    expect(
+      sent()
+        .slice(1)
+        .map((frame) => String(frame).length),
+    ).toEqual([STREAM_FRAME_MAX_BYTES, 1]);
+  });
+});
+
+describe("a terminal's stream that is lost", () => {
+  it("reattaches naming the attachment it had, and doesn't take the lease back by itself", () => {
+    const { fake, stream, attach, say, statuses } = view();
+    attach();
+    stream.type(bytes("a"));
+    say(lease(true, 2));
+    fake.last().events.close(1006);
+    fake.advance(FIRST_REATTACH_MS);
+    attach();
+    expect([fake.last().sent, statuses.slice(-2)]).toEqual([
+      [{ ...HELLO, resumes: { attachmentId: ATTACHMENT, token: "again" } }],
+      [{ kind: "reconnecting" }, WATCHING],
+    ]);
+  });
+
+  it("waits longer after each failure up to a limit, and starts over once it has its screen", () => {
+    const { fake, attach } = view();
+    const wait = () => waitAfterLoss(fake);
+    const waits = Array.from({ length: 6 }, wait);
+    attach();
+    expect([waits, wait()]).toEqual([
+      [250, 500, 1000, 2000, 4000, LAST_REATTACH_MS],
+      FIRST_REATTACH_MS,
+    ]);
+  });
+
+  it("tries at once when the device is back online or the page is shown", () => {
+    const { fake } = view();
+    const counts = [() => fake.goOnline(), () => fake.show(true)].map((wake) => {
+      fake.last().events.close(1006);
+      const before = fake.sockets.length;
+      wake();
+      return fake.sockets.length - before;
+    });
+    expect(counts).toEqual([1, 1]);
+  });
+
+  it("is late after one unanswered ping, and on time once anything arrives", () => {
+    const { fake, attach, statuses, sent } = view();
+    attach();
+    fake.advance(2 * PING_EVERY_MS);
+    fake.last().events.message(bytes("alive"));
+    expect([sent(), statuses.slice(-2)]).toEqual([
+      [PING, PING],
+      [{ ...WATCHING, late: true }, WATCHING],
+    ]);
+  });
+
+  it("gives up a socket that misses two pongs without waiting for its close", () => {
+    const { fake, attach, status } = view();
+    attach();
+    fake.advance(3 * PING_EVERY_MS);
+    const given = [fake.at(0).closed, status()];
+    fake.at(0).events.message(bytes("stale"));
+    fake.advance(FIRST_REATTACH_MS);
+    expect([given, status(), fake.sockets.length]).toEqual([
+      [true, { kind: "reconnecting" }],
+      { kind: "reconnecting" },
+      2,
+    ]);
+  });
+});
+
+describe("a terminal's stream that ends", () => {
+  it.each<[string, string, StreamStatus]>([
+    ["its terminal closed", '{"type":"closed"}', { kind: "ended", why: "closed" }],
+    [
+      "the daemon refused it",
+      '{"type":"error","message":"no"}',
+      { kind: "ended", why: "refused", message: "no" },
+    ],
+    ["a frame can't be read", '{"type":"sideways"}', { kind: "ended", why: "unreadable" }],
+  ])("says so and doesn't come back when %s", (_why, frame, ended) => {
+    const { fake, attach, status } = view();
+    attach();
+    fake.last().events.message(frame);
+    fake.last().events.close(1000);
+    fake.goOnline();
+    expect([status(), fake.last().closed, fake.sockets.length, fake.timers()]).toEqual([
+      ended,
+      true,
+      1,
+      0,
+    ]);
+  });
+
+  it("closes its socket and leaves no timer when the view closes it, telling nothing more", () => {
+    const { fake, stream, attach, statuses } = view();
+    attach();
+    const told = statuses.length;
+    stream.close();
+    fake.last().events.close(1000);
+    fake.goOnline();
+    expect([fake.last().closed, fake.timers(), fake.sockets.length, statuses.length]).toEqual([
+      true,
+      0,
+      1,
+      told,
+    ]);
+  });
+});

@@ -7,16 +7,19 @@ import {
 } from "@bazhen/protocol/web";
 import { ProblemError, type Schema, UNREACHABLE, readBody, refusal } from "./http.ts";
 
+/** What a socket carries: a text frame, or a binary one. */
+export type SocketData = string | Uint8Array<ArrayBuffer>;
+
 /** One open WebSocket, as the client uses it. */
 export interface Socket {
-  send(text: string): void;
+  send(data: SocketData): void;
   close(): void;
 }
 
 /** What a socket tells the client: it opened, a message came, or it closed, with its code. */
 export interface SocketEvents {
   open(): void;
-  message(text: string): void;
+  message(data: SocketData): void;
   close(code: number): void;
 }
 
@@ -253,8 +256,8 @@ export function createClient(env: ClientEnv): Client {
         probe();
         tell(ups, undefined);
       },
-      message(text) {
-        if (mine() && up) heard(text);
+      message(data) {
+        if (mine() && up && typeof data === "string") heard(data);
       },
       close(code) {
         if (!mine()) return;

@@ -11,12 +11,14 @@ const browserEnv = (): ClientEnv => ({
   fetch: (path, init) => window.fetch(path, init),
   socket(path, events) {
     const socket = new WebSocket(`${location.origin.replace(/^http/, "ws")}${path}`);
+    socket.binaryType = "arraybuffer";
     socket.addEventListener("open", () => events.open());
     socket.addEventListener("message", (e: MessageEvent<unknown>) => {
       if (typeof e.data === "string") events.message(e.data);
+      else if (e.data instanceof ArrayBuffer) events.message(new Uint8Array(e.data));
     });
     socket.addEventListener("close", (e) => events.close(e.code));
-    return { send: (text) => socket.send(text), close: () => socket.close() };
+    return { send: (data) => socket.send(data), close: () => socket.close() };
   },
   now: () => Date.now(),
   setTimeout: (run, ms) => window.setTimeout(run, ms),

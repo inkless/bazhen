@@ -87,6 +87,10 @@ const LAYERED: Record<string, string> = {
     'export { a } from "../client/z.ts";',
     'export { b } from "../subjects/z.ts";',
   ),
+  "apps/web/src/terminal/c.ts": lines(
+    'export { a } from "../client/terminal-stream.ts";',
+    'export { b } from "../client/client.ts";',
+  ),
   "apps/web/src/host/a.ts": lines('export { a } from "../store/z.ts";'),
   "apps/web/src/shell/a.ts": lines(
     'export { a } from "../subjects/z.ts";',
@@ -311,7 +315,8 @@ describe("the new app's layers, run by oxlint", () => {
       "apps/web/src/client/a.ts": [`1 ${IMPORT}`, `3 ${IMPORT}`],
       "apps/web/src/store/a.ts": [`2 ${IMPORT}`],
       "apps/web/src/subjects/a.ts": [`2 ${IMPORT}`, `3 ${IMPORT}`, `4 ${IMPORT}`],
-      "apps/web/src/terminal/a.ts": [`2 ${IMPORT}`],
+      "apps/web/src/terminal/a.ts": [`1 ${IMPORT}`, `2 ${IMPORT}`],
+      "apps/web/src/terminal/c.ts": [`2 ${IMPORT}`],
       "apps/web/src/host/a.ts": [`1 ${IMPORT}`],
       "apps/web/src/shell/a.ts": [`2 ${IMPORT}`],
       "apps/web/src/screens/inbox/a.tsx": [`5 ${IMPORT}`, `6 ${IMPORT}`],

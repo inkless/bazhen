@@ -1,0 +1,111 @@
+import type { ClientEnv, SocketEvents } from "./client.ts";
+
+export const PAGE = "page-protocol";
+
+interface FakeSocket {
+  path: string;
+  events: SocketEvents;
+  /** Each frame sent: a text one as its JSON, a binary one as the text it holds. */
+  sent: unknown[];
+  closed: boolean;
+}
+
+/** A page with no network and no real time: timers run when `advance` reaches them. */
+export function fakePage(health: () => Response = () => healthOf(PAGE)) {
+  let clock = 1_000;
+  let nextTimer = 0;
+  const timers = new Map<number, { at: number; run: () => void }>();
+  const sockets: FakeSocket[] = [];
+  const requests: { path: string; init: RequestInit | undefined }[] = [];
+  const visibility = new Set<() => void>();
+  const online = new Set<() => void>();
+  const page = { visible: true, routes: new Map<string, () => Response>() };
+  page.routes.set("/v1/health", health);
+  let keys = 0;
+  const env: ClientEnv = {
+    fetch: (path, init) => {
+      requests.push({ path, init });
+      const route = page.routes.get(path);
+      return route === undefined
+        ? Promise.reject(new TypeError("fetch failed"))
+        : Promise.resolve(route());
+    },
+    socket: (path, events) => {
+      const socket: FakeSocket = { path, events, sent: [], closed: false };
+      sockets.push(socket);
+      return {
+        send: (data) =>
+          socket.sent.push(
+            typeof data === "string" ? JSON.parse(data) : new TextDecoder().decode(data),
+          ),
+        close: () => {
+          socket.closed = true;
+        },
+      };
+    },
+    now: () => clock,
+    setTimeout: (run, ms) => {
+      timers.set(++nextTimer, { at: clock + ms, run });
+      return nextTimer;
+    },
+    clearTimeout: (timer) => timers.delete(timer),
+    visible: () => page.visible,
+    onVisibility: (listener) => {
+      visibility.add(listener);
+      return () => visibility.delete(listener);
+    },
+    onOnline: (listener) => {
+      online.add(listener);
+      return () => online.delete(listener);
+    },
+    newKey: () => `key-${++keys}`,
+    protocol: PAGE,
+    log: () => undefined,
+  };
+  /** Moves the clock on by `ms`, running each timer that falls due on the way, in order; one already overdue runs late. */
+  const advance = (ms: number) => {
+    const end = clock + ms;
+    for (;;) {
+      const due = [...timers]
+        .filter(([, t]) => t.at <= end)
+        .toSorted(([, a], [, b]) => a.at - b.at)[0];
+      if (due === undefined) break;
+      timers.delete(due[0]);
+      clock = Math.max(clock, due[1].at);
+      due[1].run();
+    }
+    clock = end;
+  };
+  /** Moves the clock on by `ms` with no timer running: the machine slept. */
+  const sleep = (ms: number) => {
+    clock += ms;
+  };
+  const at = (index: number) => {
+    const socket = sockets.at(index);
+    if (socket === undefined) throw new Error(`no socket at ${index}`);
+    return socket;
+  };
+  const last = () => at(-1);
+  return {
+    env,
+    page,
+    sockets,
+    requests,
+    advance,
+    sleep,
+    last,
+    at,
+    show: (visible: boolean) => {
+      page.visible = visible;
+      for (const listener of visibility) listener();
+    },
+    goOnline: () => {
+      for (const listener of online) listener();
+    },
+    timers: () => timers.size,
+  };
+}
+
+export function healthOf(protocolId: string): Response {
+  return Response.json({ appVersion: "1", protocolId, runtimes: [], status: "ok" });
+}
