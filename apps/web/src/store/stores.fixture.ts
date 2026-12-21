@@ -56,16 +56,21 @@ export function fakeStores(reply: (path: string) => unknown = () => ({ eventIds:
   const tell = (frame: ViewFrame) => {
     for (const listener of frames) listener(frame);
   };
+  const logged: string[] = [];
+  const log = (message: string) => {
+    logged.push(message);
+  };
   const views = createViewStores(client, {
     setTimeout: (run, ms) => globalThis.setTimeout(run, ms),
     clearTimeout: (timer) => globalThis.clearTimeout(timer),
-    log: () => undefined,
+    log,
   });
-  const stores: Stores = { client, views };
+  const stores: Stores = { client, views, log };
   return {
     client,
     stores,
     sent,
+    logged,
     opened,
     tell,
     /** Sends `body` whole for `sub`'s latest open. */

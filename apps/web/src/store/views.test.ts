@@ -341,6 +341,17 @@ describe("createViewStores", () => {
     ]);
   });
 
+  it("wakes a view's readers when disposed, so they read that it was closed", () => {
+    const fake = fakeClient();
+    const stores = createViewStores(fake.client, fake.env);
+    const seen: unknown[] = [];
+    stores.watch(NEEDS, topics.body, () => seen.push(stores.body(NEEDS).status));
+    fake.view(1, BODY);
+    seen.length = 0;
+    stores.dispose();
+    expect(seen).toEqual(["error"]);
+  });
+
   it("starts the wait again from 500 ms once a body comes whole", () => {
     const fake = fakeClient();
     const stores = createViewStores(fake.client, fake.env);
@@ -361,6 +372,18 @@ describe("createViewStores", () => {
     const waits = Array.from({ length: 3 }, () => {
       fake.view(1, BODY);
       fake.changes(1, [{ op: "drop", list: "items", id: "nobody" }]);
+      return reopenedAfter(fake, 1);
+    });
+    expect(waits).toEqual([500, 1000, 2000]);
+  });
+
+  it("keeps doubling the wait while a view's frames can't be read, whatever bodies come whole", () => {
+    const fake = fakeClient();
+    const stores = createViewStores(fake.client, fake.env);
+    stores.watch(NEEDS, topics.body, noop);
+    const waits = Array.from({ length: 3 }, () => {
+      fake.view(1, BODY);
+      fake.tell({ type: "unreadable", sub: 1 });
       return reopenedAfter(fake, 1);
     });
     expect(waits).toEqual([500, 1000, 2000]);

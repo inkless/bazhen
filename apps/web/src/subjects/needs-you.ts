@@ -25,23 +25,32 @@ export interface NeedsYou {
 const VIEW = "needs_you";
 const LISTS = ["open", "closed"] as const;
 
-/** Each row the daemon sent, read once: a row no change touched stays the same object. */
-const read = new WeakMap<Row, NeedRow>();
+type Log = (message: string, detail?: unknown) => void;
 
-function needRow(raw: Row): NeedRow {
+/**
+ * Each row the daemon sent, read once: a row no change touched stays the same object. A row this
+ * build can't read, of a kind from another build say, is logged once and left out.
+ */
+const read = new WeakMap<Row, NeedRow | null>();
+
+function needRow(raw: Row, log: Log): NeedRow | null {
   const held = read.get(raw);
   if (held !== undefined) return held;
-  const row = NeedRow.parse(raw);
+  const parsed = NeedRow.safeParse(raw);
+  const row = parsed.success ? parsed.data : null;
+  if (!parsed.success)
+    log("a row of needs_you couldn't be read; it's left out", { raw, error: parsed.error });
   read.set(raw, row);
   return row;
 }
 
-function needsYou(body: ViewBody): NeedsYou {
+function needsYou(body: ViewBody, log: Log): NeedsYou {
   const count = body.fields.closedCount;
+  const rows = (list: string) => (body.lists[list] ?? []).flatMap((raw) => needRow(raw, log) ?? []);
   return {
     closedCount: typeof count === "number" ? count : 0,
-    open: (body.lists.open ?? []).map(needRow),
-    closed: (body.lists.closed ?? []).map(needRow),
+    open: rows("open"),
+    closed: rows("closed"),
   };
 }
 
@@ -52,13 +61,19 @@ function useNeedsYouRef(closed: number): ViewRef {
 
 /** What needs the person, rendering again on each change; its rows keep their identity. */
 export function useNeedsYou(closed = 0): Async<NeedsYou> {
-  return useView(useNeedsYouRef(closed), needsYou);
+  const { log } = useStores();
+  const select = useCallback((body: ViewBody) => needsYou(body, log), [log]);
+  return useView(useNeedsYouRef(closed), select);
 }
 
-/** One row by its id, open or closed, rendering again only when a change touches it. */
-export function useNeedRow(id: string, closed = 0): NeedRow | undefined {
+/**
+ * One row by its id, open or closed, rendering again only when a change touches it. `closed` is
+ * what the list beside it was opened with, so both read the one view and the row is found among
+ * its closed rows too.
+ */
+export function useNeedRow(id: string, closed: number): NeedRow | undefined {
   const ref = useNeedsYouRef(closed);
-  const { views } = useStores();
+  const { views, log } = useStores();
   const subscribe = useCallback(
     (wake: () => void) => {
       const stops = LISTS.map((list) => views.watch(ref, topics.row(list, id), wake));
@@ -71,14 +86,16 @@ export function useNeedRow(id: string, closed = 0): NeedRow | undefined {
   const raw = useSyncExternalStore(subscribe, () =>
     LISTS.map((list) => views.row(ref, list, id)).find((row) => row !== undefined),
   );
-  return raw === undefined ? undefined : needRow(raw);
+  return raw === undefined ? undefined : (needRow(raw, log) ?? undefined);
 }
 
 /**
  * What the person can do to a row. Each posts once, under a key of its own unless given the key
  * of an earlier try, and rejects with a ProblemError; nothing changes here until the view does.
+ * A screen that may try again takes a key from `newKey` first, and passes it to each try.
  */
 export interface NeedActions {
+  newKey(): string;
   answer(id: string, decision: ApprovalDecision, key?: string): Promise<void>;
   reply(id: string, body: string, key?: string): Promise<void>;
   resend(id: string, key?: string): Promise<void>;
@@ -100,6 +117,7 @@ export function useNeedActions(): NeedActions {
     const attention = (id: string, verb: string) =>
       `/v1/attention/${encodeURIComponent(id)}/${verb}`;
     return {
+      newKey: () => client.newKey(),
       answer: (id, decision, key) =>
         post(attention(id, "answer"), { decision }, key, AnswerAttentionResponse),
       reply: (id, body, key) => post(attention(id, "reply"), { body }, key, ReplyAttentionResponse),

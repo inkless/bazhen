@@ -1,13 +1,17 @@
 import type { ViewBody } from "@bazhen/protocol/web";
-import { createContext, use, useCallback, useMemo, useSyncExternalStore } from "react";
+import { createContext, use, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import type { Client } from "../client/client.ts";
 import type { Async } from "./async.ts";
 import { type Row, type Topic, type ViewRef, type ViewStores, topics } from "./views.ts";
 
-/** What the subjects reach: the client, for actions, and the views, for what they show. */
+/**
+ * What the subjects reach: the client, for actions, the views, for what they show, and the log,
+ * for what they can't read.
+ */
 export interface Stores {
   readonly client: Client;
   readonly views: ViewStores;
+  readonly log: (message: string, detail?: unknown) => void;
 }
 
 /**
@@ -22,9 +26,21 @@ export function useStores(): Stores {
   return stores;
 }
 
-/** Reads `read` of the view `ref`, rendering again only when `topic` wakes. */
-function useTopic<T>(ref: ViewRef, topic: Topic, read: (views: ViewStores) => T): T {
+/**
+ * `ref`, or the ref of the same view held from an earlier render: a ref built afresh each render
+ * names the same view, and must not close it and open it again.
+ */
+function useHeld(ref: ViewRef): ViewRef {
+  const [held, setHeld] = useState(ref);
+  if (held.key === ref.key) return held;
+  setHeld(ref);
+  return ref;
+}
+
+/** Reads `read` of the view `named`, rendering again only when `topic` wakes. */
+function useTopic<T>(named: ViewRef, topic: Topic, read: (views: ViewStores) => T): T {
   const { views } = useStores();
+  const ref = useHeld(named);
   const subscribe = useCallback(
     (wake: () => void) => views.watch(ref, topic, wake),
     [views, ref, topic],

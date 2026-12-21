@@ -116,8 +116,9 @@ interface Entry {
   reopen: number | null;
   wait: number;
   /**
-   * Whether the view was last opened again because its changes couldn't be applied: then a
-   * body that comes whole isn't proof the view works, and the wait isn't started again.
+   * Whether the view was last opened again because its changes couldn't be applied or a frame
+   * couldn't be read: then a body that comes whole isn't proof the view works, and the wait
+   * isn't started again.
    */
   changesFailed: boolean;
 }
@@ -323,6 +324,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
     const entry = frame.sub === null ? undefined : bySub.get(frame.sub);
     if (entry === undefined) return;
     if (frame.type === "unreadable") {
+      entry.changesFailed = true;
       again(entry, "a frame couldn't be read");
       return;
     }
@@ -409,12 +411,14 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
       if (disposed) return;
       disposed = true;
       for (const stop of unlisten) stop();
-      for (const entry of entries.values()) {
+      const held = [...entries.values()];
+      for (const entry of held) {
         stopWaiting(entry);
         client.close(entry.sub);
       }
       entries.clear();
       bySub.clear();
+      for (const entry of held) wake(entry, [topics.body]);
     },
   };
 }

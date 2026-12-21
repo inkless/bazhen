@@ -1,19 +1,25 @@
 // @vitest-environment happy-dom
 import type { ViewBody } from "@bazhen/protocol/web";
 import { type ReactNode, act, createElement } from "react";
-import { createRoot } from "react-dom/client";
-import { describe, expect, it } from "vitest";
+import { type Root, createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it } from "vitest";
 import type { Async } from "./async.ts";
-import { StoresContext, useView, useViewField, useViewOrder } from "./hooks.ts";
+import { StoresContext, useView, useViewBody, useViewField, useViewOrder } from "./hooks.ts";
 import { fakeStores } from "./stores.fixture.ts";
 import { viewRef } from "./views.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+const roots: Root[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) act(() => root.unmount());
+});
+
 /** Renders under stores fed by a fake client, in a page of its own. */
 function mount() {
   const fake = fakeStores();
   const root = createRoot(document.createElement("div"));
+  roots.push(root);
   const render = (node: ReactNode) =>
     act(() => root.render(createElement(StoresContext, { value: fake.stores }, node)));
   return { fake, render };
@@ -39,6 +45,11 @@ let selected = 0;
 function countLists(body: ViewBody): number {
   selected++;
   return Object.keys(body.lists).length;
+}
+
+function Inline({ seen, tick }: { seen: string[]; tick: number }) {
+  seen.push(useViewBody(viewRef("needs_you", {})).status);
+  return tick;
 }
 
 function Lists({ seen, tick }: { seen: Async<number>[]; tick: number }) {
@@ -79,6 +90,16 @@ describe("the store's hooks", () => {
       { status: "ready", data: 1, stale: false },
       true,
     ]);
+  });
+
+  it("keep one view open for a ref built afresh each render", () => {
+    const { fake, render } = mount();
+    const seen: string[] = [];
+    render(createElement(Inline, { seen, tick: 0 }));
+    act(() => fake.view(1, BODY));
+    render(createElement(Inline, { seen, tick: 1 }));
+    render(createElement(Inline, { seen, tick: 2 }));
+    expect([fake.sent.map((s) => s.type), seen.slice(-2)]).toEqual([["open"], ["ready", "ready"]]);
   });
 
   it("throw when used outside a StoresContext", () => {
