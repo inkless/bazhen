@@ -3,6 +3,7 @@ import "@bazhen/web-ui/ui.css";
 import "./shell.css";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
+import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import { Landmark } from "@bazhen/web-ui/Landmark.tsx";
 import { OverlayRoot } from "@bazhen/web-ui/OverlayRoot.tsx";
@@ -26,11 +27,16 @@ import { scrollPaneIn } from "./ScrollPane.tsx";
 import { useSizeClass } from "./size.ts";
 import { ToastsProvider } from "./toasts.tsx";
 
-/**
- * What fills the centre for each route, which the app hands the shell: it never imports a screen.
- * Each is given the route it shows, its params included.
- */
-export type Screens = Readonly<Record<RouteName, (route: Route) => ReactNode>>;
+/** What one route's screen draws, each part given the route it shows, its params included. */
+export interface Screen {
+  /** What fills the centre. */
+  readonly centre: (route: Route) => ReactNode;
+  /** What fills Details. A route without it has no Details, and nothing that opens or hides one. */
+  readonly details?: (route: Route) => ReactNode;
+}
+
+/** Each route's screen, which the app hands the shell: it never imports a screen. */
+export type Screens = Readonly<Record<RouteName, Screen>>;
 
 /** How many things need the person, once known. */
 function NeedsYouCount() {
@@ -74,6 +80,12 @@ const TITLES: Readonly<Record<RouteName, string>> = {
   tasks: "Tasks",
   task: "Task",
   settings: "Settings",
+};
+
+/** What a compact window's segment for the centre says, where that isn't the screen's title. */
+const CENTRE_SEGMENTS: Readonly<Partial<Record<RouteName, string>>> = {
+  agent: "Terminal",
+  shell: "Terminal",
 };
 
 /** The key hint a button that does an action shows: its first key now, when it has one. */
@@ -147,8 +159,12 @@ function Strip({ openFleet, fleet }: { openFleet: () => void; fleet: Ref<HTMLBut
 }
 
 /** Details, in a sheet or a compact window's tab. */
-function DetailsRegion() {
-  return <Landmark as="aside" role="complementary" label="Details" className="bz-shell-details" />;
+function DetailsRegion({ children }: { children: ReactNode }) {
+  return (
+    <Landmark as="aside" role="complementary" label="Details" className="bz-shell-details">
+      <div className="bz-shell-details-body">{children}</div>
+    </Landmark>
+  );
 }
 
 /** A compact window's tabs: Needs you, the fleet, and the screen the route names, if another. */
@@ -161,8 +177,9 @@ const isTab = (id: string): id is Tab => id === "needs-you" || id === "fleet" ||
  * laid out by the window's size class (docs/app-architecture.md §7), and the app's keys for
  * everything in it. Large: all three side by side. Expanded: Details in a sheet from the end.
  * Medium: the rail too, in a drawer opened from a strip of the fleet's lamps. Compact: one region
- * at a time, under tabs, each landmark beside the tabs, not in `main`. Where the rail and Details
- * are panels, each can be hidden, and a button over the centre shows it again. The centre shows
+ * at a time, under tabs, each landmark beside the tabs, not in `main`, with the screen and its
+ * Details a segment each. Where the rail and Details are panels, each can be hidden, and a button
+ * over the centre shows it again. A route whose screen has no Details shows none. The centre shows
  * the screen the page's route names, or says no screen is there.
  */
 export function Shell({ screens, reload = reloadPage }: { screens: Screens; reload?: () => void }) {
@@ -374,11 +391,15 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
   const railInDrawer = size === "medium";
   const detailsInSheet = size !== "large";
   const railShown = railInDrawer || !railHidden;
-  const detailsShown = detailsInSheet || !detailsHidden;
+  const detailsOf = route === undefined ? undefined : screens[route.name].details;
+  const detailsBody = route === undefined ? undefined : detailsOf?.(route);
+  const hasDetails = detailsOf !== undefined;
+  const detailsShown = hasDetails && (detailsInSheet || !detailsHidden);
+  const detailsButton = hasDetails && (detailsInSheet || detailsHidden);
   // Open only where the window draws them as a drawer or a sheet: one kept open at another size
   // isn't drawn, so its key mustn't answer under another modal.
   const railOpen = railInDrawer && railOpenAt === path;
-  const detailsOpen = detailsInSheet && detailsOpenAt === path;
+  const detailsOpen = hasDetails && detailsInSheet && detailsOpenAt === path;
   const toggleDrawer = () =>
     railOpen
       ? closeByKey(() => setRailOpenAt(null), back)
@@ -424,7 +445,9 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
   );
   useAppKey(
     "details.toggle",
-    compact ? undefined : () => (detailsInSheet ? toggleSheet() : hideDetails(detailsShown)),
+    compact || !hasDetails
+      ? undefined
+      : () => (detailsInSheet ? toggleSheet() : hideDetails(detailsShown)),
     detailsOpen,
   );
 
@@ -434,7 +457,7 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
         <RouteLink to={HOME}>Go to Needs you</RouteLink>
       </EmptyState>
     ) : (
-      screens[route.name](route)
+      screens[route.name].centre(route)
     );
   const shortcuts = (
     <ShortcutList
@@ -484,13 +507,27 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
             >
               <RailBody />
             </Landmark>
+          ) : tab === "screen" && route !== undefined && hasDetails ? (
+            <SegmentedControl
+              mode="tabs"
+              label={TITLES[route.name]}
+              items={[
+                { id: "centre", label: CENTRE_SEGMENTS[route.name] ?? TITLES[route.name] },
+                { id: "details", label: "Details" },
+              ]}
+              selected={detailsOpen ? "details" : "centre"}
+              onSelect={(id) => setDetailsOpenAt(id === "details" ? path : null)}
+            >
+              {detailsOpen ? (
+                <DetailsRegion>{detailsBody}</DetailsRegion>
+              ) : (
+                <Centre landing={centreRef}>{centre}</Centre>
+              )}
+            </SegmentedControl>
           ) : (
-            <>
-              <Centre landing={centreRef}>
-                {tab === "needs-you" ? screens["needs-you"](HOME) : centre}
-              </Centre>
-              {tab === "screen" && <DetailsRegion />}
-            </>
+            <Centre landing={centreRef}>
+              {tab === "needs-you" ? screens["needs-you"].centre(HOME) : centre}
+            </Centre>
           )}
         </Tabs>
         {overlays}
@@ -550,7 +587,7 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
         railShown && railRegion
       )}
       <Centre landing={centreRef}>
-        {!(railShown && detailsShown && !detailsInSheet) && (
+        {(!railShown || detailsButton) && (
           <div className="bz-shell-bar">
             {!railShown && (
               <Button
@@ -561,7 +598,7 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
                 Fleet
               </Button>
             )}
-            {!(detailsShown && !detailsInSheet) && (
+            {detailsButton && (
               <Button
                 ref={showDetails}
                 {...hintFor("details.toggle")}
@@ -574,37 +611,38 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
         )}
         {centre}
       </Centre>
-      {detailsInSheet ? (
-        <Sheet
-          side="end"
-          title="Details"
-          isOpen={detailsOpen}
-          onOpenChange={(open) => setDetailsOpenAt(open ? path : null)}
-        >
-          <DetailsRegion />
-        </Sheet>
-      ) : (
-        detailsShown && (
-          <Landmark
-            as="aside"
-            role="complementary"
-            label="Details"
-            ref={details}
-            className="bz-shell-details"
-          >
-            <div className="bz-shell-details-head">
-              <h2 className="bz-shell-details-title">Details</h2>
-              <Button
-                ref={hideDetailsButton}
-                {...hintFor("details.toggle")}
-                onPress={() => hideDetails(true, true)}
-              >
-                Hide
-              </Button>
-            </div>
-          </Landmark>
-        )
-      )}
+      {detailsInSheet
+        ? hasDetails && (
+            <Sheet
+              side="end"
+              title="Details"
+              isOpen={detailsOpen}
+              onOpenChange={(open) => setDetailsOpenAt(open ? path : null)}
+            >
+              <DetailsRegion>{detailsBody}</DetailsRegion>
+            </Sheet>
+          )
+        : detailsShown && (
+            <Landmark
+              as="aside"
+              role="complementary"
+              label="Details"
+              ref={details}
+              className="bz-shell-details"
+            >
+              <div className="bz-shell-details-head">
+                <h2 className="bz-shell-details-title">Details</h2>
+                <Button
+                  ref={hideDetailsButton}
+                  {...hintFor("details.toggle")}
+                  onPress={() => hideDetails(true, true)}
+                >
+                  Hide
+                </Button>
+              </div>
+              <div className="bz-shell-details-body">{detailsBody}</div>
+            </Landmark>
+          )}
       {overlays}
     </div>
   );

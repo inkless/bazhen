@@ -283,8 +283,9 @@ The daemon serves the page for every other GET, a path with dots included, so
 `/notebook/notes/plan.md` reaches the app. The three names are matched as sent: `/V1/…` and
 `/%66iles/…` reach no route, and load the page. Deep links and notifications open the same paths.
 A screen moves the page with `navigate(route)` or a `RouteLink`, a real link that a plain click
-follows in place; `app.tsx` hands the shell each route's screen, and a path no route takes shows
-a not-found state in the centre.
+follows in place; `app.tsx` hands the shell each route's screen, as what fills the centre and, if it
+has any, what fills Details: a route without shows no Details, no button for it, and its key does
+nothing. A path no route takes shows a not-found state in the centre.
 
 **Size classes.** Four, by the `size-class` tokens (`docs/standards/ui.md`): `compact` under 600 px
 wide or 500 tall, `medium` under 840, `expanded` under 1200, `large` from there. One source,
@@ -292,7 +293,7 @@ web-ui's `sizeClass()` in `viewport.ts`, read only by `shell/`, through `useSize
 decides which regions show and how. Large sets the rail, the centre and Details side by side, and
 Details can be hidden there; expanded puts Details in a sheet; medium puts the rail in a drawer too,
 opened from a strip of the fleet's lamps beside the centre; compact shows one region at a time under
-tabs. The proof of concept's one-pane layout follows the compact class. Screens get the space
+tabs, an agent's terminal and its Details a segment each. The proof of concept's one-pane layout follows the compact class. Screens get the space
 they're given; a component still uses CSS media and container queries to draw itself at a size. The
 page is sized to what the window shows and never scrolls; each region scrolls inside itself. The
 centre is a column: the banner (§8), the bar with Fleet and Details where those are panels, then
@@ -300,8 +301,8 @@ the screen. A screen fills the rest (`flex: 1; min-height: 0`) and scrolls its o
 pane of its own, so its head and the banner stay in view. The pane is the shell's `ScrollPane`, one
 per screen: a labelled region that takes focus, as Page Down and Space scroll only what holds focus
 or contains it. A screen that doesn't fill the centre, such as an empty state, scrolls with it. A
-compact window's tab fills the frame under the tabs the same way; Details under the screen there
-keeps to its content, up to 40% of the tab, and scrolls inside itself past that.
+compact window's tab fills the frame under the tabs the same way, and so does the segment shown,
+the screen or its Details.
 
 **Focus, keys and overlays.** `shell/` owns the app's key registry (`shell/keys/`), names the regions (rail,
 centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one overlay root and the

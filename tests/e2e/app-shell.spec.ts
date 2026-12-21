@@ -6,7 +6,7 @@ import { appPage, daemonHome, expect, test } from "./page.ts";
 test("the new app's page draws the shell's frame: the rail, the centre and Details", async ({
   page,
 }) => {
-  await page.goto(appPage());
+  await page.goto(`${appPage()}/agents/a`);
   await expect(page.getByRole("main")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Rail" })).toHaveCount(1);
   await expect(page.getByRole("complementary", { name: "Details" })).toHaveCount(1);
@@ -42,7 +42,7 @@ test("a move that takes the focused link with its screen puts focus on the next 
 
 /** The regions the new app shows at each size class, by docs/app-architecture.md §7. */
 const LAYOUTS = [
-  { size: "compact", width: 390, height: 844, rail: 0, details: 1, tabs: 1 },
+  { size: "compact", width: 390, height: 844, rail: 0, details: 0, tabs: 1 },
   { size: "medium", width: 700, height: 900, rail: 0, details: 0, tabs: 0 },
   { size: "expanded", width: 1000, height: 900, rail: 1, details: 0, tabs: 0 },
   { size: "large", width: 1280, height: 800, rail: 1, details: 1, tabs: 0 },
@@ -53,7 +53,7 @@ for (const { size, width, height, ...shown } of LAYOUTS) {
     page,
   }) => {
     await page.setViewportSize({ width, height });
-    await page.goto(`${appPage()}/tasks`);
+    await page.goto(`${appPage()}/agents/a`);
     await expect(page.getByRole("main")).toBeVisible();
     await expect
       .poll(async () => ({
@@ -69,32 +69,30 @@ for (const { size, width, height, ...shown } of LAYOUTS) {
   });
 }
 
-test("a compact window's tall Details scrolls inside itself, leaving the screen most of its tab", async ({
+test("a compact window's Details fills its tab in the screen's place, and scrolls inside itself", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${appPage()}/tasks`);
-  // Details draws nothing yet, so it has no height to be visible by; the test gives it a body
-  // taller than the window.
-  await expect(page.getByRole("complementary", { name: "Details" })).toHaveCount(1);
+  await page.goto(`${appPage()}/agents/a`);
+  await page.getByRole("tab", { name: "Details" }).click();
+  const details = page.getByRole("complementary", { name: "Details" });
+  await expect(details).toBeVisible();
+  await expect(page.getByRole("main")).toHaveCount(0);
+  // An agent's details are short, so the test makes them taller than the window.
   await page.evaluate(`(() => {
-    const tall = document.querySelector("aside").appendChild(document.createElement("div"));
-    tall.style.blockSize = "2000px";
+    const body = document.querySelector(".bz-shell-details-body");
+    body.appendChild(document.createElement("div")).style.blockSize = "2000px";
   })()`);
-  const shares = await page.evaluate<{ main: number; details: number; scrolls: boolean }>(`(() => {
-    const tab = document.querySelector(".tab-panel").getBoundingClientRect().height;
-    const aside = document.querySelector("aside");
+  const drawn = await page.evaluate<{ below: number; scrolls: boolean; page: number }>(`(() => {
+    const body = document.querySelector(".bz-shell-details-body");
+    const doc = document.documentElement;
     return {
-      main: document.querySelector("main").getBoundingClientRect().height / tab,
-      details: aside.getBoundingClientRect().height / tab,
-      scrolls: aside.scrollHeight > aside.clientHeight,
+      below: Math.round(window.innerHeight - body.getBoundingClientRect().bottom),
+      scrolls: body.scrollHeight > body.clientHeight,
+      page: doc.scrollHeight - doc.clientHeight,
     };
   })()`);
-  expect([shares.main >= 0.6, shares.details <= 0.4 + 0.01, shares.scrolls]).toEqual([
-    true,
-    true,
-    true,
-  ]);
+  expect(drawn).toEqual({ below: 0, scrolls: true, page: 0 });
 });
 
 test("a medium window's fleet drawer opens beside its strip, leaving the strip in view", async ({
@@ -220,7 +218,7 @@ async function pressIn(page: Page, key: string): Promise<string> {
 
 test("F6 and Shift+F6 move focus between the new app's regions, round", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(`${appPage()}/tasks`);
+  await page.goto(`${appPage()}/agents/a`);
   await page
     .getByRole("navigation", { name: "Rail" })
     .getByRole("link", { name: /Needs you/ })
@@ -237,7 +235,7 @@ test("F6 and Shift+F6 move focus between the new app's regions, round", async ({
 test.describe("the new app's Details key, and F6 with a toast up", () => {
   test("the new app's key hides Details and shows it again, off a Mac", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`${appPage()}/tasks`);
+    await page.goto(`${appPage()}/agents/a`);
     const details = page.getByRole("complementary", { name: "Details" });
     await expect(details).toBeVisible();
     await page.keyboard.press("Control+Shift+Alt+KeyB");
@@ -259,7 +257,7 @@ test.describe("the new app's Details key, and F6 with a toast up", () => {
       });
     });
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`${appPage()}/tasks`);
+    await page.goto(`${appPage()}/agents/a`);
     // By its class: what F6 reaches, and by what name, is the test's to say.
     await expect(page.locator(".toasts .toast")).toContainText("Bazhen was updated.");
     await page

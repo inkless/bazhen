@@ -6,29 +6,28 @@ import { fakeSubjects } from "../subjects/subjects.fixture.ts";
 import { navigate } from "./router.tsx";
 import type { Route } from "./routes.ts";
 import { ScrollPane } from "./ScrollPane.tsx";
-import { type Screens, Shell } from "./Shell.tsx";
+import { type Screen, type Screens, Shell } from "./Shell.tsx";
 
 /** A screen naming the route it was given, params and all. */
 const named = (route: Route) => createElement("output", null, JSON.stringify(route));
-const SCREENS: Screens = {
-  "needs-you": named,
-  agent: named,
-  shell: named,
-  tasks: named,
-  task: named,
-  settings: named,
-};
+/** The same screen for every route. */
+const everywhere = (screen: Screen): Screens => ({
+  "needs-you": screen,
+  agent: screen,
+  shell: screen,
+  tasks: screen,
+  task: screen,
+  settings: screen,
+});
+
+const SCREENS = everywhere({ centre: named, details: named });
+
+/** Screens with no Details of their own. */
+const PLAIN = everywhere({ centre: named });
 
 /** A screen naming its route, as `named` does, inside a scroll pane. */
 const inPane = (route: Route) => createElement(ScrollPane, { label: "List" }, named(route));
-const PANED: Screens = {
-  "needs-you": inPane,
-  agent: inPane,
-  shell: inPane,
-  tasks: inPane,
-  task: inPane,
-  settings: inPane,
-};
+const PANED = everywhere({ centre: inPane, details: named });
 
 const roots: Root[] = [];
 
@@ -149,6 +148,9 @@ function press(container: HTMLElement, selector: string, text: string) {
   button?.click();
 }
 
+/** What the screen drew in Details, in its panel or its sheet. */
+const inDetails = () => document.querySelector("aside output")?.textContent;
+
 describe("the shell's layout", () => {
   it("sets the rail, the centre and Details side by side when large", () => {
     resize(1280, 800);
@@ -188,9 +190,55 @@ describe("the shell's layout", () => {
     resize(390, 844);
     const { container, centre } = openShell("/tasks");
     expect([regions(container), centre()]).toEqual([
-      ["div:Regions", "div:Needs you", "div:Fleet", "div:Tasks", "main:", "aside:Details"],
+      [
+        "div:Regions",
+        "div:Needs you",
+        "div:Fleet",
+        "div:Tasks",
+        "div:Tasks",
+        "div:Tasks",
+        "div:Details",
+        "main:",
+      ],
       expect.stringContaining('{"name":"tasks"}'),
     ]);
+  });
+
+  it("switches a compact window between an agent's terminal and its Details", () => {
+    resize(390, 844);
+    const { container } = openShell("/agents/a");
+    const segments = () => [
+      [...container.querySelectorAll('.segmented [role="tab"]')].map(said),
+      [...container.querySelectorAll("main, aside")].map((e) => e.tagName),
+    ];
+    const shown = [segments()];
+    act(() => press(container, '.segmented [role="tab"]', "Details"));
+    shown.push(segments());
+    expect(shown).toEqual([
+      [["Terminal", "Details"], ["MAIN"]],
+      [["Terminal", "Details"], ["ASIDE"]],
+    ]);
+  });
+
+  it("hands Details the route the page is at, in its panel and in its sheet", () => {
+    resize(1280, 800);
+    const { container } = openShell("/agents/a");
+    const shown = [inDetails()];
+    act(() => navigate({ name: "agent", id: "b" }));
+    act(() => resize(1000, 800));
+    act(() => press(container, ".bz-shell-bar button", "Details"));
+    shown.push(inDetails());
+    expect(shown).toEqual(['{"name":"agent","id":"a"}', '{"name":"agent","id":"b"}']);
+  });
+
+  it("draws no Details, and no button for one, at any size for a screen without any", () => {
+    const widths = [1280, 1000, 700, 390];
+    const { container } = openShell("/tasks", PLAIN);
+    const found = widths.map((width) => {
+      act(() => resize(width, 800));
+      return regions(container).filter((region) => region.endsWith(":Details"));
+    });
+    expect(found).toEqual([[], [], [], []]);
   });
 
   it("moves focus to what undoes hiding or showing large's Details, not to the page", () => {
@@ -221,7 +269,7 @@ describe("the shell's layout", () => {
     seen.push(regions(container).length);
     act(() => resize(1280, 400));
     seen.push(regions(container).length);
-    expect(seen).toEqual([3, 6, 6]);
+    expect(seen).toEqual([3, 8, 8]);
   });
 });
 
@@ -429,6 +477,17 @@ describe("the shell's keys", () => {
     openShell("/tasks");
     chord("KeyK", "K");
     expect(goTo()).toEqual(["Needs you", "Move focus to the fleet", "Keyboard shortcuts"]);
+  });
+
+  it("leaves Details' action out of Go to on a screen without any", () => {
+    resize(1280, 800);
+    openShell("/tasks", PLAIN);
+    chord("KeyK", "K");
+    const listed = goTo();
+    expect([
+      listed?.includes("Show or hide the fleet"),
+      listed?.includes("Show or hide Details"),
+    ]).toEqual([true, false]);
   });
 
   it("does an action picked in Go to as its key does, once Go to has closed", () => {

@@ -23,12 +23,17 @@ export interface App {
 const log = (message: string, detail?: unknown) => console.warn(message, detail);
 
 /** A screen still to come, which its route shows until it lands. */
-const notYet = (what: string) => () => <EmptyState title={`${what} aren't here yet.`} />;
+const notYet = (what: string) => ({
+  centre: () => <EmptyState title={`${what} aren't here yet.`} />,
+});
 
 /** Each route's screen: the one place that hands the shell its screens. */
 const SCREENS: Screens = {
-  "needs-you": () => <NeedsYouScreen />,
-  agent: notYet("Agents"),
+  "needs-you": { centre: () => <NeedsYouScreen /> },
+  agent: {
+    ...notYet("Agents"),
+    details: () => <EmptyState title="An agent's details aren't here yet." />,
+  },
   shell: notYet("Shells"),
   tasks: notYet("Tasks"),
   task: notYet("Tasks"),
