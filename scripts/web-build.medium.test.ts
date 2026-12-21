@@ -119,7 +119,11 @@ describe.each(APP_NAMES)("apps/%s's build", (app) => {
   });
 
   it("ships the app icon and the web manifest", () => {
-    expect(built(app).files).toEqual(expect.arrayContaining(["icon.svg", "manifest.webmanifest"]));
+    const { files } = built(app);
+    const shipped = expect.arrayContaining(["icon.svg", "manifest.webmanifest"]);
+    expect(files).toEqual(shipped);
+    // Control: a build without the icon doesn't hold both.
+    expect(files.filter((f) => f !== "icon.svg")).not.toEqual(shipped);
   });
 });
 
