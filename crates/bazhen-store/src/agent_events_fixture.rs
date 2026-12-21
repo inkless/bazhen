@@ -24,7 +24,6 @@ use serde_json::{Map, Value};
 
 use bazhen_protocol::agents::{ActivityValue, HarnessId};
 use bazhen_protocol::mail::{AttentionAction, AttentionKind};
-use bazhen_protocol::names::Role;
 use bazhen_protocol::shells::TuiTheme;
 
 use crate::testing::{FIXTURE_TASKS, TempDir};
@@ -77,6 +76,9 @@ const COLUMNS_SINCE: &[(&str, &str)] = &[
 ];
 const AGENT_FIELDS_SINCE: &[&str] = &["labels", "lastStartedAt", "model", "permissionMode"];
 const ATTENTION_FIELDS_SINCE: &[&str] = &["detail"];
+/// The agents' fields that mean otherwise since the TypeScript store answered, each with what every
+/// agent has now: a restart files again the prompt the agent was launched with, so none differs.
+const AGENT_FIELDS_NOW: &[(&str, bool)] = &[("promptChanged", false)];
 
 fn fixture() -> Fixture {
     read("events.json")
@@ -108,10 +110,6 @@ impl AgentView for FixtureView {
 
     fn listening(&self, agent: &Listener<'_>) -> bool {
         agent.activity == Some(ActivityValue::Idle)
-    }
-
-    fn prompt_hash(&self, role: Option<&Role>) -> String {
-        format!("hash-{}", role.map_or("none", Role::as_str))
     }
 }
 
@@ -415,7 +413,7 @@ fn appends_and_refuses_each_event_as_the_typescript_store_did_and_leaves_its_row
 #[test]
 fn snapshots_agents_and_their_items_as_the_typescript_store_did_under_the_same_view() {
     let fixture = fixture();
-    let want: Snapshotted = read("snapshot.json");
+    let mut want: Snapshotted = read("snapshot.json");
     let dir = TempDir::new("agent-snapshot");
     let mut store = store_of_host(&dir, &fixture.host);
     assert_eq!(replay(&fixture, &mut store), Vec::<String>::new());
@@ -447,6 +445,16 @@ fn snapshots_agents_and_their_items_as_the_typescript_store_did_under_the_same_v
             }
         }
     }
+    for (field, now) in AGENT_FIELDS_NOW {
+        for row in got["agents"].as_array_mut().unwrap() {
+            let had = row.as_object_mut().unwrap().remove(*field);
+            assert_eq!(had, Some(Value::Bool(*now)), "agents' {field}");
+        }
+        for row in want.snapshot["agents"].as_array_mut().unwrap() {
+            let had = row.as_object_mut().unwrap().remove(*field);
+            assert!(had.is_some(), "agents' {field}");
+        }
+    }
     for section in ["agents", "attention"] {
         let (got, want) = (&got[section], &want.snapshot[section]);
         let rows = want.as_array().unwrap();
@@ -475,10 +483,6 @@ impl AgentView for Asked {
         let asked = (agent.id.as_str().to_owned(), agent.bound);
         self.0.lock().unwrap().push(asked);
         FixtureView.listening(agent)
-    }
-
-    fn prompt_hash(&self, role: Option<&Role>) -> String {
-        FixtureView.prompt_hash(role)
     }
 }
 

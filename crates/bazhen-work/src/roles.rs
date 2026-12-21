@@ -1,48 +1,107 @@
-//! The roles in force and the prompts agents are told, read from the config folder by
-//! bazhen-work-config and handed to the core, which launches agents and runs the task commands by
-//! them until the work layer runs those itself.
+//! The roles in force and the words agents are told, read from the config folder by
+//! bazhen-work-config: served on `GET /v1/roles`, given the core as what an agent launched with no
+//! prompt of its own is told, and composed for a launch in a role, which is the work layer's.
 
+use std::collections::BTreeMap;
+use std::convert::Infallible;
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
 
-use bazhen_daemon::{ReadNow, RolesNow};
-use bazhen_work_config::Snapshot;
+use axum::Extension;
+use axum::body::Bytes;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use bazhen_daemon::layer::{
+    Caller, LabelWord, Launch, LaunchError, LayerTx, PathId, RouteCore, Told, fail, internal,
+};
+use bazhen_protocol::agents::LaunchAgentRequest;
+use bazhen_protocol::daemon::ErrorCode;
+use bazhen_protocol::edge::edge;
+use bazhen_protocol::ids::AgentId;
+use bazhen_protocol::names::Role;
+use bazhen_protocol::roles::RolesResponse;
 
-/// What reads the roles in force from the config folder `config`: read again as its files change,
-/// and composed again only then.
-pub(crate) fn read(config: &Path) -> ReadNow {
+/// The label key of the role an agent was launched in.
+const ROLE_LABEL: &str = "role";
+
+/// What an agent launched with no prompt of its own is told, from the config folder `config`:
+/// the fleet's words, read again as its files change.
+pub(crate) fn told(config: &Path) -> Told {
     let config = crate::config::at(config);
-    let last: Mutex<Option<(Arc<Snapshot>, Arc<RolesNow>)>> = Mutex::new(None);
-    Arc::new(move || {
-        let snapshot = config.current();
-        let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((seen, now)) = last.as_ref()
-            && Arc::ptr_eq(seen, &snapshot)
-        {
-            return Arc::clone(now);
-        }
-        let now = Arc::new(now_of(&snapshot));
-        *last = Some((snapshot, Arc::clone(&now)));
-        now
-    })
+    Told::new(move || config.current().launch_prompt(None))
 }
 
-/// The core's view of `snapshot`: its roles and problems, and its prompts composed.
-fn now_of(snapshot: &Arc<Snapshot>) -> RolesNow {
-    let book = snapshot.book().clone();
-    let launch = book
-        .roles()
-        .iter()
-        .map(|role| (role.key.clone(), snapshot.launch_prompt(Some(&role.key))))
-        .collect();
-    let mailing = Arc::clone(snapshot);
-    RolesNow {
-        book,
-        problems: snapshot.problems().to_vec(),
-        notices: snapshot.notices().to_vec(),
-        alone: snapshot.launch_prompt(None),
-        launch,
-        mail: Box::new(move |task, role| mailing.role_mail(task, role)),
+/// `GET /v1/roles`: the roles in force, each user file read again if it changed since the last
+/// answer.
+pub(crate) async fn roles(State(core): State<RouteCore>) -> Response {
+    let config = crate::config::at(core.config());
+    match core.blocking(move || config.current()).await {
+        Ok(now) => axum::Json(RolesResponse {
+            roles: now.book().roles().to_vec(),
+            problems: now.problems().to_vec(),
+            notices: now.notices().to_vec(),
+        })
+        .into_response(),
+        Err(err) => internal(&err),
+    }
+}
+
+/// `POST /v1/roles/:role/agents`: an agent launched in the role, told the fleet's words and the
+/// role's, labelled with the role, as the core's launch takes the rest of the body.
+pub(crate) async fn launch(
+    State(core): State<RouteCore>,
+    Extension(caller): Extension<Caller>,
+    PathId(role): PathId,
+    body: Bytes,
+) -> Response {
+    let invalid = |why: &str| fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, why);
+    let req = match edge::<LaunchAgentRequest>(&body) {
+        Ok(req) => req,
+        Err(refused) => return invalid(&refused.0),
+    };
+    if req.role.is_some() {
+        return invalid("the role is the path's: the body names none");
+    }
+    let config = crate::config::at(core.config());
+    let now = match core.blocking(move || config.current()).await {
+        Ok(now) => now,
+        Err(err) => return internal(&err),
+    };
+    let defined = Role::parse(&role).filter(|role| now.book().get(role).is_some());
+    let (Some(role), Some(label)) = (defined, LabelWord::parse(&role)) else {
+        return invalid(&format!(
+            "no role is defined as {role}: bazhen roles lists them"
+        ));
+    };
+    let Some(key) = LabelWord::parse(ROLE_LABEL) else {
+        return internal(&"the role's label key isn't a label word");
+    };
+    let launch = Launch {
+        idempotency_key: req.idempotency_key,
+        harness: req.harness,
+        cwd: req.cwd,
+        project: req.project,
+        name: req.name,
+        theme: req.theme,
+        compact_window_tokens: req.compact_window_tokens,
+        model: req.model,
+        permission_mode: req.permission_mode,
+        session: req.session,
+        prompt: now.launch_prompt(Some(&role)),
+        labels: BTreeMap::from([(key, label)]),
+        by: None,
+        role: Some(role),
+    };
+    let nothing = |_: &LayerTx<'_>, _: &AgentId| Ok::<(), Infallible>(());
+    match core.acting_for(&caller).launch(launch, nothing).await {
+        Ok((response, _)) => axum::Json(response).into_response(),
+        Err(LaunchError::Refused(refused)) => refused.response(),
+        Err(LaunchError::Unavailable) => fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            ErrorCode::Unavailable,
+            "this daemon runs no terminals",
+        ),
+        Err(LaunchError::Also(never)) => match never {},
     }
 }
 
@@ -62,49 +121,12 @@ mod tests {
     }
 
     #[test]
-    fn gives_the_core_the_roles_problems_notices_and_prompts_of_the_config_folder_as_read() {
+    fn tells_an_agent_launched_in_no_role_the_fleets_words_from_the_config_folder() {
         let folder =
-            Folder(std::env::temp_dir().join(format!("bz-work-roles-{}", std::process::id())));
+            Folder(std::env::temp_dir().join(format!("bz-work-told-{}", std::process::id())));
         let config = &folder.0;
         std::fs::create_dir_all(config.join("prompts")).unwrap();
-        std::fs::write(config.join("prompts/role.md"), "{{fleet}} as {{title}}\n").unwrap();
-        std::fs::write(config.join("prompts/role-mail.md"), "{{task}}: {{title}}\n").unwrap();
-        let read = read(config);
-        let now = read();
-        let role = |key: &str| {
-            now.book
-                .roles()
-                .iter()
-                .find(|role| role.key.as_str() == key)
-                .unwrap()
-        };
-        let lead = &now.launch[&role("lead").key];
-        let told = (
-            now.notices
-                .iter()
-                .map(|n| format!("{}: {}", n.file, n.problem))
-                .collect::<Vec<_>>(),
-            lead.starts_with(&now.alone) && lead.ends_with(" as Lead"),
-            (now.mail)("t1", role("worker")),
-        );
-        let again = Arc::ptr_eq(&now, &read());
-        assert_eq!(
-            (told, again),
-            (
-                (
-                    vec![
-                        "prompts/role.md: it leaves out {{prompt}}, which Bazhen's own fills in; \
-                         it is used as written"
-                            .to_owned(),
-                        "prompts/role-mail.md: it leaves out {{prompt}}, which Bazhen's own fills \
-                         in; it is used as written"
-                            .to_owned(),
-                    ],
-                    true,
-                    "t1: Worker".to_owned(),
-                ),
-                true
-            )
-        );
+        std::fs::write(config.join("prompts/fleet.md"), "Our own fleet.\n").unwrap();
+        assert_eq!(told(config).now(), "Our own fleet.");
     }
 }

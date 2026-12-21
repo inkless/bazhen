@@ -796,10 +796,6 @@ mod tests {
         fn listening(&self, _: &crate::Listener<'_>) -> bool {
             false
         }
-
-        fn prompt_hash(&self, _: Option<&bazhen_protocol::names::Role>) -> String {
-            String::new()
-        }
     }
 
     #[test]

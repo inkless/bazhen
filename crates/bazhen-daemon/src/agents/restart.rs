@@ -239,7 +239,7 @@ impl Agents {
         // Known before anything happens, so it is refused with nothing recorded.
         let session = self.resumable(id, &launch, "")?;
         let channel = self.channel(launch.harness)?;
-        let (prompt, prompt_file) = self.prompt_for(&agent, &launch).await?;
+        let (prompt, prompt_file) = self.prompt_for(&agent).await?;
         let (requesting, held_alone, resuming) =
             (agent.clone(), self.held_alone(&launch), session.clone());
         let requested = self
@@ -323,7 +323,7 @@ impl Agents {
         } else {
             Some(self.resumable(id, &launch, FRESH_INSTEAD)?)
         };
-        let (prompt, prompt_file) = self.prompt_for(&agent, &launch).await?;
+        let (prompt, prompt_file) = self.prompt_for(&agent).await?;
         let terminal: TerminalId = minted()?;
         let generation = generation + 1;
         let budget = Arc::clone(&self.deps.budget);
@@ -441,12 +441,8 @@ impl Agents {
         Err(AgentError::NotResumable(format!("{why}{instead}")))
     }
 
-    /// The prompt the agent's role gives now, written to the file its start reads.
-    async fn prompt_for(
-        &self,
-        agent: &AgentId,
-        launch: &AgentLaunch,
-    ) -> Result<(Composed, String), AgentError> {
+    /// The prompt the agent was launched with, written again to the file its start reads.
+    async fn prompt_for(&self, agent: &AgentId) -> Result<(Composed, String), AgentError> {
         let (store, reading) = (self.deps.store.clone(), agent.clone());
         let given = self
             .deps
@@ -459,15 +455,10 @@ impl Agents {
                     crate::joined::ended(&err)
                 ))
             })??;
-        // A prompt the core didn't compose is filed again as it was given.
+        // An agent launched before its prompt was kept is told what one launched now is.
         let prompt = match given {
             Some(text) => Composed::given(&text),
-            None => Composed::given(
-                self.deps
-                    .roles
-                    .current()
-                    .launch_prompt(launch.role.as_ref()),
-            ),
+            None => Composed::given(&self.told().await?),
         };
         let prompt_file = self
             .deps
@@ -1762,6 +1753,56 @@ pub(crate) mod tests {
             [
                 (given.clone(), "Keep the notes short.".to_owned(), false),
                 (given, "Keep the notes short.".to_owned(), false),
+            ]
+        );
+    }
+
+    #[test]
+    fn relaunches_an_agent_on_its_launch_prompt_and_one_that_kept_none_on_what_it_is_told_now() {
+        let stub = StubHarness::new(pull());
+        let told = Arc::new(Mutex::new("fleet".to_owned()));
+        let now = Arc::clone(&told);
+        let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
+            harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
+            told: crate::layer::Told::new(move || now.lock().unwrap().clone()),
+            ..crate::agents::tests::Setup::default()
+        });
+        let [kept, unkept] = ["k-1", "k-2"].map(|key| {
+            let agent = runtime().block_on(f.launch(request(key))).unwrap().agent_id;
+            f.fake().gone(&f.terminal_of(agent.as_str()));
+            agent
+        });
+        let forgot = unkept.as_str().to_owned();
+        runtime()
+            .block_on(f.store.run(move |store| {
+                store.write(|w| {
+                    w.connection()
+                        .execute("DELETE FROM agent_prompts WHERE agent_id = ?", [forgot])
+                })
+            }))
+            .unwrap()
+            .unwrap();
+        "a fleet of another day".clone_into(&mut told.lock().unwrap());
+        let (f, kept, kept_at) = ended(f, kept, AgentChange::Lost);
+        let (f, unkept, unkept_at) = ended(f, unkept, AgentChange::Lost);
+        for (agent, generation, key) in [(&kept, kept_at, "r-1"), (&unkept, unkept_at, "r-2")] {
+            runtime()
+                .block_on(f.agents.relaunch(
+                    agent.as_str(),
+                    &relaunching(key, generation, Some(true)),
+                    recording(&f, &Calls::default()),
+                ))
+                .unwrap();
+        }
+        let started: Vec<_> = stub.launches.lock().unwrap()[2..]
+            .iter()
+            .map(|l| (l.instructions.clone(), l.instructions_changed))
+            .collect();
+        assert_eq!(
+            started,
+            [
+                (Some("fleet".to_owned()), false),
+                (Some("a fleet of another day".to_owned()), true),
             ]
         );
     }

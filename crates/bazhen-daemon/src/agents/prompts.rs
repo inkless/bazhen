@@ -1,4 +1,4 @@
-//! The system prompt each agent starts with, as the layer that gives the roles composes it, filed
+//! The system prompt each agent starts with, as a layer words it, filed
 //! where Claude Code reads it: a file only the daemon's user can reach, so a user's prompt is never
 //! in a process's arguments. Nothing here logs a prompt's text.
 

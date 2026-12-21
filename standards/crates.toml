@@ -460,9 +460,6 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
   "notebook",
   "project",
   "role",
-  "Roles",
-  "roles",
-  "RolesNow",
   "task",
   "tasks",
 ]

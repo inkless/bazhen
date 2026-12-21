@@ -13,7 +13,6 @@ use bazhen_protocol::daemon::{HttpCallers, SocketConnections};
 use bazhen_store::{AppendError, OpenError, Store};
 
 use crate::retention;
-use crate::roles::Roles;
 use crate::writer::{self, Writer};
 use tokio::net::{TcpListener, UnixListener};
 use tokio::signal::unix::{SignalKind, signal};
@@ -358,8 +357,8 @@ async fn http_callers(peers: &crate::peer::Peers) -> HttpCallers {
 /// The shells over `runner`'s terminals, with this machine's environment registered, the shells
 /// kept from before reconciled with what runs, what the budget says of those still open, and the
 /// events told from before any of it. A wait on a restarted shell's prompt ends at `stop`. The
-/// agents beside them read `shared`'s roles and keep their hooks in `shared`'s, which the routes
-/// serve.
+/// agents beside them are told what `shared` tells and keep their hooks in `shared`'s, which the
+/// routes serve.
 async fn shells(
     startup: &Startup,
     store: &Writer,
@@ -388,7 +387,7 @@ async fn shells(
         home: startup.home.clone(),
         socket: startup.paths.socket.clone(),
         tracker: tracker.clone(),
-        roles: Arc::clone(&shared.roles),
+        told: shared.told.clone(),
         harnesses: Arc::new(runner.harnesses),
         hook_built: runner.hook.is_some(),
         tokens: AgentTokens::new(run.join("agents"), startup.uid, store.clone()),
@@ -721,37 +720,41 @@ pub(crate) fn brought(layers: &[Layer], store: &Writer, config: &Path) -> Result
     let refused = |clash: String| Refused::Said(format!("bazhen won't start: {clash}"));
     let (routes, open) = layer::routes(store, layers, &agents, config).map_err(refused)?;
     let waits = layer::wait_kinds(store, layers).map_err(refused)?;
-    let roles = match layer::roles(layers, config).map_err(refused)? {
-        Some(read) => Roles::read_by(read),
-        None => Roles::none(),
-    };
+    let told = layer::told(layers, config)
+        .map_err(refused)?
+        .unwrap_or_else(layer::Told::nothing);
     let mail = layer::mail(layers, config)
         .map_err(refused)?
         .unwrap_or_else(crate::mail::unworded);
-    Ok((routes, open, agents, waits, roles, mail))
+    Ok((routes, open, agents, waits, told, mail))
 }
 
 /// What the layers bring the daemon's listeners: their routes and those an agent may call, the
-/// agents they launch through, the kinds of wait they serve, the roles in force and what words
+/// agents they launch through, the kinds of wait they serve, what an agent is told and what words
 /// agents' mail to each other.
 type Layered = (
     Routes,
     layer::AgentOpen,
     Launcher,
     layer::WaitKinds,
-    Roles,
+    layer::Told,
     layer::WordMail,
 );
 
 /// What every route of the daemon shares, with what the layers bring it: the routes an agent may
-/// call, the kinds of wait they serve, the roles in force and what words agents' mail to each
+/// call, the kinds of wait they serve, what an agent is told and what words agents' mail to each
 /// other.
 fn shared(
     startup: &Startup,
     serving: &Serving,
     store: &Writer,
     stop: &Stop,
-    (open, waits, roles, mail): (layer::AgentOpen, layer::WaitKinds, Roles, layer::WordMail),
+    (open, waits, told, mail): (
+        layer::AgentOpen,
+        layer::WaitKinds,
+        layer::Told,
+        layer::WordMail,
+    ),
 ) -> Shared {
     Shared::new(
         bazhen_protocol::id::PROTOCOL_ID,
@@ -759,7 +762,7 @@ fn shared(
         store.clone(),
     )
     .with_external_origins(startup.external_origins.clone())
-    .with_roles(roles)
+    .with_told(told)
     .with_mail(mail)
     .with_keys(Path::new(&startup.paths.config).join(crate::keys::KEYS_FILE))
     .with_waits(serving.socket.connections, serving.http.connections)
@@ -774,7 +777,7 @@ async fn listen(
     startup: &Startup,
     serving: Serving,
     store: Writer,
-    (layered, open, launcher, waits, roles, mail): Layered,
+    (layered, open, launcher, waits, told, mail): Layered,
     runner: Option<Runner>,
     http: TcpListener,
 ) -> Result<Reason, Refused> {
@@ -782,7 +785,7 @@ async fn listen(
     let hurry = CancellationToken::new();
     let hearing = TaskTracker::new();
     hear_signals(&hearing, &stop, &hurry)?;
-    let mut shared = shared(startup, &serving, &store, &stop, (open, waits, roles, mail));
+    let mut shared = shared(startup, &serving, &store, &stop, (open, waits, told, mail));
     // Made before the shells, whose commands run on it, so the drain waits for them as well.
     let tracker = TaskTracker::new();
     let (mut watching, mut commands) = (None, None);
@@ -1370,6 +1373,7 @@ mod tests {
                     compact_window_tokens: None,
                     model: None,
                     permission_mode: None,
+                    session: None,
                     prompt: "p".to_owned(),
                     labels: std::collections::BTreeMap::new(),
                     by: None,

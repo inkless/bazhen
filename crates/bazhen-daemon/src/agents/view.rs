@@ -6,26 +6,23 @@ use std::sync::Arc;
 use bazhen_harness::{Harness, Listen};
 use bazhen_protocol::agents::ActivityValue;
 use bazhen_protocol::agents::HarnessId;
-use bazhen_protocol::names::Role;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{AgentView, Evidence, Listener};
 
 use super::Agents;
-use crate::roles::RolesNow;
 
 /// What an agent waits on the human for, while mail sent to it waits on that too.
 const BLOCKED: [ActivityValue; 2] = [ActivityValue::NeedsApproval, ActivityValue::WaitingInput];
 
-/// The agents' harnesses, and the roles as they read when the state was asked for.
+/// The agents' harnesses.
 #[derive(Debug)]
 pub(crate) struct AgentsView {
     agents: Arc<Agents>,
-    roles: Arc<RolesNow>,
 }
 
 impl AgentsView {
-    pub(super) fn new(agents: Arc<Agents>, roles: Arc<RolesNow>) -> Self {
-        Self { agents, roles }
+    pub(super) fn new(agents: Arc<Agents>) -> Self {
+        Self { agents }
     }
 
     fn harness(&self, id: HarnessId) -> Option<&dyn Harness> {
@@ -72,10 +69,6 @@ impl AgentView for AgentsView {
                 held: hooks.follows.held(agent.id),
             })
         })
-    }
-
-    fn prompt_hash(&self, role: Option<&Role>) -> String {
-        crate::tokens::hash_of(self.roles.launch_prompt(role))
     }
 }
 
@@ -184,22 +177,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn hashes_the_prompt_a_launch_in_the_role_would_start_with_now() {
-        let f = stubbed(&StubHarness::new(pull()));
-        let view = f.agents.view();
-        let roles = crate::testing::roles().current();
-        let role = roles.book.roles().first().map(|r| r.key.clone()).unwrap();
-        assert_eq!(
-            [view.prompt_hash(None), view.prompt_hash(Some(&role))],
-            [
-                crate::tokens::hash_of(&roles.alone),
-                crate::tokens::hash_of(&roles.launch[&role])
-            ]
-        );
-        assert_ne!(view.prompt_hash(None), view.prompt_hash(Some(&role)));
-    }
-
     /// The stub, served as each harness in turn, is described in the state as it says, whichever
     /// harness it is served as.
     #[test]
@@ -245,15 +222,19 @@ mod tests {
     }
 
     #[test]
-    fn says_no_prompt_changed_of_an_agent_on_a_prompt_the_core_didn_t_compose() {
-        let f = stubbed(&StubHarness::new(pull()));
+    fn says_no_prompt_changed_of_an_agent_once_what_it_was_told_moves_on() {
+        let told = Arc::new(std::sync::Mutex::new("fleet".to_owned()));
+        let now = Arc::clone(&told);
+        let f = setup_with(Setup {
+            told: crate::layer::Told::new(move || now.lock().unwrap().clone()),
+            ..Setup::default()
+        });
         let nothing = |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(());
-        let given = "Keep the notes short.".to_owned();
         runtime()
             .block_on(f.agents.launch_given(
                 &request("k-1"),
                 crate::agents::Given {
-                    prompt: given,
+                    prompt: "Keep the notes short.".to_owned(),
                     labels: std::collections::BTreeMap::new(),
                 },
                 None,
@@ -261,6 +242,7 @@ mod tests {
             ))
             .unwrap();
         runtime().block_on(f.launch(request("k-2"))).unwrap();
+        "a fleet of another day".clone_into(&mut told.lock().unwrap());
         let view = SnapshotView {
             host: "host".to_owned(),
             restart_holders: std::collections::HashMap::new(),

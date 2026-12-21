@@ -76,7 +76,7 @@ fn unlaunched(start_wait: Duration, fake: Fake) -> (Shared, Arc<Agents>, TempDir
         home: home.to_string_lossy().into_owned(),
         socket: "/run/b.sock".to_owned(),
         tracker: TaskTracker::new(),
-        roles: Arc::new(crate::testing::roles()),
+        told: crate::testing::told(),
         harnesses: Arc::new(production_for_test()),
         hook_built: true,
         turns: Arc::default(),

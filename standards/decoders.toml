@@ -225,11 +225,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   parses /etc/passwd and /etc/group, through Writers::in_databases, for the user's login and the \
   name of the group of their gid: both files are root's, mode 644, and anyone who can write them \
   is root already, so their bytes are the host's own and not from outside"""
-"crates/bazhen-daemon/src/layer.rs::roles" = """\
-  hands the config folder's path to the one layer's reader of the roles, and reads nothing itself"""
-"crates/bazhen-work/src/lib.rs::layer" = """\
-  names the work layer's parts; its reader of the roles reads files only through \
-  bazhen-work-config, whose parsers are fuzzed"""
 "crates/bazhen-harness/src/claude_code/past.rs::ClaudeCode::past_one" = "reached only through past_sessions, fuzzed"
 "crates/bazhen-soak/src/worker.rs::reply" = "reached only through take_replies, fuzzed"
 "crates/bazhen-soak/src/driver.rs::Soak::run" = """\
@@ -438,6 +433,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/attention.rs::resend" = """\
   hands its body to edge::edge for ResendAttentionRequest, which the protocol's edge target \
   fuzzes; reads the path only as the item's id, for the store to look up"""
+"crates/bazhen-work/src/roles.rs::launch" = """\
+  hands its body to edge::edge for LaunchAgentRequest, which the protocol's edge target fuzzes; \
+  reads the path only as a role's name, through Role::parse, for the config folder's roles to look up"""
 "crates/bazhen-work/src/task_verbs.rs::note" = """\
   hands its body to edge::edge for AddTaskNoteRequest, which the protocol's edge target fuzzes; \
   reads the path only as the task's id, through TaskId::parse, for the store to look up"""

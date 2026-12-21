@@ -411,7 +411,6 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("GET", "/v1/health"),
     ("GET", "/v1/state"),
     ("GET", "/v1/caller"),
-    ("GET", "/v1/roles"),
     ("GET", "/v1/daemon/doctor"),
     ("POST", "/v1/agents/:id/messages"),
     ("POST", "/v1/agents/:id/rename"),

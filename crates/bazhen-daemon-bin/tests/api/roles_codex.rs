@@ -16,7 +16,7 @@ fn sent(model: &FakeResponses, text: &str) -> bool {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn is_sent_its_roles_prompt_and_after_an_edit_and_a_respawn_tells_its_thread_the_new_one() {
+fn is_sent_its_roles_prompt_and_after_an_edit_and_a_respawn_keeps_the_one_it_was_launched_with() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeResponses::start().unwrap();
     let daemon = Daemon::codex_on(&model, "").unwrap();
@@ -47,22 +47,19 @@ fn is_sent_its_roles_prompt_and_after_an_edit_and_a_respawn_tells_its_thread_the
         daemon.agent_running(&agent)?;
         daemon.agent_shows(&launched, CODEX_BANNER)?;
         daemon.prompt(&launched, "hello again")?;
-        wait_within("the new prompt sent to the model", UP, || {
-            Ok(model.requests().iter().any(|r| {
-                r.find("These replace the ones")
-                    .is_some_and(|at| r.get(at..).is_some_and(|r| r.contains("Review it twice")))
-            }))
+        wait_within("the turn after the respawn sent to the model", UP, || {
+            Ok(sent(&model, "hello again"))
         })?;
         Ok((
             changed,
             respawned,
-            daemon.shown_agent(&agent)?.prompt_changed,
+            sent(&model, "These replace the ones") || sent(&model, "Review it twice"),
         ))
     };
     assert_eq!(
         daemon.explained(run()).unwrap(),
-        (true, 200, false),
-        "shown its prompt changed after the edit, then told the new one on its thread once \
-         respawned, and no longer shown it changed"
+        (false, 200, false),
+        "shown no prompt changed after the edit, and told nothing new on its thread once \
+         respawned: a restart files again the prompt it was launched with"
     );
 }

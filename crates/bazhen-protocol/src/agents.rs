@@ -656,6 +656,8 @@ pub struct LaunchAgentRequest {
         deserialize_with = "crate::nullable::optional",
         skip_serializing_if = "Option::is_none"
     )]
+    /// Refused: the core reads no role. `POST /v1/roles/{role}/agents` launches an agent in one,
+    /// this body with no role.
     #[cfg_attr(feature = "schema", schemars(with = "Role"))]
     pub role: Option<Role>,
     /// Tokens of context before the harness compacts it, from 100 000 to 10 000 000.

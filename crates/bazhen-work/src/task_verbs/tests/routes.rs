@@ -342,3 +342,116 @@ fn records_the_humans_task_events_naming_the_human_as_the_core_did_and_an_agents
         )
     );
 }
+
+#[test]
+fn answers_the_roles_in_force_with_a_role_the_config_folder_adds() {
+    let f = fixture();
+    f.role_file("tester", "---\ntitle: Tester\n---\nTest it.\n");
+    let (status, body) = send(&f, &router(&f, true), "GET", "/v1/roles", None);
+    let keys: Vec<Value> = body["roles"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|role| role["key"].clone())
+        .collect();
+    assert_eq!(
+        (
+            status,
+            serde_json::from_value::<bazhen_protocol::roles::RolesResponse>(body.clone()).is_ok(),
+            keys,
+            body["problems"].clone()
+        ),
+        (
+            200,
+            true,
+            vec![
+                json!("coordinator"),
+                json!("lead"),
+                json!("worker"),
+                json!("reviewer"),
+                json!("tester")
+            ],
+            json!([])
+        )
+    );
+}
+
+#[test]
+fn launches_an_agent_in_a_role_told_the_fleet_then_the_role_and_labelled_with_it() {
+    let f = fixture();
+    f.role_file("tester", "---\ntitle: Tester\n---\nTest it.\n");
+    let ask = json!({ "idempotencyKey": "l", "harness": "claude-code", "cwd": "~/repo" });
+    let (status, launched) = send(
+        &f,
+        &router(&f, true),
+        "POST",
+        "/v1/roles/tester/agents",
+        Some(&ask),
+    );
+    assert_eq!(status, 200, "{launched}");
+    let agent = launched["agentId"].as_str().unwrap().to_owned();
+    let (role, prompt, label) = sql(&f, move |db| {
+        db.query_row(
+            "SELECT a.role, p.text, l.key || '=' || l.value FROM agent_sessions a
+             JOIN agent_prompts p ON p.agent_id = a.id JOIN agent_labels l ON l.agent_id = a.id
+             WHERE a.id = ?",
+            [agent],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            },
+        )
+    });
+    let fleet = crate::config::at(&f.config()).current().launch_prompt(None);
+    assert_eq!(
+        (role, prompt.strip_prefix(&fleet).map(str::trim), label),
+        (
+            "tester".to_owned(),
+            Some("## Your role: Tester\n\nTest it."),
+            "role=tester".to_owned()
+        )
+    );
+}
+
+#[test]
+fn refuses_a_launch_in_a_role_none_defines_or_one_its_body_names_launching_nothing() {
+    let f = fixture();
+    let socket = router(&f, true);
+    let ask = json!({ "idempotencyKey": "l", "harness": "claude-code", "cwd": "~/repo" });
+    let mut named = ask.clone();
+    named["role"] = json!("worker");
+    let agents = || {
+        sql(&f, |db| {
+            db.query_row("SELECT count(*) FROM agent_sessions", (), |row| {
+                row.get::<_, i64>(0)
+            })
+        })
+    };
+    let before = agents();
+    assert_eq!(
+        [
+            send(&f, &socket, "POST", "/v1/roles/juggler/agents", Some(&ask)),
+            send(&f, &socket, "POST", "/v1/roles/worker/agents", Some(&named)),
+        ],
+        [
+            (
+                400,
+                refusal(
+                    "invalid_request",
+                    "no role is defined as juggler: bazhen roles lists them"
+                )
+            ),
+            (
+                400,
+                refusal(
+                    "invalid_request",
+                    "the role is the path's: the body names none"
+                )
+            ),
+        ]
+    );
+    assert_eq!(agents(), before);
+}

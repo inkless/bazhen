@@ -27,7 +27,7 @@ pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode
 use bazhen_protocol::edge::{LAYER_KEY_PREFIX, is_key_length};
 pub use bazhen_protocol::ids::{AgentId, AttentionId};
 pub use bazhen_protocol::mail::{AttentionAction, SendMessageResponse};
-pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName, Role};
+pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName, PastSessionId, Role};
 pub use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::waits::{CORE_WAITS, is_wait_kind};
 pub use bazhen_store::{
@@ -46,7 +46,6 @@ pub use crate::callers::Caller;
 pub use crate::devices::whole;
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Queued, Sending};
-use crate::roles::ReadNow;
 pub use crate::routes::path_id::PathId;
 use crate::routes::{Gate, Shared, Stop, http_router_with, socket_router_with};
 pub use crate::routes::{fail, internal};
@@ -88,11 +87,11 @@ pub struct Layer {
     /// Starts what it runs beside the daemon, on `TaskTracker`, which the daemon waits on as it
     /// stops, once the token is cancelled.
     pub start: fn(WorkCore, CancellationToken, &TaskTracker),
-    /// Given the config folder, what reads the roles in force and the prompts agents are told,
-    /// which the core's launches and task commands take as they are given. A bridge that goes once
-    /// the work layer runs those itself. At most one layer gives it, or the daemon refuses to
-    /// start; with none, no role is defined and an agent is launched told nothing of Bazhen's.
-    pub roles: Option<fn(&Path) -> ReadNow>,
+    /// Given the config folder, what words what an agent is told at a launch that gives it no
+    /// prompt of its own, which the core files as it is given and replays on each restart. At
+    /// most one layer gives it, or the daemon refuses to start; with none, such an agent is told
+    /// nothing.
+    pub told: Option<fn(&Path) -> Told>,
     /// Given the config folder, what words one agent's message to another, which the core delivers
     /// as it is given. At most one layer gives it, or the daemon refuses to start; with none, an
     /// agent is sent the sender's words alone, each line quoted.
@@ -133,7 +132,7 @@ impl Layer {
             routes: |_| Routes::default(),
             agent_open: &[],
             start: |_, _, _| {},
-            roles: None,
+            told: None,
             mail: None,
             on_close: None,
             at_start: None,
@@ -174,6 +173,36 @@ impl WordMail {
 impl fmt::Debug for WordMail {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("WordMail").finish_non_exhaustive()
+    }
+}
+
+/// What gives the words an agent is told at a launch that gives it no prompt of its own, in force
+/// now. What an agent is told is the core's, as it files and replays it; only its words come from
+/// a layer. Taking them may read files, so the core takes them off the routes' threads, once per
+/// launch.
+#[derive(Clone)]
+pub struct Told(Arc<dyn Fn() -> String + Send + Sync>);
+
+impl Told {
+    pub fn new(now: impl Fn() -> String + Send + Sync + 'static) -> Self {
+        Self(Arc::new(now))
+    }
+
+    /// Nothing, for a daemon no layer words it for.
+    pub(crate) fn nothing() -> Self {
+        Self::new(String::new)
+    }
+
+    /// The words in force now.
+    #[must_use]
+    pub fn now(&self) -> String {
+        (self.0)()
+    }
+}
+
+impl fmt::Debug for Told {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Told").finish_non_exhaustive()
     }
 }
 
@@ -293,6 +322,9 @@ pub struct Launch {
     pub compact_window_tokens: Option<u32>,
     pub model: Option<ModelName>,
     pub permission_mode: Option<PermissionMode>,
+    /// One of the folder's past sessions on the harness, which the agent starts on a copy of, as
+    /// the human's launch takes it; a new session when none.
+    pub session: Option<PastSessionId>,
     pub prompt: String,
     /// What the agent is labelled with, each label's value by its key, which the snapshot serves
     /// on it so the layer can find its own agents again. Every agent reads every agent's labels,
@@ -303,9 +335,9 @@ pub struct Launch {
     /// its launch limits, in a folder beneath its own and in its permission mode, and answered
     /// once it has settled. A launch made for an agent's call is always that agent's own.
     pub by: Option<AgentId>,
-    /// The role the core records the agent in, checked against the roles it reads. Only while
-    /// the core still records an agent's role and serves it on the agent, and gone when it stops:
-    /// only the work layer's delegation sets it. The prompt is still the layer's own.
+    /// The role the core records the agent in, as the layer names it: the core reads no role.
+    /// Only while the core still records an agent's role and serves it on the agent, and gone when
+    /// it stops. The prompt is still the layer's own.
     pub role: Option<Role>,
 }
 
@@ -321,6 +353,7 @@ impl fmt::Debug for Launch {
             .field("compact_window_tokens", &self.compact_window_tokens)
             .field("model", &self.model)
             .field("permission_mode", &self.permission_mode)
+            .field("session", &self.session)
             .field("prompt_len", &self.prompt.len())
             .field("label_keys", &self.labels.keys().collect::<Vec<_>>())
             .field("by", &self.by)
@@ -524,7 +557,7 @@ impl Handle {
             compact_window_tokens: launch.compact_window_tokens,
             model: launch.model,
             permission_mode: launch.permission_mode,
-            session: None,
+            session: launch.session,
         };
         let (owner, layer) = (self.owner, self.layer);
         let given = Given {
@@ -590,7 +623,7 @@ impl RouteCore {
     }
 
     /// The daemon's config folder, where a layer reads its own configuration, as the layer's
-    /// [`Layer::roles`] and [`Layer::mail`] are given it.
+    /// [`Layer::told`] and [`Layer::mail`] are given it.
     #[must_use]
     pub fn config(&self) -> &Path {
         &self.config
@@ -1463,14 +1496,15 @@ fn routed(probe: &Router, method: &str, path: &str) -> bool {
         if response.status() == axum::http::StatusCode::IM_A_TEAPOT)
 }
 
-/// What reads the roles from the config folder `config` for the one of `layers` that gives them,
-/// if one does.
+/// What words what an agent is told at a launch that gives it no prompt, from the config folder
+/// `config`, for the one of `layers` that gives it, if one does.
 ///
 /// # Errors
 ///
-/// A line naming the first two layers that both give them.
-pub(crate) fn roles(layers: &[Layer], config: &Path) -> Result<Option<ReadNow>, String> {
-    given_by_one(layers, "the roles", |layer| layer.roles).map(|read| read.map(|read| read(config)))
+/// A line naming the first two layers that both give it.
+pub(crate) fn told(layers: &[Layer], config: &Path) -> Result<Option<Told>, String> {
+    given_by_one(layers, "what an agent is told", |layer| layer.told)
+        .map(|told| told.map(|told| told(config)))
 }
 
 /// What words one agent's message to another, from the config folder `config`, for the one of
@@ -1677,7 +1711,6 @@ mod tests {
     use crate::agents::tests::{Fixture, Setup, request, setup_with};
     use crate::config::LaunchLimits;
     use crate::events::{Cursor, Feed, Next};
-    use crate::roles::RolesNow;
     use crate::routes::{Shared, Stop, http_router_with, socket_router_with};
     use crate::testing::stub_harness::{StubHarness, pull};
     use crate::testing::{TempDir, runtime};
@@ -2075,30 +2108,19 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_roles_from_the_config_folder_through_the_one_layer_that_gives_them() {
-        fn giving(config: &Path) -> ReadNow {
-            let alone = config.display().to_string();
-            Arc::new(move || {
-                Arc::new(RolesNow {
-                    book: bazhen_core::roles::RoleBook::new(Vec::new()),
-                    problems: Vec::new(),
-                    notices: Vec::new(),
-                    alone: alone.clone(),
-                    launch: std::collections::HashMap::new(),
-                    mail: Box::new(|_, _| String::new()),
-                })
-            })
+    fn tells_agents_from_the_config_folder_through_the_one_layer_that_gives_it() {
+        fn giving(config: &Path) -> Told {
+            let config = config.display().to_string();
+            Told::new(move || config.clone())
         }
         const fn layer(name: &'static str, gives: bool) -> Layer {
             Layer {
-                roles: if gives { Some(giving) } else { None },
+                told: if gives { Some(giving) } else { None },
                 ..Layer::named(name)
             }
         }
         let config = Path::new("/config");
-        let read = |layers: &[Layer]| {
-            roles(layers, config).map(|read| read.map(|read| read().alone.clone()))
-        };
+        let read = |layers: &[Layer]| told(layers, config).map(|told| told.map(|told| told.now()));
         assert_eq!(
             [
                 read(&[layer("a", false)]),
@@ -2108,7 +2130,10 @@ mod tests {
             [
                 Ok(None),
                 Ok(Some("/config".to_owned())),
-                Err("layers a and c both give the roles, which one layer gives".to_owned()),
+                Err(
+                    "layers a and c both give what an agent is told, which one layer gives"
+                        .to_owned()
+                ),
             ]
         );
     }
@@ -2689,6 +2714,7 @@ mod tests {
             compact_window_tokens: None,
             model: None,
             permission_mode: None,
+            session: None,
             prompt: "Keep the notes short.".to_owned(),
             labels: BTreeMap::new(),
             by: None,
@@ -3316,10 +3342,6 @@ mod tests {
                 harness: HarnessId::Codex,
                 ..by_it("k-5")
             },
-            Launch {
-                role: Some(Role::parse("nobody").unwrap()),
-                ..launch("k-6")
-            },
         ];
         let refused = asked
             .into_iter()
@@ -3361,9 +3383,6 @@ mod tests {
                         "{by} runs in permission mode plan, which codex doesn't take, so it \
                          can't launch an agent on it"
                     ))),
-                    Some(AgentError::Invalid(
-                        "no role is defined as nobody: bazhen roles lists them".to_owned()
-                    )),
                 ],
                 before
             )

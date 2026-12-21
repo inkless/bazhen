@@ -66,10 +66,16 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
         )
         .both("/tasks/{id}/finish", post(finish).with_state(core.clone()))
         .both("/tasks/delegate", post(delegate).with_state(core.clone()))
-        .both("/escalations", post(escalate).with_state(core))
+        .both("/escalations", post(escalate).with_state(core.clone()))
+        .both("/roles", get(crate::roles::roles).with_state(core.clone()))
+        .both(
+            "/roles/{id}/agents",
+            post(crate::roles::launch).with_state(core),
+        )
 }
 
-/// What of [`routes`] an agent may call: all of it.
+/// What of [`routes`] an agent may call: all of it but a launch in a role, which is the human's,
+/// as the core's launch is.
 pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/tasks"),
     ("GET", "/tasks/{id}"),
@@ -80,6 +86,7 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/tasks/{id}/finish"),
     ("POST", "/tasks/delegate"),
     ("POST", "/escalations"),
+    ("GET", "/roles"),
 ];
 
 /// What a verb answers when the store did nothing: the status the TypeScript daemon gave each.
@@ -345,7 +352,7 @@ pub(crate) fn once_in<R: Serialize + DeserializeOwned>(
     Ok(response)
 }
 
-/// The roles in force, as the core's launches read them.
+/// The roles in force, as the config folder defines them now.
 async fn roles(core: &RouteCore) -> Result<std::sync::Arc<Snapshot>, Unavailable> {
     let config = crate::config::at(core.config());
     core.blocking(move || config.current()).await

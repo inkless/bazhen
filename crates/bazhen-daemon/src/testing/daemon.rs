@@ -163,7 +163,6 @@ impl Daemon {
         let tracker = TaskTracker::new();
         let (handing, handed) = tokio::sync::mpsc::unbounded_channel();
         let fake = Fake::default();
-        let roles = Arc::new(super::try_roles_with(&[])?);
         let agents = Arc::new(Agents::new(AgentsDeps {
             store: store.clone(),
             terminals: Arc::new(fake.clone()),
@@ -171,7 +170,7 @@ impl Daemon {
             home: home.to_string_lossy().into_owned(),
             socket: "/run/b.sock".to_owned(),
             tracker: tracker.clone(),
-            roles: Arc::clone(&roles),
+            told: super::told(),
             harnesses: Arc::new(stub.served_as(harness)),
             hook_built: true,
             turns: Arc::default(),
@@ -208,7 +207,7 @@ impl Daemon {
             .with_hooks(Arc::clone(agents.hooks()))
             .with_agents(agents)
             .with_layer_waits(waits);
-        shared.roles = roles;
+        shared.told = super::told();
         shared.mail = super::shipped::mail();
         shared.push = Some(PushTo(Arc::new(Port)));
         let daemon = Self {

@@ -389,18 +389,23 @@ fn launch(p: &Parsed, daemon: &Daemon) -> Step<Said> {
         project: None,
         theme: None,
         name: name.clone(),
-        role,
+        role: None,
         compact_window_tokens,
         model,
         permission_mode,
         session,
     };
-    let (r, cut): (LaunchAgentResponse, bool) = match daemon.post("/v1/agents", &request, START) {
+    // A launch in a role is the work layer's, which words the role's prompt.
+    let route = role.map_or_else(
+        || "/v1/agents".to_owned(),
+        |role| format!("/v1/roles/{}/agents", role.as_str()),
+    );
+    let (r, cut): (LaunchAgentResponse, bool) = match daemon.post(&route, &request, START) {
         Ok(r) => (r, false),
         // The daemon launches whether or not its caller waits. Asked again with its key, it
         // answers at once with how far the launch got, or why it failed, and never launches
         // a second agent.
-        Err(Failed::NotRunning) => (daemon.post("/v1/agents", &request, START)?, true),
+        Err(Failed::NotRunning) => (daemon.post(&route, &request, START)?, true),
         Err(failed) => return Err(failed.into()),
     };
     let label = match name {

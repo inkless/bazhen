@@ -704,6 +704,7 @@ const REQUESTS: &[(&str, Check)] = &[
     ("POST /v1/agents/*/messages", is::<mail::SendMessageRequest>),
     ("POST /v1/agents/*/rename", is::<agents::RenameAgentRequest>),
     ("POST /v1/agents", is::<agents::LaunchAgentRequest>),
+    ("POST /v1/roles/*/agents", is::<agents::LaunchAgentRequest>),
     ("POST /v1/agents/*/close", is::<agents::CloseAgentRequest>),
     (
         "POST /v1/agents/*/respawn",
