@@ -92,7 +92,7 @@ fn as_node_reads(value: &OsStr) -> String {
     value.to_string_lossy().into_owned()
 }
 
-/// What serving needs, from the settings and `BAZHEN_WEB_PORT`, an empty one unset.
+/// What serving needs, from the settings.
 fn startup(settings: Settings, uid: u32, home: String, layers: &'static [Layer]) -> Startup {
     let config = settings.config.clone();
     Startup {
@@ -102,10 +102,6 @@ fn startup(settings: Settings, uid: u32, home: String, layers: &'static [Layer])
         uid,
         writers: bazhen_fs_trust::Writers::of_user(uid, rustix::process::getgid().as_raw()),
         port: config.port,
-        web_port: std::env::var_os("BAZHEN_WEB_PORT")
-            .as_deref()
-            .map(as_node_reads)
-            .filter(|p| !p.is_empty()),
         external_origins: config.external_origins,
         external_origins_from: config.external_origins_from.map(OriginsFrom::as_str),
         pairing: config.pairing.as_str(),

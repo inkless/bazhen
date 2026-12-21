@@ -99,8 +99,6 @@ pub(crate) struct Startup {
     /// Who besides the daemon's user may write a file it serves the human.
     pub(crate) writers: bazhen_fs_trust::Writers,
     pub(crate) port: u16,
-    /// `BAZHEN_WEB_PORT`: the web dev server's port, whose pages may act.
-    pub(crate) web_port: Option<String>,
     pub(crate) external_origins: Vec<String>,
     /// Where the external origins came from, for the start-up line; `None` when there are none.
     pub(crate) external_origins_from: Option<&'static str>,
@@ -790,7 +788,7 @@ async fn listen(
     let gate = Gate {
         allow: guard::allowlists(
             startup.port,
-            startup.web_port.as_deref(),
+            &startup.settings.config.dev_servers(),
             &startup.external_origins,
         ),
         pairing_required: startup.pairing_required,
@@ -1082,7 +1080,6 @@ mod tests {
             uid: rustix::process::getuid().as_raw(),
             writers: bazhen_fs_trust::Writers::Owner,
             port: 0,
-            web_port: None,
             external_origins: Vec::new(),
             external_origins_from: None,
             pairing: "auto",

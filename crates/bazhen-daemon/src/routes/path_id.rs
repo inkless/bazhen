@@ -72,7 +72,7 @@ mod tests {
         let shared = |writer| Shared::new("f".repeat(64).as_str(), Stop::default(), writer);
         if http {
             let gate = Gate {
-                allow: guard::allowlists(7900, None, &[]),
+                allow: guard::allowlists(7900, &[], &[]),
                 pairing_required: false,
             };
             crate::testing::on_an_empty_store(|writer| {

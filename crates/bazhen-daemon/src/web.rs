@@ -432,7 +432,7 @@ mod tests {
 
     fn serving(bundle: Bundle, pairing_required: bool) -> Router {
         let gate = Gate {
-            allow: guard::allowlists(7900, None, &[]),
+            allow: guard::allowlists(7900, &[], &[]),
             pairing_required,
         };
         crate::testing::on_an_empty_store(|writer| {

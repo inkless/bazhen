@@ -670,7 +670,7 @@ mod tests {
             ]
         );
         let gate = crate::routes::Gate {
-            allow: crate::guard::allowlists(7900, None, &[]),
+            allow: crate::guard::allowlists(7900, &[], &[]),
             pairing_required: false,
         };
         let http = crate::testing::connected(crate::routes::http_router(shared.clone(), gate));

@@ -977,7 +977,7 @@ mod tests {
     fn answers_the_state_over_http_only_past_the_gate() {
         let gated = |pairing_required| {
             move |shared| {
-                let allow = guard::allowlists(7900, None, &[]);
+                let allow = guard::allowlists(7900, &[], &[]);
                 crate::testing::connected(http_router(
                     shared,
                     Gate {
@@ -1573,7 +1573,7 @@ mod tests {
 
     fn http(pairing_required: bool) -> Router {
         let gate = Gate {
-            allow: guard::allowlists(7900, None, &[]),
+            allow: guard::allowlists(7900, &[], &[]),
             pairing_required,
         };
         crate::testing::on_an_empty_store(|writer| {
@@ -1790,7 +1790,7 @@ mod tests {
     fn http_has_no_stop_or_environment_refresh_and_answers_health_to_its_own_host_on_get_only() {
         let stop = Stop::default();
         let gate = Gate {
-            allow: guard::allowlists(7900, None, &[]),
+            allow: guard::allowlists(7900, &[], &[]),
             pairing_required: false,
         };
         let router = crate::testing::on_an_empty_store(|writer| {
@@ -1851,7 +1851,7 @@ mod tests {
 
     fn http_unconnected() -> Router {
         let gate = Gate {
-            allow: guard::allowlists(7900, None, &[]),
+            allow: guard::allowlists(7900, &[], &[]),
             pairing_required: false,
         };
         crate::testing::on_an_empty_store(|writer| {
@@ -2309,7 +2309,7 @@ mod tests {
             crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store);
         let gate = Gate {
-            allow: guard::allowlists(7900, None, &[]),
+            allow: guard::allowlists(7900, &[], &[]),
             pairing_required: false,
         };
         let http = crate::testing::connected(http_router(shared.clone(), gate));

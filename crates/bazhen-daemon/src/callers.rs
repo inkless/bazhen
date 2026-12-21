@@ -2793,7 +2793,7 @@ mod tests {
             let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone());
             shared.peers = peers;
             let gate = crate::routes::Gate {
-                allow: crate::guard::allowlists(7900, None, &[]),
+                allow: crate::guard::allowlists(7900, &[], &[]),
                 pairing_required,
             };
             http_router(shared, gate)
@@ -2866,7 +2866,7 @@ mod tests {
             let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone());
             shared.peers = reading(Ok(peer(150, &[100, 10, 1], None)));
             let gate = crate::routes::Gate {
-                allow: crate::guard::allowlists(7900, None, &[]),
+                allow: crate::guard::allowlists(7900, &[], &[]),
                 pairing_required: false,
             };
             let http = http_router_with(shared.clone(), gate, layered.both.clone());
@@ -2951,7 +2951,7 @@ mod tests {
                 .with_agent_open(open);
             shared.peers = reading(Ok(peer(150, &[100, 10, 1], None)));
             let gate = crate::routes::Gate {
-                allow: crate::guard::allowlists(7900, None, &[]),
+                allow: crate::guard::allowlists(7900, &[], &[]),
                 pairing_required: false,
             };
             let http = http_router_with(shared.clone(), gate, both());
@@ -3015,7 +3015,7 @@ mod tests {
                 .layer(axum::middleware::from_fn(as_agent));
             shared.peers = reading(Ok(peer(150, &[100, 10, 1], None)));
             let gate = crate::routes::Gate {
-                allow: crate::guard::allowlists(7900, None, &[]),
+                allow: crate::guard::allowlists(7900, &[], &[]),
                 pairing_required: false,
             };
             let http = http_router(shared, gate);
@@ -3069,7 +3069,7 @@ mod tests {
                 shared
             };
             let gate = || crate::routes::Gate {
-                allow: crate::guard::allowlists(7900, None, &[]),
+                allow: crate::guard::allowlists(7900, &[], &[]),
                 pairing_required: false,
             };
             let agent_peer = || Some(reading(Ok(peer(150, &[100, 10, 1], None))));

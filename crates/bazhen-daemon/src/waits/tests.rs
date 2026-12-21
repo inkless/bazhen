@@ -483,7 +483,7 @@ async fn served_http(d: &Daemon, limits: Limits) -> Served {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let gate = Gate {
-        allow: guard::allowlists(address.port(), None, &[]),
+        allow: guard::allowlists(address.port(), &[], &[]),
         pairing_required: false,
     };
     let router = crate::testing::connected(crate::routes::http_router(d.shared.clone(), gate));

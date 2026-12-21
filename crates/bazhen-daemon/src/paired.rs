@@ -531,7 +531,7 @@ mod tests {
             crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store);
         let gate = Gate {
-            allow: guard::allowlists(7900, None, external),
+            allow: guard::allowlists(7900, &[], external),
             pairing_required,
         };
         let through = |unseen| Shared {
@@ -886,7 +886,7 @@ mod tests {
                 ..daemon.shared.clone()
             },
             Gate {
-                allow: guard::allowlists(7900, None, &[]),
+                allow: guard::allowlists(7900, &[], &[]),
                 pairing_required: false,
             },
         ));
@@ -1336,7 +1336,7 @@ mod tests {
             .unwrap();
         let address = listener.local_addr().unwrap();
         let gate = Gate {
-            allow: guard::allowlists(address.port(), None, &[]),
+            allow: guard::allowlists(address.port(), &[], &[]),
             pairing_required,
         };
         let stop = CancellationToken::new();
