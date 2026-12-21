@@ -438,10 +438,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/attention.rs::resend" = """\
   hands its body to edge::edge for ResendAttentionRequest, which the protocol's edge target \
   fuzzes; reads the path only as the item's id, for the store to look up"""
-"crates/bazhen-daemon/src/needs.rs::reopen" = """\
-  hands its body to edge::edge for ReopenNeedRequest, which the protocol's edge target fuzzes; \
-  reads the path only as the row's id, and the bazhen-device-id header only through \
-  DeviceId::parse, for the store to look up"""
 "crates/bazhen-work/src/task_verbs.rs::note" = """\
   hands its body to edge::edge for AddTaskNoteRequest, which the protocol's edge target fuzzes; \
   reads the path only as the task's id, through TaskId::parse, for the store to look up"""

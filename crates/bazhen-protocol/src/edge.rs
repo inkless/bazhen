@@ -35,7 +35,6 @@ use crate::text::{
     MESSAGE_BODY_MAX_CHARS, TASK_BRIEF_MAX_CHARS, TASK_TITLE_MAX_CHARS, note_safe, showable,
     task_note_text, title_safe, trim,
 };
-use crate::views::ReopenNeedRequest;
 use crate::waits::WaitRequest;
 
 /// The most code points an idempotency key has.
@@ -461,13 +460,6 @@ impl EdgeCheck for DismissAttentionRequest {
     }
 }
 
-impl EdgeCheck for ReopenNeedRequest {
-    fn checked(self) -> Result<Self, Refused> {
-        keyed(&self.idempotency_key)?;
-        Ok(self)
-    }
-}
-
 impl EdgeCheck for ResendAttentionRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
@@ -831,10 +823,8 @@ mod tests {
                 refused::<DismissAttentionRequest>(&keyed("")),
                 verdict::<ResendAttentionRequest>(&keyed(KEY)).is_ok(),
                 refused::<ResendAttentionRequest>(&keyed("")),
-                verdict::<ReopenNeedRequest>(&keyed(KEY)).is_ok(),
-                refused::<ReopenNeedRequest>(&keyed("")),
             ],
-            [true; 14]
+            [true; 12]
         );
     }
 

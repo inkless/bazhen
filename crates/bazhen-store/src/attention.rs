@@ -263,19 +263,6 @@ impl Writer<'_> {
         })
     }
 
-    /// Opens again the item `id` the human dismissed, by `actor`.
-    ///
-    /// # Errors
-    ///
-    /// The append's: an item open, or closed any way but dismissed, is refused.
-    pub fn reopen_attention(&self, id: &AttentionId, actor: &str) -> Result<u64, AppendError> {
-        self.append(&NewEvent::Attention {
-            attention: id.clone(),
-            actor: actor.to_owned(),
-            change: AttentionChange::Reopened,
-        })
-    }
-
     /// Records the decision on the open item `id`, by `actor`, which closes it.
     ///
     /// # Errors
