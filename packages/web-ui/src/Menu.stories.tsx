@@ -3,7 +3,7 @@ import { Button } from "./Button.tsx";
 import { Menu, type MenuEntry } from "./Menu.tsx";
 import { Case, type StoryMeta } from "./story-kit.tsx";
 
-export default { title: "Menu", component: Menu } satisfies StoryMeta;
+export default { title: "Menu", component: Menu, overlay: true } satisfies StoryMeta;
 
 const AGENT_ACTIONS: readonly MenuEntry[] = [
   { id: "rename", label: "Rename", chord: "mod+r" },

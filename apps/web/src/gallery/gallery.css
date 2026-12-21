@@ -1,21 +1,46 @@
+/* The index is the window's size and never scrolls: its two columns do, each on its own. */
 .gallery {
+  position: fixed;
+  inset: 0;
   display: grid;
-  grid-template-columns: minmax(10rem, 14rem) 1fr;
-  min-height: 100dvh;
+  grid-template-columns: 17rem minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .gallery-sidebar {
-  padding: var(--space-12);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-height: 0;
+  padding: var(--space-12) var(--space-12) 0;
   border-inline-end: var(--stroke-hairline) solid var(--color-border-strong);
   background: var(--color-surface);
-  overflow-y: auto;
+}
+
+.gallery-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+/* Positioned, so what is placed absolutely in either scrolls with it, and not the page. */
+.gallery-index,
+.gallery-content {
+  position: relative;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.gallery-index {
+  flex: 1;
+  padding-block-end: var(--space-12);
 }
 
 .gallery-title {
-  margin: var(--space-16) 0 var(--space-4);
+  margin: var(--space-12) 0 var(--space-4);
   font: var(--typography-label);
   letter-spacing: var(--typography-label-letter-spacing);
-  color: var(--color-text-muted);
 }
 
 .gallery-list {
@@ -24,53 +49,94 @@
   list-style: none;
 }
 
-.gallery-list a {
+.gallery-index a {
   display: block;
   padding: var(--space-4) var(--space-8);
   border-radius: var(--radius-xs);
-  color: var(--color-link);
+  color: var(--color-text);
+  text-decoration: none;
 }
 
-.gallery-list a[aria-current="page"] {
-  padding-inline-start: calc(var(--space-8) - var(--stroke-selection));
-  border-inline-start: var(--stroke-selection) solid var(--color-accent);
+.gallery-list a {
+  padding-inline-start: var(--space-16);
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.gallery-index a:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.gallery-index a[aria-current] {
+  box-shadow: inset var(--stroke-selection) 0 var(--color-accent);
   background: var(--color-surface-selected);
   color: var(--color-text);
 }
 
 @media (hover: hover) {
-  .gallery-list a[aria-current="page"]:hover {
+  .gallery-index a:hover {
+    background: var(--color-surface-hover);
+  }
+
+  .gallery-index a[aria-current]:hover {
     background: var(--color-surface-selected-hover);
   }
 }
 
-.gallery-panes {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-12);
-  padding: var(--space-12);
+.gallery-none {
+  color: var(--color-text-muted);
 }
 
-/*
- * A phone's width, so two panes sit side by side beside the sidebar on a laptop. Each pane contains
- * its layout, so what a story fixes to the window, such as its toasts, sits in its own pane.
- */
-.gallery-pane {
-  contain: layout;
+.gallery-content {
   display: flex;
-  flex: 1 1 390px;
   flex-direction: column;
   gap: var(--space-16);
   padding: var(--space-16);
-  border: var(--stroke-hairline) solid var(--color-border-strong);
+}
+
+.gallery-content:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+/* A hash scrolls to either: each stops clear of the edge, and the heading at the very top. */
+.gallery-heading,
+.gallery-story {
+  scroll-margin-block-start: var(--space-16);
+}
+
+.gallery-heading {
+  margin: 0;
+  font: var(--typography-heading);
+  letter-spacing: var(--typography-heading-letter-spacing);
+}
+
+/* It contains its layout, so what a story fixes to the window, such as its toasts, sits in it. */
+.gallery-story {
+  contain: layout;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding: var(--space-16);
+  border: var(--stroke-hairline) solid var(--color-border);
   border-radius: var(--radius-m);
-  background: var(--color-bg);
-  color: var(--color-text);
+}
+
+/* Its links sit by the name: a story's toasts cover the far end. */
+.gallery-story-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.gallery-story-name {
+  margin: 0;
+  font: var(--typography-title);
+  letter-spacing: var(--typography-title-letter-spacing);
 }
 
 .gallery-alone {
-  align-self: flex-end;
   color: var(--color-link);
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);
@@ -83,9 +149,10 @@
   padding: var(--space-16);
 }
 
-/* A story's labelled row: what it shows, then the component in that state. */
+/* Forced colours drop the shadow that marks the current entry. */
 @media (forced-colors: active) {
-  .gallery-list a[aria-current="page"] {
-    border-inline-start-color: Highlight;
+  .gallery-index a[aria-current] {
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
   }
 }
