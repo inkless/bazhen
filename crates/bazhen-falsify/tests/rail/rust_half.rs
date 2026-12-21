@@ -1831,12 +1831,14 @@ fn on_a_second_ctrl_c_while_it_stops_the_rust_run_still_stops_it_and_removes_its
 }
 
 /// A `cargo metadata` report of the fixture's crate, `hook`, and another it doesn't need.
-fn hook_and_another() -> String {
+pub(crate) fn hook_and_another() -> String {
     let id = |name: &str| format!("path+file:///w/crates/{name}#0.1.0");
     serde_json::json!({
         "packages": [
-            { "id": id("hook"), "name": "hook", "targets": [] },
-            { "id": id("other"), "name": "other", "targets": [] },
+            { "id": id("hook"), "name": "hook", "targets": [],
+              "manifest_path": "@PWD@/crates/x/Cargo.toml" },
+            { "id": id("other"), "name": "other", "targets": [],
+              "manifest_path": "@PWD@/crates/other/Cargo.toml" },
         ],
         "workspace_members": [id("hook"), id("other")],
         "resolve": { "nodes": [

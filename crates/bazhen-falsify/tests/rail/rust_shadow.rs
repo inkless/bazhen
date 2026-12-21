@@ -4,6 +4,7 @@
 //! library as the tree has it, and the stub nextest's test fails where there is none.
 
 use crate::fixture::{ASSERTION, Fx, LIB, Result, lines, mutant_of_b, with_fixture};
+use crate::rust_half::hook_and_another;
 
 const ZERO: &str = "replace b -> u8 with 0";
 const READS: &str = "tests::reads_the_corpus";
@@ -25,26 +26,6 @@ fn makefile() -> String {
     ])
 }
 
-/// A report of `hook`, the library's crate the new test is in, and `other`, which depends on it.
-fn hook_and_other() -> String {
-    let id = |name: &str| format!("path+file:///w/crates/{name}#0.1.0");
-    serde_json::json!({
-        "packages": [
-            { "id": id("hook"), "name": "hook", "targets": [],
-              "manifest_path": "@PWD@/crates/x/Cargo.toml" },
-            { "id": id("other"), "name": "other", "targets": [],
-              "manifest_path": "@PWD@/crates/other/Cargo.toml" },
-        ],
-        "workspace_members": [id("hook"), id("other")],
-        "resolve": { "nodes": [
-            { "id": id("hook"), "deps": [] },
-            { "id": id("other"), "deps": [{ "name": "hook", "pkg": id("hook"),
-              "dep_kinds": [{ "kind": null, "target": null }] }] },
-        ], "root": null },
-    })
-    .to_string()
-}
-
 /// main with the Makefile, then a branch adding `b` and a test of it that reads the shadow, a
 /// mutant of `b` failing that test, and a source naming the shadow at `names_at`.
 fn shadow_branch(fx: &mut Fx, names_at: &str) -> Result<()> {
@@ -52,7 +33,7 @@ fn shadow_branch(fx: &mut Fx, names_at: &str) -> Result<()> {
     crate::fixture::write(&repo, "Makefile", &makefile())?;
     fx.git(&repo, &["add", "Makefile"])?;
     fx.git(&repo, &["commit", "--quiet", "-m", "build: schema"])?;
-    let metadata = hook_and_other();
+    let metadata = hook_and_another();
     let killing = format!("MUTATED|{READS}|{ASSERTION}");
     fx.mutated_branch(
         &[READS],
