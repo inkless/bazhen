@@ -992,6 +992,7 @@ pre {
 /* A load past its delay: bars where the content will be. */
 .skeleton {
   display: grid;
+  width: 100%;
   gap: var(--space-12);
   padding: var(--space-12) 0;
 }
