@@ -907,3 +907,57 @@ test("a toast's close button closes it", async ({ page }) => {
   await toast.getByRole("button", { name: "Close" }).click();
   await expect(toast).toBeHidden();
 });
+
+/** The terminal's screen as text, in a story that draws one. */
+const terminalScreen = (page: Page) =>
+  read(page, "globalThis.bazhenViews?.term_story?.screen() ?? ''");
+
+test("a key typed in a terminal driven elsewhere takes it over; focusing and clicking it don't", async ({
+  page,
+}) => {
+  await drawn(page, "terminal--driven-elsewhere", "dark");
+  const terminal = page.getByRole("region", { name: "api shell" });
+  const driven = terminal.getByText("Driven from Phone · 34×12").first();
+  await expect(driven).toBeVisible();
+  await terminal.locator(".xterm-screen").click();
+  await expect(terminal.locator(".xterm-helper-textarea")).toBeFocused();
+  await expect(driven).toBeVisible();
+  await page.keyboard.press("q");
+  await expect(terminal.getByText("api", { exact: true })).toBeVisible();
+  await expect(terminal.getByText(/Driven from Phone/)).toHaveCount(0);
+  await expect.poll(() => terminalScreen(page)).toMatch(/\$ q\s*$/);
+});
+
+test("a terminal that lost its socket keeps its screen and drops what is typed", async ({
+  page,
+}) => {
+  await drawn(page, "terminal--reconnecting", "dark");
+  const terminal = page.getByRole("region", { name: "api shell" });
+  await expect(terminal.getByText("Reconnecting…").first()).toBeVisible();
+  await terminal.locator(".xterm-screen").click();
+  await page.keyboard.press("q");
+  await expect.poll(() => terminalScreen(page)).toMatch(/routes[\s\S]*\$\s*$/);
+});
+
+/** How far the terminal's grid starts below its host's top, and ends below its bottom, in pixels. */
+const gridInHost = (page: Page) =>
+  read(
+    page,
+    `(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const [host, grid] = [box(".terminal-host"), box(".terminal-host > .xterm")];
+      return { top: Math.round(grid.top - host.top), cut: Math.round(grid.bottom - host.bottom) };
+    })()`,
+  );
+
+test("a terminal that lost its socket stays put, and shows its bottom rows once its room shrinks", async ({
+  page,
+}) => {
+  await drawn(page, "terminal--reconnecting", "dark");
+  await expect(page.getByText("Reconnecting…").first()).toBeVisible();
+  expect(await gridInHost(page)).toMatchObject({ top: 0 });
+  await page
+    .getByRole("region", { name: "api shell" })
+    .evaluate((el) => el.parentElement?.setAttribute("style", "display: flex; height: 12rem"));
+  await expect.poll(() => gridInHost(page)).toMatchObject({ cut: 0 });
+});

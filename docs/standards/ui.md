@@ -184,7 +184,7 @@ through to the system's font.
 ## The terminal
 
 xterm.js draws from its own theme object, not CSS, so `terminalTheme()`
-(`apps/poc/src/terminal/theme.ts`) builds it from a terminal set's resolved `color.terminal.*`
+(`apps/web/src/terminal/theme.ts`) builds it from a terminal set's resolved `color.terminal.*`
 tokens (`tokens.generated.json`): background, text, cursor, selection and the 16 ANSI colours,
 each its own value: the terminal's palette is apart from the app's, so retuning a primitive leaves
 it alone. The contrast test holds the text and every ANSI colour to 4.5:1 on the terminal's
@@ -598,5 +598,5 @@ the installed app.
 F6 typed into a focused terminal goes to the program, untouched: the text a user bound it to, or
 the bytes xterm.js sends. React Aria's landmark manager, there while a landmark such as the
 toasts' region is drawn, takes F6 on the document in capture, before xterm.js sees it, so
-`apps/poc/src/terminal/f6.ts` takes it first, from the window's capture, while the terminal holds
+`apps/web/src/terminal/f6.ts` takes it first, from the window's capture, while the terminal holds
 focus, and sends what xterm.js would. Anywhere else, F6 moves between landmarks.

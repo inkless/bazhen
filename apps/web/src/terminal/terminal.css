@@ -1,0 +1,75 @@
+.terminal {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.terminal-well {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 6rem;
+  overflow: hidden;
+}
+
+.terminal-host {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  /* xterm.js stacks its layers up to z-index 11; kept in here, they stay under what is over it. */
+  isolation: isolate;
+  background: var(--color-terminal-bg);
+}
+
+/* The padding is the grid's own, as xterm.js's fit leaves room for that and not for its host's. */
+.terminal-host > .xterm {
+  width: max-content;
+  padding: var(--space-12) var(--space-14);
+}
+
+/* xterm.js paints this layer black, which would show in the padding. */
+.terminal-host .xterm .xterm-viewport {
+  background: var(--color-terminal-bg);
+}
+
+/* The grid keeps its size while the socket is lost, so a well the banner shortened shows its
+   bottom rows, where the prompt is. */
+.terminal-well[data-away] > .terminal-host {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+/* The margin takes any room left over, so a grid that still fits stays where it was. */
+.terminal-well[data-away] > .terminal-host > .xterm {
+  flex: none;
+  margin-bottom: auto;
+}
+
+/* Over the screen, not beside it: words that come and go mustn't resize the program. */
+[data-terminal] .terminal-words {
+  position: absolute;
+  top: var(--space-12);
+  right: var(--space-12);
+  left: var(--space-12);
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--space-12));
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-12);
+  border: var(--stroke-hairline) solid var(--color-terminal-line);
+  border-radius: var(--radius-m);
+  background: var(--color-terminal-raised);
+  color: var(--color-terminal-text);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+[data-terminal] .terminal-notice {
+  top: auto;
+  bottom: var(--space-12);
+}

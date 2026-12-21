@@ -9,6 +9,9 @@ import { type Host, browserHost } from "./host/host.ts";
 import { navigate } from "./shell/router.tsx";
 import { fakeStores } from "./store/stores.fixture.ts";
 import { useNeedsYou } from "./subjects/needs-you.ts";
+import { fakeStreams } from "./terminal/terminal.fixture.ts";
+
+const STREAMS = fakeStreams({ screen: "" });
 
 const roots: Root[] = [];
 afterEach(() => {
@@ -25,7 +28,7 @@ function Screen({ seen }: { seen: unknown[] }) {
 /** An app over a fake client of its own and `host`, rendering `Screen`. */
 function start(host: Host = browserHost()) {
   const fake = fakeStores();
-  const app = createApp(fake.stores.client, host);
+  const app = createApp(fake.stores.client, host, STREAMS);
   const seen: unknown[] = [];
   const root = createRoot(document.createElement("div"));
   roots.push(root);
@@ -71,7 +74,7 @@ function openPage(path: string) {
   window.history.replaceState(null, "", path);
   const fake = fakeStores();
   const host = fakeHost();
-  const app = createApp(fake.stores.client, host.host);
+  const app = createApp(fake.stores.client, host.host, STREAMS);
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   roots.push(root);

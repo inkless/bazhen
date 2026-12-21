@@ -1,6 +1,7 @@
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import type { ReactNode } from "react";
 import type { Client } from "./client/client.ts";
+import type { StreamEnv } from "./client/terminal-stream.ts";
 import { HostContext } from "./host/hooks.ts";
 import type { Host } from "./host/host.ts";
 import { NeedsYouScreen } from "./screens/needs-you/NeedsYou.tsx";
@@ -9,6 +10,7 @@ import { type Screens, Shell } from "./shell/Shell.tsx";
 import { createConnection } from "./store/connection.ts";
 import { type Stores, StoresContext } from "./store/hooks.ts";
 import { createViewStores } from "./store/views.ts";
+import { StreamsContext } from "./terminal/streams.ts";
 
 /** The app over one client and one host: what it shows, and how to let its views go. */
 export interface App {
@@ -41,10 +43,10 @@ const SCREENS: Screens = {
 };
 
 /**
- * Builds the stores over `client`, and hands them down with `host` through one context each: a
+ * Builds the stores over `client`, and hands them, `host` and `streams` down through one context each: a
  * test, a story or a second window builds its own, with no state shared at module level.
  */
-export function createApp(client: Client, host: Host): App {
+export function createApp(client: Client, host: Host, streams: StreamEnv): App {
   const views = createViewStores(client, {
     setTimeout: (run, ms) => window.setTimeout(run, ms),
     clearTimeout: (timer) => window.clearTimeout(timer),
@@ -54,7 +56,9 @@ export function createApp(client: Client, host: Host): App {
   const stores: Stores = { client, views, connection, log };
   const Root = ({ children }: { children?: ReactNode }) => (
     <HostContext value={host}>
-      <StoresContext value={stores}>{children}</StoresContext>
+      <StoresContext value={stores}>
+        <StreamsContext value={streams}>{children}</StreamsContext>
+      </StoresContext>
     </HostContext>
   );
   return {
