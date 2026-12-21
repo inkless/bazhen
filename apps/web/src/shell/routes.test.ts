@@ -1,13 +1,4 @@
-import {
-  type Arbitrary,
-  assert,
-  constant,
-  constantFrom,
-  oneof,
-  property,
-  string,
-  tuple,
-} from "fast-check";
+import { type Arbitrary, constant, constantFrom, oneof, sample, string, tuple } from "fast-check";
 import { describe, expect, it } from "vitest";
 import { HOME, parseRoute, pathOf, type Route } from "./routes.ts";
 
@@ -61,10 +52,10 @@ describe("the routes", () => {
   });
 
   it("build a path that reads back as the same route, whatever an id holds", () => {
-    assert(
-      property(anyRoute, (route) => {
-        expect(parseRoute(pathOf(route))).toEqual(route);
-      }),
-    );
+    const routes: Route[] = [
+      ...["a/b", "%", "?q#h", " ", "é"].map((id): Route => ({ name: "agent", id })),
+      ...sample(anyRoute, { numRuns: 300, seed: 1 }),
+    ];
+    expect(routes.map((route) => parseRoute(pathOf(route)))).toEqual(routes);
   });
 });
