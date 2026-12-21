@@ -1,9 +1,9 @@
 import type { Client } from "../client/client.ts";
 
 /**
- * How the page stands with the daemon. `link`: `connecting` until the views socket first opens,
- * as the client tells nothing before; `up` once it has; `down` when it drops, while the page shows
- * what the daemon last said; `unpaired` once the daemon refuses this browser, until a socket opens
+ * How the page stands with the daemon. `link`: `connecting` until the client first says whether
+ * the views socket opened; `up` once it has; `down` when it drops, or its first try fails, while
+ * the page shows what the daemon last said, if anything; `unpaired` once the daemon refuses this browser, until a socket opens
  * again. `anotherBuild`: the daemon speaks another protocol than this page, as after an upgrade,
  * which only a reload mends, so it stays.
  */

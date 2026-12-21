@@ -73,7 +73,10 @@ export interface Client {
   onFrame(listener: (frame: ViewFrame) => void): () => void;
   /** The socket is up, at start and after each reconnect. */
   onUp(listener: () => void): () => void;
-  /** The socket went down. */
+  /**
+   * The socket went down, or the first try to open it since start failed, as when the daemon isn't
+   * running as the page loads: once, until it is up again.
+   */
   onDown(listener: () => void): () => void;
   /** The daemon says this browser isn't paired, to a request or once a socket it refused closes. */
   onUnpaired(listener: () => void): () => void;
@@ -133,6 +136,8 @@ export function createClient(env: ClientEnv): Client {
   /** Counts sockets, so a late event of an old one is ignored. */
   let socketId = 0;
   let up = false;
+  /** Whether the listeners were told the socket is down since it was last up, or since start. */
+  let saidDown = false;
   let running = false;
   let stopped = false;
   let delay = FIRST_RETRY_MS;
@@ -238,7 +243,7 @@ export function createClient(env: ClientEnv): Client {
       open() {
         if (!mine()) return;
         opened = up = true;
-        probedDown = false;
+        saidDown = probedDown = false;
         steady = env.setTimeout(() => {
           steady = null;
           delay = FIRST_RETRY_MS;
@@ -264,8 +269,9 @@ export function createClient(env: ClientEnv): Client {
     socket = null;
     for (const timer of [heartbeat, steady]) if (timer !== null) env.clearTimeout(timer);
     heartbeat = steady = null;
-    if (up) {
+    if (up || !saidDown) {
       up = false;
+      saidDown = true;
       tell(downs, undefined);
     }
     retry = env.setTimeout(connect, delay);
@@ -338,7 +344,7 @@ export function createClient(env: ClientEnv): Client {
       if (running) return;
       running = true;
       stopped = false;
-      probedDown = false;
+      saidDown = probedDown = false;
       delay = FIRST_RETRY_MS;
       unlisten = [env.onOnline(now), env.onVisibility(seen)];
       look();

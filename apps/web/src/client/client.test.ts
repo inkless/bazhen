@@ -356,8 +356,26 @@ describe("createClient's reconnect", () => {
       [500, 1000, 2000, 4000, 8000, 16000, LAST_RETRY_MS, LAST_RETRY_MS, LAST_RETRY_MS],
       LAST_RETRY_MS,
       FIRST_RETRY_MS,
-      ["up", "down", "up", "down"],
+      ["down", "up", "down", "up", "down"],
     ]);
+  });
+
+  it("says down once when the first socket never opens, and again only after it was up", () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    const events: string[] = [];
+    client.onUp(() => events.push("up"));
+    client.onDown(() => events.push("down"));
+    client.start();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      fake.last().events.close(FAILED);
+      fake.advance(LAST_RETRY_MS);
+    }
+    fake.last().events.open();
+    fake.last().events.close(FAILED);
+    fake.advance(LAST_RETRY_MS);
+    fake.last().events.close(FAILED);
+    expect(events).toEqual(["down", "up", "down"]);
   });
 
   it("keeps backing off when a socket drops before it was up for a while", () => {
@@ -500,7 +518,7 @@ describe("createClient's reconnect", () => {
     old.events.message(JSON.stringify({ type: "changes", sub: 1, gen: 2, at: 7, ops: [] }));
     old.events.close(AWAY);
     fake.advance(LAST_RETRY_MS);
-    expect([fake.sockets.length, events, heard, client.isUp()]).toEqual([2, [], [], false]);
+    expect([fake.sockets.length, events, heard, client.isUp()]).toEqual([2, ["down"], [], false]);
   });
 
   it("tells no listener of a request that answers once it was stopped", async () => {

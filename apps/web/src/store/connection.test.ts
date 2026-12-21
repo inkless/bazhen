@@ -16,13 +16,15 @@ function steps(...say: ((fake: ReturnType<typeof fakeStores>) => void)[]) {
 const at = (link: string, anotherBuild = false) => ({ link, anotherBuild });
 
 describe("createConnection", () => {
-  it("is connecting until the socket first opens, as the client says nothing before", () => {
+  it("is connecting until the client first says whether the socket opened", () => {
     const fake = fakeStores();
     const connection = createConnection({ ...fake.client, isUp: () => false });
     const seen = [connection.current()];
+    fake.down();
+    seen.push(connection.current());
     fake.up();
     seen.push(connection.current());
-    expect(seen).toEqual([at("connecting"), at("up")]);
+    expect(seen).toEqual([at("connecting"), at("down"), at("up")]);
   });
 
   it("goes down when the socket drops, and up when it opens again", () => {
