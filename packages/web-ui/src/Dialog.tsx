@@ -91,7 +91,7 @@ export function Dialog({
  * dismiss, are left alone. What React Aria leaves usable above the modal, such as a popover opened
  * from it or the toasts, is none of these, so a press there focuses as it should.
  */
-function KeepFocus() {
+export function KeepFocus() {
   useEffect(() => {
     const keep = (event: MouseEvent) => {
       const target = event.target;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   HELP_SCOPE,
+  hintFor,
   type PaletteScope,
   parseScope,
   placeholderFor,
@@ -69,5 +70,20 @@ describe("scopeRows", () => {
 
   it("keeps the scopes whose name or word holds the query, case aside", () => {
     expect(scopeRows([AGENTS, SHELLS], " SHE").map((row) => row.scope)).toEqual([SHELLS]);
+  });
+});
+
+describe("hintFor", () => {
+  it("lists the prefixes while nothing is typed, and nothing once something is", () => {
+    expect([hintFor([AGENTS, SHELLS], undefined, " "), hintFor([AGENTS], undefined, "la")]).toEqual(
+      ["@ agents · $ shells · ? more", ""],
+    );
+  });
+
+  it("says how to leave a chosen scope, typed in or not", () => {
+    expect([hintFor([AGENTS], AGENTS, ""), hintFor([AGENTS], AGENTS, "la")]).toEqual([
+      "Backspace on empty: search everything",
+      "Backspace on empty: search everything",
+    ]);
   });
 });

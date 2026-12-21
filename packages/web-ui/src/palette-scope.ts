@@ -56,3 +56,18 @@ export function scopeRows(scopes: readonly PaletteScope[], query: string): Scope
     .filter((s) => `${s.name} ${s.word}`.toLowerCase().includes(wanted))
     .map((scope) => ({ scope, detail: `${scope.what} · or type ${scope.word}:` }));
 }
+
+/**
+ * The footer's hint: how to leave a chosen scope, or, with nothing typed, the prefixes; none
+ * while a query is typed.
+ */
+export function hintFor(
+  scopes: readonly PaletteScope[],
+  scope: PaletteScope | undefined,
+  query: string,
+): string {
+  if (scope !== undefined) return "Backspace on empty: search everything";
+  if (query.trim() !== "") return "";
+  const each = scopes.map((s) => `${s.char} ${s.name.toLowerCase()}`);
+  return [...each, `${HELP_SCOPE.char} more`].join(" · ");
+}
