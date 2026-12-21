@@ -24,31 +24,40 @@ export const pairedFrom = (device: NoticeDevice): string =>
 
 /**
  * One try of an action on a row, kept under its key so trying again can't do it twice. It is
- * pending until the row it was made on changes, as the view says the daemon did it.
+ * pending while its request is in flight, whatever the row does meanwhile, and once it lands,
+ * until the row it was made on changes, as the view says the daemon did it. A refusal stays
+ * until it's tried again.
  */
 interface Attempt {
   readonly label: string;
   readonly key: string;
   readonly run: (key: string) => Promise<void>;
   readonly row: NeedRow;
+  readonly flying: boolean;
   readonly failure: string | null;
 }
 
 function useAttempt(row: NeedRow, actions: NeedActions) {
   const [attempt, setAttempt] = useState<Attempt | null>(null);
-  const current = attempt?.row === row ? attempt : null;
+  const current =
+    attempt !== null && (attempt.flying || attempt.failure !== null || attempt.row === row)
+      ? attempt
+      : null;
   const pending = current !== null && current.failure === null;
   const start = (next: Attempt) => {
     setAttempt(next);
-    next.run(next.key).catch((error: unknown) => {
-      setAttempt((was) => (was === next ? { ...next, failure: failureOf(error) } : was));
-    });
+    const settle = (failure: string | null) =>
+      setAttempt((was) => (was === next ? { ...next, flying: false, failure } : was));
+    next.run(next.key).then(
+      () => settle(null),
+      (error: unknown) => settle(failureOf(error)),
+    );
   };
   const act = (label: string, run: (key: string) => Promise<void>) => {
-    if (!pending) start({ label, key: actions.newKey(), run, row, failure: null });
+    if (!pending) start({ label, key: actions.newKey(), run, row, flying: true, failure: null });
   };
   const retry = () => {
-    if (current !== null) start({ ...current, failure: null });
+    if (current !== null) start({ ...current, row, flying: true, failure: null });
   };
   return { act, retry, pending, label: current?.label, failure: current?.failure ?? null };
 }

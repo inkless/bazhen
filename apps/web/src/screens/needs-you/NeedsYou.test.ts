@@ -137,6 +137,27 @@ describe("NeedsYouScreen", () => {
     ]);
   });
 
+  it("stays pending while its answer is in flight, though the row comes again whole", async () => {
+    let land: (() => void) | undefined;
+    const held = (path: string) =>
+      new Promise((done) => {
+        land = () => done(answered(path));
+      });
+    const { fake, sub, press, row } = screen(held);
+    const asked = needRow("a", { actions: ["allow", "deny"] });
+    act(() => fake.view(sub(1), needsBody([asked])));
+    await press("Allow");
+    act(() => fake.view(sub(1), needsBody([{ ...asked }])));
+    const flying = pendingIn(row("a"));
+    await press("Allow");
+    await act(async () => land?.());
+    expect([flying, keysOf(fake.sent), pendingIn(row("a"))]).toEqual([
+      "Allow",
+      ["key-1"],
+      undefined,
+    ]);
+  });
+
   it("shows a refusal on its row, and a retry posts under the same key", async () => {
     const { fake, sub, press, row, text } = screen(refused);
     act(() => fake.view(sub(1), needsBody([needRow("a", { actions: ["dismiss"] })])));
