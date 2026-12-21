@@ -48,6 +48,7 @@
         "text": "#15171a"
       }
     },
+    "VIEW_SUBS_PER_SOCKET": 64,
     "VISIBILITY_HEARTBEAT_MS": 30000
   },
   "reason": "GET /v1/files/<path> answers the human one file's bytes from the folder the daemon serves, each segment of the path percent-decoded once, sandboxed with no scripts; a build before answers it 404.",

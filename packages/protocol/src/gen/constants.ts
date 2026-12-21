@@ -35,4 +35,6 @@ export const STREAM_FRAME_MAX_BYTES = 1048576;
 
 export const TERMINAL_COLOURS = {"dark":{"background":"#0d1110","text":"#d7dfda"},"light":{"background":"#fcfcfa","text":"#15171a"}} as const;
 
+export const VIEW_SUBS_PER_SOCKET = 64;
+
 export const VISIBILITY_HEARTBEAT_MS = 30000;
