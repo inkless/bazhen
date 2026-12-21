@@ -26,7 +26,7 @@ use crate::calls::Reader;
 use crate::changes::{Change, is_revertible};
 use crate::guards::{BreakKind, BreakPlan, broken_path_refusal, numstat_paths, reshapes};
 use crate::new_tests::unparsed_in;
-use crate::related::related_reverts;
+use crate::related::{imported_scripts, related_reverts};
 use crate::report::{Cases, Outcome, Report, Span};
 use crate::rust_half::{Unjudged, WORKTREE_PREFIX, git, isolated};
 use crate::text::{clipped, printable};
@@ -201,11 +201,12 @@ fn break_paths(repo: &Repo<'_>, patch: &str) -> Result<Result<Vec<String>, Strin
 /// Checks each break before anything runs: it must modify text only, of files each test it names
 /// may have broken for its kind and not its support or a test file, apply to HEAD and change code,
 /// and its test must not be written with `.fails`. A guard may break the reverted source the test
-/// imports directly, a control any source it imports directly at HEAD. Either may break the Rust
-/// under `crates/` for a test that names a binary in `reached`: until HEAD's binaries are built,
-/// what each was built from isn't known, and `outside_built` holds the break to it then. Neither
-/// may break Rust for a test that reads the protocol's shadow (`shadow_refusal`). Each test it
-/// can't run for is refused, with the first reason.
+/// imports directly, a control any source it imports directly at HEAD and any TypeScript or
+/// JavaScript file at HEAD it imports by a relative path, wherever it lives. Either may break the
+/// Rust under `crates/` for a test that names a binary in `reached`: until HEAD's binaries are
+/// built, what each was built from isn't known, and `outside_built` holds the break to it then.
+/// Neither may break Rust for a test that reads the protocol's shadow (`shadow_refusal`). Each
+/// test it can't run for is refused, with the first reason.
 pub(super) fn check_plans(
     repo: &Repo<'_>,
     reader: &dyn Reader,
@@ -217,14 +218,16 @@ pub(super) fn check_plans(
         return Ok(());
     }
     let reverted = reverted_paths(reverts);
-    let source_at_head: Vec<String> = if plans.iter().any(|p| p.kind == BreakKind::Control) {
-        head_files(repo)?
-            .into_iter()
-            .filter(|p| is_revertible(p) || p.starts_with(CRATES))
-            .collect()
+    let files_at_head: BTreeSet<String> = if plans.iter().any(|p| p.kind == BreakKind::Control) {
+        head_files(repo)?.into_iter().collect()
     } else {
-        Vec::new()
+        BTreeSet::new()
     };
+    let source_at_head: Vec<String> = files_at_head
+        .iter()
+        .filter(|p| is_revertible(p) || p.starts_with(CRATES))
+        .cloned()
+        .collect();
     let packages = workspace_packages(&repo.top);
     let readers = head_readers(repo, reader)?;
     let at_head = |path: &str| repo.text_at(&repo.head, path).unwrap_or_default();
@@ -258,11 +261,14 @@ pub(super) fn check_plans(
                     .collect()
             };
             let refs = reader.refs(&t.file, &source)?;
-            let related = related_reverts(&refs, breakable, &packages, &rust, &readers);
+            let mut related = related_reverts(&refs, breakable, &packages, &rust, &readers);
+            if plan.kind == BreakKind::Control {
+                related.extend(imported_scripts(&refs, &files_at_head));
+            }
             let reads_shadow = reached.reads_shadow(&t.file);
             let refusal = |p: &String| {
                 shadow_refusal(p, reads_shadow)
-                    .or_else(|| broken_path_refusal(p, &related, plan.kind))
+                    .or_else(|| broken_path_refusal(p, &t.file, &related, plan.kind))
             };
             if let Some(why) = paths.iter().find_map(refusal) {
                 plan.refuse(&t, format!("the break in {short}: {why}"));

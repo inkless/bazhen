@@ -491,8 +491,8 @@ fn refuses_before_it_applies_anything_a_break_the_test_feeds_itself_through_or_n
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn refuses_a_break_of_a_file_outside_the_source_falsify_reverts() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    let support = "tests/support/x.ts";
-    let (as_manifest, as_support) = (not_imported("package.json"), not_imported(support));
+    let outside = "tests/lib/x.ts";
+    let (as_manifest, as_outside) = (not_imported("package.json"), not_imported(outside));
     let breaks: [Refusal<'_>; 2] = [
         (
             test_in("manifest"),
@@ -500,17 +500,17 @@ fn refuses_a_break_of_a_file_outside_the_source_falsify_reverts() -> Result<()> 
             &as_manifest,
         ),
         (
-            test_in("support"),
+            test_in("outside"),
             break_of(
-                support,
+                outside,
                 "export const s = 1;",
                 &marked("export const s = 1;"),
             ),
-            &as_support,
+            &as_outside,
         ),
     ];
     judged(&refused_lines(&breaks), |leg| {
-        leg.amend_branch(&[("package.json", "{}\n"), (support, "export const s = 1;\n")])?;
+        leg.amend_branch(&[("package.json", "{}\n"), (outside, "export const s = 1;\n")])?;
         Ok(leg.refused_each(IMPORTS, &breaks)?.1)
     })
 }

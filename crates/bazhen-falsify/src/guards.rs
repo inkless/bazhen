@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::changes::is_test_file;
+use crate::changes::names_a_test;
 use crate::controls::{control_subject, holds_path, named_by};
 use crate::new_tests::TestRef;
 use crate::report::Outcome;
@@ -175,26 +175,43 @@ pub fn closed_block(lines: &[&str]) -> Vec<String> {
     out
 }
 
-/// Why a break may not change `path`, for a test whose breakable files are `related`; `None` when
-/// it may. A guard's are the reverted source the test imports directly, a control's any source it
-/// imports directly. A break of anything else, or of what the test feeds itself through, could
-/// fail it without the code it names being touched.
+/// Why a break may not change `path`, for `test`, whose breakable files are `related`; `None`
+/// when it may. A guard's are the reverted source the test imports directly, a control's any
+/// source it imports directly and any script it imports by a relative path. A break of anything
+/// else, of a test, or of what the test feeds itself through, could fail it without the code it
+/// names being touched.
 #[must_use]
-pub fn broken_path_refusal(path: &str, related: &[String], kind: BreakKind) -> Option<String> {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    if path.starts_with("testing/")
-        || path.contains("/testing/")
-        || name.to_lowercase().contains("fixture")
-    {
+pub fn broken_path_refusal(
+    path: &str,
+    test: &str,
+    related: &[String],
+    kind: BreakKind,
+) -> Option<String> {
+    if is_test_support(path, test) {
         return Some(format!("{path} is test support"));
     }
-    if is_test_file(path) {
+    if names_a_test(path) {
         return Some(format!("{path} is a test file"));
     }
     (!related.iter().any(|r| r == path)).then(|| match kind {
         BreakKind::Guard => format!("{path} isn't source the branch changed that the test imports"),
         BreakKind::Control => format!("{path} isn't source the test imports"),
     })
+}
+
+/// Whether `path` is what `test` is fed through: a file in a folder named `testing`, any file or
+/// folder whose name holds `fixture`, or a file in a folder named `support` but the test's own,
+/// where a test of the support itself lives.
+fn is_test_support(path: &str, test: &str) -> bool {
+    let (folder, _) = path.rsplit_once('/').unwrap_or_default();
+    let folders: Vec<&str> = folder.split('/').collect();
+    let own_folder = test.rsplit_once('/').map(|(f, _)| f);
+    folders.contains(&"testing")
+        || path
+            .to_lowercase()
+            .split('/')
+            .any(|s| s.contains("fixture"))
+        || (folders.contains(&"support") && own_folder != Some(folder))
 }
 
 /// Whether `git apply --summary` says a patch does more than modify files' text.
@@ -564,12 +581,18 @@ mod tests {
         assert_eq!(breaks_of(&log), []);
     }
 
+    /// The test the breaks below are for.
+    const TEST: &str = "packages/a/src/x.test.ts";
+
     fn related() -> Vec<String> {
         [
             "packages/a/src/x.ts",
             "apps/d/src/store/fixture.ts",
             "packages/c/src/testing/fake.ts",
             "packages/p/src/api-Fixtures.ts",
+            "scripts/reporter.fixtures/run.mjs",
+            "tests/support/run.ts",
+            "suite/support/page.ts",
         ]
         .map(str::to_owned)
         .to_vec()
@@ -578,7 +601,7 @@ mod tests {
     #[test]
     fn lets_a_break_change_source_the_test_imports_that_the_branch_changed() {
         assert_eq!(
-            broken_path_refusal("packages/a/src/x.ts", &related(), BreakKind::Guard),
+            broken_path_refusal("packages/a/src/x.ts", TEST, &related(), BreakKind::Guard),
             None
         );
     }
@@ -589,31 +612,54 @@ mod tests {
             "apps/d/src/store/fixture.ts",
             "packages/c/src/testing/fake.ts",
             "packages/p/src/api-Fixtures.ts",
+            "scripts/reporter.fixtures/run.mjs",
+            "tests/support/run.ts",
+            "suite/support/page.ts",
         ]
-        .map(|path| broken_path_refusal(path, &related(), BreakKind::Guard));
+        .map(|path| broken_path_refusal(path, TEST, &related(), BreakKind::Control));
         assert_eq!(
             refused,
             [
-                Some("apps/d/src/store/fixture.ts is test support".to_owned()),
-                Some("packages/c/src/testing/fake.ts is test support".to_owned()),
-                Some("packages/p/src/api-Fixtures.ts is test support".to_owned()),
+                "apps/d/src/store/fixture.ts",
+                "packages/c/src/testing/fake.ts",
+                "packages/p/src/api-Fixtures.ts",
+                "scripts/reporter.fixtures/run.mjs",
+                "tests/support/run.ts",
+                "suite/support/page.ts",
+            ]
+            .map(|path| Some(format!("{path} is test support")))
+        );
+    }
+
+    #[test]
+    fn lets_a_test_of_support_break_the_support_beside_it_and_no_other() {
+        let of_support = "tests/support/run.medium.test.ts";
+        assert_eq!(
+            ["tests/support/run.ts", "suite/support/page.ts"].map(|path| broken_path_refusal(
+                path,
+                of_support,
+                &related(),
+                BreakKind::Control
+            )),
+            [
+                None,
+                Some("suite/support/page.ts is test support".to_owned())
             ]
         );
     }
 
     #[test]
     fn refuses_a_test_file_even_one_it_is_given_as_related() {
-        let test = "packages/a/src/y.test.ts";
+        let tests = [
+            "packages/a/src/y.test.ts",
+            "scripts/y.test.mjs",
+            "suite/y.spec.ts",
+        ];
+        let related = tests.map(str::to_owned).to_vec();
         assert_eq!(
-            [BreakKind::Guard, BreakKind::Control].map(|kind| broken_path_refusal(
-                test,
-                &[test.to_owned()],
-                kind
-            )),
-            [
-                Some(format!("{test} is a test file")),
-                Some(format!("{test} is a test file"))
-            ]
+            tests.map(|test| [BreakKind::Guard, BreakKind::Control]
+                .map(|kind| broken_path_refusal(test, TEST, &related, kind))),
+            tests.map(|test| [0, 1].map(|_| Some(format!("{test} is a test file"))))
         );
     }
 
@@ -622,6 +668,7 @@ mod tests {
         assert_eq!(
             [BreakKind::Guard, BreakKind::Control].map(|kind| broken_path_refusal(
                 "packages/a/src/y.ts",
+                TEST,
                 &related(),
                 kind
             )),

@@ -64,6 +64,31 @@ pub fn reads_as_typescript(path: &str) -> bool {
         .any(|ext| path.ends_with(ext))
 }
 
+/// What a TypeScript or JavaScript file's name ends with.
+const SCRIPT_EXTENSIONS: [&str; 8] = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
+
+/// Whether `path` is a TypeScript or JavaScript file, by its extension.
+#[must_use]
+pub fn is_script(path: &str) -> bool {
+    SCRIPT_EXTENSIONS.iter().any(|ext| path.ends_with(ext))
+}
+
+/// Whether `path` is a test in any runner's spelling: `<name>.test.<ext>` or `<name>.spec.<ext>`,
+/// for any TypeScript or JavaScript extension. Wider than [`is_test_file`], which names the files
+/// falsify reads vitest's tests from: an e2e spec isn't one of those, but it is still a test.
+#[must_use]
+pub fn names_a_test(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    SCRIPT_EXTENSIONS.iter().any(|ext| {
+        name.strip_suffix(ext)
+            .and_then(|stem| {
+                stem.strip_suffix(".test")
+                    .or_else(|| stem.strip_suffix(".spec"))
+            })
+            .is_some_and(|stem| !stem.is_empty())
+    })
+}
+
 /// Why falsify reads no tests from a file that isn't plain TypeScript.
 pub const ONLY_TYPESCRIPT: &str = "falsify reads tests only from .ts, .mts and .cts files";
 
@@ -296,6 +321,29 @@ mod tests {
             ]
         );
         assert_eq!(parse_name_status(""), []);
+    }
+
+    #[test]
+    fn names_a_test_in_vitest_s_or_an_e2e_spelling_of_any_script_but_nothing_else() {
+        let named = [
+            "packages/a/src/x.test.ts",
+            "scripts/x.test.mjs",
+            "a/x.test.cjs",
+            "suite/x.spec.ts",
+            "suite/x.holder.spec.tsx",
+            "a/.test.ts",
+            "a/x.test.json",
+            "a/contest.ts",
+            "a/x.spec",
+            "suite/x.spec.ts-snapshots/a.png",
+        ]
+        .map(names_a_test);
+        assert_eq!(
+            named,
+            [
+                true, true, true, true, true, false, false, false, false, false
+            ]
+        );
     }
 
     #[test]
