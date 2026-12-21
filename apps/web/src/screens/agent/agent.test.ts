@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { agentSummary } from "./agent.fixture.ts";
+import { subtitleOf, withoutTerminal } from "./agent.ts";
+
+describe("subtitleOf", () => {
+  it("names an agent's role, project and harness", () => {
+    expect(subtitleOf(agentSummary())).toBe("Worker · lark · Claude Code");
+  });
+
+  it("gives an agent in no project by its directory, and one with no role as Plain", () => {
+    expect(subtitleOf(agentSummary({ role: null, project: null, harness: "codex" }))).toBe(
+      "Plain · No project · /home/ada/src/lark · Codex",
+    );
+  });
+});
+
+describe("withoutTerminal", () => {
+  it("has words for exactly the states with no terminal", () => {
+    const states = [
+      "starting",
+      "running",
+      "exited",
+      "unknown",
+      "lost",
+      "closing",
+      "closed",
+      "failed",
+    ] as const;
+    expect(states.filter((state) => withoutTerminal(state) !== null)).toEqual([
+      "starting",
+      "lost",
+      "closed",
+      "failed",
+    ]);
+  });
+});

@@ -1,0 +1,107 @@
+/* The mockup's terminal head: 48px, in the terminal's colours. */
+[data-terminal] .agent-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-10);
+  box-sizing: border-box;
+  block-size: 48px;
+  padding-inline: 14px var(--space-10);
+  border-block-end: var(--stroke-hairline) solid var(--color-terminal-line);
+  background: var(--color-terminal-head);
+  color: var(--color-terminal-text);
+}
+
+/* The terminal's theme needn't be the page's, so a lamp takes the terminal's tones; attention's
+   fill stands out on both. */
+[data-terminal] .agent-head [data-tone="neutral"] {
+  --tone-solid: var(--color-terminal-dim);
+}
+
+[data-terminal] .agent-head [data-tone="positive"] {
+  --tone-solid: var(--color-terminal-tone-positive);
+}
+
+[data-terminal] .agent-head [data-tone="caution"] {
+  --tone-solid: var(--color-terminal-tone-caution);
+}
+
+[data-terminal] .agent-head [data-tone="danger"] {
+  --tone-solid: var(--color-terminal-tone-danger);
+}
+
+[data-terminal] .agent-head [data-tone="accent"] {
+  --tone-solid: var(--color-terminal-tone-accent);
+}
+
+[data-terminal] .agent-head-name {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-terminal-bright);
+  font: var(--typography-body-bold);
+  letter-spacing: var(--typography-body-bold-letter-spacing);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Gives way before the name does. */
+[data-terminal] .agent-head-sub {
+  flex: 1 1000 0;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-terminal-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-terminal] .agent-head-driven {
+  flex: none;
+  color: var(--color-terminal-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+  white-space: nowrap;
+}
+
+@media (width < 600px) {
+  [data-terminal] .agent-head {
+    gap: var(--space-6);
+  }
+}
+
+.agent-well[data-terminal] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+  background: var(--color-terminal-bg);
+  color: var(--color-terminal-text);
+}
+
+[data-terminal] .agent-well-body {
+  flex: 1;
+  min-block-size: 0;
+  padding: var(--space-12) 14px;
+  overflow: auto;
+}
+
+[data-terminal] .agent-well-title,
+[data-terminal] .agent-well-next {
+  margin: 0;
+}
+
+[data-terminal] .agent-well-title {
+  color: var(--color-terminal-bright);
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+}
+
+[data-terminal] .agent-well-next {
+  color: var(--color-terminal-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}

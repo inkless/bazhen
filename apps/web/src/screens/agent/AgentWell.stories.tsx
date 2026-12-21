@@ -1,0 +1,62 @@
+import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { AgentWell, type AgentWellProps } from "./AgentWell.tsx";
+import { agentSummary } from "./agent.fixture.ts";
+
+export default { title: "Agent well", component: AgentWell } satisfies StoryMeta;
+
+/** Wells one under another, each at a height that shows its head and its words. */
+function Wells({ wells }: { wells: AgentWellProps[] }) {
+  return (
+    <div style={{ display: "grid", gap: "var(--space-12)", gridAutoRows: 120 }}>
+      {wells.map((well) => (
+        <div key={`${well.theme} ${well.agent.name}`} style={{ display: "flex" }}>
+          <AgentWell {...well} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const LAMPS = [
+  agentSummary(),
+  agentSummary({ name: "lark-6", needsYou: true }),
+  agentSummary({ name: "lark-7", activity: "done" }),
+  agentSummary({ name: "lark-8", activity: "idle" }),
+  agentSummary({ name: "lark-9", activity: "failed" }),
+];
+
+/** Each lamp a running agent shows over its terminal's place, in the dark theme. */
+export const Dark = () => <Wells wells={LAMPS.map((agent) => ({ agent, theme: "dark" }))} />;
+
+/** The same lamps in the light theme. */
+export const Light = () => <Wells wells={LAMPS.map((agent) => ({ agent, theme: "light" }))} />;
+
+/** The states with no terminal to show, each saying why. */
+export const WithoutTerminal = () => (
+  <Wells
+    wells={(["starting", "lost", "closed", "failed"] as const).map((state) => ({
+      agent: agentSummary({ name: `fern-${state}`, state }),
+      theme: "dark",
+    }))}
+  />
+);
+
+/** A long directory cut before the name, and a name at its longest cut on a phone. */
+export const Long = () => (
+  <Wells
+    wells={[
+      {
+        agent: agentSummary({
+          role: null,
+          project: null,
+          cwd: "/home/ada/src/experiments/2026/conflicts-without-a-reload/packages/merge-replay",
+        }),
+        theme: "dark",
+      },
+      {
+        agent: agentSummary({ name: "conflicts-without-a-reload-or-a-prompt-4", harness: "codex" }),
+        theme: "light",
+      },
+    ]}
+  />
+);
