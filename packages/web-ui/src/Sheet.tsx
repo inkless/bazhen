@@ -10,6 +10,7 @@ import {
 import { IconButton } from "./Button.tsx";
 import type { Opening } from "./Dialog.tsx";
 import { useScrollFocus } from "./scroll-focus.ts";
+import { toEdge } from "./sheet-edge.ts";
 
 export type SheetProps = Opening & {
   title: string;
@@ -112,19 +113,4 @@ function KeepSliding({
     };
   }, [sheet, isEntering, isExiting]);
   return null;
-}
-
-/**
- * How far to scroll a sheet to rest at the window's edge it slides from, or to be wholly past
- * it. React Aria names that edge in `data-position`, already mirrored for right to left. At rest
- * it may be a fraction of a pixel short.
- */
-function toEdge(sheet: HTMLElement, way: "in" | "out"): { left: number; top: number } {
-  const box = sheet.getBoundingClientRect();
-  const position = sheet.dataset["position"];
-  if (position === "left") return { left: way === "in" ? box.left : box.right, top: 0 };
-  if (position === "right") {
-    return { left: (way === "in" ? box.right : box.left) - window.innerWidth, top: 0 };
-  }
-  return { left: 0, top: (way === "in" ? box.bottom : box.top) - window.innerHeight };
 }
