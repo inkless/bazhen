@@ -13,7 +13,7 @@ import { galleryConfig, galleryPort, sendHome } from "./src/dev/gallery.ts";
 
 // A second dev server of this app, as the browser suite runs beside a daemon it restarts, needs a
 // cache of its own: vite refuses to start one that would share another's.
-const cacheDir = process.env.BAZHEN_APP_CACHE_DIR;
+const cacheDir = process.env.BAZHEN_APP_CACHE_DIR || undefined;
 
 // Beside the proof of concept's dev server, on 7901, and the gallery's, on 7902.
 const port = Number(process.env.BAZHEN_APP_PORT ?? 7903);

@@ -21,6 +21,30 @@ async function pair(page: Page, daemon: RestartableDaemon): Promise<void> {
   await dismissNotices(daemon.home, String(Reflect.get(Object(paired), "deviceId")));
 }
 
+const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/**
+ * Runs `body`, then stops `daemon` whatever it did. When both fail, both are thrown, so a stop that
+ * fails can't hide what failed the test.
+ */
+async function thenStopped(daemon: RestartableDaemon, body: () => Promise<void>): Promise<void> {
+  try {
+    await body();
+  } catch (error) {
+    try {
+      stopDaemon(daemon);
+    } catch (stopping) {
+      throw new AggregateError(
+        [error, stopping],
+        `${said(error)}\nand then its daemon didn't stop: ${said(stopping)}`,
+        { cause: stopping },
+      );
+    }
+    throw error;
+  }
+  stopDaemon(daemon);
+}
+
 test.describe("when the daemon goes and comes back", () => {
   // Cookies aren't kept apart by port, so the run's own pairing would be sent to this daemon too.
   test.use({ storageState: { cookies: [], origins: [] } });
@@ -31,7 +55,7 @@ test.describe("when the daemon goes and comes back", () => {
     test.setTimeout(60_000);
     const daemon = restartableDaemon();
     startDaemon(daemon);
-    try {
+    await thenStopped(daemon, async () => {
       await pair(page, daemon);
       await page.goto(`${appOrigin(daemon)}/needs-you`);
       const centre = page.getByRole("main");
@@ -50,8 +74,6 @@ test.describe("when the daemon goes and comes back", () => {
         type: "reconnected",
         description: `${Date.now() - started} ms after the daemon answered again`,
       });
-    } finally {
-      stopDaemon(daemon);
-    }
+    });
   });
 });
