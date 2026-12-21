@@ -4,10 +4,12 @@ import "./shell.css";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
+import { Landmark } from "@bazhen/web-ui/Landmark.tsx";
+import { OverlayRoot } from "@bazhen/web-ui/OverlayRoot.tsx";
 import { guardPan } from "@bazhen/web-ui/pan-guard.ts";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import { followViewport } from "@bazhen/web-ui/viewport.ts";
-import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useNeedsYou } from "../subjects/needs-you.ts";
 import { AppKeysProvider, useAppKey } from "./keys/AppKeys.tsx";
@@ -106,7 +108,7 @@ function KeysButton({ onPress, button }: { onPress: () => void; button: Ref<HTML
  */
 function Strip({ openFleet, fleet }: { openFleet: () => void; fleet: Ref<HTMLButtonElement> }) {
   return (
-    <nav className="bz-shell-strip" aria-label="Agents">
+    <Landmark as="nav" role="navigation" label="Agents" className="bz-shell-strip">
       <Button ref={fleet} variant="quiet" onPress={openFleet}>
         Fleet
       </Button>
@@ -115,13 +117,13 @@ function Strip({ openFleet, fleet }: { openFleet: () => void; fleet: Ref<HTMLBut
         <span className="visually-hidden">Needs you </span>
         <NeedsYouCount />
       </RouteLink>
-    </nav>
+    </Landmark>
   );
 }
 
 /** Details, in a sheet or a compact window's tab. */
 function DetailsRegion() {
-  return <aside className="bz-shell-details" aria-label="Details" />;
+  return <Landmark as="aside" role="complementary" label="Details" className="bz-shell-details" />;
 }
 
 /** A compact window's tabs: Needs you, the fleet, and the screen the route names, if another. */
@@ -140,15 +142,97 @@ const isTab = (id: string): id is Tab => id === "needs-you" || id === "fleet" ||
  */
 export function Shell({ screens }: { screens: Screens }) {
   return (
-    <AppKeysProvider>
-      <Frame screens={screens} />
-    </AppKeysProvider>
+    <OverlayRoot container={OVERLAYS}>
+      <AppKeysProvider>
+        <Frame screens={screens} />
+      </AppKeysProvider>
+    </OverlayRoot>
   );
 }
 
 /** A region or control focus can leave or land on, as its ref holds it once drawn. */
 interface Landing {
   readonly current: HTMLElement | null;
+}
+
+/** The page's element every overlay mounts in, beside the app's root (index.html). */
+const OVERLAYS = "overlays";
+
+/** The screen's region, which takes focus when nothing else holds it. */
+function Centre({
+  landing,
+  children,
+}: {
+  landing: RefObject<HTMLElement | null>;
+  children: ReactNode;
+}) {
+  return (
+    <Landmark as="main" role="main" ref={landing} tabIndex={-1} className="bz-shell-centre">
+      {children}
+    </Landmark>
+  );
+}
+
+/** Whether focus is on no element of the page's own: the body, where a lost focus falls. */
+const onPage = () => document.activeElement === null || document.activeElement === document.body;
+
+/**
+ * Puts focus on the centre when it falls to the page. After a move, whose screen took the focused
+ * control with it, at once. Otherwise once React Aria has had its turn to give it back, and only
+ * when what held it last has left the page or sat in an overlay, so a click on the page's bare
+ * ground keeps it there. Browsers differ on whether removing the focused element fires focusout,
+ * so the frame looks after each of its draws too.
+ */
+function useFocusFallback(centre: Landing, path: string) {
+  const last = useRef<Element | null>(null);
+  const at = useRef(path);
+  useEffect(() => {
+    // Some engines say focus came to the body when it falls there; that isn't what held it.
+    const took = (event: FocusEvent) => {
+      if (event.target instanceof Element && event.target !== document.body) {
+        last.current = event.target;
+      }
+    };
+    const lost = (event: FocusEvent) => {
+      if (event.relatedTarget === null) later(last, centre);
+    };
+    document.addEventListener("focusin", took);
+    document.addEventListener("focusout", lost);
+    return () => {
+      document.removeEventListener("focusin", took);
+      document.removeEventListener("focusout", lost);
+    };
+  }, [centre]);
+  useEffect(() => {
+    if (at.current !== path) {
+      at.current = path;
+      if (onPage()) centre.current?.focus();
+    } else if (onPage()) later(last, centre);
+  });
+}
+
+/**
+ * Whether `element` is in an overlay that takes focus with it as it closes: a sheet, a dialog or
+ * a menu. A toast stays where it is until it goes, so focus left on one that is still there is
+ * where the person put it; one that has gone is caught as an element that left the page.
+ */
+const inOverlay = (element: Element) =>
+  element.closest(".toasts") === null &&
+  (document.getElementById(OVERLAYS)?.contains(element) === true ||
+    element.closest(".sheet, [role=dialog], [role=alertdialog]") !== null);
+
+/**
+ * Puts focus on `centre` once React Aria has had its turn to give it back, if it is still on the
+ * page and what held it `last` has left the page or sat in an overlay.
+ */
+function later(last: { readonly current: Element | null }, centre: Landing) {
+  requestAnimationFrame(() =>
+    setTimeout(() => {
+      const held = last.current;
+      const gone = held !== null && (!held.isConnected || inOverlay(held));
+      if (gone && onPage()) centre.current?.focus();
+    }),
+  );
 }
 
 /**
@@ -213,6 +297,8 @@ function Frame({ screens }: { screens: Screens }) {
   const stripFleet = useRef<HTMLButtonElement>(null);
   const keysButton = useRef<HTMLButtonElement>(null);
   const back = useRef<HTMLElement | null>(null);
+  const centreRef = useRef<HTMLElement>(null);
+  useFocusFallback(centreRef, path);
   const hideRail = (hidden: boolean, pressed = false) =>
     toggle(
       () => setRailHidden(hidden),
@@ -313,14 +399,21 @@ function Frame({ screens }: { screens: Screens }) {
           onSelect={(id) => isTab(id) && setPicked({ path, tab: id })}
         >
           {tab === "fleet" ? (
-            <nav ref={rail} tabIndex={-1} className="bz-shell-rail" aria-label="Rail">
+            <Landmark
+              as="nav"
+              role="navigation"
+              label="Rail"
+              ref={rail}
+              tabIndex={-1}
+              className="bz-shell-rail"
+            >
               <RailBody />
-            </nav>
+            </Landmark>
           ) : (
             <>
-              <main className="bz-shell-centre">
+              <Centre landing={centreRef}>
                 {tab === "needs-you" ? screens["needs-you"](HOME) : centre}
-              </main>
+              </Centre>
               {tab === "screen" && <DetailsRegion />}
             </>
           )}
@@ -331,7 +424,14 @@ function Frame({ screens }: { screens: Screens }) {
   }
 
   const railRegion = (
-    <nav ref={rail} tabIndex={-1} className="bz-shell-rail" aria-label="Rail">
+    <Landmark
+      as="nav"
+      role="navigation"
+      label="Rail"
+      ref={rail}
+      tabIndex={-1}
+      className="bz-shell-rail"
+    >
       <RailBody
         keys={
           <KeysButton
@@ -346,7 +446,7 @@ function Frame({ screens }: { screens: Screens }) {
           />
         }
       />
-    </nav>
+    </Landmark>
   );
   return (
     <div
@@ -369,7 +469,7 @@ function Frame({ screens }: { screens: Screens }) {
       ) : (
         railShown && railRegion
       )}
-      <main className="bz-shell-centre">
+      <Centre landing={centreRef}>
         {!(railShown && detailsShown && !detailsInSheet) && (
           <div className="bz-shell-bar">
             {!railShown && (
@@ -393,7 +493,7 @@ function Frame({ screens }: { screens: Screens }) {
           </div>
         )}
         {centre}
-      </main>
+      </Centre>
       {detailsInSheet ? (
         <Sheet
           side="end"
@@ -405,7 +505,13 @@ function Frame({ screens }: { screens: Screens }) {
         </Sheet>
       ) : (
         detailsShown && (
-          <aside ref={details} className="bz-shell-details" aria-label="Details">
+          <Landmark
+            as="aside"
+            role="complementary"
+            label="Details"
+            ref={details}
+            className="bz-shell-details"
+          >
             <div className="bz-shell-details-head">
               <h2 className="bz-shell-details-title">Details</h2>
               <Button
@@ -416,7 +522,7 @@ function Frame({ screens }: { screens: Screens }) {
                 Hide
               </Button>
             </div>
-          </aside>
+          </Landmark>
         )
       )}
       {shortcuts}

@@ -365,3 +365,47 @@ describe("the shell's page", () => {
     }
   });
 });
+
+/** Where focus is: the centre, a control by what it says, or the page. */
+const focused = () => {
+  const active = document.activeElement;
+  return active === null || active === document.body
+    ? "page"
+    : active.tagName === "MAIN"
+      ? "centre"
+      : said(active);
+};
+
+/** Lets React Aria take its turn after focus leaves, and the shell its own after. */
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+describe("the shell's focus", () => {
+  it("puts focus on the centre when a move leaves it on the page", () => {
+    resize(1280, 800);
+    openShell("/tasks");
+    const seen = [focused()];
+    act(() => navigate({ name: "settings" }));
+    seen.push(focused());
+    expect(seen).toEqual(["page", "centre"]);
+  });
+
+  it("leaves focus on a control a move keeps", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks");
+    act(() => container.querySelector<HTMLElement>(".bz-shell-details button")?.focus());
+    act(() => navigate({ name: "settings" }));
+    expect(focused()).toBe("Hide");
+  });
+
+  it("puts focus on the centre when the sheet that held it is no longer drawn", async () => {
+    resize(1000, 800);
+    const { container } = openShell("/tasks");
+    act(() => press(container, ".bz-shell-bar button", "Details"));
+    act(() => document.querySelector<HTMLElement>('.sheet [role="dialog"]')?.focus());
+    const seen = [document.activeElement?.getAttribute("role")];
+    act(() => resize(1280, 800));
+    await settle();
+    seen.push(focused());
+    expect(seen).toEqual(["dialog", "centre"]);
+  });
+});

@@ -40,6 +40,11 @@ export type Area = {
    */
   unstableIn?: string;
   /**
+   * Its one module that may take React Aria's `UNSAFE_` exports, which reach past its components'
+   * guarantees, so an upgrade has one file to look at.
+   */
+  unsafeIn?: string;
+  /**
    * Its only modules that may import React Stately, whose toast queue is React Aria's unstable toast
    * API under names without the prefix (docs/standards/ui.md).
    */
@@ -69,7 +74,15 @@ const PACKAGE_DIR: Record<string, string> = {
 
 const RUNTIME_LIBS = ["ws", "@xterm/*"];
 const STATE_LIBS = ["react-stately", "react-stately/*"];
-const WIDGET_LIBS = ["react-aria-components", "react-aria-components/*", ...STATE_LIBS];
+// React Aria's hooks, for what its components don't wrap (a landmark, the overlays' portal), are
+// a widget library like its components: web-ui alone takes them.
+const WIDGET_LIBS = [
+  "react-aria-components",
+  "react-aria-components/*",
+  "react-aria",
+  "react-aria/*",
+  ...STATE_LIBS,
+];
 // The protocol's subpaths the web may import: the zod generated from the Rust protocol, with the
 // helpers beside it, and the id its build speaks.
 const WEB_PROTOCOL = ["web", "id"];
@@ -142,6 +155,7 @@ export const MATRIX: Area[] = [
     thirdParty: RUNTIME_LIBS,
     staticOnly: WIDGET_LIBS,
     unstableIn: "src/Toast.tsx",
+    unsafeIn: "src/OverlayRoot.tsx",
     stateIn: ["src/toasts.ts", "src/Toast.tsx"],
   },
   // The app (docs/app-architecture.md), in layers.
@@ -246,6 +260,7 @@ type Exempt = {
   extendsPlaywrightTest?: boolean;
   takesBareTest?: boolean;
   takesUnstable?: boolean;
+  takesUnsafe?: boolean;
   takesState?: boolean;
   takesEntry?: boolean;
 };
@@ -310,6 +325,15 @@ function restrictions(
       message:
         `${where} takes React Aria's UNSTABLE_ exports only in ${area.dir}/${area.unstableIn}, ` +
         "so an upgrade that changes them has one file to look at (docs/standards/ui.md).",
+    });
+  }
+  if (area.unsafeIn !== undefined && exempt.takesUnsafe !== true) {
+    patterns.push({
+      group: WIDGET_LIBS.filter((lib) => !STATE_LIBS.includes(lib)),
+      importNamePattern: "^UNSAFE_",
+      message:
+        `${where} takes React Aria's UNSAFE_ exports only in ${area.dir}/${area.unsafeIn}, ` +
+        "so an upgrade that changes them has one file to look at.",
     });
   }
   if (area.stateIn !== undefined && exempt.takesState !== true) {
@@ -450,6 +474,7 @@ function overrides(): Override[] {
       ...[
         ...new Set([
           ...(area.unstableIn === undefined ? [] : [area.unstableIn]),
+          ...(area.unsafeIn === undefined ? [] : [area.unsafeIn]),
           ...(area.stateIn ?? []),
         ]),
       ].map((file) => ({
@@ -458,6 +483,7 @@ function overrides(): Override[] {
           ...base,
           "no-restricted-imports": restrictions(area, false, {
             takesUnstable: file === area.unstableIn,
+            takesUnsafe: file === area.unsafeIn,
             takesState: area.stateIn?.includes(file) === true,
           }),
         },

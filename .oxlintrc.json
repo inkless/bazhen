@@ -563,6 +563,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -614,6 +616,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -693,6 +697,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -715,6 +721,8 @@
             "modules": [
               "react-aria-components",
               "react-aria-components/*",
+              "react-aria",
+              "react-aria/*",
               "react-stately",
               "react-stately/*"
             ]
@@ -765,10 +773,22 @@
               {
                 "group": [
                   "react-aria-components",
-                  "react-aria-components/*"
+                  "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*"
                 ],
                 "importNamePattern": "^UNSTABLE_",
                 "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in packages/web-ui/src/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*"
+                ],
+                "importNamePattern": "^UNSAFE_",
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSAFE_ exports only in packages/web-ui/src/OverlayRoot.tsx, so an upgrade that changes them has one file to look at."
               },
               {
                 "group": [
@@ -830,6 +850,84 @@
               },
               {
                 "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*"
+                ],
+                "importNamePattern": "^UNSAFE_",
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSAFE_ exports only in packages/web-ui/src/OverlayRoot.tsx, so an upgrade that changes them has one file to look at."
+              },
+              {
+                "group": [
+                  "ws",
+                  "@xterm/*"
+                ],
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/web-ui/src/OverlayRoot.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/web",
+                  "@bazhen/web/**",
+                  "**/apps/web/**",
+                  "**/web/src/**"
+                ],
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*"
+                ],
+                "importNamePattern": "^UNSTABLE_",
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in packages/web-ui/src/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Stately only in packages/web-ui/src/toasts.ts, packages/web-ui/src/Toast.tsx: its toast queue is React Aria's unstable toast API without the prefix (docs/standards/ui.md)."
+              },
+              {
+                "group": [
                   "ws",
                   "@xterm/*"
                 ],
@@ -882,10 +980,22 @@
               {
                 "group": [
                   "react-aria-components",
-                  "react-aria-components/*"
+                  "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*"
                 ],
                 "importNamePattern": "^UNSTABLE_",
                 "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in packages/web-ui/src/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*"
+                ],
+                "importNamePattern": "^UNSAFE_",
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSAFE_ exports only in packages/web-ui/src/OverlayRoot.tsx, so an upgrade that changes them has one file to look at."
               },
               {
                 "group": [
@@ -942,10 +1052,22 @@
               {
                 "group": [
                   "react-aria-components",
-                  "react-aria-components/*"
+                  "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*"
                 ],
                 "importNamePattern": "^UNSTABLE_",
                 "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in packages/web-ui/src/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*"
+                ],
+                "importNamePattern": "^UNSAFE_",
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSAFE_ exports only in packages/web-ui/src/OverlayRoot.tsx, so an upgrade that changes them has one file to look at."
               },
               {
                 "group": [
@@ -1037,10 +1159,22 @@
               {
                 "group": [
                   "react-aria-components",
-                  "react-aria-components/*"
+                  "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*"
                 ],
                 "importNamePattern": "^UNSTABLE_",
                 "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSTABLE_ exports only in packages/web-ui/src/Toast.tsx, so an upgrade that changes them has one file to look at (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*"
+                ],
+                "importNamePattern": "^UNSAFE_",
+                "message": "packages/web-ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes React Aria's UNSAFE_ exports only in packages/web-ui/src/OverlayRoot.tsx, so an upgrade that changes them has one file to look at."
               },
               {
                 "group": [
@@ -1073,6 +1207,8 @@
             "modules": [
               "react-aria-components",
               "react-aria-components/*",
+              "react-aria",
+              "react-aria/*",
               "react-stately",
               "react-stately/*"
             ]
@@ -1121,6 +1257,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -1208,6 +1346,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -1280,6 +1420,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -1380,6 +1522,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -1423,6 +1567,8 @@
             "modules": [
               "react-aria-components",
               "react-aria-components/*",
+              "react-aria",
+              "react-aria/*",
               "react-stately",
               "react-stately/*"
             ]
@@ -1471,6 +1617,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -1616,6 +1764,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -1773,6 +1923,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -1902,6 +2054,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -2023,6 +2177,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -2156,6 +2312,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -2261,6 +2419,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -2391,6 +2551,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -2533,6 +2695,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -2647,6 +2811,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -2771,6 +2937,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -2907,6 +3075,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -3015,6 +3185,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -3145,6 +3317,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -3287,6 +3461,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -3401,6 +3577,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -3504,6 +3682,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -3619,6 +3799,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -3706,6 +3888,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -3818,6 +4002,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -3942,6 +4128,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -4038,6 +4226,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -4174,6 +4364,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -4322,6 +4514,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -4442,6 +4636,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -4587,6 +4783,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],
@@ -4744,6 +4942,8 @@
                 "group": [
                   "react-aria-components",
                   "react-aria-components/*",
+                  "react-aria",
+                  "react-aria/*",
                   "react-stately",
                   "react-stately/*"
                 ],

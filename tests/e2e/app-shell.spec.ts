@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { appPage, expect, test } from "./page.ts";
 
 test("the new app's page draws the shell's frame: the rail, the centre and Details", async ({
@@ -89,4 +90,29 @@ test("the new app's keys hide its rail and open its shortcut list, off a Mac", a
   await expect(rail).toHaveCount(0);
   await page.keyboard.press("Control+Shift+Slash");
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+});
+
+/** Presses `key`, then says the region focus is in, by its element and name, or the page. */
+async function pressIn(page: Page, key: string): Promise<string> {
+  await page.keyboard.press(key);
+  return page.evaluate<string>(`(() => {
+    const region = document.activeElement?.closest("nav, main, aside");
+    return region ? region.tagName.toLowerCase() + ":" + (region.getAttribute("aria-label") ?? "") : "page";
+  })()`);
+}
+
+test("F6 and Shift+F6 move focus between the new app's regions, round", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${appPage()}/tasks`);
+  await page
+    .getByRole("navigation", { name: "Rail" })
+    .getByRole("link", { name: /Needs you/ })
+    .focus();
+  const seen = [
+    await pressIn(page, "F6"),
+    await pressIn(page, "F6"),
+    await pressIn(page, "F6"),
+    await pressIn(page, "Shift+F6"),
+  ];
+  expect(seen).toEqual(["main:", "aside:Details", "nav:Rail", "aside:Details"]);
 });
