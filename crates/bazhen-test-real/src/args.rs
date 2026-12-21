@@ -103,6 +103,8 @@ pub struct Request {
     /// tests when empty. Both suites take every name, so with both named, names only one of them
     /// has tests for fail the other with no tests to run.
     pub tests: Vec<String>,
+    /// The api suite runs on fish 3.x, the version CI's runner has, rather than the image's default.
+    pub fish3: bool,
     /// Print the docker commands the run would start, and start none.
     pub dry_run: bool,
     /// Print the image's build arguments, and run nothing. Set only when it is the one argument.
@@ -115,7 +117,7 @@ pub fn usage() -> String {
     let names: Vec<&str> = Suite::ALL.into_iter().map(Suite::name).collect();
     format!(
         "usage: make test-real ARGS='[{}]… [--base <ref>] [--group <g> [--shard k/n] [--only \
-         <regex>]] [--test <name>,…] [--dry-run]', or ARGS=--pins; rust and holder named \
+         <regex>]] [--test <name>,…] [--fish 3|4, api only] [--dry-run]', or ARGS=--pins; rust and holder named \
          together each take every --test name, and either fails when it has a test for none",
         names.join("|")
     )
@@ -126,12 +128,17 @@ const GROUP: &str = "--group";
 const SHARD: &str = "--shard";
 const ONLY: &str = "--only";
 const TEST: &str = "--test";
+const FISH: &str = "--fish";
 const DRY_RUN: &str = "--dry-run";
 /// What drew the gallery's baselines before `make gallery-baselines` did, refused with a pointer
 /// to it.
 const UPDATE: &str = "--update";
 const PINS: &str = "--pins";
-const OPTIONS: [&str; 5] = [BASE, GROUP, SHARD, ONLY, TEST];
+const OPTIONS: [&str; 6] = [BASE, GROUP, SHARD, ONLY, TEST, FISH];
+
+/// The fish the image's `fish` is, and the other one it carries: the version of Ubuntu 24.04's,
+/// which CI's api job runs on. tests/real/Dockerfile builds it into this prefix.
+pub const FISH3_BIN: &str = "/opt/fish-3/bin";
 
 /// Reads a run's command line. An option takes the word after it as its value, even one that is
 /// then missing because it starts with `-`; the last of an option given twice counts.
@@ -140,10 +147,11 @@ const OPTIONS: [&str; 5] = [BASE, GROUP, SHARD, ONLY, TEST];
 ///
 /// A suite it doesn't know, an option with no value, the mutants suite without a group or a group
 /// without it, a group the container can't run, an `--only` that is no regex, `--test` without the
-/// Rust or holder suite named or with a name a test gate refuses, `--update`, which
+/// Rust or holder suite named or with a name a test gate refuses, `--fish 3` without the api
+/// suite or a version other than 3 or 4, `--update`, which
 /// `make gallery-baselines` took over, or `--pins` with anything.
 pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
-    let mut values: [Option<Option<&str>>; 5] = [None; 5];
+    let mut values: [Option<Option<&str>>; 6] = [None; 6];
     let mut names: Vec<&str> = Vec::new();
     let (mut dry_run, mut pins) = (false, false);
     let mut words = args.iter().map(String::as_str);
@@ -177,13 +185,19 @@ pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
     if values.iter().any(|value| matches!(value, Some(None))) {
         return Err(Refused::Usage);
     }
-    let [base, group, shard, only, test] = values.map(Option::flatten);
+    let [base, group, shard, only, test, fish] = values.map(Option::flatten);
     let mut suites: Vec<Suite> = Vec::new();
     for suite in names.iter().filter_map(|name| Suite::named(name)) {
         if !suites.contains(&suite) {
             suites.push(suite);
         }
     }
+    let fish3 = match fish {
+        Some(_) if !suites.contains(&Suite::Api) => return Err(Refused::FishOption),
+        Some("3") => true,
+        None | Some("4") => false,
+        Some(other) => return Err(Refused::FishVersion(other.to_owned())),
+    };
     let tests = match test {
         None => Vec::new(),
         Some(_) if !suites.iter().any(|suite| TESTED.contains(suite)) => {
@@ -219,6 +233,7 @@ pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
         base: base.unwrap_or(DEFAULT_BASE).to_owned(),
         mutants,
         tests,
+        fish3,
         dry_run,
         pins,
     })
@@ -279,6 +294,15 @@ pub fn suite_command(suite: Suite, request: &Request) -> Result<Vec<String>, Ref
             ])
         }
         Suite::Rust | Suite::Holder => Ok(make_run(suite.target(), &request.tests)),
+        Suite::Api if request.fish3 => Ok(vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "set -e; PATH={FISH3_BIN}:$PATH; export PATH; fish --version | grep '^fish, version 3\\.'; \
+                 make {}",
+                suite.target()
+            ),
+        ]),
         _ => Ok(make_run(suite.target(), &[])),
     }
 }
@@ -365,6 +389,7 @@ mod tests {
                 base: "gz/below".to_owned(),
                 mutants: None,
                 tests: Vec::new(),
+                fish3: false,
                 dry_run: false,
                 pins: false,
             }
@@ -442,6 +467,51 @@ mod tests {
             words(&["make", "test-api"])
         );
         assert_eq!(parse(&["rust"]).unwrap().tests, [] as [String; 0]);
+    }
+
+    #[test]
+    fn runs_the_api_suite_on_the_images_fish_unless_asked_for_fish_3() {
+        for args in [&["api"][..], &["api", "--fish", "4"]] {
+            let request = parse(args).unwrap();
+            assert!(!request.fish3);
+            assert_eq!(
+                suite_command(Suite::Api, &request).unwrap(),
+                words(&["make", "test-api"])
+            );
+        }
+        let request = parse(&["holder", "api", "--fish", "3"]).unwrap();
+        assert!(request.fish3);
+        assert_eq!(
+            suite_command(Suite::Api, &request).unwrap(),
+            words(&[
+                "sh",
+                "-c",
+                "set -e; PATH=/opt/fish-3/bin:$PATH; export PATH; fish --version | grep '^fish, version 3\\.'; \
+                 make test-api"
+            ])
+        );
+        assert_eq!(
+            suite_command(Suite::Holder, &request).unwrap(),
+            words(&["make", "test-holder"])
+        );
+    }
+
+    #[test]
+    fn refuses_fish_3_without_the_api_suite_and_any_other_version() {
+        assert!(matches!(
+            parse(&["rust", "--fish", "3"]),
+            Err(Refused::FishOption)
+        ));
+        assert!(matches!(
+            parse(&["rust", "--fish", "4"]),
+            Err(Refused::FishOption)
+        ));
+        assert!(matches!(parse(&["--fish", "3"]), Err(Refused::FishOption)));
+        assert!(matches!(
+            parse(&["api", "--fish", "5"]),
+            Err(Refused::FishVersion(version)) if version == "5"
+        ));
+        assert!(matches!(parse(&["api", "--fish"]), Err(Refused::Usage)));
     }
 
     #[test]
