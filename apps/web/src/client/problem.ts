@@ -1,4 +1,4 @@
-import type { ErrorCode } from "@bazhen/protocol/web";
+import type { BusyShell, ErrorCode } from "@bazhen/protocol/web";
 
 /** Why something the app asked of the daemon failed, as a screen tells the person. */
 export interface Problem {
@@ -8,4 +8,6 @@ export interface Problem {
   readonly message: string;
   /** Whether asking again could succeed, so the screen offers Retry. */
   readonly retryable: boolean;
+  /** The programs a `busy` refusal found running, for the screen to ask before it closes them. */
+  readonly busy?: readonly BusyShell[];
 }
