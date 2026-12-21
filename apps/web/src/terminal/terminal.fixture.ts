@@ -20,12 +20,15 @@ const typeOf = (data: string): unknown => Reflect.get(Object(parseJson(data)), "
 
 /**
  * Streams over a fake daemon, as a real one answers: a hello with a snapshot, an engage with the
- * lease, and what a driver types with its echo.
+ * lease, and what a driver types with its echo. A test reads what a view sent the program, and
+ * when it asked for the lease, from `storySent`.
  */
 export function fakeStreams(scene: Scene): StreamEnv {
   let opened = 0;
+  const sent: string[] = [];
   return {
     socket(_, events) {
+      Reflect.set(globalThis, "storySent", sent);
       const say = (...frames: StreamServerFrame[]) => {
         for (const frame of frames) events.message(JSON.stringify(frame));
       };
@@ -61,6 +64,7 @@ export function fakeStreams(scene: Scene): StreamEnv {
       return {
         send(data) {
           if (typeof data !== "string") {
+            sent.push(new TextDecoder().decode(data));
             if (driver) events.message(new Uint8Array(data));
             return;
           }
@@ -68,6 +72,7 @@ export function fakeStreams(scene: Scene): StreamEnv {
           if (type === "hello") greet(parseJson(data));
           else if (type === "ping") say({ type: "pong" });
           else if (type === "engage") {
+            sent.push("<engage>");
             driver = true;
             epoch += 1;
             say(lease());

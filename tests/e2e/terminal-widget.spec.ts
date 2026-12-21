@@ -24,11 +24,22 @@ async function openWidget(page: Page, terminalId: string, text: string): Promise
       socket(path, events) {
         const ws = new WebSocket(location.origin.replace(/^http/, "ws") + path);
         ws.binaryType = "arraybuffer";
+        host.answered = () => new Promise((done) => {
+          ws.addEventListener("message", ({ data }) => {
+            if (typeof data === "string" && JSON.parse(data).type === "pong") done();
+          });
+          ws.send(JSON.stringify({ type: "ping" }));
+        });
         ws.onopen = () => events.open();
         ws.onclose = (e) => events.close(e.code);
         ws.onmessage = ({ data }) =>
           events.message(typeof data === "string" ? data : new Uint8Array(data));
-        return { send: (data) => ws.send(data), close: () => ws.close() };
+        host.asked = [];
+        const send = (data) => {
+          if (typeof data === "string") host.asked.push(JSON.parse(data).type);
+          ws.send(data);
+        };
+        return { send, close: () => ws.close() };
       },
       setTimeout: (run, ms) => window.setTimeout(run, ms),
       clearTimeout: (timer) => window.clearTimeout(timer),
@@ -41,6 +52,7 @@ async function openWidget(page: Page, terminalId: string, text: string): Promise
     };
     const options = {
       terminalId: ${JSON.stringify(terminalId)},
+      kind: "agent",
       theme: "dark",
       keyMap: DEFAULT_KEY_MAP,
       lateFont: null,
@@ -69,6 +81,14 @@ test("the first key typed in a view that was watching takes the terminal over an
   const widget = watching.locator("[data-driving]");
   await widget.locator(".xterm-screen").click();
   await expect(widget.locator(".xterm-helper-textarea")).toBeFocused();
+  // The program asked for focus reports, so one that took the terminal over would have asked for
+  // the lease by now, as would the click.
+  const asked = await watching.evaluate("document.querySelector('[data-driving]').asked");
+  expect(asked).toContain("hello");
+  expect(asked).not.toContain("engage");
+  // A round trip, so the driver below has had time to change. It proves no order: the daemon may
+  // answer a ping ahead of a lease it has queued.
+  await watching.evaluate("document.querySelector('[data-driving]').answered()");
   await expect(widget).toHaveAttribute("data-driving", "false");
   await expect(status(page)).toHaveText("Driving");
 

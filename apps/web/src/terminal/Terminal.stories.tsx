@@ -31,7 +31,15 @@ const headOf = (driven: ReactNode) => (
 );
 
 /** A terminal over a fake daemon in `scene`, under a head that says who drives. */
-function Shown({ scene, theme = "dark" }: { scene: Scene; theme?: TuiTheme }) {
+function Shown({
+  scene,
+  theme = "dark",
+  kind = "shell",
+}: {
+  scene: Scene;
+  theme?: TuiTheme;
+  kind?: "agent" | "shell";
+}) {
   const [streams] = useState(() => fakeStreams(scene));
   return (
     <StreamsContext value={streams}>
@@ -39,7 +47,7 @@ function Shown({ scene, theme = "dark" }: { scene: Scene; theme?: TuiTheme }) {
         <Terminal
           terminalId="term_story"
           generation={1}
-          kind="shell"
+          kind={kind}
           theme={theme}
           label="api shell"
           head={headOf}
@@ -54,7 +62,14 @@ export const Driving = () => <Shown scene={{ screen: SCREEN }} />;
 export const DrivingLight = () => <Shown scene={{ screen: SCREEN }} theme="light" />;
 
 export const DrivenElsewhere = () => (
-  <Shown scene={{ screen: SCREEN, grid: { cols: 34, rows: 12 }, drivenFrom: "Phone" }} />
+  <Shown
+    scene={{
+      // Its program asks for focus reports, which mustn't take the lease.
+      screen: `${ESC}[?1004h${SCREEN}`,
+      grid: { cols: 34, rows: 12 },
+      drivenFrom: "Phone",
+    }}
+  />
 );
 
 export const Reconnecting = () => <Shown scene={{ screen: SCREEN, after: "lost" }} />;
@@ -69,3 +84,13 @@ export const Refused = () => (
     }}
   />
 );
+
+const PAGER = {
+  screen: `${ESC}[?1049h${ESC}[Hline 1${ESC}[12;1H:`,
+  grid: { cols: 34, rows: 12 },
+  drivenFrom: "Phone",
+};
+
+export const ShellFullScreen = () => <Shown scene={PAGER} />;
+
+export const AgentFullScreen = () => <Shown scene={PAGER} kind="agent" />;

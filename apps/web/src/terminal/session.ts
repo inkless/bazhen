@@ -19,8 +19,10 @@ import { keepInputAtCursor, watchSize } from "./input-at-cursor.ts";
 import { type KeyMap, matchKey } from "./keymap.ts";
 import { swallowAnswered } from "./queries.ts";
 import { followRoom } from "./room.ts";
+import { attachScrollInput } from "./scroll-input.ts";
 import { scrollbackFor, startSnapshot } from "./snapshot.ts";
 import { terminalTheme } from "./theme.ts";
+import { type TerminalKind, onAlternateScreen, wheelAction } from "./wheel.ts";
 
 const FONT_PX = 13;
 /** On a touch screen, where a phone has few columns to give. */
@@ -32,6 +34,7 @@ const MIN_CELLS = 2;
 
 export interface SessionOptions {
   readonly terminalId: string;
+  readonly kind: TerminalKind;
   /** The terminal set its program was started for, which it is drawn in whatever the page's. */
   readonly theme: TuiTheme;
   readonly keyMap: KeyMap;
@@ -49,7 +52,7 @@ export interface SessionEvents {
 export function openSession(
   host: HTMLElement,
   env: StreamEnv,
-  { terminalId, theme, keyMap, lateFont }: SessionOptions,
+  { terminalId, kind, theme, keyMap, lateFont }: SessionOptions,
   events: SessionEvents,
 ): () => void {
   const fontFamily = terminalFontFamily(null);
@@ -92,6 +95,12 @@ export function openSession(
   let mirrored = false;
 
   let stream: TerminalStream | null = null;
+  let closed = false;
+  /** Runs `step` at its place in the stream, unless the view has closed by then. */
+  const inTurn = (step: () => void) =>
+    term.write("", () => {
+      if (!closed) step();
+    });
   const room = followRoom(env, (size) => stream?.resize(size));
   room.measured(first);
   stream = openTerminalStream(env, terminalId, first, {
@@ -100,11 +109,11 @@ export function openSession(
       events.status(status);
     },
     // Written in turn with the output, so each applies at its own place in the stream.
-    snapshot: (historyLines) => term.write("", () => startSnapshot(term, historyLines)),
+    snapshot: (historyLines) => inTurn(() => startSnapshot(term, historyLines)),
     output: (bytes) => term.write(bytes),
     geometry(size) {
       mirrored = true;
-      term.write("", () => term.resize(size.cols, size.rows));
+      inTurn(() => term.resize(size.cols, size.rows));
       events.geometry(size);
     },
     notice: (message) => events.notice(message),
@@ -153,25 +162,38 @@ export function openSession(
     room.measured(size);
   };
   const unwatch = watchSize(host, refit);
-  let closed = false;
   void lateFont?.then(() => {
     if (closed) return;
     remeasure(term, fontFamily);
     refit();
   });
+  const unscroll = attachScrollInput(
+    host,
+    term,
+    () =>
+      wheelAction({
+        mouseTracking: term.modes.mouseTrackingMode !== "none",
+        alternate: onAlternateScreen(term),
+        kind,
+      }),
+    (bytes) => stream.report(bytes),
+  );
   const unexpose = exposeForTests(terminalId, term);
 
   return () => {
     closed = true;
     unexpose();
     unwatch();
+    unscroll();
     room.stop();
     releaseF6();
     releaseInput();
     typed.dispose();
     binary.dispose();
     stream.close();
-    term.dispose();
+    term.element?.remove();
+    // xterm.js goes on parsing what it was given on a later timer: it is disposed after the last.
+    term.write("", () => term.dispose());
   };
 }
 

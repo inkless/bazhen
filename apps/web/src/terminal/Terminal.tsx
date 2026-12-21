@@ -7,6 +7,7 @@ import type { GridSize, StreamStatus } from "../client/terminal-stream.ts";
 import { APPLE_KEY_MAP, DEFAULT_KEY_MAP } from "./keymap.ts";
 import { openSession } from "./session.ts";
 import { useStreams } from "./streams.ts";
+import type { TerminalKind } from "./wheel.ts";
 import { drivenWords, wellWords } from "./words.ts";
 import "./terminal.css";
 
@@ -14,7 +15,7 @@ export interface TerminalProps {
   readonly terminalId: string;
   /** The terminal's generation: a program started again in it gets a new view. */
   readonly generation: number;
-  readonly kind: "agent" | "shell";
+  readonly kind: TerminalKind;
   /** The terminal set its program was started for, which it is drawn in whatever the page's. */
   readonly theme: TuiTheme;
   /** What a screen reader calls it. */
@@ -36,7 +37,7 @@ export const Terminal = (props: TerminalProps) => (
   <TerminalView key={`${props.terminalId}:${props.generation}`} {...props} />
 );
 
-function TerminalView({ terminalId, theme, label, head }: TerminalProps) {
+function TerminalView({ terminalId, kind, theme, label, head }: TerminalProps) {
   const env = useStreams();
   const host = useRef<HTMLDivElement>(null);
   const [view, setView] = useState(OPENING);
@@ -55,7 +56,7 @@ function TerminalView({ terminalId, theme, label, head }: TerminalProps) {
       close = openSession(
         element,
         env,
-        { terminalId, theme, keyMap, lateFont },
+        { terminalId, kind, theme, keyMap, lateFont },
         {
           status: (status) =>
             change(status.kind === "attached" ? { status } : { status, notice: null }),
@@ -68,7 +69,7 @@ function TerminalView({ terminalId, theme, label, head }: TerminalProps) {
       live = false;
       close?.();
     };
-  }, [env, terminalId, theme]);
+  }, [env, terminalId, kind, theme]);
 
   const { status, grid, notice } = view;
   const driven = drivenWords(status, grid);
