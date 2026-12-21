@@ -35,22 +35,27 @@ export function Case({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-/** One turn of the event loop: what an action's answer and the render it makes have had by then. */
-const turn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-function buttonNamed(box: HTMLElement, name: string): HTMLButtonElement {
-  const button = [...box.querySelectorAll("button")].find(
+/**
+ * How often, and how many times, `Pressed` looks for a button before it fails the story: what it
+ * waits on may draw late. Counted in looks, not by the clock, which the gallery's tests fix.
+ */
+const LOOK_EVERY_MS = 50;
+const LOOKS = 100;
+
+const buttonNamed = (box: HTMLElement, name: string) =>
+  [...box.querySelectorAll("button")].find(
     (b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === name,
   );
-  if (button === undefined) throw new Error(`Pressed: no button "${name}" to press`);
-  return button;
-}
 
 /**
  * Its children, with each button `names` names pressed in turn once they have drawn, as a person
- * would: what a story can't reach otherwise, such as an action in flight or refused. It is
- * `aria-busy` until the last press has been answered, so the gallery shoots it only then. A press
- * leaves no focus behind, as a mouse's shows no ring. A name it can't find fails the story.
+ * would: what a story can't reach otherwise, such as an action in flight or refused. Each button
+ * is looked for until it shows, as one that a view's answer draws shows late, and a name not found
+ * within `LOOKS` looks fails the story. It is `aria-busy` until a turn of the event loop after
+ * the last press, by when an answer a fake settles at once has settled and drawn, so the gallery
+ * doesn't shoot it before then. A press leaves no focus behind, as a mouse's shows no ring.
  */
 export function Pressed({ names, children }: { names: readonly string[]; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
@@ -61,13 +66,17 @@ export function Pressed({ names, children }: { names: readonly string[]; childre
     let stopped = false;
     const press = async () => {
       for (const name of presses) {
-        await turn();
-        if (stopped || box.current === null) return;
-        const button = buttonNamed(box.current, name);
+        let button: HTMLButtonElement | undefined;
+        for (let look = 0; button === undefined; look++) {
+          if (look === LOOKS) throw new Error(`Pressed: no button "${name}" to press`);
+          await after(look === 0 ? 0 : LOOK_EVERY_MS);
+          if (stopped || box.current === null) return;
+          button = buttonNamed(box.current, name);
+        }
         button.click();
         button.blur();
       }
-      await turn();
+      await after(0);
       if (!stopped) setDone(true);
     };
     press().catch((error: unknown) => {
