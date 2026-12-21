@@ -11,13 +11,13 @@ use super::*;
 
 /// The socket's router over `f`'s daemon, the work layer's routes served through its agents, or
 /// through none, as a daemon that runs no terminals serves them.
-fn router(f: &Fixture, served: bool) -> Router {
+pub(super) fn router(f: &Fixture, served: bool) -> Router {
     f.try_socket_router(&[crate::layer()], served).unwrap()
 }
 
 /// What `router` answers the human's `method` on `path`, with `body` as JSON when there is one:
 /// its status, and its JSON, or its text as a string where it isn't JSON.
-fn send(
+pub(super) fn send(
     f: &Fixture,
     router: &Router,
     method: &str,

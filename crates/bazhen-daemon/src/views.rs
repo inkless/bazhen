@@ -25,6 +25,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::Notify;
+use unicode_segmentation::UnicodeSegmentation as _;
 
 pub(crate) use hub::Views;
 pub(crate) use pass::follow;
@@ -43,6 +44,10 @@ const BODY_MAX_BYTES: usize = 1 << 20;
 /// subscription is sent the whole view it is owed once the socket drains under half of it, and
 /// while it owes one, no more than half of it of `changes` is queued.
 const SOCKET_CAP_BYTES: usize = 256 << 10;
+
+/// What a layer's view's body is held to at its largest, as JSON writes it: half the socket's cap,
+/// under which a socket that owes it the whole view sends it as soon as it drains.
+pub const VIEW_BUDGET_BYTES: usize = SOCKET_CAP_BYTES / 2;
 
 /// What a socket may hold written and not yet sent at all: a frame that would take it past this
 /// closes the socket, its queue dropped. A whole view is queued only under the cap, so an app
@@ -198,6 +203,26 @@ pub(crate) fn canonical<A: DeserializeOwned + Serialize>(args: &JsonObject) -> O
     args.keys()
         .all(|name| canonical.contains_key(name))
         .then_some(canonical)
+}
+
+/// `text` cut to `max_bytes` as JSON writes it, at a grapheme's edge, each control character a
+/// space: text one row of a view shows, which may be anything a person or an agent wrote.
+#[must_use]
+pub fn row_text(text: &str, max_bytes: usize) -> String {
+    let mut cut = String::new();
+    let mut written = 0;
+    for grapheme in text.graphemes(true) {
+        let grapheme: String = grapheme
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect();
+        written += grapheme.len() + grapheme.matches(['"', '\\']).count();
+        if written > max_bytes {
+            break;
+        }
+        cut.push_str(&grapheme);
+    }
+    cut
 }
 
 /// `view`, a view's typed body, as the body the frames carry.

@@ -53,6 +53,7 @@ use crate::mail::{Queued, Sending};
 pub use crate::routes::path_id::PathId;
 use crate::routes::{Gate, Shared, Stop, http_router_with, socket_router_with};
 pub use crate::routes::{fail, internal};
+pub use crate::views::{VIEW_BUDGET_BYTES, row_text};
 use crate::writer::Writer;
 
 /// What a layer brings to the daemon.

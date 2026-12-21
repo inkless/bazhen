@@ -19,6 +19,7 @@ mod delegate_launch;
 mod edge;
 mod escalate;
 mod routes;
+mod views;
 mod wait;
 
 /// The daemon, its store opened with the work layer, and the handle the layer's routes are given.
