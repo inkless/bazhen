@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StreamStatus } from "../client/terminal-stream.ts";
-import { drivenWords, wellWords } from "./words.ts";
+import { drivenWords, followWords, liveWords, wellWords } from "./words.ts";
 
 const attached = (over: object = {}): StreamStatus => ({
   kind: "attached",
@@ -48,5 +48,32 @@ describe("what the well says over the screen", () => {
       wellWords({ kind: "ended", why: "closed" }),
       wellWords({ kind: "ended", why: "refused", message: "no such terminal" }),
     ]).toEqual(["The terminal has closed.", "The daemon refused this view: no such terminal"]);
+  });
+});
+
+describe("what the status row says of a view's place", () => {
+  it("is that it follows new output, while attached to get any", () => {
+    const now = { following: true, behind: 0 };
+    expect([followWords(attached(), now), followWords({ kind: "reconnecting" }, now)]).toEqual([
+      "Following new output",
+      null,
+    ]);
+  });
+
+  it("is that its place is held once scrolled back, and that output came in only if some did", () => {
+    expect([0, 3].map((behind) => followWords(attached(), { following: false, behind }))).toEqual([
+      "Position held",
+      "Position held · new output below",
+    ]);
+  });
+});
+
+describe("the button back to the newest output", () => {
+  it("counts the lines that came in, if any did", () => {
+    expect([0, 1, 12].map((behind) => liveWords({ following: false, behind }))).toEqual([
+      "Back to live ↓",
+      "1 new line · Live ↓",
+      "12 new lines · Live ↓",
+    ]);
   });
 });

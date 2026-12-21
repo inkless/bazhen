@@ -2,7 +2,7 @@ import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AxeBuilder } from "@axe-core/playwright";
-import type { Locator, Page } from "@playwright/test";
+import type { Browser, CDPSession, Locator, Page } from "@playwright/test";
 import { expect, test } from "./page-base.ts";
 import { refuseOutsideRenderer } from "./renderer.ts";
 import { SCREENS, storyIdsInSource } from "./stories.ts";
@@ -995,4 +995,83 @@ test("a terminal that lost its socket stays put, and shows its bottom rows once 
     .getByRole("region", { name: "api shell" })
     .evaluate((el) => el.parentElement?.setAttribute("style", "display: flex; height: 12rem"));
   await expect.poll(() => gridInHost(page)).toMatchObject({ cut: 0 });
+});
+
+const terminalTop = async (page: Page) =>
+  Number(await read(page, "globalThis.bazhenViews?.term_story?.top()"));
+const gliding = (page: Page) => read(page, "globalThis.bazhenViews.term_story.gliding()");
+test("a terminal scrolled back holds its place, counts what comes in, and goes back to live", async ({
+  page,
+}) => {
+  await drawn(page, "terminal--long-history", "dark");
+  const terminal = page.getByRole("region", { name: "api shell" });
+  await expect(terminal.getByText("Following new output")).toBeVisible();
+  const live = await terminalTop(page);
+  await terminal.locator(".xterm-screen").hover();
+  await page.mouse.wheel(0, -200);
+  await expect(terminal.getByRole("button", { name: "Back to live ↓" })).toBeVisible();
+  const held = await terminalTop(page);
+  expect(held).toBeLessThan(live);
+  const bar = await terminal.locator(".scrollbar.vertical").boundingBox();
+  const grid = await terminal.locator(".xterm-screen").boundingBox();
+  expect(bar?.x).toBeGreaterThanOrEqual((grid?.x ?? NaN) + (grid?.width ?? NaN));
+  await read(page, "globalThis.storyPrints('\\r\\nmore'.repeat(3))");
+  const back = terminal.getByRole("button", { name: "3 new lines · Live ↓" });
+  await expect(back).toBeVisible();
+  await expect(terminal.getByText("Position held · new output below")).toBeVisible();
+  expect(await terminalTop(page)).toBe(held);
+  await back.press("Enter");
+  await expect(back).toHaveCount(0);
+  expect(await terminalTop(page)).toBe(live + 3);
+  await expect(terminal.locator(".xterm-helper-textarea")).toBeFocused();
+  expect(await sentInStory(page)).toBe("");
+});
+
+/** A story on a touch screen, with the pointer a phone has. */
+async function touchStory(browser: Browser, reducedMotion: "reduce" | "no-preference") {
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, reducedMotion });
+  const page = await context.newPage();
+  await drawn(page, "terminal--long-history", "dark");
+  return { context, page, cdp: await context.newCDPSession(page) };
+}
+
+/** A quick swipe of 150 px down the terminal: its events are 10 ms apart, however late sent. */
+async function flick(page: Page, cdp: CDPSession): Promise<void> {
+  const box = await page.locator(".xterm-screen").boundingBox();
+  const { x, y } = { x: (box?.x ?? 0) + 60, y: (box?.y ?? 0) + 20 };
+  const start = Date.now() / 1000;
+  const send = (type: "touchStart" | "touchMove" | "touchEnd", step: number) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x, y: y + step * 15 }],
+      timestamp: start + step * 0.01,
+    });
+  await send("touchStart", 0);
+  for (let step = 1; step <= 10; step++) await send("touchMove", step);
+  await send("touchEnd", 11);
+}
+
+test("a flick on a touch screen glides on after the finger lifts, and a key stops it", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await touchStory(browser, "no-preference");
+  await page.locator(".xterm-helper-textarea").focus();
+  await flick(page, cdp);
+  await expect.poll(() => gliding(page)).toBe(true);
+  // Shift alone types nothing, so the view stays where the glide stopped.
+  await page.keyboard.press("Shift");
+  expect(await gliding(page)).toBe(false);
+  expect(await sentInStory(page)).toBe("");
+  await context.close();
+});
+
+test("a flick stops where the finger lifts when the system asks for less motion", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await touchStory(browser, "reduce");
+  const live = await terminalTop(page);
+  await flick(page, cdp);
+  expect(await gliding(page)).toBe(false);
+  await expect.poll(() => terminalTop(page)).toBeLessThan(live);
+  await context.close();
 });
