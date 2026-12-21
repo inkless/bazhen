@@ -268,29 +268,27 @@ describe("createViewStores", () => {
     stores.watch(NEEDS, topics.body, noop);
     fake.changes(1, [{ op: "set", field: "count", value: 1 }]);
     const early = reopenedAfter(fake, 1);
-    fake.view(1, BODY);
-    fake.changes(1, [{ op: "drop", list: "items", id: "nobody" }]);
-    const refused = stores.body(NEEDS);
-    const unapplied = reopenedAfter(fake, 1);
-    fake.view(1, BODY);
     const opens = fake.opens(1);
     Array.from({ length: 50 }, () => fake.tell({ type: "unreadable", sub: 1 }));
     fake.tell({ type: "unreadable", sub: null });
     const unreadable = reopenedAfter(fake, 1);
     fake.advance(LAST_REOPEN_MS * 2);
+    const reopened = fake.opens(1) - opens;
+    fake.view(1, BODY);
+    fake.changes(1, [{ op: "drop", list: "items", id: "nobody" }]);
     expect({
-      waits: [early, unapplied, unreadable],
-      opens: fake.opens(1) - opens,
-      refused,
+      waits: [early, unreadable],
+      reopened,
+      refused: stores.body(NEEDS),
       logged: fake.logged.filter((line, at) => fake.logged.indexOf(line) === at),
     }).toEqual({
-      waits: [FIRST_REOPEN_MS, FIRST_REOPEN_MS * 2, FIRST_REOPEN_MS * 4],
-      opens: 1,
+      waits: [FIRST_REOPEN_MS, FIRST_REOPEN_MS * 2],
+      reopened: 1,
       refused: { status: "ready", data: BODY, stale: true },
       logged: [
         "opening the view needs_you again: changes came before the view",
-        "opening the view needs_you again: its changes couldn't be applied",
         "opening the view needs_you again: a frame couldn't be read",
+        "opening the view needs_you again: its changes couldn't be applied",
       ],
     });
   });
@@ -314,12 +312,81 @@ describe("createViewStores", () => {
     stores.watch(NEEDS, topics.body, noop);
     fake.view(1, BODY);
     fake.gone(1, "unavailable");
-    const held = stores.body(NEEDS);
     stores.dispose();
     fake.down();
     fake.up();
     fake.advance(LAST_REOPEN_MS);
-    expect([fake.opens(1), stores.body(NEEDS) === held, fake.listeners()]).toEqual([1, true, 0]);
+    expect([fake.opens(1), fake.listeners()]).toEqual([1, 0]);
+  });
+
+  it("closes every open view once disposed, and answers an error for a view watched after", () => {
+    const fake = fakeClient();
+    const stores = createViewStores(fake.client, fake.env);
+    const stop = stores.watch(NEEDS, topics.body, noop);
+    stores.watch(viewRef("agent", { id: "x" }), topics.body, noop);
+    stores.dispose();
+    stop();
+    const sent = fake.sent.length;
+    stores.watch(NEEDS, topics.body, noop);
+    expect([fake.sent.slice(2), fake.sent.length - sent, stores.body(NEEDS)]).toEqual([
+      [
+        { type: "close", sub: 1 },
+        { type: "close", sub: 2 },
+      ],
+      0,
+      {
+        status: "error",
+        error: { code: null, message: "this page's views were closed", retryable: false },
+      },
+    ]);
+  });
+
+  it("wakes a view's readers when disposed, so they read that it was closed", () => {
+    const fake = fakeClient();
+    const stores = createViewStores(fake.client, fake.env);
+    const seen: unknown[] = [];
+    stores.watch(NEEDS, topics.body, () => seen.push(stores.body(NEEDS).status));
+    fake.view(1, BODY);
+    seen.length = 0;
+    stores.dispose();
+    expect(seen).toEqual(["error"]);
+  });
+
+  it("starts the wait again from 500 ms once a body comes whole", () => {
+    const fake = fakeClient();
+    const stores = createViewStores(fake.client, fake.env);
+    stores.watch(NEEDS, topics.body, noop);
+    const waits = Array.from({ length: 3 }, () => {
+      fake.gone(1, "unavailable");
+      return reopenedAfter(fake, 1);
+    });
+    fake.view(1, BODY);
+    fake.gone(1, "unavailable");
+    expect([...waits, reopenedAfter(fake, 1)]).toEqual([500, 1000, 2000, 500]);
+  });
+
+  it("keeps doubling the wait while a view's changes can't be applied, whatever bodies come whole", () => {
+    const fake = fakeClient();
+    const stores = createViewStores(fake.client, fake.env);
+    stores.watch(NEEDS, topics.body, noop);
+    const waits = Array.from({ length: 3 }, () => {
+      fake.view(1, BODY);
+      fake.changes(1, [{ op: "drop", list: "items", id: "nobody" }]);
+      return reopenedAfter(fake, 1);
+    });
+    expect(waits).toEqual([500, 1000, 2000]);
+  });
+
+  it("keeps doubling the wait while a view's frames can't be read, whatever bodies come whole", () => {
+    const fake = fakeClient();
+    const stores = createViewStores(fake.client, fake.env);
+    stores.watch(NEEDS, topics.body, noop);
+    const waits = Array.from({ length: 3 }, () => {
+      fake.view(1, BODY);
+      fake.tell({ type: "unreadable", sub: 1 });
+      return reopenedAfter(fake, 1);
+    });
+    expect(waits).toEqual([500, 1000, 2000]);
   });
 
   it("opens an unavailable view again after a backoff, and keeps the data of one gone for good as an error", () => {

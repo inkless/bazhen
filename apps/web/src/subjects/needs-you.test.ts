@@ -1,0 +1,211 @@
+// @vitest-environment happy-dom
+import type { ViewBody } from "@bazhen/protocol/web";
+import { type ReactNode, act, createElement, memo } from "react";
+import { type Root, createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it } from "vitest";
+import type { Async } from "../store/async.ts";
+import { StoresContext } from "../store/hooks.ts";
+import { fakeStores } from "../store/stores.fixture.ts";
+import {
+  type NeedActions,
+  type NeedRow,
+  type NeedsYou,
+  useNeedActions,
+  useNeedRow,
+  useNeedsYou,
+} from "./needs-you.ts";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const MESSAGE = `msg_${"0".repeat(12)}7${"0".repeat(3)}8${"0".repeat(15)}`;
+
+/** What the daemon answers an action: a message for a reply or a resend, as theirs carry one. */
+function answer(path: string) {
+  return /\/(?:reply|resend)$/.test(path) ? { eventIds: [], messageId: MESSAGE } : { eventIds: [] };
+}
+
+const roots: Root[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) act(() => root.unmount());
+});
+
+/** Renders under stores fed by a fake client, in a page of its own. */
+function mount() {
+  const fake = fakeStores(answer);
+  const root = createRoot(document.createElement("div"));
+  roots.push(root);
+  const render = (node: ReactNode) =>
+    act(() => root.render(createElement(StoresContext, { value: fake.stores }, node)));
+  return { fake, render };
+}
+
+const row = (id: string, summary: string) => ({
+  actions: [],
+  agentId: null,
+  agentLabel: null,
+  answersInTerminal: false,
+  closeText: null,
+  closedAt: null,
+  detail: null,
+  device: null,
+  id,
+  kind: "permission",
+  label: "Approval",
+  openedAt: "2026-12-01T10:00:00Z",
+  source: "attention",
+  summary,
+  tone: "attention",
+});
+
+const BODY: ViewBody = {
+  fields: { closedCount: 4 },
+  lists: {
+    open: [row("a", "Allow Bash"), row("b", "Allow Edit"), row("c", "Allow Read")],
+    closed: [],
+  },
+};
+
+const openOf = (needs: Async<NeedsYou> | undefined): readonly NeedRow[] =>
+  needs?.status === "ready" ? needs.data.open : [];
+
+function Seen({ seen, closed }: { seen: Async<NeedsYou>[]; closed: number }) {
+  seen.push(useNeedsYou(closed));
+  return null;
+}
+
+const Item = memo(function Item({ need, renders }: { need: NeedRow; renders: string[] }) {
+  renders.push(need.id);
+  return null;
+});
+
+function Inbox({ renders }: { renders: string[] }) {
+  renders.push("list");
+  return openOf(useNeedsYou()).map((need) => createElement(Item, { key: need.id, need, renders }));
+}
+
+function Need({ id, closed, renders }: { id: string; closed: number; renders: string[] }) {
+  renders.push(`${id}:${useNeedRow(id, closed)?.summary ?? "none"}`);
+  return null;
+}
+
+function Actions({ held }: { held: NeedActions[] }) {
+  held.push(useNeedActions());
+  return null;
+}
+
+describe("useNeedsYou", () => {
+  it("holds what needs the person: the open rows, the closed ones, and how many are closed", () => {
+    const { fake, render } = mount();
+    const seen: Async<NeedsYou>[] = [];
+    render(createElement(Seen, { seen, closed: 2 }));
+    act(() => fake.view(1, BODY));
+    expect([seen[0], fake.opened(1).args, seen.at(-1)]).toEqual([
+      { status: "loading" },
+      { closed: 2 },
+      {
+        status: "ready",
+        stale: false,
+        data: { closedCount: 4, open: BODY.lists.open, closed: [] },
+      },
+    ]);
+  });
+
+  it("leaves out a row it can't read, and logs it", () => {
+    const { fake, render } = mount();
+    const seen: Async<NeedsYou>[] = [];
+    render(createElement(Seen, { seen, closed: 0 }));
+    const odd = { ...row("x", "From another build"), tone: "shimmer" };
+    act(() =>
+      fake.view(1, { ...BODY, lists: { open: [odd, row("a", "Allow Bash")], closed: [] } }),
+    );
+    act(() => fake.changes(1, [{ op: "set", field: "closedCount", value: 5 }]));
+    expect([
+      openOf(seen.at(-1)).map((need) => need.id),
+      fake.logged.includes("a row of needs_you couldn't be read; it's left out"),
+    ]).toEqual([["a"], true]);
+  });
+
+  it("renders again only the row a change puts, and the list once", () => {
+    const { fake, render } = mount();
+    const renders: string[] = [];
+    render(createElement(Inbox, { renders }));
+    act(() => fake.view(1, BODY));
+    renders.length = 0;
+    act(() => fake.changes(1, [{ op: "put", list: "open", row: row("b", "Allow Edit, again") }]));
+    expect(renders).toEqual(["list", "b"]);
+  });
+});
+
+describe("useNeedRow", () => {
+  it("reads the view the list beside it opened, finding its closed rows", () => {
+    const { fake, render } = mount();
+    const renders: string[] = [];
+    render([
+      createElement(Seen, { key: "list", seen: [], closed: 2 }),
+      createElement(Need, { key: "z", id: "z", closed: 2, renders }),
+    ]);
+    act(() =>
+      fake.view(1, { ...BODY, lists: { ...BODY.lists, closed: [row("z", "Allowed Grep")] } }),
+    );
+    expect([fake.sent.filter((s) => s.type === "open").length, renders.at(-1)]).toEqual([
+      1,
+      "z:Allowed Grep",
+    ]);
+  });
+
+  it("renders again only when a change touches its own row, open or closed", () => {
+    const { fake, render } = mount();
+    const renders: string[] = [];
+    render([
+      createElement(Need, { key: "a", id: "a", closed: 0, renders }),
+      createElement(Need, { key: "b", id: "b", closed: 0, renders }),
+    ]);
+    act(() => fake.view(1, BODY));
+    renders.length = 0;
+    act(() =>
+      fake.changes(1, [
+        { op: "set", field: "closedCount", value: 5 },
+        { op: "drop", list: "open", id: "a" },
+      ]),
+    );
+    act(() => fake.changes(1, [{ op: "put", list: "closed", row: row("a", "Allowed Bash") }]));
+    expect(renders).toEqual(["a:none", "a:Allowed Bash"]);
+  });
+});
+
+describe("useNeedActions", () => {
+  it("posts each action to its route, each under a fresh key", async () => {
+    const { fake, render } = mount();
+    const held: NeedActions[] = [];
+    render(createElement(Actions, { held }));
+    const [actions] = held;
+    await actions?.answer("att_1", "allow");
+    await actions?.reply("att/2", "go on");
+    await actions?.resend("att_3");
+    await actions?.dismiss("att_4");
+    await actions?.dismissNotice("ntc_5");
+    expect(fake.sent.filter((s) => s.type === "act")).toEqual([
+      {
+        type: "act",
+        path: "/v1/attention/att_1/answer",
+        body: { decision: "allow" },
+        key: "key-1",
+      },
+      { type: "act", path: "/v1/attention/att%2F2/reply", body: { body: "go on" }, key: "key-2" },
+      { type: "act", path: "/v1/attention/att_3/resend", body: {}, key: "key-3" },
+      { type: "act", path: "/v1/attention/att_4/dismiss", body: {}, key: "key-4" },
+      { type: "act", path: "/v1/notices/ntc_5/dismiss", body: {}, key: "key-5" },
+    ]);
+  });
+
+  it("sends a key taken for an action on each try of it", async () => {
+    const { fake, render } = mount();
+    const held: NeedActions[] = [];
+    render(createElement(Actions, { held }));
+    const [actions] = held;
+    const key = actions?.newKey();
+    await actions?.answer("att_1", "deny", key);
+    await actions?.answer("att_1", "deny", key);
+    expect(fake.sent.filter((s) => s.type === "act").map((s) => s.key)).toEqual([key, key]);
+  });
+});
