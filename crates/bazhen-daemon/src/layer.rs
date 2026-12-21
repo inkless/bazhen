@@ -1339,7 +1339,8 @@ pub(crate) type AgentOpen = Arc<[(String, String)]>;
 /// # Errors
 ///
 /// A line naming the first it doesn't route on its method, the first only the human may use, and
-/// the first some of whose paths another route serves, which refuses an agent.
+/// the first some of whose paths another route serves, which refuses an agent, unless the layer
+/// opens that route to agents too.
 fn opened(layer: &Layer, own: &Routes, served: &[String]) -> Result<Vec<(String, String)>, String> {
     if layer.agent_open.is_empty() {
         return Ok(Vec::new());
@@ -1393,7 +1394,18 @@ fn opened(layer: &Layer, own: &Routes, served: &[String]) -> Result<Vec<(String,
             {
                 return Err(refused("which only the human may use"));
             }
-            if let Some(route) = served.iter().find(|route| lands_elsewhere(&pattern, route)) {
+            // A route the layer opens to agents itself takes them as meant: the guard then holds
+            // each to the method and route it opens.
+            let its_own = |route: &str| {
+                layer
+                    .agent_open
+                    .iter()
+                    .any(|(_, opened)| route.strip_prefix("/v1") == Some(*opened))
+            };
+            if let Some(route) = served
+                .iter()
+                .find(|route| lands_elsewhere(&pattern, route) && !its_own(route))
+            {
                 return Err(refused(&format!("where {route} serves some of its paths")));
             }
             Ok((method.to_owned(), pattern))
@@ -2436,6 +2448,8 @@ mod tests {
             .both("/agents/{id}/{what}", get(made))
             .both("/notes/{id}", get(made))
             .socket_only("/devices/mine/revoke", post(made))
+            .both("/kept/{id}", get(made))
+            .both("/kept/mine", post(made))
     }
 
     #[test]
@@ -2470,6 +2484,8 @@ mod tests {
                 opened(&[("POST", "/devices/mine/revoke")]),
                 opened(&[("GET", "/agents/{id}/{what}")]),
                 opened(&[("GET", "/notes/{id}")]),
+                opened(&[("GET", "/kept/{id}")]),
+                opened(&[("GET", "/kept/{id}"), ("POST", "/kept/mine")]),
             ],
             [
                 Ok(vec![("POST".to_owned(), "/v1/others/:id".to_owned())]),
@@ -2485,6 +2501,14 @@ mod tests {
                     "GET /notes/{id}",
                     "where /v1/notes/kept serves some of its paths",
                 ),
+                refused(
+                    "GET /kept/{id}",
+                    "where /v1/kept/mine serves some of its paths",
+                ),
+                Ok(vec![
+                    ("GET".to_owned(), "/v1/kept/:id".to_owned()),
+                    ("POST".to_owned(), "/v1/kept/mine".to_owned()),
+                ]),
             ]
         );
     }
