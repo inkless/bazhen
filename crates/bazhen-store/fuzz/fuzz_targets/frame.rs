@@ -22,6 +22,7 @@ const KEPT: EventKind = EventKind {
     name: "note.kept",
     entity: "note",
     streamed: &["title"],
+    human: "user",
 };
 
 const NOTES: Segment = Segment {
@@ -38,6 +39,7 @@ const LATER: EventKind = EventKind {
     name: "note.later",
     entity: "note",
     streamed: &[],
+    human: "user",
 };
 
 // A stored row of any type, the core's, a layer's or one this build doesn't know, holding any

@@ -43,6 +43,10 @@ pub struct EventKind {
     pub name: &'static str,
     pub entity: &'static str,
     pub streamed: &'static [&'static str],
+    /// The actor a layer's event of this type names the human by: `user`, as the core's own
+    /// events name the human, or `human`, as the core's task events did before the work layer
+    /// took them over, kept so their wire doesn't change.
+    pub human: &'static str,
 }
 
 const fn registered(
@@ -54,6 +58,19 @@ const fn registered(
         name,
         entity,
         streamed,
+        human: "user",
+    }
+}
+
+/// A task or assignment type, whose events name the human `human`, as the core's did.
+const fn of_tasks(
+    name: &'static str,
+    entity: &'static str,
+    streamed: &'static [&'static str],
+) -> EventKind {
+    EventKind {
+        human: "human",
+        ..registered(name, entity, streamed)
     }
 }
 
@@ -221,24 +238,24 @@ pub const EVENT_KINDS: &[EventKind] = &[
 /// of its fixtures, and test stand-ins for the work layer name them: the daemon's and the store's
 /// product code never does, so the core stays blind to which layer runs.
 pub const WORK_EVENT_KINDS: &[EventKind] = &[
-    registered(
+    of_tasks(
         "task.created",
         "task",
         &["title", "ownerAgentId", "parentTaskId", "delegatedFrom"],
     ),
-    registered("task.finished", "task", &["outcome"]),
-    registered(
+    of_tasks("task.finished", "task", &["outcome"]),
+    of_tasks(
         "task.owner_changed",
         "task",
         &["ownerAgentId", "delegatedFrom"],
     ),
-    registered("task.noted", "task", &["handoff", "role"]),
-    registered(
+    of_tasks("task.noted", "task", &["handoff", "role"]),
+    of_tasks(
         "assignment.granted",
         "assignment",
         &["taskId", "agentId", "role", "parentAssignmentId"],
     ),
-    registered("assignment.ended", "assignment", &["reason"]),
+    of_tasks("assignment.ended", "assignment", &["reason"]),
 ];
 
 /// The core's registered type named `name`.

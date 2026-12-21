@@ -131,7 +131,7 @@ impl From<serde_json::Error> for CreateTaskError {
 /// authority delegating would: it is made under the assignment on the parent that grants, which
 /// `granting_assignment` picks, and is refused one where the agent has none and doesn't own the
 /// parent. Who made it is kept with it as its event names its maker: the agent, or the human as
-/// `user`.
+/// `human`.
 ///
 /// # Errors
 ///
@@ -179,7 +179,7 @@ pub(crate) fn create_task(
             .clone()
             .map_or(Nullable::Null, Nullable::Value),
     };
-    let maker = task.caller.as_ref().map_or("user", AgentId::as_str);
+    let maker = task.caller.as_ref().map_or("human", AgentId::as_str);
     let event = record_created(tx, &id, &payload, maker)?;
     Ok(MadeTask {
         task_id: id,
@@ -519,25 +519,20 @@ mod tests {
     fn reads_a_brief_as_written_by_whoever_made_the_task_whoever_owns_it_now() {
         let daemon = daemon();
         let humans = made(&daemon, &task("human", None)).unwrap().task_id;
-        let cores = made(&daemon, &task("core", None)).unwrap().task_id;
         let agents = made(&daemon, &task("agent", Some(&daemon.to)))
             .unwrap()
             .task_id;
-        let (moved, made_by_core) = (agents.clone(), cores.clone());
+        let moved = agents.clone();
         daemon
             .runtime
-            .block_on(system(&daemon).write(move |tx| {
-                super::super::task_verbs::change_owner(tx, &moved, None, None)?;
-                // A task the core made names the human `human`.
-                tx.execute(
-                    "UPDATE tasks SET created_by = 'human' WHERE id = ?",
-                    [made_by_core.as_str()],
-                )?;
-                Ok::<_, AppendError>(())
-            }))
+            .block_on(
+                system(&daemon).write(move |tx| {
+                    super::super::task_verbs::change_owner(tx, &moved, None, None)
+                }),
+            )
             .unwrap()
             .unwrap();
-        assert_eq!(made_by(&daemon, &humans).0, "user");
+        assert_eq!(made_by(&daemon, &humans).0, "human");
         let missing = TaskId::mint(1, [9; 16]);
         let to = daemon.to.clone();
         let authors = daemon
@@ -546,14 +541,13 @@ mod tests {
                 let reads = TaskReads(db);
                 Ok((
                     reads.brief_author(&humans).unwrap(),
-                    reads.brief_author(&cores).unwrap(),
                     reads.brief_author(&agents).unwrap(),
                     reads.brief_author(&missing).is_err(),
                 ))
             }))
             .unwrap()
             .unwrap();
-        assert_eq!(authors, (None, None, Some(to), true));
+        assert_eq!(authors, (None, Some(to), true));
     }
 
     #[test]

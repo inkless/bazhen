@@ -390,7 +390,12 @@ impl Writer<'_> {
         }
         let payload = serde_json::to_string(&event.payload)?;
         let ts = crate::now();
-        let id = self.insert(host, &ts, kind, &event.entity_id, actor.as_str(), &payload)?;
+        // The human as the type names the human, so a type a layer took over keeps its wire.
+        let actor = match actor {
+            LayerActor::User => kind.human,
+            other => other.as_str(),
+        };
+        let id = self.insert(host, &ts, kind, &event.entity_id, actor, &payload)?;
         Ok(Recorded { id, ts })
     }
 
@@ -1739,6 +1744,7 @@ mod tests {
         name: "note.kept",
         entity: "note",
         streamed: &["title"],
+        human: "user",
     };
 
     const NOTES: crate::Segment = crate::Segment {

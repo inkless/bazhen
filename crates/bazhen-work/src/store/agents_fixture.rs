@@ -14,15 +14,12 @@
 
 use bazhen_daemon::testing::Daemon;
 use bazhen_protocol::ids::{AgentId, TaskId};
-use bazhen_protocol::tasks::AssignmentEndReason;
 use bazhen_store::AppendError;
 use rusqlite::types::ValueRef;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
-use super::task_events::{
-    AssignmentChange, TaskChange, change_assignment, change_task, end_assignments, end_descendants,
-};
+use super::task_events::{AssignmentChange, TaskChange, change_assignment, change_task};
 use super::tasks::record_created;
 use crate::testing::{acting, daemon, latest_event, on_store, system};
 
@@ -67,7 +64,10 @@ fn take(daemon: &Daemon, step: &Value) -> Result<u64, AppendError> {
     let job = move |tx: &bazhen_daemon::layer::LayerTx<'_>| match kind.as_str() {
         "task.created" => {
             let id: TaskId = decode(&Value::String(entity));
-            record_created(tx, &id, &decode(&payload), &actor)
+            // The human made it, as the core names the human in a task; TypeScript named the
+            // human `user`.
+            let maker = if actor == "user" { "human" } else { &actor };
+            record_created(tx, &id, &decode(&payload), maker)
         }
         "task.finished" => change_task(tx, &entity, None, &TaskChange::Finished(decode(&payload))),
         "task.owner_changed" => change_task(
@@ -130,17 +130,13 @@ fn lay_down(daemon: &Daemon, row: &Value, base: u64) {
     });
 }
 
-/// Ends the assignments of the agent `agent` closed at event `closed`, as the layer's close hook
-/// ends them.
+/// Runs the layer's close hook on the agent `agent` closed at event `closed`, as the core runs it
+/// in the write that records the close.
 fn close(daemon: &Daemon, agent: &str, closed: u64) {
-    let agent = agent.to_owned();
+    let agent = AgentId::parse(agent).unwrap();
     daemon
         .runtime
-        .block_on(system(daemon).write(move |tx| {
-            let reason = AssignmentEndReason::AgentClosed.as_str();
-            end_assignments(tx, closed, "agent_session_id", &agent, reason)?;
-            end_descendants(tx, closed)
-        }))
+        .block_on(system(daemon).write(move |tx| crate::task_lift::on_close(tx, &agent, closed)))
         .unwrap()
         .unwrap();
 }
@@ -276,6 +272,11 @@ fn takes_and_refuses_each_task_event_as_the_typescript_store_did_and_leaves_its_
         .map(|row| {
             let mut row: Map<String, Value> = decode(row);
             row.remove("host_id");
+            // TypeScript named the human `user`; a task's events name the human `human`, as the
+            // core's did.
+            if row["actor"] == "user" {
+                row["actor"] = "human".into();
+            }
             row["payload"] = serde_json::from_str(row["payload"].as_str().unwrap()).unwrap();
             row
         })

@@ -594,16 +594,19 @@ mod tests {
             name: "note.kept",
             entity: "note",
             streamed: &[],
+            human: "user",
         };
         const CREATED: EventKind = EventKind {
             name: "agent.closed",
             entity: "agent",
             streamed: &[],
+            human: "user",
         };
         const RENAMED: EventKind = EventKind {
             name: "note.renamed_terminal",
             entity: "terminal",
             streamed: &[],
+            human: "user",
         };
         let layers = [
             Segment {

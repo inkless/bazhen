@@ -158,6 +158,7 @@ mod tests {
         name: "note.kept",
         entity: "note",
         streamed: &["title"],
+        human: "user",
     };
 
     const fn layer(

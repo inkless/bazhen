@@ -154,8 +154,8 @@ impl TaskReads<'_, '_> {
         detail(self.0, task)
     }
 
-    /// Who wrote task `task`'s brief: the agent that made the task, or `None` for the human,
-    /// `user` as the layer's events name the human, `human` in a task the core made. It is read
+    /// Who wrote task `task`'s brief: the agent that made the task, or `None` for the human, who
+    /// made it as `human`, as the core and the layer each name the human in a task. It is read
     /// from who made the task, since the task's owner moves when a subtask moves up, and falls to
     /// no one when it reaches the human.
     ///
@@ -169,7 +169,7 @@ impl TaskReads<'_, '_> {
             [task.as_str()],
             |row| row.get(0),
         )?;
-        if actor == "user" || actor == "human" {
+        if actor == "human" {
             return Ok(None);
         }
         Ok(Some(serde_json::from_value(serde_json::Value::String(

@@ -306,11 +306,15 @@ fn rows(store: &Store, table: &str) -> Vec<Value> {
 }
 
 /// `row` with its payload read as JSON where it is an event of the stand-in layer's, whose payload
-/// is kept in order of key, not as TypeScript wrote it.
+/// is kept in order of key, not as TypeScript wrote it, and the human named `human` as the core
+/// named the human in a task's events, where TypeScript named the human `user`.
 fn by_value(mut row: Value) -> Value {
     let layer = row["type"].as_str().and_then(layer_kind).is_some();
     if let (true, Some(text)) = (layer, row["payload"].as_str()) {
         row["payload"] = decode(text);
+    }
+    if layer && row["actor"] == "user" {
+        row["actor"] = "human".into();
     }
     row
 }
