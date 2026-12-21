@@ -155,3 +155,22 @@ body {
 .bz-shell-rail-link[aria-current="page"] {
   background: var(--color-surface-selected);
 }
+
+/* The banner over what the daemon last said, at the head of the centre. */
+.bz-shell-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  background: var(--color-surface-raised);
+  border-block-end: 1px solid var(--color-border-strong);
+  color: var(--color-text);
+}
+
+/* It stays in view as the centre scrolls under it. */
+.bz-shell-banner-slot {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}

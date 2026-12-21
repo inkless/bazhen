@@ -42,13 +42,15 @@ function openShell(path: string) {
   container.id = "root";
   const root = createRoot(container);
   roots.push(root);
-  const { Provide } = fakeSubjects();
-  act(() => root.render(createElement(Provide, null, createElement(Shell, { screens: SCREENS }))));
+  const fake = fakeSubjects();
+  act(() =>
+    root.render(createElement(fake.Provide, null, createElement(Shell, { screens: SCREENS }))),
+  );
   /** What the centre shows: the screen's, or the shell's own not-found state. */
   const centre = () =>
     (container.querySelector("main output") ?? container.querySelector("main .empty-state"))
       ?.textContent ?? "";
-  return { centre, entries, container };
+  return { centre, entries, container, fake };
 }
 
 describe("the shell", () => {
@@ -407,5 +409,31 @@ describe("the shell's focus", () => {
     await settle();
     seen.push(focused());
     expect(seen).toEqual(["dialog", "centre"]);
+  });
+});
+
+describe("the shell's word of the daemon", () => {
+  it("says at the head of the centre when it can't reach the daemon", () => {
+    const { container, fake } = openShell("/tasks");
+    act(() => fake.down());
+    expect(container.querySelector("main > [role=status]")?.textContent).toBe(
+      "Can't reach Bazhen. Showing what it last said.",
+    );
+  });
+
+  it("leaves focus that a toast's control gave up to the page's bare ground there", async () => {
+    // The page's element for its overlays, where the toasts' region mounts, as index.html has it.
+    document.body.appendChild(document.createElement("div")).id = "overlays";
+    const { fake } = openShell("/tasks");
+    act(() => fake.anotherBuild());
+    const reload = [...document.querySelectorAll<HTMLElement>("#overlays .toast button")].find(
+      (button) => said(button) === "Reload",
+    );
+    act(() => reload?.focus());
+    const seen = [focused()];
+    act(() => reload?.blur());
+    await settle();
+    seen.push(focused());
+    expect(seen).toEqual(["Reload", "page"]);
   });
 });

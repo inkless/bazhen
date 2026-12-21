@@ -88,7 +88,7 @@ test("counts what's open on the page's title, and clears it once nothing is", as
   await expect(page).toHaveTitle(badged(before));
 });
 
-test("shows the daemon's refusal of an answer, and gives the row its actions back", async ({
+test("says the daemon's refusal of an answer in a toast, and gives the row its actions back", async ({
   page,
 }) => {
   const home = daemonHome();
@@ -107,7 +107,10 @@ test("shows the daemon's refusal of an answer, and gives the row its actions bac
   await answerOnSocket(home, approval.id, "allow");
   expect(await approval.decision).toBe("allow");
   await row.getByRole("button", { name: "Allow" }).click();
-  await expect(page.getByText(`attention item ${approval.id} is not open`)).toBeVisible();
+  // In the toasts' region, which React Aria names by how many it holds, not on the row.
+  const refusal = page.getByRole("region", { name: /^\d+ notifications?\.$/ }).getByRole("alert");
+  await expect(refusal).toContainText("Allow didn't go through for");
+  await expect(refusal).toContainText(`attention item ${approval.id} is not open`);
   await expect(row.getByRole("button", { name: "Allow" })).toBeEnabled();
 
   line.release();

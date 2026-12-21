@@ -1,7 +1,8 @@
 import { type ApprovalDecision, type NoticeDevice, SendMessageRequest } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
-import { type SubmitEvent, memo, useState } from "react";
+import { type SubmitEvent, memo, useCallback, useEffect, useRef, useState } from "react";
+import { useToast } from "../../shell/toasts.tsx";
 import { type NeedActions, type NeedRow, useNeedActions } from "../../subjects/needs-you.ts";
 import { waited } from "./waited.ts";
 
@@ -18,6 +19,10 @@ export function failureOf(error: unknown): string {
   if (typeof problem !== "object" || problem === null || !("message" in problem)) return FAILED;
   return typeof problem.message === "string" ? problem.message : FAILED;
 }
+
+/** Whom a row is about, for words away from it: its agent, else what it says, quoted. */
+export const whose = (row: NeedRow): string =>
+  row.agentLabel ?? `\u201c${row.device?.name ?? row.summary}\u201d`;
 
 export const pairedFrom = (device: NoticeDevice): string =>
   device.address === null ? device.origin : `${device.origin} from ${device.address}`;
@@ -44,7 +49,7 @@ function useAttempt(row: NeedRow, actions: NeedActions) {
       ? attempt
       : null;
   const pending = current !== null && current.failure === null;
-  const start = (next: Attempt) => {
+  const start = useCallback((next: Attempt) => {
     setAttempt(next);
     const settle = (failure: string | null) =>
       setAttempt((was) => (was === next ? { ...next, flying: false, failure } : was));
@@ -52,14 +57,39 @@ function useAttempt(row: NeedRow, actions: NeedActions) {
       () => settle(null),
       (error: unknown) => settle(failureOf(error)),
     );
-  };
+  }, []);
   const act = (label: string, run: (key: string) => Promise<void>) => {
     if (!pending) start({ label, key: actions.newKey(), run, row, flying: true, failure: null });
   };
-  const retry = () => {
-    if (current !== null) start({ ...current, row, flying: true, failure: null });
-  };
-  return { act, retry, pending, label: current?.label, failure: current?.failure ?? null };
+  useRefusalToast(current, row, start);
+  return { act, pending, label: current?.label };
+}
+
+/**
+ * Says a refused attempt in a toast that stays, naming whom its row is about, with a try again
+ * under the same key, made on the row as it is then. It closes once the attempt is tried again or
+ * replaced, or the row goes.
+ */
+function useRefusalToast(current: Attempt | null, row: NeedRow, start: (next: Attempt) => void) {
+  const { show, close } = useToast();
+  const latest = useRef(row);
+  useEffect(() => {
+    latest.current = row;
+  }, [row]);
+  const refused = current !== null && current.failure !== null ? current : null;
+  useEffect(() => {
+    if (refused === null) return undefined;
+    const words = refused.failure;
+    const key = show(`${refused.label} didn't go through for ${whose(refused.row)}.`, {
+      failure: true,
+      detail: words === null || words === FAILED ? undefined : words,
+      action: {
+        label: "Try again",
+        onAction: () => start({ ...refused, row: latest.current, flying: true, failure: null }),
+      },
+    });
+    return () => close(key);
+  }, [refused, show, close, start]);
 }
 
 /** What an approval asks to do: its command, else the file it acts on. */
@@ -75,12 +105,12 @@ function Detail({ row }: { row: NeedRow }) {
 
 /**
  * One row of what needs the person, with exactly the actions the daemon offers for it. An action
- * pressed stays pending until the view shows its row changed; a refusal shows on the row, with a
- * try again that can't do it twice.
+ * pressed stays pending until the view shows its row changed; a refusal shows in a toast, with a
+ * try again that can't do it twice, and the row offers its actions again.
  */
 export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRow; now: number }) {
   const actions = useNeedActions();
-  const { act, retry, pending, label, failure } = useAttempt(row, actions);
+  const { act, pending, label } = useAttempt(row, actions);
   const [replying, setReplying] = useState(false);
   const [text, setText] = useState("");
   const offers = (action: NeedRow["actions"][number]) => row.actions.includes(action);
@@ -165,16 +195,6 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
             Cancel
           </Button>
         </form>
-      )}
-      {failure !== null && (
-        <div className="need-failure" role="alert">
-          <span>
-            {label}: {failure}
-          </span>
-          <Button size="sm" onPress={retry}>
-            Try again
-          </Button>
-        </div>
       )}
     </li>
   );

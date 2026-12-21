@@ -1,5 +1,6 @@
 import type { GoneReason, ViewBody, ViewOp } from "@bazhen/protocol/web";
 import type { Client, ViewFrame, ViewRequest } from "../client/client.ts";
+import { createConnection } from "./connection.ts";
 import type { Stores } from "./hooks.ts";
 import { createViewStores } from "./views.ts";
 
@@ -24,20 +25,29 @@ function listen<T>(set: Set<T>) {
   };
 }
 
+/** Tells each of `listeners`, as the client would. */
+const say = (listeners: Set<() => void>) => () => {
+  for (const listener of listeners) listener();
+};
+
 /**
  * Stores over a client with no daemon, for the tests and stories of what sits above them: the
  * client records what it's asked, and hands its listeners the frames a test makes. An action
  * answers what `reply` makes of its path, once it settles if that's a promise. With `serve`, each
  * view opened is answered as the daemon would, after the open: a story can make no frames.
+ * `startsUp` false makes a client whose socket hasn't opened yet as the stores are made.
  */
 export function fakeStores(
   reply: (path: string) => unknown = () => ({ eventIds: [] }),
   serve?: Serve,
+  startsUp = true,
 ) {
   const sent: Sent[] = [];
   const frames = new Set<(frame: ViewFrame) => void>();
   const ups = new Set<() => void>();
   const downs = new Set<() => void>();
+  const unpaireds = new Set<() => void>();
+  const builds = new Set<() => void>();
   let keys = 0;
   const client: Client = {
     get: () => Promise.reject(new Error("the fake client reads nothing")),
@@ -65,9 +75,9 @@ export function fakeStores(
     onFrame: listen(frames),
     onUp: listen(ups),
     onDown: listen(downs),
-    onUnpaired: () => () => undefined,
-    onAnotherBuild: () => () => undefined,
-    isUp: () => true,
+    onUnpaired: listen(unpaireds),
+    onAnotherBuild: listen(builds),
+    isUp: () => startsUp,
     start: () => undefined,
     stop: () => undefined,
   };
@@ -91,7 +101,9 @@ export function fakeStores(
     clearTimeout: (timer) => globalThis.clearTimeout(timer),
     log,
   });
-  const stores: Stores = { client, views, log };
+  const connection = createConnection(client);
+  const stores: Stores = { client, views, connection, log };
+
   return {
     client,
     stores,
@@ -103,6 +115,14 @@ export function fakeStores(
     /** Sends `body` whole for `sub`'s latest open. */
     view: (sub: number, body: ViewBody) =>
       tell({ type: "view", sub, gen: opened(sub).gen, at: 1, body }),
+    /** The socket opens again, as the client tells. */
+    up: say(ups),
+    /** The socket drops, as the client tells. */
+    down: say(downs),
+    /** The daemon refuses this browser, as the client tells. */
+    unpair: say(unpaireds),
+    /** The daemon speaks another protocol, as the client tells. */
+    anotherBuild: say(builds),
     /** Sends `ops` for `sub`'s latest open. */
     changes: (sub: number, ops: ViewOp[]) =>
       tell({ type: "changes", sub, gen: opened(sub).gen, at: 2, ops }),

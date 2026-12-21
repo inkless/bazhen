@@ -12,12 +12,14 @@ import { followViewport } from "@bazhen/web-ui/viewport.ts";
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useNeedsYou } from "../subjects/needs-you.ts";
+import { ConnectionBanner, useAnotherBuildToast } from "./Connection.tsx";
 import { AppKeysProvider, useAppKey } from "./keys/AppKeys.tsx";
 import { ShortcutList } from "./keys/ShortcutList.tsx";
 import { type AppAction, chordFor } from "./keys/table.ts";
 import { navigate, RouteLink, usePath, useRoute } from "./router.tsx";
 import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
 import { useSizeClass } from "./size.ts";
+import { ToastsProvider } from "./toasts.tsx";
 
 /**
  * What fills the centre for each route, which the app hands the shell: it never imports a screen.
@@ -140,15 +142,20 @@ const isTab = (id: string): id is Tab => id === "needs-you" || id === "fleet" ||
  * are panels, each can be hidden, and a button over the centre shows it again. The centre shows
  * the screen the page's route names, or says no screen is there.
  */
-export function Shell({ screens }: { screens: Screens }) {
+export function Shell({ screens, reload = reloadPage }: { screens: Screens; reload?: () => void }) {
   return (
     <OverlayRoot container={OVERLAYS}>
-      <AppKeysProvider>
-        <Frame screens={screens} />
-      </AppKeysProvider>
+      <ToastsProvider>
+        <AppKeysProvider>
+          <Frame screens={screens} reload={reload} />
+        </AppKeysProvider>
+      </ToastsProvider>
     </OverlayRoot>
   );
 }
+
+/** Loads the page afresh, for a daemon of another build. */
+const reloadPage = () => window.location.reload();
 
 /** A region or control focus can leave or land on, as its ref holds it once drawn. */
 interface Landing {
@@ -168,6 +175,7 @@ function Centre({
 }) {
   return (
     <Landmark as="main" role="main" ref={landing} tabIndex={-1} className="bz-shell-centre">
+      <ConnectionBanner />
       {children}
     </Landmark>
   );
@@ -271,11 +279,12 @@ function closeByKey(close: () => void, back: Back) {
   back.current?.focus();
 }
 
-function Frame({ screens }: { screens: Screens }) {
+function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
   const path = usePath();
   const route = useRoute();
   const size = useSizeClass();
   useAppViewport();
+  useAnotherBuildToast(reload);
   const frame = useRef<HTMLDivElement>(null);
   // A drag over what can't scroll mustn't pan the page, as it would on a phone. Every class draws
   // the same frame element, so it is guarded once.
