@@ -138,6 +138,35 @@ fn hunk_counts(line: &str) -> Option<(usize, usize)> {
     Some((count(old)?, count(new)?))
 }
 
+/// What a break's refusal says of a patch `git apply` wouldn't take, from what git said (`said`,
+/// its stderr): that, one line, and that a commit's blocks apply as one patch, so one that fails
+/// refuses the commit's every break. Git's message cleanup is the last cause named.
+#[must_use]
+pub fn unapplied(said: &str) -> String {
+    let said = said
+        .lines()
+        .map(|l| {
+            let l = l.trim();
+            ["error: ", "fatal: ", "warning: "]
+                .iter()
+                .find_map(|p| l.strip_prefix(p))
+                .unwrap_or(l)
+        })
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join("; ");
+    let said = if said.is_empty() {
+        String::new()
+    } else {
+        format!(": {said}")
+    };
+    format!(
+        "doesn't apply to HEAD{said}. All of a commit's ```diff blocks apply as one patch, so a \
+         block that fails refuses them all, and hunks of two blocks that overlap conflict. If \
+         git's message cleanup collapsed its blank lines, commit it with --cleanup=verbatim"
+    )
+}
+
 /// A fenced block's lines as `git apply` should read them. Git's message cleanup strips the space
 /// a blank context line starts with. Inside a hunk `git apply` still reads the empty line as blank
 /// context, but at the end of the block it can't tell one from the blank lines before the fence,
@@ -415,6 +444,23 @@ mod tests {
     /// A commit's `git log --format=%H%x00%B%x00` record of `lines`.
     fn commit(hash: &str, lines: &[&str]) -> String {
         format!("{hash}\0{}\n\0", lines.join("\n"))
+    }
+
+    #[test]
+    fn says_what_git_said_on_one_line_and_that_a_commit_s_blocks_apply_as_one_patch() {
+        let said = "error: patch failed: x.ts:3\nerror: x.ts: patch does not apply\nwarning: odd";
+        assert_eq!(
+            unapplied(said),
+            "doesn't apply to HEAD: patch failed: x.ts:3; x.ts: patch does not apply; odd. All of a \
+             commit's ```diff blocks apply as one patch, so a block that fails refuses them \
+             all, and hunks of two blocks that overlap conflict. If git's message cleanup \
+             collapsed its blank lines, commit it with --cleanup=verbatim"
+        );
+    }
+
+    #[test]
+    fn leaves_out_the_colon_when_git_said_nothing() {
+        assert!(unapplied("  \n").starts_with("doesn't apply to HEAD. All of"));
     }
 
     #[test]

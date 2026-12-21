@@ -399,7 +399,9 @@ Every new test must be shown to fail without the code it covers.
   empty line inside a hunk as blank context, and of the empty lines before a closing fence keeps as
   context those the last hunk's header says it lacks. Cleanup also collapses consecutive blank
   lines, which nothing can undo, so a break that doesn't apply to HEAD says to commit with
-  `--cleanup=verbatim` if that is why.
+  `--cleanup=verbatim` if that is why. It first prints what `git apply` said, a file and a line
+  (`patch failed: path:line`), and that all of a commit's ` ```diff ` blocks apply as one
+  patch: a block that fails refuses them all, and hunks of two blocks that overlap conflict. That is `git apply`'s exit 1; any other failure of it is git's own, and ends the run saying what git said.
 
   The names are the limit of the support-code rule. A guard or a control may not break a file in a
   folder named `testing`, a file or folder whose name holds `fixture`, or a file in a folder named
