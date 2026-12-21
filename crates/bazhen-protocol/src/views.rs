@@ -588,6 +588,14 @@ pub struct NeedRow {
     /// What the agent is called, as [`agent_label`] says.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub agent_label: Option<String>,
+    /// What the agent is called where its project is drawn beside it, as [`agent_short_label`]
+    /// says; for an agent the store no longer has, as `agent_label`.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub agent_short_label: Option<String>,
+    /// The agent's project, cut as [`ROW_TEXT_MAX_BYTES`] says; none for a notice and for an
+    /// agent the store no longer has.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub project: Option<String>,
     pub summary: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
     pub opened_at: String,
@@ -656,15 +664,31 @@ crate::object::objects!(
 /// replace the web's folding of the event stream.
 #[must_use]
 pub fn agent_label(id: &str, name: &str, project: &str, ended: bool) -> String {
-    let start = id.char_indices().rev().nth(5).map_or(0, |(at, _)| at);
-    let short = id.get(start..).unwrap_or(id);
     if name.is_empty() {
-        format!("{project} ({short})")
+        format!("{project} ({})", short_id(id))
+    } else {
+        agent_short_label(id, name, ended)
+    }
+}
+
+/// What a screen calls an agent where its project is drawn beside it: as [`agent_label`] says,
+/// but an agent with no name is its short id alone, since its project is already there.
+#[must_use]
+pub fn agent_short_label(id: &str, name: &str, ended: bool) -> String {
+    if name.is_empty() {
+        short_id(id).to_owned()
     } else if ended {
-        format!("{name} ({short})")
+        format!("{name} ({})", short_id(id))
     } else {
         name.to_owned()
     }
+}
+
+/// An id's last six characters, as Unicode scalar values, or the whole of a shorter one.
+#[must_use]
+pub fn short_id(id: &str) -> &str {
+    let start = id.char_indices().rev().nth(5).map_or(0, |(at, _)| at);
+    id.get(start..).unwrap_or(id)
 }
 
 /// Why a body can't take an op. Names the rule broken, never a row.
@@ -1024,7 +1048,8 @@ mod tests {
     use super::strategy;
     use super::{
         ApplyError, BodyError, JsonObject, NeedRow, NeedsYouArgs, RESERVED, ViewBody,
-        ViewClientFrame, ViewName, ViewOp, ViewServerFrame, agent_label, apply, diff,
+        ViewClientFrame, ViewName, ViewOp, ViewServerFrame, agent_label, agent_short_label, apply,
+        diff,
     };
     use crate::redaction::hides_the_secret;
 
@@ -1237,6 +1262,21 @@ mod tests {
                 "dev (_éé😀ab)",
                 "bazhen (ab)"
             ]
+        );
+    }
+
+    #[test]
+    fn labels_an_agent_beside_its_project_by_its_name_and_a_nameless_one_by_its_short_id_alone() {
+        let id = "agent_0190000000007000800000abcdef";
+        assert_eq!(
+            [
+                agent_short_label(id, "dev", false),
+                agent_short_label(id, "dev", true),
+                agent_short_label(id, "", false),
+                agent_short_label(id, "", true),
+                agent_short_label("ab", "", false),
+            ],
+            ["dev", "dev (abcdef)", "abcdef", "abcdef", "ab"]
         );
     }
 
