@@ -85,9 +85,12 @@ describe("the shell", () => {
   });
 });
 
-/** What an element says: a button's label without its key hint, or its text. */
+/**
+ * What an element says: a button's label without its key hint, or its text. Only a button's own
+ * label is read, so focus fallen to the page reads as the page's text, never a button's.
+ */
 const said = (element: Element | null) =>
-  (element?.querySelector(".button-label") ?? element)?.textContent ?? "";
+  (element?.closest("button")?.querySelector(".button-label") ?? element)?.textContent ?? "";
 
 /** The shell's landmarks and controls that show in `container`, by role and name. */
 function regions(container: HTMLElement) {
