@@ -10,7 +10,7 @@ import {
 } from "@bazhen/protocol/web";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { Async } from "../store/async.ts";
-import { useStores, useView } from "../store/hooks.ts";
+import { type Stores, useStores, useView } from "../store/hooks.ts";
 import { type Row, type ViewRef, topics, viewRef } from "../store/views.ts";
 
 export type { NeedRow };
@@ -25,28 +25,39 @@ export interface NeedsYou {
 const VIEW = "needs_you";
 const LISTS = ["open", "closed"] as const;
 
-type Log = (message: string, detail?: unknown) => void;
+type Read = (raw: Row) => NeedRow | null;
+
+const readers = new WeakMap<Stores, Read>();
 
 /**
- * Each row the daemon sent, read once: a row no change touched stays the same object. A row this
- * build can't read, of a kind from another build say, is logged once and left out.
+ * How the app of `stores` reads each row the daemon sent, once: a row no change touched stays the
+ * same object. A row this build can't read, of a kind from another build say, is logged to that
+ * app's log once and left out. Each app keeps its own, so none holds rows for another.
  */
-const read = new WeakMap<Row, NeedRow | null>();
-
-function needRow(raw: Row, log: Log): NeedRow | null {
-  const held = read.get(raw);
+function readerOf(stores: Stores): Read {
+  const held = readers.get(stores);
   if (held !== undefined) return held;
-  const parsed = NeedRow.safeParse(raw);
-  const row = parsed.success ? parsed.data : null;
-  if (!parsed.success)
-    log("a row of needs_you couldn't be read; it's left out", { raw, error: parsed.error });
-  read.set(raw, row);
-  return row;
+  const read = new WeakMap<Row, NeedRow | null>();
+  const reader: Read = (raw) => {
+    const known = read.get(raw);
+    if (known !== undefined) return known;
+    const parsed = NeedRow.safeParse(raw);
+    const row = parsed.success ? parsed.data : null;
+    if (!parsed.success)
+      stores.log("a row of needs_you couldn't be read; it's left out", {
+        raw,
+        error: parsed.error,
+      });
+    read.set(raw, row);
+    return row;
+  };
+  readers.set(stores, reader);
+  return reader;
 }
 
-function needsYou(body: ViewBody, log: Log): NeedsYou {
+function needsYou(body: ViewBody, read: Read): NeedsYou {
   const count = body.fields.closedCount;
-  const rows = (list: string) => (body.lists[list] ?? []).flatMap((raw) => needRow(raw, log) ?? []);
+  const rows = (list: string) => (body.lists[list] ?? []).flatMap((raw) => read(raw) ?? []);
   return {
     closedCount: typeof count === "number" ? count : 0,
     open: rows("open"),
@@ -61,8 +72,8 @@ function useNeedsYouRef(closed: number): ViewRef {
 
 /** What needs the person, rendering again on each change; its rows keep their identity. */
 export function useNeedsYou(closed = 0): Async<NeedsYou> {
-  const { log } = useStores();
-  const select = useCallback((body: ViewBody) => needsYou(body, log), [log]);
+  const read = readerOf(useStores());
+  const select = useCallback((body: ViewBody) => needsYou(body, read), [read]);
   return useView(useNeedsYouRef(closed), select);
 }
 
@@ -73,7 +84,8 @@ export function useNeedsYou(closed = 0): Async<NeedsYou> {
  */
 export function useNeedRow(id: string, closed: number): NeedRow | undefined {
   const ref = useNeedsYouRef(closed);
-  const { views, log } = useStores();
+  const stores = useStores();
+  const { views } = stores;
   const subscribe = useCallback(
     (wake: () => void) => {
       const stops = LISTS.map((list) => views.watch(ref, topics.row(list, id), wake));
@@ -86,7 +98,7 @@ export function useNeedRow(id: string, closed: number): NeedRow | undefined {
   const raw = useSyncExternalStore(subscribe, () =>
     LISTS.map((list) => views.row(ref, list, id)).find((row) => row !== undefined),
   );
-  return raw === undefined ? undefined : (needRow(raw, log) ?? undefined);
+  return raw === undefined ? undefined : (readerOf(stores)(raw) ?? undefined);
 }
 
 /**

@@ -125,6 +125,16 @@ describe("useNeedsYou", () => {
     ]).toEqual([["a"], true]);
   });
 
+  it("logs a row it can't read to each app that reads it", () => {
+    const odd = { ...row("x", "From another build"), tone: "shimmer" };
+    const apps = [mount(), mount()];
+    for (const { fake, render } of apps) {
+      render(createElement(Seen, { seen: [], closed: 0 }));
+      act(() => fake.view(1, { ...BODY, lists: { open: [odd], closed: [] } }));
+    }
+    expect(apps.map(({ fake }) => fake.logged.length)).toEqual([1, 1]);
+  });
+
   it("renders again only the row a change puts, and the list once", () => {
     const { fake, render } = mount();
     const renders: string[] = [];
