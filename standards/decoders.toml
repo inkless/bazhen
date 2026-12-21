@@ -486,6 +486,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/hooks.rs::peer_of" = "reads the peer through Peers::read; parses no bytes"
 "crates/bazhen-daemon/src/harnesses.rs::served" = """\
   hands the environment the daemon captured to production as lookups by name; parses nothing"""
+"crates/bazhen-daemon/src/testing/daemon.rs::Daemon::try_edge_disagreements" = """\
+  a test seam, built only under the daemon's `testing` feature, which the leak gate keeps out of \
+  every shipped build: it reads the corpus the schema's xtask writes through serde_json's derive, \
+  and sends each case's body to a layer's route, whose own decoding it compares with the edge's"""
 "crates/bazhen-daemon/src/testing/stub_harness.rs::StubHarness::ingest" = """\
   the test stub's Harness::ingest, built only under the daemon's `testing` feature, which the \
   leak gate keeps out of every shipped build: it reads nothing of the report and answers that \
