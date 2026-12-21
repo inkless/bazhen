@@ -50,7 +50,7 @@ pub enum Usage {
     #[error(
         "usage: capped [--own-scope] --memory <n>G --time <n>m [--memory-kills-counted] -- \
          <command> [args...], or capped --test-binary [--memory <n>M] -- <binary> [args...], or \
-         capped --enclosed"
+         capped --enclosed, or capped --emit-self"
     )]
     Shape,
     #[error("a memory cap is a whole number of M or G, not \"{0}\"")]

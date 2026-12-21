@@ -89,6 +89,10 @@ pub const COUNTED_KILLS_FLAG: &str = "--memory-kills-counted";
 /// passes each of its test runs.
 pub const OWN_SCOPE_FLAG: &str = "--own-scope";
 
+/// capped's flag, alone, by which it hands over the binary it runs: it closes its stdout once it
+/// runs, so the caller can copy `/proc/<pid>/exe`, and it ends once its stdin closes.
+pub const EMIT_SELF_FLAG: &str = "--emit-self";
+
 /// The variable naming the file a capped run with a memory kill appends its command to, for
 /// falsify to read.
 pub const CAPPED_KILLS_ENV: &str = "BZ_CAPPED_KILLS";

@@ -202,15 +202,8 @@ fn install(rail_root: &Path, dir: &Path, env: &Env) -> Result<(), Unjudged> {
     let mut said = Vec::new();
     for mode in INSTALL_MODES {
         unless_stopped()?;
-        let out = Command::new(rail_root.join("scripts/xtask.sh"))
-            .args([
-                "capped",
-                "--memory",
-                RUN_MEMORY,
-                "--time",
-                INSTALL_TIME,
-                "--",
-            ])
+        let out = crate::pinned::capped(rail_root, env)?
+            .args(["--memory", RUN_MEMORY, "--time", INSTALL_TIME, "--"])
             .arg("pnpm")
             .args(INSTALL_ARGS)
             .arg(mode)

@@ -16,6 +16,7 @@ pub mod moved_targets;
 pub mod mutants;
 pub mod new_tests;
 pub mod nextest;
+pub mod pinned;
 pub mod port;
 pub mod related;
 pub mod renames;

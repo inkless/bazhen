@@ -843,6 +843,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-falsify/src/ledger.rs::read_all" = """\
   reads the ledgers falsify's own shards wrote only through serde_json's derive for Ledger, whose \
   fields are strings and integers, and compares their assignments as text, line by line"""
+"crates/bazhen-falsify/src/pinned.rs::digest_of" = """\
+  reads capped's executable, the verified one and the sealed copy of it, only to compare the two \
+  byte for byte, compare the copy's first four bytes to ELF's magic and hash it with sha2; parses \
+  nothing"""
 "crates/bazhen-falsify/src/runner.rs::Runner::capture_status" = """\
   reads back what a command it ran wrote to a file, as text for its caller; parses nothing"""
 "crates/bazhen-falsify/src/runner.rs::Runner::logged" = """\
