@@ -1,8 +1,27 @@
+/* The regions by size class (design-system.md §10). Layout widths, not tokens: the fleet rail
+   is 340px and Details beside the work 372px. Under large, Details is a sheet; under expanded,
+   the rail is too; compact is one column of tabs. */
 .bz-shell {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
   block-size: 100dvh;
+  overflow: hidden;
   background: var(--color-bg);
+}
+
+.bz-shell[data-size="large"] {
+  grid-template-columns: 340px minmax(0, 1fr) 372px;
+}
+
+.bz-shell[data-size="expanded"] {
+  grid-template-columns: 340px minmax(0, 1fr);
+}
+
+.bz-shell-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-8);
 }
 
 .bz-shell-rail {
