@@ -12,6 +12,14 @@ export function answered(path: string) {
   return /\/(?:reply|resend)$/.test(path) ? { eventIds: [], messageId: MESSAGE } : { eventIds: [] };
 }
 
+/** A paired phone, as a notice names it. */
+export const DEVICE = {
+  id: `dev_${"0".repeat(12)}7${"0".repeat(3)}8${"0".repeat(15)}`,
+  name: "Pixel",
+  origin: "http://bazhen.local:7900",
+  address: "192.168.1.20",
+};
+
 /** An open approval of agent "api", or what `over` makes of it. */
 export function needRow(id: string, over: Partial<NeedRow> = {}): NeedRow {
   return {

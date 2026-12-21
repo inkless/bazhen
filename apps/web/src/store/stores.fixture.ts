@@ -1,4 +1,4 @@
-import type { ViewBody, ViewOp } from "@bazhen/protocol/web";
+import type { GoneReason, ViewBody, ViewOp } from "@bazhen/protocol/web";
 import type { Client, ViewFrame, ViewRequest } from "../client/client.ts";
 import type { Stores } from "./hooks.ts";
 import { createViewStores } from "./views.ts";
@@ -8,6 +8,12 @@ export type Sent =
   | ({ type: "open" } & ViewRequest)
   | { type: "close"; sub: number }
   | { type: "act"; path: string; body: object; key: string };
+
+/** What a fake client answers a view's open with: its body, or why it's gone. */
+export type Served = { readonly body: ViewBody } | { readonly gone: GoneReason };
+
+/** How a fake client answers each view it's asked to open; `undefined` leaves the view loading. */
+export type Serve = (request: ViewRequest) => Served | undefined;
 
 function listen<T>(set: Set<T>) {
   return (listener: T) => {
@@ -19,11 +25,15 @@ function listen<T>(set: Set<T>) {
 }
 
 /**
- * Stores over a client with no daemon, for the tests of what sits above them: the client records
- * what it's asked, and hands its listeners the frames a test makes. An action answers what
- * `reply` makes of its path, once it settles if that's a promise.
+ * Stores over a client with no daemon, for the tests and stories of what sits above them: the
+ * client records what it's asked, and hands its listeners the frames a test makes. An action
+ * answers what `reply` makes of its path, once it settles if that's a promise. With `serve`, each
+ * view opened is answered as the daemon would, after the open: a story can make no frames.
  */
-export function fakeStores(reply: (path: string) => unknown = () => ({ eventIds: [] })) {
+export function fakeStores(
+  reply: (path: string) => unknown = () => ({ eventIds: [] }),
+  serve?: Serve,
+) {
   const sent: Sent[] = [];
   const frames = new Set<(frame: ViewFrame) => void>();
   const ups = new Set<() => void>();
@@ -38,7 +48,19 @@ export function fakeStores(reply: (path: string) => unknown = () => ({ eventIds:
         .then((made) => schema.parse(made));
     },
     newKey: () => `key-${++keys}`,
-    open: (request) => sent.push({ type: "open", ...request }),
+    open: (request) => {
+      sent.push({ type: "open", ...request });
+      const served = serve?.(request);
+      if (served === undefined) return;
+      const { sub, gen } = request;
+      queueMicrotask(() =>
+        tell(
+          "body" in served
+            ? { type: "view", sub, gen, at: 1, body: served.body }
+            : { type: "gone", sub, gen, reason: served.gone },
+        ),
+      );
+    },
     close: (sub) => sent.push({ type: "close", sub }),
     onFrame: listen(frames),
     onUp: listen(ups),

@@ -3,19 +3,12 @@ import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { failureOf } from "./NeedRowView.tsx";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
-import { answered, mounted, needRow, needsBody } from "./needs.fixture.ts";
+import { DEVICE, answered, mounted, needRow, needsBody } from "./needs.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { mount, unmount } = mounted();
 afterEach(unmount);
-
-const DEVICE = {
-  id: `dev_${"0".repeat(12)}7${"0".repeat(3)}8${"0".repeat(15)}`,
-  name: "Pixel",
-  origin: "http://bazhen.local:7900",
-  address: "192.168.1.20",
-};
 
 /** The screen over a fake client and host; `open` is the first view it asked for. */
 function screen(answer?: (path: string) => unknown) {

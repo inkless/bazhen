@@ -1,0 +1,131 @@
+import { ShownOnce, Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import type { Serve } from "../../subjects/subjects.fixture.ts";
+import { FakeApp } from "../app.fixture.tsx";
+import { NeedsYouScreen } from "./NeedsYou.tsx";
+import { DEVICE, needRow, needsBody } from "./needs.fixture.ts";
+
+export default { title: "Needs you", component: NeedsYouScreen } satisfies StoryMeta;
+
+const NOW = Date.parse("2026-12-20T10:05:00Z");
+
+/** What needs the person, in the daemon's order: what holds an agent up, then failures, then the rest. */
+const OPEN = [
+  needRow("approval", {
+    actions: ["allow", "deny"],
+    summary: "Run the migration against staging",
+    detail: {
+      command: "pnpm db:migrate --env staging",
+      cut: [],
+      cwd: "/home/dev/api",
+      path: null,
+      tool: "Bash",
+    },
+    openedAt: "2026-12-20T10:03:00Z",
+  }),
+  needRow("question", {
+    kind: "question",
+    label: "Question",
+    agentLabel: "reviewer",
+    actions: ["reply"],
+    summary: "Which branch should I rebase onto, main or release/2.4?",
+    openedAt: "2026-12-20T09:48:00Z",
+  }),
+  needRow("terminal", {
+    agentLabel: "docs",
+    summary: "Edit README.md",
+    answersInTerminal: true,
+    openedAt: "2026-12-20T08:30:00Z",
+  }),
+  needRow("undelivered", {
+    kind: "undeliverable",
+    label: "Not delivered",
+    tone: "danger",
+    actions: ["reply", "resend", "dismiss"],
+    summary: "Pause after the tests pass",
+    openedAt: "2026-12-19T16:00:00Z",
+  }),
+  needRow("paired", {
+    source: "notice",
+    kind: "device_paired",
+    label: "New device",
+    tone: "danger",
+    agentLabel: null,
+    device: DEVICE,
+    actions: ["dismiss"],
+    summary: "A device was paired",
+    openedAt: "2026-12-20T10:04:30Z",
+  }),
+];
+
+const CLOSED = [
+  needRow("allowed", {
+    tone: "neutral",
+    summary: "Install the new lint rules",
+    closeText: "answered here",
+    closedAt: "2026-12-20T09:40:00Z",
+  }),
+  needRow("dismissed", {
+    source: "notice",
+    kind: "device_paired",
+    label: "New device",
+    tone: "neutral",
+    agentLabel: null,
+    device: { ...DEVICE, name: "iPad" },
+    summary: "A device was paired",
+    closeText: "dismissed on this machine",
+    closedAt: "2026-12-20T09:10:00Z",
+  }),
+  needRow("replied", {
+    kind: "question",
+    label: "Question",
+    tone: "neutral",
+    agentLabel: "reviewer",
+    summary: "Should the retry wait double each time?",
+    closeText: "replied",
+    closedAt: "2026-12-20T08:55:00Z",
+  }),
+];
+
+/** The open rows, and as many of the closed as the view asks for. */
+const serveOpen: Serve = ({ args }) => ({
+  body: needsBody(OPEN, CLOSED.slice(0, Number(args["closed"] ?? 0)), CLOSED.length),
+});
+
+/** Before the view's first answer, once the skeleton has shown; notify not yet asked. */
+export const Loading = () => (
+  <FakeApp permission="default">
+    <ShownOnce selector='[role="status"]'>
+      <NeedsYouScreen now={NOW} />
+    </ShownOnce>
+  </FakeApp>
+);
+
+/** Nothing open or closed; notify not yet asked. */
+export const Empty = () => (
+  <FakeApp permission="default" serve={() => ({ body: needsBody([]) })}>
+    <NeedsYouScreen now={NOW} />
+  </FakeApp>
+);
+
+/** The daemon can't send the view. */
+export const ViewFailed = () => (
+  <FakeApp serve={() => ({ gone: "too_large" })}>
+    <NeedsYouScreen now={NOW} />
+  </FakeApp>
+);
+
+/** One of each kind of row, with notifications blocked, and closed rows not yet asked for. */
+export const Open = () => (
+  <FakeApp permission="denied" serve={serveOpen}>
+    <NeedsYouScreen now={NOW} />
+  </FakeApp>
+);
+
+/** "Show closed" pressed: the latest closed rows, under the open ones. */
+export const ClosedShown = () => (
+  <FakeApp permission="denied" serve={serveOpen}>
+    <Pressed names={[`Show closed (${String(CLOSED.length)})`]}>
+      <NeedsYouScreen now={NOW} />
+    </Pressed>
+  </FakeApp>
+);

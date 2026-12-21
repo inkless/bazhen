@@ -5,7 +5,7 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Async } from "./async.ts";
 import { StoresContext, useView, useViewBody, useViewField, useViewOrder } from "./hooks.ts";
-import { fakeStores } from "./stores.fixture.ts";
+import { type Serve, fakeStores } from "./stores.fixture.ts";
 import { viewRef } from "./views.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -16,8 +16,8 @@ afterEach(() => {
 });
 
 /** Renders under stores fed by a fake client, in a page of its own. */
-function mount() {
-  const fake = fakeStores();
+function mount(serve?: Serve) {
+  const fake = fakeStores(undefined, serve);
   const root = createRoot(document.createElement("div"));
   roots.push(root);
   const render = (node: ReactNode) =>
@@ -41,6 +41,15 @@ function Order({ seen }: { seen: unknown[] }) {
   return null;
 }
 
+function Status({ seen }: { seen: string[] }) {
+  seen.push(useViewBody(viewRef("fleet", {})).status);
+  return null;
+}
+
+/** Serves needs_you its body; any other view is gone. */
+const serveNeedsYouAlone: Serve = (request) =>
+  request.view === "needs_you" ? { body: BODY } : { gone: "unknown_view" };
+
 let selected = 0;
 function countLists(body: ViewBody): number {
   selected++;
@@ -58,6 +67,22 @@ function Lists({ seen, tick }: { seen: Async<number>[]; tick: number }) {
 }
 
 describe("the store's hooks", () => {
+  it("hear what a fake client serves each view it opens, after the open", async () => {
+    const { render } = mount(serveNeedsYouAlone);
+    const counts: unknown[] = [];
+    const statuses: string[] = [];
+    await act(async () =>
+      render([
+        createElement(Count, { key: "count", seen: counts }),
+        createElement(Status, { key: "status", seen: statuses }),
+      ]),
+    );
+    expect([counts, statuses]).toEqual([
+      [undefined, 1],
+      ["loading", "error"],
+    ]);
+  });
+
   it("read a field, and render again when a change sets it", () => {
     const { fake, render } = mount();
     const seen: unknown[] = [];
