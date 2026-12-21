@@ -8,7 +8,8 @@ and the widgets are `docs/standards/ui.md`.
 concept, in `apps/poc`; the app described here is written fresh beside it (§10), and where this
 says `apps/web` it means the new app. `apps/web` holds its folder rules (§9), its client, store and
 host, `createApp`, its first subject, `useNeedsYou()` (§3–§5), and its first screen, Needs you
-(`screens/needs-you/`), with the badge and notifier the app mounts once (`NeedsYouSignals`).
+(`screens/needs-you/`), with its badge and notifier (`NeedsYouSignals`), which the app will mount
+once _(planned)_: nothing mounts it yet.
 `apps/electron` doesn't exist yet, and every other piece not on main yet is marked _(planned)_
 where it appears, with what stands today.
 
