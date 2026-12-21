@@ -44,7 +44,9 @@ use crate::tasks::{
     UnassignTaskRequest,
 };
 use crate::terminals::TerminalScreen;
-use crate::views::{NeedsYouArgs, NeedsYouView, ViewClientFrame, ViewResponse, ViewServerFrame};
+use crate::views::{
+    KeysArgs, KeysView, NeedsYouArgs, NeedsYouView, ViewClientFrame, ViewResponse, ViewServerFrame,
+};
 use crate::waits::{WaitRequest, WaitResponse};
 
 /// A generator of the protocol's dialect: JSON Schema 2020-12, each named type under `$defs`, each
@@ -173,6 +175,8 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<TaskDetail>(),
         generator.subschema_for::<UnassignTaskRequest>(),
         generator.subschema_for::<UnlinkShellRequest>(),
+        generator.subschema_for::<KeysArgs>(),
+        generator.subschema_for::<KeysView>(),
         generator.subschema_for::<NeedsYouArgs>(),
         generator.subschema_for::<NeedsYouView>(),
         generator.subschema_for::<ViewClientFrame>(),

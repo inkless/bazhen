@@ -21,6 +21,13 @@ use crate::ids::AgentId;
 use crate::mail::{ApprovalDetail, AttentionAction};
 use crate::notices::NoticeDevice;
 
+mod keys;
+
+pub use keys::{
+    KEY_ACTIONS_MAX, KEY_PROBLEMS_SHOWN, KEYS, KeyBindingRow, KeyProblemRow, KeysArgs, KeysFields,
+    KeysLists, KeysView,
+};
+
 /// The largest frame an app sends on `/v1/views`.
 pub const VIEW_CLIENT_FRAME_MAX_BYTES: usize = 1024;
 

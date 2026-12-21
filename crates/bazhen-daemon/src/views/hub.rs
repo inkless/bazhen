@@ -326,7 +326,7 @@ impl Peer {
 /// A frame for a socket's writer, and the subscription whose `changes` it carries, if it carries
 /// any: a slow socket drops them.
 pub(crate) struct Frame {
-    message: Message,
+    pub(super) message: Message,
     changes_of: Option<u32>,
 }
 

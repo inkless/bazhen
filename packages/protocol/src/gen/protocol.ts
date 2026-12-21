@@ -240,6 +240,18 @@ export type HttpCallers = z.infer<typeof HttpCallers>;
 export const IdempotencyKey = z.string().min(1, { message: "idempotencyKey is 1 to 200 characters, and doesn't start with layer:" }).max(200, { message: "idempotencyKey is 1 to 200 characters, and doesn't start with layer:" }).regex(new RegExp("^(?!layer:)"), { message: "idempotencyKey is 1 to 200 characters, and doesn't start with layer:" });
 export type IdempotencyKey = z.infer<typeof IdempotencyKey>;
 
+export const KeyBindingRow = z.object({ chords: z.array(z.string().max(64)).max(4), id: z.string().max(64) });
+export type KeyBindingRow = z.infer<typeof KeyBindingRow>;
+
+export const KeyProblemRow = z.object({ id: z.string(), key: z.string(), problem: z.string() });
+export type KeyProblemRow = z.infer<typeof KeyProblemRow>;
+
+export const KeysArgs = z.object({});
+export type KeysArgs = z.infer<typeof KeysArgs>;
+
+export const KeysFields = z.object({ problemCount: z.number().int().min(0).max(9007199254740991) });
+export type KeysFields = z.infer<typeof KeysFields>;
+
 export const KeysProblem = z.object({ key: z.string(), problem: z.string() });
 export type KeysProblem = z.infer<typeof KeysProblem>;
 
@@ -615,6 +627,9 @@ export type HookReply = z.infer<typeof HookReply>;
 export const HookRequest = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), event: HookEvent, payload: z.unknown(), pid: z.number().int().min(-9007199254740991).max(9007199254740991), ppid: z.number().int().min(-9007199254740991).max(9007199254740991), protocolVersion: ProtocolVersion });
 export type HookRequest = z.infer<typeof HookRequest>;
 
+export const KeysLists = z.object({ app: z.array(KeyBindingRow).max(200), problems: z.array(KeyProblemRow).max(20) });
+export type KeysLists = z.infer<typeof KeysLists>;
+
 export const KeysResponse = z.object({ app: z.array(AppKey), problems: z.array(KeysProblem), terminal: z.array(TerminalKey) });
 export type KeysResponse = z.infer<typeof KeysResponse>;
 
@@ -776,6 +791,9 @@ export type HolderExited = z.infer<typeof HolderExited>;
 
 export const HolderHelloReply = z.object({ alternate: z.boolean(), childPid: z.number().int().min(1).max(9007199254740991), childStart: z.number().int().min(0).max(9007199254740991), engine: z.boolean().optional(), exit: HolderExitStatus.nullable(), generation: z.number().int().min(0).max(9007199254740991), historyLines: z.number().int().min(0).max(9007199254740991), holderPid: z.number().int().min(1).max(9007199254740991), holderStart: z.number().int().min(0).max(9007199254740991), offset: z.number().int().min(0).max(9007199254740991), protocol: HolderVersions, size: HolderSize, tags: HolderTags, terminalId: HolderTerminalId, title: z.string().refine(checks.wellFormed, checks.wellFormed.message), version: HolderProtocolVersion, writer: z.boolean() });
 export type HolderHelloReply = z.infer<typeof HolderHelloReply>;
+
+export const KeysView = z.object({ fields: KeysFields, lists: KeysLists });
+export type KeysView = z.infer<typeof KeysView>;
 
 export const NeedRow = z.object({ actions: z.array(AttentionAction), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), agentLabel: z.string().nullable(), answersInTerminal: z.boolean(), closeText: z.string().nullable(), closedAt: Timestamp.nullable(), detail: ApprovalDetail.nullable(), device: NoticeDevice.nullable(), id: z.string(), kind: z.string(), label: z.string(), openedAt: Timestamp, source: NeedSource, summary: z.string(), tone: Tone });
 export type NeedRow = z.infer<typeof NeedRow>;

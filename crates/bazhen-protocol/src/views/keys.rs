@@ -1,0 +1,114 @@
+//! `keys`: the human's app key bindings from `keys.toml`, over which each app keeps its defaults,
+//! and what of the file wasn't used. A terminal's bindings aren't here: their text is what the
+//! human wrote for a program.
+
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+/// The view of the key bindings.
+pub const KEYS: &str = "keys";
+
+/// The most problems the `keys` view shows; its count has them all.
+pub const KEY_PROBLEMS_SHOWN: usize = 20;
+
+/// The most actions the `keys` view serves, the first by name; a problem says how many it left out.
+pub const KEY_ACTIONS_MAX: usize = 200;
+
+/// The `keys` view's args: it takes none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "KeysArgs")]
+pub struct KeysArgs {}
+
+/// The `keys` view: what an app lays over its default keys.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "KeysView")]
+pub struct KeysView {
+    pub fields: KeysFields,
+    pub lists: KeysLists,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "KeysFields", rename_all = "camelCase")]
+pub struct KeysFields {
+    /// How many problems the file has, all of them, of which `problems` shows the first
+    /// [`KEY_PROBLEMS_SHOWN`].
+    pub problem_count: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "KeysLists")]
+pub struct KeysLists {
+    /// The actions the file binds, by name. An app says which it has none of.
+    #[cfg_attr(feature = "schema", schemars(length(max = KEY_ACTIONS_MAX)))]
+    pub app: Vec<KeyBindingRow>,
+    #[cfg_attr(feature = "schema", schemars(length(max = KEY_PROBLEMS_SHOWN)))]
+    pub problems: Vec<KeyProblemRow>,
+}
+
+/// An app action's chords, which replace the app's default ones; none unbinds the action.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "KeyBindingRow")]
+pub struct KeyBindingRow {
+    /// The action's name.
+    #[cfg_attr(feature = "schema", schemars(length(max = crate::keys::ACTION_NAME_MAX)))]
+    pub id: String,
+    #[cfg_attr(
+        feature = "schema",
+        schemars(length(max = crate::keys::ACTION_CHORDS_MAX), inner(length(max = crate::keys::CHORD_MAX)))
+    )]
+    pub chords: Vec<String>,
+}
+
+/// An entry of the file that was skipped, or the whole file, and why; never what it held.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "KeyProblemRow")]
+pub struct KeyProblemRow {
+    /// Its place among the file's problems, since two entries may be shown under one key, or `app`
+    /// for the actions past [`KEY_ACTIONS_MAX`].
+    pub id: String,
+    /// As [`crate::keys::KeysProblem`]'s, cut to fit a row.
+    pub key: String,
+    /// Why, cut to fit a row.
+    pub problem: String,
+}
+
+/// A key the file got wrong is what the human wrote, and may be anything: this shows its place.
+impl fmt::Debug for KeyProblemRow {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("KeyProblemRow")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
+}
+
+crate::object::objects!(
+    KeysArgs,
+    KeysView,
+    KeysFields,
+    KeysLists,
+    KeyBindingRow,
+    KeyProblemRow,
+);
+
+#[cfg(test)]
+mod tests {
+    use super::KeyProblemRow;
+    use crate::redaction::hides_the_secret;
+
+    #[test]
+    fn a_key_problem_shows_its_place_but_never_the_key_or_why() {
+        let row = KeyProblemRow {
+            id: "7".to_owned(),
+            key: "app.s3cret".to_owned(),
+            problem: "\"s3cret\" isn't a key".to_owned(),
+        };
+        hides_the_secret(&row, &["7"]);
+    }
+}

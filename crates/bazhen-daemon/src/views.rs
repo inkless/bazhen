@@ -8,6 +8,7 @@
 //! error's kind.
 
 mod hub;
+mod keys;
 mod pass;
 mod route;
 
@@ -15,7 +16,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bazhen_protocol::views::{BodyError, JsonObject, NEEDS_YOU, NeedsYouArgs, ViewBody};
+use bazhen_protocol::views::{
+    BodyError, JsonObject, KEYS, KeysArgs, NEEDS_YOU, NeedsYouArgs, ViewBody,
+};
 use bazhen_store::{Kinds, Reads, ViewError, ViewerClass};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -27,6 +30,7 @@ pub(crate) use pass::follow;
 pub(crate) use route::{one, socket};
 
 use crate::attention::Inbox;
+use crate::keys::Keys;
 use crate::routes::Shared;
 
 /// A body larger than this, serialized, is not sent: its subscriptions are closed as too large.
@@ -60,22 +64,30 @@ pub(crate) struct Spec {
 }
 
 /// The core's views.
-const CORE: &[Spec] = &[Spec {
-    name: NEEDS_YOU,
-    args: canonical::<NeedsYouArgs>,
-    build: needs_you,
-}];
+const CORE: &[Spec] = &[
+    Spec {
+        name: NEEDS_YOU,
+        args: canonical::<NeedsYouArgs>,
+        build: needs_you,
+    },
+    Spec {
+        name: KEYS,
+        args: canonical::<KeysArgs>,
+        build: keys::build,
+    },
+];
 
 /// The view named `name`, if this daemon serves one.
 pub(crate) fn spec(name: &str) -> Option<&'static Spec> {
     CORE.iter().find(|spec| spec.name == name)
 }
 
-/// What a builder reads besides the store: what the hooks hold for each open item, and the event
-/// types the store's events may have.
+/// What a builder reads besides the store: what the hooks hold for each open item, the event
+/// types the store's events may have, and the human's key bindings.
 pub(crate) struct Inputs {
     inbox: Inbox,
     kinds: Arc<Kinds>,
+    keys: Arc<Keys>,
 }
 
 /// The inputs by what they are, not what they hold.
@@ -91,6 +103,7 @@ impl Inputs {
         Self {
             inbox: Inbox(Arc::clone(&shared.hooks.approvals), Arc::clone(&kinds)),
             kinds,
+            keys: Arc::clone(&shared.keys),
         }
     }
 }

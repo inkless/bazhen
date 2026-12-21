@@ -4,6 +4,8 @@
 use std::fs;
 
 use bazhen_protocol::keys::{AppKey, KeysProblem, KeysResponse, TerminalKey};
+use bazhen_protocol::views::ViewResponse;
+use serde_json::json;
 
 use crate::support::{Daemon, Res};
 
@@ -75,4 +77,48 @@ fn serves_keys_toml_to_the_human_as_it_changes_and_none_of_it_to_an_agent() {
         Ok(())
     };
     daemon.explained(run()).unwrap();
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn serves_the_keys_view_as_keys_toml_changes_with_no_terminals_text_and_never_to_an_agent()
+-> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let daemon = Daemon::start()?;
+    let view = || -> Res<serde_json::Value> {
+        let read: ViewResponse = daemon.call("GET", "/v1/views/keys", None::<&()>)?.json()?;
+        Ok(serde_json::to_value(read.body)?)
+    };
+    let empty = view()?;
+    fs::write(
+        daemon.home.join("config/keys.toml"),
+        format!(
+            "[app]\ngoto = \"Mod+J\"\nGoto = \"mod+x\"\n[terminal]\n\"ctrl+a\" = \"{SECRET}\"\n"
+        ),
+    )?;
+    let written = view()?;
+    let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"])?;
+    let token = daemon.token_of(&agent)?;
+    let as_agent = [("bazhen-agent-token", token.as_str())];
+    let refused = daemon.call_with("GET", "/v1/views/keys", &as_agent, None::<&()>)?;
+    assert_eq!(
+        empty,
+        json!({ "fields": { "problemCount": 0 }, "lists": { "app": [], "problems": [] } })
+    );
+    assert_eq!(
+        written,
+        json!({
+            "fields": { "problemCount": 1 },
+            "lists": {
+                "app": [{ "id": "goto", "chords": ["mod+j"] }],
+                "problems": [{
+                    "id": "0",
+                    "key": "app.Goto",
+                    "problem": "an action's name is lowercase words joined by dots, as agent.next",
+                }],
+            },
+        })
+    );
+    assert_eq!(refused.status, 403, "{}", refused.text());
+    Ok(())
 }

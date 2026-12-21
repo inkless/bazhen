@@ -1,0 +1,23 @@
+{
+  "$id": "KeyBindingRow",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "chords": {
+      "items": {
+        "maxLength": 64,
+        "type": "string"
+      },
+      "maxItems": 4,
+      "type": "array"
+    },
+    "id": {
+      "maxLength": 64,
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "chords"
+  ],
+  "type": "object"
+}
