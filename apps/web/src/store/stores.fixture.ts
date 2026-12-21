@@ -57,8 +57,10 @@ export function fakeStores(reply: (path: string) => unknown = () => ({ eventIds:
     for (const listener of frames) listener(frame);
   };
   const logged: string[] = [];
-  const log = (message: string) => {
+  const details: unknown[] = [];
+  const log = (message: string, detail?: unknown) => {
     logged.push(message);
+    details.push(detail);
   };
   const views = createViewStores(client, {
     setTimeout: (run, ms) => globalThis.setTimeout(run, ms),
@@ -71,6 +73,7 @@ export function fakeStores(reply: (path: string) => unknown = () => ({ eventIds:
     stores,
     sent,
     logged,
+    details,
     opened,
     tell,
     /** Sends `body` whole for `sub`'s latest open. */
