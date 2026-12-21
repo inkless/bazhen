@@ -7,12 +7,12 @@ import pocConfig from "../apps/poc/vite.config.ts";
 import webConfig from "../apps/web/vite.config.ts";
 import { SHIPPED_NOTICE, SYMBOLS_FILE, TEXT_FACES, textFile } from "./terminal-font.ts";
 import { fontFolders, licenceOut, pinOf } from "./tokens.ts";
+import { WEB_PUBLIC, webPublicDir } from "./web-public.ts";
 
 type Vite = typeof import("../apps/web/node_modules/vite/dist/node/index.js");
 type Config = import("../apps/web/node_modules/vite/dist/node/index.js").UserConfig;
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const PUBLIC = "apps/web/public";
 const scratch = mkdtempSync(join(tmpdir(), "bz-web-build-"));
 
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -54,11 +54,11 @@ async function build(app: string, config: Config): Promise<Built> {
 const notices = new Map<string, string>([
   ...fontFolders(ROOT).flatMap((folder) => {
     const pin = pinOf(folder);
-    const notice = posix.relative(PUBLIC, licenceOut(pin.family));
+    const notice = posix.relative(WEB_PUBLIC, licenceOut(pin.family));
     return pin.faces.map((face) => [face.file, notice] as const);
   }),
   ...[...TEXT_FACES.map(textFile), SYMBOLS_FILE].map(
-    (file) => [file, relative(join(ROOT, PUBLIC), SHIPPED_NOTICE)] as const,
+    (file) => [file, relative(webPublicDir, SHIPPED_NOTICE)] as const,
   ),
 ]);
 
@@ -114,7 +114,7 @@ describe.each(APP_NAMES)("apps/%s's build", (app) => {
     expect(fonts.map(sourceOf).toSorted()).toEqual([...notices.keys()].toSorted());
     expect(unlicensed(files)).toEqual([]);
     // Control: a build without the mono faces' notice leaves them unlicensed.
-    const mono = relative(join(ROOT, PUBLIC), SHIPPED_NOTICE);
+    const mono = relative(webPublicDir, SHIPPED_NOTICE);
     expect(unlicensed(files.filter((f) => f !== mono))).toHaveLength(TEXT_FACES.length + 1);
   });
 

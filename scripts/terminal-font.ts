@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./is-main.ts";
+import { webPublicDir } from "./web-public.ts";
 import { readWoff2, sha256 } from "./woff2.ts";
 
 export const RELEASE = "v3.5.1";
@@ -23,9 +24,7 @@ export const FONT_DIR = fileURLToPath(new URL("../packages/web-ui/src/font/", im
 /** The licence notice, beside the faces it covers. */
 export const NOTICE = join(FONT_DIR, "LICENSE.txt");
 /** The notice's copy that ships with the page, which serves only `public/`. */
-export const SHIPPED_NOTICE = fileURLToPath(
-  new URL("../apps/web/public/fonts/LICENSE.txt", import.meta.url),
-);
+export const SHIPPED_NOTICE = join(webPublicDir, "fonts", "LICENSE.txt");
 
 /** The upstream Mono faces, and what each is cut into. */
 export const TEXT_FACES = ["Regular", "Bold", "Italic", "BoldItalic"] as const;

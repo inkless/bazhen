@@ -18,6 +18,7 @@ import {
   rawSignalCalls,
 } from "./signal-paths.ts";
 import { STANDARDS_LISTS } from "./standards.ts";
+import { WEB_PUBLIC } from "./web-public.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const failures: string[] = [];
@@ -169,7 +170,7 @@ const TOKEN_FILES = new Set([TOKENS_CSS, "packages/web-ui/src/token-sheet.ts"]);
  * The app icon, which the browser and the OS draw as an image outside any page, where no token
  * resolves. docs/standards/ui.md, under Adding a colour, names the palette steps it holds.
  */
-const ICON_FILES = new Set(["apps/web/public/icon.svg"]);
+const ICON_FILES = new Set([`${WEB_PUBLIC}/icon.svg`]);
 
 /** The custom properties a stylesheet declares, wherever it declares them. */
 export function declaredTokens(css: string): Set<string> {
