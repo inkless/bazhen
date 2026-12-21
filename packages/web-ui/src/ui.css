@@ -988,3 +988,65 @@ pre {
     border-color: CanvasText;
   }
 }
+
+/* A load past its delay: bars where the content will be. */
+.skeleton {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-12) 0;
+}
+
+.skeleton-row {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.skeleton-bar {
+  display: block;
+  height: var(--space-12);
+  border-radius: var(--radius-xs);
+  background: var(--color-surface-hover);
+}
+
+.skeleton-bar[data-width="short"] {
+  width: 30%;
+}
+
+.skeleton-bar[data-width="long"] {
+  width: 80%;
+}
+
+@media (forced-colors: active) {
+  .skeleton-bar {
+    border: var(--stroke-hairline) solid CanvasText;
+  }
+}
+
+/* A list or a screen with nothing in it, and what comes next. */
+.empty-state,
+.error-state {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-8);
+  padding: var(--space-16) 0;
+}
+
+.empty-state-title {
+  margin: 0;
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+  color: var(--color-text);
+}
+
+.empty-state-next {
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+  color: var(--color-text-secondary);
+}
+
+.error-state-message {
+  margin: 0;
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+  color: var(--color-tone-danger-fg);
+}
