@@ -64,15 +64,15 @@ test("a medium window's fleet drawer opens beside its strip, leaving the strip i
   await strip.getByRole("button", { name: "Fleet" }).click();
   const drawer = page.getByRole("dialog", { name: "Fleet" });
   await expect(drawer.getByRole("navigation", { name: "Rail" })).toBeVisible();
-  // Whether the drawer rests beside the strip, and how wide each is: a sheet's slide may stop up
-  // to a pixel short of its edge, as web-ui's Sheet allows.
+  // Whether the drawer rests beside the strip, and how wide each is: at rest it is exactly there,
+  // so only a fraction of a pixel, from a scaled layout, is let through.
   await expect
     .poll(async () => {
       const [beside, opened] = await Promise.all([strip.boundingBox(), drawer.boundingBox()]);
       return beside === null || opened === null
         ? null
         : {
-            beside: Math.abs(opened.x - (beside.x + beside.width)) <= 1,
+            beside: Math.abs(opened.x - (beside.x + beside.width)) < 0.5,
             width: Math.round(opened.width),
             strip: Math.round(beside.width),
           };
