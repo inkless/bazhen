@@ -1,0 +1,23 @@
+{
+  "$id": "ShellCount",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "busy": {
+      "format": "uint32",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "total": {
+      "format": "uint32",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "total",
+    "busy"
+  ],
+  "type": "object"
+}

@@ -301,7 +301,7 @@ fn agent(
 }
 
 /// A note as a headline: its first line, cut to one line of a list between two graphemes.
-fn headline(text: &str) -> String {
+pub(crate) fn headline(text: &str) -> String {
     text.split('\n')
         .next()
         .unwrap_or_default()

@@ -1,6 +1,7 @@
 //! The views' builders: each reads what one screen draws from the store, its rows worked out,
 //! for the caller to read in one transaction so its lists agree.
 
+pub(crate) mod agent_list;
 pub(crate) mod needs_you;
 
 /// Who a view is built for, which decides what of it they are shown. A view is for the human

@@ -86,6 +86,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-14-attention-closed-order",
         "finds_the_latest_closed_items_by_an_index_not_by_reading_every_item",
     ),
+    (
+        "2026-12-21-agent-state-changed",
+        "dates_each_agent_s_last_state_change_from_its_latest_lamp_event_or_its_creation",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

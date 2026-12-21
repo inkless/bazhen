@@ -21,6 +21,15 @@ export type AgentCondition = z.infer<typeof AgentCondition>;
 export const AgentFailedReason = z.enum(["launch_rejected", "daemon_restart"]);
 export type AgentFailedReason = z.infer<typeof AgentFailedReason>;
 
+export const AgentListArgs = z.object({ ended: z.number().int().min(0).max(200).refine(checks.listStep, checks.listStep.message).default(0), live: z.number().int().min(0).max(200).refine(checks.listStep, checks.listStep.message).default(100) });
+export type AgentListArgs = z.infer<typeof AgentListArgs>;
+
+export const AgentListFields = z.object({ endedCount: z.number().int().min(0).max(9007199254740991), liveCount: z.number().int().min(0).max(9007199254740991) });
+export type AgentListFields = z.infer<typeof AgentListFields>;
+
+export const AgentListGroup = z.object({ agentIds: z.array(z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$"))), environmentId: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), id: z.string(), project: z.string() });
+export type AgentListGroup = z.infer<typeof AgentListGroup>;
+
 export const AgentName = z.string().regex(new RegExp("^(?!(?:host|env|agent|task|asgn|attn|ntc|msg|term|dev|att|lease|obs)_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$)[A-Za-z0-9][A-Za-z0-9_-]{0,39}$"), { message: "a name is 1 to 40 letters, digits, - or _, starts with a letter or digit, and isn't an id" });
 export type AgentName = z.infer<typeof AgentName>;
 
@@ -387,6 +396,9 @@ export type ShellCommandLine = z.infer<typeof ShellCommandLine>;
 export const ShellCondition = z.enum(["creating", "running", "exited", "unknown", "lost", "closing", "closed", "failed", "ended"]);
 export type ShellCondition = z.infer<typeof ShellCondition>;
 
+export const ShellCount = z.object({ busy: z.number().int().min(0).max(4294967295), total: z.number().int().min(0).max(4294967295) });
+export type ShellCount = z.infer<typeof ShellCount>;
+
 export const ShellDecline = z.object({ token: z.string().min(1).max(128) });
 export type ShellDecline = z.infer<typeof ShellDecline>;
 
@@ -488,6 +500,9 @@ export type AddTaskNoteRequest = z.infer<typeof AddTaskNoteRequest>;
 
 export const AgentCommandResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), eventIds: z.array(EventId) });
 export type AgentCommandResponse = z.infer<typeof AgentCommandResponse>;
+
+export const AgentListHeadline = z.object({ at: Timestamp, text: z.string() });
+export type AgentListHeadline = z.infer<typeof AgentListHeadline>;
 
 export const AgentMessage = z.object({ id: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), sender: MessageSender, sentAt: Timestamp, settledAt: Timestamp.nullable(), state: MailboxState, text: z.string(), to: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type AgentMessage = z.infer<typeof AgentMessage>;
@@ -756,6 +771,9 @@ export type ViewOp = z.infer<typeof ViewOp>;
 export const WaitCondition = z.discriminatedUnion("on", [z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), on: z.literal("agent"), until: AgentCondition }), z.object({ on: z.literal("shell"), shellId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), until: ShellCondition }), z.object({ on: z.literal("task"), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), until: TaskCondition }), z.object({ messageId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), on: z.literal("reply") })]);
 export type WaitCondition = z.infer<typeof WaitCondition>;
 
+export const AgentListRow = z.object({ activity: ActivityValue.nullable(), contextUsedPercent: z.number().nullable(), harness: HarnessId, headline: AgentListHeadline.nullable(), id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), label: z.string(), name: z.string(), needsYou: z.boolean(), project: z.string(), role: Role.nullable(), shells: ShellCount, startOverdueAt: Timestamp.nullable(), state: AgentState, stateChangedAt: Timestamp });
+export type AgentListRow = z.infer<typeof AgentListRow>;
+
 export const AgentMessagesResponse = z.object({ messages: z.array(AgentMessage) });
 export type AgentMessagesResponse = z.infer<typeof AgentMessagesResponse>;
 
@@ -828,6 +846,9 @@ export type Web = z.infer<typeof Web>;
 export const Agent = z.object({ activity: Activity.optional(), attachCommand: z.string().nullable().default(null), canOpenShell: z.boolean().default(false), commands: z.array(AgentCommand).default([]), cwd: z.string(), environmentId: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), exit: ExitStatus.nullable(), externalRef: ExternalRef.nullable(), generation: z.number().int().min(0).max(9007199254740991).nullable(), harness: HarnessId, headline: Headline.nullable().default(null), id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), labels: Labels.default({}), lastStartedAt: Timestamp.nullable().default(null), launchedBy: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable().default(null), listening: z.boolean().default(false), model: ModelName.nullable().default(null), name: z.string().default(""), needsRestart: NeedsRestart.nullable().default(null), permissionMode: PermissionMode.nullable().default(null), project: z.string(), promptChanged: z.boolean().default(false), resumable: z.boolean().default(false), role: Role.nullable().default(null), startRequestedAt: Timestamp.nullable().default(null), state: AgentState, terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), theme: TuiTheme.default("dark"), themes: z.array(TuiTheme).default(["dark"]), usage: Usage.optional() });
 export type Agent = z.infer<typeof Agent>;
 
+export const AgentListLists = z.object({ agents: z.array(AgentListRow), ended: z.array(AgentListRow), groups: z.array(AgentListGroup) });
+export type AgentListLists = z.infer<typeof AgentListLists>;
+
 export const CreateTaskRequest = z.object({ assign: Grant.optional(), brief: NewTaskBrief, idempotencyKey: IdempotencyKey, parentTaskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), title: NewTaskTitle });
 export type CreateTaskRequest = z.infer<typeof CreateTaskRequest>;
 
@@ -851,6 +872,9 @@ export type ViewResponse = z.infer<typeof ViewResponse>;
 
 export const ViewServerFrame = z.discriminatedUnion("type", [z.object({ at: z.number().int().min(0).max(9007199254740991), body: ViewBody, gen: z.number().int().min(0).max(4294967295), sub: z.number().int().min(0).max(4294967295), type: z.literal("view") }), z.object({ at: z.number().int().min(0).max(9007199254740991), gen: z.number().int().min(0).max(4294967295), ops: z.array(ViewOp), sub: z.number().int().min(0).max(4294967295), type: z.literal("changes") }), z.object({ gen: z.number().int().min(0).max(4294967295), reason: GoneReason, sub: z.number().int().min(0).max(4294967295), type: z.literal("gone") })]);
 export type ViewServerFrame = z.infer<typeof ViewServerFrame>;
+
+export const AgentListView = z.object({ fields: AgentListFields, lists: AgentListLists });
+export type AgentListView = z.infer<typeof AgentListView>;
 
 export const EventFrame = z.discriminatedUnion("type", [z.object({ event: Event, type: z.literal("event") }), z.object({ reason: ResetReason, type: z.literal("reset") })]);
 export type EventFrame = z.infer<typeof EventFrame>;
