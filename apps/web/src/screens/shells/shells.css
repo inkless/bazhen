@@ -1,0 +1,140 @@
+/* The mockup's rail shells: a ruled-off head, then each folder's path over its shells. */
+.shell-list {
+  margin-block-start: var(--space-8);
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+}
+
+.shell-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shell-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-16) var(--space-6) var(--space-4);
+}
+
+.shell-list-head h2 {
+  margin: 0;
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+}
+
+.shell-list-count {
+  flex: 1;
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+  white-space: nowrap;
+}
+
+.shell-list-folder {
+  margin: 0;
+  padding: var(--space-8) var(--space-8) var(--space-2);
+  color: var(--color-text-muted);
+  font: var(--typography-code);
+  font-variant-ligatures: none;
+  letter-spacing: var(--typography-code-letter-spacing);
+  overflow-wrap: anywhere;
+}
+
+/* The link holds only its label, and a pseudo-element stretches it over the whole line. */
+.shell-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  box-sizing: border-box;
+  min-block-size: var(--size-row);
+  padding-inline: var(--space-12) var(--space-10);
+  border-radius: var(--radius-m);
+}
+
+.shell-line:hover {
+  background: var(--color-surface-hover);
+}
+
+.shell-line:has(.shell-line-open:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.shell-line:has(.shell-line-open[aria-current="page"]) {
+  padding-inline-start: calc(var(--space-12) - var(--stroke-selection));
+  border-inline-start: var(--stroke-selection) solid var(--color-accent);
+  background: var(--color-surface-selected);
+}
+
+.shell-line:has(.shell-line-open[aria-current="page"]):hover {
+  background: var(--color-surface-selected-hover);
+}
+
+.shell-line-open {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--color-text);
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell-line-open:focus-visible {
+  outline: none;
+}
+
+.shell-line-open::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.shell-line-age {
+  flex: none;
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.shell-line-notice,
+.shell-list-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+/* Under the label, past the lamp. */
+.shell-line-notice {
+  padding: var(--space-2) var(--space-10) var(--space-8) 30px;
+}
+
+.shell-list-more {
+  padding: var(--space-8);
+}
+
+.shell-line-notice p,
+.shell-list-more p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+@media (forced-colors: active) {
+  .shell-line:has(.shell-line-open[aria-current="page"]) {
+    border-inline-start-color: Highlight;
+  }
+
+  .shell-line:has(.shell-line-open:focus-visible) {
+    outline-color: Highlight;
+  }
+}
