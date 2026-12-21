@@ -195,7 +195,7 @@ describe("the shell's layout", () => {
         "div:Needs you",
         "div:Fleet",
         "div:Tasks",
-        "div:Tasks",
+        "div:Screen and Details",
         "div:Tasks",
         "div:Details",
         "main:",
@@ -214,10 +214,45 @@ describe("the shell's layout", () => {
     const shown = [segments()];
     act(() => press(container, '.segmented [role="tab"]', "Details"));
     shown.push(segments());
+    act(() => press(container, '.segmented [role="tab"]', "Terminal"));
+    shown.push(segments());
     expect(shown).toEqual([
       [["Terminal", "Details"], ["MAIN"]],
       [["Terminal", "Details"], ["ASIDE"]],
+      [["Terminal", "Details"], ["MAIN"]],
     ]);
+  });
+
+  it("shows an agent's terminal again after its Details, a move away and a move back", () => {
+    resize(390, 844);
+    const { container } = openShell("/agents/a");
+    act(() => press(container, '.segmented [role="tab"]', "Details"));
+    const shown = [container.querySelector("aside") !== null];
+    act(() => navigate({ name: "agent", id: "b" }));
+    act(() => navigate({ name: "agent", id: "a" }));
+    shown.push(container.querySelector("aside") !== null);
+    expect(shown).toEqual([true, false]);
+  });
+
+  it("opens no sheet when a compact window showing Details grows", () => {
+    resize(390, 844);
+    const { container } = openShell("/agents/a");
+    act(() => press(container, '.segmented [role="tab"]', "Details"));
+    const shown = [container.querySelector("aside") !== null];
+    act(() => resize(1000, 800));
+    shown.push(document.querySelector("aside") !== null);
+    expect(shown).toEqual([true, false]);
+  });
+
+  it("keeps the fleet's drawer closed after a move away and a move back", () => {
+    resize(700, 800);
+    const { container } = openShell("/agents/a");
+    act(() => press(container, ".bz-shell-strip button", "Fleet"));
+    const shown = [document.querySelector(".bz-shell-rail") !== null];
+    act(() => navigate({ name: "agent", id: "b" }));
+    act(() => navigate({ name: "agent", id: "a" }));
+    shown.push(document.querySelector(".sheet:not([data-exiting]) .bz-shell-rail") !== null);
+    expect(shown).toEqual([true, false]);
   });
 
   it("hands Details the route the page is at, in its panel and in its sheet", () => {
@@ -225,10 +260,15 @@ describe("the shell's layout", () => {
     const { container } = openShell("/agents/a");
     const shown = [inDetails()];
     act(() => navigate({ name: "agent", id: "b" }));
+    shown.push(inDetails());
     act(() => resize(1000, 800));
     act(() => press(container, ".bz-shell-bar button", "Details"));
     shown.push(inDetails());
-    expect(shown).toEqual(['{"name":"agent","id":"a"}', '{"name":"agent","id":"b"}']);
+    expect(shown).toEqual([
+      '{"name":"agent","id":"a"}',
+      '{"name":"agent","id":"b"}',
+      '{"name":"agent","id":"b"}',
+    ]);
   });
 
   it("draws no Details, and no button for one, at any size for a screen without any", () => {

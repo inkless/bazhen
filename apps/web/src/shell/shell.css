@@ -172,14 +172,14 @@ body {
 }
 
 /* The element the screen's segments and their panel share: React Aria's own, with no class. */
-.bz-shell[data-size="compact"] .tab-panel > :has(> .segmented) {
+.bz-shell[data-size="compact"] > .tabs > .tab-panel > div:has(> .segmented) {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
 }
 
-.bz-shell[data-size="compact"] .segmented {
+.bz-shell[data-size="compact"] > .tabs > .tab-panel > div > .segmented {
   margin: var(--space-8);
 }
 
