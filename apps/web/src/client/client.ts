@@ -1,0 +1,353 @@
+import {
+  HealthResponse,
+  VISIBILITY_HEARTBEAT_MS,
+  type ViewClientFrame,
+  ViewServerFrame,
+  parseJson,
+} from "@bazhen/protocol/web";
+import { ProblemError, type Schema, UNREACHABLE, readBody, refusal } from "./http.ts";
+
+/** One open WebSocket, as the client uses it. */
+export interface Socket {
+  send(text: string): void;
+  close(): void;
+}
+
+/** What a socket tells the client: it opened, a message came, or it closed, with its code. */
+export interface SocketEvents {
+  open(): void;
+  message(text: string): void;
+  close(code: number): void;
+}
+
+/**
+ * Everything the client reaches outside itself, so a test runs it with no network and no real
+ * time. The host builds the browser's.
+ */
+export interface ClientEnv {
+  fetch(path: string, init?: RequestInit): Promise<Response>;
+  /** Opens a WebSocket to `path` on the daemon, telling `events` what happens to it. */
+  socket(path: string, events: SocketEvents): Socket;
+  now(): number;
+  /** A timer, as the page's `window.setTimeout` gives one. */
+  setTimeout(run: () => void, ms: number): number;
+  clearTimeout(timer: number): void;
+  /** Whether the page is shown. */
+  visible(): boolean;
+  /** Calls `listener` when the page is shown or hidden; answers a function that stops it. */
+  onVisibility(listener: () => void): () => void;
+  /** Calls `listener` when the device comes back online; answers a function that stops it. */
+  onOnline(listener: () => void): () => void;
+  /** A fresh idempotency key. */
+  newKey(): string;
+  /** The protocol this page was built for. */
+  protocol: string;
+  log(message: string, detail?: unknown): void;
+}
+
+/** A frame of the views socket, or one that couldn't be read, with its subscription if known. */
+export type ViewFrame = ViewServerFrame | { type: "unreadable"; sub: number | null };
+
+/** What `open` asks for: a view by name, with its arguments. */
+export interface ViewRequest {
+  sub: number;
+  gen: number;
+  view: string;
+  args: Record<string, unknown>;
+}
+
+export interface Client {
+  /** Reads `path`; rejects with a ProblemError. */
+  get<T>(path: string, schema: Schema<T>): Promise<T>;
+  /**
+   * Posts `body` to `path` with the idempotency key `key`; rejects with a ProblemError. A retry of
+   * the same action passes the same key, so an action that landed doesn't run twice.
+   */
+  act<T>(path: string, body: object, key: string, schema: Schema<T>): Promise<T>;
+  /** A fresh idempotency key, for a new action. */
+  newKey(): string;
+  /** Asks the daemon for a view; a no-op while the socket is down, as `onUp` reopens it. */
+  open(request: ViewRequest): void;
+  close(sub: number): void;
+  /** Hands every frame of the views socket to `listener`, the store; answers a function that stops it. */
+  onFrame(listener: (frame: ViewFrame) => void): () => void;
+  /** The socket is up, at start and after each reconnect. */
+  onUp(listener: () => void): () => void;
+  /** The socket went down. */
+  onDown(listener: () => void): () => void;
+  /** The daemon says this browser isn't paired, to a request or once a socket it refused closes. */
+  onUnpaired(listener: () => void): () => void;
+  /** The daemon speaks another protocol than this page's, as after an upgrade. */
+  onAnotherBuild(listener: () => void): () => void;
+  /** Whether the socket is up. */
+  isUp(): boolean;
+  /** Checks the build and opens the socket. */
+  start(): void;
+  /** Closes the socket and stops every timer and listener. */
+  stop(): void;
+}
+
+export const VIEWS_PATH = "/v1/views";
+export const FIRST_RETRY_MS = 500;
+export const LAST_RETRY_MS = 30_000;
+/** How long a socket stays up before the backoff starts again from `FIRST_RETRY_MS`. */
+export const STEADY_MS = 10_000;
+/** The code the daemon closes a socket with when it cut the device, or it went past its limits. */
+export const POLICY_CLOSE = 1008;
+/** How often the client looks at the clock, to notice that the machine slept. */
+export const WATCH_MS = 5_000;
+/** How much later than due a watch may fire, while the page stays shown, before the machine slept. */
+export const SLEPT_MS = 15_000;
+/** The same, once the page was hidden: a browser runs a hidden page's timers as rarely as once a minute. */
+export const THROTTLED_MS = 120_000;
+
+type Listeners<T> = Set<(value: T) => void>;
+
+function emit<T>(listeners: Listeners<T>, value: T): void {
+  for (const listener of listeners) listener(value);
+}
+
+function adder<T>(listeners: Listeners<T>) {
+  return (listener: (value: T) => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+}
+
+/** The subscription a frame that failed to parse names, when it names one. */
+function subOf(data: unknown): number | null {
+  if (typeof data !== "object" || data === null || !("sub" in data)) return null;
+  return typeof data.sub === "number" ? data.sub : null;
+}
+
+export function createClient(env: ClientEnv): Client {
+  const frames: Listeners<ViewFrame> = new Set();
+  const ups: Listeners<void> = new Set();
+  const downs: Listeners<void> = new Set();
+  const unpaired: Listeners<void> = new Set();
+  const anotherBuild: Listeners<void> = new Set();
+
+  let socket: Socket | null = null;
+  /** Counts sockets, so a late event of an old one is ignored. */
+  let socketId = 0;
+  let up = false;
+  let running = false;
+  let stopped = false;
+  let delay = FIRST_RETRY_MS;
+  let retry: number | null = null;
+  let heartbeat: number | null = null;
+  let steady: number | null = null;
+  let watch: number | null = null;
+  let watchDue = 0;
+  /** Whether the page was hidden at any time since the pending watch was set. */
+  let hiddenWhileWatching = false;
+  let unlisten: (() => void)[] = [];
+
+  /** Tells `listeners`, unless the client was stopped. */
+  function tell<T>(listeners: Listeners<T>, value: T): void {
+    if (!stopped) emit(listeners, value);
+  }
+
+  async function request<T>(path: string, init: RequestInit | undefined, schema: Schema<T>) {
+    let res: Response;
+    try {
+      res = await env.fetch(path, init);
+    } catch {
+      throw new ProblemError(UNREACHABLE);
+    }
+    if (res.status === 401) tell(unpaired, undefined);
+    const text = await res.text();
+    if (!res.ok) throw new ProblemError(refusal(res.status, text));
+    return readBody(text, schema);
+  }
+
+  const get = <T>(path: string, schema: Schema<T>) => request(path, undefined, schema);
+
+  const act = <T>(path: string, body: object, key: string, schema: Schema<T>) =>
+    request(
+      path,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...body, idempotencyKey: key }),
+      },
+      schema,
+    );
+
+  /**
+   * Asks the daemon's health: tells of another build, and through `request` of a 401, which a
+   * socket's upgrade gets but the page can't see.
+   */
+  function probe(): void {
+    get("/v1/health", HealthResponse).then(
+      (health) => {
+        if (health.protocolId !== env.protocol) tell(anotherBuild, undefined);
+      },
+      (err: unknown) => env.log("the daemon's health couldn't be read", err),
+    );
+  }
+
+  function send(frame: ViewClientFrame): void {
+    if (up && socket !== null) socket.send(JSON.stringify(frame));
+  }
+
+  function sendVisibility(): void {
+    send({ type: "visibility", visible: env.visible() });
+  }
+
+  function beat(): void {
+    heartbeat = env.setTimeout(() => {
+      if (env.visible()) sendVisibility();
+      beat();
+    }, VISIBILITY_HEARTBEAT_MS);
+  }
+
+  function heard(text: string): void {
+    const data = parseJson(text);
+    const frame = ViewServerFrame.safeParse(data);
+    if (frame.success) {
+      tell(frames, frame.data);
+      return;
+    }
+    env.log("dropped a views frame this page can't read", frame.error);
+    tell(frames, { type: "unreadable", sub: subOf(data) });
+  }
+
+  function connect(): void {
+    if (retry !== null) env.clearTimeout(retry);
+    retry = null;
+    const old = socket;
+    const id = ++socketId;
+    old?.close();
+    const mine = () => id === socketId && running;
+    let opened = false;
+    socket = env.socket(VIEWS_PATH, {
+      open() {
+        if (!mine()) return;
+        opened = up = true;
+        steady = env.setTimeout(() => {
+          steady = null;
+          delay = FIRST_RETRY_MS;
+        }, STEADY_MS);
+        sendVisibility();
+        beat();
+        probe();
+        tell(ups, undefined);
+      },
+      message(text) {
+        if (mine() && up) heard(text);
+      },
+      close(code) {
+        if (!mine()) return;
+        lost();
+        if (!opened || code === POLICY_CLOSE) probe();
+      },
+    });
+  }
+
+  /** The socket closed or was dropped: tell the store, and try again after the backoff. */
+  function lost(): void {
+    socket = null;
+    for (const timer of [heartbeat, steady]) if (timer !== null) env.clearTimeout(timer);
+    heartbeat = steady = null;
+    if (up) {
+      up = false;
+      tell(downs, undefined);
+    }
+    retry = env.setTimeout(connect, delay);
+    delay = Math.min(delay * 2, LAST_RETRY_MS);
+  }
+
+  /** Something says the daemon may be reachable now: try at once, unless the socket is up. */
+  function now(): void {
+    if (!running || up) return;
+    delay = FIRST_RETRY_MS;
+    connect();
+  }
+
+  /** The machine slept: an open socket may be dead without knowing it, so start a fresh one. */
+  function woke(): void {
+    if (up && socket !== null) {
+      const old = socket;
+      socketId++;
+      lost();
+      old.close();
+    }
+    now();
+  }
+
+  /**
+   * Whether the pending watch is so late that the machine slept: by `SLEPT_MS` while the page
+   * stayed shown, by `THROTTLED_MS` once it was hidden.
+   */
+  function overslept(): boolean {
+    return env.now() - watchDue > (hiddenWhileWatching ? THROTTLED_MS : SLEPT_MS);
+  }
+
+  function look(): void {
+    watchDue = env.now() + WATCH_MS;
+    hiddenWhileWatching = !env.visible();
+    watch = env.setTimeout(() => {
+      const slept = overslept();
+      look();
+      if (slept) woke();
+    }, WATCH_MS);
+  }
+
+  /** The page was shown or hidden: a shown page checks for sleep, then tries at once if down. */
+  function seen(): void {
+    if (!env.visible()) {
+      hiddenWhileWatching = true;
+    } else if (overslept()) {
+      if (watch !== null) env.clearTimeout(watch);
+      look();
+      woke();
+    } else {
+      now();
+    }
+    sendVisibility();
+  }
+
+  return {
+    get,
+    act,
+    newKey: () => env.newKey(),
+    open: ({ sub, gen, view, args }) => send({ type: "open", sub, gen, view, args }),
+    close: (sub) => send({ type: "close", sub }),
+    onFrame: adder(frames),
+    onUp: adder(ups),
+    onDown: adder(downs),
+    onUnpaired: adder(unpaired),
+    onAnotherBuild: adder(anotherBuild),
+    isUp: () => up,
+    start() {
+      if (running) return;
+      running = true;
+      stopped = false;
+      delay = FIRST_RETRY_MS;
+      unlisten = [env.onOnline(now), env.onVisibility(seen)];
+      look();
+      connect();
+    },
+    stop() {
+      if (!running) return;
+      running = false;
+      stopped = true;
+      for (const stop of unlisten) stop();
+      unlisten = [];
+      for (const timer of [retry, heartbeat, steady, watch]) {
+        if (timer !== null) env.clearTimeout(timer);
+      }
+      retry = heartbeat = steady = watch = null;
+      const old = socket;
+      socket = null;
+      if (up) {
+        up = false;
+        emit(downs, undefined);
+      }
+      old?.close();
+    },
+  };
+}
