@@ -8,6 +8,7 @@ import { guardPan } from "@bazhen/web-ui/pan-guard.ts";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import { followViewport } from "@bazhen/web-ui/viewport.ts";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useNeedsYou } from "../subjects/needs-you.ts";
 import { navigate, RouteLink, usePath, useRoute } from "./router.tsx";
 import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
@@ -83,7 +84,7 @@ function Strip({ openFleet }: { openFleet: () => void }) {
       </Button>
       <div className="bz-shell-lamps" />
       <RouteLink to={HOME} className="bz-shell-strip-needs">
-        <span className="visually-hidden">Needs you</span>
+        <span className="visually-hidden">Needs you </span>
         <NeedsYouCount />
       </RouteLink>
     </nav>
@@ -128,6 +129,13 @@ export function Shell({ screens }: { screens: Screens }) {
   const [picked, setPicked] = useState<{ path: string; tab: Tab } | null>(null);
   // Hiding large's Details is a preference, not a place, so it lasts across moves.
   const [detailsHidden, setDetailsHidden] = useState(false);
+  // Hiding or showing Details takes away the button pressed, so focus goes to the button that
+  // undoes it rather than falling to the page.
+  const hideDetails = (hidden: boolean) => {
+    flushSync(() => setDetailsHidden(hidden));
+    const undo = hidden ? ".bz-shell-bar .button" : ".bz-shell-details-head .button";
+    frame.current?.querySelector<HTMLElement>(undo)?.focus();
+  };
   const onHome = route?.name === "needs-you";
   const railOpen = railOpenAt === path;
   const detailsOpen = detailsOpenAt === path;
@@ -209,9 +217,7 @@ export function Shell({ screens }: { screens: Screens }) {
       <main className="bz-shell-centre">
         {!(detailsShown && !detailsInSheet) && (
           <div className="bz-shell-bar">
-            <Button
-              onPress={() => (detailsInSheet ? setDetailsOpenAt(path) : setDetailsHidden(false))}
-            >
+            <Button onPress={() => (detailsInSheet ? setDetailsOpenAt(path) : hideDetails(false))}>
               Details
             </Button>
           </div>
@@ -233,9 +239,7 @@ export function Shell({ screens }: { screens: Screens }) {
             head={
               <div className="bz-shell-details-head">
                 <h2 className="bz-shell-details-title">Details</h2>
-                <Button variant="quiet" onPress={() => setDetailsHidden(true)}>
-                  Hide
-                </Button>
+                <Button onPress={() => hideDetails(true)}>Hide</Button>
               </div>
             }
           />

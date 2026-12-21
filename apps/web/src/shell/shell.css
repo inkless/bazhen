@@ -13,7 +13,7 @@
 
 html,
 body {
-  height: 100%;
+  block-size: 100%;
   margin: 0;
   overflow: hidden;
   overscroll-behavior: none;
@@ -22,8 +22,8 @@ body {
 .bz-shell {
   position: fixed;
   inset-inline: 0;
-  top: var(--app-top);
-  height: var(--app-height);
+  inset-block-start: var(--app-top);
+  block-size: var(--app-height);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
@@ -47,14 +47,15 @@ body {
   grid-template-columns: 76px minmax(0, 1fr);
 }
 
-/* The app's two sheets, whose overlay sits outside the frame: the fleet's drawer, and Details. */
-.sheet[data-position="left"] {
-  width: min(344px, calc(100% - 76px));
+/* The app's two sheets, whose overlay sits outside the frame, known by what they hold: the fleet's
+   drawer, beside the strip, and Details. */
+.sheet:has(.bz-shell-rail) {
+  inline-size: min(344px, calc(100% - 76px));
   margin-inline-start: 76px;
 }
 
-.sheet[data-position="right"] {
-  width: min(420px, 100%);
+.sheet:has(.bz-shell-details) {
+  inline-size: min(420px, 100%);
 }
 
 .bz-shell-bar {
@@ -78,8 +79,10 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
-  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16);
-  border-bottom: 1px solid var(--color-border);
+  block-size: 48px;
+  padding-block: 0;
+  padding-inline: var(--space-16) var(--space-10);
+  border-block-end: 1px solid var(--color-border);
 }
 
 .bz-shell-details-title {
@@ -98,6 +101,12 @@ body {
   border-inline-end: 1px solid var(--color-border);
 }
 
+.bz-shell-strip .button {
+  inline-size: 60px;
+  min-block-size: 44px;
+  padding-inline: 0;
+}
+
 .bz-shell-lamps {
   flex: 1;
 }
@@ -105,8 +114,8 @@ body {
 .bz-shell-strip-needs {
   display: grid;
   place-items: center;
-  min-width: 56px;
-  min-height: 44px;
+  min-inline-size: 56px;
+  min-block-size: 44px;
   border-radius: var(--radius-s);
   background: var(--color-tone-attention-solid);
   color: var(--color-tone-attention-on-solid);

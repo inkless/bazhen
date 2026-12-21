@@ -147,6 +147,26 @@ describe("the shell's layout", () => {
     ]);
   });
 
+  it("moves focus to what undoes hiding or showing large's Details, not to the page", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks");
+    act(() => press(container, ".bz-shell-details button", "Hide"));
+    const focused = [document.activeElement?.textContent];
+    act(() => press(container, ".bz-shell-bar button", "Details"));
+    focused.push(document.activeElement?.textContent);
+    expect(focused).toEqual(["Details", "Hide"]);
+  });
+
+  it("keeps large's Details hidden across a move and a change of class and back", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks");
+    act(() => press(container, ".bz-shell-details button", "Hide"));
+    act(() => navigate({ name: "settings" }));
+    act(() => resize(1000, 800));
+    act(() => resize(1280, 800));
+    expect(regions(container)).toEqual(["nav:Rail", "main:", "button:Details"]);
+  });
+
   it("follows the window as it changes class", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");
