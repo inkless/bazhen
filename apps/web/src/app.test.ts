@@ -4,7 +4,7 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.tsx";
 import { useHost } from "./host/hooks.ts";
-import { browserHost } from "./host/host.ts";
+import { type Host, browserHost } from "./host/host.ts";
 import { fakeStores } from "./store/stores.fixture.ts";
 import { useNeedsYou } from "./subjects/needs-you.ts";
 
@@ -20,10 +20,9 @@ function Screen({ seen }: { seen: unknown[] }) {
   return null;
 }
 
-/** An app over a fake client of its own, rendering `Screen`. */
-function start() {
+/** An app over a fake client of its own and `host`, rendering `Screen`. */
+function start(host: Host = browserHost()) {
   const fake = fakeStores();
-  const host = browserHost();
   const app = createApp(fake.stores.client, host);
   const seen: unknown[] = [];
   const root = createRoot(document.createElement("div"));
@@ -44,6 +43,18 @@ describe("createApp", () => {
       [["open"], true],
       [["open"], true],
     ]);
+  });
+
+  it("clears its badge when disposed", () => {
+    const badges: number[] = [];
+    const { app } = start({
+      ...browserHost(),
+      badge: (count) => {
+        badges.push(count);
+      },
+    });
+    app.dispose();
+    expect(badges).toEqual([0]);
   });
 
   it("closes every view its screens opened when disposed", () => {

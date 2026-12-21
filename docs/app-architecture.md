@@ -147,14 +147,15 @@ screen lands once its view does.
   the last to leave closes it.
 - Each `open` carries a generation the client picks, and every frame for it echoes it, so the
   client drops every frame for any open but its latest.
-- `useView(name, args)` is the store's hook; subject hooks wrap it; screens never call it.
+- `useView(ref, select)` is the store's hook, over a `viewRef(name, args)`; subject hooks wrap it;
+  screens never call it.
 - Each frame is parsed with zod.
 
 **Applying a view's changes.** The daemon sends a view whole, then the ops that turn the body it
 last sent into the newest (`crates/bazhen-protocol/src/views.rs`): ops name a row by its id, never
 its place in a list, so the store wakes only that row's readers. The store applies them keeping
-untouched rows the same objects. An apply error reopens the view with a new generation, which
-brings it back whole, and is logged. The e2e suite and dev builds check the applied body against
+untouched rows the same objects. An apply error is logged and reopens the view with a new
+generation, which brings it back whole, after a wait that doubles while its changes keep failing. The e2e suite and dev builds check the applied body against
 `GET /v1/views/{name}` _(planned)_; production never resends whole views on a timer, which would
 hide an applier bug.
 

@@ -19,9 +19,15 @@ export interface Host {
   readonly platform: Platform;
   readonly capabilities: ReadonlySet<Capability>;
   notifyPermission(): NotifyPermission;
-  /** Asks the person to let the page notify, answering what they chose. */
+  /**
+   * Asks the person to let the page notify, answering what they chose. Call it from a click or a
+   * key press: a browser refuses, or ignores, an ask that no gesture of the person's started.
+   */
   askToNotify(): Promise<NotifyPermission>;
-  /** Shows a notification, if allowed; clicking it brings the page up at `route`. */
+  /**
+   * Shows a notification, if allowed; clicking it closes it and brings the page up at `route`, a
+   * path of this page's origin. Any other route throws.
+   */
   notify(title: string, body: string, route: string): void;
   /** Shows how many items need the person; 0 clears it. */
   badge(count: number): void;
@@ -42,7 +48,13 @@ export function osOf(platform: string): Os {
 
 type Notifications = typeof Notification;
 
-/** The host of a page in a browser tab, from what `win` gives it. */
+/** How long a download's blob URL outlives its click, which some browsers read after. */
+const DOWNLOAD_HOLD_MS = 10_000;
+
+/**
+ * The host of a page in a browser tab, from what `win` gives it. Its badge counts on the title the
+ * page had when the host was made.
+ */
 export function browserHost(win: Window & typeof globalThis = window): Host {
   const notifications: Notifications | undefined = (win as { Notification?: Notifications })
     .Notification;
@@ -65,9 +77,16 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
     askToNotify: async () =>
       notifications === undefined ? "unsupported" : notifications.requestPermission(),
     notify(heading, body, route) {
+      if (
+        !route.startsWith("/") ||
+        new URL(route, win.location.href).origin !== win.location.origin
+      ) {
+        throw new Error(`a notification routes only to a path of this page, not ${route}`);
+      }
       if (notifications === undefined || permission() !== "granted") return;
       const shown = new notifications(heading, { body });
       shown.addEventListener("click", () => {
+        shown.close();
         win.focus();
         go(route);
       });
@@ -91,8 +110,10 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
       const link = win.document.createElement("a");
       link.href = href;
       link.download = name;
+      win.document.body.append(link);
       link.click();
-      win.URL.revokeObjectURL(href);
+      link.remove();
+      win.setTimeout(() => win.URL.revokeObjectURL(href), DOWNLOAD_HOLD_MS);
     },
   };
 }

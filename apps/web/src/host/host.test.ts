@@ -16,16 +16,22 @@ afterEach(() => {
 
 /** Notifications the person answered `permission` to, listing each one shown. */
 function notifications(permission: NotificationPermission) {
-  const shown: { title: string; body: string | undefined; click(): void }[] = [];
+  const shown: { title: string; body: string | undefined; closed: boolean; click(): void }[] = [];
   class Shown extends EventTarget {
     static readonly permission = permission;
+    readonly #seen;
     constructor(title: string, options: NotificationOptions) {
       super();
-      shown.push({
+      this.#seen = {
         title,
         body: options.body,
+        closed: false,
         click: () => this.dispatchEvent(new Event("click")),
-      });
+      };
+      shown.push(this.#seen);
+    }
+    close() {
+      this.#seen.closed = true;
     }
   }
   return { Notification: Shown, shown };
@@ -74,11 +80,22 @@ describe("browserHost", () => {
     for (const shown of allowed.shown) shown.click();
     const denied = notifications("denied");
     browserHost(page(denied.Notification)).notify("Needs you", "", "/");
-    expect([allowed.shown.map(({ title, body }) => [title, body]), routes, denied.shown]).toEqual([
-      [["Needs you", "Allow Bash?"]],
-      ["/needs/att_1"],
-      [],
-    ]);
+    expect([
+      allowed.shown.map(({ title, body, closed }) => [title, body, closed]),
+      routes,
+      denied.shown,
+    ]).toEqual([[["Needs you", "Allow Bash?", true]], ["/needs/att_1"], []]);
+  });
+
+  it("refuses to notify with a route that leaves the page", () => {
+    const allowed = notifications("granted");
+    const host = browserHost(page(allowed.Notification));
+    const refused = ["//example.com/x", "/\\example.com/x", "https://example.com/x", "needs"].map(
+      (route) => () => host.notify("Needs you", "", route),
+    );
+    for (const notify of refused)
+      expect(notify).toThrow("a notification routes only to a path of this page");
+    expect(allowed.shown).toEqual([]);
   });
 
   it("can notify only where the browser has notifications", () => {
@@ -97,9 +114,12 @@ describe("browserHost", () => {
     vi.spyOn(win.HTMLAnchorElement.prototype, "click").mockImplementation(function (
       this: HTMLAnchorElement,
     ) {
-      clicked.push(this.download, this.href.slice(0, 5));
+      clicked.push(this.download, this.href.slice(0, 5), String(this.isConnected));
     });
     browserHost(win).download("log.txt", new Blob(["hello"]));
-    expect(clicked).toEqual(["log.txt", "blob:"]);
+    expect([clicked, win.document.querySelectorAll("a").length]).toEqual([
+      ["log.txt", "blob:", "true"],
+      0,
+    ]);
   });
 });

@@ -9,7 +9,7 @@ import { createViewStores } from "./store/views.ts";
 export interface App {
   /** Hands the stores and the host to everything under it. */
   readonly Root: (props: { children?: ReactNode }) => ReactNode;
-  /** Closes every view the app opened, for a page or a window going away. */
+  /** Closes every view the app opened, and clears its badge, for a page or a window going away. */
   dispose(): void;
 }
 
@@ -32,6 +32,9 @@ export function createApp(client: Client, host: Host): App {
         <StoresContext value={stores}>{children}</StoresContext>
       </HostContext>
     ),
-    dispose: () => views.dispose(),
+    dispose: () => {
+      views.dispose();
+      host.badge(0);
+    },
   };
 }
