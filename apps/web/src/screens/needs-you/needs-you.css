@@ -26,20 +26,17 @@
   border-radius: var(--radius-pill);
   background: var(--color-tone-attention-solid);
   color: var(--color-tone-attention-on-solid);
-  font: var(--typography-body);
-  letter-spacing: var(--typography-body-letter-spacing);
-  font-weight: 750;
+  font: var(--typography-body-bold);
+  letter-spacing: var(--typography-body-bold-letter-spacing);
   font-variant-numeric: tabular-nums;
 }
 
-/* The mockup's 13/18 muted text: label's size and line, at body's weight. */
 .needs-you-scope,
 .need-note,
 .need-closed,
 .needs-you-closed {
-  font: var(--typography-label);
-  letter-spacing: var(--typography-label-letter-spacing);
-  font-weight: 400;
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
   color: var(--color-text-muted);
 }
 
@@ -182,7 +179,8 @@
 .need-closed-how {
   flex: none;
   color: var(--color-tone-positive-fg);
-  font-weight: 700;
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
 }
 
 .need-closed-what {
