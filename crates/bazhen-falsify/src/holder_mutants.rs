@@ -773,9 +773,12 @@ fn unmutated_passed(stage: Stage, ran: &Ran) -> Result<usize, Unjudged> {
             ));
         }
         Stage::Aborted(why) => {
+            // What the run said (capped's and nextest's stderr, kept in a log of the step's) is
+            // the only account of why it ended, as no test failed.
             return Err(refused(format!(
                 "the holder's tests didn't finish unmutated ({why}), so passing under a mutant \
-                 would mean nothing"
+                 would mean nothing; the run said:\n{}",
+                crate::rust_half::indented_tail(&crate::rust_half::without_capped_report(&ran.err))
             )));
         }
     };
@@ -1213,6 +1216,30 @@ mod tests {
         assert_eq!(
             notes_of(&ran(Some("bazhen-holder ×2"), true)),
             ["left bazhen-holder ×2 running", "memory-killed"]
+        );
+    }
+
+    #[test]
+    fn refuses_an_unmutated_run_that_ended_early_with_the_end_of_what_the_run_said() {
+        let ran = Ran {
+            exit: Some(1),
+            err: "capped: under the enclosing run's 6.0 GiB memory cap\n\
+                  capped: couldn't start its scope: busy\n\
+                  capped: peak 31 MiB of 6.0 GiB\n"
+                .to_owned(),
+            ..Ran::default()
+        };
+        let refused = match unmutated_passed(stage_of(&ran, &[]), &ran) {
+            Err(Unjudged::Refused(why)) => why,
+            other => panic!("not refused: {other:?}"),
+        };
+        assert!(
+            refused.ends_with(
+                "didn't finish unmutated (nextest exited 1 with no test failed), so passing \
+                 under a mutant would mean nothing; the run said:\n  \
+                 capped: couldn't start its scope: busy"
+            ),
+            "{refused}"
         );
     }
 
