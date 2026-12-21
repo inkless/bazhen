@@ -1,76 +1,150 @@
 .needs-you {
-  display: grid;
-  gap: var(--space-12);
-  padding: var(--space-16);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .needs-you-head {
+  flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
+  gap: var(--space-10);
+  padding: var(--space-12) var(--space-16);
+  border-bottom: var(--stroke-hairline) solid var(--color-border);
 }
 
 .needs-you-head h1 {
   margin: 0;
-  font: var(--typography-title);
-  letter-spacing: var(--typography-title-letter-spacing);
+  font: var(--typography-display);
+  letter-spacing: var(--typography-display-letter-spacing);
+}
+
+.needs-you-count {
+  padding: var(--space-2) var(--space-10);
+  border-radius: var(--radius-pill);
+  background: var(--color-tone-attention-solid);
+  color: var(--color-tone-attention-on-solid);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The mockup's 13/18 muted text: label's size and line, at body's weight. */
+.needs-you-scope,
+.need-note,
+.need-closed,
+.needs-you-closed {
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.needs-you-scope {
+  flex: 1;
+  margin: 0;
+}
+
+/* A compact window's head puts the subtitle on a line of its own, as the mockup's phone does. */
+@media (width < 600px) {
+  .needs-you-scope {
+    flex-basis: 100%;
+  }
+}
+
+.needs-you-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* The pane takes focus for the keys that scroll it; its ring is drawn inside, where the centre
+   doesn't clip it. */
+.needs-you-scroll:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.needs-you-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--space-14) var(--space-16) var(--space-24);
+  box-sizing: border-box;
 }
 
 .needs-list {
-  display: grid;
-  gap: var(--space-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .need {
-  display: grid;
-  gap: var(--space-6);
-  padding: var(--space-10) var(--space-12);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-14) var(--space-16) var(--space-16);
   border: var(--stroke-hairline) solid var(--color-border);
-  border-radius: var(--radius-m);
-  background: var(--color-surface);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-raised);
 }
 
-.need-line,
-.need-closed {
+.need-meta {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-8);
   margin: 0;
-  font: var(--typography-body);
-  letter-spacing: var(--typography-body-letter-spacing);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
 }
 
-.need-agent {
-  font: var(--typography-body-strong);
-  letter-spacing: var(--typography-body-strong-letter-spacing);
+.need-where,
+.need-waited,
+.need-tool {
+  color: var(--color-text-muted);
+}
+
+.need-waited {
+  margin-left: auto;
 }
 
 .need-summary {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.need-from,
-.need-waited,
-.need-note {
-  color: var(--color-text-secondary);
-}
-
-.need-note {
   margin: 0;
+  font: var(--typography-title);
+  letter-spacing: var(--typography-title-letter-spacing);
+  overflow-wrap: anywhere;
 }
 
 .need-detail {
   margin: 0;
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+  font: var(--typography-code-block);
+  letter-spacing: var(--typography-code-block-letter-spacing);
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-.need-detail code,
+.need-detail code {
+  font: inherit;
+}
+
+.need-note {
+  margin: 0;
+}
+
 .need-note code {
   font: var(--typography-code);
   letter-spacing: var(--typography-code-letter-spacing);
@@ -80,14 +154,41 @@
 
 .need-actions,
 .need-reply,
-.needs-you-more {
+.needs-you-closed {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
 }
 
+.needs-you-closed {
+  padding: var(--space-4) var(--space-2);
+}
+
 .need-reply textarea {
   font: var(--typography-field);
   letter-spacing: var(--typography-field-letter-spacing);
+}
+
+.need-closed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-14);
+  border: var(--stroke-hairline) dashed var(--color-border);
+  border-radius: var(--radius-l);
+}
+
+.need-closed-how {
+  flex: none;
+  color: var(--color-tone-positive-fg);
+  font-weight: 700;
+}
+
+.need-closed-what {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

@@ -182,3 +182,56 @@ test("tells four items that opened over a sleep as one notification, which opens
   await expect(page).toHaveURL(/\/needs-you$/);
   await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
 });
+
+/** A wide window, where the centre sits beside the rail, and a phone's, where it is a tab. */
+const SIZES = [
+  { width: 1280, height: 700 },
+  { width: 390, height: 700 },
+] as const;
+
+for (const size of SIZES) {
+  test(`scrolls its list by Page Down and the wheel under its head and the banner over what the daemon last said, which stay put, ${String(size.width)} wide`, async ({
+    page,
+  }) => {
+    test.slow();
+    const home = daemonHome();
+    const agentId = await launch(page, uniqueName("needs"));
+    const asked = Array.from({ length: 8 }, (_, n) => `Which shard, ${String(n + 1)}?`);
+    await Promise.all(asked.map((question) => raiseQuestion(home, agentId, question)));
+    await page.setViewportSize(size);
+    const line = await routeViews(page);
+    await page.goto(appPage("/needs-you"));
+    const rows = page.getByRole("list", { name: "Open" }).getByRole("listitem");
+    await expect(rows).toHaveCount(asked.length);
+
+    await line.cut();
+    const centre = page.getByRole("main");
+    const banner = centre.getByRole("status");
+    await expect(banner).toHaveText("Can't reach Bazhen. Showing what it last said.");
+    const head = page.getByRole("heading", { name: "Needs you", level: 1 });
+    const pane = centre.getByRole("region", { name: "What needs you" });
+    const tops = async () => ({
+      centre: (await centre.boundingBox())?.y,
+      banner: (await banner.boundingBox())?.y,
+      head: (await head.boundingBox())?.y,
+    });
+    const before = await tops();
+    // The list is long enough to scroll at all: its last row starts out of view.
+    await expect(rows.last()).not.toBeInViewport();
+
+    // From the centre, where focus falls, Tab reaches the list and Page Down scrolls it.
+    await centre.focus();
+    await expect(async () => {
+      await page.keyboard.press("Tab");
+      await expect(pane).toBeFocused({ timeout: 100 });
+    }).toPass({ intervals: [0], timeout: 10_000 });
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => pane.evaluate((list) => list.scrollTop)).toBeGreaterThan(0);
+
+    await rows.first().hover();
+    await page.mouse.wheel(0, 5000);
+    await expect(rows.last()).toBeInViewport();
+    expect([await tops(), await centre.evaluate((main) => main.scrollTop)]).toEqual([before, 0]);
+    expect(before.banner).toBe(before.centre);
+  });
+}

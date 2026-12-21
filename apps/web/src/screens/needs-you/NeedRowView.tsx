@@ -9,6 +9,11 @@ import { waited } from "./waited.ts";
 /** A reply goes as a message, so it is held to a message's length. */
 const REPLY_MAX = SendMessageRequest.shape.body.maxLength ?? undefined;
 
+type Action = NeedRow["actions"][number];
+
+/** The order a row's actions are drawn in; the first it offers is its primary one. */
+const DRAWN: readonly Action[] = ["allow", "deny", "reply", "resend", "dismiss"];
+
 /** What a refusal says when it carries no words of the daemon's. */
 const FAILED = "That didn't go through.";
 
@@ -92,15 +97,32 @@ function useRefusalToast(current: Attempt | null, row: NeedRow, start: (next: At
   }, [refused, show, close, start]);
 }
 
-/** What an approval asks to do: its command, else the file it acts on. */
+/** What an approval asks to do: its tool, then its command, else the file it acts on. */
 function Detail({ row }: { row: NeedRow }) {
   const shown = row.detail?.command ?? row.detail?.path ?? null;
-  if (shown === null) return null;
+  if (row.detail === null || shown === null) return null;
   return (
-    <p className="need-detail">
+    <pre className="need-detail">
+      <span className="need-tool">{`${row.detail.tool}  `}</span>
       <code>{shown}</code>
-    </p>
+    </pre>
   );
+}
+
+/** The one thing worth saying about a row besides its actions, if there is one. */
+function Note({ row }: { row: NeedRow }) {
+  if (row.answersInTerminal)
+    return <p className="need-note">Answer it in the agent&apos;s terminal.</p>;
+  if (row.source === "notice" && !row.actions.includes("dismiss") && row.device !== null) {
+    return (
+      <p className="need-note">
+        Dismiss it on this machine with <code>bazhen devices dismiss {row.device.id}</code>
+      </p>
+    );
+  }
+  if (row.detail?.cwd != null)
+    return <p className="need-note">{`Working directory ${row.detail.cwd}`}</p>;
+  return null;
 }
 
 /**
@@ -113,17 +135,21 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
   const { act, pending, label } = useAttempt(row, actions);
   const [replying, setReplying] = useState(false);
   const [text, setText] = useState("");
-  const offers = (action: NeedRow["actions"][number]) => row.actions.includes(action);
+  const offers = (action: Action) => row.actions.includes(action);
   const notice = row.source === "notice";
   const subject = row.device?.name ?? row.summary;
 
-  const button = (
-    name: string,
-    run: (key: string) => Promise<void>,
-    variant: "secondary" | "quiet" = "secondary",
-  ) => (
+  const lead = DRAWN.find(offers);
+  const variantOf = (action: Action) => (action === lead ? "primary" : "secondary");
+  // Reply's button gives way to its form while replying.
+  const drawsAny = DRAWN.some((action) => offers(action) && !(action === "reply" && replying));
+  const where = [row.agentLabel, row.device === null ? null : pairedFrom(row.device)]
+    .filter((part) => part !== null)
+    .join(" \u00b7 ");
+
+  const button = (name: string, action: Action, run: (key: string) => Promise<void>) => (
     <Button
-      variant={variant}
+      variant={variantOf(action)}
       isPending={pending && label === name}
       isDisabled={pending && label !== name}
       onPress={() => act(name, run)}
@@ -140,38 +166,35 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
 
   return (
     <li className="need" data-need={row.id} aria-label={`${row.label}: ${subject}`}>
-      <p className="need-line">
+      <p className="need-meta">
         <StatusChip tone={row.tone} label={row.label} />
-        {row.agentLabel !== null && <span className="need-agent">{row.agentLabel}</span>}
-        <span className="need-summary">{subject}</span>
-        {row.device !== null && <span className="need-from">{pairedFrom(row.device)}</span>}
+        {where !== "" && <span className="need-where">{where}</span>}
         <span className="need-waited">{waited(row.openedAt, now)}</span>
       </p>
+      <h2 className="need-summary">{subject}</h2>
       <Detail row={row} />
-      <div className="need-actions">
-        {offers("allow") && button("Allow", decide("allow"))}
-        {offers("deny") && button("Deny", decide("deny"))}
-        {offers("reply") && !replying && (
-          <Button isDisabled={pending} onPress={() => setReplying(true)}>
-            {row.kind === "undeliverable" ? "Reply with new text" : "Reply"}
-          </Button>
-        )}
-        {offers("resend") && button("Send the message again", (key) => actions.resend(row.id, key))}
-        {offers("dismiss") &&
-          button(
-            "Dismiss",
-            (key) => (notice ? actions.dismissNotice(row.id, key) : actions.dismiss(row.id, key)),
-            "quiet",
+      <Note row={row} />
+      {drawsAny && (
+        <div className="need-actions">
+          {offers("allow") && button("Allow", "allow", decide("allow"))}
+          {offers("deny") && button("Deny", "deny", decide("deny"))}
+          {offers("reply") && !replying && (
+            <Button
+              variant={variantOf("reply")}
+              isDisabled={pending}
+              onPress={() => setReplying(true)}
+            >
+              {row.kind === "undeliverable" ? "Reply with new text" : "Reply"}
+            </Button>
           )}
-        {row.answersInTerminal && (
-          <p className="need-note">Answer it in the agent&apos;s terminal.</p>
-        )}
-        {notice && !offers("dismiss") && row.device !== null && (
-          <p className="need-note">
-            Dismiss it on this machine with <code>bazhen devices dismiss {row.device.id}</code>
-          </p>
-        )}
-      </div>
+          {offers("resend") &&
+            button("Send the message again", "resend", (key) => actions.resend(row.id, key))}
+          {offers("dismiss") &&
+            button("Dismiss", "dismiss", (key) =>
+              notice ? actions.dismissNotice(row.id, key) : actions.dismiss(row.id, key),
+            )}
+        </div>
+      )}
       {replying && (
         <form className="need-reply" onSubmit={send}>
           <label>
@@ -200,14 +223,12 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
   );
 });
 
-/** A closed row: what it was, and how it closed. */
+/** A closed row: how it closed, and what it was. */
 export const ClosedRowView = memo(function ClosedRowView({ row }: { row: NeedRow }) {
   return (
-    <li className="need need-closed" data-closed={row.id}>
-      <StatusChip tone="neutral" label={row.label} />
-      {row.agentLabel !== null && <span className="need-agent">{row.agentLabel}</span>}
-      <span className="need-summary">{row.device?.name ?? row.summary}</span>
-      {row.closeText !== null && <span className="need-waited">{row.closeText}</span>}
+    <li className="need-closed" data-closed={row.id}>
+      {row.closeText !== null && <b className="need-closed-how">{`\u2713 ${row.closeText}`}</b>}
+      <span className="need-closed-what">{row.device?.name ?? row.summary}</span>
     </li>
   );
 });

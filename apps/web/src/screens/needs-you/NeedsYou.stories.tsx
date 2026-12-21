@@ -124,7 +124,7 @@ export const Open = () => (
 /** "Show closed" pressed: the latest closed rows, under the open ones. */
 export const ClosedShown = () => (
   <FakeApp permission="denied" serve={serveOpen}>
-    <Pressed names={[`Show closed (${String(CLOSED.length)})`]}>
+    <Pressed names={["Show closed"]}>
       <NeedsYouScreen now={NOW} />
     </Pressed>
   </FakeApp>
