@@ -69,7 +69,7 @@ use bazhen_protocol::text::{
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentPage, KeysArgs, KeysView, NeedsYouArgs,
-    NeedsYouView, ViewClientFrame, ViewResponse, ViewServerFrame,
+    NeedsYouView, ShellListArgs, ShellListView, ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -199,6 +199,8 @@ const MESSAGES: &[Message] = &[
     message("AgentListView", read::<AgentListView>),
     message("KeysArgs", read::<KeysArgs>),
     message("KeysView", read::<KeysView>),
+    message("ShellListArgs", read::<ShellListArgs>),
+    message("ShellListView", read::<ShellListView>),
     message("NeedsYouArgs", read::<NeedsYouArgs>),
     message("NeedsYouView", read::<NeedsYouView>),
     message("ViewClientFrame", read::<ViewClientFrame>),

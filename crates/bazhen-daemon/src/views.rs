@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use bazhen_protocol::views::{
     AGENT, AGENT_LIST, AgentArgs, AgentListArgs, BodyError, JsonObject, KEYS, KeysArgs, NEEDS_YOU,
-    NeedsYouArgs, ViewBody,
+    NeedsYouArgs, SHELL_LIST, ShellListArgs, ViewBody,
 };
 use bazhen_store::{AgentSources, Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
 use serde::Serialize;
@@ -126,6 +126,11 @@ const CORE: &[Spec] = &[
         name: AGENT,
         args: canonical::<AgentArgs>,
         build: Build::Core(agent),
+    },
+    Spec {
+        name: SHELL_LIST,
+        args: canonical::<ShellListArgs>,
+        build: Build::Core(shell_list),
     },
 ];
 
@@ -328,6 +333,18 @@ fn agent(
         attention: &inputs.inbox,
     };
     body_of(&reads.agent(&args, sources)?.ok_or(BuildError::NotFound)?)
+}
+
+fn shell_list(
+    reads: Reads<'_>,
+    inputs: &Inputs,
+    args: &JsonObject,
+    _: ViewerClass,
+) -> Result<ViewBody, BuildError> {
+    let args = serde_json::from_value::<ShellListArgs>(Value::Object(args.clone()))
+        .map_err(|_| BuildError::Args)?;
+    let snapshot = crate::routes::snapshot_view(&inputs.host, inputs.shells.as_deref());
+    body_of(&reads.shell_list(args, &snapshot)?)
 }
 
 /// What starts a pass when state a view shows changes with no event: one the pass waits on, which

@@ -1,0 +1,25 @@
+{
+  "$id": "ShellFolder",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "label": {
+      "type": "string"
+    },
+    "shellIds": {
+      "items": {
+        "pattern": "^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "label",
+    "shellIds"
+  ],
+  "type": "object"
+}
