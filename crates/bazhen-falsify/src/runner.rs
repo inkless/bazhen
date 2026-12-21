@@ -15,12 +15,13 @@ use std::time::{Duration, Instant};
 use bazhen_rails::{CAPPED_KILLS_ENV as KILLS_ENV, Env};
 use serde_json::{Value, json};
 
+use crate::binaries::{SHADOW, SHADOW_STEP};
 use crate::build_scope::{Scope, scope_of};
 use crate::mutants::{Mutant, in_turn_by_file, mutant_listing, parse_mutants};
 use crate::nextest::rust_test_ids;
 use crate::rust_half::{
     INSTALL_ARGS, INSTALL_MODES, INSTALL_TIME, LIBTEST_JSON_VERSION, LIST_TIME, Limits, RUN_MEMORY,
-    TEST_BUILD, Unjudged, built_in, git, indented_tail, isolated, left_running, say,
+    SHADOW_TIME, TEST_BUILD, Unjudged, built_in, git, indented_tail, isolated, left_running, say,
     unless_stopped, without_capped_report,
 };
 use crate::text::printable;
@@ -123,15 +124,20 @@ impl Runner {
         Ok((status, fs::read_to_string(out_path)?, err))
     }
 
-    /// Runs `command` in the worktree, its stdout and stderr both to `log`: whether it succeeded,
-    /// and what it said.
-    fn logged(&self, mut command: Command, log: &str) -> Result<(bool, String), Unjudged> {
+    /// Runs `command` in the worktree with `env`, its stdout and stderr both to `log`: whether it
+    /// succeeded, and what it said.
+    fn logged(
+        &self,
+        mut command: Command,
+        env: Env,
+        log: &str,
+    ) -> Result<(bool, String), Unjudged> {
         let path = self.scratch.join(log);
         let out = fs::File::create(&path)?;
         command
             .current_dir(&self.dir)
             .env_clear()
-            .envs(isolated(&self.env))
+            .envs(env)
             .stdin(Stdio::null())
             .stderr(out.try_clone()?)
             .stdout(out);
@@ -146,8 +152,38 @@ impl Runner {
         let mut command = self.capped()?;
         command.args(["--memory", RUN_MEMORY, "--time", INSTALL_TIME, "--", "pnpm"]);
         command.args(args);
-        let (ok, said) = self.logged(command, log)?;
+        let (ok, said) = self.logged(command, isolated(&self.env), log)?;
         Ok((!ok).then(|| indented_tail(&without_capped_report(&said))))
+    }
+
+    /// Writes HEAD's protocol shadow in the tree by [`SHADOW_STEP`], as the vitest half writes its
+    /// worktree's. The step builds xtask through the tree's own `scripts/xtask.sh`, into the
+    /// tree's `target/xtask`, so each tree pays a whole build of it.
+    ///
+    /// # Errors
+    ///
+    /// Why no new Rust test that reads the shadow can be judged: the step failed, with the end of
+    /// what it said.
+    pub(crate) fn write_shadow(&self) -> Result<(), Unjudged> {
+        let start = Instant::now();
+        let mut command = self.capped()?;
+        command.args(["--memory", RUN_MEMORY, "--time", SHADOW_TIME, "--"]);
+        command.args(SHADOW_STEP);
+        let (ok, said) = self.logged(command, self.rust_env(), "falsify-shadow.log")?;
+        if !ok {
+            return Err(Unjudged::Refused(format!(
+                "falsify: `{}` failed where the Rust tests run, so it couldn't write HEAD's \
+                 protocol shadow, and no new Rust test that reads {SHADOW} can be judged.\nThe \
+                 end of what it said:\n{}",
+                SHADOW_STEP.join(" "),
+                indented_tail(&without_capped_report(&said))
+            )));
+        }
+        say(&format!(
+            "falsify: wrote HEAD's protocol shadow where the Rust tests run in {} s",
+            start.elapsed().as_secs_f64().round()
+        ));
+        Ok(())
     }
 
     /// Installs and builds the worktree's Node dependencies, as the vitest half does its own

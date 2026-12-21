@@ -312,6 +312,15 @@ if [ "$2" = run ]; then
         if [ "$test" = "$name" ] && grep -q "$marker" crates/x/src/lib.rs; then at="$location"; fi
       done < kills.txt
     fi
+    # A test that reads the protocol's shadow, as the edge's tests read its corpus: what it read,
+    # and a failure on its assertion where none was written.
+    if [ "$name" = "${STUB_READS_SHADOW:-}" ]; then
+      if [ -e target/protocol-shadow/corpus.json ]; then
+        echo "SHADOW READ: $(tr '\n' ' ' < target/protocol-shadow/corpus.json)" >> "$STUB_LOG"
+      else
+        at="crates/x/src/lib.rs:13:9"
+      fi
+    fi
     # A test that fails only in the workspace's build, as one a crate's narrower features pass.
     case "$*" in *--workspace*) [ "$name" = "${STUB_WIDE_FAILS:-}" ] && at="crates/x/src/lib.rs:13:9" ;; esac
     printf '{"type":"test","event":"started","name":"%s$%s"}\n' "$id" "$name"

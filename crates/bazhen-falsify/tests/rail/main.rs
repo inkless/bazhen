@@ -15,6 +15,8 @@ mod rust_controls;
 #[cfg(target_os = "linux")]
 mod rust_half;
 #[cfg(target_os = "linux")]
+mod rust_shadow;
+#[cfg(target_os = "linux")]
 mod stubs;
 #[cfg(target_os = "linux")]
 mod vitest_binaries;

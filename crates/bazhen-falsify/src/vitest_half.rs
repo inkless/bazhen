@@ -21,8 +21,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use bazhen_rails::Env;
 
 use crate::binaries::{
-    Binaries, PROFILES, SHADOW, binaries_of, binary_inputs, cargo_errors, dep_info_sources,
-    profile_of, workspace_bins,
+    Binaries, PROFILES, SHADOW, SHADOW_STEP, binaries_of, binary_inputs, cargo_errors,
+    dep_info_sources, profile_of, workspace_bins,
 };
 use crate::calls::{Reader, Side};
 use crate::changes::{
@@ -63,9 +63,6 @@ const VITEST_TIMEOUT_MS: u64 = 300_000;
 const INSTALL_TIMEOUT_MS: u64 = 120_000;
 /// Each cargo step's limit.
 const CARGO_TIMEOUT_MS: u64 = 900_000;
-/// The step that writes the protocol's shadow, as `make test-medium` runs it before vitest. Its
-/// `--check` writes no tracked file, so the tree being judged stays as falsify made it.
-const SHADOW_STEP: [&str; 2] = ["make", "rust-schema-check"];
 /// The memory cap on each pnpm and vitest step, as on each of the Rust half's runs.
 const RUN_MEMORY: &str = "8G";
 /// Offline first: in the test container, the store the image fetched is all there is.

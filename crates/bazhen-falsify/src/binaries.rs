@@ -11,6 +11,12 @@ use crate::calls::{Import, Reader};
 /// The folder `cargo xtask schema` writes the protocol's schema and corpus into, which a test
 /// reads by URL.
 pub const SHADOW: &str = "target/protocol-shadow/";
+/// The shadow's folder by its name alone, as a Rust source that reads the shadow names it, whether
+/// as `SHADOW`, without its slash, or as a folder it joins to `target`.
+pub const SHADOW_NAME: &str = "protocol-shadow";
+/// The step that writes the protocol's shadow, as `make test-medium` runs it before vitest. Its
+/// `--check` writes no tracked file, so the tree being judged stays as falsify made it.
+pub const SHADOW_STEP: [&str; 2] = ["make", "rust-schema-check"];
 
 fn push_new(list: &mut Vec<String>, item: &str) {
     if !list.iter().any(|i| i == item) {

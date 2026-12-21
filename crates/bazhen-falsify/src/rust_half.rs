@@ -21,7 +21,7 @@ use bazhen_rails::{Env, gate_env::gate_env};
 use serde_json::Value;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
-use crate::build_scope::Scope;
+use crate::build_scope::{Scope, scope_names_shadow, scope_of};
 use crate::guards::breaks_of;
 use crate::moved_rust::{Tree, matched, moved_lines, shown, source_refusal};
 use crate::moved_targets::{Side, Sides, TargetRoot, exact_renames, moved_targets, moved_tests};
@@ -77,6 +77,8 @@ pub const RUST_DEADLINE: Duration = Duration::from_mins(75);
 const TIMEOUT_VAR: &str = "FALSIFY_RUST_TIMEOUT_MS";
 /// The limit on listing tests or mutants.
 pub(crate) const LIST_TIME: &str = "900s";
+/// The limit on writing the protocol's shadow, as the vitest half's on each cargo step.
+pub(crate) const SHADOW_TIME: &str = "900s";
 /// The memory cap on each run, inside the falsify task's own.
 pub(crate) const RUN_MEMORY: &str = "8G";
 /// nextest's libtest JSON is experimental; the version pins its shape.
@@ -1191,24 +1193,28 @@ fn read_sources(dir: &Path, branch: &Branch) -> Result<BTreeMap<String, String>,
 }
 
 /// What the Rust runs build: the crates `runnable`'s crates need, or the whole workspace. With
-/// `judging` it first installs the node dependencies, at HEAD and before any break or mutant,
-/// which change only Rust, so every run sees the same install.
+/// `judging` it first installs the node dependencies, and writes the protocol's shadow when a
+/// crate of that build names it in `sources`: at HEAD and before any break or mutant, which change
+/// only tracked Rust, so every run sees the same install and the same shadow.
 fn scope_for(
     runner: &Runner,
     report: &Value,
     runnable: &[RustTest],
+    sources: &BTreeMap<String, String>,
     judging: bool,
 ) -> Result<Scope, Unjudged> {
     if !judging {
         return Ok(Scope::Workspace);
     }
     runner.install_node()?;
-    let owners = packages_of(report, runnable).map_err(|e| e.to_string());
-    let scope_of_owners = match owners {
-        Ok(owners) => runner.scope(&owners)?,
-        Err(why) => Err(why),
-    };
-    Ok(match scope_of_owners {
+    let metadata = runner.metadata()?;
+    let scope_of_owners = packages_of(report, runnable)
+        .map_err(|e| e.to_string())
+        .and_then(|owners| {
+            let metadata = metadata.as_ref().map_err(Clone::clone)?;
+            scope_of(metadata, &owners).map_err(|e| e.to_string())
+        });
+    let scope = match scope_of_owners {
         Ok(Scope::Packages(names)) => {
             say(&format!(
                 "falsify: the Rust runs build only the crates the new tests' crates need: {}",
@@ -1230,7 +1236,12 @@ fn scope_for(
             ));
             Scope::Workspace
         }
-    })
+    };
+    let root = runner.dir.canonicalize()?.to_string_lossy().into_owned();
+    if scope_names_shadow(&scope, (metadata.as_ref().ok(), &root), sources) {
+        runner.write_shadow()?;
+    }
+    Ok(scope)
 }
 
 /// The runs without a mutant that left processes running with no test ended to explain it.
@@ -1939,7 +1950,7 @@ fn mutate(
         max_mutants,
         runnable.iter().any(by_mutants),
     )?;
-    let scope = scope_for(runner, report, runnable, judging)?;
+    let scope = scope_for(runner, report, runnable, &sources, judging)?;
     let unmutated_limits = Limits::unmutated(runner.timeout_ms.saturating_mul(UNMUTATED_RUN_SCALE));
     let mut leaks = Leaks {
         targets: &targets,
