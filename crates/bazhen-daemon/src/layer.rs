@@ -621,6 +621,22 @@ impl RouteCore {
     pub fn committed(&self) -> watch::Receiver<u64> {
         self.handle.committed()
     }
+
+    /// What `job` answers, run off the routes' threads and the store's: what may read files, as a
+    /// layer's configuration in force now, which a route takes before its write, as the core
+    /// takes an agent's mail wording.
+    ///
+    /// # Errors
+    ///
+    /// [`Unavailable`]: the job didn't finish, as when the daemon stops.
+    pub async fn blocking<T: Send + 'static>(
+        &self,
+        job: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, Unavailable> {
+        tokio::task::spawn_blocking(job)
+            .await
+            .map_err(|_| Unavailable)
+    }
 }
 
 impl ActingCore {
@@ -1675,11 +1691,22 @@ mod tests {
             .both("/notes", get(count).post(add).with_state(core.clone()))
             .both("/notes/kept", post(keep).with_state(core.clone()))
             .both("/notes/config", get(config_of).with_state(core.clone()))
+            .both("/notes/aside", get(aside).with_state(core.clone()))
             .socket_only("/notes/terminals", post(reach).with_state(core))
     }
 
     async fn config_of(State(core): State<RouteCore>) -> String {
         core.config().display().to_string()
+    }
+
+    /// Whether a blocking job ran off the route's thread and the store's.
+    async fn aside(State(core): State<RouteCore>) -> String {
+        let route = std::thread::current().id();
+        let ran = core.blocking(std::thread::current).await;
+        ran.map_or_else(
+            |_| "unavailable".to_owned(),
+            |ran| (ran.id() != route && ran.name() != Some("store-writer")).to_string(),
+        )
     }
 
     async fn add(
@@ -1804,6 +1831,14 @@ mod tests {
         let socket = socket_router_with(shared, layered);
         let seen = runtime().block_on(send(&socket, "GET", "/v1/notes/config"));
         assert_eq!(seen, (200, "/home/someone/.config/bazhen".to_owned()));
+    }
+
+    #[test]
+    fn runs_a_layer_s_blocking_job_off_the_route_s_thread_and_the_store_s() {
+        let dir = TempDir::new("layer-aside");
+        let (socket, _) = routers(&layered_store(&dir));
+        let seen = runtime().block_on(send(&socket, "GET", "/v1/notes/aside"));
+        assert_eq!(seen, (200, "true".to_owned()));
     }
 
     #[test]

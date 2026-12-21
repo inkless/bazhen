@@ -73,7 +73,7 @@ async fn delegate_to_named(
     caller: &Caller,
     req: DelegateTaskRequest,
 ) -> Result<CreateTaskResponse, Granting> {
-    let roles = roles(core);
+    let roles = roles(core).await?;
     let by = caller.agent().cloned();
     core.acting_for(caller)
         .write(move |tx| {
@@ -123,7 +123,7 @@ async fn launch_and_delegate(
     req: DelegateTaskRequest,
     launch: Launching,
 ) -> Result<CreateTaskResponse, Granting> {
-    let roles = roles(core);
+    let roles = roles(core).await?;
     let by = caller.agent().cloned();
     let kept = serde_json::to_string(&KeptDelegate {
         caller: by.as_ref().map(AgentId::as_str),

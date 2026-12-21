@@ -334,8 +334,9 @@ pub(crate) fn once_in<R: Serialize + DeserializeOwned>(
 }
 
 /// The roles in force, as the core's launches read them.
-fn roles(core: &RouteCore) -> std::sync::Arc<Snapshot> {
-    crate::config::at(core.config()).current()
+async fn roles(core: &RouteCore) -> Result<std::sync::Arc<Snapshot>, Unavailable> {
+    let config = crate::config::at(core.config());
+    core.blocking(move || config.current()).await
 }
 
 /// The assignment as the TypeScript daemon kept it under its key, its agent as resolved.
@@ -368,7 +369,7 @@ async fn assigned(
     let req = edge::<AssignTaskRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
     let task = TaskId::parse(id).ok_or_else(|| Granting::NoTask(id.to_owned()))?;
     let by = caller.agent().cloned();
-    let roles = roles(core);
+    let roles = roles(core).await?;
     core.acting_for(caller)
         .write(move |tx| {
             let reference = req.agent_id.as_str();
@@ -435,7 +436,7 @@ async fn broadcasted(
         edge::<BroadcastMessageRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
     let task = TaskId::parse(id).ok_or_else(|| Granting::NoTask(id.to_owned()))?;
     let from = caller.agent().cloned();
-    let wording = roles(core);
+    let wording = roles(core).await?;
     core.acting_for(caller)
         .write(move |tx| {
             let kept = serde_json::to_string(&KeptBroadcast {
@@ -553,7 +554,10 @@ pub(crate) async fn create(
     task: NewTask,
     assign: Option<TaskGrant>,
 ) -> Response {
-    let roles = roles(core);
+    let roles = match roles(core).await {
+        Ok(roles) => roles,
+        Err(gone) => return granting(gone.into()),
+    };
     let made = core
         .acting_for(caller)
         .write(move |tx| {
@@ -756,7 +760,7 @@ async fn finished(
     let req = edge::<FinishTaskRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
     let task = TaskId::parse(id).ok_or_else(|| Granting::NoTask(id.to_owned()))?;
     let by = caller.agent().cloned();
-    let roles = roles(core);
+    let roles = roles(core).await?;
     core.acting_for(caller)
         .write(move |tx| {
             let cascade = req.cascade == Some(true);
