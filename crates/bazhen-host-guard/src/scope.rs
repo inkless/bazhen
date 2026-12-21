@@ -1384,20 +1384,43 @@ mod tests {
         }
     }
 
-    /// What a delegating probe prints in a scope where `blocked`, made in the scope before it
-    /// runs, stands where a step writes: a directory, or with `full` a link to `/dev/full`, every
-    /// write to which the kernel refuses with `ENOSPC`.
+    /// What a delegating probe prints in a scope where `blocked` stands where a step writes: a
+    /// directory made in the scope before it runs, or with `full` a link to `/dev/full`, every
+    /// write to which the kernel refuses with `ENOSPC`. A `blocked` in a leaf the probe makes,
+    /// `<leaf>/<file>`, is linked by a stand-in `mkdir` as it makes the leaf.
     fn refused_by(blocked: &str, full: bool) -> String {
         let dir = TempDir::new("refused");
         dir.write("mnt/a.slice/s.scope/memory.max", "3\n");
         dir.write("cgroup", "0::/a.slice/s.scope\n");
-        let at = dir.0.join("mnt/a.slice/s.scope").join(blocked);
-        if full {
-            std::os::unix::fs::symlink("/dev/full", at).unwrap();
+        let mut probe = std::process::Command::new(super::PROBE_SHELL);
+        probe.env_clear();
+        if let Some((leaf, file)) = blocked.split_once('/') {
+            dir.write(
+                "bin/mkdir",
+                &format!(
+                    "#!/bin/sh\n/bin/mkdir \"$1\" && case $1 in */{leaf}) /bin/ln -s /dev/full \"$1/{file}\" ;; \
+                     esac\n"
+                ),
+            );
+            let stand_in = dir.0.join("bin/mkdir");
+            std::fs::set_permissions(
+                &stand_in,
+                std::os::unix::fs::PermissionsExt::from_mode(0o755),
+            )
+            .unwrap();
+            probe.env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", dir.0.join("bin").display()),
+            );
         } else {
-            std::fs::create_dir(at).unwrap();
+            let at = dir.0.join("mnt/a.slice/s.scope").join(blocked);
+            if full {
+                std::os::unix::fs::symlink("/dev/full", at).unwrap();
+            } else {
+                std::fs::create_dir(at).unwrap();
+            }
         }
-        let out = std::process::Command::new(super::PROBE_SHELL)
+        let out = probe
             .arg("-c")
             .arg(delegating_probe_script(Leaves {
                 own: "runner",
@@ -1406,7 +1429,6 @@ mod tests {
             .arg("probe")
             .arg(dir.0.join("mnt"))
             .arg(dir.0.join("cgroup"))
-            .env_clear()
             .output()
             .unwrap();
         assert_eq!(
@@ -1445,16 +1467,28 @@ mod tests {
         );
     }
 
+    /// `/dev/full` is Linux's.
+    #[cfg(target_os = "linux")]
     #[test]
-    fn a_delegating_probe_names_the_kernels_error_for_a_write_it_refused() {
-        let line = refused_by("cgroup.subtree_control", true);
-        assert!(
-            line.contains(&format!(
-                "delegated=no: +memory, {MEMORY_TRIES} tries: echo: write error: No space left on \
-                 device\n"
-            )),
-            "{line}"
-        );
+    fn a_delegating_probe_names_the_kernels_error_for_each_write_it_refused() {
+        for (blocked, step) in [
+            ("runner/cgroup.procs", "move into runner".to_owned()),
+            (
+                "cgroup.subtree_control",
+                format!("+memory, {MEMORY_TRIES} tries"),
+            ),
+            ("tests/memory.max", "uncap tests".to_owned()),
+        ] {
+            let out = refused_by(blocked, true);
+            let said = out
+                .lines()
+                .find_map(|line| line.strip_prefix("delegated=no: "))
+                .unwrap_or_else(|| panic!("{blocked}: no refusal in {out}"));
+            assert!(
+                said.starts_with(&format!("{step}: ")) && said.ends_with("No space left on device"),
+                "{blocked}: {said}"
+            );
+        }
     }
 
     #[test]

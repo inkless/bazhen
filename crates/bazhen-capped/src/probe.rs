@@ -20,7 +20,8 @@ const STEP_TIMEOUT: Duration = Duration::from_secs(10);
 /// (`--expand-environment=no`, which [`scope_argv`] passes). From 259 it expands them in a scope's
 /// command line by default, which would rewrite a run's shell script, and the probe's own.
 pub(crate) const MIN_SYSTEMD: u32 = 254;
-/// The shell a probe scope runs its script with: a builtin-only script, so any POSIX sh will do.
+/// The shell a probe scope runs its script with: any POSIX sh, which finds the probe's `mkdir` and
+/// `env` by its own default path, as a scope names no `PATH`.
 const PROBE_SHELL: &str = "/bin/sh";
 
 /// Why systemd can't cap a run here, or none when it can.
@@ -305,7 +306,10 @@ mod tests {
                 ..good()
             })
             .unwrap_err();
-            let line = format!("capped: systemd gave it no scope ({named}), no BZ_CAPPED_OWNER");
+            let uncovered =
+                crate::cover::cover(true, Mode::Watched, Some(&named), || None, || None)
+                    .unwrap_err();
+            let line = format!("capped: {uncovered}.");
             let kept: String = line.chars().take(300).collect();
             assert!(
                 kept.contains(&format!(
