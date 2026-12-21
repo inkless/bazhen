@@ -15,8 +15,8 @@ use crate::testing::{acting, on_store, segment};
 
 mod broadcast;
 mod delegate;
+mod delegate_launch;
 mod escalate;
-// PORTING: mod delegate_launch;
 
 /// The daemon, its store opened with the work layer, and the handle the layer's routes are given.
 pub(super) struct Fixture {
@@ -122,7 +122,13 @@ pub(super) fn fixture() -> Fixture {
 
 /// The fixture, its agents' harness `stub`.
 pub(super) fn fixture_with(stub: StubHarness) -> Fixture {
-    let daemon = Daemon::try_with(stub, LaunchLimits::default(), 100, &[segment()]).unwrap();
+    fixture_on(stub, LaunchLimits::default(), 100)
+}
+
+/// The fixture, its agents' harness `stub`, their launches held to `limits`, with room for
+/// `terminals` open at once.
+pub(super) fn fixture_on(stub: StubHarness, limits: LaunchLimits, terminals: u64) -> Fixture {
+    let daemon = Daemon::try_with(stub, limits, terminals, &[segment()]).unwrap();
     let core = daemon.try_route_core("work").unwrap();
     Fixture { daemon, core }
 }

@@ -653,7 +653,7 @@ impl Agents {
     }
 
     /// Whether a command waits for agent `id`'s turn behind the one holding it.
-    #[cfg(test)]
+    #[cfg(feature = "testing")]
     pub(crate) fn waits_on(&self, id: &str) -> bool {
         self.deps.turns.waiting(id)
     }

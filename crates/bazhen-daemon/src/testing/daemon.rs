@@ -74,7 +74,6 @@ pub struct Daemon {
     tracker: TaskTracker,
     pub(crate) stub: StubHarness,
     /// The runtime the agents run on.
-    #[cfg(test)]
     pub(crate) fake: Fake,
     /// The agent a test's mail goes to.
     pub to: AgentId,
@@ -187,7 +186,6 @@ impl Daemon {
             shared,
             tracker,
             stub,
-            #[cfg(test)]
             fake,
             to,
             peer,
@@ -384,6 +382,36 @@ impl Daemon {
         handed
     }
 
+    /// Holds each terminal the runtime is asked to create from now on, until the test lets it
+    /// through: what a test of a launch still on its way runs alongside.
+    pub fn hold_creates(&self) -> HeldCreates {
+        let held = crate::terminals::fake::Held::shut();
+        let holding = held.clone();
+        self.fake.set(|state| state.hold_creates = Some(holding));
+        HeldCreates(held)
+    }
+
+    /// Refuses each terminal the runtime is asked to create from now on.
+    pub fn refuse_creates(&self) {
+        self.fake
+            .set(|state| state.creates_refused = Some(crate::terminals::fake::refused()));
+    }
+
+    /// Answers each create from now on as of unknown outcome, having done what it was asked, as a
+    /// runtime whose answer was lost.
+    pub fn answer_creates_unknown(&self) {
+        self.fake.set(|state| state.answers_unknown = true);
+    }
+
+    /// Whether a command waits for agent `agent`'s turn behind the one holding it.
+    #[must_use]
+    pub fn waits_on(&self, agent: &AgentId) -> bool {
+        self.shared
+            .agents
+            .as_ref()
+            .is_some_and(|agents| agents.waits_on(agent.as_str()))
+    }
+
     /// Waits for every push under way.
     pub fn settle(&self) {
         self.runtime.block_on(async {
@@ -497,5 +525,21 @@ impl Daemon {
             self.store().run(|_| ()).await?;
             Ok(answered)
         })
+    }
+}
+
+/// The creates a test holds at the runtime, each until it lets one through.
+#[derive(Debug, Clone)]
+pub struct HeldCreates(crate::terminals::fake::Held);
+
+impl HeldCreates {
+    /// Waits for the next create to reach the runtime.
+    pub async fn reached(&self) {
+        self.0.reached().await;
+    }
+
+    /// Lets `creates` more through.
+    pub fn release(&self, creates: usize) {
+        self.0.go.add_permits(creates);
     }
 }

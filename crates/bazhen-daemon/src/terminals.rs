@@ -457,7 +457,6 @@ pub(crate) mod fake {
     }
 
     /// A create's refusal, as the fake refuses one it is set to.
-    #[cfg(test)]
     pub(crate) fn refused() -> TerminalError {
         TerminalError::Other("the fake refused".to_owned())
     }
@@ -566,7 +565,6 @@ pub(crate) mod fake {
 
     impl Held {
         /// Every call waits until the test lets it go.
-        #[cfg(test)]
         pub(crate) fn shut() -> Self {
             Self {
                 reached: Arc::new(Semaphore::new(0)),
@@ -593,7 +591,6 @@ pub(crate) mod fake {
         }
 
         /// Waits for the next call to reach it.
-        #[cfg(test)]
         pub(crate) async fn reached(&self) {
             self.reached.acquire().await.unwrap().forget();
         }
@@ -917,7 +914,6 @@ pub(crate) mod fake {
             state.tell(&Event::Respawned(respawned));
         }
 
-        #[cfg(test)]
         pub(crate) fn set(&self, change: impl FnOnce(&mut State)) {
             change(&mut self.lock());
         }

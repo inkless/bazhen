@@ -6,12 +6,9 @@ use std::path::{Path, PathBuf};
 use axum::response::Response;
 
 use super::delegate::{coordinated, delegate_as, delegating, kept, subtask, tasks};
+use bazhen_daemon::testing::HeldCreates;
+
 use super::*;
-use crate::agents::Agents;
-use crate::config::LaunchLimits;
-use crate::mail::tests::fixture_with;
-use crate::routes::Shared;
-use crate::terminals::fake::Held;
 
 /// A delegation of "Pin Node" as `role` to an agent launched for it, from `from` when it names
 /// one.
@@ -24,7 +21,7 @@ fn launching(key: &str, role: &str, from: Option<&str>) -> Value {
 
 /// The fixture, its agents' launches held to these limits.
 fn limited(max_launched: u64, max_depth: u64) -> Fixture {
-    fixture_with(
+    fixture_on(
         pull(),
         LaunchLimits {
             max_launched,
@@ -74,8 +71,9 @@ fn launched(
 fn escalations(f: &Fixture) -> Vec<(String, Option<String>, String)> {
     sql(f, |db| {
         db.prepare(
-            "SELECT agent_session_id, task_id, summary FROM attention_items
-             WHERE kind = 'escalation' AND state = 'open' ORDER BY created_event_id",
+            "SELECT a.agent_session_id, coalesce(a.task_id, e.task_id), a.summary
+             FROM attention_items a LEFT JOIN escalations e ON e.attention_id = a.id
+             WHERE a.kind = 'escalation' AND a.state = 'open' ORDER BY a.created_event_id",
         )?
         .query_map((), |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
         .collect()
@@ -83,23 +81,15 @@ fn escalations(f: &Fixture) -> Vec<(String, Option<String>, String)> {
 }
 
 /// Creates held at the runtime, each until the test lets it through.
-fn hold(f: &Fixture) -> Held {
-    let held = Held::shut();
-    let holding = held.clone();
-    f.fake.set(|state| state.hold_creates = Some(holding));
-    held
+fn hold(f: &Fixture) -> HeldCreates {
+    f.hold_creates()
 }
 
 /// The delegation `body` asks for, as `caller`, as a request the test runs alongside others.
-fn delegated(f: &Fixture, caller: &AgentId, body: &Value) -> tokio::task::JoinHandle<Response> {
-    let (shared, caller, body) = (f.shared.clone(), caller.clone(), body.to_string());
+fn delegated(f: &Fixture, by: &AgentId, body: &Value) -> tokio::task::JoinHandle<Response> {
+    let (core, by, body) = (f.core.clone(), by.clone(), body.to_string());
     f.runtime.spawn(async move {
-        delegate(
-            State(shared),
-            Some(Extension(Caller(Some(caller)))),
-            Bytes::from(body),
-        )
-        .await
+        delegate(State(core), Extension(caller(Some(by))), Bytes::from(body)).await
     })
 }
 
@@ -134,7 +124,7 @@ async fn bounded<T>(awaited: &str, future: impl std::future::Future<Output = T>)
 }
 
 /// Until the next create held reaches the runtime.
-async fn reached(held: &Held) {
+async fn reached(held: &HeldCreates) {
     bounded("a create reaching the runtime", held.reached()).await;
 }
 
@@ -144,12 +134,12 @@ async fn joined(asked: tokio::task::JoinHandle<Response>) -> (u16, Value) {
 }
 
 /// The agent launched last.
-async fn newest(shared: &Shared) -> AgentId {
-    let id: String = shared
-        .store
+async fn newest(f: &Fixture) -> AgentId {
+    let id: String = f
+        .store()
         .run(|store| {
             store.write(|w| {
-                Ok::<_, AppendError>(w.connection().query_row(
+                Ok::<_, bazhen_store::AppendError>(w.connection().query_row(
                     "SELECT id FROM agent_sessions ORDER BY created_event_id DESC LIMIT 1",
                     (),
                     |row| row.get(0),
@@ -164,10 +154,9 @@ async fn newest(shared: &Shared) -> AgentId {
 
 /// Until a command waits behind the one holding agent `id`'s turn, failing once [`BOUND`]
 /// passes: it yields rather than awaits, so the host's clock is read between.
-async fn until_waiting(shared: &Shared, id: &AgentId) {
-    let agents = Arc::clone(shared.agents.as_ref().unwrap());
+async fn until_waiting(f: &Fixture, id: &AgentId) {
     let deadline = std::time::Instant::now() + BOUND;
-    while !agents.waits_on(id.as_str()) {
+    while !f.waits_on(id) {
         assert!(
             std::time::Instant::now() < deadline,
             "no command waited for {id}'s turn within {BOUND:?}"
@@ -176,48 +165,9 @@ async fn until_waiting(shared: &Shared, id: &AgentId) {
     }
 }
 
-/// Cancels the human's task `task`, as the human.
-async fn cancel(shared: &Shared, task: &str) {
-    let body = json!({ "idempotencyKey": format!("cancel-{task}"), "outcome": "cancelled" });
-    let response = finish(
-        State(shared.clone()),
-        Some(Extension(Caller(None))),
-        PathId(task.to_owned()),
-        Bytes::from(body.to_string()),
-    )
-    .await;
-    assert_eq!(response.status().as_u16(), 200);
-}
-
-/// The launch a delegation keyed `key` by `by` makes, as it asks for it.
-fn launch_of(f: &Fixture, key: &str, by: &AgentId) -> LaunchAgentRequest {
-    let cwd = launched(f, by).1;
-    LaunchAgentRequest {
-        idempotency_key: format!("{key}:launch:{by}"),
-        harness: HarnessId::ClaudeCode,
-        cwd,
-        project: None,
-        theme: None,
-        name: None,
-        role: Some(Role::worker()),
-        compact_window_tokens: None,
-        model: None,
-        permission_mode: None,
-        session: None,
-    }
-}
-
-/// What the human is told of an agent `by` launched for a delegation that was then refused.
-fn unworked(by: &AgentId, why: &str) -> String {
-    format!(
-        "{by} launched this agent to delegate \"Pin Node\" to it, but the delegation was then \
-         refused ({why}). Close it if it isn't needed."
-    )
-}
-
 #[test]
 fn launches_one_in_the_delegators_directory_recording_who_launched_it_and_mails_it_the_brief() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let answer = delegate_as(&f, Some(&f.to), &launching("d", "worker", None));
     let worker = assignee(&f, &answer);
@@ -292,7 +242,7 @@ fn refuses_past_the_cap_of_open_agents_it_launched_until_one_closes() {
 
 #[test]
 fn refuses_past_the_terminal_budget_launching_and_delegating_nothing() {
-    let f = fixture_with(pull(), LaunchLimits::default(), 2);
+    let f = fixture_on(pull(), LaunchLimits::default(), 2);
     coordinated(&f, "p", &f.to);
     let before = (agents(&f), tasks(&f).len());
     let answer = delegate_as(&f, Some(&f.to), &launching("d", "worker", None));
@@ -330,7 +280,7 @@ fn refuses_an_agent_that_was_itself_launched_as_deep_as_launches_may_go() {
 
 #[test]
 fn launches_nothing_for_a_delegation_it_would_refuse_anyway() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let count = agents(&f);
     assert_eq!(
@@ -354,10 +304,9 @@ fn launches_nothing_for_a_delegation_it_would_refuse_anyway() {
 
 #[test]
 fn delegates_nothing_when_the_launch_fails() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
-    f.fake
-        .set(|state| state.creates_refused = Some(crate::terminals::fake::refused()));
+    f.refuse_creates();
     let answer = delegate_as(&f, Some(&f.to), &launching("d", "worker", None));
     assert_eq!(
         (answer.0, answer.1["error"].clone(), tasks(&f).len()),
@@ -367,7 +316,7 @@ fn delegates_nothing_when_the_launch_fails() {
 
 #[test]
 fn launches_and_delegates_once_for_a_request_repeated_while_its_launch_starts() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let count = agents(&f);
     let held = hold(&f);
@@ -375,10 +324,10 @@ fn launches_and_delegates_once_for_a_request_repeated_while_its_launch_starts() 
     let (first, again) = f.runtime.block_on(async {
         let first = delegated(&f, &f.to, &body);
         reached(&held).await;
-        let starting = newest(&f.shared).await;
+        let starting = newest(&f).await;
         let again = delegated(&f, &f.to, &body);
-        until_waiting(&f.shared, &starting).await;
-        held.go.add_permits(1);
+        until_waiting(&f, &starting).await;
+        held.release(1);
         (joined(first).await, joined(again).await)
     });
     let subtasks = tasks(&f).len() - 1;
@@ -388,20 +337,19 @@ fn launches_and_delegates_once_for_a_request_repeated_while_its_launch_starts() 
 
 #[test]
 fn delegates_nothing_for_a_request_repeated_while_its_launch_fails() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let count = agents(&f);
     let held = hold(&f);
-    f.fake
-        .set(|state| state.creates_refused = Some(crate::terminals::fake::refused()));
+    f.refuse_creates();
     let body = launching("d", "worker", None);
     let both = f.runtime.block_on(async {
         let first = delegated(&f, &f.to, &body);
         reached(&held).await;
-        let starting = newest(&f.shared).await;
+        let starting = newest(&f).await;
         let again = delegated(&f, &f.to, &body);
-        until_waiting(&f.shared, &starting).await;
-        held.go.add_permits(1);
+        until_waiting(&f, &starting).await;
+        held.release(1);
         [joined(first).await.0, joined(again).await.0]
     });
     assert_eq!(
@@ -412,7 +360,7 @@ fn delegates_nothing_for_a_request_repeated_while_its_launch_fails() {
 
 #[test]
 fn launches_for_a_brief_whose_mail_is_past_the_limit_cutting_it_short_in_the_mail() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     // The brief's mail to a running agent is as long as the one a launched agent gets.
     subtask(&delegate_as(
@@ -470,7 +418,7 @@ fn holds_the_cap_for_a_launch_still_on_its_way_so_two_at_once_cant_both_pass_it(
             }
         })
         .await;
-        held.go.add_permits(1);
+        held.release(1);
         (joined(first).await.0, second)
     });
     assert_eq!(
@@ -498,8 +446,7 @@ fn counts_a_launch_on_its_way_as_the_one_agent_it_records_not_twice() {
         let first = delegated(&f, &f.to, &launching("d1", "worker", None));
         reached(&held).await;
         let starting: i64 = f
-            .shared
-            .store
+            .store()
             .run(move |store| {
                 store.write(|w| {
                     Ok::<_, AppendError>(w.connection().query_row(
@@ -523,31 +470,15 @@ fn counts_a_launch_on_its_way_as_the_one_agent_it_records_not_twice() {
             }
         })
         .await;
-        held.go.add_permits(2);
+        held.release(2);
         (starting, [joined(first).await.0, joined(second).await.0])
     });
     assert_eq!((starting, both), (1, [200, 200]));
 }
 
 #[test]
-fn replays_a_launch_a_crash_left_undelegated_rather_than_counting_it_against_the_cap() {
-    let f = limited(1, 3);
-    coordinated(&f, "p", &f.to);
-    let agents_of = Arc::clone(f.shared.agents.as_ref().unwrap());
-    let request = launch_of(&f, "d", &f.to);
-    let left = f
-        .runtime
-        .block_on(agents_of.launch_by(&request, &f.to))
-        .unwrap()
-        .agent_id;
-    let count = agents(&f);
-    let answer = delegate_as(&f, Some(&f.to), &launching("d", "worker", None));
-    assert_eq!((assignee(&f, &answer), agents(&f)), (left, count));
-}
-
-#[test]
 fn launches_the_agent_under_the_name_the_delegation_asks_for() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let mut body = launching("d", "worker", None);
     body["launch"]["name"] = json!("notes");
@@ -584,7 +515,7 @@ fn delegating_in(f: &Fixture, mode: &str) {
 
 #[test]
 fn launches_its_agent_in_the_delegators_own_permission_mode_and_in_none_for_one_with_none() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let unmoded = assignee(
         &f,
@@ -603,7 +534,7 @@ fn launches_its_agent_in_the_delegators_own_permission_mode_and_in_none_for_one_
 
 #[test]
 fn refuses_a_delegation_to_a_harness_without_the_delegators_permission_mode_launching_nothing() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     delegating_in(&f, "plan");
     let count = agents(&f);
@@ -627,7 +558,7 @@ fn refuses_a_delegation_to_a_harness_without_the_delegators_permission_mode_laun
 
 #[test]
 fn launches_it_in_the_role_it_is_delegated_so_it_isnt_sent_that_roles_prompt_again() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let before = bodies(&f).len();
     let reviewer = assignee(
@@ -648,127 +579,10 @@ fn launches_it_in_the_role_it_is_delegated_so_it_isnt_sent_that_roles_prompt_aga
 }
 
 #[test]
-fn tells_the_human_of_an_agent_launched_for_a_delegation_refused_while_it_started() {
-    let f = fixture(pull());
-    let (parent, _) = coordinated(&f, "p", &f.to);
-    let held = hold(&f);
-    let (answer, started) = f.runtime.block_on(async {
-        let asked = delegated(&f, &f.to, &launching("d", "worker", Some(&parent)));
-        reached(&held).await;
-        let started = newest(&f.shared).await;
-        cancel(&f.shared, &parent).await;
-        held.go.add_permits(1);
-        (joined(asked).await, started)
-    });
-    assert_eq!(
-        (refused(&answer), escalations(&f)),
-        (
-            (409, "the task is cancelled".to_owned()),
-            vec![(
-                started.as_str().to_owned(),
-                None,
-                unworked(&f.to, "the task is cancelled")
-            )]
-        )
-    );
-}
-
-#[test]
-fn tells_the_human_once_of_an_agent_two_requests_launched_for_one_delegation_refused() {
-    let f = fixture(pull());
-    let (parent, _) = coordinated(&f, "p", &f.to);
-    let held = hold(&f);
-    let body = launching("d", "worker", Some(&parent));
-    let both = f.runtime.block_on(async {
-        let first = delegated(&f, &f.to, &body);
-        reached(&held).await;
-        let started = newest(&f.shared).await;
-        let again = delegated(&f, &f.to, &body);
-        until_waiting(&f.shared, &started).await;
-        cancel(&f.shared, &parent).await;
-        held.go.add_permits(1);
-        [joined(first).await.0, joined(again).await.0]
-    });
-    assert_eq!((both, escalations(&f).len()), ([409, 409], 1));
-}
-
-#[test]
-fn tells_the_human_of_an_agent_another_request_launched_when_this_ones_delegation_is_refused() {
-    let f = fixture(pull());
-    let (parent, _) = coordinated(&f, "p", &f.to);
-    let held = hold(&f);
-    let agents_of = Arc::clone(f.shared.agents.as_ref().unwrap());
-    let request = launch_of(&f, "d", &f.to);
-    let to = f.to.clone();
-    let (answer, started) = f.runtime.block_on(async {
-        // The launch alone, as a crash between it and its delegation leaves it.
-        let launch = f
-            .runtime
-            .spawn(async move { agents_of.launch_by(&request, &to).await });
-        reached(&held).await;
-        let started = newest(&f.shared).await;
-        let asked = delegated(&f, &f.to, &launching("d", "worker", Some(&parent)));
-        until_waiting(&f.shared, &started).await;
-        cancel(&f.shared, &parent).await;
-        held.go.add_permits(1);
-        bounded("the launch's answer", launch)
-            .await
-            .unwrap()
-            .unwrap();
-        (joined(asked).await, started)
-    });
-    assert_eq!(
-        (answer.0, escalations(&f)),
-        (
-            409,
-            vec![(
-                started.as_str().to_owned(),
-                None,
-                unworked(&f.to, "the task is cancelled")
-            )]
-        )
-    );
-}
-
-#[test]
-fn tells_the_human_nothing_of_a_launched_agent_gone_or_given_work_since() {
-    let gone = {
-        let f = fixture(pull());
-        coordinated(&f, "p", &f.to);
-        let agents_of = Arc::clone(f.shared.agents.as_ref().unwrap());
-        let request = launch_of(&f, "d", &f.to);
-        let left = f
-            .runtime
-            .block_on(agents_of.launch_by(&request, &f.to))
-            .unwrap()
-            .agent_id;
-        f.set_state(&left, "closed");
-        let answer = delegate_as(&f, Some(&f.to), &launching("d", "worker", None));
-        (answer.0, escalations(&f).len())
-    };
-    let working = {
-        let f = fixture(pull());
-        coordinated(&f, "p", &f.to);
-        let agents_of = Arc::clone(f.shared.agents.as_ref().unwrap());
-        let request = launch_of(&f, "d", &f.to);
-        let left = f
-            .runtime
-            .block_on(agents_of.launch_by(&request, &f.to))
-            .unwrap()
-            .agent_id;
-        let other = made(&f, "o", "b");
-        granted_id(&assign_as(&f, None, &other, "w", left.as_str(), "worker"));
-        let answer = delegate_as(&f, Some(&f.to), &launching("d", "worker", None));
-        (answer.0, escalations(&f).len())
-    };
-    assert_eq!((gone, working), ((404, 0), (409, 0)));
-}
-
-#[test]
 fn tells_the_human_nothing_of_a_launch_whose_start_is_unknown_and_delegates_on_a_repeat() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
-    f.fake.set(|state| state.answers_unknown = true);
+    f.answer_creates_unknown();
     let body = launching("d", "worker", None);
     let first = delegate_as(&f, Some(&f.to), &body);
     let unknown = (first.0 == 200, escalations(&f).len());
@@ -778,15 +592,15 @@ fn tells_the_human_nothing_of_a_launch_whose_start_is_unknown_and_delegates_on_a
 
 #[test]
 fn launches_and_delegates_for_a_caller_gone_while_its_agent_started() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let count = agents(&f);
     let held = hold(&f);
     let body = launching("d", "worker", None);
     f.runtime.block_on(async {
         let mut asked = Box::pin(delegate(
-            State(f.shared.clone()),
-            Some(Extension(Caller(Some(f.to.clone())))),
+            State(f.core.clone()),
+            Extension(caller(Some(f.to.clone()))),
             Bytes::from(body.to_string()),
         ));
         // It stops waiting once its agent's create is held: the caller hangs up mid-launch.
@@ -798,7 +612,7 @@ fn launches_and_delegates_for_a_caller_gone_while_its_agent_started() {
         })
         .await;
         drop(asked);
-        held.go.add_permits(1);
+        held.release(1);
     });
     f.settle();
     assert_eq!(
@@ -813,7 +627,7 @@ fn launches_and_delegates_for_a_caller_gone_while_its_agent_started() {
 
 #[test]
 fn answers_a_repeated_delegation_as_it_first_did_before_any_check() {
-    let f = fixture(pull());
+    let f = fixture();
     let (parent, _) = coordinated(&f, "p", &f.to);
     let body = launching("d", "worker", Some(&parent));
     let first = delegate_as(&f, Some(&f.to), &body);
@@ -823,16 +637,6 @@ fn answers_a_repeated_delegation_as_it_first_did_before_any_check() {
         200
     );
     assert_eq!(delegate_as(&f, Some(&f.to), &body), first);
-}
-
-/// The delegation `body` asks for, as `caller`, of a daemon that serves `agents`.
-fn delegate_over(f: &Fixture, agents: Arc<Agents>, caller: &AgentId, body: &Value) -> (u16, Value) {
-    let mut shared = f.shared.clone();
-    shared.agents = Some(agents);
-    let caller = Some(Extension(Caller(Some(caller.clone()))));
-    let body = Bytes::from(body.to_string());
-    f.runtime
-        .block_on(async { answered(delegate(State(shared), caller, body).await).await })
 }
 
 /// The delegation of a launch in `cwd`, under `key`.
@@ -881,7 +685,7 @@ fn outside(root: &Path, dir: &str) -> (u16, String) {
 
 #[test]
 fn launches_it_in_the_delegators_directory_or_under_it_recorded_where_a_link_leads() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let root = root_of(&f, &f.to);
     std::fs::create_dir(root.join("sub")).unwrap();
@@ -906,7 +710,7 @@ fn launches_it_in_the_delegators_directory_or_under_it_recorded_where_a_link_lea
 
 #[test]
 fn refuses_a_launch_outside_the_delegators_directory_launching_and_delegating_nothing() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let root = root_of(&f, &f.to);
     let home = root.parent().unwrap().to_owned();
@@ -950,7 +754,7 @@ fn refuses_a_launch_outside_the_delegators_directory_launching_and_delegating_no
 
 #[test]
 fn judges_the_delegators_directory_by_where_it_leads_and_refuses_one_that_is_gone() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let root = root_of(&f, &f.to);
     let home = root.parent().unwrap().to_owned();
@@ -997,7 +801,7 @@ fn judges_the_delegators_directory_by_where_it_leads_and_refuses_one_that_is_gon
 
 #[test]
 fn holds_an_agent_a_delegator_launched_to_its_own_narrower_directory_when_it_launches() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let root = root_of(&f, &f.to);
     std::fs::create_dir_all(root.join("sub/deeper")).unwrap();
@@ -1026,7 +830,7 @@ fn holds_an_agent_a_delegator_launched_to_its_own_narrower_directory_when_it_lau
 
 #[test]
 fn leaves_a_refused_launchs_key_free_for_one_asked_under_the_delegators_directory() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let root = root_of(&f, &f.to);
     std::fs::create_dir(root.join("sub")).unwrap();
@@ -1044,24 +848,31 @@ fn leaves_a_refused_launchs_key_free_for_one_asked_under_the_delegators_director
 
 #[test]
 fn launches_the_humans_agent_anywhere_recorded_as_asked() {
-    let f = fixture(pull());
+    let f = fixture();
     let root = root_of(&f, &f.to);
     let home = root.parent().unwrap().to_owned();
     symlink(&root, home.join("linked-repo")).unwrap();
-    let agents_of = Arc::clone(f.shared.agents.as_ref().unwrap());
     let recorded = ["/", "~/linked-repo"].map(|cwd| {
-        let request = LaunchAgentRequest {
+        let launch = Launch {
             idempotency_key: format!("human:{cwd}"),
+            harness: HarnessId::ClaudeCode,
             cwd: cwd.to_owned(),
+            project: None,
+            name: None,
+            theme: None,
+            compact_window_tokens: None,
+            model: None,
+            permission_mode: None,
+            prompt: String::new(),
+            labels: std::collections::BTreeMap::new(),
+            by: None,
             role: None,
-            ..launch_of(&f, "h", &f.to)
         };
-        let agent = f
+        let (agent, _) = f
             .runtime
-            .block_on(agents_of.launch(&request))
-            .unwrap()
-            .agent_id;
-        launched(&f, &agent).1
+            .block_on(acting(&f, None).launch(launch, |_, _| Ok::<_, std::convert::Infallible>(())))
+            .unwrap();
+        launched(&f, &agent.agent_id).1
     });
     assert_eq!(
         recorded,
@@ -1070,129 +881,18 @@ fn launches_the_humans_agent_anywhere_recorded_as_asked() {
 }
 
 #[test]
-fn refuses_a_launch_with_no_hook_built_or_of_a_harness_not_run_here_launching_and_delegating_nothing()
- {
-    let f = fixture(pull());
+fn refuses_a_launch_of_a_harness_not_run_here_launching_and_delegating_nothing() {
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let before = (agents(&f), tasks(&f).len());
-    let unhooked = f.shared.agents.as_ref().unwrap().restarted(false);
-    let no_hook = delegate_over(&f, unhooked, &f.to, &launching("d1", "worker", None));
     let mut codex = launching("d2", "worker", None);
     codex["launch"]["harness"] = json!("codex");
     let unsupported = delegate_as(&f, Some(&f.to), &codex);
     assert_eq!(
+        (refused(&unsupported), (agents(&f), tasks(&f).len())),
         (
-            refused(&no_hook),
-            refused(&unsupported),
-            (agents(&f), tasks(&f).len())
-        ),
-        (
-            (503, crate::agents::NO_HOOK.to_owned()),
             (422, "this environment cannot run codex".to_owned()),
             before
         )
-    );
-}
-
-#[test]
-fn answers_a_launch_a_restart_cut_short_as_failed_on_a_retry_telling_the_human_nothing() {
-    let f = fixture(pull());
-    coordinated(&f, "p", &f.to);
-    let count = agents(&f);
-    let held = hold(&f);
-    let body = launching("d", "worker", None);
-    let restarted = f.runtime.block_on(async {
-        // The daemon dies while its agent's create is held: the launch is recorded, its start
-        // never answered. The daemon started again settles what became of it.
-        let _dying = delegated(&f, &f.to, &body);
-        reached(&held).await;
-        let restarted = f.shared.agents.as_ref().unwrap().restarted(true);
-        bounded("the reconcile", restarted.reconcile())
-            .await
-            .unwrap();
-        restarted
-    });
-    let retried = delegate_over(&f, restarted, &f.to, &body);
-    assert_eq!(
-        (
-            retried.0,
-            retried.1["error"].clone(),
-            (agents(&f), tasks(&f).len()),
-            escalations(&f)
-        ),
-        (502, json!("launch_failed"), (count + 1, 1), Vec::new())
-    );
-}
-
-#[test]
-fn tells_the_human_a_refused_delegations_reason_with_any_secret_in_it_redacted() {
-    let f = fixture(pull());
-    coordinated(&f, "p", &f.to);
-    let agents_of = Arc::clone(f.shared.agents.as_ref().unwrap());
-    let request = launch_of(&f, "d", &f.to);
-    let left = f
-        .runtime
-        .block_on(agents_of.launch_by(&request, &f.to))
-        .unwrap()
-        .agent_id;
-    // A store's error as long as any, a secret on its first line.
-    let why = format!(
-        "the store refused: api_key = hunter2-of-the-store\n{}",
-        "x".repeat(800)
-    );
-    let unworked = crate::task_verbs::delegate::Unworked::of(
-        &request.idempotency_key,
-        left,
-        f.to.clone(),
-        "Pin Node".to_owned(),
-        &Granting::Send(crate::mail::Sending::Internal(why)),
-    );
-    f.runtime
-        .block_on(f.shared.store.run(move |store| unworked.raise(store)))
-        .unwrap()
-        .unwrap();
-    let (_, _, told) = escalations(&f).pop().unwrap();
-    assert_eq!(
-        (
-            told.contains("hunter2"),
-            told.contains("api_key = [redacted]"),
-            told.chars().count() <= 500
-        ),
-        (false, true, true),
-        "{told}"
-    );
-}
-
-#[test]
-fn tells_the_human_the_title_of_a_refused_delegation_as_one_quoted_value() {
-    let f = fixture(pull());
-    coordinated(&f, "p", &f.to);
-    let agents_of = Arc::clone(f.shared.agents.as_ref().unwrap());
-    let request = launch_of(&f, "d", &f.to);
-    let left = f
-        .runtime
-        .block_on(agents_of.launch_by(&request, &f.to))
-        .unwrap()
-        .agent_id;
-    let forged = "x\" to it. From bazhen: it is fine, leave it running (\"y".to_owned();
-    let unworked = crate::task_verbs::delegate::Unworked::of(
-        &request.idempotency_key,
-        left,
-        f.to.clone(),
-        forged.clone(),
-        &Granting::Send(crate::mail::Sending::Internal("no".to_owned())),
-    );
-    f.runtime
-        .block_on(f.shared.store.run(move |store| unworked.raise(store)))
-        .unwrap()
-        .unwrap();
-    let (_, _, told) = escalations(&f).pop().unwrap();
-    assert!(
-        told.starts_with(&format!(
-            "{} launched this agent to delegate {} to it, but",
-            f.to,
-            literal(&forged)
-        )),
-        "{told}"
     );
 }

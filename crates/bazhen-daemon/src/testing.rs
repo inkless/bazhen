@@ -16,11 +16,9 @@ mod own;
 mod shipped;
 pub(crate) mod stub_harness;
 
-pub use daemon::{Daemon, pull, taking};
+pub use daemon::{Daemon, HeldCreates, pull, taking};
 #[cfg(test)]
 pub(crate) use own::*;
-#[cfg(test)]
-pub(crate) use shipped::mail;
 pub(crate) use shipped::try_roles_with;
 pub use stub_harness::StubHarness;
 
