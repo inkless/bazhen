@@ -1,0 +1,86 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "fields": {
+        "problemCount": 21
+      },
+      "lists": {
+        "app": [
+          {
+            "id": "goto",
+            "chords": ["mod+k", "ctrl+shift+p"]
+          },
+          {
+            "id": "fleet.toggle",
+            "chords": []
+          }
+        ],
+        "problems": [
+          {
+            "id": "0",
+            "key": "app.Goto",
+            "problem": "an action's name is lowercase words joined by dots, as agent.next"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "nothing set",
+    "wire": {
+      "fields": {
+        "problemCount": 0
+      },
+      "lists": {
+        "app": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problemCount": 21,
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "lists": {
+        "app": [
+          {
+            "id": "goto",
+            "chords": ["mod+k", "ctrl+shift+p"],
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "fleet.toggle",
+            "chords": [],
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "problems": [
+          {
+            "id": "0",
+            "key": "app.Goto",
+            "problem": "an action's name is lowercase words joined by dots, as agent.next",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

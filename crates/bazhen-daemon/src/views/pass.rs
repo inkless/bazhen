@@ -205,6 +205,7 @@ mod tests {
             let inputs = Arc::new(Inputs {
                 inbox: Inbox(Arc::default(), Arc::clone(&kinds)),
                 kinds,
+                keys: Arc::new(crate::keys::Keys::new(None)),
             });
             let views = Views::default();
             let peer = views.join();

@@ -60,7 +60,7 @@ use bazhen_protocol::text::{
 };
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::views::{
-    NeedsYouArgs, NeedsYouView, ViewClientFrame, ViewResponse, ViewServerFrame,
+    KeysArgs, KeysView, NeedsYouArgs, NeedsYouView, ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -480,6 +480,8 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
         "UnlinkShellRequest",
         round_trips_at_edge::<UnlinkShellRequest>,
     ),
+    ("KeysArgs", round_trips::<KeysArgs>),
+    ("KeysView", round_trips::<KeysView>),
     ("NeedsYouArgs", round_trips::<NeedsYouArgs>),
     ("NeedsYouView", round_trips::<NeedsYouView>),
     ("ViewClientFrame", round_trips::<ViewClientFrame>),

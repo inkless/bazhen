@@ -1,0 +1,21 @@
+{
+  "$id": "KeyProblemRow",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "key": {
+      "type": "string"
+    },
+    "problem": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "key",
+    "problem"
+  ],
+  "type": "object"
+}

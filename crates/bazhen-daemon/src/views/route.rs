@@ -373,6 +373,7 @@ mod tests {
             inputs: Arc::new(Inputs {
                 inbox: Inbox(Arc::default(), Arc::clone(&kinds)),
                 kinds,
+                keys: Arc::new(crate::keys::Keys::new(None)),
             }),
             viewer: ViewerClass::Owner,
         };
@@ -563,6 +564,8 @@ mod tests {
             "/v1/views/needs_you?closed=10",
             "/v1/views/needs_you?closed=20&closed=40",
             "/v1/views/needs_you?open=1",
+            "/v1/views/keys",
+            "/v1/views/keys?closed=0",
             "/v1/views/fleet",
             "/v1/views",
         ] {
@@ -577,6 +580,8 @@ mod tests {
         }
         let fields =
             json!({ "fields": { "closedCount": 0 }, "lists": { "closed": [], "open": [] } });
+        let keys =
+            json!({ "fields": { "problemCount": 0 }, "lists": { "app": [], "problems": [] } });
         let refused = |status, error: &str| (status, Value::Null, json!(error));
         assert_eq!(
             answers,
@@ -584,6 +589,8 @@ mod tests {
                 (200, fields, Value::Null),
                 refused(400, "invalid_request"),
                 refused(400, "invalid_request"),
+                refused(400, "invalid_request"),
+                (200, keys, Value::Null),
                 refused(400, "invalid_request"),
                 refused(404, "not_found"),
                 (404, Value::Null, Value::Null),

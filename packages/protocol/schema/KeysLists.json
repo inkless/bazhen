@@ -1,0 +1,57 @@
+{
+  "$id": "KeysLists",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "app": {
+      "items": {
+        "properties": {
+          "chords": {
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 4,
+            "type": "array"
+          },
+          "id": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "chords"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "problems": {
+      "items": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "problem"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "app",
+    "problems"
+  ],
+  "type": "object"
+}
