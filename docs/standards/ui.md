@@ -189,12 +189,13 @@ would vanish, and a cell painted with it carries light text poorly. Bold is draw
 colour, not the bright one. The selection is a solid fill, 3:1 against the background, with its
 own text colour.
 
-The terminal draws in JetBrainsMono Nerd Font Mono, which the page bundles
-(`apps/poc/src/terminal/font/`, cut by `make font-terminal` from a pinned release), so Nerd
+The terminal, and the type scale's code and key text, draw in JetBrainsMono Nerd Font Mono, which
+the design system bundles with its licence notice (`packages/web-ui/src/font/`, cut by
+`make font-terminal` from a pinned release), so Nerd
 Font icons draw on a device with nothing installed. Its icons are the same in every style, so they
 ship once: four text faces carry no icons, and one symbols face, declared for every weight and style
 so the browser never emboldens or slants an icon, carries only them. `terminalFontFamily()`
-(`apps/poc/src/terminal/font.ts`) lists the text family, then the symbols family, then the system's
+(`packages/web-ui/src/font.ts`) lists the text family, then the symbols family, then the system's
 monospace stack, with a device's own `bazhen.fontFamily` ahead of them all. An icon fills one cell
 because two things agree: every glyph of every bundled face is 600 units of a 1000-unit em, a
 letter's advance, which the font script checks as it cuts and `web-font.medium.test.ts` holds the
@@ -393,11 +394,12 @@ keyboard. So a key hint names the key to press by the layout's own label for it,
 
 ## The gallery
 
-`/gallery.html` on the dev server (`make dev`) shows every component on its own, in stories. It is
-not part of the app's build, which the daemon serves. `make gallery-preview` builds it alone, to
-a folder of its own, and serves that on 127.0.0.1, port 7902 unless `BAZHEN_GALLERY_PORT` says
-another: a few minified files in place of the dev server's many modules, which is what to open
-through a port forward.
+`/gallery.html` on the new app's dev server (`make web-app-dev`) shows every component on its own,
+in stories: those of `apps/web/src`, `packages/web-ui/src` and, until it is deleted, `apps/poc/src`.
+It is not part of the app's build, which is for the daemon to serve. `make gallery-preview` builds
+it alone, to a folder of its own, and serves that on 127.0.0.1, port 7902 unless
+`BAZHEN_GALLERY_PORT` says another: a few minified files in place of the dev server's many
+modules, which is what to open through a port forward.
 
 A story file is `X.stories.tsx` beside the component, in the Component Story Format's shape. Its
 default export is `{ title, component }`, with `satisfies StoryMeta`
@@ -422,7 +424,7 @@ daemon. It runs in e2e, and in one renderer as well: the browser stage of `tests
 a Chromium on the Debian of a node image pinned by digest (`tests/real/node-image`), drawing
 with libraries and fonts from a dated snapshot of the Debian archive. `tests/e2e/gallery.config.ts`
 refuses to run outside it. `make test-gallery` runs it there on any Docker host, building the
-renderer with docker where it isn't in it, and so does CI's gallery job, for a change to the client
+renderer with docker where it isn't in it, and so does CI's gallery job, for a change to the clients
 or the design. `make gallery-baselines` redraws its baselines there and copies back only the spec's
 folder of snapshots, beside the run's report; on an Arm Mac, `ARGS='--platform linux/amd64'` draws
 them for the platform CI draws them on, too slowly to redraw them all under its 15 minute cap, so
@@ -451,16 +453,16 @@ Every component `packages/web-ui/src/` exports needs a story whose default expor
 literal, names it as `component`, imported from that file. Components live in `.tsx` files, where
 every value export is read as one. A `.ts` file there holds helpers and constants, so the check
 holds it to what can't make an element: types from anywhere, but values only from react's hooks,
-other `.ts` modules and the generated tokens, and no re-export or `import()`. It doesn't read the
-`.ts` modules a file there takes values from, so one may take them only from a module that makes no
-element either, which review checks. The standards check reads each export by its declaration
+other `.ts` modules, the generated tokens and the URLs of the faces in `packages/web-ui/src/font/`,
+and no re-export or `import()`. It doesn't read the `.ts` modules a file there takes values from, so
+one may take them only from a module that makes no element either, which review checks. The standards check reads each export by its declaration
 (`export function Button`), so it refuses `export { … }`, `export *` and an anonymous
 `export default` there. Types need no story, and neither does what a generator writes there
 (`icons.generated.tsx`, listed in `scripts/check-standards.ts`), whose data a component with a story
 draws (`ICONS`, through `Icon`). Nor does the kit that stories are written with,
 `packages/web-ui/src/story-kit.tsx`, which is no widget; it sits beside the widgets so that their
 stories import nothing outside `packages/web-ui/src/`. Any other helper only stories use belongs in
-`apps/poc/src/gallery/`.
+`apps/web/src/gallery/`.
 
 ## The app shell
 

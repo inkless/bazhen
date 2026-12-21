@@ -9,9 +9,9 @@
 //! the repository (`READERS`). api and e2e run when a crate they build changed. A change to
 //! the web clients or the design runs, of Rust, only the tests that read it: `READERS`, and
 //! those `WEB_READ_BY` names; and e2e. api runs too when it changes what `make dev` starts; the
-//! gallery job, which draws the proof of concept's stories, runs for a change to it or the design,
-//! or to the rail that runs them, but not for one to the new app alone. A change to the browser
-//! suite, `tests/e2e`, runs e2e and the gallery, and of Rust only `READERS`.
+//! gallery job, which draws the clients' and the design's stories, runs for a change to them, or
+//! to the rail that runs them. A change to the browser suite, `tests/e2e`, runs e2e and the
+//! gallery, and of Rust only `READERS`.
 //! A crate's fuzz crate is built when a member its manifest names by path is one whose build
 //! changes. A script under `scripts/` runs only what `SCRIPTS` says reaches it, beside the jobs
 //! every pull request runs; one it doesn't place runs everything. A change to the Makefile runs
@@ -76,20 +76,19 @@ fn in_web(path: &str) -> bool {
 }
 
 /// `(path, crate)`: a file, or a folder ending in `/`, of `WEB_PATHS` the crate's tests read.
-const WEB_READ_BY: [(&str, &str); 4] = [
+const WEB_READ_BY: [(&str, &str); 3] = [
     // `looks_for_the_bundle_where_the_web_clients_build_leaves_it`, in src/web.rs.
     ("apps/poc/vite.config.ts", "bazhen-daemon"),
     ("apps/poc/index.html", "bazhen-daemon"),
-    // `finds_every_module_vites_config_imports_of_the_client_under_src_dev`, below.
+    // `imports_into_vites_config_only_scripts_that_run_everything`, below.
     ("apps/poc/vite.config.ts", "bazhen-xtask::bin/bazhen-xtask"),
-    ("apps/poc/src/dev/", "bazhen-xtask::bin/bazhen-xtask"),
 ];
 
 /// Whether `path` is of what `make dev`, which `make test-make-dev` runs, starts vite with: its
-/// config, the modules the config imports (`src/dev/`), its package and the rest outside `src/`.
+/// config, its package and the rest outside `src/`. The config imports nothing of `src/`.
 fn starts_dev_server(path: &str) -> bool {
     path.strip_prefix("apps/poc/")
-        .is_some_and(|rest| !rest.starts_with("src/") || rest.starts_with("src/dev/"))
+        .is_some_and(|rest| !rest.starts_with("src/"))
 }
 
 /// What a script reaches beyond the jobs every pull request runs, `check` and falsify, and the
@@ -838,7 +837,7 @@ pub(crate) fn select(
         ));
     }
     let mut crates: BTreeSet<&str> = BTreeSet::new();
-    let (mut web, mut drawn, mut dev_server) = (false, false, false);
+    let (mut web, mut dev_server) = (false, false);
     let mut reached: Vec<Reach> = Vec::new();
     for path in changed {
         if path == "Makefile" {
@@ -856,9 +855,6 @@ pub(crate) fn select(
                 // Every web path runs the browser suites. Leaving one out again, as the old
                 // UNBROWSED list did, needs back the check that kept such a list true.
                 web = true;
-                // The gallery draws only the proof of concept's stories, so the new app alone
-                // needs none of it until its stories move there.
-                drawn |= !path.starts_with("apps/web/");
                 dev_server |= starts_dev_server(path);
             }
             Place::Reaches(reach) => reached.push(reach),
@@ -926,7 +922,7 @@ pub(crate) fn select(
         rust: Rust::Only(rust),
         api: dev_server || meets(&API_ROOTS),
         e2e: web || e2e_script || meets(&E2E_ROOTS),
-        gallery: drawn || e2e_script || meets(&GALLERY_ROOTS),
+        gallery: web || e2e_script || meets(&GALLERY_ROOTS),
         gates: !crates.is_empty(),
         fuzz: Rust::Only(fuzz),
         why,
@@ -1429,17 +1425,14 @@ mod tests {
         );
         let page = on_pr(&["apps/poc/index.html"]);
         assert_eq!((page.rust, page.api), (only(&["bazhen-daemon"]), true));
-        let dev = on_pr(&["apps/poc/src/dev/loopback.ts"]);
-        assert_eq!(
-            (dev.rust, dev.api),
-            (
-                only(&["bazhen-falsify::census", "bazhen-xtask::bin/bazhen-xtask"]),
-                true
-            )
-        );
         assert!(on_pr(&["apps/poc/package.json"]).api);
-        // Controls: the client's own source, and a file of the same name elsewhere in it.
-        for path in ["apps/poc/src/loopback.ts", "apps/poc/src/vite.config.ts"] {
+        // Controls: the client's own source, a file of the same name elsewhere in it, and one
+        // under `src/dev/`, which the config doesn't import.
+        for path in [
+            "apps/poc/src/loopback.ts",
+            "apps/poc/src/vite.config.ts",
+            "apps/poc/src/dev/loopback.ts",
+        ] {
             let selection = on_pr(&[path]);
             assert_eq!(
                 (selection.rust, selection.api),
@@ -1450,7 +1443,7 @@ mod tests {
     }
 
     #[test]
-    fn runs_census_and_e2e_but_not_the_gallery_for_a_change_to_the_new_app() {
+    fn runs_census_e2e_and_the_gallery_for_a_change_to_the_new_app() {
         let selection = on_pr(&[
             "apps/web/src/client/client.ts",
             "apps/web/src/client/client.test.ts",
@@ -1472,15 +1465,17 @@ mod tests {
                 only(&["bazhen-falsify::census"]),
                 false,
                 true,
-                false,
+                true,
                 false,
                 only(&[])
             )
         );
+        // Control: prose beside it draws nothing.
+        assert!(!on_pr(&["docs/app-architecture.md"]).gallery);
     }
 
     #[test]
-    fn runs_a_crate_changed_with_the_new_app_as_it_would_alone_and_e2e() {
+    fn runs_a_crate_changed_with_the_new_app_as_it_would_alone_and_the_browser_suites() {
         let leaf = ["crates/bazhen-leaf/src/lib.rs"];
         let alone = on_pr(&leaf);
         let with_app = on_pr(&[leaf[0], "apps/web/index.html", "apps/web/package.json"]);
@@ -1492,7 +1487,7 @@ mod tests {
                 with_app.gallery,
                 with_app.gates
             ),
-            (&alone.rust, alone.api, true, false, true)
+            (&alone.rust, alone.api, true, true, true)
         );
         // Control: the crate alone runs neither browser suite.
         assert_eq!((alone.e2e, alone.gallery), (false, false));
@@ -1908,19 +1903,6 @@ mod tests {
         })
     }
 
-    /// Whether a relative `spec` stays where it starts, with no `..` segment.
-    fn stays_below(spec: &str) -> bool {
-        spec.starts_with("./") && !spec.split('/').any(|segment| segment == "..")
-    }
-
-    /// Whether the config's relative `spec` is a module of `src/dev/`, which runs api.
-    fn under_dev(spec: &str) -> bool {
-        stays_below(spec)
-            && spec.strip_prefix("./").is_some_and(|rest| {
-                rest.starts_with("src/dev/") && starts_dev_server(&format!("apps/poc/{rest}"))
-            })
-    }
-
     /// Whether the config's relative `spec` is a script of `scripts/` itself that nothing here
     /// places, so a change to it runs everything, api included.
     fn runs_everything(spec: &str) -> bool {
@@ -1933,11 +1915,11 @@ mod tests {
         })
     }
 
-    // `starts_dev_server` takes the config's own modules for `src/dev/`'s: a relative import of
-    // the config's elsewhere in `src/` would start vite with a module whose change runs no api.
-    // The dev servers' shared plugins are scripts nothing places, which run everything.
+    // `starts_dev_server` takes nothing of `src/` for the config's: a relative import of the
+    // config's into `src/` would start vite with a module whose change runs no api. The dev
+    // servers' shared plugins are scripts nothing places, which run everything.
     #[test]
-    fn finds_every_module_vites_config_imports_of_the_client_under_src_dev() {
+    fn imports_into_vites_config_only_scripts_that_run_everything() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let config = fs::read_to_string(root.join("apps/poc/vite.config.ts")).unwrap();
         let relative: Vec<&str> = specifiers(&config)
@@ -1947,18 +1929,7 @@ mod tests {
         assert_ne!(relative, [] as [&str; 0]);
         assert_eq!(file_reads(&config), [] as [&str; 0], "vite.config.ts");
         for spec in relative {
-            assert!(
-                under_dev(spec) || runs_everything(spec),
-                "vite.config.ts imports {spec}"
-            );
-        }
-        for dev in fs::read_dir(root.join("apps/poc/src/dev")).unwrap() {
-            let path = dev.unwrap().path();
-            let text = fs::read_to_string(&path).unwrap();
-            for spec in specifiers(&text).into_iter().filter(|s| s.starts_with('.')) {
-                assert!(stays_below(spec), "{} imports {spec}", path.display());
-            }
-            assert_eq!(file_reads(&text), [] as [&str; 0], "{}", path.display());
+            assert!(runs_everything(spec), "vite.config.ts imports {spec}");
         }
         // Controls: each way to read a file without an import specifier, and one import.
         for read in [
@@ -1980,24 +1951,18 @@ mod tests {
             file_reads("import { a } from \"./src/dev/a.ts\";"),
             [] as [&str; 0]
         );
-        // Controls: each way an import could leave src/dev/, and one that stays.
-        assert!(under_dev("./src/dev/loopback.ts"));
         assert!(runs_everything("../../scripts/vite-plugins.ts"));
-        // Controls: a script something places, a test of vitest's, and one in a folder of its own.
+        // Controls: a script something places, a test of vitest's, one in a folder of its own,
+        // and the client's own modules, which run no api.
         for spec in [
             "../../scripts/is-main.ts",
             "../../scripts/vite-loopback.test.ts",
             "../../scripts/engine-snapshot/a.ts",
+            "./src/dev/gallery.ts",
+            "./src/app.tsx",
+            "../web/src/dev/gallery.ts",
         ] {
             assert!(!runs_everything(spec), "{spec}");
-        }
-        for spec in [
-            "./src/app.tsx",
-            "../web/src/dev/loopback.ts",
-            "./src/dev/../App.tsx",
-            "./src/dev/x/../../App.tsx",
-        ] {
-            assert!(!under_dev(spec), "{spec}");
         }
         let text = "import a from '../a';\nexport * from \"./../b\";\nconst c = import(\"../c\");\n\
                     import `../d`;\nconst e = require( '../e' );\nimport { f } from \"./f.ts\";\n";
@@ -2005,11 +1970,6 @@ mod tests {
             specifiers(text),
             ["../a", "./../b", "./f.ts", "../c", "../d", "../e"]
         );
-        let leaving: Vec<&str> = specifiers(text)
-            .into_iter()
-            .filter(|s| !stays_below(s))
-            .collect();
-        assert_eq!(leaving, ["../a", "./../b", "../c", "../d", "../e"]);
     }
 
     /// Where a crate's source may name `apps/poc`, `apps/web`, `packages/web-ui`, `design/` or

@@ -1551,6 +1551,18 @@
               },
               {
                 "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
                   "react",
                   "react/*",
                   "react-dom",
@@ -1665,6 +1677,18 @@
                   "**/screens/**"
                 ],
                 "message": "apps/web/src/client/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               },
               {
                 "group": [
@@ -1813,6 +1837,18 @@
               },
               {
                 "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/client/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
                   "react",
                   "react/*",
                   "react-dom",
@@ -1928,6 +1964,18 @@
                   "**/screens/**"
                 ],
                 "message": "apps/web/src/host/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               }
             ]
           }
@@ -2021,6 +2069,18 @@
                   "**/screens/**"
                 ],
                 "message": "apps/web/src/host/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               },
               {
                 "group": [
@@ -2142,6 +2202,18 @@
                   "**/screens/**"
                 ],
                 "message": "apps/web/src/host/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/host/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               }
             ]
           }
@@ -2260,6 +2332,18 @@
                   "**/screens/**"
                 ],
                 "message": "apps/web/src/store/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               }
             ]
           }
@@ -2362,6 +2446,18 @@
                   "**/screens/**"
                 ],
                 "message": "apps/web/src/store/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               },
               {
                 "group": [
@@ -2492,6 +2588,18 @@
                   "**/screens/**"
                 ],
                 "message": "apps/web/src/store/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/store/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               }
             ]
           }
@@ -2604,6 +2712,18 @@
                   "**/screens/**"
                 ],
                 "message": "apps/web/src/terminal/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               }
             ]
           }
@@ -2700,6 +2820,18 @@
                   "**/screens/**"
                 ],
                 "message": "apps/web/src/terminal/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               },
               {
                 "group": [
@@ -2824,6 +2956,18 @@
                   "**/screens/**"
                 ],
                 "message": "apps/web/src/terminal/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/terminal/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               }
             ]
           }
@@ -2942,6 +3086,18 @@
                   "**/screens/**"
                 ],
                 "message": "apps/web/src/subjects/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               }
             ]
           }
@@ -3044,6 +3200,18 @@
                   "**/screens/**"
                 ],
                 "message": "apps/web/src/subjects/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               },
               {
                 "group": [
@@ -3174,6 +3342,18 @@
                   "**/screens/**"
                 ],
                 "message": "apps/web/src/subjects/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/subjects/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               }
             ]
           }
@@ -3265,6 +3445,18 @@
                   "**/screens/**"
                 ],
                 "message": "apps/web/src/shell/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/shell/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/shell/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               }
             ]
           }
@@ -3340,6 +3532,18 @@
                   "**/screens/**"
                 ],
                 "message": "apps/web/src/shell/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/shell/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/shell/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               },
               {
                 "group": [
@@ -3443,6 +3647,18 @@
                   "**/screens/**"
                 ],
                 "message": "apps/web/src/shell/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/shell/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/shell/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               }
             ]
           }
@@ -3543,6 +3759,18 @@
                   "**/store/**"
                 ],
                 "message": "apps/web/src/screens/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/screens/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/screens/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               }
             ]
           }
@@ -3627,6 +3855,18 @@
                   "**/store/**"
                 ],
                 "message": "apps/web/src/screens/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/screens/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/screens/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
               },
               {
                 "group": [
@@ -3739,6 +3979,853 @@
                   "**/store/**"
                 ],
                 "message": "apps/web/src/screens/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/screens/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/screens/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/gallery/**/*.ts",
+        "apps/web/src/gallery/**/*.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "./app.tsx",
+                  "../app.tsx",
+                  "**/app.tsx",
+                  "./app.ts",
+                  "../app.ts",
+                  "**/app.ts",
+                  "./app.js",
+                  "../app.js",
+                  "**/app.js",
+                  "./app",
+                  "../app"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md): only apps/web/src/main.tsx and tests import apps/web/src/app.tsx, which builds the app; the rest take what it builds from their layer's hooks (docs/app-architecture.md §2)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**",
+                  "!**/*.css"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui/viewport",
+                  "@bazhen/web-ui/viewport.*"
+                ],
+                "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/gallery/**/*.test.ts",
+        "apps/web/src/gallery/**/*.test.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**",
+                  "!**/*.css"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui/viewport",
+                  "@bazhen/web-ui/viewport.*"
+                ],
+                "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "fs",
+                  "node:fs",
+                  "fs/promises",
+                  "node:fs/promises",
+                  "os",
+                  "node:os",
+                  "net",
+                  "node:net",
+                  "http",
+                  "node:http",
+                  "https",
+                  "node:https",
+                  "http2",
+                  "node:http2",
+                  "dgram",
+                  "node:dgram",
+                  "tls",
+                  "node:tls",
+                  "child_process",
+                  "node:child_process",
+                  "worker_threads",
+                  "node:worker_threads",
+                  "sqlite",
+                  "node:sqlite"
+                ],
+                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/gallery/**/*.medium.test.ts"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**",
+                  "!**/*.css"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui/viewport",
+                  "@bazhen/web-ui/viewport.*"
+                ],
+                "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/dev/**"
+                ],
+                "message": "apps/web/src/gallery/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/dev/**/*.ts",
+        "apps/web/src/dev/**/*.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "./app.tsx",
+                  "../app.tsx",
+                  "**/app.tsx",
+                  "./app.ts",
+                  "../app.ts",
+                  "**/app.ts",
+                  "./app.js",
+                  "../app.js",
+                  "**/app.js",
+                  "./app",
+                  "../app"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md): only apps/web/src/main.tsx and tests import apps/web/src/app.tsx, which builds the app; the rest take what it builds from their layer's hooks (docs/app-architecture.md §2)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**",
+                  "!**/*.css"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui/viewport",
+                  "@bazhen/web-ui/viewport.*"
+                ],
+                "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "react",
+                  "react/*",
+                  "react-dom",
+                  "react-dom/*"
+                ],
+                "message": "apps/web/src/dev/ may not import react, react/*, react-dom, react-dom/* (docs/app-architecture.md §9)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/dev/**/*.test.ts",
+        "apps/web/src/dev/**/*.test.tsx"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**",
+                  "!**/*.css"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui/viewport",
+                  "@bazhen/web-ui/viewport.*"
+                ],
+                "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "react",
+                  "react/*",
+                  "react-dom",
+                  "react-dom/*"
+                ],
+                "message": "apps/web/src/dev/ may not import react, react/*, react-dom, react-dom/* (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "fs",
+                  "node:fs",
+                  "fs/promises",
+                  "node:fs/promises",
+                  "os",
+                  "node:os",
+                  "net",
+                  "node:net",
+                  "http",
+                  "node:http",
+                  "https",
+                  "node:https",
+                  "http2",
+                  "node:http2",
+                  "dgram",
+                  "node:dgram",
+                  "tls",
+                  "node:tls",
+                  "child_process",
+                  "node:child_process",
+                  "worker_threads",
+                  "node:worker_threads",
+                  "sqlite",
+                  "node:sqlite"
+                ],
+                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/dev/**/*.medium.test.ts"
+      ],
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@bazhen/poc",
+                  "@bazhen/poc/**",
+                  "**/apps/poc/**",
+                  "**/poc/src/**"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/poc."
+              },
+              {
+                "group": [
+                  "@bazhen/protocol",
+                  "@bazhen/protocol/**",
+                  "**/packages/protocol/**",
+                  "**/protocol/src/**",
+                  "!@bazhen/protocol/web",
+                  "!@bazhen/protocol/id"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
+              },
+              {
+                "group": [
+                  "ws"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
+              },
+              {
+                "group": [
+                  "react-aria-components",
+                  "react-aria-components/*",
+                  "react-stately",
+                  "react-stately/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes widgets from the wrappers in packages/web-ui (docs/standards/ui.md)."
+              },
+              {
+                "group": [
+                  "@xterm/*"
+                ],
+                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) takes @xterm/* only in apps/web/src/terminal/ (docs/app-architecture.md §9)."
+              },
+              {
+                "group": [
+                  "**",
+                  "!**/*.css"
+                ],
+                "importNamePattern": "^useMediaQuery$",
+                "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "@bazhen/web-ui/viewport",
+                  "@bazhen/web-ui/viewport.*"
+                ],
+                "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
+              },
+              {
+                "group": [
+                  "**/client/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/client/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/host/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/host/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/store/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/store/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/subjects/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/subjects/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/terminal/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/terminal/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/shell/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/shell/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/screens/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/screens/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/gallery/**"
+                ],
+                "message": "apps/web/src/dev/ may not import apps/web/src/gallery/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "react",
+                  "react/*",
+                  "react-dom",
+                  "react-dom/*"
+                ],
+                "message": "apps/web/src/dev/ may not import react, react/*, react-dom, react-dom/* (docs/app-architecture.md §9)."
               }
             ]
           }

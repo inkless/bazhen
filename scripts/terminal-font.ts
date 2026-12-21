@@ -19,8 +19,13 @@ export const ARCHIVE_URL = `https://github.com/ryanoasis/nerd-fonts/releases/dow
 export const ARCHIVE_SHA256 = "04d5e8f903693f9dd13e16f867e994834e681eb3c72c0d337a770dcda09010cf";
 export const FONTTOOLS = "fonttools[woff]==4.68.0";
 
-export const FONT_DIR = fileURLToPath(new URL("../apps/poc/src/terminal/font/", import.meta.url));
-const NOTICE = fileURLToPath(new URL("../apps/poc/public/fonts/LICENSE.txt", import.meta.url));
+export const FONT_DIR = fileURLToPath(new URL("../packages/web-ui/src/font/", import.meta.url));
+/** The licence notice, beside the faces it covers. */
+export const NOTICE = join(FONT_DIR, "LICENSE.txt");
+/** The notice's copy that ships with the proof of concept's page, which serves only `public/`. */
+export const SHIPPED_NOTICE = fileURLToPath(
+  new URL("../apps/poc/public/fonts/LICENSE.txt", import.meta.url),
+);
 
 /** The upstream Mono faces, and what each is cut into. */
 export const TEXT_FACES = ["Regular", "Bold", "Italic", "BoldItalic"] as const;
@@ -150,8 +155,9 @@ writes them. \`symbols-ranges.json\` lists the symbols face's code points, as in
 
 ## Licence
 
-The licence notice ships with the page, at \`apps/poc/public/fonts/LICENSE.txt\`: JetBrains Mono's
-OFL 1.1 and the icon sets' licences, from the archive's \`OFL.txt\` and \`README.md\`.
+The licence notice is \`LICENSE.txt\`, beside the faces, and ships with the proof of concept's page
+as its copy \`apps/poc/public/fonts/LICENSE.txt\`: JetBrains Mono's OFL 1.1 and the icon sets'
+licences, from the archive's \`OFL.txt\` and \`README.md\`.
 
 The OFL keeps a Reserved Font Name from a modified version, and these faces are cut from the
 originals. JetBrains Mono declares none: the copyright line of the archive's \`OFL.txt\`, which is
@@ -237,7 +243,8 @@ async function main(): Promise<void> {
       `[\n${symbolRuns.map(([lo, hi]) => `  [${lo}, ${hi}]`).join(",\n")}\n]\n`,
     );
     const read = (name: string) => readFileSync(join(work, name), "utf8");
-    writeFileSync(NOTICE, notice(read("OFL.txt"), iconSets(read("README.md"))));
+    const licence = notice(read("OFL.txt"), iconSets(read("README.md")));
+    for (const at of [NOTICE, SHIPPED_NOTICE]) writeFileSync(at, licence);
     const files = outputs.map((path) => {
       const bytes = readFileSync(path);
       return { name: path.slice(FONT_DIR.length), bytes: bytes.length, sha256: sha256(bytes) };

@@ -34,9 +34,9 @@ export default defineConfig({
     deviceScaleFactor: 1,
   },
   webServer: {
-    command: "make web-dev",
+    command: "make web-app-dev",
     cwd: fileURLToPath(new URL("../..", import.meta.url)),
-    env: { BAZHEN_WEB_PORT: String(port) },
+    env: { BAZHEN_APP_PORT: String(port) },
     port,
     reuseExistingServer: false,
   },

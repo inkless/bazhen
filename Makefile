@@ -428,16 +428,17 @@ web-app-dev: ## The new web app's dev server
 web-app-build: ## The new web app's build, in apps/web/dist
 	cd apps/web && exec node_modules/.bin/vite build $(value ARGS)
 
-# The gallery's own build, kept out of apps/poc/dist: the daemon serves that folder to other machines.
+# The gallery's own build, kept out of apps/web/dist: the app's build is for the daemon to serve to
+# other machines, and a dev page must not ship in it.
 .PHONY: gallery-build
-gallery-build: ## The gallery's build, in apps/poc/dist-gallery
-	cd apps/poc && exec node_modules/.bin/vite build --mode gallery $(value ARGS)
+gallery-build: ## The gallery's build, in apps/web/dist-gallery
+	cd apps/web && exec node_modules/.bin/vite build --mode gallery $(value ARGS)
 
 # On BAZHEN_GALLERY_PORT (7902), on loopback only. On no terminal's input, as web-dev is.
 .PHONY: gallery-preview
 gallery-preview: ## Build the gallery, then serve it on 127.0.0.1 (default port 7902)
 	$(MAKE) gallery-build
-	cd apps/poc && exec node_modules/.bin/vite preview --mode gallery $(value ARGS) < /dev/null
+	cd apps/web && exec node_modules/.bin/vite preview --mode gallery $(value ARGS) < /dev/null
 
 # The browser suite, run in its folder, where playwright.config.ts is.
 .PHONY: test-e2e

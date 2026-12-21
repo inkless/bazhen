@@ -4,7 +4,7 @@ import "@xterm/xterm/css/xterm.css";
 import type { TuiTheme } from "@bazhen/protocol/web";
 import { contrast, tokenVar } from "@bazhen/web-ui/token-sheet.ts";
 import { terminalColours, type Resolved } from "@bazhen/web-ui/token-values.ts";
-import { terminalFont, terminalFontFamily } from "./font.ts";
+import { terminalFont, terminalFontFamily } from "@bazhen/web-ui/font.ts";
 import { terminalTheme } from "./theme.ts";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 

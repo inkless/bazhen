@@ -81,8 +81,8 @@ const SIBLING_TESTS = [".test.ts", ".test.tsx", ".medium.test.ts", ".medium.test
 /** The web's stories are covered by the gallery's smoke test, which opens every one of them. */
 const STORIES_TEST = "tests/e2e/gallery.spec.ts";
 
-/** Where the gallery finds story files: the web app's source and the design system's. */
-const STORY_DIRS = ["apps/poc/src/", "packages/web-ui/src/"];
+/** Where the gallery finds story files: the web apps' source and the design system's. */
+const STORY_DIRS = ["apps/web/src/", "apps/poc/src/", "packages/web-ui/src/"];
 
 /** The test that covers a source file from elsewhere than beside it, if one does. */
 export const coveringTest = (
@@ -738,12 +738,13 @@ const DYNAMIC_IMPORT = /(?<!\btypeof\s*)\bimport\s*\(/g;
 
 /**
  * Whether a `.ts` file of the design system may take values from `spec`: none of them makes an
- * element.
+ * element. A bundled face's import is its URL.
  */
 const takesValuesFrom = (spec: string) =>
   spec === "react" ||
   spec === "./tokens.generated.json" ||
-  (/^\.\.?\//.test(spec) && spec.endsWith(".ts"));
+  (/^\.\.?\//.test(spec) && spec.endsWith(".ts")) ||
+  /^\.\/font\/[\w-]+\.woff2$/.test(spec);
 
 /**
  * The values a `.ts` file of the design system may take from a module it otherwise may not, by
@@ -757,8 +758,8 @@ const STATE_VALUES: Readonly<Record<string, readonly string[]>> = {
 /**
  * What a `.ts` file of the design system takes that could make an element. Components live in
  * `.tsx` files, which the story check reads, so a `.ts` file there takes types from anywhere but
- * values only from react's hooks, other `.ts` modules, the generated tokens and `STATE_VALUES`, and
- * re-exports and loads nothing.
+ * values only from react's hooks, other `.ts` modules, the generated tokens, the bundled faces'
+ * URLs and `STATE_VALUES`, and re-exports and loads nothing.
  */
 function elementImports(source: string): string[] {
   const code = stripComments(source);
@@ -858,8 +859,8 @@ export function storyGaps(
         ...elementImports(source).map(
           (what) =>
             `${file}: takes ${what}, but a .ts file holds no component, so it takes values only ` +
-            "from react's hooks, other .ts modules, the generated tokens and react-stately's " +
-            "ToastQueue. Write the component " +
+            "from react's hooks, other .ts modules, the generated tokens, the bundled faces in " +
+            "font/ and react-stately's ToastQueue. Write the component " +
             "in a .tsx file with a story (docs/standards/ui.md, The gallery).",
         ),
       );
