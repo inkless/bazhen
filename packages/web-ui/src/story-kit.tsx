@@ -2,11 +2,13 @@ import {
   createContext,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
   type ComponentType,
   type ReactNode,
 } from "react";
+import { OverlayRoot } from "./OverlayRoot.tsx";
 import type { Scheme } from "./token-sheet.ts";
 import "./story-kit.css";
 
@@ -32,6 +34,26 @@ export function Case({ label, children }: { label: string; children: ReactNode }
       <span>{label}</span>
       {children}
     </div>
+  );
+}
+
+/**
+ * Its children, with every overlay they open mounted in the story rather than in the page's body,
+ * so on the index each pane holds its own: a toast region is fixed to the window, and a pane
+ * contains what is fixed in it. The element they mount in has no box of its own, so it moves
+ * nothing, and where nothing contains it, as on a story's page alone, an overlay is drawn as it
+ * would be in the body.
+ */
+export function Overlaid({ children }: { children: ReactNode }) {
+  const overlays = useId();
+  const [element, setElement] = useState<HTMLElement | null>(null);
+  // An overlay open from the first render looks for its element then, before this one is in the
+  // page, and would mount in the body: the children wait for it, before anything is painted.
+  return (
+    <>
+      <div id={overlays} className="story-overlays" ref={setElement} />
+      <OverlayRoot container={overlays}>{element === null ? null : children}</OverlayRoot>
+    </>
   );
 }
 

@@ -1,7 +1,5 @@
 import type { NeedRow } from "@bazhen/protocol/web";
-import { OverlayRoot } from "@bazhen/web-ui/OverlayRoot.tsx";
-import { Pressed, ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
-import { useId } from "react";
+import { Overlaid, Pressed, ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { FakeApp } from "../app.fixture.tsx";
 import { ClosedRowView, NeedRowView } from "./NeedRowView.tsx";
 import { DEVICE, answered, needRow } from "./needs.fixture.ts";
@@ -136,15 +134,13 @@ const refusal = (message: string) => () =>
  * a render after the refusal, which can come after `Pressed` is done.
  */
 function RefusedRow({ answer }: { answer: (path: string) => unknown }) {
-  const overlays = useId();
   return (
     <ShownOnce selector='.toasts [role="alert"]'>
-      <div id={overlays} />
-      <OverlayRoot container={overlays}>
+      <Overlaid>
         <Pressed names={["Allow"]}>
           <Rows rows={[ALLOW_OR_DENY]} answer={answer} />
         </Pressed>
-      </OverlayRoot>
+      </Overlaid>
     </ShownOnce>
   );
 }
