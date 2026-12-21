@@ -23,6 +23,7 @@ tracing = { workspace = true }
 [dev-dependencies]
 bazhen-harness = { workspace = true }
 bazhen-daemon = { workspace = true, features = ["testing"] }
+bazhen-test-signal = { workspace = true }
 proptest = { workspace = true }
 tokio = { workspace = true }
 tower = { workspace = true }

@@ -377,6 +377,32 @@ impl Daemon {
         ))
     }
 
+    /// The socket's router, the routes of `layers` mounted beside the core's and opened to agents
+    /// as the daemon opens them. Served, their handles launch and mail through the daemon's
+    /// agents; unserved, through none, as on a daemon that runs no terminals.
+    ///
+    /// # Errors
+    ///
+    /// The layers' routes unbuilt.
+    pub fn try_socket_router(
+        &self,
+        layers: &[crate::layer::Layer],
+        served: bool,
+    ) -> Result<axum::Router, Failed> {
+        let launcher = if served {
+            self.launcher()
+        } else {
+            Launcher::default()
+        };
+        let config = self.config();
+        let (layered_routes, open) =
+            crate::layer::routes(&self.shared.store, layers, &launcher, &config)?;
+        Ok(crate::routes::socket_router_with(
+            self.shared.clone().with_agent_open(open),
+            layered_routes,
+        ))
+    }
+
     /// Where the routes of `layers` judge the edge's corpus otherwise than the edge: each case
     /// `cargo xtask schema` wrote of a message in `routes`, each a message and the path it is
     /// posted to, that `judged` keeps, sent to its route over the socket as the human, that the
@@ -402,13 +428,7 @@ impl Daemon {
             )
         })?;
         let cases: Vec<Value> = serde_json::from_str(&text)?;
-        let config = self.config();
-        let (layered_routes, open) =
-            crate::layer::routes(&self.shared.store, layers, &self.launcher(), &config)?;
-        let service = crate::routes::socket_router_with(
-            self.shared.clone().with_agent_open(open),
-            layered_routes,
-        );
+        let service = self.try_socket_router(layers, true)?;
         let mut found = Vec::new();
         let mut counts: std::collections::BTreeMap<&str, (usize, usize)> = routes
             .iter()

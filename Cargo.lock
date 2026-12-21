@@ -618,6 +618,7 @@ dependencies = [
  "bazhen-json",
  "bazhen-protocol",
  "bazhen-store",
+ "bazhen-test-signal",
  "bazhen-work-config",
  "proptest",
  "rusqlite",

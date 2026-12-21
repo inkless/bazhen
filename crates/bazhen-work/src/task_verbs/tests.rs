@@ -18,6 +18,7 @@ mod delegate;
 mod delegate_launch;
 mod edge;
 mod escalate;
+mod routes;
 mod wait;
 
 /// The daemon, its store opened with the work layer, and the handle the layer's routes are given.
@@ -1126,7 +1127,9 @@ fn lifts_what_a_store_left_stranded_at_start_and_nothing_a_second_time() {
 }
 
 #[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn closing_an_agent_ends_its_assignments_and_every_one_granted_under_them_however_deep() {
+    bazhen_test_signal::require_sandbox().unwrap();
     let f = fixture();
     let task = made(&f, "c", "b");
     let [a1, a2, a3, a4] = [1, 2, 3, 4].map(|n| format!("asgn_0190a7b2c3d47e8f9a0b1c2d3e4f5a6{n}"));
@@ -1224,6 +1227,64 @@ fn ends_at_start_what_an_ended_agent_still_holds_and_nothing_again_on_the_next()
             Some(("active".to_owned(), None)),
             once.2
         )
+    );
+}
+
+#[test]
+fn tells_at_start_each_agent_whose_line_an_ended_agent_s_work_ends_though_its_newest_event_was_told_of()
+ {
+    let f = fixture();
+    let lead = f.launched_in("lead", "lead");
+    let task = made(&f, "c", "b");
+    granted_id(&assign_as(&f, None, &task, "a", lead.as_str(), "lead"));
+    granted_id(&assign_as(
+        &f,
+        Some(&lead),
+        &task,
+        "g",
+        f.to.as_str(),
+        "worker",
+    ));
+    // The lead's close was recorded, and the hook that would have ended its work wasn't.
+    let closed = lead.as_str().to_owned();
+    sql(&f, move |db| {
+        db.execute(
+            "UPDATE agent_sessions SET state = 'closed' WHERE id = ?",
+            [closed],
+        )
+    });
+    // An earlier write told the worker of what is the newest event by the time the daemon starts
+    // again: one queued mail, under the key a tell about that event gives it first.
+    let newest = crate::testing::latest_event(&f) + 1;
+    let to = f.to.clone();
+    let earlier = format!("tell:{newest}:0:{to}");
+    f.runtime
+        .block_on(crate::testing::system(&f).write(move |tx| {
+            tx.deliver(&to, &earlier, "Something else happened.")
+                .map(drop)
+                .map_err(|refused| AppendError::Refused {
+                    event: "mailbox.queued",
+                    reason: format!("{refused:?}"),
+                })
+        }))
+        .unwrap()
+        .unwrap();
+    let told_before = bodies(&f).len();
+    let start = crate::layer().at_start.unwrap();
+    let started = f
+        .runtime
+        .block_on(crate::testing::system(&f).write(start))
+        .unwrap()
+        .map_err(|err| err.to_string());
+    let told: Vec<String> = bodies(&f).split_off(told_before);
+    assert_eq!(
+        (
+            started,
+            crate::testing::latest_event(&f) > newest,
+            told.len()
+        ),
+        (Ok(()), true, 1),
+        "{told:?}"
     );
 }
 
