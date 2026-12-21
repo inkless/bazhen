@@ -143,7 +143,7 @@ fn beside(doc: &str, path: &str) -> String {
         .join("/")
 }
 
-/// Why a context doc names a pnpm script the root package.json lacks, or a path that isn't there.
+/// Why a context doc names a pnpm script the root package.json lacks, or a path git doesn't track.
 fn context_file_failures(
     tree: &dyn Tree,
     doc: &str,
@@ -171,7 +171,11 @@ fn context_file_failures(
             out.push(Finding::new(
                 "context.missing-path",
                 doc,
-                format!("names `{candidate}`, which does not exist."),
+                format!(
+                    "names `{candidate}`, which git doesn't track: if you just created it, `git \
+                     add` it. A build's output can't be named as a path (docs/standards/code.md, \
+                     Paths in agent context)."
+                ),
             ));
         }
     }
@@ -514,6 +518,14 @@ mod tests {
         assert_eq!(rules(&tree), ["context.agents-import CLAUDE.md"]);
     }
 
+    fn untracked(path: &str) -> String {
+        format!(
+            "docs/standards/rust.md: names `{path}`, which git doesn't track: if you just created \
+             it, `git add` it. A build's output can't be named as a path (docs/standards/code.md, \
+             Paths in agent context)."
+        )
+    }
+
     #[test]
     fn flags_a_doc_that_is_missing_or_names_what_is_not_there() {
         let mut tree = standard();
@@ -528,8 +540,8 @@ mod tests {
             [
                 "docs/standards/ui.md: is missing.",
                 "docs/standards/rust.md: names `pnpm tset`, which is not a package.json script.",
-                "docs/standards/rust.md: names `gone.md`, which does not exist.",
-                "docs/standards/rust.md: names `scripts/gone.ts`, which does not exist.",
+                &untracked("gone.md"),
+                &untracked("scripts/gone.ts"),
             ]
         );
     }

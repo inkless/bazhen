@@ -7,7 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use crate::tree::Tree;
+use crate::tree::{Tree, holds};
 
 /// git's location variables, which a hook exports: dropped, so git reads this repository.
 const GIT_LOCATION_VARS: [&str; 6] = [
@@ -150,8 +150,7 @@ impl Tree for BaseTree {
     }
 
     fn exists(&self, path: &str) -> bool {
-        let folder = format!("{}/", path.trim_end_matches('/'));
-        self.objects.contains_key(path) || self.objects.keys().any(|p| p.starts_with(&folder))
+        holds(self.objects.keys(), path)
     }
 
     fn links(&self) -> BTreeSet<String> {
