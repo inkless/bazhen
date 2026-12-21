@@ -554,15 +554,19 @@ fetches what the base's lockfiles name as well as HEAD's, so a branch touching t
 is judged there with no network, the base's falsify included. When falsify can't install a
 worktree's dependencies, it prints the end of what pnpm said.
 
-Some tests read the protocol's shadow, `target/protocol-shadow/`, which only
+Some tests read the protocol's shadow, the corpus and schema in the build's `protocol-shadow`
+folder (`SHADOW` in `crates/bazhen-falsify/src/binaries.rs`), which only
 `make rust-schema-check` writes, as `make test-medium` runs it before vitest. Each half writes it
 in its own worktree before the tests that read it run. The vitest half writes it when a judged
 test, or anything it reaches, names a file there by URL: from the base's Rust for the revert run,
 and from HEAD's for HEAD's run and the breaks. The Rust half writes HEAD's once, after it installs
 the Node dependencies and before the unmutated run, when a source file of any crate the new tests
-build with names `target/protocol-shadow/`. Every run then reads that one, under a break or a
-mutant too, so a mutant of what the shadow is built from is caught against HEAD's shadow. If the
-step fails, falsify stops with the end of what it said and gives no verdict.
+build with names the folder, `protocol-shadow`, however it joins it to the rest of the path.
+Every run then reads that one, under a break or a mutant too, so a mutant of what the shadow is
+built from is caught against HEAD's shadow. The step builds xtask afresh, through
+`scripts/xtask.sh` into a target folder of the worktree's own, so each worktree that runs it pays
+that build, up to 900 seconds with the corpus.
+If the step fails, falsify stops with the end of what it said and gives no verdict.
 
 `--shard <k>/<n>` judges one share of the branch's new Rust tests, which is how CI splits
 falsify (head) into three legs (`crates/bazhen-falsify/src/shard.rs`). Tests that share a
