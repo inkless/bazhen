@@ -1008,6 +1008,36 @@ mod tests {
     }
 
     #[test]
+    fn sends_a_view_owed_though_the_writer_drained_its_socket_just_before_it_was_owed() {
+        let views = Views::default();
+        let peer = views.join();
+        let key = open(&views, &peer, 1, json!({})).unwrap();
+        let row = "x".repeat(SOCKET_CAP_BYTES);
+        offer(&views, &key, 1, Ok(body(0, &[&row])));
+        // A change finds the socket past its cap, but before it owes its view, the writer sends
+        // all the socket holds while nothing is owed: the socket isn't due its views.
+        sent(&peer);
+        peer.sent(peer.outbox.unsent());
+        let due_before_owed = peer.drained().now_or_never().is_some();
+        {
+            let mut hub = views.hub();
+            let sub = &mut hub.instances.get_mut(&key).unwrap().subs[0];
+            peer.owe(sub);
+        }
+        if peer.drained().now_or_never().is_some() {
+            views.refresh(&peer);
+        }
+        let frames: Vec<_> = sent(&peer)
+            .iter()
+            .map(|f| (f["type"].clone(), f["sub"].clone(), f["at"].clone()))
+            .collect();
+        assert_eq!(
+            (due_before_owed, frames),
+            (false, vec![(json!("view"), json!(1), json!(1))])
+        );
+    }
+
+    #[test]
     fn closes_a_socket_that_would_hold_past_4_mib_unsent_and_drops_what_it_held() {
         let views = Views::default();
         let peer = views.join();
