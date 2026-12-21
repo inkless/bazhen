@@ -1,0 +1,86 @@
+import type { AppKey } from "@bazhen/protocol/web";
+
+/** What the app does on a key, by the name keys.toml's `[app]` binds it by: those this app has. */
+export type AppAction =
+  | "needs-you"
+  | "fleet.focus"
+  | "fleet.toggle"
+  | "details.toggle"
+  | "shortcuts";
+
+/** The shortcut list's groups, in the order it shows them. */
+export const KEY_GROUPS = ["Go", "View"] as const;
+
+export type KeyGroup = (typeof KEY_GROUPS)[number];
+
+/** One action the app can do from a key: what the shortcut list calls it, and its default keys. */
+export interface AppKeyRow {
+  readonly action: AppAction;
+  readonly label: string;
+  readonly group: KeyGroup;
+  /** As key maps write chords: `mod+k`, `?`. */
+  readonly chords: readonly string[];
+  /** Whether a held key does it again, as a step through a list does; a toggle does it once. */
+  readonly repeats?: true;
+  /** When its key is bound, as "while …", for one bound only while there is something to act on. */
+  readonly boundWhile?: string;
+  /** Why its default may not reach the page on Apple's keyboards or the others', to be tried there. */
+  readonly caveats?: readonly KeyCaveat[];
+}
+
+/** A default key something before the page may take on one platform: a browser or an extension. */
+export interface KeyCaveat {
+  readonly apple: boolean;
+  readonly reason: string;
+}
+
+/**
+ * The keys of every action this app can do, from the proof of concept's table
+ * (`apps/poc/src/app-keys/table.ts`) and the redesign's, for the actions the shell has so far.
+ */
+export const APP_KEY_TABLE: readonly AppKeyRow[] = [
+  {
+    action: "needs-you",
+    label: "Needs you",
+    group: "Go",
+    chords: ["mod+i"],
+    caveats: [
+      { apple: false, reason: "Chrome and Firefox open their developer tools on Ctrl+Shift+I." },
+    ],
+  },
+  {
+    action: "fleet.focus",
+    label: "Move focus to the fleet",
+    group: "Go",
+    chords: ["mod+e"],
+    boundWhile: "while the fleet's list is drawn",
+    caveats: [{ apple: false, reason: "Firefox opens its network monitor on Ctrl+Shift+E." }],
+  },
+  { action: "shortcuts", label: "Keyboard shortcuts", group: "Go", chords: ["mod+/", "?"] },
+  { action: "fleet.toggle", label: "Show or hide the fleet", group: "View", chords: ["mod+b"] },
+  {
+    action: "details.toggle",
+    label: "Show or hide Details",
+    group: "View",
+    chords: ["mod+alt+b"],
+  },
+];
+
+/** The table's keys, as the daemon serves keys.toml's, so its keys can be laid over them. */
+export const DEFAULT_BINDINGS: readonly AppKey[] = APP_KEY_TABLE.map(({ action, chords }) => ({
+  action,
+  chords: [...chords],
+}));
+
+/** The first of `action`'s keys in `bindings`, as a button shows it; none when it has no key. */
+export function chordFor(
+  action: AppAction,
+  bindings: readonly AppKey[] = DEFAULT_BINDINGS,
+): string | undefined {
+  return bindings.find((b) => b.action === action)?.chords[0];
+}
+
+/** The actions in the table whose keys repeat while held. */
+export const REPEATING: ReadonlySet<string> = new Set(
+  APP_KEY_TABLE.filter((row) => row.repeats === true).map((row) => row.action),
+);

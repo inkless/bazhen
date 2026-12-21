@@ -1,8 +1,8 @@
 /* The regions by size class (docs/app-architecture.md §7), at the mockup's widths: layout
    constants, not tokens. The fleet rail is 340px when large and 312px when expanded; Details
-   beside the work 372px, unless hidden. Below large, Details is a 420px sheet; below expanded,
-   the rail is a 344px drawer too, opened from a 76px strip it sits beside; compact is one column
-   of tabs. */
+   beside the work 372px; where they are panels, either can be hidden. Below large, Details is a
+   420px sheet; below expanded, the rail is a 344px drawer too, opened from a 76px strip it sits
+   beside; compact is one column of tabs. */
 /* The page is the part of the window the user sees, and the document never scrolls: a soft
    keyboard shortens it (`--app-top`, `--app-height`, from script) rather than covering it, and
    only a region whose content is longer than it scrolls, inside itself. */
@@ -41,6 +41,16 @@ body {
 
 .bz-shell[data-size="expanded"] {
   grid-template-columns: 312px minmax(0, 1fr);
+}
+
+/* A hidden rail gives its column to the centre. */
+.bz-shell[data-size="large"][data-rail="hidden"] {
+  grid-template-columns: minmax(0, 1fr) 372px;
+}
+
+.bz-shell[data-size="large"][data-rail="hidden"][data-details="hidden"],
+.bz-shell[data-size="expanded"][data-rail="hidden"] {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .bz-shell[data-size="medium"] {
