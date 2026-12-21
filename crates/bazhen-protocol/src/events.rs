@@ -43,10 +43,29 @@ pub struct EventKind {
     pub name: &'static str,
     pub entity: &'static str,
     pub streamed: &'static [&'static str],
-    /// The actor a layer's event of this type names the human by: `user`, as the core's own
-    /// events name the human, or `human`, as the core's task events did before the work layer
-    /// took them over, kept so their wire doesn't change.
-    pub human: &'static str,
+    /// The actor a layer's event of this type names the human by.
+    pub human: HumanActor,
+}
+
+/// The names the human is recorded by, and the only ones: a layer picks one for each of its
+/// event types, and records no other name, an agent's least of all, as the human's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HumanActor {
+    /// `user`, as the core's own events name the human.
+    User,
+    /// `human`, as the core's task events did before the work layer took them over, kept so
+    /// their wire doesn't change.
+    Human,
+}
+
+impl HumanActor {
+    /// The actor as an event records it.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::Human => "human",
+        }
+    }
 }
 
 const fn registered(
@@ -58,7 +77,7 @@ const fn registered(
         name,
         entity,
         streamed,
-        human: "user",
+        human: HumanActor::User,
     }
 }
 
@@ -69,7 +88,7 @@ const fn of_tasks(
     streamed: &'static [&'static str],
 ) -> EventKind {
     EventKind {
-        human: "human",
+        human: HumanActor::Human,
         ..registered(name, entity, streamed)
     }
 }
@@ -714,7 +733,27 @@ crate::object::objects!(
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{Event, EventFrame, EventStreamQuery, NoticeOpened, TaskCreated};
+    use super::{
+        EVENT_KINDS, Event, EventFrame, EventStreamQuery, HumanActor, NoticeOpened, TaskCreated,
+        WORK_EVENT_KINDS,
+    };
+
+    #[test]
+    fn names_the_human_user_in_the_core_s_events_and_human_in_the_work_layer_s_as_the_core_did() {
+        let named = |kinds: &[super::EventKind]| -> Vec<&str> {
+            let mut names: Vec<&str> = kinds.iter().map(|kind| kind.human.as_str()).collect();
+            names.dedup();
+            names
+        };
+        assert_eq!(
+            (named(EVENT_KINDS), named(WORK_EVENT_KINDS)),
+            (vec!["user"], vec!["human"])
+        );
+        assert_eq!(
+            [HumanActor::User, HumanActor::Human].map(HumanActor::as_str),
+            ["user", "human"]
+        );
+    }
     use crate::redaction::hides_the_secret;
 
     #[test]

@@ -594,19 +594,19 @@ mod tests {
             name: "note.kept",
             entity: "note",
             streamed: &[],
-            human: "user",
+            human: bazhen_protocol::events::HumanActor::User,
         };
         const CREATED: EventKind = EventKind {
             name: "agent.closed",
             entity: "agent",
             streamed: &[],
-            human: "user",
+            human: bazhen_protocol::events::HumanActor::User,
         };
         const RENAMED: EventKind = EventKind {
             name: "note.renamed_terminal",
             entity: "terminal",
             streamed: &[],
-            human: "user",
+            human: bazhen_protocol::events::HumanActor::User,
         };
         let layers = [
             Segment {

@@ -392,7 +392,7 @@ impl Writer<'_> {
         let ts = crate::now();
         // The human as the type names the human, so a type a layer took over keeps its wire.
         let actor = match actor {
-            LayerActor::User => kind.human,
+            LayerActor::User => kind.human.as_str(),
             other => other.as_str(),
         };
         let id = self.insert(host, &ts, kind, &event.entity_id, actor, &payload)?;
@@ -1744,7 +1744,7 @@ mod tests {
         name: "note.kept",
         entity: "note",
         streamed: &["title"],
-        human: "user",
+        human: bazhen_protocol::events::HumanActor::User,
     };
 
     const NOTES: crate::Segment = crate::Segment {
