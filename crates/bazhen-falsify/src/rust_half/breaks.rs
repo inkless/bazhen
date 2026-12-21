@@ -17,7 +17,7 @@ use super::{
     span,
 };
 use crate::binaries::dep_info_sources;
-use crate::build_scope::Scope;
+use crate::build_scope::{Scope, package_dir};
 use crate::controls::holds_path;
 use crate::guards::{Break, numstat_paths, reshapes, unapplied};
 use crate::mutants::{Unmutate, hunks, unmutate};
@@ -625,21 +625,6 @@ fn script_refusal(
              names in a string literal"
         )
     })
-}
-
-/// The folder under `root` of `package`'s manifest, as `crates/x/`.
-fn package_dir(metadata: &Value, root: &str, package: &str) -> Option<String> {
-    let prefix = format!("{root}/");
-    metadata
-        .get("packages")?
-        .as_array()?
-        .iter()
-        .find(|p| p.get("name").and_then(Value::as_str) == Some(package))?
-        .get("manifest_path")?
-        .as_str()?
-        .strip_prefix(&prefix)?
-        .strip_suffix("Cargo.toml")
-        .map(str::to_owned)
 }
 
 /// What the check of each break reads once: the worktree's root, cargo's metadata, what each
@@ -1503,18 +1488,6 @@ mod tests {
         assert_eq!(
             named,
             BTreeSet::from(["scripts/capped-runner.sh".to_owned()])
-        );
-    }
-
-    #[test]
-    fn finds_a_package_s_folder_by_its_manifest_under_the_root() {
-        let metadata = json!({"packages": [
-            {"name": "x", "manifest_path": "/w/crates/x-dir/Cargo.toml"},
-            {"name": "out", "manifest_path": "/elsewhere/Cargo.toml"},
-        ]});
-        assert_eq!(
-            ["x", "out", "none"].map(|p| package_dir(&metadata, "/w", p)),
-            [Some("crates/x-dir/".to_owned()), None, None]
         );
     }
 

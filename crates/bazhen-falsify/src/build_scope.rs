@@ -122,11 +122,54 @@ pub fn scope_of(metadata: &Value, owners: &BTreeSet<String>) -> Result<Scope, Un
     Ok(Scope::Packages(selected))
 }
 
+/// The folder under `root` of `package`'s manifest, as `crates/x/`, from a `cargo metadata`
+/// report.
+#[must_use]
+pub fn package_dir(metadata: &Value, root: &str, package: &str) -> Option<String> {
+    let prefix = format!("{root}/");
+    metadata
+        .get("packages")?
+        .as_array()?
+        .iter()
+        .find(|p| p.get("name").and_then(Value::as_str) == Some(package))?
+        .get("manifest_path")?
+        .as_str()?
+        .strip_prefix(&prefix)?
+        .strip_suffix("Cargo.toml")
+        .map(str::to_owned)
+}
+
+/// Whether a file of `sources`, each a path under `root` and its text, in a crate `scope` selects
+/// names `text`. A selected crate `metadata` doesn't place under `root` counts as naming it, so a
+/// crate is only ever taken to name it wrongly, never left out.
+#[must_use]
+pub fn scope_names(
+    scope: &Scope,
+    (metadata, root): (Option<&Value>, &str),
+    sources: &BTreeMap<String, String>,
+    text: &str,
+) -> bool {
+    let named_under = |dir: &str| {
+        sources
+            .iter()
+            .any(|(path, source)| path.starts_with(dir) && source.contains(text))
+    };
+    match scope {
+        Scope::Workspace => named_under(""),
+        Scope::Packages(names) => names.iter().any(|name| {
+            metadata
+                .and_then(|m| package_dir(m, root, name))
+                .is_none_or(|dir| named_under(&dir))
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::binaries::SHADOW;
 
     /// A member's name and its dependencies, each with its kind: `None` for a normal one.
     type Member<'a> = (&'a str, &'a [(&'a str, Option<&'a str>)]);
@@ -234,6 +277,69 @@ mod tests {
         assert!(
             scope_of(&metadata(&[("a", &[]), ("b", &[])]), &owners(&["c"]))
                 .is_err_and(|e| e.to_string().contains("no workspace member c"))
+        );
+    }
+
+    #[test]
+    fn finds_a_package_s_folder_by_its_manifest_under_the_root() {
+        let metadata = json!({"packages": [
+            {"name": "x", "manifest_path": "/w/crates/x-dir/Cargo.toml"},
+            {"name": "out", "manifest_path": "/elsewhere/Cargo.toml"},
+        ]});
+        assert_eq!(
+            ["x", "out", "none"].map(|p| package_dir(&metadata, "/w", p)),
+            [Some("crates/x-dir/".to_owned()), None, None]
+        );
+    }
+
+    /// A report of the packages `daemon`, in `crates/daemon-dir`, and `work`, in `crates/work`.
+    fn placed() -> Value {
+        json!({"packages": [
+            {"name": "daemon", "manifest_path": "/w/crates/daemon-dir/Cargo.toml"},
+            {"name": "work", "manifest_path": "/w/crates/work/Cargo.toml"},
+        ]})
+    }
+
+    /// The sources of a tree where only the daemon's test support names the shadow.
+    fn sources() -> BTreeMap<String, String> {
+        BTreeMap::from([
+            (
+                "crates/daemon-dir/src/testing.rs".to_owned(),
+                "let corpus = root.join(\"target/protocol-shadow/corpus.json\");".to_owned(),
+            ),
+            (
+                "crates/work/src/lib.rs".to_owned(),
+                "pub fn work() {}".to_owned(),
+            ),
+        ])
+    }
+
+    #[test]
+    fn a_scope_names_the_shadow_by_any_crate_it_selects_placed_by_its_manifest() {
+        let names = |scope: &Scope| scope_names(scope, (Some(&placed()), "/w"), &sources(), SHADOW);
+        assert_eq!(
+            [
+                names(&packages(&["daemon", "work"])),
+                names(&packages(&["work"])),
+                names(&Scope::Workspace),
+            ],
+            [true, false, true]
+        );
+    }
+
+    #[test]
+    fn a_scope_names_the_shadow_by_a_selected_crate_it_cant_place() {
+        let unplaced = json!({"packages": [
+            {"name": "work", "manifest_path": "/elsewhere/crates/work/Cargo.toml"},
+        ]});
+        let work = packages(&["work"]);
+        assert_eq!(
+            [
+                scope_names(&work, (Some(&unplaced), "/w"), &sources(), SHADOW),
+                scope_names(&work, (None, "/w"), &sources(), SHADOW),
+                scope_names(&Scope::Workspace, (None, "/w"), &BTreeMap::new(), SHADOW),
+            ],
+            [true, true, false]
         );
     }
 

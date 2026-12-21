@@ -11,6 +11,9 @@ use crate::calls::{Import, Reader};
 /// The folder `cargo xtask schema` writes the protocol's schema and corpus into, which a test
 /// reads by URL.
 pub const SHADOW: &str = "target/protocol-shadow/";
+/// The step that writes the protocol's shadow, as `make test-medium` runs it before vitest. Its
+/// `--check` writes no tracked file, so the tree being judged stays as falsify made it.
+pub const SHADOW_STEP: [&str; 2] = ["make", "rust-schema-check"];
 
 fn push_new(list: &mut Vec<String>, item: &str) {
     if !list.iter().any(|i| i == item) {
