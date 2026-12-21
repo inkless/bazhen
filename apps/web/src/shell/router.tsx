@@ -1,0 +1,60 @@
+import { type MouseEvent, type PropsWithChildren, useMemo, useSyncExternalStore } from "react";
+import { parseRoute, pathOf, type Route } from "./routes.ts";
+
+/** Calls `listener` whenever the page's path changes: back, forward, or `navigate`. */
+function subscribe(listener: () => void): () => void {
+  window.addEventListener("popstate", listener);
+  return () => window.removeEventListener("popstate", listener);
+}
+
+const currentPath = () => window.location.pathname;
+
+/** The page's path, as the address bar shows it. */
+export const usePath = (): string => useSyncExternalStore(subscribe, currentPath);
+
+/** The route the page's path names, or `undefined` for a path no route takes. */
+export function useRoute(): Route | undefined {
+  const path = usePath();
+  return useMemo(() => parseRoute(path), [path]);
+}
+
+/**
+ * Takes the page to `route` in place, as a new history entry, or in place of the current one with
+ * `replace`, and tells every `useRoute`. `pushState` fires no `popstate`, so this does.
+ */
+export function navigate(route: Route, { replace = false }: { replace?: boolean } = {}): void {
+  const to = pathOf(route);
+  if (replace) window.history.replaceState(null, "", to);
+  else if (window.location.pathname !== to) window.history.pushState(null, "", to);
+  else return;
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+/** A click the page should take in place: the main button, with no key that opens elsewhere. */
+const inPlace = (e: MouseEvent) =>
+  e.button === 0 && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+
+export type RouteLinkProps = PropsWithChildren<{ to: Route; className?: string }>;
+
+/**
+ * A link to `to`: a real `href`, so it opens in a new tab or window as any link does, and a plain
+ * click goes there in place. It is marked the current page while the page is there.
+ */
+export function RouteLink({ to, className, children }: RouteLinkProps) {
+  const href = pathOf(to);
+  const here = usePath() === href;
+  return (
+    <a
+      href={href}
+      className={className}
+      aria-current={here ? "page" : undefined}
+      onClick={(e) => {
+        if (!inPlace(e)) return;
+        e.preventDefault();
+        navigate(to);
+      }}
+    >
+      {children}
+    </a>
+  );
+}
