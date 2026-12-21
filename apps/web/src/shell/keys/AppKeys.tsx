@@ -34,6 +34,14 @@ export function AppKeysProvider({ children }: { children: ReactNode }) {
 }
 
 /**
+ * What each action's key does right now, to do it from elsewhere, as Go to does; null outside an
+ * `AppKeysProvider`, as in a story.
+ */
+export function useAppKeyHandlers(): AppKeyHandlers | null {
+  return useContext(Handlers);
+}
+
+/**
  * Makes `handler` what `action`'s key does while this component is drawn; undefined while it has
  * nothing to do it to, which leaves the key unbound. `inModal` says it answers while a modal is
  * open, as the key that opened a sheet does to close it while that sheet is open. Outside an
