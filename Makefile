@@ -399,7 +399,7 @@ daemon-dev: ## The daemon, in the foreground until Ctrl-C
 	$(MAKE) build-daemon
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
-	exec env BAZHEN_WEB_PORT=$${BAZHEN_WEB_PORT:-7901} BAZHEN_APP_PORT=$${BAZHEN_APP_PORT:-7903} target/release/bazhen-daemon $(value ARGS) < /dev/null
+	exec env BAZHEN_WEB_PORT=$${BAZHEN_WEB_PORT:-7901} target/release/bazhen-daemon $(value ARGS) < /dev/null
 
 # The web client's own, run in its folder. On no terminal's input: vite would read keys from it, as
 # shortcuts that stop or restart the server.
@@ -417,8 +417,9 @@ web-build: ## The web client's build
 web-preview: ## Serve the web client's build
 	cd apps/poc && exec node_modules/.bin/vite preview $(value ARGS)
 
-# The new web app's, beside the proof of concept's until it replaces it: on BAZHEN_APP_PORT (7903),
-# which daemon-dev admits. On no terminal's input, as web-dev is.
+# The new web app's, beside the proof of concept's until it replaces it: on BAZHEN_APP_PORT (7903).
+# The daemon admits its pages only when it was started with the same BAZHEN_APP_PORT, never by
+# default, so it trusts no port this server doesn't hold. On no terminal's input, as web-dev is.
 .PHONY: web-app-dev
 web-app-dev: ## The new web app's dev server
 	cd apps/web && exec node_modules/.bin/vite $(value ARGS) < /dev/null

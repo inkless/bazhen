@@ -9,8 +9,8 @@
 //! the repository (`READERS`). api and e2e run when a crate they build changed. A change to
 //! the web clients or the design runs, of Rust, only the tests that read it: `READERS`, and
 //! those `WEB_READ_BY` names; and e2e. api runs too when it changes what `make dev` starts; the
-//! gallery job, which draws the client's stories, runs for a change to the client or the design,
-//! or to the rail that runs them. A change to the browser suite, `tests/e2e`, runs e2e and the
+//! gallery job, which draws the proof of concept's stories, runs for a change to it or the design,
+//! or to the rail that runs them, but not for one to the new app alone. A change to the browser suite, `tests/e2e`, runs e2e and the
 //! gallery, and of Rust only `READERS`.
 //! A crate's fuzz crate is built when a member its manifest names by path is one whose build
 //! changes. A script under `scripts/` runs only what `SCRIPTS` says reaches it, beside the jobs
@@ -838,7 +838,7 @@ pub(crate) fn select(
         ));
     }
     let mut crates: BTreeSet<&str> = BTreeSet::new();
-    let (mut web, mut dev_server) = (false, false);
+    let (mut web, mut drawn, mut dev_server) = (false, false, false);
     let mut reached: Vec<Reach> = Vec::new();
     for path in changed {
         if path == "Makefile" {
@@ -853,7 +853,12 @@ pub(crate) fn select(
             }
             Place::Docs => {}
             Place::Web => {
+                // Every web path runs the browser suites. Leaving one out again, as the old
+                // UNBROWSED list did, needs back the check that kept such a list true.
                 web = true;
+                // The gallery draws only the proof of concept's stories, so the new app alone
+                // needs none of it until its stories move there.
+                drawn |= !path.starts_with("apps/web/");
                 dev_server |= starts_dev_server(path);
             }
             Place::Reaches(reach) => reached.push(reach),
@@ -921,7 +926,7 @@ pub(crate) fn select(
         rust: Rust::Only(rust),
         api: dev_server || meets(&API_ROOTS),
         e2e: web || e2e_script || meets(&E2E_ROOTS),
-        gallery: web || e2e_script || meets(&GALLERY_ROOTS),
+        gallery: drawn || e2e_script || meets(&GALLERY_ROOTS),
         gates: !crates.is_empty(),
         fuzz: Rust::Only(fuzz),
         why,
@@ -1445,7 +1450,7 @@ mod tests {
     }
 
     #[test]
-    fn runs_census_and_the_browser_suites_for_a_change_to_the_new_app() {
+    fn runs_census_and_e2e_but_not_the_gallery_for_a_change_to_the_new_app() {
         let selection = on_pr(&[
             "apps/web/src/client/client.ts",
             "apps/web/src/client/client.test.ts",
@@ -1467,7 +1472,7 @@ mod tests {
                 only(&["bazhen-falsify::census"]),
                 false,
                 true,
-                true,
+                false,
                 false,
                 only(&[])
             )
@@ -1475,7 +1480,7 @@ mod tests {
     }
 
     #[test]
-    fn runs_a_crate_changed_with_the_new_app_as_it_would_alone_and_the_browser_suites() {
+    fn runs_a_crate_changed_with_the_new_app_as_it_would_alone_and_e2e() {
         let leaf = ["crates/bazhen-leaf/src/lib.rs"];
         let alone = on_pr(&leaf);
         let with_app = on_pr(&[leaf[0], "apps/web/index.html", "apps/web/package.json"]);
@@ -1487,7 +1492,7 @@ mod tests {
                 with_app.gallery,
                 with_app.gates
             ),
-            (&alone.rust, alone.api, true, true, true)
+            (&alone.rust, alone.api, true, false, true)
         );
         // Control: the crate alone runs neither browser suite.
         assert_eq!((alone.e2e, alone.gallery), (false, false));
