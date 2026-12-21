@@ -74,6 +74,7 @@ const CLOSED = [
     summary: "A device was paired",
     closeText: "dismissed on this machine",
     closedAt: "2026-12-20T09:10:00Z",
+    reopenable: true,
   }),
   needRow("replied", {
     kind: "question",

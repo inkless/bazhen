@@ -158,7 +158,7 @@ export const Replying = () => (
   </Pressed>
 );
 
-/** Closed rows, each with how it closed. */
+/** Closed rows, each with how it closed, and an undo on the one dismissed. */
 export const Closed = () => (
   <ul className="needs-list">
     {[
@@ -172,6 +172,15 @@ export const Closed = () => (
         tone: "neutral",
         summary: "Edit README.md",
         closeText: "answered in the terminal",
+      }),
+      needRow("dismissed", {
+        kind: "escalation",
+        label: "Escalation",
+        agentLabel: "lead",
+        tone: "neutral",
+        summary: "Should the migration wait for the release?",
+        closeText: "dismissed",
+        reopenable: true,
       }),
       needRow("gone", {
         agentLabel: "agent 3f9a2c",
