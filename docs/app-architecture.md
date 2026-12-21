@@ -79,7 +79,8 @@ terminal/       xterm.js and its stream: a widget the Agent and Shell screens em
   xterm.js, so the engine can be swapped without touching them. Only visible terminals hold a
   WebGL context: recent hidden ones keep their buffer without one, and older ones are disposed
   and re-created from the holder's snapshot when shown, so Chromium's cap of about 16 contexts
-  doesn't matter.
+  doesn't matter. Its fit must leave room for the shell's banner, which sticks at the head of the
+  centre while the daemon can't be reached (§8).
 - **`@bazhen/web-ui`** is the only importer of React Aria and React Stately, and imports nothing
   of an app: the theme's storage is passed in.
 - **`src/app.tsx`**, beside the folders, builds the app from a client and a host (`createApp`).

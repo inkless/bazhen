@@ -1,14 +1,18 @@
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { useConnection } from "../subjects/connection.ts";
 import { useToast } from "./toasts.tsx";
 
 /** What the banner says of each way the page can't hear the daemon. */
-const SAID = {
+const SAID: Record<"down" | "unpaired", ReactNode> = {
   down: "Can't reach Bazhen. Showing what it last said.",
-  unpaired:
-    "This browser isn't paired with Bazhen. Run bazhen devices pair in a terminal to pair it.",
-} as const;
+  unpaired: (
+    <>
+      This browser isn&apos;t paired with Bazhen. Run <code>bazhen devices pair</code> in a terminal
+      to pair it.
+    </>
+  ),
+};
 
 /**
  * The app's one banner over what the daemon last said, at the head of the centre: while the page
