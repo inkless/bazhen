@@ -480,7 +480,13 @@ pre {
 }
 
 .sheet-header .dialog-title {
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sheet-body {

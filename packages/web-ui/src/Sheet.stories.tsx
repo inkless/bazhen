@@ -19,3 +19,10 @@ export const End = () => <Open side="end" title="Details" />;
 export const Start = () => <Open side="start" title="Fleet" />;
 
 export const Bottom = () => <Open side="bottom" title="Needs you" />;
+
+export const LongTitle = () => (
+  <Open
+    side="end"
+    title="Details of reviewer-lark-6, which runs the watcher crate's ignored nextest suite"
+  />
+);
