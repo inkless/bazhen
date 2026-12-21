@@ -4,6 +4,7 @@ import {
   coveringTest,
   declaredTokens,
   hasRuntimeCode,
+  layerStrays,
   offClassBreakpoints,
   offTokenLines,
   signalChokepointFailures,
@@ -13,6 +14,7 @@ import {
   terminalTokens,
   terminalTokenStrays,
 } from "./check-standards.ts";
+import { MATRIX } from "./lint-config.ts";
 
 describe("coveringTest", () => {
   it("is the gallery's smoke test for a web story, the design system's or the app's", () => {
@@ -758,5 +760,34 @@ describe("caseClashFailures", () => {
         "y/foo.ts",
       ]),
     ).toEqual([]);
+  });
+});
+
+describe("layerStrays", () => {
+  it("passes the app's layers, its entry and their tests, and names a folder outside them or JSX in client/", () => {
+    const held = [
+      "apps/web/package.json",
+      "apps/web/src/app.tsx",
+      "apps/web/src/app.test.ts",
+      "apps/web/src/app.medium.test.ts",
+      "apps/web/src/main.tsx",
+      "apps/web/src/client/client.ts",
+      "apps/web/src/client/client.test.ts",
+      "apps/web/src/screens/inbox/Inbox.tsx",
+      "apps/web/src/shell/Shell.tsx",
+      "apps/poc/src/lib/a.ts",
+    ];
+    const stray = [
+      "apps/web/src/lib/a.ts",
+      "apps/web/src/util.ts",
+      "apps/web/src/client/View.tsx",
+      "apps/web/src/screen/a.tsx",
+      "apps/web/src/screens/x.mts",
+      "apps/web/src/subjects/x.cts",
+      "apps/web/src/shell/x.jsx",
+      "apps/web/src/client/x.jsx",
+      "apps/web/src/client/x.mts",
+    ];
+    expect(layerStrays([...held, ...stray], MATRIX).map((f) => f.split(":")[0])).toEqual(stray);
   });
 });

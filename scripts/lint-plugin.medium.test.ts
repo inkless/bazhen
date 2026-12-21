@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
+const PLUGIN = fileURLToPath(new URL("./lint-plugin.ts", import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), "bz-lint-plugin-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -143,7 +144,7 @@ function reportedBy(rule: string, source: string, options?: object): number[] {
   writeFileSync(
     config,
     JSON.stringify({
-      jsPlugins: [join(repo, "scripts/lint-plugin.ts")],
+      jsPlugins: [PLUGIN],
       rules: { [`bazhen/${rule}`]: options === undefined ? "error" : ["error", options] },
     }),
   );
@@ -360,7 +361,7 @@ function drawn(source: string): number[] {
   writeFileSync(
     config,
     JSON.stringify({
-      jsPlugins: [join(repo, "scripts/lint-plugin.ts")],
+      jsPlugins: [PLUGIN],
       rules: { "bazhen/icon-only": "error" },
     }),
   );
@@ -456,5 +457,31 @@ describe("icon-only", () => {
         ].join("\n"),
       ),
     ).toEqual([3, 4, 5]);
+  });
+});
+
+describe("size-query", () => {
+  it("flags a matchMedia of the viewport's size or shape, or of a query it can't read, and no other", () => {
+    const asked = [
+      'matchMedia("(max-width: 700px)");',
+      'window.matchMedia("(width < 700px)");',
+      'matchMedia("(min-height: 500px)");',
+      'matchMedia("screen and (orientation: portrait)");',
+      'matchMedia("(min-aspect-ratio: 16/9)");',
+      "matchMedia(`(max-device-width: 40rem)`);",
+      "declare const query: string;",
+      "matchMedia(query);",
+      "matchMedia(`(max-width: ${700}px)`);",
+    ];
+    const kept = [
+      'matchMedia("(prefers-reduced-motion: reduce)");',
+      "window.matchMedia(`(prefers-color-scheme: dark)`);",
+      'matchMedia("(pointer: coarse)");',
+      'matchMedia("(display-mode: standalone)");',
+      'matchMedia("(scripting: enabled)");',
+    ];
+    expect(reportedBy("size-query", [...asked, ...kept].join("\n"))).toEqual([
+      1, 2, 3, 4, 5, 6, 8, 9,
+    ]);
   });
 });

@@ -10,6 +10,7 @@ import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cssDeclarations } from "../packages/web-ui/src/token-sheet.ts";
 import { isMain } from "./is-main.ts";
+import { type Area, MATRIX } from "./lint-config.ts";
 import {
   SIGNAL_CHOKEPOINTS,
   allowedSignalFailures,
@@ -279,11 +280,11 @@ export function terminalTokenStrays(
 }
 
 /**
- * The web's stylesheets, scripts and markup, its app's and its design system's, its tests and its
+ * The web's stylesheets, scripts and markup, its apps' and its design system's, its tests and its
  * builds left out.
  */
 const webFiles = () =>
-  [...filesUnder("apps/poc"), ...filesUnder("packages/web-ui")]
+  [...filesUnder("apps/poc"), ...filesUnder("apps/web"), ...filesUnder("packages/web-ui")]
     .filter((f) => !/\/(node_modules|dist|dist-gallery|dist-types)\//.test(f))
     .filter((f) => /\.(css|tsx?|html|svg)$/.test(f) && !/\.test\.tsx?$/.test(f));
 
@@ -902,6 +903,67 @@ function checkStories(): void {
   );
 }
 
+/**
+ * The files of an area with layers that the layers don't hold: each file of its `src/` sits in one
+ * of the layers' folders, or is its entry, a module that imports the entry, or a test of either.
+ * A folder no layer names has no import rule, so through it any folder could reach any other. Its
+ * files are `.ts` or `.tsx`, which the rules' globs match, and only `.ts` in a layer that holds no
+ * JSX, since JSX brings in React's runtime. `files` are repository-relative.
+ */
+export function layerStrays(files: readonly string[], areas: readonly Area[]): string[] {
+  const strays: string[] = [];
+  for (const area of areas) {
+    if (area.layers === undefined) continue;
+    const src = `${area.dir}/src/`;
+    const roots = area.entry
+      ? [area.entry.module, ...area.entry.importedBy].map((f) => f.replace(/^src\//, ""))
+      : [];
+    const isRoot = (name: string) =>
+      roots.some((r) => {
+        const stem = r.replace(/\.tsx?$/, "");
+        return name === r || new RegExp(`^${stem}\\.(?:[a-z]+\\.)?test\\.ts$`).test(name);
+      });
+    const folders = new Map(area.layers.map((l) => [l.folder, l]));
+    const fix =
+      "Move it into a layer, or name the folder among the layers in scripts/lint-config.ts's " +
+      "MATRIX with what it may import (docs/app-architecture.md §2, §9).";
+    for (const file of files) {
+      if (!file.startsWith(src)) continue;
+      const rest = file.slice(src.length);
+      const slash = rest.indexOf("/");
+      if (slash === -1) {
+        if (!isRoot(rest)) {
+          strays.push(
+            `${file}: ${src} holds only its layers' folders and ${roots.join(", ")}. ${fix}`,
+          );
+        }
+        continue;
+      }
+      const folder = rest.slice(0, slash);
+      const layer = folders.get(folder);
+      if (layer === undefined) {
+        strays.push(`${file}: ${src}${folder}/ is none of ${area.dir}'s layers. ${fix}`);
+      } else if (layer.tsOnly === true && !file.endsWith(".ts")) {
+        strays.push(
+          `${file}: ${src}${folder}/ holds only .ts: JSX would bring in React's runtime, which it ` +
+            "may not import, and the import rules read only .ts and .tsx (docs/app-architecture.md " +
+            "§2, §9). Draw it in a layer above.",
+        );
+      } else if (!/\.tsx?$/.test(file)) {
+        strays.push(
+          `${file}: ${src} holds only .ts and .tsx, the files its import rules read ` +
+            "(docs/app-architecture.md §9). Rename it.",
+        );
+      }
+    }
+  }
+  return strays;
+}
+
+function checkLayers(): void {
+  failures.push(...layerStrays(repoFiles(), MATRIX));
+}
+
 function checkSuppressions(): void {
   for (const file of repoFiles().filter((f) => SUPPRESSION_FILES.test(f))) {
     failures.push(...suppressionFailures(file, readFileSync(join(root, file), "utf8")));
@@ -914,6 +976,7 @@ export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkWebTokens,
   checkBreakpoints,
   checkStories,
+  checkLayers,
   checkSignalChokepoints,
   checkSuppressions,
   checkCaseClashes,
