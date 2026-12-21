@@ -27,13 +27,29 @@ pub(crate) fn tell(
     to: Vec<Tell>,
     caller: Option<&AgentId>,
 ) -> Result<Vec<u64>, Undelivered> {
-    let mut event_ids = Vec::new();
-    for (nth, one) in to.into_iter().enumerate() {
-        if caller == Some(&one.agent) {
-            continue;
-        }
+    let keyed = to
+        .into_iter()
+        .enumerate()
+        .filter(|(_, one)| caller != Some(&one.agent))
         // Its place among them too: a verb may tell one agent two things.
-        let key = format!("tell:{about}:{nth}:{}", one.agent);
+        .map(|(nth, one)| (format!("tell:{about}:{nth}:{}", one.agent), one))
+        .collect();
+    tell_each(tx, keyed)
+}
+
+/// Tells each agent its mail under the key given with it, passing over an agent gone by now;
+/// answers the events that queued it. A key already used is answered as it was first, so a key
+/// names one thing said to one agent, never two.
+///
+/// # Errors
+///
+/// [`Undelivered`], as [`tell`].
+pub(crate) fn tell_each(
+    tx: &LayerTx<'_>,
+    to: Vec<(String, Tell)>,
+) -> Result<Vec<u64>, Undelivered> {
+    let mut event_ids = Vec::new();
+    for (key, one) in to {
         match tx.deliver(&one.agent, &key, &one.body) {
             Ok(sent) => event_ids.extend(sent.event_ids),
             Err(refused) if refused.to_no_one() => {}

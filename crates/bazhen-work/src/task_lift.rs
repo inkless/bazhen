@@ -12,7 +12,7 @@ use crate::store::task_events::{end_assignments, end_descendants};
 use crate::store::task_reads::{Stranded, TaskReadError, TaskReads};
 use crate::store::task_verbs::change_owner;
 use crate::task_mail::{fell_to_the_human, line_ended_mail, owned_mail};
-use crate::telling::{Tell, reachable, tell};
+use crate::telling::{Tell, reachable, tell, tell_each};
 
 /// Why a lift wrote nothing.
 #[derive(Debug, thiserror::Error)]
@@ -187,17 +187,22 @@ fn end_held_by_the_ended(tx: &LayerTx<'_>) -> Result<(), LiftError> {
         end_assignments(tx, event, "agent_session_id", agent.as_str(), reason)?;
     }
     end_descendants(tx, event)?;
+    // Keyed by the assignment that ends, which ends once: the newest event may be one an
+    // earlier write told an agent about, under a key of its own `tell` would use again.
     let mut to = Vec::new();
     for under in under {
         let task = TaskReads(tx)
             .task(&under.task_id)?
             .ok_or_else(|| LiftError::NoTask(under.task_id.to_string()))?;
-        to.push(Tell {
-            body: line_ended_mail(&task),
-            agent: under.agent_id,
-        });
+        to.push((
+            format!("sweep:{}:{}", under.agent_id, under.id),
+            Tell {
+                body: line_ended_mail(&task),
+                agent: under.agent_id,
+            },
+        ));
     }
-    tell(tx, event, to, None)?;
+    tell_each(tx, to)?;
     Ok(())
 }
 
