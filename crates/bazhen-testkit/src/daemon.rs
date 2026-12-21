@@ -149,10 +149,20 @@ mod tests {
     }
 
     #[test]
-    fn stopping_homes_no_daemon_answers_on_is_done_at_once() {
-        let nowhere = std::env::temp_dir().join("bazhen-testkit-no-daemon-here");
-        let begun = Instant::now();
-        stop_each(&[&nowhere, &nowhere.join("nor-here")]).unwrap();
-        assert!(begun.elapsed() < STOP_WITHIN);
+    fn stopping_a_home_whose_socket_hangs_up_fails_saying_a_daemon_still_runs() {
+        let home = std::env::temp_dir().join(format!("bazhen-testkit-stop-{}", std::process::id()));
+        let socket = socket_of(&home);
+        std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        // Hangs up on the probe and then on the stop, as nothing that is a daemon would.
+        let hangs_up = thread::spawn(move || listener.incoming().take(2).for_each(drop));
+        let stopped = stop_each(&[&home]);
+        std::fs::remove_dir_all(&home).unwrap();
+        assert!(
+            matches!(&stopped, Err(e) if e.to_string().starts_with("a daemon still runs: ")),
+            "{stopped:?}"
+        );
+        // Only once both calls came: a stop that called nothing leaves this waiting.
+        hangs_up.join().unwrap();
     }
 }
