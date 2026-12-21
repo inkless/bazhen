@@ -279,7 +279,7 @@ fn serves_the_latest_closed_newest_closed_first_as_many_as_asked_and_counts_ever
 }
 
 #[test]
-fn shows_a_device_no_notice_action_and_no_approval_detail_but_the_same_item_actions() {
+fn shows_a_device_an_approval_as_the_owner_but_no_action_on_a_notice() {
     let f = Fixture::new("viewer");
     let agent = f.agent(1, Some("lead"), "running");
     let detail = r#"{"tool":"Bash","command":"ls","path":null,"cwd":"/w","cut":[]}"#;
@@ -294,7 +294,7 @@ fn shows_a_device_no_notice_action_and_no_approval_detail_but_the_same_item_acti
         );
         (
             item.actions.clone(),
-            item.detail.as_ref().map(|d| d.tool.clone()),
+            item.detail.as_ref().and_then(|d| d.command.clone()),
             notice.actions.clone(),
             notice.device.as_ref().map(|d| d.name.clone()),
         )
@@ -306,11 +306,11 @@ fn shows_a_device_no_notice_action_and_no_approval_detail_but_the_same_item_acti
         (
             (
                 both.clone(),
-                Some("Bash".to_owned()),
+                Some("ls".to_owned()),
                 vec![AttentionAction::Dismiss],
                 phone.clone()
             ),
-            (both, None, vec![], phone),
+            (both, Some("ls".to_owned()), vec![], phone),
         )
     );
 }

@@ -9,7 +9,7 @@ pub(crate) mod needs_you;
 pub enum ViewerClass {
     /// The owner, on this machine.
     Owner,
-    /// A paired device, which can only look at what is the owner's to do.
+    /// A paired device: it is shown what the owner is, but a notice is the owner's to dismiss.
     Device,
 }
 

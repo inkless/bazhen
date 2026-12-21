@@ -6,7 +6,7 @@ import { sessionOf, socketCall } from "./daemons.ts";
 export interface OpenNeed {
   readonly id: string;
   readonly summary: string;
-  /** An approval's command, which the daemon sends its owner and no paired device. */
+  /** An approval's command, as its detail gives it; null where the row's detail has none. */
   readonly command: string | null;
 }
 
