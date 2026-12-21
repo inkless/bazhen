@@ -498,6 +498,36 @@ pub(crate) fn from_root(env: &Env) -> Result<Env, Unjudged> {
     Ok(env)
 }
 
+/// Whether falsify judges Rust on the branch checked out in `here`: whether it changes a Rust
+/// input since its merge base with `base`, as a judging run decides before its Rust half. CI
+/// installs what only the Rust half runs, nextest, cargo-mutants and the shells, by this answer.
+/// `None` when the branch has no merge base with `base`.
+///
+/// # Errors
+///
+/// A git command that failed, said as falsify says it.
+pub fn judges_rust(here: &Path, env: &Env, base: &str) -> Result<Option<bool>, Unjudged> {
+    let top = PathBuf::from(git(&["rev-parse", "--show-toplevel"], here, env)?.trim_end());
+    let Some(merge_base) = merge_base(&top, env, Some(base)) else {
+        return Ok(None);
+    };
+    Ok(Some(rust_changed(&changes_between(
+        &top,
+        env,
+        &merge_base,
+        "HEAD",
+    )?)))
+}
+
+/// The changes from `base` to `head`, renames found.
+fn changes_between(top: &Path, env: &Env, base: &str, head: &str) -> Result<Vec<Change>, Unjudged> {
+    Ok(parse_name_status(&git(
+        &["diff", "--name-status", "-z", "-M", base, head],
+        top,
+        env,
+    )?))
+}
+
 /// The commit the branch is judged against: its merge base with `base`, or with origin/main
 /// where that resolves, else main.
 fn merge_base(top: &Path, env: &Env, base: Option<&str>) -> Option<String> {
@@ -529,14 +559,7 @@ fn merge_base(top: &Path, env: &Env, base: Option<&str>) -> Option<String> {
 fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unjudged> {
     let range = format!("{}..{}", repo.base, repo.head);
     let messages = repo.git(&["log", "--format=%B", &range])?;
-    let changes = parse_name_status(&repo.git(&[
-        "diff",
-        "--name-status",
-        "-z",
-        "-M",
-        &repo.base,
-        &repo.head,
-    ])?);
+    let changes = changes_between(&repo.top, &repo.env, &repo.base, &repo.head)?;
     let counterparts = Counterparts::of(&changes);
     let mut found: Vec<TestRef> = Vec::new();
     let mut by_name = BTreeSet::new();
@@ -904,7 +927,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
     let controls_run = plans.iter().any(|p| {
         p.kind == BreakKind::Control && p.tests.iter().any(|t| reached.by_name(t).is_none())
     });
-    let rust = if rust_changed(found) {
+    let rust = if rust_changed(&found.changes) {
         rust_judged(repo)?
     } else {
         Judgement::default()
@@ -1011,7 +1034,7 @@ fn rust_judged(repo: &Repo<'_>) -> Result<Judgement, Unjudged> {
 }
 
 fn rust_share(repo: &Repo<'_>, found: &Targets) -> Result<u8, Unjudged> {
-    if !rust_changed(found) {
+    if !rust_changed(&found.changes) {
         tell("falsify: no new Rust test is this shard's to judge");
         return Ok(0);
     }
@@ -1044,11 +1067,8 @@ fn rust_share(repo: &Repo<'_>, found: &Targets) -> Result<u8, Unjudged> {
 }
 
 /// Whether the branch changes anything the Rust half reads.
-fn rust_changed(found: &Targets) -> bool {
-    found
-        .changes
-        .iter()
-        .any(|c| is_rust_input(&c.path) || c.old_path.as_deref().is_some_and(is_rust_input))
+fn rust_changed(changes: &[Change]) -> bool {
+    changes.iter().any(|c| c.paths().any(is_rust_input))
 }
 
 /// What the runs in the worktree came to.
@@ -2316,5 +2336,117 @@ mod tests {
                 said(&["a", "b"]),
             ]
         );
+    }
+
+    /// A folder of a case's own, removed when the case ends.
+    struct Scratch {
+        dir: PathBuf,
+        removed: bool,
+    }
+
+    impl Scratch {
+        /// `dir`, emptied of what an earlier run left.
+        fn new(dir: PathBuf) -> Result<Self, Unjudged> {
+            match fs::remove_dir_all(&dir) {
+                Err(why) if why.kind() != io::ErrorKind::NotFound => return Err(why.into()),
+                _ => {}
+            }
+            fs::create_dir_all(&dir)?;
+            Ok(Self {
+                dir,
+                removed: false,
+            })
+        }
+
+        /// Removes the folder, saying why it couldn't.
+        fn remove(mut self) -> Result<(), Unjudged> {
+            self.removed = true;
+            Ok(fs::remove_dir_all(&self.dir)?)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            // Reached only when the case already failed, whose error is the one to report.
+            if !self.removed {
+                let _ = fs::remove_dir_all(&self.dir);
+            }
+        }
+    }
+
+    /// A repository of its own whose main holds a TypeScript source and a crate's source, with a
+    /// branch, `work`, that `change` makes from git commands run in it; then whether falsify
+    /// judges Rust on that branch against main.
+    fn judges_rust_after(name: &str, change: &[&[&str]]) -> Result<Option<bool>, Unjudged> {
+        let scratch = Scratch::new(
+            std::env::temp_dir().join(format!("falsify-judges-rust-{name}-{}", std::process::id())),
+        )?;
+        let dir = &scratch.dir;
+        fs::create_dir_all(dir.join("packages/a/src"))?;
+        fs::create_dir_all(dir.join("crates/x/src"))?;
+        fs::write(dir.join("packages/a/src/x.ts"), "export const a = 1;\n")?;
+        fs::write(
+            dir.join("crates/x/src/lib.rs"),
+            "pub fn x() -> u8 {\n    1\n}\n",
+        )?;
+        let mut env: Env = ["PATH", "HOME"]
+            .iter()
+            .filter_map(|k| Some((OsString::from(k), std::env::var_os(k)?)))
+            .collect();
+        env.insert("GIT_CONFIG_GLOBAL".into(), "/dev/null".into());
+        env.insert("GIT_CONFIG_NOSYSTEM".into(), "1".into());
+        let setup: [&[&str]; 6] = [
+            &["init", "--quiet", "--initial-branch=main"],
+            &["config", "user.name", "Falsify Test"],
+            &["config", "user.email", "falsify@example.com"],
+            &["add", "."],
+            &["commit", "--quiet", "-m", "base"],
+            &["checkout", "--quiet", "-b", "work"],
+        ];
+        for args in setup.iter().chain(change) {
+            git(args, dir, &env)?;
+        }
+        let judged = judges_rust(dir, &env, "main")?;
+        scratch.remove()?;
+        Ok(judged)
+    }
+
+    #[test]
+    fn judges_no_rust_on_a_branch_that_changes_only_typescript() -> Result<(), Unjudged> {
+        let judged = judges_rust_after(
+            "typescript",
+            &[
+                &["rm", "--quiet", "packages/a/src/x.ts"],
+                &["commit", "--quiet", "-m", "typescript"],
+            ],
+        )?;
+        assert_eq!(judged, Some(false));
+        Ok(())
+    }
+
+    #[test]
+    fn judges_rust_on_a_branch_that_changes_a_crate() -> Result<(), Unjudged> {
+        let judged = judges_rust_after(
+            "crate",
+            &[
+                &["rm", "--quiet", "crates/x/src/lib.rs"],
+                &["commit", "--quiet", "-m", "crate"],
+            ],
+        )?;
+        assert_eq!(judged, Some(true));
+        Ok(())
+    }
+
+    #[test]
+    fn judges_rust_on_a_branch_that_renames_a_crate_s_file_out_of_crates() -> Result<(), Unjudged> {
+        let judged = judges_rust_after(
+            "rename",
+            &[
+                &["mv", "crates/x/src/lib.rs", "packages/a/src/lib.rs"],
+                &["commit", "--quiet", "-m", "rename"],
+            ],
+        )?;
+        assert_eq!(judged, Some(true));
+        Ok(())
     }
 }

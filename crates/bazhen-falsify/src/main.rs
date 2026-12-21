@@ -4,7 +4,9 @@
 //! changes falsify (docs/standards/testing.md § Falsification). It reverts and mutates code that
 //! may signal processes, so it judges only in a sandbox. `falsify gather <head|base> <dir>`, run
 //! from the copy a shard left beside its ledger, checks a sharded run's ledgers
-//! (`bazhen_falsify::ledger`); it only reads, so it runs anywhere.
+//! (`bazhen_falsify::ledger`); it only reads, so it runs anywhere. `falsify judges-rust --base
+//! <ref>` prints `rust=true` or `rust=false`, as GitHub Actions reads a step's outputs: whether a
+//! run would judge the branch's Rust. It only reads git, so it runs anywhere too.
 
 use std::ffi::OsString;
 use std::io::Write as _;
@@ -14,7 +16,7 @@ use std::process::ExitCode;
 use bazhen_falsify::by_base::{HARNESS, judge_by_base};
 use bazhen_falsify::ledger::{self, Half, keep};
 use bazhen_falsify::rust_half::{Unjudged, stopped_by};
-use bazhen_falsify::vitest_half::{Judging, judge_args, judge_branch};
+use bazhen_falsify::vitest_half::{Judging, judge_args, judge_branch, judges_rust};
 use bazhen_rails::{Env, remove_own_link, root_of, sandboxed};
 
 /// What a run does with its arguments.
@@ -24,6 +26,8 @@ enum Entry {
     Harness,
     /// Checks one half's ledgers, anywhere: they are read, not run.
     Gather { half: Option<Half>, dir: PathBuf },
+    /// Says whether a run would judge Rust, anywhere: `None` when the arguments name no base.
+    JudgesRust { base: Option<String> },
     /// Judges the branch.
     Judge,
     /// Judges the branch with the base's falsify, when it changes falsify: `judging` names a base.
@@ -41,6 +45,17 @@ fn entry(args: &[OsString], sandboxed: bool) -> Entry {
         Entry::Gather {
             half: Half::parse(&half.to_string_lossy()),
             dir: PathBuf::from(dir),
+        }
+    } else if let [word, rest @ ..] = args
+        && word == "judges-rust"
+    {
+        Entry::JudgesRust {
+            base: match rest {
+                [flag, base] if flag == "--base" && !base.to_string_lossy().starts_with('-') => {
+                    Some(base.to_string_lossy().into_owned())
+                }
+                _ => None,
+            },
         }
     } else if !sandboxed {
         Entry::Refuse
@@ -82,6 +97,11 @@ fn main() -> ExitCode {
             ExitCode::from(1)
         }
         Entry::Gather { .. } => ExitCode::from(2),
+        Entry::JudgesRust { base: None } => {
+            say("usage: falsify judges-rust --base <ref>");
+            ExitCode::from(2)
+        }
+        Entry::JudgesRust { base: Some(base) } => tell_judges_rust(&env, &base),
         Entry::Harness => {
             let mut out = std::io::stdout().lock();
             let listed = HARNESS
@@ -101,6 +121,36 @@ fn main() -> ExitCode {
                 ExitCode::from(2)
             }
         },
+    }
+}
+
+/// Prints whether a run would judge the Rust of the branch checked out here against `base`.
+fn tell_judges_rust(env: &Env, base: &str) -> ExitCode {
+    let judged = std::env::current_dir()
+        .map_err(Unjudged::from)
+        .and_then(|here| judges_rust(&here, env, base));
+    match judged {
+        Ok(Some(rust)) => {
+            let mut out = std::io::stdout().lock();
+            match writeln!(out, "rust={rust}").and_then(|()| out.flush()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(why) => {
+                    say(&format!("falsify: couldn't print rust={rust}: {why}"));
+                    ExitCode::from(1)
+                }
+            }
+        }
+        Ok(None) => {
+            say(&format!(
+                "falsify: no merge base between HEAD and {base}; in a shallow clone, fetch the \
+                 full history first."
+            ));
+            ExitCode::from(2)
+        }
+        Err(why) => {
+            say(&why.to_string());
+            ExitCode::from(1)
+        }
     }
 }
 
@@ -207,6 +257,34 @@ mod tests {
                 },
                 Entry::Judge,
                 Entry::Judge,
+            ]
+        );
+    }
+
+    #[test]
+    fn says_whether_it_judges_rust_anywhere_given_a_base() {
+        let args = |words: &[&str]| words.iter().map(OsString::from).collect::<Vec<_>>();
+        let judges = |base: Option<&str>| Entry::JudgesRust {
+            base: base.map(str::to_owned),
+        };
+        assert_eq!(
+            [
+                entry(&args(&["judges-rust", "--base", "origin/main"]), false),
+                entry(&args(&["judges-rust", "--base", "main"]), true),
+                entry(&args(&["judges-rust"]), false),
+                entry(&args(&["judges-rust", "--base"]), true),
+                entry(&args(&["judges-rust", "--base", "-x"]), false),
+                entry(&args(&["judges-rust", "--base", "main", "x"]), false),
+                entry(&args(&["--base", "main", "judges-rust"]), false),
+            ],
+            [
+                judges(Some("origin/main")),
+                judges(Some("main")),
+                judges(None),
+                judges(None),
+                judges(None),
+                judges(None),
+                Entry::Refuse,
             ]
         );
     }
