@@ -1,5 +1,5 @@
 //! Whether a feature only tests turn on can reach a crate the workspace ships. The protocol
-//! crates derive their schemas under a `schema` feature, and the daemon builds the parts a
+//! crates, and the work layer for its views, derive their schemas under a `schema` feature, and the daemon builds the parts a
 //! layer's tests build it from under a `testing` feature, that only tests turn on, by a
 //! dev-dependency; a normal or build dependency that turned one on would build it into every
 //! binary, since a whole-workspace `cargo build` unifies features across its members.
@@ -16,10 +16,10 @@ pub(crate) struct Guard {
     pub(crate) turns_on: Option<(&'static str, &'static str)>,
 }
 
-/// Schemars, which the protocol crates' schema derives need.
+/// Schemars, which the schema derives of the protocol crates and of the work layer's views need.
 pub(crate) const SCHEMA: Guard = Guard {
     feature: "schema",
-    declarers: &["bazhen-protocol", "bazhen-holder-proto"],
+    declarers: &["bazhen-protocol", "bazhen-holder-proto", "bazhen-work"],
     builds: Some("schemars"),
     turns_on: None,
 };

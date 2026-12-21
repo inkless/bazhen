@@ -1,0 +1,50 @@
+//! Prints the JSON Schema of the work layer's views, as the protocol's `emit_schema` prints its
+//! own: each view's args and body, with each type they name, under `$defs`, and their names under
+//! `x-bazhen-messages`. `cargo xtask schema` publishes them beside the protocol's, refusing a name
+//! the two both define.
+
+use std::io::Write;
+use std::process::ExitCode;
+
+use bazhen_work::{AssignmentsArgs, AssignmentsView};
+use serde_json::{Value, json};
+
+fn schema() -> Result<Value, String> {
+    let mut generator = bazhen_protocol::schema::generator();
+    let messages = [
+        generator.subschema_for::<AssignmentsArgs>(),
+        generator.subschema_for::<AssignmentsView>(),
+    ]
+    .iter()
+    .map(|schema| {
+        schema
+            .get("$ref")
+            .and_then(Value::as_str)
+            .and_then(|reference| reference.strip_prefix("#/$defs/"))
+            .map(str::to_owned)
+            .ok_or_else(|| format!("a view's schema isn't named: {}", schema.as_value()))
+    })
+    .collect::<Result<Vec<_>, _>>()?;
+    Ok(json!({
+        "$defs": generator.take_definitions(true),
+        "x-bazhen-messages": messages,
+    }))
+}
+
+fn main() -> ExitCode {
+    let written = schema()
+        .and_then(|value| serde_json::to_string_pretty(&value).map_err(|err| err.to_string()))
+        .and_then(|text| {
+            std::io::stdout()
+                .lock()
+                .write_all((text + "\n").as_bytes())
+                .map_err(|err| err.to_string())
+        });
+    match written {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "emit_schema: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
