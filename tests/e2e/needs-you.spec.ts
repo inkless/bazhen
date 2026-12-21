@@ -1,8 +1,10 @@
+import type { Page } from "@playwright/test";
 import {
   answerOnSocket,
   badged,
   clickNotification,
   dropRaised,
+  notificationsAsMade,
   notificationsMade,
   openNeeds,
   raiseApproval,
@@ -112,40 +114,68 @@ test("shows the daemon's refusal of an answer, and gives the row its actions bac
   await expect(row).toHaveCount(0);
 });
 
-test("notifies of what opens only while the page is hidden, by agent and kind, never its summary, and opens Needs you from one", async ({
+/** Opens the new app at `/settings`, where no row shows, with notifications stood in for. */
+async function openElsewhere(page: Page) {
+  await standInForNotifications(page);
+  const line = await routeViews(page);
+  await page.goto(appPage("/settings"));
+  await line.bodied;
+  return line;
+}
+
+test("notifies of an item that opens only while the page is hidden, titled by agent and kind", async ({
   page,
 }) => {
   const home = daemonHome();
   const name = uniqueName("needs");
   const agentId = await launch(page, name);
-  await standInForNotifications(page);
-  const line = await routeViews(page);
-  await page.goto(appPage("/settings"));
-  await line.bodied;
+  await openElsewhere(page);
   const before = (await openNeeds(home)).length;
 
-  await raiseApproval(home, agentId, `ship shown ${MARKER}`);
+  await raiseApproval(home, agentId, "ship shown");
   await expect(page).toHaveTitle(badged(before + 1));
   expect(await notificationsMade(page)).toEqual([]);
 
   await showPage(page, false);
-  await raiseApproval(home, agentId, `ship hidden ${MARKER}`);
-  const one = { title: name, body: "Approval: needs you" };
-  await expect.poll(() => notificationsMade(page)).toEqual([one]);
+  await raiseApproval(home, agentId, "ship hidden");
+  await expect
+    .poll(() => notificationsMade(page))
+    .toEqual([{ title: name, body: "Approval: needs you" }]);
+});
 
-  // Four open while the page can't hear of them, as over a sleep, and reach it in one body.
+test("tells nothing of an item's summary outside the page: not in a notification, nor the title", async ({
+  page,
+}) => {
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("needs"));
+  await openElsewhere(page);
+  await showPage(page, false);
+
+  await raiseApproval(home, agentId, `ship secret ${MARKER}`);
+  await expect.poll(async () => (await notificationsMade(page)).length).toBe(1);
+  expect(await notificationsAsMade(page)).not.toContain(MARKER);
+  expect(await page.title()).not.toContain(MARKER);
+});
+
+test("tells four items that opened over a sleep as one notification, which opens Needs you", async ({
+  page,
+}) => {
+  // A launch may take 20 s, and the page's reconnect after the sleep as long again.
+  test.slow();
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("needs"));
+  const line = await openElsewhere(page);
+  await showPage(page, false);
+
+  // Four open while the page can't hear of them, and reach it in one body when it reconnects.
   await line.cut();
-  await Promise.all(
-    [1, 2, 3, 4].map((n) => raiseApproval(home, agentId, `ship batch-${n} ${MARKER}`)),
-  );
+  await Promise.all([1, 2, 3, 4].map((n) => raiseApproval(home, agentId, `ship batch-${n}`)));
   line.restore();
   await expect
-    .poll(() => notificationsMade(page), { timeout: 20_000 })
-    .toEqual([one, { title: "Needs you", body: "4 need you" }]);
-  expect(JSON.stringify(await notificationsMade(page))).not.toContain(MARKER);
-  expect(await page.title()).not.toContain(MARKER);
+    .poll(() => notificationsMade(page), { timeout: 30_000 })
+    .toEqual([{ title: "Needs you", body: "4 need you" }]);
 
-  await clickNotification(page, 1);
+  await clickNotification(page, 0);
   await expect(page).toHaveURL(/\/needs-you$/);
   await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
 });

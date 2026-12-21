@@ -127,12 +127,23 @@ export const badged = (count: number) => (count > 0 ? `(${count}) Bazhen` : "Baz
  * reconnects until `restore`, as a machine asleep would.
  */
 export interface ViewsLine {
-  /** Resolves once the daemon has sent the page a view's body. */
+  /** Resolves once the daemon has sent the page the body of its `needs_you` view. */
   readonly bodied: Promise<void>;
   hold(): void;
   release(): void;
   cut(): Promise<void>;
   restore(): void;
+}
+
+/** A views frame's type, view and subscription, where it has them. */
+function framed(message: string | Buffer): { type?: unknown; view?: unknown; sub?: unknown } {
+  if (typeof message !== "string") return {};
+  const frame: unknown = JSON.parse(message);
+  return {
+    type: Reflect.get(Object(frame), "type"),
+    view: Reflect.get(Object(frame), "view"),
+    sub: Reflect.get(Object(frame), "sub"),
+  };
 }
 
 /** Routes the page's views socket through a {@link ViewsLine}; call before the page opens. */
@@ -143,6 +154,7 @@ export async function routeViews(page: Page): Promise<ViewsLine> {
   let holding = false;
   let cutting = false;
 
+  const needsYou = new Set<unknown>();
   await page.routeWebSocket(/\/v1\/views$/, (ws) => {
     if (cutting) {
       void ws.close();
@@ -150,9 +162,14 @@ export async function routeViews(page: Page): Promise<ViewsLine> {
     }
     open.add(ws);
     const server = ws.connectToServer();
-    ws.onMessage((message) => server.send(message));
+    ws.onMessage((message) => {
+      const frame = framed(message);
+      if (frame.type === "open" && frame.view === "needs_you") needsYou.add(frame.sub);
+      server.send(message);
+    });
     server.onMessage((message) => {
-      if (typeof message === "string" && message.includes('"type":"view"')) bodied.resolve();
+      const frame = framed(message);
+      if (frame.type === "view" && needsYou.has(frame.sub)) bodied.resolve();
       if (holding) held.push([ws, message]);
       else ws.send(message);
     });
@@ -208,6 +225,8 @@ const STAND_IN = `(() => {
       super();
       this.title = title;
       this.body = options?.body ?? "";
+      this.options = options;
+      this.pageTitle = document.title;
       made.push(this);
     }
     close() {}
@@ -220,6 +239,8 @@ const STAND_IN = `(() => {
   Object.defineProperty(Document.prototype, "hidden", { get: () => !visible, configurable: true });
   window.bazhenNotifications = {
     made: () => made.map(({ title, body }) => ({ title, body })),
+    asMade: () =>
+      JSON.stringify(made.map(({ title, options, pageTitle }) => ({ title, options, pageTitle }))),
     click: (index) => made[index]?.dispatchEvent(new Event("click")),
     show: (shown) => {
       visible = shown;
@@ -229,7 +250,7 @@ const STAND_IN = `(() => {
 })()`;
 
 /** Calls the stand-in's `name` in the page. */
-const call = (page: Page, name: "made" | "click" | "show", arg?: unknown) =>
+const call = (page: Page, name: "made" | "asMade" | "click" | "show", arg?: unknown) =>
   page.evaluate(
     ([fn, value]) => {
       const notifications: unknown = Reflect.get(globalThis, "bazhenNotifications");
@@ -246,6 +267,14 @@ export async function notificationsMade(page: Page): Promise<Made[]> {
     title: String(Reflect.get(Object(one), "title")),
     body: String(Reflect.get(Object(one), "body")),
   }));
+}
+
+/**
+ * Everything each notification was made with, as JSON: its title, every option it was given, and
+ * the page's title the moment it was made.
+ */
+export async function notificationsAsMade(page: Page): Promise<string> {
+  return String(await call(page, "asMade"));
 }
 
 /** Clicks the page's `index`th notification, as the person does on their desktop. */
