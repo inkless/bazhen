@@ -1441,7 +1441,8 @@ impl Agents {
         self.settle(key, asked, launched, change, false).await
     }
 
-    /// Records the launch failed, saying why, and the key's answer with it.
+    /// Records the launch failed, saying why, and the key's answer with it, running each layer's
+    /// hook on an agent's end in the same write.
     async fn failed(
         &self,
         key: &str,
@@ -1465,25 +1466,38 @@ impl Agents {
         failed: bool,
     ) -> Result<LaunchAgentResponse, AgentError> {
         let key = key.to_owned();
-        self.write(move |w| {
-            let id = w.append(&NewEvent::Agent {
-                agent: launched.agent_id.clone(),
-                actor: "system".to_owned(),
-                change,
-            })?;
-            let mut response = launched;
-            response.event_ids.push(id);
-            w.remember(
-                &key,
-                &LaunchRecord {
-                    request: asked,
-                    response: response.clone(),
-                    failed,
-                },
-            )?;
-            Ok(response)
-        })
-        .await
+        let closing = self.closing();
+        let (response, mail) = self
+            .write(move |w| {
+                let id = w.append(&NewEvent::Agent {
+                    agent: launched.agent_id.clone(),
+                    actor: "system".to_owned(),
+                    change,
+                })?;
+                let mut response = launched;
+                response.event_ids.push(id);
+                // An agent that failed to start has ended, as one closed has.
+                let ended = failed
+                    .then(|| lifecycle::ended(w, &closing, &response.agent_id, id))
+                    .transpose()?;
+                let mail = ended.map(|ended| {
+                    response.event_ids.extend(ended.ids);
+                    ended.mail
+                });
+                w.remember(
+                    &key,
+                    &LaunchRecord {
+                        request: asked,
+                        response: response.clone(),
+                        failed,
+                    },
+                )?;
+                Ok((response, mail))
+            })
+            .await?;
+        // Its hooks' mail is handed now the write has committed.
+        drop(mail);
+        Ok(response)
     }
 }
 

@@ -199,12 +199,27 @@ pub(crate) fn record_closed(
             }),
         })?);
     }
+    let ended = ended(w, closing, agent, closed)?;
+    ids.extend(ended.ids);
+    Ok(Closed {
+        ids,
+        mail: ended.mail,
+    })
+}
+
+/// Runs each layer's hook on `agent`'s end, in the caller's write, given the id of the event
+/// that recorded it ended: closed, or failed to start. Every agent that ends runs them, once, as
+/// neither state is left.
+pub(crate) fn ended(
+    w: &StoreWriter<'_>,
+    closing: &Closing,
+    agent: &AgentId,
+    event: u64,
+) -> Result<Closed, AgentError> {
     let mut queued = Vec::new();
-    ids.extend(
-        closing
-            .layers
-            .run(w, &closing.harnesses, agent, closed, &mut queued)?,
-    );
+    let ids = closing
+        .layers
+        .run(w, &closing.harnesses, agent, event, &mut queued)?;
     Ok(Closed {
         ids,
         mail: ClosedMail {

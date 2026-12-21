@@ -2781,6 +2781,49 @@ mod tests {
     }
 
     #[test]
+    fn runs_a_layer_s_hook_on_a_close_in_the_write_that_records_its_agent_failed_to_start() {
+        let stub = StubHarness::new(pull());
+        let f = setup_with(Setup {
+            harnesses: stub.served_as(HarnessId::ClaudeCode),
+            layers: SEGMENTS,
+            closing: HOOKED_LAYERS,
+            ..Setup::default()
+        });
+        let agents = Launcher::default();
+        agents.get_or_init(|| Arc::clone(&f.agents));
+        let owner = f.store.owner(LAYER.name).unwrap();
+        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let (told, _) = runtime()
+            .block_on(core.launch(launch("k-1"), keeping))
+            .unwrap();
+        CLOSE_TOLD.set(told.agent_id.clone()).unwrap();
+        f.handed();
+        f.fake()
+            .set(|state| state.creates_refused = Some(crate::terminals::fake::refused()));
+        let refused = runtime()
+            .block_on(core.launch(launch("k-2"), keeping))
+            .is_err();
+        let reads = f.store.reader().unwrap();
+        let failed = reads
+            .reads()
+            .events(0, 1000)
+            .unwrap()
+            .into_iter()
+            .rev()
+            .find(|e| e.kind == "agent.failed")
+            .map(|e| e.id);
+        assert_eq!(
+            (refused, last_note(&f), f.handed()),
+            (
+                true,
+                failed.map(|id| format!("closed:{id}")),
+                vec![told.agent_id]
+            ),
+            "an agent that failed to start has ended: its write runs the hook, given its event"
+        );
+    }
+
+    #[test]
     fn runs_a_layer_s_hook_at_start_in_a_write_of_its_own_keeping_none_of_it_where_it_fails() {
         let stub = StubHarness::new(pull());
         let (f, core) = launching(&stub);

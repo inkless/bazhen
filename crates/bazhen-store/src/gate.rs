@@ -21,9 +21,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::{Connection, Params, Row, Statement};
 
-use bazhen_protocol::agents::{HarnessId, PermissionMode};
+use bazhen_protocol::agents::{AgentState, HarnessId, PermissionMode};
 use bazhen_protocol::events::EventKind;
 use bazhen_protocol::names::Role;
+use bazhen_protocol::shells::TerminalState;
 
 use crate::attention::AttentionItem;
 use crate::events::Reads;
@@ -345,6 +346,18 @@ impl CoreReads<'_> {
     /// `SQLite`'s.
     pub fn agent_state(self, agent_id: &str) -> rusqlite::Result<Option<String>> {
         self.0.agent_state(agent_id)
+    }
+
+    /// Whether agent `agent_id`'s launch is still on its way: starting, its terminal still being
+    /// created, as a launch whose start hasn't settled leaves it.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn agent_launching(self, agent_id: &str) -> rusqlite::Result<bool> {
+        Ok(self.0.agent_terminal(agent_id)?.is_some_and(|now| {
+            now.state == AgentState::Starting && now.terminal_state == Some(TerminalState::Creating)
+        }))
     }
 
     /// As [`Reads::agent_project`].

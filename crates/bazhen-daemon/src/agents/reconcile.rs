@@ -20,7 +20,7 @@ use bazhen_protocol::ids::{AgentId, TerminalId};
 use bazhen_protocol::shells::TerminalState;
 use bazhen_store::{Actor, AgentChange, AgentTerminal, Writer as StoreWriter};
 
-use super::lifecycle::{ClosedMail, Closing, append, exited_at, record_closed, recorded};
+use super::lifecycle::{ClosedMail, Closing, append, ended, exited_at, record_closed, recorded};
 use super::watch::{adopt, kept_runtime_ref, losable, runtime_ref};
 use super::{AgentError, Agents};
 use crate::shells::{RUNTIME, another_launch, generation_of, locator_of};
@@ -251,6 +251,8 @@ enum After {
     Nothing,
     /// No start went ahead, nor will: no file of its token or its prompt is read again.
     Unstarted,
+    /// It failed to start, its layers' hooks queuing this mail: as `Unstarted`, and it has ended.
+    Failed(ClosedMail),
     /// It closed, queuing this mail.
     Closed(ClosedMail),
 }
@@ -363,8 +365,8 @@ fn settle(
         (AgentState::Starting, Some(TerminalState::Creating)) => {
             // A launch that didn't finish: its terminal runs it, or there is none.
             let Some(found) = found else {
-                system(AgentChange::Failed(cause.failed()))?;
-                return Ok(After::Unstarted);
+                let failed = append(w, id, Actor::System, AgentChange::Failed(cause.failed()))?;
+                return Ok(After::Failed(ended(w, closing, id, failed)?.mail));
             };
             let running = AgentChange::Running(AgentRunning {
                 external_ref: session_of(w, id, found)?,
@@ -495,6 +497,10 @@ impl Agents {
         match after {
             After::Nothing => {}
             After::Unstarted => self.forget_files(&id),
+            After::Failed(mail) => {
+                self.forget_files(&id);
+                drop(mail);
+            }
             After::Closed(mail) => self.after_closed(&id, mail).await,
         }
         tracing::warn!(
@@ -836,6 +842,10 @@ impl Agents {
         match after.ok_or(Unsettled::Moved)? {
             After::Nothing => {}
             After::Unstarted => self.forget_files(id),
+            After::Failed(mail) => {
+                self.forget_files(id);
+                drop(mail);
+            }
             After::Closed(mail) => self.after_closed(id, mail).await,
         }
         Ok(())

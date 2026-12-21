@@ -117,10 +117,37 @@ impl Daemon {
         terminals: u64,
         layers: &[bazhen_store::Segment],
     ) -> Result<Self, Failed> {
+        Self::try_on(stub, limits, terminals, layers, &[])
+    }
+
+    /// The daemon, as [`Daemon::try_with`], its store opened with `layers`, whose hooks on an
+    /// agent's end run as the daemon's do.
+    ///
+    /// # Errors
+    ///
+    /// As [`Daemon::try_with`], or a layer the store didn't open with.
+    pub fn try_layered(
+        stub: StubHarness,
+        limits: LaunchLimits,
+        terminals: u64,
+        layers: &[crate::layer::Layer],
+    ) -> Result<Self, Failed> {
+        let segments: Vec<_> = layers.iter().map(crate::layer::Layer::segment).collect();
+        Self::try_on(stub, limits, terminals, &segments, layers)
+    }
+
+    fn try_on(
+        stub: StubHarness,
+        limits: LaunchLimits,
+        terminals: u64,
+        segments: &[bazhen_store::Segment],
+        layers: &[crate::layer::Layer],
+    ) -> Result<Self, Failed> {
         let dir = TempDir::try_new("mail")?;
         let path = dir.path().join("bazhen.db");
-        let opened = bazhen_store::Store::open_layered(&path, layers)?;
+        let opened = bazhen_store::Store::open_layered(&path, segments)?;
         let (store, thread) = crate::writer::start(opened, &path)?;
+        let on_close = crate::layer::OnCloses::of(&store, layers).map_err(Failed::from)?;
         let home = dir.path().join("home");
         std::fs::create_dir_all(home.join("repo"))?;
         let run = dir.path().join("run");
@@ -152,7 +179,7 @@ impl Daemon {
             login_shell: None,
             hooks: Arc::default(),
             handing,
-            on_close: crate::layer::OnCloses::default(),
+            on_close,
             launch_limits: limits,
         }));
         let runtime = try_paused()?;
