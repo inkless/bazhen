@@ -63,14 +63,16 @@ pub enum Side {
     Head,
 }
 
-/// A corpus case new on the branch: its name, the test its `from` names, and why that doesn't
-/// show it moved out of that test, if it doesn't.
+/// A corpus case the branch changed: its name, the test its `from` names, why that doesn't show
+/// it moved out of that test, if it doesn't, and the one path it renamed, old then new, if that
+/// is all that changed.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChangedCase {
     pub name: String,
     pub from: Option<String>,
     pub refusal: Option<String>,
+    pub renamed: Option<(String, String)>,
 }
 
 /// An import a file makes at run time: a relative one, as the paths it may name in the order
@@ -649,15 +651,16 @@ mod tests {
             (
                 corpus_cases_request(&one("c/b.toml", "1"), &one("c/h.toml", "2"), &olds),
                 corpus_cases_answer(
-                    r#"{"ok":[{"name":"n","from":"f","refusal":null},{"name":"m","from":null,"refusal":null}]}"#
+                    r#"{"ok":[{"name":"n","from":"f","refusal":null,"renamed":null},{"name":"m","from":null,"refusal":null,"renamed":["a/b","a/c"]}]}"#
                 )
                 .ok(),
                 corpus_cases_answer(r#"{"ok":{"side":"head","why":"bad"}}"#).ok(),
                 [
                     r#"{"ok":{"side":"left","why":"bad"}}"#,
                     r#"{"ok":{"side":"base"}}"#,
-                    r#"{"ok":[{"name":1,"from":null,"refusal":null}]}"#,
-                    r#"{"ok":[{"name":"n","form":null,"refusal":null}]}"#,
+                    r#"{"ok":[{"name":1,"from":null,"refusal":null,"renamed":null}]}"#,
+                    r#"{"ok":[{"name":"n","form":null,"refusal":null,"renamed":null}]}"#,
+                    r#"{"ok":[{"name":"n","from":null,"refusal":null,"renamed":["a"]}]}"#,
                     r#"{"unreadable":"x"}"#,
                 ]
                 .map(|line| corpus_cases_answer(line).is_err()),
@@ -669,15 +672,17 @@ mod tests {
                         name: "n".to_owned(),
                         from: Some("f".to_owned()),
                         refusal: None,
+                        renamed: None,
                     },
                     ChangedCase {
                         name: "m".to_owned(),
                         from: None,
                         refusal: None,
+                        renamed: Some(("a/b".to_owned(), "a/c".to_owned())),
                     },
                 ])),
                 Some(Err((Side::Head, "bad".to_owned()))),
-                [true, true, true, true, true],
+                [true, true, true, true, true, true],
             )
         );
     }

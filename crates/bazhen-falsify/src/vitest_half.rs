@@ -48,7 +48,7 @@ use crate::shard::{Assignment, Shard};
 use crate::spread::MutantShare;
 pub use crate::text::indented_tail;
 use crate::text::printable;
-use crate::verdicts::{ByName, Found, Judged, MovedCase, strays_error, told};
+use crate::verdicts::{ByName, Found, Judged, MovedCase, RenamedCase, strays_error, told};
 use crate::worktrees::{Worktree, sweep_stale};
 
 mod guard_runs;
@@ -391,8 +391,18 @@ struct Targets {
     /// places their results.
     spans: BTreeMap<TestRef, Vec<Span>>,
     moved: Vec<MovedCase>,
+    /// The corpus's cases whose one change is a path renamed, each run at the base.
+    renamed: Vec<RenamedCase>,
     /// The base's test files a new test can have moved out of, by path.
     olds: BTreeMap<String, FileSides>,
+}
+
+impl Targets {
+    /// The corpus cases that run at the base whatever the branch reverts: the moved and the
+    /// renamed.
+    fn at_base(&self) -> impl Iterator<Item = &TestRef> {
+        (self.moved.iter().map(|m| &m.test)).chain(self.renamed.iter().map(|r| &r.test))
+    }
 }
 
 /// Judges the branch checked out where it runs, against `judging`'s base or its merge base with
@@ -558,7 +568,7 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
         })
         .collect();
     let olds = repo.checked(olds)?;
-    let Some(moved) = corpus_cases(repo, reader, &changes, &olds, &mut found)? else {
+    let Some((moved, renamed)) = corpus_cases(repo, reader, &changes, &olds, &mut found)? else {
         return Ok(None);
     };
     let unread_corpus = TestRef::new(CORPUS_TESTS, &unparsed_in(CORPUS_TESTS));
@@ -580,6 +590,7 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
         by_name,
         spans,
         moved,
+        renamed,
         olds,
     }))
 }
@@ -590,16 +601,19 @@ const CORPUS_TESTS: &str = "scripts/standards-corpus.test.ts";
 /// The folder of the case files.
 const CORPUS_FOLDER: &str = "standards/corpus/";
 
-/// The corpus cases the branch adds to `found`, and the moved ones, or `None` when HEAD's corpus
-/// can't be judged, which it says.
+/// The corpus cases that run at the base whatever the branch reverts: the moved and the renamed.
+type AtBase = (Vec<MovedCase>, Vec<RenamedCase>);
+
+/// The corpus cases the branch adds to `found`, and the moved and renamed ones, or `None` when
+/// HEAD's corpus can't be judged, which it says.
 fn corpus_cases(
     repo: &Repo<'_>,
     reader: &dyn Reader,
     changes: &[Change],
     olds: &BTreeMap<String, FileSides>,
     found: &mut Vec<TestRef>,
-) -> Result<Option<Vec<MovedCase>>, Unjudged> {
-    let mut moved = Vec::new();
+) -> Result<Option<AtBase>, Unjudged> {
+    let (mut moved, mut renamed) = (Vec::new(), Vec::new());
     let corpus_changed = changes.iter().any(|c| {
         c.path.starts_with(CORPUS_FOLDER)
             || c.old_path
@@ -607,7 +621,7 @@ fn corpus_cases(
                 .is_some_and(|p| p.starts_with(CORPUS_FOLDER))
     });
     if !corpus_changed {
-        return Ok(Some(moved));
+        return Ok(Some((moved, renamed)));
     }
     if repo
         .checked(repo.text_at(&repo.head, CORPUS_TESTS))?
@@ -642,6 +656,10 @@ fn corpus_cases(
     };
     for c in cases {
         let t = TestRef::new(CORPUS_TESTS, &c.name);
+        if let Some((from, to)) = c.renamed {
+            renamed.push(RenamedCase { test: t, from, to });
+            continue;
+        }
         let why = c.refusal;
         let from = c.from.as_deref().and_then(test_ref);
         if let (Some(from), None) = (&from, &why) {
@@ -661,7 +679,7 @@ fn corpus_cases(
             found.push(t);
         }
     }
-    Ok(Some(moved))
+    Ok(Some((moved, renamed)))
 }
 
 /// The Rust binaries the tests to run reach, each by file, and those falsify builds for them.
@@ -869,11 +887,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
     if repo.shard.is_some_and(|shard| !shard.is_first()) {
         return rust_share(repo, found);
     }
-    let to_run: Vec<&TestRef> = found
-        .tests
-        .iter()
-        .chain(found.moved.iter().map(|m| &m.test))
-        .collect();
+    let to_run: Vec<&TestRef> = found.tests.iter().chain(found.at_base()).collect();
     let mut reached = reached_binaries(repo, reader, &to_run, &found.by_name)?;
     reached.spans.clone_from(&found.spans);
     // Before any test runs, Rust's included: the TS side would refuse after the mutants had run.
@@ -911,10 +925,10 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         return Ok(no_new_tests(&repo.base, &strays));
     }
     let mut results = Judged::of_rust(&rust);
-    let mut unmoved = Vec::new();
+    let (mut unmoved, mut renamed_passed) = (Vec::new(), Vec::new());
     if to_run.is_empty() {
         // Only Rust tests, judged already.
-    } else if reverts.is_empty() && found.moved.is_empty() && !controls_run {
+    } else if reverts.is_empty() && found.at_base().next().is_none() && !controls_run {
         results.extend(found.tests.iter().map(|t| Judged {
             by_name: reached.by_name(t),
             ..Judged::new(t.clone(), Outcome::Invalid)
@@ -923,6 +937,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         let ran = in_worktree(repo, reader, found, &reverts, &reached, plans)?;
         results.extend(ran.results);
         unmoved = ran.unmoved;
+        renamed_passed = ran.renamed;
     }
     for r in results.iter_mut().filter(|r| !r.rust) {
         r.runs_binary = reached.reaches_binary(&r.test.file);
@@ -952,6 +967,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         results: &results,
         moved: &found.moved,
         unmoved: &unmoved,
+        renamed: &renamed_passed,
         rust: &rust,
         rust_timeout_ms,
         messages: &found.messages,
@@ -1008,6 +1024,7 @@ fn rust_share(repo: &Repo<'_>, found: &Targets) -> Result<u8, Unjudged> {
         results: &Judged::of_rust(&rust),
         moved: &[],
         unmoved: &[],
+        renamed: &[],
         rust: &rust,
         rust_timeout_ms: run_timeout_ms(&repo.env)?,
         messages: &found.messages,
@@ -1038,6 +1055,8 @@ fn rust_changed(found: &Targets) -> bool {
 struct Ran {
     results: Vec<Judged>,
     unmoved: Vec<(MovedCase, Option<String>)>,
+    /// The renamed cases the base's check passes.
+    renamed: Vec<RenamedCase>,
 }
 
 /// TMPDIR, or the system's temp dir.
@@ -1097,8 +1116,8 @@ fn head_readers(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Vec<String>, Unj
 
 /// Runs the new tests in a worktree of HEAD with `reverts` put back as the base has them, and the
 /// base's build of each binary `reached` wants, and judges each, then runs the breaks of `plans`
-/// on HEAD. With nothing to revert, the worktree stays at HEAD and only the moved cases and the
-/// breaks run there.
+/// on HEAD. With nothing to revert, the worktree stays at HEAD and only the moved and renamed
+/// cases and the breaks run there.
 fn in_worktree(
     repo: &Repo<'_>,
     reader: &dyn Reader,
@@ -1148,7 +1167,7 @@ fn in_worktree(
             .iter()
             .any(|p| p.kind == BreakKind::Control && p.tests.contains(t))
     };
-    let moved: Vec<&TestRef> = found.moved.iter().map(|m| &m.test).collect();
+    let moved: Vec<&TestRef> = found.at_base().collect();
     let in_worktree: Vec<&TestRef> = found
         .tests
         .iter()
@@ -1268,7 +1287,7 @@ struct Setup<'a> {
 }
 
 /// The verdict of each new test, from what the runs in the worktree `setup` describes reported,
-/// and each moved case the base's check doesn't pass.
+/// each moved case the base's check doesn't pass, and each renamed case it does.
 fn verdicts_of(
     repo: &Repo<'_>,
     reader: &dyn Reader,
@@ -1349,7 +1368,22 @@ fn verdicts_of(
             ..Judged::new(t.clone(), outcome)
         });
     }
-    // A moved case is the base's test as data: the base's check must pass it as it passed that.
+    let unmoved = unmoved_cases(found, report, unreported);
+    let renamed = renamed_cases(found, report, unreported, !reverts.is_empty(), &mut results);
+    Ok(Ran {
+        results,
+        unmoved,
+        renamed,
+    })
+}
+
+/// Each moved case the base's check doesn't pass, with what failed it. A moved case is the base's
+/// test as data: the base's check must pass it as it passed that.
+fn unmoved_cases(
+    found: &Targets,
+    report: &Report,
+    unreported: &BTreeMap<String, String>,
+) -> Vec<(MovedCase, Option<String>)> {
     let mut unmoved = Vec::new();
     for m in &found.moved {
         let (file, title) = (&m.test.file, &m.test.title);
@@ -1363,7 +1397,48 @@ fn verdicts_of(
         };
         unmoved.push((m.clone(), failure));
     }
-    Ok(Ran { results, unmoved })
+    unmoved
+}
+
+/// The renamed cases the base's check passes. A renamed case checks what the base's case did only
+/// if the base's check passes it. If it doesn't, the branch changed how the check treats the new
+/// path, so the case is new: its verdict goes to `results`, KILLED only when `reverted`, since
+/// with nothing reverted the base's check is HEAD's.
+fn renamed_cases(
+    found: &Targets,
+    report: &Report,
+    unreported: &BTreeMap<String, String>,
+    reverted: bool,
+    results: &mut Vec<Judged>,
+) -> Vec<RenamedCase> {
+    let mut renamed = Vec::new();
+    for r in &found.renamed {
+        let (file, title) = (&r.test.file, &r.test.title);
+        let outcome = report.classify(file, title, &[]);
+        if outcome == Outcome::Survived {
+            renamed.push(r.clone());
+            continue;
+        }
+        let killed = outcome == Outcome::Killed && reverted;
+        let no_report = (!killed && !report.finished(file, title, &[]))
+            .then(|| unreported.get(file).cloned())
+            .flatten();
+        let note = no_report
+            .is_none()
+            .then(|| format!(" (its path {} is {}, and the base fails it)", r.from, r.to));
+        let outcome = if killed {
+            Outcome::Killed
+        } else {
+            Outcome::Invalid
+        };
+        results.push(Judged {
+            note,
+            no_report,
+            failure: report.failure_line(file, title, &[]),
+            ..Judged::new(r.test.clone(), outcome)
+        });
+    }
+    renamed
 }
 
 /// What a cargo step through capped came to: whether it exited 0 within its time, whether capped

@@ -10,6 +10,7 @@ import {
   framePath,
   manifestNames,
   newTests,
+  pathRenamed,
   workspaceExports,
 } from "./falsify-read.ts";
 
@@ -356,9 +357,150 @@ describe("corpusCases", () => {
         name: "flags a macro",
         from: "scripts/x.test.ts › flags",
         refusal: "scripts/x.test.ts isn't the base path of a .test.ts file the branch changed",
+        renamed: null,
       },
-      { name: "edits the base", from: null, refusal: null },
+      { name: "edits the base", from: null, refusal: null, renamed: null },
     ]);
+  });
+
+  it("takes a case whose one change is a path renamed throughout as the base's, renamed", () => {
+    expect(corpusCases(PAGE, { [PAGE_FILE]: page("apps/poc") }, {})).toEqual([
+      {
+        name: "flags a directive in an inline script of an html page",
+        from: "scripts/check-standards.test.ts › flags a directive in an inline script of an html page",
+        refusal: null,
+        renamed: ["apps/web", "apps/poc"],
+      },
+    ]);
+  });
+});
+
+const PAGE_FILE = "standards/corpus/suppressions.toml";
+
+const IGNORE = "@ts-ignore";
+
+/** The corpus's inline-script case, its page under `dir`, its directive `directive`. */
+const page = (dir: string, directive = IGNORE) => `
+[rules]
+"suppressions.switched-off" = '^[^\\s:]+:\\d+: \`[^\`]+\` switches a check off\\.'
+
+[[case]]
+name = "flags a directive in an inline script of an html page"
+from = "scripts/check-standards.test.ts › flags a directive in an inline script of an html page"
+[case.files]
+"${dir}/index.html" = '''
+<script>
+  const a = 1;
+// ${directive}
+const b = 2;
+</script>
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "${dir}/index.html"
+line = 3
+text = "${dir}/index.html:3: \`${directive}\` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+`;
+const PAGE = { [PAGE_FILE]: page("apps/web") };
+
+/** The one case of corpus `text`, the case file `file`. */
+function onlyCase(text: string, file = PAGE_FILE) {
+  const [one] = parseCorpus({ [file]: text });
+  if (one === undefined) throw new Error("the corpus has no case");
+  return one;
+}
+
+/** The rename `pathRenamed` finds from the base's page case to `head`'s. */
+const renamedTo = (head: string, base = page("apps/web")) =>
+  pathRenamed(onlyCase(base), onlyCase(head));
+
+/** The page case with `body` in a comment of its script. */
+const mention = (body: string) =>
+  page("apps/web").replace("const a = 1;", `const a = 1; // ${body}`);
+
+/** `mention(body)` with its page moved to apps/poc, and `body` left as it is. */
+const movedMention = (body: string) =>
+  mention(body).replaceAll("apps/web/index.html", "apps/poc/index.html");
+
+/** A case with no findings, its one file under `dir`. */
+const quiet = (dir: string) => `[[case]]\nname = "quiet"\nfiles = { "${dir}/a.ts" = "" }\n`;
+
+/** A case with `file`, `body` its text, over a base tree of empty files at `base`. */
+const overBase = (base: readonly string[], file: string, body = "x") =>
+  `[base.files]\n${base.map((path) => `"${path}" = ""`).join("\n")}\n\n[[case]]\nname = "quiet"\nfiles = { "${file}" = "${body}" }\n`;
+
+/** A case with one file under `dir`, and an arg named `name` that holds a path under `dir`. */
+const withArg = (dir: string, name: string) =>
+  `[[case]]\nname = "quiet"\nfiles = { "${dir}/a.ts" = "" }\nargs = { ${name} = "${dir}/a.ts" }\n`;
+
+describe("pathRenamed", () => {
+  it("finds the one path a case renamed, of a folder or of a file, as the segments that differ", () => {
+    expect([
+      renamedTo(page("apps/poc")),
+      renamedTo(page("apps/web").replaceAll("apps/web/index.html", "apps/web/page.html")),
+      renamedTo(page("apps/poc/site")),
+    ]).toEqual([
+      ["apps/web", "apps/poc"],
+      ["apps/web/index.html", "apps/web/page.html"],
+      ["apps/web", "apps/poc/site"],
+    ]);
+  });
+
+  it("finds none when anything but the path changed with it, even one character", () => {
+    const moved = page("apps/poc");
+    expect([
+      renamedTo(moved.replace("const a = 1;", "const a = 2;")),
+      renamedTo(moved.replace("line = 3", "line = 4")),
+      renamedTo(moved.replace("Fix the code", "Fix  the code")),
+      renamedTo(moved.replace('text = "apps/poc/', 'text = "apps/web/')),
+      renamedTo(moved.replace("@ts-ignore`", "@ts-nocheck`")),
+    ]).toEqual([null, null, null, null, null]);
+  });
+
+  it("finds none for a case moved to another family, whose check is another", () => {
+    const before = onlyCase(quiet("web"), "standards/corpus/web.toml");
+    const after = onlyCase(quiet("poc"), "standards/corpus/poc.toml");
+    expect([pathRenamed(before, after), pathRenamed(before, { ...after, family: "web" })]).toEqual([
+      null,
+      ["web", "poc"],
+    ]);
+  });
+
+  it("renames a path only where it stands as whole segments, and never onto one the base has", () => {
+    expect([
+      renamedTo(movedMention("apps/website, xapps/web"), mention("apps/website, xapps/web")),
+      renamedTo(movedMention("apps/poc/a"), mention("apps/web/a")),
+      renamedTo(movedMention("apps/poc"), mention("apps/poc")),
+      renamedTo(movedMention("apps/pocsite"), mention("apps/website")),
+    ]).toEqual([["apps/web", "apps/poc"], ["apps/web", "apps/poc"], null, null]);
+  });
+
+  it("renames free text only where it names the path as a path, never a bare word", () => {
+    expect([
+      renamedTo(page("ts-nocheck", "@ts-nocheck"), page("ts-ignore")),
+      renamedTo(overBase([], "poc/a.ts", "// poc"), overBase([], "web/a.ts", "// web")),
+      renamedTo(overBase([], "poc/a.ts", "// poc/b.ts"), overBase([], "web/a.ts", "// web/b.ts")),
+    ]).toEqual([null, null, ["web", "poc"]]);
+  });
+
+  it("renames the base's tree with the case's, and never onto a path the base's tree has", () => {
+    const web = ["apps/web/package.json"];
+    const poc = ["apps/poc/package.json"];
+    expect([
+      renamedTo(overBase(poc, "apps/poc/a.ts"), overBase(web, "apps/web/a.ts")),
+      renamedTo(overBase(web, "apps/poc/a.ts"), overBase(web, "apps/web/a.ts")),
+      renamedTo(
+        overBase(["apps/poc/other.ts"], "apps/poc/a.ts"),
+        overBase(["apps/poc/other.ts"], "apps/web/a.ts"),
+      ),
+    ]).toEqual([["apps/web", "apps/poc"], null, null]);
+  });
+
+  it("renames what an arg holds, never the arg's name", () => {
+    expect([
+      renamedTo(withArg("poc", "web"), withArg("web", "web")),
+      renamedTo(withArg("poc", "poc"), withArg("web", "web")),
+    ]).toEqual([["web", "poc"], null]);
   });
 });
 
