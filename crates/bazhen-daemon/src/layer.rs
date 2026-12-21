@@ -180,23 +180,30 @@ impl fmt::Debug for WordMail {
 /// now. What an agent is told is the core's, as it files and replays it; only its words come from
 /// a layer. Taking them may read files, so the core takes them off the routes' threads, once per
 /// launch.
+///
+/// An agent launched before the core kept what it was told is told these words again at its
+/// restart, given the role its launch recorded, which the core holds and reads nothing of: so one
+/// launched in a role is told that role's words again, as it was at its launch.
 #[derive(Clone)]
-pub struct Told(Arc<dyn Fn() -> String + Send + Sync>);
+pub struct Told(Arc<ToldWords>);
+
+/// The words, given the role an agent's launch recorded.
+type ToldWords = dyn Fn(Option<&Role>) -> String + Send + Sync;
 
 impl Told {
-    pub fn new(now: impl Fn() -> String + Send + Sync + 'static) -> Self {
+    pub fn new(now: impl Fn(Option<&Role>) -> String + Send + Sync + 'static) -> Self {
         Self(Arc::new(now))
     }
 
     /// Nothing, for a daemon no layer words it for.
     pub(crate) fn nothing() -> Self {
-        Self::new(String::new)
+        Self::new(|_| String::new())
     }
 
-    /// The words in force now.
+    /// The words in force now, for an agent whose launch recorded `role`.
     #[must_use]
-    pub fn now(&self) -> String {
-        (self.0)()
+    pub fn now(&self, role: Option<&Role>) -> String {
+        (self.0)(role)
     }
 }
 
@@ -2111,7 +2118,7 @@ mod tests {
     fn tells_agents_from_the_config_folder_through_the_one_layer_that_gives_it() {
         fn giving(config: &Path) -> Told {
             let config = config.display().to_string();
-            Told::new(move || config.clone())
+            Told::new(move |_| config.clone())
         }
         const fn layer(name: &'static str, gives: bool) -> Layer {
             Layer {
@@ -2120,7 +2127,8 @@ mod tests {
             }
         }
         let config = Path::new("/config");
-        let read = |layers: &[Layer]| told(layers, config).map(|told| told.map(|told| told.now()));
+        let read =
+            |layers: &[Layer]| told(layers, config).map(|told| told.map(|told| told.now(None)));
         assert_eq!(
             [
                 read(&[layer("a", false)]),

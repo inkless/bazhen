@@ -600,13 +600,13 @@ impl Agents {
         view::AgentsView::new(Arc::clone(self))
     }
 
-    /// What an agent launched with no prompt of its own is told now, taken off the routes'
-    /// threads, as the layer that words it may read files.
-    pub(crate) async fn told(&self) -> Result<String, AgentError> {
-        let told = self.deps.told.clone();
+    /// What an agent launched with no prompt of its own, its launch recording `role`, is told
+    /// now, taken off the routes' threads, as the layer that words it may read files.
+    pub(crate) async fn told(&self, role: Option<&Role>) -> Result<String, AgentError> {
+        let (told, role) = (self.deps.told.clone(), role.cloned());
         self.deps
             .tracker
-            .spawn_blocking(move || told.now())
+            .spawn_blocking(move || told.now(role.as_ref()))
             .await
             .map_err(|err| {
                 AgentError::Internal(format!(
@@ -893,7 +893,7 @@ impl Agents {
         // Written before the launch is recorded, so a write that fails records nothing.
         let prompt = match &given {
             Some(given) => Composed::given(&given.prompt),
-            None => Composed::given(&self.told().await?),
+            None => Composed::given(&self.told(None).await?),
         };
         let prompt_file = self
             .deps

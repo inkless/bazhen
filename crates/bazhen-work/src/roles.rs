@@ -25,10 +25,11 @@ use bazhen_protocol::roles::RolesResponse;
 const ROLE_LABEL: &str = "role";
 
 /// What an agent launched with no prompt of its own is told, from the config folder `config`:
-/// the fleet's words, read again as its files change.
+/// the fleet's words, then its launch's role's, if it recorded one, read again as its files change.
+/// Only an agent launched in a role before the core kept what it was told has one.
 pub(crate) fn told(config: &Path) -> Told {
     let config = crate::config::at(config);
-    Told::new(move || config.current().launch_prompt(None))
+    Told::new(move |role| config.current().launch_prompt(role))
 }
 
 /// `GET /v1/roles`: the roles in force, each user file read again if it changed since the last
@@ -121,12 +122,25 @@ mod tests {
     }
 
     #[test]
-    fn tells_an_agent_launched_in_no_role_the_fleets_words_from_the_config_folder() {
+    fn tells_an_agent_the_fleets_words_then_its_launch_roles_from_the_config_folder() {
         let folder =
             Folder(std::env::temp_dir().join(format!("bz-work-told-{}", std::process::id())));
         let config = &folder.0;
         std::fs::create_dir_all(config.join("prompts")).unwrap();
+        std::fs::create_dir_all(config.join("roles")).unwrap();
         std::fs::write(config.join("prompts/fleet.md"), "Our own fleet.\n").unwrap();
-        assert_eq!(told(config).now(), "Our own fleet.");
+        std::fs::write(
+            config.join("roles/tester.md"),
+            "---\ntitle: Tester\n---\nTest it.\n",
+        )
+        .unwrap();
+        let told = told(config);
+        assert_eq!(
+            [told.now(None), told.now(Role::parse("tester").as_ref())],
+            [
+                "Our own fleet.".to_owned(),
+                "Our own fleet.\n\n## Your role: Tester\n\nTest it.".to_owned()
+            ]
+        );
     }
 }

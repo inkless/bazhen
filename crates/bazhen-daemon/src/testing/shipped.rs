@@ -4,7 +4,12 @@
 /// What an agent launched with no prompt of its own is told, short, as a daemon the work layer
 /// words it for tells it: the core's own tests can't build the work layer.
 pub(crate) fn told() -> crate::layer::Told {
-    crate::layer::Told::new(|| "fleet".to_owned())
+    crate::layer::Told::new(|role| {
+        role.map_or_else(
+            || "fleet".to_owned(),
+            |role| format!("fleet, then {}", role.as_str()),
+        )
+    })
 }
 
 /// The wording of one agent's message to another that the work layer ships, as a daemon given it

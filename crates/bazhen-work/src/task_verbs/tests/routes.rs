@@ -416,6 +416,36 @@ fn launches_an_agent_in_a_role_told_the_fleet_then_the_role_and_labelled_with_it
     );
 }
 
+/// A launch in a role on a past session starts on that session: the harness here lists none, so
+/// the session asked is refused, where a launch that forgot it would start a fresh one.
+#[test]
+fn launches_an_agent_in_a_role_on_the_past_session_its_body_names() {
+    let f = fixture();
+    let ask = json!({
+        "idempotencyKey": "l",
+        "harness": "claude-code",
+        "cwd": "~/repo",
+        "session": "0b8f8a52-58a3-4c49-9e2f-5d0f8c1c2a10",
+    });
+    let (status, refused) = send(
+        &f,
+        &router(&f, true),
+        "POST",
+        "/v1/roles/worker/agents",
+        Some(&ask),
+    );
+    let said = refused["message"].as_str().unwrap_or_default();
+    assert_eq!(
+        (status, &refused["error"], said.split(" in ").next()),
+        (
+            404,
+            &json!("not_found"),
+            Some("claude-code lists no session 0b8f8a52-58a3-4c49-9e2f-5d0f8c1c2a10")
+        ),
+        "{refused}"
+    );
+}
+
 #[test]
 fn refuses_a_launch_in_a_role_none_defines_or_one_its_body_names_launching_nothing() {
     let f = fixture();
