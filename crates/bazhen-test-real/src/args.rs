@@ -1,6 +1,6 @@
 //! What a run is asked to do: its suites in order, falsify's base, for the holder's mutants their
-//! group, shard and narrowing, and for the Rust and holder suites the tests they run. Everything it refuses, it refuses here, before an image is built for
-//! a run that would refuse it later.
+//! group, shard and narrowing, and for the Rust and holder suites the tests they run. Everything it
+//! refuses, it refuses here, before an image is built for a run that would refuse it later.
 
 use regex_automata::meta::Regex;
 
@@ -100,7 +100,8 @@ pub struct Request {
     /// Given exactly when `suites` holds the mutants suite.
     pub mutants: Option<MutantsPart>,
     /// The names the Rust and holder suites run only the tests whose paths contain, all of their
-    /// tests when empty.
+    /// tests when empty. Both suites take every name, so with both named, names only one of them
+    /// has tests for fail the other with no tests to run.
     pub tests: Vec<String>,
     /// Print the docker commands the run would start, and start none.
     pub dry_run: bool,
@@ -114,7 +115,8 @@ pub fn usage() -> String {
     let names: Vec<&str> = Suite::ALL.into_iter().map(Suite::name).collect();
     format!(
         "usage: make test-real ARGS='[{}]… [--base <ref>] [--group <g> [--shard k/n] [--only \
-         <regex>]] [--test <name>,…] [--dry-run]', or ARGS=--pins",
+         <regex>]] [--test <name>,…] [--dry-run]', or ARGS=--pins; rust and holder named \
+         together each take every --test name, and either fails when it has a test for none",
         names.join("|")
     )
 }

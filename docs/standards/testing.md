@@ -63,10 +63,13 @@ holder, close a child or sweep the ledger do signal such processes, as a closing
 child's session, so they run only on a disposable host: `make test-real ARGS=holder` (the holder's
 tests and the stand-in daemon's chaos tests, `make test-holder`) and `make test-real ARGS=rust`
 (all of them), or CI. Either suite takes `--test <name>,…` to run only the tests whose paths
-contain a name, `make test-real ARGS='rust --test a_test'`; a name no test has fails the run. The
-api and e2e tests run the daemon and real agents, so they run only on a disposable host too: the test container (`make test-real`, which builds it from the
-worktree without mounting it) or a CI runner. A disposable host carries a root-owned
-`/etc/bazhen-disposable-host`. The api tests check that alone, and CI runs them on Linux and
+contain a name, `make test-real ARGS='rust --test a_test'`; names no test has fail the run.
+With both suites named, each takes every name, so names only one of them has tests for fail the
+other with no tests to run: run such tests in their own suite. The api and e2e tests run the
+daemon and real agents, so they run only on a disposable host too: the test container
+(`make test-real`, which builds it from the worktree without mounting it) or a CI runner.
+A disposable host carries a root-owned `/etc/bazhen-disposable-host`. The api tests check that
+alone, and CI runs them on Linux and
 macOS; for the e2e tests and `make dev`'s suite the host must also be Linux. Each refuses to
 start anywhere else. Never create that file on a machine you work on. Inside a container or CI
 they are the `make test-rust-all` and `make test-e2e` targets, `make test-make-dev` for the suite
