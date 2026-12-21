@@ -1,82 +1,15 @@
 //! What the work layer ships that the daemon's tests stand in for: the core's own tests can't
 //! build the work layer.
 
-use std::sync::Arc;
-
-use super::Failed;
-
-/// The roles the work layer ships, by their rules, with short prompts, and `added`, roles of keys
-/// it doesn't ship, after them, as a daemon given them by the work layer has them: the core's own
-/// tests can't build the work layer.
-///
-/// # Errors
-///
-/// A key or grant that isn't a role's name.
-pub(crate) fn try_roles_with(
-    added: &[bazhen_protocol::roles::RoleDefinition],
-) -> Result<crate::roles::Roles, Failed> {
-    use bazhen_protocol::names::Role;
-    use bazhen_protocol::roles::{RoleDefinition, RoleSource};
-    let role = |key: &str,
-                title: &str,
-                grants: &[&str],
-                single: bool,
-                max: Option<u64>|
-     -> Result<RoleDefinition, Failed> {
-        Ok(RoleDefinition {
-            key: Role::parse(key).ok_or_else(|| format!("{key} isn't a role's name"))?,
-            title: title.to_owned(),
-            description: format!("{title}s."),
-            grants: grants
-                .iter()
-                .map(|g| Role::parse(g).ok_or_else(|| format!("{g} isn't a role's name")))
-                .collect::<Result<_, _>>()?,
-            single_per_task: single,
-            max_active_tasks: max,
-            prompt: format!("Be a {key}."),
-            source: RoleSource::Builtin,
-        })
-    };
-    let shipped = [
-        role(
-            "coordinator",
-            "Coordinator",
-            &["lead", "worker", "reviewer"],
-            true,
-            None,
-        )?,
-        role("lead", "Lead", &["worker", "reviewer"], true, None)?,
-        role("worker", "Worker", &[], false, Some(1))?,
-        role("reviewer", "Reviewer", &[], false, None)?,
-    ];
-    let book =
-        bazhen_core::roles::RoleBook::new(shipped.into_iter().chain(added.to_vec()).collect());
-    let launch = book
-        .roles()
-        .iter()
-        .map(|r| {
-            (
-                r.key.clone(),
-                format!("fleet\n\n## Your role: {}\n\n{}", r.title, r.prompt),
-            )
-        })
-        .collect();
-    let now = Arc::new(crate::roles::RolesNow {
-        book,
-        problems: Vec::new(),
-        notices: Vec::new(),
-        alone: "fleet".to_owned(),
-        launch,
-        mail: Box::new(|task, role| {
-            format!(
-                "## Your role on task {task}: {}\n\n{}",
-                role.title, role.prompt
-            )
-        }),
-    });
-    Ok(crate::roles::Roles::read_by(Arc::new(move || {
-        Arc::clone(&now)
-    })))
+/// What an agent launched with no prompt of its own is told, short, as a daemon the work layer
+/// words it for tells it: the core's own tests can't build the work layer.
+pub(crate) fn told() -> crate::layer::Told {
+    crate::layer::Told::new(|role| {
+        role.map_or_else(
+            || "fleet".to_owned(),
+            |role| format!("fleet, then {}", role.as_str()),
+        )
+    })
 }
 
 /// The wording of one agent's message to another that the work layer ships, as a daemon given it

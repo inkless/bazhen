@@ -168,6 +168,7 @@ async fn launch_and_delegate(
         compact_window_tokens: None,
         model: None,
         permission_mode: mode,
+        session: None,
         prompt: roles.launch_prompt(Some(&req.role)),
         labels: BTreeMap::new(),
         by: Some(by.clone()),

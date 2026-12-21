@@ -42,10 +42,12 @@ fn holding(s: &Scene, agents: &[Value], event_ids: &[u64]) -> Res<()> {
 }
 
 fn launched(s: &Scene) -> Res<()> {
-    s.daemon.answer::<agents::LaunchAgentResponse>(
-        LAUNCH,
-        json!({ "agentId": AGENT, "terminalId": TERM, "eventIds": [1, 2] }),
-    )?;
+    for route in [LAUNCH, "POST /v1/roles/worker/agents"] {
+        s.daemon.answer::<agents::LaunchAgentResponse>(
+            route,
+            json!({ "agentId": AGENT, "terminalId": TERM, "eventIds": [1, 2] }),
+        )?;
+    }
     Ok(())
 }
 
@@ -112,11 +114,18 @@ fn launch_starts_the_harness_where_it_runs_or_in_dir_named_with_the_role_and_win
         json!({ "agentId": AGENT, "terminalId": TERM, "eventIds": [1, 2] })
     );
     let dir = s.dir.display().to_string();
-    let bodies: Vec<Value> = posted(&s).into_iter().map(|(_, body)| body).collect();
+    let (paths, bodies): (Vec<String>, Vec<Value>) = posted(&s).into_iter().unzip();
+    assert_eq!(
+        paths[..2],
+        [
+            "/v1/roles/worker/agents".to_owned(),
+            "/v1/agents".to_owned()
+        ]
+    );
     assert_eq!(
         bodies[..6],
         [
-            json!({ "idempotencyKey": KEY, "harness": "claude-code", "cwd": dir, "name": "reviewer", "role": "worker" }),
+            json!({ "idempotencyKey": KEY, "harness": "claude-code", "cwd": dir, "name": "reviewer" }),
             json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": dir, "compactWindowTokens": 300_000 }),
             json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": format!("{dir}/app") }),
             json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": "~/app" }),

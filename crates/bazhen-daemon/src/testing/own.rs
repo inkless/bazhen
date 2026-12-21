@@ -247,14 +247,3 @@ pub(crate) async fn seen_unheld(
     }
     seen
 }
-
-/// The roles the work layer ships, by their rules, with short prompts, as a daemon given them by
-/// the work layer has them: the core's own tests can't build the work layer.
-pub(crate) fn roles() -> crate::roles::Roles {
-    roles_with(&[])
-}
-
-/// The same, with `added`, roles of keys the work layer doesn't ship, after them.
-pub(crate) fn roles_with(added: &[bazhen_protocol::roles::RoleDefinition]) -> crate::roles::Roles {
-    super::try_roles_with(added).unwrap()
-}

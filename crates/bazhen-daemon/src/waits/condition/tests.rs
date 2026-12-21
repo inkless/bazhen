@@ -321,24 +321,6 @@ fn answers_a_wait_of_no_time_from_a_caller_at_its_cap() {
     drop(slots);
 }
 
-#[test]
-fn reads_the_roles_for_a_waits_first_snapshot_off_the_routes_thread() {
-    let f = fixture(pull());
-    f.roles_read_on();
-    let answer = f.runtime.block_on(wait(
-        f.shared.clone(),
-        None,
-        on_agent(f.to.as_str(), "ended", 0),
-    ));
-    let read_on = f.roles_read_on();
-    assert_eq!(said(&answer).1, "pending");
-    assert!(!read_on.is_empty(), "the wait read no roles");
-    assert!(
-        !read_on.contains(&std::thread::current().id()),
-        "the wait read the roles on the route's thread"
-    );
-}
-
 const NOTE: &str = "note_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b";
 
 const NOTES: crate::layer::Layer = crate::layer::Layer {

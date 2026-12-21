@@ -19,7 +19,7 @@ pub(crate) mod stub_harness;
 pub use daemon::{Daemon, HeldCreates, pull, taking};
 #[cfg(test)]
 pub(crate) use own::*;
-pub(crate) use shipped::try_roles_with;
+pub(crate) use shipped::told;
 pub use stub_harness::StubHarness;
 
 /// The caller the caller guard would find for a request from `agent`, the human for `None`, as a
@@ -30,8 +30,8 @@ pub const fn caller(agent: Option<bazhen_protocol::ids::AgentId>) -> crate::call
 }
 
 /// What a start makes of `layers` once its store is open, on a store of their own: their routes,
-/// the kinds of wait they serve, their roles and what words agents' mail, with no configuration
-/// written. Answers why the daemon won't start with them, if it won't.
+/// the kinds of wait they serve, what an agent is told and what words agents' mail, with no
+/// configuration written. Answers why the daemon won't start with them, if it won't.
 ///
 /// # Errors
 ///

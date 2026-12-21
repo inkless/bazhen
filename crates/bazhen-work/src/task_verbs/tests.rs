@@ -95,6 +95,7 @@ impl Fixture {
             compact_window_tokens: None,
             model: None,
             permission_mode: None,
+            session: None,
             prompt: String::new(),
             labels: std::collections::BTreeMap::new(),
             by: None,

@@ -40,7 +40,7 @@ pub const fn layer() -> Layer {
         at_start: Some(task_lift::at_start),
         routes: task_verbs::routes,
         agent_open: task_verbs::AGENT_OPEN,
-        roles: Some(roles::read),
+        told: Some(roles::told),
         mail: Some(mail::word),
         waits: task_wait::WAITS,
         ..Layer::named("work")

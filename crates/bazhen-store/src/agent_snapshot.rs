@@ -24,7 +24,7 @@ use crate::terminals::{attach_command, attachable, needs_restart, start_unsettle
 const HEADLINE_MAX: usize = 200;
 
 /// What the snapshot of agents needs of the daemon, which the database doesn't hold: what each
-/// harness can do, whether mail reaches an agent now, and the prompt it would start with.
+/// harness can do, and whether mail reaches an agent now.
 pub trait AgentView {
     /// Whether starting the agent again resumes its harness session.
     fn resumes(&self, evidence: &Evidence<'_>) -> bool;
@@ -32,8 +32,6 @@ pub trait AgentView {
     fn themes(&self, harness: HarnessId) -> Vec<TuiTheme>;
     /// Whether mail sent to a running agent reaches it now with nothing else happening.
     fn listening(&self, agent: &Listener<'_>) -> bool;
-    /// The hash of the prompt an agent launched in `role` would start with now.
-    fn prompt_hash(&self, role: Option<&Role>) -> String;
 }
 
 /// What the snapshot of the items for the human needs of the daemon: what the human can do about
@@ -93,7 +91,6 @@ struct AgentRow {
     role: Option<String>,
     model: Option<String>,
     permission_mode: Option<String>,
-    prompt_hash: Option<String>,
     terminal_id: Option<String>,
     generation: Option<u64>,
     external_ref: Option<String>,
@@ -118,11 +115,7 @@ pub(crate) fn agents(
 ) -> Result<Vec<Agent>, SnapshotError> {
     let mut statement = db.prepare(
         "SELECT a.id, coalesce(a.name, ''), a.environment_id, a.harness, a.project, a.cwd, a.state,
-           a.launched_by, a.role,
-           -- A prompt the core didn't compose has nothing to differ from.
-           CASE WHEN EXISTS (SELECT 1 FROM agent_prompts WHERE agent_id = a.id) THEN NULL
-             ELSE a.prompt_hash END,
-           a.terminal_id, t.generation, a.external_ref,
+           a.launched_by, a.role, a.terminal_id, t.generation, a.external_ref,
            t.exit, coalesce(t.theme, 'dark'), s.activity, a.usage, t.state, t.runtime,
            a.transcript, t.restart_protocol, n.text, n.task_id, ne.ts,
            (SELECT ts FROM events WHERE id = (
@@ -140,8 +133,8 @@ pub(crate) fn agents(
     )?;
     let rows = statement
         .query_map((), |row| {
-            let note = match row.get::<_, Option<String>>(21)? {
-                Some(text) => Some((text, row.get(22)?, row.get(23)?)),
+            let note = match row.get::<_, Option<String>>(20)? {
+                Some(text) => Some((text, row.get(21)?, row.get(22)?)),
                 None => None,
             };
             Ok(AgentRow {
@@ -154,44 +147,41 @@ pub(crate) fn agents(
                 state: row.get(6)?,
                 launched_by: row.get(7)?,
                 role: row.get(8)?,
-                prompt_hash: row.get(9)?,
-                terminal_id: row.get(10)?,
+                terminal_id: row.get(9)?,
                 generation: row
-                    .get::<_, Option<i64>>(11)?
+                    .get::<_, Option<i64>>(10)?
                     .map(|n| {
                         u64::try_from(n).map_err(|e| {
                             rusqlite::Error::FromSqlConversionFailure(
-                                11,
+                                10,
                                 rusqlite::types::Type::Integer,
                                 Box::new(e),
                             )
                         })
                     })
                     .transpose()?,
-                external_ref: row.get(12)?,
-                exit: row.get(13)?,
-                theme: row.get(14)?,
-                activity: row.get(15)?,
-                usage: row.get(16)?,
-                terminal_state: row.get(17)?,
-                runtime: row.get(18)?,
-                transcript: row.get(19)?,
-                restart_protocol: row.get(20)?,
+                external_ref: row.get(11)?,
+                exit: row.get(12)?,
+                theme: row.get(13)?,
+                activity: row.get(14)?,
+                usage: row.get(15)?,
+                terminal_state: row.get(16)?,
+                runtime: row.get(17)?,
+                transcript: row.get(18)?,
+                restart_protocol: row.get(19)?,
                 note,
-                start_requested_at: row.get(24)?,
-                last_started_at: row.get(25)?,
-                model: row.get(26)?,
-                permission_mode: row.get(27)?,
+                start_requested_at: row.get(23)?,
+                last_started_at: row.get(24)?,
+                model: row.get(25)?,
+                permission_mode: row.get(26)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let mut labels = labels(db)?;
-    // Composed once a snapshot for each role, however many agents were launched in it.
-    let mut hashes: HashMap<Option<Role>, String> = HashMap::new();
     rows.into_iter()
         .map(|row| {
             let labelled = labels.remove(&row.id).unwrap_or_default();
-            agent(row, labelled, view, agents, &mut hashes)
+            agent(row, labelled, view, agents)
         })
         .collect()
 }
@@ -219,7 +209,6 @@ fn agent(
     labels: BTreeMap<LabelWord, LabelWord>,
     view: &SnapshotView,
     agents: &dyn AgentView,
-    hashes: &mut HashMap<Option<Role>, String>,
 ) -> Result<Agent, SnapshotError> {
     let state: AgentState = word(row.state)?;
     let harness: HarnessId = word(row.harness)?;
@@ -256,14 +245,6 @@ fn agent(
             harness,
             activity: activity.as_ref().map(|a| a.value),
             bound: external_ref.is_some(),
-        });
-    // An ended agent starts no more, and one from before hashes has none to differ.
-    let prompt_changed = !matches!(state, AgentState::Closed | AgentState::Failed)
-        && row.prompt_hash.is_some_and(|stored| {
-            let now = hashes
-                .entry(role.clone())
-                .or_insert_with(|| agents.prompt_hash(role.as_ref()));
-            *now != stored
         });
     let headline = row
         .note
@@ -310,7 +291,8 @@ fn agent(
         model: row.model.map(word).transpose()?,
         permission_mode: row.permission_mode.map(word).transpose()?,
         labels,
-        prompt_changed,
+        // A restart files again the prompt the agent was launched with, so none differs.
+        prompt_changed: false,
         start_requested_at,
         last_started_at: row.last_started_at,
         external_ref,

@@ -39,7 +39,6 @@ use crate::channels::Channels;
 use crate::config::LaunchLimits;
 use crate::failure::failure_detail;
 use crate::pairing::random_bytes;
-use crate::roles::Roles;
 use crate::shells::{RUNTIME, ShellError, resolve_directory};
 use crate::terminals::{Kind, NewTerminal, TerminalError, Terminals};
 use crate::tokens::AgentTokens;
@@ -345,7 +344,8 @@ pub(crate) struct AgentsDeps {
     pub(crate) socket: String,
     /// The daemon's tasks, which every command runs on to its end.
     pub(crate) tracker: TaskTracker,
-    pub(crate) roles: Arc<Roles>,
+    /// What an agent is told at a launch that gives it no prompt of its own.
+    pub(crate) told: crate::layer::Told,
     pub(crate) harnesses: Arc<Harnesses>,
     /// Whether a hook client is built, which every agent reports through.
     pub(crate) hook_built: bool,
@@ -453,14 +453,15 @@ struct Recording {
     /// As resolved.
     cwd: String,
     role: Option<Role>,
-    prompt_hash: String,
+    /// Its prompt, kept for its restarts, which file it again as it is.
+    prompt: Composed,
     compact_window_tokens: Option<u32>,
     model: Option<ModelName>,
     permission_mode: Option<PermissionMode>,
     /// The agent launching it, to delegate to it; none for the human's launch.
     launched_by: Option<AgentId>,
-    /// Its prompt, when the core didn't compose it, kept for its restarts, and its labels.
-    given: Option<Given>,
+    /// What a layer labels it with.
+    labels: BTreeMap<LabelWord, LabelWord>,
 }
 
 /// What a recorded launch goes on to start with.
@@ -594,22 +595,31 @@ impl Agents {
         self.deps.store.run(move |store| store.write(job)).await?
     }
 
-    /// What the state's agents are described with now: the harnesses served, and the roles in
-    /// force as they read at this call.
+    /// What the state's agents are described with now: the harnesses served.
     pub(crate) fn view(self: &Arc<Self>) -> view::AgentsView {
-        view::AgentsView::new(Arc::clone(self), self.deps.roles.current())
+        view::AgentsView::new(Arc::clone(self))
+    }
+
+    /// What an agent launched with no prompt of its own, its launch recording `role`, is told
+    /// now, taken off the routes' threads, as the layer that words it may read files.
+    pub(crate) async fn told(&self, role: Option<&Role>) -> Result<String, AgentError> {
+        let (told, role) = (self.deps.told.clone(), role.cloned());
+        self.deps
+            .tracker
+            .spawn_blocking(move || told.now(role.as_ref()))
+            .await
+            .map_err(|err| {
+                AgentError::Internal(format!(
+                    "what an agent is told {}",
+                    crate::joined::ended(&err)
+                ))
+            })
     }
 
     /// The turns its commands take, which the shells share.
     #[cfg(test)]
     pub(crate) fn turns(&self) -> &Arc<crate::turns::Turns> {
         &self.deps.turns
-    }
-
-    /// The roles its agents are launched and described with.
-    #[cfg(test)]
-    pub(crate) fn roles(&self) -> &crate::roles::Roles {
-        &self.deps.roles
     }
 
     pub(crate) fn harnesses(&self) -> &Harnesses {
@@ -638,7 +648,7 @@ impl Agents {
             home: deps.home.clone(),
             socket: deps.socket.clone(),
             tracker: TaskTracker::new(),
-            roles: Arc::clone(&deps.roles),
+            told: deps.told.clone(),
             harnesses: Arc::clone(&deps.harnesses),
             hook_built,
             tokens: deps.tokens.clone(),
@@ -712,8 +722,8 @@ impl Agents {
         Ok(self.launch_composed(req, by).await?.0)
     }
 
-    /// Launches one agent with the prompt the fleet's text and its role compose, as `launch_as`
-    /// does, answering whether the launch has settled.
+    /// Launches one agent told what [`AgentsDeps::told`] words, as `launch_as` does, answering
+    /// whether the launch has settled.
     async fn launch_composed(
         &self,
         req: &LaunchAgentRequest,
@@ -837,9 +847,9 @@ impl Agents {
         Ok(cwd)
     }
 
-    /// Launches one agent, as `launch_as` does, its prompt `given` or else composed, answering
-    /// whether the launch has settled, one this call started has, and one its key replays may
-    /// still be starting, and what `also` wrote, none for a replay.
+    /// Launches one agent, as `launch_as` does, its prompt `given` or else what it is told,
+    /// answering whether the launch has settled, one this call started has, and one its key
+    /// replays may still be starting, and what `also` wrote, none for a replay.
     async fn launch_recorded<T, E>(
         &self,
         req: &LaunchAgentRequest,
@@ -851,6 +861,14 @@ impl Agents {
         T: Send + 'static,
         E: Send + 'static,
     {
+        // A role's launch is the work layer's, which words its prompt; the core reads no role.
+        if given.is_none() && req.role.is_some() {
+            return Err(AgentError::Invalid(
+                "a launch names no role: POST /v1/roles/{role}/agents launches an agent in one"
+                    .to_owned(),
+            )
+            .into());
+        }
         let asked = Asked::of(req, given.as_ref());
         let key = req.idempotency_key.clone();
         // A retry gets the first answer, whatever has happened to the directory since.
@@ -868,16 +886,6 @@ impl Agents {
             ))
         })?;
         let channel = self.channel(req.harness)?;
-        let roles = self.deps.roles.current();
-        if let Some(role) = &req.role
-            && roles.book.get(role).is_none()
-        {
-            return Err(AgentError::Invalid(format!(
-                "no role is defined as {}: bazhen roles lists them",
-                role.as_str()
-            ))
-            .into());
-        }
         let cwd = self.launch_folder(req, by).await?;
         let project = project_of(req.project.clone(), &cwd);
         let agent: AgentId = minted()?;
@@ -885,7 +893,7 @@ impl Agents {
         // Written before the launch is recorded, so a write that fails records nothing.
         let prompt = match &given {
             Some(given) => Composed::given(&given.prompt),
-            None => Composed::given(roles.launch_prompt(req.role.as_ref())),
+            None => Composed::given(&self.told(None).await?),
         };
         let prompt_file = self
             .deps
@@ -905,12 +913,12 @@ impl Agents {
             project,
             cwd: cwd.clone(),
             role: req.role.clone(),
-            prompt_hash: prompt.hash.clone(),
+            prompt: prompt.clone(),
             compact_window_tokens: req.compact_window_tokens,
             model: req.model.clone(),
             permission_mode: req.permission_mode,
             launched_by: by.cloned(),
-            given,
+            labels: given.map_or_else(BTreeMap::new, |given| given.labels),
         };
         let recorded = self
             .record_launch(&key, asked.clone(), recording, also)
@@ -1142,17 +1150,14 @@ impl Agents {
         let job =
             move |w: &StoreWriter<'_>| -> Result<Result<(Recorded, T), Replayed>, Refusal<E>> {
                 let agent = launch.agent.clone();
-                let given = launch.given.clone();
+                let (prompt, labels) = (launch.prompt.text.clone(), launch.labels.clone());
                 let recorded = match record(w, &key, asked, launch, &budget, limits)? {
                     Ok(recorded) => recorded,
                     Err(prior) => return Ok(Err(prior)),
                 };
-                if let Some(given) = &given {
-                    w.give_prompt(agent.as_str(), &given.prompt)
-                        .map_err(AgentError::from)?;
-                    w.label(agent.as_str(), &given.labels)
-                        .map_err(AgentError::from)?;
-                }
+                w.give_prompt(agent.as_str(), &prompt)
+                    .map_err(AgentError::from)?;
+                w.label(agent.as_str(), &labels).map_err(AgentError::from)?;
                 let wrote = also(w, &agent).map_err(Refusal::Also)?;
                 Ok(Ok((recorded, wrote)))
             };
@@ -1236,7 +1241,7 @@ fn record(
             name_ordinal,
             runtime: Some(RUNTIME.to_owned()),
             role: launch.role,
-            prompt_hash: Some(launch.prompt_hash),
+            prompt_hash: Some(launch.prompt.hash),
             compact_window_tokens: launch.compact_window_tokens,
             model: launch.model,
             permission_mode: launch.permission_mode,
@@ -1549,6 +1554,8 @@ pub(crate) mod tests {
         pub(crate) layers: &'static [bazhen_store::Segment],
         /// The layers whose hooks run as an agent closes, each among `layers`.
         pub(crate) closing: &'static [crate::layer::Layer],
+        /// What an agent launched with no prompt of its own is told.
+        pub(crate) told: crate::layer::Told,
     }
 
     impl Default for Setup {
@@ -1561,6 +1568,7 @@ pub(crate) mod tests {
                 launch_limits: LaunchLimits::default(),
                 layers: &[],
                 closing: &[],
+                told: crate::testing::told(),
             }
         }
     }
@@ -1590,7 +1598,7 @@ pub(crate) mod tests {
             home: home.clone(),
             socket: "/run/b.sock".to_owned(),
             tracker: TaskTracker::new(),
-            roles: Arc::new(crate::testing::roles()),
+            told: setup.told,
             harnesses: Arc::new(setup.harnesses),
             hook_built: setup.hook_built,
             tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
@@ -2006,17 +2014,11 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn refuses_a_repeat_of_a_launchs_key_naming_another_name_role_model_or_mode() {
+    fn refuses_a_repeat_of_a_launchs_key_naming_another_name_model_or_mode() {
         let f = setup();
         runtime().block_on(async {
             f.launch(named("k-1", "lead")).await.unwrap();
             let renamed = f.launch(named("k-1", "worker")).await;
-            let roled = f
-                .launch(LaunchAgentRequest {
-                    role: Some(Role::worker()),
-                    ..named("k-1", "lead")
-                })
-                .await;
             let moded = f
                 .launch(LaunchAgentRequest {
                     permission_mode: Some(PermissionMode::Plan),
@@ -2031,13 +2033,8 @@ pub(crate) mod tests {
                 .await;
             let conflict = Err(AgentError::Idempotency("k-1".to_owned()));
             assert_eq!(
-                [renamed, roled, moded, modelled],
-                [
-                    conflict.clone(),
-                    conflict.clone(),
-                    conflict.clone(),
-                    conflict
-                ]
+                [renamed, moded, modelled],
+                [conflict.clone(), conflict.clone(), conflict]
             );
         });
     }
@@ -2566,17 +2563,11 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn starts_the_agent_with_the_fleets_instructions_then_its_roles_prompt_from_a_private_file() {
+    fn starts_the_agent_with_what_it_is_told_from_a_private_file_and_keeps_it_for_its_restarts() {
         let stub = StubHarness::new(pull());
         let f = stubbed(&stub);
-        let answer = runtime()
-            .block_on(f.launch(LaunchAgentRequest {
-                role: Some(Role::worker()),
-                ..request("k-1")
-            }))
-            .unwrap();
-        let roles = crate::testing::roles().current();
-        let expected = roles.launch[&Role::worker()].clone();
+        let answer = runtime().block_on(f.launch(request("k-1"))).unwrap();
+        let expected = "fleet";
         let launched = stub.launches.lock().unwrap()[0].clone();
         let file = launched.instructions_file.clone().unwrap();
         assert_eq!(
@@ -2585,7 +2576,7 @@ pub(crate) mod tests {
                 std::fs::read_to_string(&file).unwrap(),
                 launched.instructions_changed
             ),
-            (Some(expected.as_str()), expected.clone(), false)
+            (Some(expected), expected.to_owned(), false)
         );
         assert_eq!(
             file,
@@ -2600,22 +2591,30 @@ pub(crate) mod tests {
         );
         assert_eq!(
             f.last("agent.launched")["promptHash"],
-            crate::tokens::hash_of(&expected)
+            crate::tokens::hash_of(expected)
         );
-        assert_eq!(f.last("agent.launched")["role"], "worker");
+        let kept = f
+            .store
+            .reader()
+            .unwrap()
+            .reads()
+            .given_prompt(answer.agent_id.as_str())
+            .unwrap();
+        assert_eq!(kept.as_deref(), Some(expected));
     }
 
     #[test]
-    fn refuses_a_role_no_definition_has_starting_and_recording_nothing() {
+    fn refuses_a_launch_naming_a_role_with_the_route_that_launches_one_recording_nothing() {
         let f = setup();
         let refused = runtime().block_on(f.launch(LaunchAgentRequest {
-            role: Role::parse("juggler"),
+            role: Some(Role::worker()),
             ..request("k-1")
         }));
         assert_eq!(
             refused,
             Err(AgentError::Invalid(
-                "no role is defined as juggler: bazhen roles lists them".to_owned()
+                "a launch names no role: POST /v1/roles/{role}/agents launches an agent in one"
+                    .to_owned()
             ))
         );
         assert_eq!(f.types(), Vec::<String>::new());

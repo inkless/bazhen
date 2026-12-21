@@ -37,7 +37,6 @@ use crate::keys::Keys;
 use crate::layer::Routes;
 use crate::paired::{self, Gated, Pairing, Viewer};
 use crate::peer::Peers;
-use crate::roles::Roles;
 use crate::shell_routes;
 use crate::shells::Shells;
 use crate::terminal_routes;
@@ -114,8 +113,8 @@ pub(crate) struct Shared {
     pub(crate) files: Option<Arc<crate::files::Tree>>,
     /// The terminals' live views, where this daemon runs terminals.
     pub(crate) streams: Option<crate::stream::route::Streams>,
-    /// The roles in force: the built-ins, and the user's files once a config directory is given.
-    pub(crate) roles: Arc<Roles>,
+    /// What an agent is told at a launch that gives it no prompt of its own.
+    pub(crate) told: crate::layer::Told,
     /// What words one agent's message to another, as the layer that gives it words it.
     pub(crate) mail: crate::layer::WordMail,
     /// The user's key bindings, once a config directory is given.
@@ -163,7 +162,7 @@ impl Shared {
             web: None,
             files: None,
             streams: None,
-            roles: Arc::new(Roles::none()),
+            told: crate::layer::Told::nothing(),
             mail: crate::mail::unworded(),
             keys: Arc::new(Keys::new(None)),
             hooks: Arc::new(crate::hooks::Hooks::default()),
@@ -198,9 +197,9 @@ impl Shared {
         self
     }
 
-    /// The same, reading the roles in force from `roles`.
-    pub(crate) fn with_roles(mut self, roles: Roles) -> Self {
-        self.roles = Arc::new(roles);
+    /// The same, telling an agent launched with no prompt of its own what `told` words.
+    pub(crate) fn with_told(mut self, told: crate::layer::Told) -> Self {
+        self.told = told;
         self
     }
 
@@ -343,15 +342,6 @@ async fn health(
     axum::Json(health).into_response()
 }
 
-/// The roles in force, each user file read again if it changed since the last answer.
-async fn roles(State(shared): State<Shared>) -> Response {
-    let roles = Arc::clone(&shared.roles);
-    match tokio::task::spawn_blocking(move || roles.current()).await {
-        Ok(now) => axum::Json(now.response()).into_response(),
-        Err(err) => internal(&crate::joined::said(&err)),
-    }
-}
-
 /// The user's key bindings, the file read again if it changed since the last answer.
 async fn keys(State(shared): State<Shared>) -> Response {
     let keys = Arc::clone(&shared.keys);
@@ -408,8 +398,8 @@ impl Snapshotter {
         }
     }
 
-    /// The snapshot, as the owner sees it, read through `reads`. The agents' roles are read here,
-    /// from their directory, so a caller takes it off the async thread.
+    /// The snapshot, as the owner sees it, read through `reads`, which a caller takes off the
+    /// async thread.
     pub(crate) fn take(&self, reads: Reads<'_>) -> Result<StateSnapshot, SnapshotError> {
         match &self.agents {
             Some(agents) => {
@@ -664,7 +654,6 @@ fn core_routes(on: On) -> Listed {
         .both("/health", get(health))
         .both("/caller", get(callers::caller))
         .both("/state", get(state))
-        .both("/roles", get(roles))
         .both("/keys", get(keys))
         .both("/events", get(stream))
         .both("/views", get(crate::views::socket))
@@ -873,7 +862,6 @@ mod tests {
 
     use axum::body::Body;
     use bazhen_protocol::keys::KeysResponse;
-    use bazhen_protocol::roles::RolesResponse;
     use serde_json::{Value, json};
     use tower::ServiceExt;
 
@@ -881,7 +869,6 @@ mod tests {
 
     fn shared() -> Shared {
         Shared::new("f".repeat(64).as_str(), Stop::default(), Writer::closed())
-            .with_roles(crate::testing::roles())
     }
 
     /// The state a router answers, from a store of its own after `seed` writes to it.
@@ -1519,8 +1506,7 @@ mod tests {
             pairing_required,
         };
         crate::testing::on_an_empty_store(|writer| {
-            let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer)
-                .with_roles(crate::testing::roles());
+            let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer);
             crate::testing::connected(http_router(shared, gate))
         })
     }
@@ -1569,10 +1555,11 @@ mod tests {
         let path = data.join("bazhen.db");
         let (writer, thread) =
             crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
-        let router = socket_router(
-            Shared::new("f".repeat(64).as_str(), Stop::default(), writer)
-                .with_roles(crate::testing::roles()),
-        );
+        let router = socket_router(Shared::new(
+            "f".repeat(64).as_str(),
+            Stop::default(),
+            writer,
+        ));
         (dir, path, router, thread)
     }
 
@@ -1687,33 +1674,6 @@ mod tests {
     }
 
     #[test]
-    fn answers_the_roles_in_force_on_the_socket_and_on_loopback() {
-        let keys = |(status, body): (u16, Value)| {
-            let roles = body["roles"].as_array().cloned().unwrap_or_default();
-            let keys: Vec<Value> = roles.iter().map(|r| r["key"].clone()).collect();
-            (status, keys, body["problems"].clone())
-        };
-        let want = (
-            200,
-            vec![
-                json!("coordinator"),
-                json!("lead"),
-                json!("worker"),
-                json!("reviewer"),
-            ],
-            json!([]),
-        );
-        let socket = send(socket_router(shared()), request("GET", "/v1/roles", &[]));
-        assert!(
-            serde_json::from_value::<RolesResponse>(socket.1.clone()).is_ok(),
-            "{socket:?}"
-        );
-        assert_eq!(keys(socket), want);
-        let loopback = send(http(false), request("GET", "/v1/roles", &[("host", HOST)]));
-        assert_eq!(keys(loopback), want);
-    }
-
-    #[test]
     fn a_stop_over_the_socket_answers_then_stops_and_the_first_reason_stands() {
         let shared = shared();
         let stop = shared.stop.clone();
@@ -1821,7 +1781,7 @@ mod tests {
                 ),
                 answer(
                     socket(),
-                    request("GET", "/v1/roles", &[UPGRADE, CONNECTION])
+                    request("GET", "/v1/state", &[UPGRADE, CONNECTION])
                 ),
                 answer(
                     socket(),
@@ -2513,22 +2473,5 @@ mod tests {
             );
         }
         thread.finish();
-    }
-
-    #[test]
-    fn reads_the_roles_for_the_state_off_the_routes_thread() {
-        let f = crate::mail::tests::fixture(crate::mail::tests::pull());
-        f.roles_read_on();
-        let status = f
-            .runtime
-            .block_on(state(State(f.shared.clone()), None, None))
-            .status();
-        let read_on = f.roles_read_on();
-        assert_eq!(status, StatusCode::OK);
-        assert!(!read_on.is_empty(), "the state read no roles");
-        assert!(
-            !read_on.contains(&std::thread::current().id()),
-            "the state read the roles on the route's thread"
-        );
     }
 }

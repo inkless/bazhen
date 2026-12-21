@@ -41,7 +41,8 @@ impl Daemon {
         self.launch_agent_with(serde_json::json!({ "idempotencyKey": key }))
     }
 
-    /// Launches Claude Code with `fields` over a launch in the work directory.
+    /// Launches Claude Code with `fields` over a launch in the work directory, in the role they
+    /// name, if they name one, through the work layer's route for it.
     pub(crate) fn launch_agent_with(&self, fields: serde_json::Value) -> Res<LaunchAgentResponse> {
         let mut request = serde_json::json!({ "harness": "claude-code", "cwd": self.work() });
         if let (Some(request), serde_json::Value::Object(fields)) =
@@ -56,7 +57,15 @@ impl Daemon {
             Some("codex") => Some(super::codex::start_slot()?),
             _ => None,
         };
-        let reply = self.call_within("POST", "/v1/agents", Some(&request), LAUNCHED);
+        // A launch in a role is the work layer's, on a route of its own.
+        let route = match request
+            .as_object_mut()
+            .and_then(|request| request.remove("role"))
+        {
+            Some(serde_json::Value::String(role)) => format!("/v1/roles/{role}/agents"),
+            _ => "/v1/agents".to_owned(),
+        };
+        let reply = self.call_within("POST", &route, Some(&request), LAUNCHED);
         drop(slot);
         let reply = reply?;
         if reply.status != 200 {

@@ -89,7 +89,7 @@ fn agents_over(
         home: dir.path().join("home").to_string_lossy().into_owned(),
         socket: "/run/b.sock".to_owned(),
         tracker: TaskTracker::new(),
-        roles: Arc::new(crate::testing::roles()),
+        told: crate::testing::told(),
         harnesses: Arc::new(harnesses),
         hook_built: true,
         turns: Arc::default(),

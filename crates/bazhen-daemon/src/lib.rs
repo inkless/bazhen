@@ -46,7 +46,6 @@ mod readiness;
 mod redaction;
 mod restarts;
 mod retention;
-mod roles;
 mod routes;
 mod run;
 mod runner;
@@ -71,6 +70,5 @@ mod web;
 mod writer;
 
 pub use channel::{reconnect, rpc};
-pub use roles::{Mailer, ReadNow, RolesNow};
 pub use run::run;
 pub use stream::said;
