@@ -78,6 +78,10 @@ it: the dock beside the TUI from 70rem. A height query has no class.
   the em. Tabular figures are the component's own `font-variant-numeric`, not a token. Mono text
   sets `font-variant-ligatures: none` after its `font`, which resets it, so `->` or `--flag`
   reads as typed, as the terminal draws it and a copied command pastes.
+  The standards check holds every `apps/web` stylesheet and script to it: a `font-weight` or a
+  `fontWeight` fails, and so does a `font` shorthand that is neither `inherit` nor a role, since
+  the shorthand resets the weight. `packages/web-ui` is outside the check: its widgets implement
+  the roles and set weights of their own.
 - **Elevation**: `elevation.0` to `elevation.3` are the page, the rail and panels, popovers and
   toasts, and dialogs. Each is a `surface` and, from 1 up, a `border` and a `shadow`. Something
   raised takes all of its level's tokens, not a surface from one level and a shadow from

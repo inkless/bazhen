@@ -413,6 +413,51 @@ function checkBreakpoints(): void {
   }
 }
 
+const FONT_WEIGHT_FIX =
+  "sets a font weight on a screen; take a type role: font: var(--typography-<role>) with its " +
+  "letter-spacing, adding a role to design/tokens/ if none fits (docs/standards/ui.md).";
+/** The one value of `font` that sets no weight of its own: a role, which carries its own. */
+const ROLE_FONT = /^var\(\s*--typography-[a-z0-9-]+\s*\)$/;
+
+/**
+ * A script's property for the weight, as a key or a shorthand (`fontWeight:`, `{ fontWeight }`) or
+ * quoted as CSS spells it; a word in a string or a read isn't one.
+ */
+const SCRIPT_WEIGHT = /\b(fontWeight)\b(?=\s*[:,}=])|["'`](font-weight)["'`](?=\s*:)/;
+
+/**
+ * Where a screen of apps/web sets a font weight, each by its line: a stylesheet's `font-weight`
+ * of any value, or its `font` shorthand, which resets the weight, unless it is `inherit` or a
+ * role; a script's `fontWeight` or `"font-weight"` wherever it is written on a line that isn't a comment's.
+ * A screen takes a role, which holds its weight (docs/standards/ui.md). Files that are neither a
+ * stylesheet nor a script have none.
+ */
+export function fontWeightFailures(file: string, text: string): string[] {
+  if (file.endsWith(".css")) {
+    return cssDeclarations(text)
+      .filter((d) => {
+        const property = d.property.toLowerCase();
+        return (
+          property === "font-weight" ||
+          (property === "font" && d.value !== "inherit" && !ROLE_FONT.test(d.value))
+        );
+      })
+      .map((d) => `${file}:${d.line}: \`${d.property}: ${d.value}\` ${FONT_WEIGHT_FIX}`);
+  }
+  if (!/\.tsx?$/.test(file)) return [];
+  return text.split("\n").flatMap((source, i) => {
+    const found = COMMENT_LINE.test(source) ? null : SCRIPT_WEIGHT.exec(source);
+    const name = found?.[1] ?? found?.[2];
+    return name === undefined ? [] : [`${file}:${i + 1}: \`${name}\` ${FONT_WEIGHT_FIX}`];
+  });
+}
+
+function checkFontWeights(): void {
+  for (const file of webFiles().filter((f) => f.startsWith("apps/web/"))) {
+    failures.push(...fontWeightFailures(file, readFileSync(join(root, file), "utf8")));
+  }
+}
+
 /** The repository's files, tracked or not yet added, as git sees them. */
 function repoFiles(): string[] {
   return execFileSync("git", ["ls-files", "-co", "--exclude-standard"], {
@@ -977,6 +1022,7 @@ export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkSiblingTests,
   checkWebTokens,
   checkBreakpoints,
+  checkFontWeights,
   checkStories,
   checkLayers,
   checkSignalChokepoints,
