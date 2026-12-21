@@ -1,0 +1,12 @@
+/* A screen's pane fills what its head leaves and scrolls inside itself. */
+.bz-scroll-pane {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* Its ring is drawn inside, where the centre doesn't clip it. */
+.bz-scroll-pane:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}

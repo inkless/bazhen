@@ -158,6 +158,15 @@ body {
   min-height: 0;
 }
 
+/* Details under the screen keeps to its content, and scrolls inside itself past 40% of the tab, so
+   a tall one leaves the screen most of it. */
+.bz-shell[data-size="compact"] .tab-panel > .bz-shell-details {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-block-size: 40%;
+  overflow: auto;
+}
+
 /* A screen that fills it, as Needs you does, scrolls inside itself under the banner. */
 .bz-shell-centre {
   display: flex;

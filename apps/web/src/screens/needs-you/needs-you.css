@@ -52,19 +52,6 @@
   }
 }
 
-.needs-you-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-/* The pane takes focus for the keys that scroll it; its ring is drawn inside, where the centre
-   doesn't clip it. */
-.needs-you-scroll:focus-visible {
-  outline-offset: calc(-1 * var(--focus-ring-width));
-}
-
 .needs-you-body {
   display: flex;
   flex-direction: column;

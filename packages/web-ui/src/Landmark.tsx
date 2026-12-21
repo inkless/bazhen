@@ -11,18 +11,22 @@ export interface LandmarkProps extends Omit<HTMLAttributes<HTMLElement>, "role">
   readonly label?: string;
   /** The element, for a caller that moves focus to it; the landmark keeps its own otherwise. */
   readonly ref?: RefObject<HTMLElement | null>;
+  /** Where F6 puts focus when nothing in the region held it before; the region itself if unset. */
+  readonly focus?: () => void;
   readonly children?: ReactNode;
 }
 
 /**
  * A region of the page F6 and Shift+F6 move between, in the order the page draws them, as React
- * Aria's landmark manager does it: focus lands on the region's last focused element, or the region.
+ * Aria's landmark manager does it: focus lands on the region's last focused element, or else where
+ * `focus` puts it, or the region.
  */
-export function Landmark({ as, role, label, ref, children, ...props }: LandmarkProps) {
+export function Landmark({ as, role, label, ref, focus, children, ...props }: LandmarkProps) {
   const own = useRef<HTMLElement>(null);
   const element = ref ?? own;
   const named = label === undefined ? {} : { "aria-label": label };
-  const { landmarkProps } = useLandmark({ role, ...named }, element);
+  const focused = focus === undefined ? {} : { focus };
+  const { landmarkProps } = useLandmark({ role, ...named, ...focused }, element);
   const Element = as;
   return (
     <Element {...mergeProps(props, landmarkProps)} ref={element}>

@@ -297,10 +297,11 @@ they're given; a component still uses CSS media and container queries to draw it
 page is sized to what the window shows and never scrolls; each region scrolls inside itself. The
 centre is a column: the banner (§8), the bar with Fleet and Details where those are panels, then
 the screen. A screen fills the rest (`flex: 1; min-height: 0`) and scrolls its own content in a
-pane of its own, so its head and the banner stay in view. The pane is a labelled region that takes
-focus, as Page Down and Space scroll only what holds focus or contains it. A screen that doesn't
-fill the centre, such as an empty state, scrolls with it. A compact window's tab fills the frame
-under the tabs the same way.
+pane of its own, so its head and the banner stay in view. The pane is the shell's `ScrollPane`, one
+per screen: a labelled region that takes focus, as Page Down and Space scroll only what holds focus
+or contains it. A screen that doesn't fill the centre, such as an empty state, scrolls with it. A
+compact window's tab fills the frame under the tabs the same way; Details under the screen there
+keeps to its content, up to 40% of the tab, and scrolls inside itself past that.
 
 **Focus, keys and overlays.** `shell/` owns the app's key registry (`shell/keys/`), names the regions (rail,
 centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one overlay root and the
@@ -309,7 +310,9 @@ behind a modal React Aria hides the whole root. Screens register keys with `useA
 modal is open every app key stands down, and Escape and the dialog's own keys answer it. Screens
 show a toast with `useToast()`, whose `show` answers its key and `close` takes it away; a refusal of
 a person's action is one, with Try again, rather than words on what they pressed. When a
-move, or an overlay closing, leaves focus on the page, the shell puts it on the centre.
+move, or an overlay closing, leaves focus on the page, the shell puts it on the screen's
+`ScrollPane`, or on the centre where the screen has none; F6 to the centre, with nothing in it
+focused before, lands there too.
 
 **A terminal open in several views.** One view holds the lease: only its keys reach the program.
 Input takes it (a key, a paste, or a click the program asked for), never focus. The terminal takes

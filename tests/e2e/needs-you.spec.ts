@@ -209,7 +209,7 @@ for (const size of SIZES) {
     const banner = centre.getByRole("status");
     await expect(banner).toHaveText("Can't reach Bazhen. Showing what it last said.");
     const head = page.getByRole("heading", { name: "Needs you", level: 1 });
-    const pane = centre.getByRole("region", { name: "What needs you" });
+    const pane = centre.getByRole("region", { name: "Open and closed needs" });
     const tops = async () => ({
       centre: (await centre.boundingBox())?.y,
       banner: (await banner.boundingBox())?.y,
@@ -219,12 +219,9 @@ for (const size of SIZES) {
     // The list is long enough to scroll at all: its last row starts out of view.
     await expect(rows.last()).not.toBeInViewport();
 
-    // From the centre, where focus falls, Tab reaches the list and Page Down scrolls it.
-    await centre.focus();
-    await expect(async () => {
-      await page.keyboard.press("Tab");
-      await expect(pane).toBeFocused({ timeout: 100 });
-    }).toPass({ intervals: [0], timeout: 10_000 });
+    // Alt+F6, to the centre from anywhere, lands on the list, and Page Down scrolls it with no Tab.
+    await page.keyboard.press("Alt+F6");
+    await expect(pane).toBeFocused();
     await page.keyboard.press("PageDown");
     await expect.poll(() => pane.evaluate((list) => list.scrollTop)).toBeGreaterThan(0);
 

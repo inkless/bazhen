@@ -18,6 +18,7 @@ import { ShortcutList } from "./keys/ShortcutList.tsx";
 import { type AppAction, chordFor } from "./keys/table.ts";
 import { navigate, RouteLink, usePath, useRoute } from "./router.tsx";
 import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
+import { scrollPaneIn } from "./ScrollPane.tsx";
 import { useSizeClass } from "./size.ts";
 import { ToastsProvider } from "./toasts.tsx";
 
@@ -165,7 +166,13 @@ interface Landing {
 /** The page's element every overlay mounts in, beside the app's root (index.html). */
 const OVERLAYS = "overlays";
 
-/** The screen's region, which takes focus when nothing else holds it. */
+/** Puts focus on the screen's scroll pane, or on the centre where its screen draws none. */
+function landOn(centre: Landing) {
+  const region = centre.current;
+  if (region !== null) (scrollPaneIn(region) ?? region).focus();
+}
+
+/** The screen's region, which takes focus, or its scroll pane does, when nothing else holds it. */
 function Centre({
   landing,
   children,
@@ -174,7 +181,14 @@ function Centre({
   children: ReactNode;
 }) {
   return (
-    <Landmark as="main" role="main" ref={landing} tabIndex={-1} className="bz-shell-centre">
+    <Landmark
+      as="main"
+      role="main"
+      ref={landing}
+      focus={() => landOn(landing)}
+      tabIndex={-1}
+      className="bz-shell-centre"
+    >
       <ConnectionBanner />
       {children}
     </Landmark>
@@ -185,7 +199,7 @@ function Centre({
 const onPage = () => document.activeElement === null || document.activeElement === document.body;
 
 /**
- * Puts focus on the centre when it falls to the page. After a move, whose screen took the focused
+ * Puts focus on the centre, or its screen's scroll pane, when it falls to the page. After a move, whose screen took the focused
  * control with it, at once. Otherwise once React Aria has had its turn to give it back, and only
  * when what held it last has left the page or sat in an overlay, so a click on the page's bare
  * ground keeps it there. Browsers differ on whether removing the focused element fires focusout,
@@ -214,7 +228,7 @@ function useFocusFallback(centre: Landing, path: string) {
   useEffect(() => {
     if (at.current !== path) {
       at.current = path;
-      if (onPage()) centre.current?.focus();
+      if (onPage()) landOn(centre);
     } else if (onPage()) later(last, centre);
   });
 }
@@ -238,7 +252,7 @@ function later(last: { readonly current: Element | null }, centre: Landing) {
     setTimeout(() => {
       const held = last.current;
       const gone = held !== null && (!held.isConnected || inOverlay(held));
-      if (gone && onPage()) centre.current?.focus();
+      if (gone && onPage()) landOn(centre);
     }),
   );
 }

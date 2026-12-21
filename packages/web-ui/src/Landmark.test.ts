@@ -76,4 +76,25 @@ describe("Landmark", () => {
     seen.push(inside());
     expect(seen).toEqual(["Fleet", "Centre", "Details", "Fleet", "Details"]);
   });
+
+  it("puts focus where its focus says when F6 comes to a region nothing in it held", () => {
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    roots.push(root);
+    const focus = () => container.querySelector<HTMLElement>("#second")?.focus();
+    act(() =>
+      root.render([
+        region("nav", "navigation", "Fleet"),
+        createElement(
+          Landmark,
+          { as: "main", role: "main", label: "Centre", focus, key: "Centre" },
+          createElement("button", { id: "first" }, "First"),
+          createElement("button", { id: "second" }, "Second"),
+        ),
+      ]),
+    );
+    act(() => container.querySelector("button")?.focus());
+    f6();
+    expect(document.activeElement?.id).toBe("second");
+  });
 });

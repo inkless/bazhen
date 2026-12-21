@@ -27,6 +27,17 @@ test("the new app says when no screen is at an address", async ({ page }) => {
   await expect(page.getByRole("main")).toContainText("Nothing is at this address.");
 });
 
+test("a move that takes the focused link with its screen puts focus on the next screen's pane", async ({
+  page,
+}) => {
+  await page.goto(`${appPage()}/nowhere`);
+  await page.getByRole("main").getByRole("link", { name: "Go to Needs you" }).press("Enter");
+  await expect(page).toHaveURL(/\/needs-you$/);
+  await expect(
+    page.getByRole("main").getByRole("region", { name: "Open and closed needs" }),
+  ).toBeFocused();
+});
+
 /** The regions the new app shows at each size class, by docs/app-architecture.md §7. */
 const LAYOUTS = [
   { size: "compact", width: 390, height: 844, rail: 0, details: 1, tabs: 1 },
@@ -55,6 +66,34 @@ for (const { size, width, height, ...shown } of LAYOUTS) {
       .toEqual({ ...shown, scroll: [0, 0] });
   });
 }
+
+test("a compact window's tall Details scrolls inside itself, leaving the screen most of its tab", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${appPage()}/tasks`);
+  // Details draws nothing yet, so it has no height to be visible by; the test gives it a body
+  // taller than the window.
+  await expect(page.getByRole("complementary", { name: "Details" })).toHaveCount(1);
+  await page.evaluate(`(() => {
+    const tall = document.querySelector("aside").appendChild(document.createElement("div"));
+    tall.style.blockSize = "2000px";
+  })()`);
+  const shares = await page.evaluate<{ main: number; details: number; scrolls: boolean }>(`(() => {
+    const tab = document.querySelector(".tab-panel").getBoundingClientRect().height;
+    const aside = document.querySelector("aside");
+    return {
+      main: document.querySelector("main").getBoundingClientRect().height / tab,
+      details: aside.getBoundingClientRect().height / tab,
+      scrolls: aside.scrollHeight > aside.clientHeight,
+    };
+  })()`);
+  expect([shares.main >= 0.6, shares.details <= 0.4 + 0.01, shares.scrolls]).toEqual([
+    true,
+    true,
+    true,
+  ]);
+});
 
 test("a medium window's fleet drawer opens beside its strip, leaving the strip in view", async ({
   page,
