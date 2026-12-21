@@ -50,6 +50,6 @@
     },
     "VISIBILITY_HEARTBEAT_MS": 30000
   },
-  "reason": "A shell this daemon was opening when its start ended without recording it running or failed is given up while the daemon runs, once past its deadline, not only after a restart: a client may see a shell it opened go to closing, and then closed, with no close asked for.",
-  "revision": 4
+  "reason": "GET /v1/files/<path> answers the human one file's bytes from the folder the daemon serves, each segment of the path percent-decoded once, sandboxed with no scripts; a build before answers it 404.",
+  "revision": 5
 }

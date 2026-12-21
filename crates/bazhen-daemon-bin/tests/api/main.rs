@@ -18,6 +18,7 @@ mod codex_threads;
 mod daemon_process;
 mod events;
 mod external_origin;
+mod files;
 mod fish_completions;
 mod holder_socket;
 mod key_bindings;

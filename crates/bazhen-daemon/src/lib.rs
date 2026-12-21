@@ -19,6 +19,7 @@ mod doctor;
 mod env;
 mod events;
 pub mod failure;
+pub mod files;
 mod former_folder;
 mod guard;
 mod harnesses;

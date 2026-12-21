@@ -170,6 +170,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-store/src/events.rs::StoredEvent::frame" = "frame"
 "crates/bazhen-daemon/src/stream/said.rs::read" = "stream_frame"
 "crates/bazhen-daemon/src/tasks.rs::asked" = "tasks"
+"crates/bazhen-daemon/src/files.rs::below" = "files_path"
 "crates/bazhen-hook/src/shell_report.rs::report_body" = "shell_report"
 "crates/bazhen-hook/src/shell_report.rs::micros" = "shell_report"
 "crates/bazhen-capped/src/cover.rs::children_in" = "readers"
@@ -219,6 +220,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 
 # The functions that take or read bytes and aren't decoders, each with why (FUZZED_DECODERS above).
 [NOT_DECODERS]
+"crates/bazhen-fs-trust/src/lib.rs::Writers::of_user" = """\
+  parses /etc/passwd and /etc/group, through Writers::in_databases, for the user's login and the \
+  name of the group of their gid: both files are root's, mode 644, and anyone who can write them \
+  is root already, so their bytes are the host's own and not from outside"""
 "crates/bazhen-daemon/src/layer.rs::roles" = """\
   hands the config folder's path to the one layer's reader of the roles, and reads nothing itself"""
 "crates/bazhen-work/src/lib.rs::layer" = """\

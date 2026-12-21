@@ -191,6 +191,7 @@ dependencies = [
 name = "bazhen-fs-trust"
 version = "0.1.0"
 dependencies = [
+ "rustix",
  "thiserror",
 ]
 
