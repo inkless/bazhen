@@ -1,3 +1,4 @@
+import { startPageFaces } from "@bazhen/web-ui/font.ts";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import pageProtocol from "virtual:bazhen/protocol-id";
@@ -33,6 +34,8 @@ const browserEnv = (): ClientEnv => ({
   protocol: pageProtocol,
   log: (message, detail) => console.warn(message, detail),
 });
+
+startPageFaces();
 
 const client = createClient(browserEnv());
 const app = createApp(client, browserHost(window));

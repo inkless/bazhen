@@ -8,6 +8,7 @@ import {
   protocolIdentity,
   quietClosedSockets,
 } from "../../scripts/vite-plugins.ts";
+import { webPublicDir } from "../../scripts/web-public.ts";
 import { galleryConfig, galleryPort, sendHome } from "./src/dev/gallery.ts";
 
 // Beside the proof of concept's dev server, on 7901, and the gallery's, on 7902.
@@ -22,6 +23,8 @@ const galleryHome = (): Plugin => ({
 });
 
 export default defineConfig(({ mode }) => ({
+  // Shared with the proof of concept, which ships the same icon, manifest and fonts' licences.
+  publicDir: webPublicDir,
   // The UI is written in English, so React Aria's strings for its other locales (the dialog's
   // hidden dismiss button, among others) would only add weight.
   plugins: [

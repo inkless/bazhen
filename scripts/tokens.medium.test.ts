@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { drift } from "./protocol-schema.ts";
 import { covers, load } from "./token-source.ts";
 import { RUST_OUT } from "./tokens-rust.ts";
+import { WEB_PUBLIC } from "./web-public.ts";
 import {
   fontFolders,
   type FontFolder,
@@ -141,7 +142,7 @@ describe("the app icons", () => {
   // literals: the text colour, the background and the dark accent.
   const expected = new Set(["color.neutral.12", "color.neutral.1", "color.blue-dark.9"].map(hexOf));
 
-  it.each(["apps/poc/public/icon.svg", "apps/notify-mac/icon.svg"])(
+  it.each([`${WEB_PUBLIC}/icon.svg`, "apps/notify-mac/icon.svg"])(
     "%s draws only the source's colours",
     (icon) => {
       expect(coloursIn(read(icon))).toEqual(expected);

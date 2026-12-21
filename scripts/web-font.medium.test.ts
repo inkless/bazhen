@@ -51,7 +51,7 @@ describe("the committed terminal font", () => {
     expect(readWoff2(readFileSync(join(FONT_DIR, SYMBOLS_FILE))).advances).toHaveLength(10_611);
   });
 
-  it("ships with the proof of concept's page the licence notice that sits beside the faces", () => {
+  it("ships with the page the licence notice that sits beside the faces", () => {
     const beside = readFileSync(NOTICE, "utf8");
     expect(beside).toContain("SIL Open Font License");
     expect(readFileSync(SHIPPED_NOTICE, "utf8")).toBe(beside);

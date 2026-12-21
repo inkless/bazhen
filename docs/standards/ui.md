@@ -150,29 +150,32 @@ one story a category, in its _Tokens_ stories, which read the list from the gene
    `TERMINAL_SEEN_ON`), and run `make test`.
 4. A new hue is a new 12-step scale in `primitives.tokens.json`, light and dark.
 
-The app icon holds colours of its own, since the browser and the OS draw it as an image,
-where no token resolves: `apps/poc/public/icon.svg`, and its copy on the macOS icon grid for
-Bazhen.app, `apps/notify-mac/icon.svg`, with the `AppIcon.icns` built from it. They are the `hex`
-of `color.neutral.12`, `color.neutral.1` and `color.blue-dark.9`, which `scripts/tokens.medium.test.ts`
-holds them to; a change to those steps changes all three, the `.icns` rebuilt as its SVG says.
+The app icon holds colours of its own, since the browser and the OS draw it as an image, where no
+token resolves: `apps/web/public/icon.svg`, and its copy on the macOS icon grid for Bazhen.app,
+`apps/notify-mac/icon.svg`, with the `AppIcon.icns` built from it. They are the `hex` of
+`color.neutral.12`, `color.neutral.1` and `color.blue-dark.9`, which
+`scripts/tokens.medium.test.ts` holds them to; a change to those steps changes all three, the
+`.icns` rebuilt as its SVG says.
 
 ## The text face
 
 The app's text is Geist, bundled, so every machine draws the same face at the same widths. Its
 files are vendored in `design/fonts/geist/` from a pinned release of vercel/geist-font, unchanged:
-its variable face, as woff2, which draws every weight the type scale uses (400, 650 and 750), and the release's `OFL.txt`. `design/fonts/geist/font.json` pins the
-release's asset by sha256 and records each file's sha256; `make check` fails when a file isn't
-what the pin records or the folder holds one it doesn't, and `make fonts-verify`, which CI runs
-when the folder changes, compares the files with the release itself. To move to a new release,
-change the pin's tag and asset hash, run `make fonts`, then `make fonts-verify` and `make tokens`.
+its variable face, as woff2, which draws every weight the type scale uses (400, 650 and 750), and
+the release's `OFL.txt`. `design/fonts/geist/font.json` pins the release's asset by sha256 and
+records each file's sha256; `make check` fails when a file isn't what the pin records or the
+folder holds one it doesn't, and `make fonts-verify`, which CI runs when the folder changes,
+compares the files with the release itself. To move to a new release, change the pin's tag and
+asset hash, run `make fonts`, then `make fonts-verify` and `make tokens`.
 
 The source names the family once, `font.family.sans: "Geist"`. `make tokens` writes the web's
 `@font-face` for each file and its stack, `Geist, "Geist Fallback", system-ui, sans-serif`, and
-ships the licence with the page as `apps/poc/public/fonts/Geist-OFL.txt`. The faces swap in as they arrive
-(`font-display: swap`). Until then text draws in "Geist Fallback": the device's Arial, or
-Liberation Sans or Arimo, which share its metrics, scaled to Geist's width on running text and
-given Geist's ascent and descent. The generator derives those overrides from the 400 face, so
-text barely moves when Geist arrives. Geist has no CJK; that falls through to the system's font.
+ships the licence with the page as `apps/web/public/fonts/Geist-OFL.txt`, which `apps/poc` serves
+too. The faces swap in as they arrive (`font-display: swap`). Until then text draws in "Geist
+Fallback": the device's Arial, or Liberation Sans or Arimo, which share its metrics, scaled to
+Geist's width on running text and given Geist's ascent and descent. The generator derives those
+overrides from the 400 face, so text barely moves when Geist arrives. Geist has no CJK; that falls
+through to the system's font.
 
 ## The terminal
 
@@ -451,8 +454,9 @@ violation of a rule a WCAG tag names fails whatever its impact; one of a rule ta
 `best-practice` alone fails only when serious or critical, since a story is a fragment of a page
 and the page-level ones, such as landmarks and regions, don't fit it. A test fails on a baseline no
 story makes or a story with none. What axe can't decide (`incomplete`, such as contrast over an
-image) doesn't fail: each test attaches it to the report for the review to read. A changed look is redrawn with `make gallery-baselines`, which
-drops the baselines of a story that's gone, and the review reads the images' diff.
+image) doesn't fail: each test attaches it to the report for the review to read. A changed look is
+redrawn with `make gallery-baselines`, which drops the baselines of a story that's gone, and the
+review reads the images' diff.
 
 Every component `packages/web-ui/src/` exports needs a story whose default export, an object
 literal, names it as `component`, imported from that file. Components live in `.tsx` files, where
@@ -460,14 +464,14 @@ every value export is read as one. A `.ts` file there holds helpers and constant
 holds it to what can't make an element: types from anywhere, but values only from react's hooks,
 other `.ts` modules, the generated tokens and the URLs of the faces in `packages/web-ui/src/font/`,
 and no re-export or `import()`. It doesn't read the `.ts` modules a file there takes values from, so
-one may take them only from a module that makes no element either, which review checks. The standards check reads each export by its declaration
-(`export function Button`), so it refuses `export { … }`, `export *` and an anonymous
-`export default` there. Types need no story, and neither does what a generator writes there
-(`icons.generated.tsx`, listed in `scripts/check-standards.ts`), whose data a component with a story
-draws (`ICONS`, through `Icon`). Nor does the kit that stories are written with,
-`packages/web-ui/src/story-kit.tsx`, which is no widget; it sits beside the widgets so that their
-stories import nothing outside `packages/web-ui/src/`. Any other helper only stories use belongs in
-`apps/web/src/gallery/`.
+one may take them only from a module that makes no element either, which review checks. The
+standards check reads each export by its declaration (`export function Button`), so it refuses
+`export { … }`, `export *` and an anonymous `export default` there. Types need no story, and
+neither does what a generator writes there (`icons.generated.tsx`, listed in
+`scripts/check-standards.ts`), whose data a component with a story draws (`ICONS`, through
+`Icon`). Nor does the kit that stories are written with, `packages/web-ui/src/story-kit.tsx`, which
+is no widget; it sits beside the widgets so that their stories import nothing outside
+`packages/web-ui/src/`. Any other helper only stories use belongs in `apps/web/src/gallery/`.
 
 ## The app shell
 
