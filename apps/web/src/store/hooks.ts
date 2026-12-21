@@ -2,15 +2,17 @@ import type { ViewBody } from "@bazhen/protocol/web";
 import { createContext, use, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import type { Client } from "../client/client.ts";
 import type { Async } from "./async.ts";
+import type { ConnectionStore } from "./connection.ts";
 import { type Row, type Topic, type ViewRef, type ViewStores, topics } from "./views.ts";
 
 /**
- * What the subjects reach: the client, for actions, the views, for what they show, and the log,
- * for what they can't read.
+ * What the subjects reach: the client, for actions, the views, for what they show, the connection,
+ * for how the page stands with the daemon, and the log, for what they can't read.
  */
 export interface Stores {
   readonly client: Client;
   readonly views: ViewStores;
+  readonly connection: ConnectionStore;
   readonly log: (message: string, detail?: unknown) => void;
 }
 

@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { createConnection } from "./connection.ts";
+import { fakeStores } from "./stores.fixture.ts";
+
+/** A connection over a fake client, with what it said after each step. */
+function steps(...say: ((fake: ReturnType<typeof fakeStores>) => void)[]) {
+  const fake = fakeStores();
+  const seen = [fake.stores.connection.current()];
+  for (const step of say) {
+    step(fake);
+    seen.push(fake.stores.connection.current());
+  }
+  return seen;
+}
+
+const at = (link: string, anotherBuild = false) => ({ link, anotherBuild });
+
+describe("createConnection", () => {
+  it("is connecting until the socket first opens, as the client says nothing before", () => {
+    const fake = fakeStores();
+    const connection = createConnection({ ...fake.client, isUp: () => false });
+    const seen = [connection.current()];
+    fake.up();
+    seen.push(connection.current());
+    expect(seen).toEqual([at("connecting"), at("up")]);
+  });
+
+  it("goes down when the socket drops, and up when it opens again", () => {
+    expect(
+      steps(
+        (f) => f.down(),
+        (f) => f.up(),
+      ),
+    ).toEqual([at("up"), at("down"), at("up")]);
+  });
+
+  it("stays unpaired as a refused socket closes, until a socket opens", () => {
+    expect(
+      steps(
+        (f) => f.unpair(),
+        (f) => f.down(),
+        (f) => f.up(),
+      ),
+    ).toEqual([at("up"), at("unpaired"), at("unpaired"), at("up")]);
+  });
+
+  it("keeps word of another build through every change of the socket", () => {
+    expect(
+      steps(
+        (f) => f.anotherBuild(),
+        (f) => f.down(),
+        (f) => f.up(),
+      ),
+    ).toEqual([at("up"), at("up", true), at("down", true), at("up", true)]);
+  });
+
+  it("wakes its watchers once a change, keeps its object until one, and stops when disposed", () => {
+    const fake = fakeStores();
+    const { connection } = fake.stores;
+    let woken = 0;
+    connection.watch(() => woken++);
+    const before = connection.current();
+    fake.up();
+    const same = connection.current() === before;
+    fake.down();
+    fake.down();
+    connection.dispose();
+    fake.up();
+    expect({ woken, same, link: connection.current().link }).toEqual({
+      woken: 1,
+      same: true,
+      link: "down",
+    });
+  });
+});
