@@ -433,7 +433,8 @@ way or the other from run to run.
 The index shows the chosen story twice, in a light pane and a dark pane, each a `color-scheme` of
 its own. _Coarse input_ sets the tokens of `@media (pointer: coarse)` on both, so finger sizes
 can be seen under a mouse. An overlay a story opens, such as a dialog, is portalled to the page's
-body and drawn in the page's scheme, not the pane's. So the index panes are for looking, not the
+body and drawn in the page's scheme, not the pane's. The exception is a story's toasts, which
+`Overlaid` in the story kit mounts in the story, so each pane holds its own. So the index panes are for looking, not the
 reference: each pane's _Open alone_ goes to the story by itself,
 `/gallery.html?frame=<id>&scheme=light|dark[&input=coarse]`, with the page pinned to that
 scheme as the app pins a device's. That page is what tests and screenshots read.

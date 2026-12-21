@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Toasts } from "./Toast.tsx";
 import { type ToastContent, toastQueue } from "./toasts.ts";
-import { Case, type StoryMeta } from "./story-kit.tsx";
+import { Case, Overlaid, type StoryMeta } from "./story-kit.tsx";
 
 export default { title: "Toast", component: Toasts } satisfies StoryMeta;
 
@@ -14,7 +14,9 @@ function Shown({ content, label }: { content: ToastContent; label?: string }) {
   });
   return (
     <Case label={label ?? ""}>
-      <Toasts queue={queue} />
+      <Overlaid>
+        <Toasts queue={queue} />
+      </Overlaid>
     </Case>
   );
 }

@@ -13,6 +13,10 @@
   letter-spacing: var(--typography-caption-letter-spacing);
 }
 
+.story-overlays {
+  display: contents;
+}
+
 /*
  * What a story waits on draws nothing until it's done: only the state it ends in is ever painted.
  * A frame painted half-way leaves Chrome re-rastering part of a tile over it, which can shade an
