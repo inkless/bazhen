@@ -5,7 +5,7 @@
     "outDir": "dist-types",
     "lib": ["es2024", "dom", "dom.iterable"],
     "jsx": "react-jsx",
-    "types": [],
+    "types": ["vite/client"],
     "emitDeclarationOnly": true
   },
   "include": ["src"],

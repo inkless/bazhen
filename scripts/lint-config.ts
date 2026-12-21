@@ -342,7 +342,8 @@ function restrictions(
     (layer === undefined || !area.sizeQueriesIn.includes(layer.folder))
   ) {
     patterns.push(
-      { group: ["**"], importNamePattern: "^useMediaQuery$", message: SIZE_MESSAGE },
+      // A stylesheet's import names nothing, so it can't bring `useMediaQuery` in.
+      { group: ["**", "!**/*.css"], importNamePattern: "^useMediaQuery$", message: SIZE_MESSAGE },
       { group: SIZE_MODULES, message: SIZE_MESSAGE },
     );
   }

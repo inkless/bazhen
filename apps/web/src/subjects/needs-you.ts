@@ -32,7 +32,8 @@ const readers = new WeakMap<Stores, Read>();
 /**
  * How the app of `stores` reads each row the daemon sent, once: a row no change touched stays the
  * same object. A row this build can't read, of a kind from another build say, is logged to that
- * app's log once and left out. Each app keeps its own, so none holds rows for another.
+ * app's log once and left out. The log names the row's id and where it failed, never what it
+ * holds: a human typed its summary. Each app keeps its own, so none holds rows for another.
  */
 function readerOf(stores: Stores): Read {
   const held = readers.get(stores);
@@ -45,8 +46,8 @@ function readerOf(stores: Stores): Read {
     const row = parsed.success ? parsed.data : null;
     if (!parsed.success)
       stores.log("a row of needs_you couldn't be read; it's left out", {
-        raw,
-        error: parsed.error,
+        id: typeof raw.id === "string" ? raw.id : undefined,
+        issues: parsed.error.issues.map(({ path, code }) => ({ path, code })),
       });
     read.set(raw, row);
     return row;

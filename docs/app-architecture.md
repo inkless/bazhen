@@ -7,7 +7,9 @@ and the widgets are `docs/standards/ui.md`.
 **This is the target design, and most of it isn't built.** Today's web client is a proof of
 concept, in `apps/poc`; the app described here is written fresh beside it (§10), and where this
 says `apps/web` it means the new app. `apps/web` holds its folder rules (§9), its client, store and
-host, `createApp`, and its first subject, `useNeedsYou()` (§3–§5); it has no screens yet.
+host, `createApp`, its first subject, `useNeedsYou()` (§3–§5), and its first screen, Needs you
+(`screens/needs-you/`), with its badge and notifier (`NeedsYouSignals`), which the app will mount
+once _(planned)_: nothing mounts it yet.
 `apps/electron` doesn't exist yet, and every other piece not on main yet is marked _(planned)_
 where it appears, with what stands today.
 
@@ -171,6 +173,7 @@ desktop app's column is _(planned)_ with `apps/electron`:
 | Which it is, and the OS | `navigator`                                           | The bridge's version and capabilities                     |
 | Default key bindings    | Avoid what a tab keeps for itself; reachable by Go to | May bind them: with no menu, every chord reaches the page |
 | Notifications           | The Notification API                                  | Main's `Notification`, which clicks back to the route     |
+| Whether it's in sight   | `document.visibilityState`                            | The window's visibility                                   |
 | Badge, tray             | The title's count                                     | Dock badge (Mac), tray with the Needs-you count           |
 | Deep links              | Path URLs                                             | `bazhen://…` from the OS, routed to the same path         |
 | Open a link outside     | `window.open`                                         | `shell.openExternal`, http(s) only                        |
@@ -300,8 +303,9 @@ type Async<T> =
 ```
 
 Four web-ui pieces draw it, the same way on every screen: a skeleton for `loading` (none under
-300 ms), an empty state with what to do next, an error with Retry and the daemon's words made
-plain, and one app-wide offline banner over stale data. No screen uses Suspense for the daemon's
+300 ms, `Skeleton`), an empty state with what to do next (`EmptyState`), an error with Retry and
+the daemon's words made plain (`ErrorState`), and one app-wide offline banner over stale data
+_(planned)_. No screen uses Suspense for the daemon's
 data.
 
 **The budget, at 100 agents and 20 changes a second:**

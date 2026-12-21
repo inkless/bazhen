@@ -21,7 +21,7 @@ function listen<T>(set: Set<T>) {
 /**
  * Stores over a client with no daemon, for the tests of what sits above them: the client records
  * what it's asked, and hands its listeners the frames a test makes. An action answers what
- * `reply` makes of its path.
+ * `reply` makes of its path, once it settles if that's a promise.
  */
 export function fakeStores(reply: (path: string) => unknown = () => ({ eventIds: [] })) {
   const sent: Sent[] = [];
@@ -33,7 +33,9 @@ export function fakeStores(reply: (path: string) => unknown = () => ({ eventIds:
     get: () => Promise.reject(new Error("the fake client reads nothing")),
     act: (path, body, key, schema) => {
       sent.push({ type: "act", path, body, key });
-      return Promise.resolve().then(() => schema.parse(reply(path)));
+      return Promise.resolve()
+        .then(() => reply(path))
+        .then((made) => schema.parse(made));
     },
     newKey: () => `key-${++keys}`,
     open: (request) => sent.push({ type: "open", ...request }),
@@ -57,8 +59,10 @@ export function fakeStores(reply: (path: string) => unknown = () => ({ eventIds:
     for (const listener of frames) listener(frame);
   };
   const logged: string[] = [];
-  const log = (message: string) => {
+  const details: unknown[] = [];
+  const log = (message: string, detail?: unknown) => {
     logged.push(message);
+    details.push(detail);
   };
   const views = createViewStores(client, {
     setTimeout: (run, ms) => globalThis.setTimeout(run, ms),
@@ -71,6 +75,7 @@ export function fakeStores(reply: (path: string) => unknown = () => ({ eventIds:
     stores,
     sent,
     logged,
+    details,
     opened,
     tell,
     /** Sends `body` whole for `sub`'s latest open. */

@@ -125,6 +125,22 @@ describe("useNeedsYou", () => {
     ]).toEqual([["a"], true]);
   });
 
+  it("logs a row it can't read by its id and where it failed, and none of what it holds", () => {
+    const { fake, render } = mount();
+    render(createElement(Seen, { seen: [], closed: 0 }));
+    const odd = {
+      ...row("x", "Deploy the secret project"),
+      detail: { command: "rm -rf ~/private", cut: [], cwd: null, path: null, tool: "Bash" },
+      tone: "shimmer",
+    };
+    act(() => fake.view(1, { ...BODY, lists: { open: [odd], closed: [] } }));
+    const logged = JSON.stringify(fake.details);
+    expect([
+      fake.details,
+      ["secret", "private", "shimmer"].filter((word) => logged.includes(word)),
+    ]).toEqual([[{ id: "x", issues: [{ path: ["tone"], code: "invalid_value" }] }], []]);
+  });
+
   it("logs a row it can't read to each app that reads it", () => {
     const odd = { ...row("x", "From another build"), tone: "shimmer" };
     const apps = [mount(), mount()];
