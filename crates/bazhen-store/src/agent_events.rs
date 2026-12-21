@@ -200,9 +200,7 @@ pub(crate) fn project(
                 vec![("usage", Value::Null)],
                 vec![],
             )?;
-            forget_activity(tx, id)?;
-            end_assignments(tx, at, "agent_session_id", id, "agent_closed")?;
-            end_descendants(tx, at)
+            forget_activity(tx, id)
         }
     }
 }
@@ -718,43 +716,6 @@ fn forget_activity_asked_before(tx: &Transaction<'_>, id: &str) -> Result<(), Ap
     Ok(())
 }
 
-/// Ends every active assignment whose `column`, its task's or its agent's, is `id`, as the event
-/// that ends them all applies.
-pub(crate) fn end_assignments(
-    tx: &Transaction<'_>,
-    at: &At<'_>,
-    column: &'static str,
-    id: &str,
-    reason: &str,
-) -> Result<(), AppendError> {
-    tx.execute(
-        &format!(
-            "UPDATE assignments SET state = 'ended', end_reason = ?, updated_event_id = ?
-             WHERE {column} = ? AND state = 'active'"
-        ),
-        (reason, int(at.id)?, id),
-    )?;
-    Ok(())
-}
-
-/// Ends every active assignment granted under one this event ended, however deep, as
-/// `parent_ended`: no agent keeps authority it was given by one that has lost it.
-pub(crate) fn end_descendants(tx: &Transaction<'_>, at: &At<'_>) -> Result<(), AppendError> {
-    let event = int(at.id)?;
-    tx.execute(
-        "WITH RECURSIVE under (id) AS (
-           SELECT a.id FROM assignments a JOIN assignments p ON a.parent_assignment_id = p.id
-             WHERE p.updated_event_id = ? AND p.state = 'ended'
-           UNION
-           SELECT a.id FROM assignments a JOIN under ON a.parent_assignment_id = under.id
-         )
-         UPDATE assignments SET state = 'ended', end_reason = 'parent_ended', updated_event_id = ?
-         WHERE state = 'active' AND id IN (SELECT id FROM under)",
-        (event, event),
-    )?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use bazhen_protocol::ids::{AgentId, EnvironmentId};
@@ -815,18 +776,6 @@ mod tests {
             .unwrap();
         }
         store
-    }
-
-    fn assignments(store: &Store) -> Vec<(String, String, Option<String>)> {
-        let mut statement = store
-            .db
-            .prepare("SELECT id, state, end_reason FROM assignments ORDER BY id")
-            .unwrap();
-        statement
-            .query_map((), |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-            .unwrap()
-            .collect::<rusqlite::Result<_>>()
-            .unwrap()
     }
 
     /// A daemon that knows nothing of any harness.
@@ -946,49 +895,6 @@ mod tests {
             seen,
             [launch.clone(), launch.clone(), launch, Some(answered)]
         );
-    }
-
-    #[test]
-    fn closing_an_agent_ends_its_assignments_and_every_one_granted_under_them_however_deep() {
-        let dir = TempDir::new("agent-close-assignments");
-        let mut store = running(&dir, 4);
-        let [a1, a2, a3, a4] = [1, 2, 3, 4].map(|n| agent(n).as_str().to_owned());
-        // a1 leads; a2 works under it, and a3 under a2; a4 works on its own.
-        store
-            .db
-            .execute_batch(&format!(
-                "INSERT INTO tasks (id, title, brief, state, created_event_id, updated_event_id)
-                   VALUES ('task_1', 'T', '', 'open', 1, 1);
-                 INSERT INTO assignments (id, task_id, agent_session_id, role,
-                   parent_assignment_id, state, created_event_id, updated_event_id) VALUES
-                   ('asgn_1', 'task_1', '{a1}', 'lead', NULL, 'active', 1, 1),
-                   ('asgn_2', 'task_1', '{a2}', 'worker', 'asgn_1', 'active', 1, 1),
-                   ('asgn_3', 'task_1', '{a3}', 'worker', 'asgn_2', 'active', 1, 1),
-                   ('asgn_4', 'task_1', '{a4}', 'worker', NULL, 'active', 1, 1);"
-            ))
-            .unwrap();
-        append(&mut store, &agent(1), "closing {}").unwrap();
-        let closed = append(&mut store, &agent(1), "closed {}").unwrap();
-        let ended =
-            |id: &str, reason: &str| (id.to_owned(), "ended".to_owned(), Some(reason.to_owned()));
-        assert_eq!(
-            assignments(&store),
-            [
-                ended("asgn_1", "agent_closed"),
-                ended("asgn_2", "parent_ended"),
-                ended("asgn_3", "parent_ended"),
-                ("asgn_4".to_owned(), "active".to_owned(), None),
-            ]
-        );
-        let updated: i64 = store
-            .db
-            .query_row(
-                "SELECT updated_event_id FROM assignments WHERE id = 'asgn_3'",
-                (),
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(u64::try_from(updated).ok(), Some(closed));
     }
 
     #[test]

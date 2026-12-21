@@ -12,7 +12,7 @@ use bazhen_harness::{
     ActivitySource, BoxFuture, Capabilities, ChannelPort, Delivery, Output, PushPort, ReadySource,
     RunError, RunPort,
 };
-use bazhen_protocol::agents::{HarnessId, LaunchAgentRequest};
+use bazhen_protocol::agents::{CloseAgentRequest, HarnessId, LaunchAgentRequest};
 use bazhen_protocol::ids::AgentId;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -594,6 +594,33 @@ impl Daemon {
             })
         }))??;
         Ok(())
+    }
+
+    /// Closes `agent` as the close route does, its terminal on the fake runtime ended and each
+    /// layer's hook on a close run in the close's write; answers the events the close recorded.
+    ///
+    /// # Errors
+    ///
+    /// The daemon's agents unbuilt, or the close refused.
+    pub fn try_close(&self, agent: &AgentId) -> Result<Vec<u64>, Failed> {
+        let agents = self
+            .shared
+            .agents
+            .as_ref()
+            .ok_or_else(|| Failed::from("the daemon has no agents".to_owned()))?;
+        let request = CloseAgentRequest {
+            idempotency_key: format!("close-{}", agent.as_str()),
+            generation: 0,
+            force: None,
+            keep_shells: None,
+            confirm_busy: None,
+            confirmed_busy: None,
+        };
+        let closed = self
+            .runtime
+            .block_on(agents.close(agent.as_str(), &request))
+            .map_err(|e| Failed::from(format!("closing {}: {e}", agent.as_str())))?;
+        Ok(closed.event_ids)
     }
 
     /// Each mail event's type and payload, in order.

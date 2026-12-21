@@ -1126,6 +1126,70 @@ fn lifts_what_a_store_left_stranded_at_start_and_nothing_a_second_time() {
 }
 
 #[test]
+fn closing_an_agent_ends_its_assignments_and_every_one_granted_under_them_however_deep() {
+    let f = fixture();
+    let task = made(&f, "c", "b");
+    let [a1, a2, a3, a4] = [1, 2, 3, 4].map(|n| format!("asgn_0190a7b2c3d47e8f9a0b1c2d3e4f5a6{n}"));
+    // The peer leads; `to` works under it, and again under that; and `to` works on its own.
+    let rows = [
+        (a1.clone(), f.peer.as_str().to_owned(), "lead", None),
+        (
+            a2.clone(),
+            f.to.as_str().to_owned(),
+            "worker",
+            Some(a1.clone()),
+        ),
+        (
+            a3.clone(),
+            f.to.as_str().to_owned(),
+            "worker",
+            Some(a2.clone()),
+        ),
+        (a4.clone(), f.to.as_str().to_owned(), "worker", None),
+    ];
+    sql(&f, move |db| {
+        for (id, agent, role, parent) in rows {
+            db.execute(
+                "INSERT INTO assignments (id, task_id, agent_session_id, role,
+                   parent_assignment_id, state, created_event_id, updated_event_id)
+                 VALUES (?, ?, ?, ?, ?, 'active', 1, 1)",
+                (id, &task, agent, role, parent),
+            )?;
+        }
+        Ok(())
+    });
+    let closed = f.try_close(&f.peer).unwrap();
+    let ended = |id: &str, why: &str| (id.to_owned(), "ended".to_owned(), Some(why.to_owned()));
+    let deepest = a3.clone();
+    // The deepest was ended by the close's own event, which the close answers.
+    let (updated, closing): (i64, i64) = sql(&f, move |db| {
+        db.query_row(
+            "SELECT a.updated_event_id, e.id FROM assignments a, events e
+             WHERE a.id = ? AND e.type = 'agent.closed'",
+            [deepest],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+    });
+    assert_eq!(
+        (
+            assignments(&f),
+            updated,
+            closed.contains(&u64::try_from(closing).unwrap())
+        ),
+        (
+            vec![
+                ended(&a1, "agent_closed"),
+                ended(&a2, "parent_ended"),
+                ended(&a3, "parent_ended"),
+                (a4, "active".to_owned(), None),
+            ],
+            closing,
+            true
+        )
+    );
+}
+
+#[test]
 fn ends_at_start_what_an_ended_agent_still_holds_and_nothing_again_on_the_next() {
     let f = fixture();
     let task = made(&f, "c", "b");
