@@ -55,7 +55,7 @@ test("lists what needs the person in the daemon's order, each with only its acti
   await expect(closed.getByRole("listitem").filter({ hasText: "ship release-" })).toHaveCount(2);
 });
 
-test("sends a paired browser an approval without its detail, which only the owner is shown", async ({
+test("shows a paired browser the command an approval asks to run, as its owner is shown it", async ({
   page,
 }) => {
   const home = daemonHome();
@@ -69,7 +69,7 @@ test("sends a paired browser an approval without its detail, which only the owne
     .getByRole("listitem")
     .filter({ hasText: "ship detail" });
   await expect(row.getByRole("button", { name: "Allow" })).toBeVisible();
-  await expect(row.locator("code")).toHaveCount(0);
+  await expect(row.locator("code")).toHaveText("ship detail");
 });
 
 test("counts what's open on the page's title, and clears it once nothing is", async ({ page }) => {
