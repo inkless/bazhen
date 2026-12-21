@@ -349,6 +349,70 @@ fn refuses_an_owner_that_no_longer_holds_its_subtask_before_and_after_it_moves_u
 }
 
 #[test]
+fn refuses_a_second_escalation_about_a_task_whether_the_core_raised_the_first_or_the_layer_did() {
+    let f = fixture();
+    let old = owned_by(&f, &f.to, "c1");
+    let new = owned_by(&f, &f.to, "c2");
+    // An escalation the core raised before the layer took them over: it kept its task on the
+    // item, where the layer keeps its own in the escalations table.
+    let (agent, task) = (f.to.clone(), old.clone());
+    let (core_raised, _) = on_store(&f, move |store| {
+        store.write(|w| {
+            w.open_attention(AttentionOpened {
+                agent_id: agent,
+                summary: "Old?".to_owned(),
+                kind: Some(AttentionKind::Escalation),
+                task_id: Some(task),
+                message_id: None,
+                tool_use_id: None,
+                main_agent: true,
+                detail: None,
+            })
+        })
+    })
+    .unwrap();
+    let layer_raised = raised_id(&escalate_as(&f, Some(&f.to), "e1", "New?", Some(&new)));
+    let answers = [
+        escalate_as(&f, Some(&f.to), "e2", "Again?", Some(&old)),
+        escalate_as(&f, Some(&f.to), "e3", "Again?", Some(&new)),
+    ];
+    let wait = |id: &str| {
+        json!(format!(
+            "{id} already asks the human this; wait for its answer"
+        ))
+    };
+    assert_eq!(
+        (
+            answers
+                .iter()
+                .map(|a| (a.0, a.1["message"].clone()))
+                .collect::<Vec<_>>(),
+            escalations(&f)
+        ),
+        (
+            vec![
+                (409, wait(core_raised.as_str())),
+                (409, wait(&layer_raised))
+            ],
+            vec![
+                (
+                    core_raised.as_str().to_owned(),
+                    f.to.as_str().to_owned(),
+                    Some(old),
+                    "Old?".to_owned()
+                ),
+                (
+                    layer_raised,
+                    f.to.as_str().to_owned(),
+                    Some(new),
+                    "New?".to_owned()
+                ),
+            ]
+        )
+    );
+}
+
+#[test]
 fn keeps_an_item_about_no_task_the_store_names_apart_from_an_escalation_about_none() {
     let f = fixture();
     let agent = f.to.clone();

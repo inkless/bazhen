@@ -170,6 +170,11 @@ impl HeldReads<'_> {
         self.0.read(move |r| r.open_subtasks_under(&id))
     }
 
+    pub(crate) fn brief_author(&self, id: &TaskId) -> Read<Option<AgentId>> {
+        let id = id.clone();
+        self.0.read(move |r| r.brief_author(&id))
+    }
+
     pub(crate) fn pending_handoff(&self, id: &TaskId) -> Read<Option<TaskNote>> {
         let id = id.clone();
         self.0.read(move |r| r.pending_handoff(&id))
@@ -215,6 +220,24 @@ pub(crate) fn holding(rows: &[Row]) -> Held {
 
 pub(crate) fn role(key: &str) -> Role {
     Role::parse(key).unwrap()
+}
+
+#[test]
+fn names_no_author_of_a_brief_the_human_wrote_whether_the_core_made_its_task_or_the_layer_did() {
+    // The human's task as the layer makes it, the human's as the core made it, and an agent's.
+    let store = holding(&[
+        Row::Task(1, "open", None, None, None, 1),
+        Row::Task(2, "open", None, None, None, 2),
+        Row::Task(3, "open", Some(3), None, None, 3),
+    ]);
+    store.execute(&format!(
+        "UPDATE tasks SET created_by = 'human' WHERE id = '{}'",
+        task(2)
+    ));
+    let authors: Vec<_> = [1, 2, 3]
+        .map(|n| store.reads().brief_author(&task(n)).ok())
+        .into();
+    assert_eq!(authors, [Some(None), Some(None), Some(Some(agent(3)))]);
 }
 
 #[test]
