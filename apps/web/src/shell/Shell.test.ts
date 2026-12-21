@@ -196,6 +196,13 @@ function chord(code: string, key: string, held: { alt?: boolean } = {}) {
   });
 }
 
+/** The titles of the sheets open in the page, leaving out one sliding away as it closes. */
+const sheets = () =>
+  [...document.querySelectorAll(".sheet:not([data-exiting]) [role=dialog]")].map(
+    (dialog) =>
+      document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")?.textContent ?? "",
+  );
+
 /** The landmarks named `name` anywhere in the page, a sheet's included. */
 const anywhere = (name: string) => regions(document.body).filter((region) => region === name);
 
@@ -264,16 +271,50 @@ describe("the shell's keys", () => {
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Rail");
   });
 
+  it("moves focus to the rail in medium's drawer on Mod+E", () => {
+    resize(700, 800);
+    openShell("/tasks");
+    chord("KeyE", "E");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Rail");
+  });
+
+  it("closes the drawer, the sheet and the list on the key that opened each", () => {
+    resize(700, 800);
+    openShell("/tasks");
+    const seen: string[][] = [];
+    chord("KeyB", "B");
+    seen.push(sheets());
+    chord("KeyB", "B");
+    seen.push(sheets());
+    chord("KeyB", "B", { alt: true });
+    seen.push(sheets());
+    chord("KeyB", "B", { alt: true });
+    seen.push(sheets());
+    chord("Slash", "?");
+    seen.push(sheets());
+    chord("Slash", "?");
+    seen.push(sheets());
+    expect(seen).toEqual([["Fleet"], [], ["Details"], [], ["Keyboard shortcuts"], []]);
+  });
+
+  it("leaves focus on the strip's Fleet button for the list opened from the drawer to give back", () => {
+    resize(700, 800);
+    const { container } = openShell("/tasks");
+    act(() => press(container, ".bz-shell-strip button", "Fleet"));
+    act(() => press(document.body, ".bz-shell-rail button", "Keys"));
+    expect([said(document.activeElement), sheets()]).toEqual(["Fleet", ["Keyboard shortcuts"]]);
+  });
+
   it("opens the shortcut list on Mod+/", () => {
     openShell("/tasks");
     chord("Slash", "?");
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Keyboard shortcuts");
+    expect(sheets()).toEqual(["Keyboard shortcuts"]);
   });
 
   it("opens the shortcut list from the rail's Keys button", () => {
     const { container } = openShell("/tasks");
     act(() => press(container, ".bz-shell-rail button", "Keys"));
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Keyboard shortcuts");
+    expect(sheets()).toEqual(["Keyboard shortcuts"]);
   });
 });
 

@@ -7,7 +7,7 @@ import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import { guardPan } from "@bazhen/web-ui/pan-guard.ts";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import { followViewport } from "@bazhen/web-ui/viewport.ts";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useNeedsYou } from "../subjects/needs-you.ts";
 import { AppKeysProvider, useAppKey } from "./keys/AppKeys.tsx";
@@ -98,10 +98,10 @@ function KeysButton({ onPress }: { onPress: () => void }) {
  * A medium window's strip beside the centre: the way to open the fleet's drawer, the fleet's
  * lamps, and the way to Needs you with its count.
  */
-function Strip({ openFleet }: { openFleet: () => void }) {
+function Strip({ openFleet, fleet }: { openFleet: () => void; fleet: Ref<HTMLButtonElement> }) {
   return (
     <nav className="bz-shell-strip" aria-label="Agents">
-      <Button variant="quiet" onPress={openFleet}>
+      <Button ref={fleet} variant="quiet" onPress={openFleet}>
         Fleet
       </Button>
       <div className="bz-shell-lamps" />
@@ -179,6 +179,7 @@ function Frame({ screens }: { screens: Screens }) {
   const showRail = useRef<HTMLButtonElement>(null);
   const showDetails = useRef<HTMLButtonElement>(null);
   const hideDetailsButton = useRef<HTMLButtonElement>(null);
+  const stripFleet = useRef<HTMLButtonElement>(null);
   const hideRail = (hidden: boolean, pressed = false) =>
     toggle(
       () => setRailHidden(hidden),
@@ -208,22 +209,29 @@ function Frame({ screens }: { screens: Screens }) {
   const railShown = railInDrawer || !railHidden;
   const detailsShown = detailsInSheet || !detailsHidden;
   useAppKey("needs-you", () => navigate(HOME));
-  useAppKey("shortcuts", () => setKeysOpen(true));
+  // The key that opened a drawer or a sheet closes it from inside, as Escape does.
+  useAppKey("shortcuts", () => setKeysOpen((open) => !open), keysOpen);
   useAppKey("fleet.focus", () => {
-    if (railInDrawer) setRailOpenAt(path);
+    // Each change is drawn before focus moves, so the rail it lands on is there.
+    if (railInDrawer) flushSync(() => setRailOpenAt(path));
     else if (compact) flushSync(() => setPicked({ path, tab: "fleet" }));
     else flushSync(() => setRailHidden(false));
     rail.current?.focus();
   });
   useAppKey(
     "fleet.toggle",
-    compact ? undefined : () => (railInDrawer ? setRailOpenAt(path) : hideRail(railShown)),
+    compact
+      ? undefined
+      : () => (railInDrawer ? setRailOpenAt(railOpen ? null : path) : hideRail(railShown)),
+    railOpen,
   );
   useAppKey(
     "details.toggle",
     compact
       ? undefined
-      : () => (detailsInSheet ? setDetailsOpenAt(path) : hideDetails(detailsShown)),
+      : () =>
+          detailsInSheet ? setDetailsOpenAt(detailsOpen ? null : path) : hideDetails(detailsShown),
+    detailsOpen,
   );
 
   const centre =
@@ -283,7 +291,10 @@ function Frame({ screens }: { screens: Screens }) {
         keys={
           <KeysButton
             onPress={() => {
-              setRailOpenAt(null);
+              // The drawer closes under the list, so focus waits on the strip's Fleet button, which
+              // reopens it, for the list to give it back to.
+              flushSync(() => setRailOpenAt(null));
+              stripFleet.current?.focus();
               setKeysOpen(true);
             }}
           />
@@ -299,7 +310,7 @@ function Frame({ screens }: { screens: Screens }) {
       data-rail={railShown ? undefined : "hidden"}
       data-details={detailsShown ? undefined : "hidden"}
     >
-      {railInDrawer && <Strip openFleet={() => setRailOpenAt(path)} />}
+      {railInDrawer && <Strip openFleet={() => setRailOpenAt(path)} fleet={stripFleet} />}
       {railInDrawer ? (
         <Sheet
           side="start"

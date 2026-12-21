@@ -4,9 +4,14 @@ import { REPEATING } from "./table.ts";
 
 /** What each action does now, from the part of the app that can do it. */
 export interface AppKeyHandlers {
-  /** Makes `handler` what `action`'s key does, until the answered function is called. */
-  register(action: string, handler: () => void): () => void;
+  /**
+   * Makes `handler` what `action`'s key does, until the answered function is called. `inModal` says
+   * it answers while a modal is open too: the modal's own key, which closes it.
+   */
+  register(action: string, handler: () => void, inModal?: boolean): () => void;
   handler(action: string): (() => void) | undefined;
+  /** Whether `action`'s handler answers while a modal is open. */
+  inModal(action: string): boolean;
 }
 
 /**
@@ -15,11 +20,11 @@ export interface AppKeyHandlers {
  * until it is unregistered.
  */
 export function appKeyHandlers(report: (problem: string) => void): AppKeyHandlers {
-  const registered = new Map<string, { readonly run: () => void }[]>();
+  const registered = new Map<string, { readonly run: () => void; readonly inModal: boolean }[]>();
   const reported = new Set<string>();
   return {
-    register(action, handler) {
-      const entry = { run: handler };
+    register(action, handler, inModal = false) {
+      const entry = { run: handler, inModal };
       const stack = registered.get(action) ?? [];
       if (stack.length > 0 && !reported.has(action)) {
         reported.add(action);
@@ -33,6 +38,7 @@ export function appKeyHandlers(report: (problem: string) => void): AppKeyHandler
       };
     },
     handler: (action) => registered.get(action)?.at(-1)?.run,
+    inModal: (action) => registered.get(action)?.at(-1)?.inModal === true,
   };
 }
 
@@ -68,7 +74,8 @@ export const behindModal = (root: AppRoot | null): boolean =>
  * Does what a key pressed anywhere on the page is bound to, and returns the stop. It listens in
  * the window's capture, before xterm.js or React Aria, so a terminal's program is sent nothing for
  * a key the app took; a key the app has no handler for now goes on as if unbound. A key another
- * listener has already taken is left to it, and while a modal is open every key is the modal's.
+ * listener has already taken is left to it, and while a modal is open every key is the modal's
+ * but the one that closes it, as the key that opened a sheet closes it.
  */
 export function listenForAppKeys(
   page: AppKeyPage,
@@ -77,11 +84,12 @@ export function listenForAppKeys(
   apple: boolean,
 ): () => void {
   const key = (event: Event) => {
-    if (!isPress(event) || event.defaultPrevented || page.modalOpen()) return;
+    if (!isPress(event) || event.defaultPrevented) return;
     const typing = typesText(page.activeElement());
     const action = matchAppKey(event, bindings(), apple, typing);
     const handler = action === null ? undefined : handlers.handler(action);
     if (action === null || handler === undefined) return;
+    if (page.modalOpen() && !handlers.inModal(action)) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.repeat && !REPEATING.has(action)) return;

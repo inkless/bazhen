@@ -37,12 +37,14 @@ describe("shortcutGroups", () => {
       caveat(false, "needs-you"),
       caveat(true, "needs-you"),
       caveat(false, "fleet.focus"),
-      caveat(false, "fleet.toggle"),
+      caveat(true, "fleet.toggle"),
+      caveat(true, "details.toggle"),
     ]).toEqual([
       "Chrome and Firefox open their developer tools on Ctrl+Shift+I.",
       undefined,
       "Firefox opens its network monitor on Ctrl+Shift+E.",
       undefined,
+      "Chrome opens its bookmark manager on ⌘⌥B.",
     ]);
   });
 

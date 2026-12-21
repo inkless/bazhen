@@ -57,12 +57,24 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     caveats: [{ apple: false, reason: "Firefox opens its network monitor on Ctrl+Shift+E." }],
   },
   { action: "shortcuts", label: "Keyboard shortcuts", group: "Go", chords: ["mod+/", "?"] },
-  { action: "fleet.toggle", label: "Show or hide the fleet", group: "View", chords: ["mod+b"] },
+  {
+    action: "fleet.toggle",
+    label: "Show or hide the fleet",
+    group: "View",
+    chords: ["mod+b"],
+    caveats: [
+      {
+        apple: false,
+        reason: "Chrome and Firefox show or hide their bookmarks bar on Ctrl+Shift+B.",
+      },
+    ],
+  },
   {
     action: "details.toggle",
     label: "Show or hide Details",
     group: "View",
     chords: ["mod+alt+b"],
+    caveats: [{ apple: true, reason: "Chrome opens its bookmark manager on ⌘⌥B." }],
   },
 ];
 

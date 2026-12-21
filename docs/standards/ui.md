@@ -368,8 +368,11 @@ One listener, in the window's capture, before xterm.js and React Aria, matches t
 - nothing while an input method composes, and never F6, which is the terminal's or the landmarks'.
 
 A key it matches is kept from the rest of the page, so a terminal's program is sent nothing for it.
-While a modal is open (a dialog, a sheet, a popover or a menu) it matches nothing, and every key
-is the modal's: it reads that from React Aria, which makes the app's root inert behind a modal.
+While a modal is open (a dialog, a sheet, a popover or a menu) every key is the modal's: it reads
+that from React Aria, which makes the app's root inert behind a modal. The one key it still takes
+is the one the part of the app that opened a sheet registered to close it, as `useAppKey`'s
+`inModal`: in the new app, the key that opened the fleet's drawer, Details' sheet or the shortcut
+list closes it again.
 
 The shortcut list, `apps/poc/src/app-keys/ShortcutList.tsx`, draws the table: a sheet opened by
 its key or the rail's Keys button, filtered by an action's label or its keys as drawn, for a Mac

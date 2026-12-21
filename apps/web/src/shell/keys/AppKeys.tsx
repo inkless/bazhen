@@ -35,10 +35,15 @@ export function AppKeysProvider({ children }: { children: ReactNode }) {
 
 /**
  * Makes `handler` what `action`'s key does while this component is drawn; undefined while it has
- * nothing to do it to, which leaves the key unbound. Outside an `AppKeysProvider`, as in a story,
- * it does nothing.
+ * nothing to do it to, which leaves the key unbound. `inModal` says it answers while a modal is
+ * open, as the key that opened a sheet does to close it while that sheet is open. Outside an
+ * `AppKeysProvider`, as in a story, it does nothing.
  */
-export function useAppKey(action: AppAction, handler: (() => void) | undefined): void {
+export function useAppKey(
+  action: AppAction,
+  handler: (() => void) | undefined,
+  inModal = false,
+): void {
   const handlers = useContext(Handlers);
   const latest = useRef(handler);
   useLayoutEffect(() => {
@@ -49,6 +54,6 @@ export function useAppKey(action: AppAction, handler: (() => void) | undefined):
   // shows always finds it.
   useLayoutEffect(() => {
     if (!bound || handlers === null) return undefined;
-    return handlers.register(action, () => latest.current?.());
-  }, [handlers, action, bound]);
+    return handlers.register(action, () => latest.current?.(), inModal);
+  }, [handlers, action, bound, inModal]);
 }

@@ -115,6 +115,16 @@ describe("listenForAppKeys under a modal", () => {
     window.dispatchEvent(MOD_I());
     expect(done).toEqual(["needs-you"]);
   });
+
+  it("answers the key a modal registered to close it, and only that one", () => {
+    const { window, done, handlers } = page(null, { open: true });
+    handlers.register("shortcuts", () => done.push("closed"), true);
+    const own = keydown("?", "Slash", { ctrl: true, shift: true });
+    const other = MOD_I();
+    window.dispatchEvent(own);
+    window.dispatchEvent(other);
+    expect([done, own.defaultPrevented, other.defaultPrevented]).toEqual([["closed"], true, false]);
+  });
 });
 
 /** The app's root, inert or not, with its aria-hidden. */
