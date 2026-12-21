@@ -90,6 +90,15 @@ pub fn stop(home: &Path) -> Result<(), Error> {
     )))
 }
 
+/// Stops the daemon on each home, each tried whatever an earlier one did; its holders run on.
+///
+/// # Errors
+///
+/// Once every daemon has been tried, naming each that is still running.
+pub fn stop_each(homes: &[&Path]) -> Result<(), Error> {
+    all_of(homes.iter().map(|home| stop(home)), "a daemon still runs")
+}
+
 /// Stops the daemon on each home, then closes every holder under each: a daemon left running
 /// would go on starting terminals in a home being closed. Every step is tried whatever an earlier
 /// one did.
@@ -98,12 +107,15 @@ pub fn stop(home: &Path) -> Result<(), Error> {
 ///
 /// Once every step has been tried, naming each that left something running.
 pub fn teardown(homes: &[&Path]) -> Result<(), Error> {
-    let mut steps: Vec<_> = homes.iter().map(|home| stop(home)).collect();
-    steps.extend(
-        homes
-            .iter()
-            .map(|home| crate::holders::close_holders_under(home)),
-    );
+    let stops = homes.iter().map(|home| stop(home));
+    let closes = homes
+        .iter()
+        .map(|home| crate::holders::close_holders_under(home));
+    all_of(stops.chain(closes), "teardown left something running")
+}
+
+/// Every step's failure, said once all of them have run, after `what`.
+fn all_of(steps: impl IntoIterator<Item = Result<(), Error>>, what: &str) -> Result<(), Error> {
     let failed: Vec<String> = steps
         .into_iter()
         .filter_map(Result::err)
@@ -112,9 +124,35 @@ pub fn teardown(homes: &[&Path]) -> Result<(), Error> {
     if failed.is_empty() {
         Ok(())
     } else {
-        Err(Error::Failed(format!(
-            "teardown left something running: {}",
-            failed.join("; ")
-        )))
+        Err(Error::Failed(format!("{what}: {}", failed.join("; "))))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_of_names_every_failure_after_what_failed_and_passes_when_none_did() {
+        assert!(all_of([Ok(()), Ok(())], "steps failed").is_ok());
+        let said = all_of(
+            [
+                Err(Error::Failed("one".to_owned())),
+                Ok(()),
+                Err(Error::Failed("two".to_owned())),
+            ],
+            "steps failed",
+        )
+        .unwrap_err()
+        .to_string();
+        assert_eq!(said, "steps failed: one; two");
+    }
+
+    #[test]
+    fn stopping_homes_no_daemon_answers_on_is_done_at_once() {
+        let nowhere = std::env::temp_dir().join("bazhen-testkit-no-daemon-here");
+        let begun = Instant::now();
+        stop_each(&[&nowhere, &nowhere.join("nor-here")]).unwrap();
+        assert!(begun.elapsed() < STOP_WITHIN);
     }
 }

@@ -3,6 +3,7 @@
 //! ```text
 //! bazhen-testkit sandbox
 //! bazhen-testkit run [NAME=VALUE…] -- PROGRAM [ARG…]
+//! bazhen-testkit stop HOME…
 //! bazhen-testkit teardown HOME…
 //! ```
 //!
@@ -17,8 +18,7 @@ use std::process::ExitCode;
 use bazhen_testkit::run::Launch;
 use bazhen_testkit::{Error, daemon, sandbox};
 
-const USAGE: &str =
-    "usage: bazhen-testkit sandbox | run [NAME=VALUE…] -- PROGRAM [ARG…] | teardown HOME…";
+const USAGE: &str = "usage: bazhen-testkit sandbox | run [NAME=VALUE…] -- PROGRAM [ARG…] | stop HOME… | teardown HOME…";
 
 /// How a command ended short of doing its step.
 enum Stop {
@@ -63,6 +63,11 @@ fn dispatch(args: &[String]) -> Result<(), Stop> {
             // and stops it as it would have.
             let failed = launch.command().exec();
             Err(Error::io(launch.program)(failed).into())
+        }
+        "stop" => {
+            sandboxed()?;
+            let homes: Vec<&Path> = rest.iter().map(Path::new).collect();
+            Ok(daemon::stop_each(&homes)?)
         }
         "teardown" => {
             sandboxed()?;
