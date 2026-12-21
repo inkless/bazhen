@@ -46,12 +46,12 @@ const BY_ACTIVITY: Readonly<Record<ActivityValue, Lamped>> = {
 };
 
 /**
- * What the line's lamp shows, and the word beside it. Something waiting on the owner outranks
- * everything; then the agent's life (starting, lost, …); then, while it runs, what its harness
- * last reported.
+ * What the line's lamp shows, and the word beside it. An ended agent shows its end, as nothing it
+ * waits on can be answered; then something waiting on the owner outranks everything; then the
+ * agent's life (starting, lost, …); then, while it runs, what its harness last reported.
  */
 export function lampOf(line: Pick<FleetLine, "state" | "activity" | "needsYou">): Lamped {
-  if (line.needsYou) return NEEDS_YOU;
+  if (line.needsYou && !ended(line.state)) return NEEDS_YOU;
   if (line.state !== "running") return BY_STATE[line.state];
   return BY_ACTIVITY[line.activity ?? "unknown"];
 }
@@ -59,23 +59,35 @@ export function lampOf(line: Pick<FleetLine, "state" | "activity" | "needsYou">)
 /** Closed, or failed to start: the line is drawn dimmed. */
 export const ended = (state: AgentState): boolean => state === "closed" || state === "failed";
 
-/** When the line last said something new: its headline, or what its lamp shows. */
+/**
+ * When the line last said something new: the later of its headline and what its lamp shows, or
+ * whichever of them is a time when the other isn't.
+ */
 export function changedAt(line: Pick<FleetLine, "headline" | "stateChangedAt">): string {
   const { headline, stateChangedAt } = line;
-  return headline !== null && Date.parse(headline.at) > Date.parse(stateChangedAt)
+  if (headline === null || Number.isNaN(Date.parse(headline.at))) return stateChangedAt;
+  return Date.parse(headline.at) > Date.parse(stateChangedAt) ||
+    Number.isNaN(Date.parse(stateChangedAt))
     ? headline.at
     : stateChangedAt;
 }
 
-/** How long ago `at` was by `now`, in its largest whole unit, short: `12s`, `4m`, `2h`, `3d`. */
+/**
+ * How long ago `at` was by `now`, in its largest whole unit, short: `12s`, `4m`, `2h`, `3d`, `1w`.
+ * Nothing for a time it can't read.
+ */
 export function since(at: string, now: number): string {
-  const seconds = Math.floor((now - Date.parse(at)) / 1000);
+  const then = Date.parse(at);
+  if (Number.isNaN(then)) return "";
+  const seconds = Math.floor((now - then) / 1000);
   if (seconds < 1) return "now";
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes}m`;
   const hours = Math.floor(minutes / 60);
-  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`;
 }
 
 /** The context meter's tone: caution from 80% used, attention from 95%. */

@@ -46,12 +46,19 @@ describe("lampOf", () => {
     ]);
   });
 
-  it("shows an agent that needs you as that, whatever its state or report", () => {
+  it("shows an agent that needs you as that, whatever its report, until it has ended", () => {
     expect(
-      AgentState.options.map(
-        (state) => lampOf({ state, activity: "working", needsYou: true }).lamp,
-      ),
-    ).toEqual(AgentState.options.map(() => "needs-you"));
+      AgentState.options.map((state) => lampOf({ state, activity: "working", needsYou: true })),
+    ).toEqual([
+      { lamp: "needs-you", word: "needs you" },
+      { lamp: "needs-you", word: "needs you" },
+      { lamp: "needs-you", word: "needs you" },
+      { lamp: "needs-you", word: "needs you" },
+      { lamp: "needs-you", word: "needs you" },
+      { lamp: "needs-you", word: "needs you" },
+      { lamp: "idle", word: "closed" },
+      { lamp: "failed-to-start", word: "failed to start" },
+    ]);
   });
 });
 
@@ -74,13 +81,37 @@ describe("changedAt", () => {
       changedAt({ headline: null, stateChangedAt: iso(30) }),
     ]).toEqual([iso(30), iso(30)]);
   });
+
+  it("is whichever of the two is a time when the other isn't", () => {
+    expect([
+      changedAt({ headline: { text: "Tests pass", at: "soon" }, stateChangedAt: AT }),
+      changedAt({ headline: { text: "Tests pass", at: AT }, stateChangedAt: "soon" }),
+    ]).toEqual([AT, AT]);
+  });
 });
 
 describe("since", () => {
   it("says how long ago in the largest whole unit, short", () => {
     expect(
-      [0.5, 1, 59, 60, 3599, 3600, 86_399, 86_400, 3 * 86_400].map((s) => since(AT, later(s))),
-    ).toEqual(["now", "1s", "59s", "1m", "59m", "1h", "23h", "1d", "3d"]);
+      [
+        0.5,
+        1,
+        59,
+        60,
+        3599,
+        3600,
+        86_399,
+        86_400,
+        3 * 86_400,
+        7 * 86_400 - 1,
+        7 * 86_400,
+        21 * 86_400,
+      ].map((s) => since(AT, later(s))),
+    ).toEqual(["now", "1s", "59s", "1m", "59m", "1h", "23h", "1d", "3d", "6d", "1w", "3w"]);
+  });
+
+  it("says nothing for a time it can't read", () => {
+    expect(since("soon", later(0))).toBe("");
   });
 
   it("says now for a time ahead of the page's clock", () => {

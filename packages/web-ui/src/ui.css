@@ -892,6 +892,7 @@ pre {
   font-variant-numeric: tabular-nums;
 }
 
+/* The mockup's own meter: a 32×4 track with a radius of 2, no step of the spacing scale. */
 .meter-track {
   width: 32px;
   height: 4px;

@@ -17,7 +17,8 @@ export type AgentLineProps = {
  * One agent in the fleet, at a glance: its lamp, what it works on, how long since it last said
  * something new, its headline, and how full its context is. Its button holds only the title it
  * shows, and the agent and its state in words, so what a speech user reads off the line names it;
- * the button stretches over the whole line, and the headline and context are its description.
+ * the button stretches over the whole line, and the headline and context are its description. The
+ * context in words is hidden, as the meter is named on its own; a description still reads it.
  */
 export const AgentLine = memo(function AgentLine({
   line,
@@ -70,7 +71,7 @@ export const AgentLine = memo(function AgentLine({
         {sub.length > 0 && <span className="agent-line-sub">{sub.join(" · ")}</span>}
         {context !== null && (
           <span className="agent-line-context">
-            <span className="visually-hidden" id={`${id}-context`}>
+            <span hidden id={`${id}-context`}>
               {`Context ${Math.round(context)}% used`}
             </span>
             <Meter value={context} tone={contextTone(context)} label="Context used" />

@@ -11,8 +11,9 @@ const draw = (line: FleetLine, current = false) =>
 const attribute = (markup: string, name: string) =>
   new RegExp(`<button [^>]*${name}="([^"]*)"`).exec(markup)?.[1];
 
-/** What the line's button says: its text, as a screen reader names it. */
+/** The line's button's accessible name: its `aria-label`, which outranks its text, or its text. */
 const named = (markup: string) =>
+  attribute(markup, "aria-label") ??
   /<button [^>]*>(.*?)<\/button>/.exec(markup)?.[1]?.replaceAll(/<[^>]*>/g, "");
 
 const delta = (line: FleetLine) => /class="agent-line-delta">([^<]*)</.exec(draw(line))?.[1];
@@ -32,7 +33,7 @@ describe("AgentLine", () => {
     const markup = draw(fleetLine("lark-3", { contextUsedPercent: 41.4 }));
     const [headline, context] = String(attribute(markup, "aria-describedby")).split(" ");
     expect(markup).toContain(`id="${headline}">Writing the merge step`);
-    expect(markup).toContain(`id="${context}">Context 41% used</span>`);
+    expect(markup).toContain(`<span hidden="" id="${context}">Context 41% used</span>`);
   });
 
   it("has no description and draws neither when it has no headline and no context", () => {
