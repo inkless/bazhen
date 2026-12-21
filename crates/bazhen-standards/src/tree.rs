@@ -94,7 +94,7 @@ impl Tree for MemTree {
 
 /// The repository's files as git sees them, tracked or not yet added but not ignored, that are
 /// files on disk: a tracked file since deleted, and a link to a folder, are left out. `exists`
-/// counts only those git tracks, a staged file among them.
+/// counts only those git tracks, a staged file among them, and goes through a tracked link.
 #[derive(Debug)]
 pub struct RepoTree {
     root: PathBuf,
@@ -125,7 +125,32 @@ fn listed(root: &Path, which: &str) -> io::Result<Vec<String>> {
         .collect())
 }
 
+/// The most links `exists` goes through on one path, so a loop of them ends.
+const LINKS_FOLLOWED: usize = 8;
+
 impl RepoTree {
+    /// `path` with the first tracked link on its way replaced by where it points. None if no link
+    /// is on its way, or the link points out of the tree.
+    fn through_link(&self, path: &str) -> Option<String> {
+        let (link, rest) = path
+            .match_indices('/')
+            .map(|(at, _)| path.split_at(at))
+            .find(|(start, _)| self.links.contains(*start) && self.tracked.contains(*start))?;
+        let target = self.link(link).filter(|target| !target.starts_with('/'))?;
+        let mut out: Vec<&str> = link.split('/').collect();
+        out.pop();
+        for segment in target.split('/') {
+            match segment {
+                "" | "." => {}
+                ".." => {
+                    out.pop()?;
+                }
+                name => out.push(name),
+            }
+        }
+        Some(out.join("/") + rest)
+    }
+
     /// # Errors
     ///
     /// git can't list the files, or names one in bytes that aren't UTF-8.
@@ -171,7 +196,17 @@ impl Tree for RepoTree {
     }
 
     fn exists(&self, path: &str) -> bool {
-        holds(self.tracked.iter(), path)
+        let mut path = path.trim_start_matches("./").to_owned();
+        for _ in 0..=LINKS_FOLLOWED {
+            if holds(self.tracked.iter(), &path) {
+                return true;
+            }
+            let Some(followed) = self.through_link(&path) else {
+                break;
+            };
+            path = followed;
+        }
+        false
     }
 
     fn links(&self) -> BTreeSet<String> {
@@ -283,10 +318,47 @@ pub(crate) mod tests {
             "empty",
             "gone",
             "nothing",
-            "folder-link/staged",
             "../d",
             "/tmp",
             "d/../.gitignore",
+        ] {
+            assert!(!tree.exists(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn follows_the_links_git_tracks_to_what_it_tracks() {
+        let scratch = Scratch::new();
+        let dir = &scratch.0;
+        git(dir, &["init", "--quiet"]);
+        for folder in ["a", "a/b", "links"] {
+            fs::create_dir(dir.join(folder)).unwrap();
+        }
+        fs::write(dir.join("a/b/staged"), "x").unwrap();
+        fs::write(dir.join("a/b/new"), "x").unwrap();
+        symlink("../a/./b", dir.join("links/up")).unwrap();
+        symlink("links/up", dir.join("chain")).unwrap();
+        symlink("loop", dir.join("loop")).unwrap();
+        symlink("../../a", dir.join("links/out")).unwrap();
+        symlink(dir.join("a"), dir.join("absolute")).unwrap();
+        symlink("a", dir.join("new-link")).unwrap();
+        git(
+            dir,
+            &["add", "a/b/staged", "links", "chain", "loop", "absolute"],
+        );
+
+        let tree = RepoTree::list(dir).unwrap();
+
+        for path in ["links/up/staged", "./links/up/staged", "chain/staged"] {
+            assert!(tree.exists(path), "{path}");
+        }
+        for path in [
+            "links/up/new",
+            "links/up/nothing",
+            "loop/staged",
+            "links/out/b/staged",
+            "absolute/b/staged",
+            "new-link/b/staged",
         ] {
             assert!(!tree.exists(path), "{path}");
         }
