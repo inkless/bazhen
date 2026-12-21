@@ -276,16 +276,22 @@ const escaped = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/g,
 /** What may stand next to a path's segment within one: a longer name or a path around it. */
 const PATH_CHAR = String.raw`\p{L}\p{N}_.@-`;
 
+/**
+ * Before a path that starts where it stands: nothing of a longer name or path, though a relative
+ * path's `./` or `../`, as many `../` as it climbs, may lead to it.
+ */
+const PATH_START = String.raw`(?<=(?:^|[^/${PATH_CHAR}])(?:\.\.?/(?:\.\./)*)?)`;
+
 /** `path` where it stands as whole segments, not inside a longer name or path. */
 const asSegments = (path: string): RegExp =>
-  new RegExp(`(?<![/${PATH_CHAR}])${escaped(path)}(?![${PATH_CHAR}])`, "u");
+  new RegExp(`${PATH_START}${escaped(path)}(?![${PATH_CHAR}])`, "u");
 
 /** After a whole path: no longer name, though a `.` may end the sentence it stands in. */
 const WHOLE_END = `(?:(?![${PATH_CHAR}])|(?=\\.(?![${PATH_CHAR}])))`;
 
 /** `path` where text names it as a path: a folder above a `/`, or, if `whole`, the path itself. */
 const inText = (path: string, whole: boolean): RegExp =>
-  new RegExp(`(?<![/${PATH_CHAR}])${escaped(path)}${whole ? WHOLE_END : "(?=/)"}`, "gu");
+  new RegExp(`${PATH_START}${escaped(path)}${whole ? WHOLE_END : "(?=/)"}`, "gu");
 
 /**
  * Whether text names `from` as a path where it stands whole. A path of more than one segment

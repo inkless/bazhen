@@ -478,21 +478,21 @@ Every new test must be shown to fail without the code it covers.
   is always judged new. The rename holds when the base's case, renamed, is HEAD's exactly, its
   base's tree included, and the base's case names the new path nowhere. Renamed are the paths of
   its tree and its findings, and, in its bodies, its findings' texts and its args' values, each
-  place that names the path as a path: followed by `/`, or standing whole if it has more than
-  one segment or is one of its files with an extension. A path of one segment is otherwise a
-  word, and a word is never renamed, nor are its family, its rules and the names of its args. Any
-  other change with the rename, even one character, leaves the case new. A renamed case runs in
-  the reverted worktree, as a moved one does, even on a branch with no source change to revert.
-  If the base's check passes it, falsify prints it as RENAMED with its two paths. If not, the
-  branch changed how the check treats the new path, and the case is judged as any new test is.
-  A new case runs in the reverted worktree and is judged as any new test is: KILLED, SURVIVED (a
-  `Guard:`) or INVALID (a `Control:` naming `scripts/standards-corpus.test.ts › <name>`). The
-  runner's tests are its cases alone, never the calls in its source, so a change to how the
-  runner runs a case, with no change to the corpus, is judged by nothing new: it must come with a
-  change to `scripts/standards-corpus.faults.test.ts` that shows the new behaviour. The
-  corpus sits below `standards/` on purpose, so it stays HEAD's while falsify reverts
-  `standards/*.toml`. A HEAD corpus that can't be read fails falsify; a base one that can't
-  counts as one new test whose title couldn't be read.
+  place that names the path as a path: followed by `/`, or standing whole if it has more than one
+  segment or is one of its files with an extension, a relative path's `./` or `../` before it
+  included. A path of one segment is otherwise a word, and a word is never renamed, nor are its
+  family, its rules and the names of its args. Any other change with the rename, even one character,
+  leaves the case new. A renamed case runs in the reverted worktree, as a moved one does, even on a
+  branch with no source change to revert. If the base's check passes it, falsify prints it as
+  RENAMED with its two paths. If not, the branch changed how the check treats the new path, and the
+  case is judged as any new test is. A new case runs in the reverted worktree and is judged as any
+  new test is: KILLED, SURVIVED (a `Guard:`) or INVALID (a `Control:` naming
+  `scripts/standards-corpus.test.ts › <name>`). The runner's tests are its cases alone, never the
+  calls in its source, so a change to how the runner runs a case, with no change to the corpus, is
+  judged by nothing new: it must come with a change to `scripts/standards-corpus.faults.test.ts`
+  that shows the new behaviour. The corpus sits below `standards/` on purpose, so it stays HEAD's
+  while falsify reverts `standards/*.toml`. A HEAD corpus that can't be read fails falsify; a base
+  one that can't counts as one new test whose title couldn't be read.
 
   A new case whose `from` (`<test file> › <test title>`) names a test the branch removed is
   MOVED: the test is exactly one in its file at the base and none in it at HEAD, in a test file

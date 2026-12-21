@@ -499,6 +499,18 @@ describe("pathRenamed", () => {
     ]).toEqual([null, null, null, ["apps/web", "apps/poc"], ["apps/web", "apps/poc"]]);
   });
 
+  it("renames a path a relative path's ./ or ../ leads to, and finds the new path there", () => {
+    expect([
+      renamedTo(underApp("apps/poc", "'./apps/web/x'"), underApp("apps/web", "'./apps/web/x'")),
+      renamedTo(underApp("apps/poc", "'./apps/poc/x'"), underApp("apps/web", "'./apps/web/x'")),
+      renamedTo(
+        underApp("apps/poc", "'../../apps/poc/x'"),
+        underApp("apps/web", "'../../apps/web/x'"),
+      ),
+      renamedTo(underApp("apps/poc", "'./apps/poc/x'"), underApp("apps/web", "'./apps/poc/x'")),
+    ]).toEqual([null, ["apps/web", "apps/poc"], ["apps/web", "apps/poc"], null]);
+  });
+
   it("renames a top-level file in free text only when it has an extension", () => {
     expect([
       renamedTo(overBase([], "exec", "// exec it"), overBase([], "eval", "// eval it")),
