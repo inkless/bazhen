@@ -97,8 +97,8 @@ body {
 
 .bz-shell-details-title {
   margin: 0;
-  font: inherit;
-  font-weight: 650;
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
 }
 
 .bz-shell-strip {
@@ -129,7 +129,8 @@ body {
   border-radius: var(--radius-s);
   background: var(--color-tone-attention-solid);
   color: var(--color-tone-attention-on-solid);
-  font-weight: 750;
+  font: var(--typography-title);
+  letter-spacing: var(--typography-title-letter-spacing);
   text-decoration: none;
 }
 

@@ -97,9 +97,8 @@
   overflow: hidden;
   padding-inline-start: var(--space-20);
   color: var(--color-text-secondary);
-  font: var(--typography-label);
-  font-weight: 400;
-  letter-spacing: var(--typography-label-letter-spacing);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
@@ -118,7 +117,8 @@
 
 .agent-line-word {
   color: var(--tone-fg);
-  font-weight: 750;
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
 }
 
 .agent-line-context {

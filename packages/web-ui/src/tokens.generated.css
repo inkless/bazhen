@@ -131,10 +131,14 @@
   --typography-kbd-letter-spacing: 0px;
   --typography-caption: 400 0.75rem/1.3333333333333333 Geist, "Geist Fallback", system-ui, sans-serif;
   --typography-caption-letter-spacing: 0px;
+  --typography-caption-bold: 750 0.75rem/1.3333333333333333 Geist, "Geist Fallback", system-ui, sans-serif;
+  --typography-caption-bold-letter-spacing: 0px;
   --typography-label-sm: 650 0.75rem/1.3333333333333333 Geist, "Geist Fallback", system-ui, sans-serif;
   --typography-label-sm-letter-spacing: 0px;
   --typography-label: 650 0.8125rem/1.3846153846153846 Geist, "Geist Fallback", system-ui, sans-serif;
   --typography-label-letter-spacing: 0px;
+  --typography-body-sm: 400 0.8125rem/1.3846153846153846 Geist, "Geist Fallback", system-ui, sans-serif;
+  --typography-body-sm-letter-spacing: 0px;
   --typography-code: 400 0.8125rem/1.3846153846153846 "JetBrainsMono NFM", "JetBrainsMono NFM Symbols", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --typography-code-letter-spacing: 0px;
   --typography-code-block: 400 0.8125rem/1.5384615384615385 "JetBrainsMono NFM", "JetBrainsMono NFM Symbols", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -145,6 +149,8 @@
   --typography-body-prose-letter-spacing: 0px;
   --typography-body-strong: 650 0.875rem/1.4285714285714286 Geist, "Geist Fallback", system-ui, sans-serif;
   --typography-body-strong-letter-spacing: 0px;
+  --typography-body-bold: 750 0.875rem/1.4285714285714286 Geist, "Geist Fallback", system-ui, sans-serif;
+  --typography-body-bold-letter-spacing: 0px;
   --typography-field: 400 0.875rem/1.4285714285714286 Geist, "Geist Fallback", system-ui, sans-serif;
   --typography-field-letter-spacing: 0px;
   --typography-title: 750 1rem/1.375 Geist, "Geist Fallback", system-ui, sans-serif;

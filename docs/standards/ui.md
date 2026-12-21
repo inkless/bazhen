@@ -68,10 +68,10 @@ One waits for the new app's agent screen and is named in the check, in the two f
 it: the dock beside the TUI from 70rem. A height query has no class.
 
 - **Type**: screens use a role, never a step of `font.size` or `font.weight`. A role
-  (`typography.tag`, `kbd`, `caption`, `label-sm`, `label`, `code`, `code-block`, `body`,
-  `body-prose`, `body-strong`, `field`, `title`, `heading`, `display`, `display-compact`) is a DTCG
-  `typography` that aliases a family, a size and a weight, so a family changes in one place. Its
-  line height is a whole number of px, held as the exact ratio to its size. On the web it is two
+  (`typography.tag`, `kbd`, `caption`, `caption-bold`, `label-sm`, `label`, `body-sm`, `code`,
+  `code-block`, `body`, `body-prose`, `body-strong`, `body-bold`, `field`, `title`, `heading`,
+  `display`, `display-compact`) is a DTCG `typography` that aliases a family, a size and a weight, so a
+  family changes in one place. Its line height is a whole number of px, held as the exact ratio to its size. On the web it is two
   properties, because the `font` shorthand has no letter spacing: set both,
   `font: var(--typography-label)` and `letter-spacing: var(--typography-label-letter-spacing)`. A
   role's letter spacing is px, the mockup's em times the role's size, and its `$description` names
