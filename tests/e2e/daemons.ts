@@ -14,14 +14,19 @@ export interface E2eDaemon {
   readonly home: string;
   readonly daemonPort: number;
   readonly webPort: number;
+  /** The new web app's dev server's port. */
+  readonly appPort: number;
 }
 
 export const homeOf = (runtime: Runtime) => join(runRoot(), runtime);
 
-export const portVariable = (runtime: Runtime, kind: "DAEMON" | "WEB") =>
+/** What a port is for: the daemon, the proof of concept's dev server, the new app's. */
+export type PortKind = "DAEMON" | "WEB" | "APP";
+
+export const portVariable = (runtime: Runtime, kind: PortKind) =>
   `BZ_E2E_${runtime.toUpperCase()}_${kind}_PORT`;
 
-function port(runtime: Runtime, kind: "DAEMON" | "WEB"): number {
+function port(runtime: Runtime, kind: PortKind): number {
   const name = portVariable(runtime, kind);
   const value = Number(setting(name));
   if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} is unset`);
@@ -34,11 +39,15 @@ const e2eDaemon = (runtime: Runtime): E2eDaemon => ({
   home: homeOf(runtime),
   daemonPort: port(runtime, "DAEMON"),
   webPort: port(runtime, "WEB"),
+  appPort: port(runtime, "APP"),
 });
 
 export const e2eDaemons = () => RUNTIMES.map(e2eDaemon);
 
 export const webOrigin = (daemon: E2eDaemon) => `http://127.0.0.1:${daemon.webPort}`;
+
+/** The new web app's page, which its own dev server serves beside the proof of concept's. */
+export const appOrigin = (daemon: E2eDaemon) => `http://127.0.0.1:${daemon.appPort}`;
 
 const socketOf = (home: string) => join(home, "run", "bazhen.sock");
 

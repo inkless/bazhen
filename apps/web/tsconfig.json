@@ -8,6 +8,13 @@
     "types": ["vite/client"],
     "emitDeclarationOnly": true
   },
-  "include": ["src"],
-  "references": [{ "path": "../../packages/protocol" }, { "path": "../../packages/web-ui" }]
+  "include": ["src", "vite-env.d.ts"],
+  "references": [
+    {
+      "path": "../../packages/protocol"
+    },
+    {
+      "path": "../../packages/web-ui"
+    }
+  ]
 }

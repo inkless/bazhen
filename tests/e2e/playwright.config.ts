@@ -6,14 +6,25 @@ import { agentHomes, loginEnv } from "../support/agent-env.ts";
 import { programsOnPath } from "../support/programs.ts";
 import { callerPath, chooseRun, chooseTimeLimit, workDir } from "./env.ts";
 import { requireDisposableHost, runCommand } from "./support/testkit.ts";
-import { e2eDaemons, portVariable, RUNTIMES, webOrigin, type E2eDaemon } from "./daemons.ts";
+import {
+  appOrigin,
+  e2eDaemons,
+  portVariable,
+  RUNTIMES,
+  webOrigin,
+  type E2eDaemon,
+} from "./daemons.ts";
 import type { DaemonOptions } from "./page.ts";
 import { storageState } from "./pairing.ts";
 
 requireDisposableHost();
 
 await chooseRun(
-  RUNTIMES.flatMap((runtime) => [portVariable(runtime, "DAEMON"), portVariable(runtime, "WEB")]),
+  RUNTIMES.flatMap((runtime) => [
+    portVariable(runtime, "DAEMON"),
+    portVariable(runtime, "WEB"),
+    portVariable(runtime, "APP"),
+  ]),
 );
 
 // Where the page launches agents: the real Claude Code, pinned in this package, started with no
@@ -21,10 +32,16 @@ await chooseRun(
 const claudeBin = fileURLToPath(new URL("node_modules/.bin", import.meta.url));
 
 /**
- * What one daemon and its dev proxy run with. Its config names its runtime, so it doesn't depend
+ * What one daemon and its dev servers run with. Its config names its runtime, so it doesn't depend
  * on the default.
  */
-function daemonEnv({ runtime, home, daemonPort, webPort }: E2eDaemon): Record<string, string> {
+function daemonEnv({
+  runtime,
+  home,
+  daemonPort,
+  webPort,
+  appPort,
+}: E2eDaemon): Record<string, string> {
   // Private, as a daemon's home is.
   mkdirSync(home, { recursive: true, mode: 0o700 });
   mkdirSync(join(home, "config"), { recursive: true });
@@ -34,6 +51,7 @@ function daemonEnv({ runtime, home, daemonPort, webPort }: E2eDaemon): Record<st
     BAZHEN_HOME: home,
     BAZHEN_PORT: String(daemonPort),
     BAZHEN_WEB_PORT: String(webPort),
+    BAZHEN_APP_PORT: String(appPort),
     // With no external origin, "auto" asks no browser to pair; the suite pairs, as a phone would.
     BAZHEN_PAIRING: "always",
     // A `claude` that runs a program a spec queued as the next agent, or else Claude Code.
@@ -84,6 +102,11 @@ export default defineConfig<object, DaemonOptions>({
       {
         command: runCommand(env, ["make", "-C", "../..", "web-dev"]),
         url: webOrigin(daemon),
+        reuseExistingServer: false,
+      },
+      {
+        command: runCommand(env, ["make", "-C", "../..", "web-app-dev"]),
+        url: appOrigin(daemon),
         reuseExistingServer: false,
       },
     ];

@@ -22,7 +22,7 @@ export interface SocketEvents {
 
 /**
  * Everything the client reaches outside itself, so a test runs it with no network and no real
- * time. The host builds the browser's.
+ * time. The entry, `src/main.tsx`, builds the browser's.
  */
 export interface ClientEnv {
   fetch(path: string, init?: RequestInit): Promise<Response>;

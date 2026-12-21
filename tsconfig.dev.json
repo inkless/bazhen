@@ -11,7 +11,8 @@
     "tests/support/*.ts",
     "tests/e2e/support/*.ts",
     "scripts/*.ts",
-    "apps/poc/vite.config.ts"
+    "apps/poc/vite.config.ts",
+    "apps/web/vite.config.ts"
   ],
   "references": [
     {
@@ -22,6 +23,9 @@
     },
     {
       "path": "apps/poc"
+    },
+    {
+      "path": "apps/web"
     }
   ]
 }

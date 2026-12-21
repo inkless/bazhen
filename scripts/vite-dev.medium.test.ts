@@ -1,5 +1,6 @@
-// The web dev server as `make dev` runs it, its own config and plugins included, in front of a
-// stub daemon: what it refuses must never reach the daemon, over HTTP or as a WebSocket.
+// Each web dev server as make runs it, its own config and plugins included, in front of a stub
+// daemon: what it refuses must never reach the daemon, over HTTP or as a WebSocket. The proof of
+// concept's and the new app's share their plugins, and each is held to all of it.
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { request, createServer, type Server } from "node:http";
@@ -12,8 +13,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 type Vite = typeof import("../apps/poc/node_modules/vite/dist/node/index.js");
 type DevServer = Awaited<ReturnType<Vite["createServer"]>>;
 
-const web = fileURLToPath(new URL("../apps/poc/", import.meta.url));
-const vite = new URL("../apps/poc/node_modules/vite/dist/node/index.js", import.meta.url).href;
+/** Each web app's dev server, by its folder, with the variable its config reads its port from. */
+const APPS = [
+  { server: "the web dev server", app: "poc", portVariable: "BAZHEN_WEB_PORT" },
+  { server: "the new app's dev server", app: "web", portVariable: "BAZHEN_APP_PORT" },
+] as const;
 const LAN = "192.168.1.20";
 const STOP_MS = 5000;
 /**
@@ -42,9 +46,6 @@ function setEnv(vars: Record<string, string | undefined>): Record<string, string
   }
   return before;
 }
-
-/** What reached the stub daemon behind the dev server's proxy. */
-const reached: string[] = [];
 
 function listen(server: Server): Promise<number> {
   return new Promise((resolve) =>
@@ -163,7 +164,11 @@ async function ready(port: number, stderr: () => string) {
   }
 }
 
-describe("the web dev server", () => {
+describe.each(APPS)("$server", ({ app, portVariable }) => {
+  const web = fileURLToPath(new URL(`../apps/${app}/`, import.meta.url));
+  const vite = new URL(`../apps/${app}/node_modules/vite/dist/node/index.js`, import.meta.url).href;
+  /** What reached the stub daemon behind the dev server's proxy. */
+  const reached: string[] = [];
   const daemon = createServer((req, res) => {
     reached.push(`GET ${req.url ?? ""}`);
     res.end("{}");
@@ -210,7 +215,7 @@ describe("the web dev server", () => {
       // As `make dev` runs it, not as the test runner it runs in.
       NODE_ENV: "development",
       BAZHEN_PORT: String(daemonPort),
-      BAZHEN_WEB_PORT: undefined,
+      [portVariable]: undefined,
     });
     const loaded: unknown = await import(vite);
     if (!isVite(loaded)) throw new Error(`${vite} isn't Vite's Node API`);
@@ -225,7 +230,7 @@ describe("the web dev server", () => {
     // it. The config reads its port as it loads, so each port tried is a dev server of its own.
     for (let tried = 1; ; tried++) {
       port = await freePort();
-      setEnv({ BAZHEN_WEB_PORT: String(port) });
+      setEnv({ [portVariable]: String(port) });
       const started = await createDevServer({
         root: web,
         configFile: join(web, "vite.config.ts"),
