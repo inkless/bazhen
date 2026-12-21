@@ -13,9 +13,18 @@ import { type AppAction, DEFAULT_BINDINGS } from "./table.ts";
 
 const Handlers = createContext<AppKeyHandlers | null>(null);
 
-/** The app's keys, for everything inside it: one listener, and the handlers its parts register. */
-export function AppKeysProvider({ children }: { children: ReactNode }) {
-  const [handlers] = useState(() => appKeyHandlers((problem) => console.error(problem)));
+/**
+ * The app's keys, for everything inside it: one listener, and the handlers its parts register, in
+ * `handlers` if given, as a story gives them registered up front.
+ */
+export function AppKeysProvider({
+  children,
+  handlers: given,
+}: {
+  children: ReactNode;
+  handlers?: AppKeyHandlers;
+}) {
+  const [handlers] = useState(() => given ?? appKeyHandlers((problem) => console.error(problem)));
   useEffect(
     () =>
       listenForAppKeys(

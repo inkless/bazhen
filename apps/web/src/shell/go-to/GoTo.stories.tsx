@@ -1,6 +1,8 @@
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { useState } from "react";
-import { AppKeysProvider, useAppKey } from "../keys/AppKeys.tsx";
+import { AppKeysProvider } from "../keys/AppKeys.tsx";
+import { appKeyHandlers } from "../keys/listen.ts";
+import type { AppAction } from "../keys/table.ts";
 import { goToSources } from "./go-to.fixture.ts";
 import { GoTo } from "./GoTo.tsx";
 
@@ -8,24 +10,27 @@ export default { title: "GoTo", component: GoTo } satisfies StoryMeta;
 
 const SOURCES = goToSources();
 
-const none = () => undefined;
+const ACTIONS: readonly AppAction[] = [
+  "needs-you",
+  "fleet.focus",
+  "fleet.toggle",
+  "details.toggle",
+  "shortcuts",
+];
 
-/** Makes each of the shell's actions doable, as a large window's shell does. */
-function Actions() {
-  useAppKey("needs-you", none);
-  useAppKey("fleet.focus", none);
-  useAppKey("fleet.toggle", none);
-  useAppKey("details.toggle", none);
-  useAppKey("shortcuts", none);
-  return null;
+/** Each of the shell's actions doable, as a large window's shell makes them, before Go to draws. */
+function largeWindowKeys() {
+  const handlers = appKeyHandlers(() => undefined);
+  for (const action of ACTIONS) handlers.register(action, () => undefined);
+  return handlers;
 }
 
 /** Open as the story draws, so its screenshot is Go to; Escape or the close still close it. */
 function Open() {
   const [isOpen, setOpen] = useState(true);
+  const [handlers] = useState(largeWindowKeys);
   return (
-    <AppKeysProvider>
-      <Actions />
+    <AppKeysProvider handlers={handlers}>
       <GoTo
         isOpen={isOpen}
         onOpenChange={setOpen}
