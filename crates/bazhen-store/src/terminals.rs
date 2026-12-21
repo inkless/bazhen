@@ -1194,6 +1194,38 @@ mod tests {
     use crate::testing::TempDir;
     use crate::{AppendError, Store};
 
+    /// The millisecond a `UUIDv7` id was minted at: its first 48 bits.
+    fn minted_ms(id: &str) -> u64 {
+        let (_, hex) = id.split_once('_').unwrap();
+        u64::from_str_radix(hex.get(..12).unwrap(), 16).unwrap()
+    }
+
+    #[test]
+    fn mints_an_id_of_the_kind_asked_at_the_time_it_is_asked_and_never_the_same_twice() {
+        let dir = TempDir::new("mint");
+        let mut store = Store::open(&dir.db("mint.db")).unwrap();
+        let before = crate::now_ms();
+        let (one, two) = store
+            .write(|w| {
+                Ok::<_, AppendError>((
+                    w.mint::<bazhen_protocol::ids::kind::Task>()?,
+                    w.mint::<bazhen_protocol::ids::kind::Task>()?,
+                ))
+            })
+            .unwrap();
+        let after = crate::now_ms();
+        let at = minted_ms(one.as_str());
+        assert_eq!(
+            (
+                bazhen_protocol::ids::TaskId::parse(one.as_str()).is_some(),
+                (before..=after).contains(&at),
+                one == two
+            ),
+            (true, true, false),
+            "{one:?} at {at}, asked between {before} and {after}"
+        );
+    }
+
     fn locator(generation: &str) -> Record<String> {
         Record::new(
             [

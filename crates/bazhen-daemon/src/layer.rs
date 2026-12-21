@@ -1899,6 +1899,37 @@ mod tests {
     }
 
     #[test]
+    fn mints_a_layer_an_id_of_the_kind_it_asks_for_and_a_new_one_each_time() {
+        let dir = TempDir::new("layer-mint");
+        let writer = layered_store(&dir);
+        let core = RouteCore::new(
+            writer.clone(),
+            writer.owner("notes").unwrap(),
+            "notes",
+            Launcher::default(),
+            Arc::from(Path::new("/config")),
+        )
+        .acting_for(&Caller(None));
+        let (one, two) = runtime()
+            .block_on(core.write(|tx| {
+                Ok::<_, bazhen_store::AppendError>((
+                    tx.mint::<bazhen_protocol::ids::kind::Task>()?,
+                    tx.mint::<bazhen_protocol::ids::kind::Task>()?,
+                ))
+            }))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (
+                bazhen_protocol::ids::TaskId::parse(one.as_str()).is_some(),
+                one == two
+            ),
+            (true, false),
+            "{one:?} then {two:?}"
+        );
+    }
+
+    #[test]
     fn streams_the_event_a_layer_s_job_appends_with_only_the_keys_its_type_streams() {
         let dir = TempDir::new("layer-events");
         let writer = layered_store(&dir);
