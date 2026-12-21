@@ -8,8 +8,9 @@ use crate::tree::Tree;
 
 /// The prefixes of the paths pins skips. xtask's test of its selection holds this list to its
 /// `WEB_PATHS` and to pins' `SKIPPED`.
-pub const WEB_PATHS: [&str; 6] = [
+pub const WEB_PATHS: [&str; 7] = [
     "apps/poc/",
+    "apps/web/",
     "design/",
     "packages/web-ui/",
     "scripts/token-source.",
@@ -85,8 +86,9 @@ mod tests {
 
     #[test]
     fn refuses_a_pinned_tool_or_an_install_named_under_the_web() {
-        let [web, design, kit, source, tokens, _] = WEB_PATHS;
+        let [web, app, design, kit, source, tokens, _] = WEB_PATHS;
         let readme = format!("{web}README.md");
+        let module = format!("{app}src/a.ts");
         let notes = format!("{design}notes.md");
         let widget = format!("{kit}src/a.tsx");
         let script = format!("{tokens}ts");
@@ -94,6 +96,7 @@ mod tests {
         assert_eq!(
             found(&[
                 (readme.clone(), "# Web\n\nRun cargo-nextest first.\n"),
+                (module.clone(), "// cargo install x\n"),
                 (notes.clone(), "uses: taiki-e/install-action@v2\n"),
                 (widget.clone(), "// cargo-nextest\n"),
                 (script.clone(), "// cargo install x\n"),
@@ -101,6 +104,7 @@ mod tests {
             ]),
             [
                 (readme, Some(3)),
+                (module, Some(1)),
                 (notes, Some(1)),
                 (widget, Some(1)),
                 (test, Some(1)),

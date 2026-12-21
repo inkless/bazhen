@@ -7,9 +7,10 @@
 //! binary its code runs (`RUNS`), and every crate whose tests use one of those, through a
 //! dev-dependency or a binary they run (`TESTED_WITH`); with the tests that read every file of
 //! the repository (`READERS`). api and e2e run when a crate they build changed. A change to
-//! the web client or the design runs e2e, and of Rust only the tests that read it: `READERS`,
-//! and those `WEB_READ_BY` names. api runs too when it changes what `make dev` starts;
-//! the gallery job, which draws the client's stories, runs for a change to the client or the design,
+//! the web clients or the design runs, of Rust, only the tests that read it: `READERS`, and
+//! those `WEB_READ_BY` names; and e2e, unless it is to what no browser suite reads yet
+//! (`UNBROWSED`). api runs too when it changes what `make dev` starts; the gallery job, which
+//! draws the client's stories, runs for a change to the client or the design but `UNBROWSED`,
 //! or to the rail that runs them. A change to the browser suite, `tests/e2e`, runs e2e and the
 //! gallery, and of Rust only `READERS`.
 //! A crate's fuzz crate is built when a member its manifest names by path is one whose build
@@ -61,14 +62,20 @@ const DOCS_DIRS: [&str; 3] = ["docs/", "site/", ".agents/skills/"];
 /// embeds or lists them, so of Rust only the readers that read them, and those `WEB_READ_BY`
 /// names, run for them. e2e drives the client. Kept so by
 /// `names_every_crate_source_that_reads_the_web_client_or_the_design`.
-const WEB_PATHS: [&str; 6] = [
+const WEB_PATHS: [&str; 7] = [
     "apps/poc/",
+    "apps/web/",
     "design/",
     "packages/web-ui/",
     "scripts/token-source.",
     "scripts/tokens.",
     "scripts/tokens-web.",
 ];
+
+/// Of `WEB_PATHS`, what no browser suite reads yet: e2e and the gallery build, serve and drive the
+/// POC and the design system, so a change here alone runs neither. The standards' list, which
+/// refuses what builds, serves or drives a suite naming one of them (`browsed.rs`), is the same.
+const UNBROWSED: [&str; 1] = ["apps/web/"];
 
 fn in_web(path: &str) -> bool {
     WEB_PATHS.iter().any(|p| path.starts_with(p))
@@ -853,7 +860,7 @@ pub(crate) fn select(
             }
             Place::Docs => {}
             Place::Web => {
-                web = true;
+                web |= !UNBROWSED.iter().any(|p| path.starts_with(p));
                 dev_server |= starts_dev_server(path);
             }
             Place::Reaches(reach) => reached.push(reach),
@@ -1445,6 +1452,53 @@ mod tests {
     }
 
     #[test]
+    fn runs_census_alone_for_a_change_to_the_new_app() {
+        let selection = on_pr(&[
+            "apps/web/src/client/client.ts",
+            "apps/web/src/client/client.test.ts",
+            "apps/web/package.json",
+            "apps/web/vite.config.ts",
+            "apps/web/tsconfig.json",
+            "apps/web/index.html",
+        ]);
+        assert_eq!(
+            (
+                selection.rust,
+                selection.api,
+                selection.e2e,
+                selection.gallery,
+                selection.gates,
+                selection.fuzz
+            ),
+            (
+                only(&["bazhen-falsify::census"]),
+                false,
+                false,
+                false,
+                false,
+                only(&[])
+            )
+        );
+    }
+
+    #[test]
+    fn runs_a_crate_changed_with_the_new_app_as_it_would_alone() {
+        let leaf = ["crates/bazhen-leaf/src/lib.rs"];
+        let alone = on_pr(&leaf);
+        let with_app = on_pr(&[leaf[0], "apps/web/index.html", "apps/web/package.json"]);
+        assert_eq!(
+            (
+                &with_app.rust,
+                with_app.api,
+                with_app.e2e,
+                with_app.gallery,
+                with_app.gates
+            ),
+            (&alone.rust, alone.api, alone.e2e, alone.gallery, true)
+        );
+    }
+
+    #[test]
     fn runs_a_crate_changed_with_the_web_client_as_it_would_alone() {
         let leaf = ["crates/bazhen-leaf/src/lib.rs"];
         let alone = on_pr(&leaf);
@@ -1933,9 +1987,26 @@ mod tests {
         assert_eq!(leaving, ["../a", "./../b", "../c", "../d", "../e"]);
     }
 
-    /// Where a crate's source may name `apps/poc`, `design/` or `"apps"`: `(file, what the line
-    /// holds, why)`. Each reads nothing of `WEB_PATHS` that `WEB_READ_BY` doesn't name.
-    const WEB_MENTIONS: [(&str, &str, &str); 28] = [
+    /// Where a crate's source may name `apps/poc`, `apps/web`, `packages/web-ui`, `design/` or
+    /// `"apps"`: `(file, what the line holds, why)`. Each reads nothing of `WEB_PATHS` that
+    /// `WEB_READ_BY` doesn't name.
+    const WEB_MENTIONS: [(&str, &str, &str); 36] = [
+        (
+            "crates/bazhen-standards/src/browsed.rs",
+            "\"apps/web/\"",
+            "what no browser suite reads, where the standards refuse a suite naming it; its tests \
+             read none",
+        ),
+        (
+            "crates/bazhen-standards/src/browsed.rs",
+            "const READ:",
+            "what the standards read for a suite naming an app none reads; its tests read none",
+        ),
+        (
+            "crates/bazhen-standards/src/browsed.rs",
+            "const SOURCE:",
+            "the POC's source, which the standards skip there; its tests read none",
+        ),
         (
             "crates/bazhen-holder-proto/src/terminal_colours.rs",
             "// Generated by `make tokens` from design/tokens/terminal/",
@@ -1949,7 +2020,17 @@ mod tests {
         ),
         (
             "crates/bazhen-standards/src/web_tools.rs",
+            "\"apps/web/\",",
+            "what pins skips, where the standards refuse a tool named; its tests read none",
+        ),
+        (
+            "crates/bazhen-standards/src/web_tools.rs",
             "\"design/\",",
+            "what pins skips, where the standards refuse a tool named; its tests read none",
+        ),
+        (
+            "crates/bazhen-standards/src/web_tools.rs",
+            "\"packages/web-ui/\",",
             "what pins skips, where the standards refuse a tool named; its tests read none",
         ),
         (
@@ -1974,8 +2055,23 @@ mod tests {
         ),
         (
             "crates/bazhen-xtask/tests/pins.rs",
+            "\"apps/web/\",",
+            "what its scan skips, and reads none of",
+        ),
+        (
+            "crates/bazhen-xtask/tests/pins.rs",
             "\"design/\",",
             "what its scan skips, and reads none of",
+        ),
+        (
+            "crates/bazhen-xtask/tests/pins.rs",
+            "\"packages/web-ui/\",",
+            "what its scan skips, and reads none of",
+        ),
+        (
+            "crates/bazhen-falsify/src/binaries.rs",
+            "`packages/web-ui/src/*`",
+            "a doc comment's example of a package's exports: it reads none",
         ),
         (
             "crates/bazhen-xtask/tests/pins.rs",
@@ -2155,16 +2251,18 @@ mod tests {
                 .any(|(f, holds, _)| *f == file && line.contains(holds))
         };
         let mentions = text.lines().enumerate().filter(|(_, line)| {
-            let named = ["apps/poc", "design/"].iter().any(|dir| {
-                line.match_indices(dir).any(|(at, _)| {
-                    !line
-                        .get(..at)
-                        .unwrap_or_default()
-                        .chars()
-                        .next_back()
-                        .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-                })
-            });
+            let named = ["apps/poc", "apps/web", "design/", "packages/web-ui"]
+                .iter()
+                .any(|dir| {
+                    line.match_indices(dir).any(|(at, _)| {
+                        !line
+                            .get(..at)
+                            .unwrap_or_default()
+                            .chars()
+                            .next_back()
+                            .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                    })
+                });
             // A path ending at the apps folder, which one to the client can be joined onto, or at
             // the design, as `../../apps`; one into the design; or a token script's name, which
             // joins onto `scripts`.
@@ -2244,6 +2342,15 @@ mod tests {
         );
     }
 
+    // A change to an `UNBROWSED` app runs no browser suite, so the standards, which run on every
+    // change, refuse a suite that names one: their list must be the same one.
+    #[test]
+    fn holds_the_standards_check_of_browser_suites_to_what_they_dont_read() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let standards = fs::read_to_string(root.join("bazhen-standards/src/browsed.rs")).unwrap();
+        assert_eq!(listed(&standards, "UNBROWSED"), UNBROWSED);
+    }
+
     // pins skips `WEB_PATHS`, so the standards, which run on every change, refuse a tool named
     // there: their list must be the same one.
     #[test]
@@ -2300,6 +2407,8 @@ mod tests {
         for read in [
             "const T: &str = include_str!(\"../../../design/tokens.json\");",
             "let p = root.join(\"apps/poc/package.json\");",
+            "let p = checkout.join(\"apps/web/dist\");",
+            "let p = root.join(\"packages/web-ui/src/tokens.generated.css\");",
             "let p = root.join(\"apps\").join(\"web\");",
             "let p = root.join(\"apps/\").join(\"web\");",
             "let p = root.join(\"design\").join(\"x\");",
@@ -2344,7 +2453,12 @@ mod tests {
     /// Where a crate's source may name the browser suite, `E2E_SUITE`: `(file, what the line
     /// holds, why)`, an empty hold standing for every line. Each reads nothing of the suite of
     /// this repository but as one of `READERS`.
-    const E2E_MENTIONS: [(&str, &str, &str); 23] = [
+    const E2E_MENTIONS: [(&str, &str, &str); 24] = [
+        (
+            "crates/bazhen-standards/src/browsed.rs",
+            "const READ:",
+            "what the standards read for a suite naming an app none reads; its tests read none",
+        ),
         (
             "crates/bazhen-falsify/src/moved_targets.rs",
             "\"tests/e2e/x.rs\"",

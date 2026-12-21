@@ -3,6 +3,7 @@
 
 pub mod appended;
 pub mod attributes;
+pub mod browsed;
 pub mod capped;
 pub mod children;
 pub mod compiled;
@@ -96,6 +97,7 @@ pub fn check(
     out.extend(workflows::failures(tree, &makefile.targets));
     out.extend(context::failures(tree));
     out.extend(web_tools::failures(tree));
+    out.extend(browsed::failures(tree));
     out.extend(manifests::failures(tree));
     let sources = Sources::read(tree);
     out.extend(sources.failures.iter().cloned());
