@@ -49,6 +49,19 @@ function typeInto(row: Element, value: string) {
   });
 }
 
+/** The refusals the toasts say, leaving out one sliding away as it closes. */
+const refusals = () =>
+  [...document.querySelectorAll(".toast:not([data-exiting]) [role=alert]")].map((e) =>
+    e.textContent?.trim(),
+  );
+
+/** The toasts' region, which mounts beside the page. */
+function toastRegion() {
+  const region = document.querySelector(".toasts");
+  if (region === null) throw new Error("no toasts");
+  return region;
+}
+
 /** The button named `label` in `within`. */
 function buttonIn(within: ParentNode, label: string) {
   const button = [...within.querySelectorAll("button")].find((b) => b.textContent === label);
@@ -151,14 +164,29 @@ describe("NeedsYouScreen", () => {
     ]);
   });
 
-  it("shows a refusal on its row, and a retry posts under the same key", async () => {
-    const { fake, sub, press, row, text } = screen(refused);
+  it("says a refusal in a toast, offers the row's actions again, and retries under one key", async () => {
+    const { fake, sub, press, row } = screen(refused);
     act(() => fake.view(sub(1), needsBody([needRow("a", { actions: ["dismiss"] })])));
     await press("Dismiss");
-    const shown = text("[data-need] [role=alert]").length;
-    await press("Try again", row("a"));
+    const said = refusals();
+    const offered = buttonIn(row("a"), "Dismiss").hasAttribute("data-disabled");
+    await press("Try again", toastRegion());
     const keys = keysOf(fake.sent);
-    expect([shown, keys.length, new Set(keys).size]).toEqual([1, 2, 1]);
+    expect([said, offered, keys.length, new Set(keys).size]).toEqual([
+      ["Dismiss didn't go through."],
+      false,
+      2,
+      1,
+    ]);
+  });
+
+  it("closes a refusal's toast once its row is gone", async () => {
+    const { fake, sub, press } = screen(refused);
+    act(() => fake.view(sub(1), needsBody([needRow("a", { actions: ["dismiss"] })])));
+    await press("Dismiss");
+    const said = refusals();
+    act(() => fake.changes(sub(1), [{ op: "drop", list: "open", id: "a" }]));
+    expect([said, refusals()]).toEqual([["Dismiss didn't go through."], []]);
   });
 
   it("sends a reply's text", async () => {

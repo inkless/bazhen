@@ -296,7 +296,9 @@ page is sized to what the window shows and never scrolls; each region scrolls in
 centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one overlay root and the
 `Toasts` region. Every overlay mounts in the page's `#overlays`, beside the app's `#root`, so
 behind a modal React Aria hides the whole root. Screens register keys with `useAppKey`. While a
-modal is open every app key stands down, and Escape and the dialog's own keys answer it. When a
+modal is open every app key stands down, and Escape and the dialog's own keys answer it. Screens
+show a toast with `useToast()`, whose `show` answers its key and `close` takes it away; a refusal of
+a person's action is one, with Try again, rather than words on what they pressed. When a
 move, or an overlay closing, leaves focus on the page, the shell puts it on the centre.
 
 **A terminal open in several views.** One view holds the lease: only its keys reach the program.
@@ -318,9 +320,10 @@ type Async<T> =
 
 Four web-ui pieces draw it, the same way on every screen: a skeleton for `loading` (none under
 300 ms, `Skeleton`), an empty state with what to do next (`EmptyState`), an error with Retry and
-the daemon's words made plain (`ErrorState`), and one app-wide offline banner over stale data
-_(planned)_. No screen uses Suspense for the daemon's
-data.
+the daemon's words made plain (`ErrorState`), and one app-wide banner over stale data, at the
+head of the centre, while the daemon can't be reached or refuses this browser (`useConnection()`).
+A daemon of another build gets a toast that stays, with Reload. No screen uses Suspense for the
+daemon's data.
 
 **The budget, at 100 agents and 20 changes a second:**
 

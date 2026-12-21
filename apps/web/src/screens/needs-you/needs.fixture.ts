@@ -3,6 +3,7 @@ import { type ReactNode, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { fakeHost } from "../../host/host.fixture.ts";
 import { HostContext } from "../../host/hooks.ts";
+import { ToastsProvider } from "../../shell/toasts.tsx";
 import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
 
 const MESSAGE = `msg_${"0".repeat(12)}7${"0".repeat(3)}8${"0".repeat(15)}`;
@@ -52,8 +53,8 @@ export function needsBody(
 }
 
 /**
- * A page of its own with stores over a fake client, `answer` making each action's reply, and a
- * fake host. `unmount` ends every page `mount` made; a test file calls it after each test.
+ * A page of its own with stores over a fake client, `answer` making each action's reply, a fake
+ * host, and the shell's toasts. `unmount` ends every page `mount` made; a test file calls it after each test.
  */
 export function mounted() {
   const roots: Root[] = [];
@@ -67,7 +68,11 @@ export function mounted() {
     const render = (node: ReactNode) =>
       act(() =>
         root.render(
-          createElement(HostContext, { value: host.host }, createElement(fake.Provide, null, node)),
+          createElement(
+            HostContext,
+            { value: host.host },
+            createElement(fake.Provide, null, createElement(ToastsProvider, null, node)),
+          ),
         ),
       );
     return { fake, host, element, render };

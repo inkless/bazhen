@@ -91,11 +91,3 @@
   font: var(--typography-field);
   letter-spacing: var(--typography-field-letter-spacing);
 }
-
-.need-failure {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-  color: var(--color-tone-danger-fg);
-}

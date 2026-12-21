@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { HostContext } from "../host/hooks.ts";
 import { fakeHost } from "../host/host.fixture.ts";
 import type { NotifyPermission } from "../host/host.ts";
+import { ToastsProvider } from "../shell/toasts.tsx";
 import { type Serve, fakeSubjects } from "../subjects/subjects.fixture.ts";
 
 export interface FakeAppProps {
@@ -16,7 +17,7 @@ export interface FakeAppProps {
 
 /**
  * The app a story draws a screen in: its subjects over a client with no daemon, which answers as
- * `serve` and `answer` say, and a host with no browser behind it. Each is made once per mount.
+ * `serve` and `answer` say, a host with no browser behind it, and the shell's toasts. Each is made once per mount.
  */
 export function FakeApp({ serve, answer, permission, children }: FakeAppProps) {
   const [app] = useState(() => ({
@@ -26,7 +27,9 @@ export function FakeApp({ serve, answer, permission, children }: FakeAppProps) {
   const { Provide } = app.subjects;
   return (
     <HostContext value={app.host}>
-      <Provide>{children}</Provide>
+      <Provide>
+        <ToastsProvider>{children}</ToastsProvider>
+      </Provide>
     </HostContext>
   );
 }
