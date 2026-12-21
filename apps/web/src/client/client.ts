@@ -141,6 +141,8 @@ export function createClient(env: ClientEnv): Client {
   let steady: number | null = null;
   let watch: number | null = null;
   let watchDue = 0;
+  /** Whether the daemon's health was asked since the socket was last up. */
+  let probedDown = false;
   /** Whether the page was hidden at any time since the pending watch was set. */
   let hiddenWhileWatching = false;
   let unlisten: (() => void)[] = [];
@@ -180,12 +182,21 @@ export function createClient(env: ClientEnv): Client {
    * Asks the daemon's health: tells of another build, and through `request` of a 401, which a
    * socket's upgrade gets but the page can't see.
    */
-  function probe(): void {
+  function probe(down = false): void {
+    /** A probe while the socket is down counts once it reached the daemon, whatever it said. */
+    const reached = () => {
+      if (down && !up) probedDown = true;
+    };
     get("/v1/health", HealthResponse).then(
       (health) => {
+        reached();
         if (health.protocolId !== env.protocol) tell(anotherBuild, undefined);
       },
-      (err: unknown) => env.log("the daemon's health couldn't be read", err),
+      (err: unknown) => {
+        if (down && err instanceof ProblemError && err.problem === UNREACHABLE) return;
+        reached();
+        env.log("the daemon's health couldn't be read", err);
+      },
     );
   }
 
@@ -227,6 +238,7 @@ export function createClient(env: ClientEnv): Client {
       open() {
         if (!mine()) return;
         opened = up = true;
+        probedDown = false;
         steady = env.setTimeout(() => {
           steady = null;
           delay = FIRST_RETRY_MS;
@@ -242,7 +254,7 @@ export function createClient(env: ClientEnv): Client {
       close(code) {
         if (!mine()) return;
         lost();
-        if (!opened || code === POLICY_CLOSE) probe();
+        if ((!opened || code === POLICY_CLOSE) && !probedDown) probe(true);
       },
     });
   }
@@ -326,6 +338,7 @@ export function createClient(env: ClientEnv): Client {
       if (running) return;
       running = true;
       stopped = false;
+      probedDown = false;
       delay = FIRST_RETRY_MS;
       unlisten = [env.onOnline(now), env.onVisibility(seen)];
       look();

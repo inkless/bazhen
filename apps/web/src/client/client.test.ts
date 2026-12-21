@@ -124,6 +124,10 @@ function healthOf(protocolId: string): Response {
   return Response.json({ appVersion: "1", protocolId, runtimes: [], status: "ok" });
 }
 
+function unpaired(): Response {
+  return Response.json({ error: "unpaired", message: "pair this browser" }, { status: 401 });
+}
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** The problem a request rejected with. */
@@ -194,29 +198,47 @@ describe("createClient's requests", () => {
     expect(told).toBe(1);
   });
 
-  it("asks the daemon's health when a socket closes on policy or never opens, to hear of a 401", async () => {
-    const fake = fakePage();
+  it("asks the daemon's health once a down period, when a socket closes on policy or never opens, to hear of a 401", async () => {
+    const fake = fakePage(unpaired);
     const client = createClient(fake.env);
     let told = 0;
     client.onUnpaired(() => told++);
     client.start();
-    fake.last().events.open();
+    fake.last().events.close(FAILED);
     await settle();
-    fake.page.routes.set("/v1/health", () =>
-      Response.json({ error: "unpaired", message: "pair this browser" }, { status: 401 }),
-    );
-    fake.last().events.close(AWAY);
-    await settle();
-    const quiet = told;
-    fake.advance(FIRST_RETRY_MS);
-    fake.last().events.open();
-    fake.last().events.close(POLICY_CLOSE);
-    await settle();
-    const cut = told;
     fake.advance(LAST_RETRY_MS);
     fake.last().events.close(FAILED);
     await settle();
-    expect([quiet, cut, told]).toEqual([0, 2, 3]);
+    const down = told;
+    fake.page.routes.set("/v1/health", () => healthOf(PAGE));
+    fake.advance(LAST_RETRY_MS);
+    fake.last().events.open();
+    fake.last().events.close(AWAY);
+    await settle();
+    const away = told;
+    fake.advance(LAST_RETRY_MS);
+    fake.last().events.open();
+    await settle();
+    fake.page.routes.set("/v1/health", unpaired);
+    fake.last().events.close(POLICY_CLOSE);
+    await settle();
+    expect([down, away, told]).toEqual([1, 1, 2]);
+  });
+
+  it("asks the daemon's health again while it can't be reached, and hears a 401 once it can", async () => {
+    const fake = fakePage(unpaired);
+    fake.page.routes.delete("/v1/health");
+    const client = createClient(fake.env);
+    let told = 0;
+    client.onUnpaired(() => told++);
+    client.start();
+    fake.last().events.close(FAILED);
+    await settle();
+    fake.advance(LAST_RETRY_MS);
+    fake.page.routes.set("/v1/health", unpaired);
+    fake.last().events.close(FAILED);
+    await settle();
+    expect(told).toBe(1);
   });
 });
 
@@ -338,6 +360,42 @@ describe("createClient's reconnect", () => {
     ]);
   });
 
+  it("keeps backing off when a socket drops before it was up for a while", () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    client.start();
+    fake.last().events.open();
+    fake.advance(STEADY_MS / 10);
+    const waits: number[] = [];
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const before = fake.sockets.length;
+      fake.last().events.close(FAILED);
+      let waited = 0;
+      while (fake.sockets.length === before) {
+        fake.advance(100);
+        waited += 100;
+      }
+      waits.push(waited);
+    }
+    expect(waits).toEqual([500, 1000, 2000, 4000, 8000, 16000]);
+  });
+
+  it("starts its backoff again from 500 ms when started again", () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    client.start();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      fake.last().events.close(FAILED);
+      fake.advance(LAST_RETRY_MS);
+    }
+    client.stop();
+    client.start();
+    fake.last().events.close(FAILED);
+    const before = fake.sockets.length;
+    fake.advance(FIRST_RETRY_MS);
+    expect(fake.sockets.length - before).toBe(1);
+  });
+
   it("tries again from 500 ms after the device comes online, however long the backoff had grown", () => {
     const fake = fakePage();
     const client = createClient(fake.env);
@@ -409,6 +467,21 @@ describe("createClient's reconnect", () => {
     fake.sleep(THROTTLED_MS * 2);
     fake.show(true);
     expect([throttled, fake.sockets.length, fake.at(0).closed]).toEqual([1, 2, true]);
+  });
+
+  it("keeps one watch when the page is shown after sleep, and none once stopped", () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    client.start();
+    fake.last().events.open();
+    fake.advance(STEADY_MS);
+    fake.show(false);
+    fake.sleep(THROTTLED_MS * 2);
+    fake.show(true);
+    fake.last().events.open();
+    const running = fake.timers();
+    client.stop();
+    expect([running, fake.timers()]).toEqual([3, 0]);
   });
 
   it("ignores what a socket it replaced says afterwards", () => {
