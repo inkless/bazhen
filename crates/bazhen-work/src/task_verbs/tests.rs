@@ -1121,6 +1121,44 @@ fn lifts_what_a_store_left_stranded_at_start_and_nothing_a_second_time() {
 }
 
 #[test]
+fn ends_at_start_what_an_ended_agent_still_holds_and_nothing_again_on_the_next() {
+    let f = fixture();
+    let task = made(&f, "c", "b");
+    let held = granted_id(&assign_as(&f, None, &task, "a", f.peer.as_str(), "worker"));
+    let kept = granted_id(&assign_as(&f, None, &task, "a2", f.to.as_str(), "worker"));
+    // The peer's close was recorded, and the hook that would have ended its work wasn't.
+    let peer = f.peer.as_str().to_owned();
+    sql(&f, move |db| {
+        db.execute(
+            "UPDATE agent_sessions SET state = 'closed' WHERE id = ?",
+            [peer],
+        )
+    });
+    let events = |f: &Fixture| -> i64 {
+        sql(f, |db| {
+            db.query_row("SELECT count(*) FROM events", (), |row| row.get(0))
+        })
+    };
+    let ended = |f: &Fixture, id: &str| {
+        assignments(f)
+            .into_iter()
+            .find(|row| row.0 == id)
+            .map(|row| (row.1, row.2))
+    };
+    f.started();
+    let once = (ended(&f, &held), ended(&f, &kept), events(&f));
+    f.started();
+    assert_eq!(
+        (once.0, once.1, events(&f)),
+        (
+            Some(("ended".to_owned(), Some("agent_closed".to_owned()))),
+            Some(("active".to_owned(), None)),
+            once.2
+        )
+    );
+}
+
+#[test]
 fn refuses_an_agent_that_cant_unassign_where_the_human_can() {
     let f = fixture();
     let task = made(&f, "c", "b");

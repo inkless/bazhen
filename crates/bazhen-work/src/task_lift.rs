@@ -3,6 +3,7 @@
 //! holding.
 
 use bazhen_daemon::layer::{AppendError, HookError, LayerTx, Undelivered};
+use bazhen_protocol::agents::AgentState;
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::tasks::AssignmentEndReason;
 
@@ -143,6 +144,63 @@ pub(crate) fn on_close(
     Ok(event_ids)
 }
 
+/// Ends what agents that have ended still hold, as their end would have had its hook not failed:
+/// their assignments, and those granted under them, as of the newest event, telling each agent
+/// whose line that ends. What it strands, the start's lift lifts. It finds nothing to end once it
+/// has run, so each start runs it again to no effect.
+///
+/// # Errors
+///
+/// [`LiftError`].
+fn end_held_by_the_ended(tx: &LayerTx<'_>) -> Result<(), LiftError> {
+    let holders: Vec<String> = tx.query_map(
+        "SELECT DISTINCT agent_session_id FROM assignments WHERE state = 'active'",
+        (),
+        |row| row.get(0),
+    )?;
+    let gone = [AgentState::Closed, AgentState::Failed].map(AgentState::as_str);
+    let mut ended = Vec::new();
+    for holder in holders {
+        let state = tx.reads().agent_state(&holder)?;
+        if state.is_some_and(|state| gone.contains(&state.as_str()))
+            && let Some(agent) = AgentId::parse(&holder)
+        {
+            ended.push(agent);
+        }
+    }
+    if ended.is_empty() {
+        return Ok(());
+    }
+    let event = tx.reads().latest_event_id()?;
+    let mut held = Vec::new();
+    for agent in &ended {
+        held.extend(
+            TaskReads(tx)
+                .active_assignments_of(agent)?
+                .into_iter()
+                .map(|a| a.id),
+        );
+    }
+    let under = TaskReads(tx).active_under(&held)?;
+    let reason = AssignmentEndReason::AgentClosed.as_str();
+    for agent in &ended {
+        end_assignments(tx, event, "agent_session_id", agent.as_str(), reason)?;
+    }
+    end_descendants(tx, event)?;
+    let mut to = Vec::new();
+    for under in under {
+        let task = TaskReads(tx)
+            .task(&under.task_id)?
+            .ok_or_else(|| LiftError::NoTask(under.task_id.to_string()))?;
+        to.push(Tell {
+            body: line_ended_mail(&task),
+            agent: under.agent_id,
+        });
+    }
+    tell(tx, event, to, None)?;
+    Ok(())
+}
+
 /// Lifts what the store was left holding stranded, before the daemon takes any command: by a
 /// daemon that stopped between writes of its own, or one that didn't lift in each. Its mail goes
 /// once the start's write commits. A lift that outruns its bound is logged, and what it lifted is
@@ -152,6 +210,7 @@ pub(crate) fn on_close(
 ///
 /// [`LiftError`]; the daemon logs it, keeps nothing the lift wrote, and starts all the same.
 pub(crate) fn at_start(tx: &LayerTx<'_>) -> Result<(), HookError> {
+    end_held_by_the_ended(tx)?;
     if lift_stranded(tx)?.outran {
         tracing::warn!("bazhen: subtasks are still stranded after lifting every level");
     }
