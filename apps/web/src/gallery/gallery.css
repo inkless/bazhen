@@ -52,8 +52,12 @@
   padding: var(--space-12);
 }
 
-/* A phone's width, so two panes sit side by side beside the sidebar on a laptop. */
+/*
+ * A phone's width, so two panes sit side by side beside the sidebar on a laptop. Each pane contains
+ * its layout, so what a story fixes to the window, such as its toasts, sits in its own pane.
+ */
 .gallery-pane {
+  contain: layout;
   display: flex;
   flex: 1 1 390px;
   flex-direction: column;
