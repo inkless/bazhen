@@ -19,6 +19,8 @@ export interface Host {
   readonly platform: Platform;
   readonly capabilities: ReadonlySet<Capability>;
   notifyPermission(): NotifyPermission;
+  /** Whether the page is in sight now: a notification of what it shows would only repeat it. */
+  shown(): boolean;
   /**
    * Asks the person to let the page notify, answering what they chose. Call it from a click or a
    * key press: a browser refuses, or ignores, an ask that no gesture of the person's started.
@@ -74,6 +76,7 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
     platform: { host: "browser", os: osOf(win.navigator.platform) },
     capabilities,
     notifyPermission: permission,
+    shown: () => win.document.visibilityState === "visible",
     askToNotify: async () =>
       notifications === undefined ? "unsupported" : notifications.requestPermission(),
     notify(heading, body, route) {

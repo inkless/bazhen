@@ -108,6 +108,15 @@ describe("browserHost", () => {
     ]).toEqual([["badge", "copy", "download", "openExternal"], true, "unsupported"]);
   });
 
+  it("says whether the page is shown, as the browser says it now", () => {
+    const win = page();
+    const host = browserHost(win);
+    const state = vi.spyOn(win.document, "visibilityState", "get").mockReturnValue("visible");
+    const shown = host.shown();
+    state.mockReturnValue("hidden");
+    expect([shown, host.shown()]).toEqual([true, false]);
+  });
+
   it("saves a file through a link that downloads it", () => {
     const win = page();
     const clicked: string[] = [];
