@@ -151,6 +151,9 @@ screen lands once its view does.
   another closes, then opens.
 - The daemon sends whole views a cap at a time as the socket drains, so a page that opens, or
   reopens after a reconnect, many large views at once isn't closed for holding too much unsent.
+  A view whose changes come while the socket is at its cap is sent whole again once it drains,
+  and only that view: the socket's other views keep their changes, up to half the cap of them
+  while it owes a view, so they can't keep it from draining to the views it owes.
 - Each `open` carries a generation the client picks, and every frame for it echoes it, so the
   client drops every frame for any open but its latest.
 - `useView(ref, select)` is the store's hook, over a `viewRef(name, args)`; subject hooks wrap it;
