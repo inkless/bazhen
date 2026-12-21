@@ -13,9 +13,9 @@ use tokio::process::Command;
 
 use super::{
     CapsRefused, Containment, Enforced, MIN_SYSTEMD, ProbeReading, SIZE_MAX, Scoped,
-    TERMINALS_SLICE, TerminalCaps, delegating_probe_script, mem_total, memory_max_refusal,
-    parse_probe, percentage, scope_args, size_bytes, swap_max_refusal, systemd_version,
-    terminal_properties, unique_unit,
+    TERMINALS_SLICE, TerminalCaps, delegating_probe_script, delegation, mem_total,
+    memory_max_refusal, parse_probe, percentage, scope_args, size_bytes, swap_max_refusal,
+    systemd_version, terminal_properties, unique_unit,
 };
 use crate::group::{Ended, Ran, run_kept};
 
@@ -203,10 +203,10 @@ async fn probe_caps(caps: &TerminalCaps, deps: &impl ProbeDeps) -> Containment {
         Ok(enforced) => enforced,
         Err(why) => return uncontained(why),
     };
-    if reading.delegated.as_deref() != Some("yes") {
+    if let Err(why) = delegation(&reading) {
         return uncontained(format!(
             "systemd {systemd} won't delegate a terminal's scope with its memory controller to \
-             this user, so a holder can't keep its child's cap off itself"
+             this user, so a holder can't keep its child's cap off itself{why}"
         ));
     }
     Containment::Scoped(Scoped {

@@ -64,19 +64,72 @@ esac
 
 /// What a probe scope runs whose real scope splits in two, as a terminal's holder and a capped run
 /// split theirs: `PROBE_SCRIPT`, then `leaves`, made the same way, and `delegated=yes` once they
-/// are: a manager that won't delegate the memory controller refuses a step.
+/// are. A manager that won't delegate the memory controller refuses a step, and the probe prints
+/// `delegated=no: <step>: <what the shell said>`.
+///
+/// The write of `+memory` is tried up to [`MEMORY_TRIES`] times, and a probe that needed more
+/// than one says `delegated=yes after <n> tries`. The kernel refuses that write while the scope's
+/// cgroup holds a task, and `mkdir` is a child the shell starts in that cgroup: `wait` returns
+/// before an exited child has left its cgroup, so for a moment the cgroup still holds it, though
+/// `cgroup.procs` no longer lists it. The fork can't be avoided: sh has no builtin `mkdir`, and the shell needs the
+/// cgroup it makes to move into before the write. A real scope never races, as capped and the
+/// holder start nothing before the same write.
+///
+/// Each step runs in the probe's own shell. Only once one has failed is it repeated in a
+/// command substitution, a child, to read what the shell said: the move must move the shell, and
+/// no child may be left in the scope's cgroup before the write.
 #[must_use]
 pub fn delegating_probe_script(leaves: Leaves) -> String {
     let Leaves { own, child } = leaves;
     format!(
         r#"{PROBE_SCRIPT}case $cg in /?*)
-  {{ mkdir "$mount$cg/{own}" && echo 0 > "$mount$cg/{own}/cgroup.procs" &&
-    echo +memory > "$mount$cg/cgroup.subtree_control" && mkdir "$mount$cg/{child}" &&
-    echo max > "$mount$cg/{child}/memory.max" && echo delegated=yes; }} 2>/dev/null ;;
+  d=$mount$cg
+  nl='
+'
+  no() {{ said=$2; printf 'delegated=no: %s: %s\n' "$1" "${{said%%"$nl"*}}"; }}
+  if ! said=$(mkdir "$d/{own}" 2>&1); then no 'mkdir {own}' "$said"
+  elif ! {{ echo 0 > "$d/{own}/cgroup.procs"; }} 2>/dev/null; then
+    no 'move into {own}' "$({{ echo 0 > "$d/{own}/cgroup.procs"; }} 2>&1)"
+  else
+    tries=0 memory=
+    while [ -z "$memory" ] && [ "$tries" -lt {MEMORY_TRIES} ]; do
+      tries=$((tries + 1))
+      {{ echo +memory > "$d/cgroup.subtree_control"; }} 2>/dev/null && memory=on
+    done
+    if [ -z "$memory" ]; then
+      no "+memory, $tries tries" "$({{ echo +memory > "$d/cgroup.subtree_control"; }} 2>&1)"
+    elif ! said=$(mkdir "$d/{child}" 2>&1); then no 'mkdir {child}' "$said"
+    elif ! {{ echo max > "$d/{child}/memory.max"; }} 2>/dev/null; then
+      no 'uncap {child}' "$({{ echo max > "$d/{child}/memory.max"; }} 2>&1)"
+    elif [ "$tries" -gt 1 ]; then echo "delegated=yes after $tries tries"
+    else echo delegated=yes
+    fi
+  fi ;;
 esac
 :
 "#
     )
+}
+
+/// How many times a delegating probe writes `+memory` before it takes the kernel's refusal as the
+/// manager's: the most a probe on CI's runner needed was 63.
+pub const MEMORY_TRIES: u32 = 10_000;
+
+/// Whether a probe's scope split, from its `delegated` line.
+///
+/// # Errors
+///
+/// When it didn't: what a refusal adds to say why, `: its probe refused at <step>: <what the
+/// shell said>`, or nothing for a probe that named no step.
+pub fn delegation(reading: &ProbeReading) -> Result<(), String> {
+    match reading.delegated.as_deref() {
+        Some("yes") => Ok(()),
+        Some(yes) if yes.starts_with("yes after ") => Ok(()),
+        Some(no) => Err(no
+            .strip_prefix("no: ")
+            .map_or_else(String::new, |why| format!(": its probe refused at {why}"))),
+        None => Err(String::new()),
+    }
 }
 
 /// The memory caps terminals get, as systemd's `MemoryMax=` and `MemorySwapMax=` take them.
@@ -360,10 +413,11 @@ mod tests {
     use rustix::process::Pid;
 
     use super::{
-        CapsRefused, Containment, Enforced, HOLDER_ROOM, Leaves, PROBE_SCRIPT, ProbeDeps,
-        ProbeReading, Scoped, Step, TERMINALS_SLICE, TerminalCaps, delegating_probe_script,
-        in_terminal_scope_by, is_terminal_scope, mem_total, memory_max_refusal, parse_probe,
-        probe_with, scope_args, swap_max_refusal, systemd_version, terminal_scope,
+        CapsRefused, Containment, Enforced, HOLDER_ROOM, Leaves, MEMORY_TRIES, PROBE_SCRIPT,
+        ProbeDeps, ProbeReading, Scoped, Step, TERMINALS_SLICE, TerminalCaps,
+        delegating_probe_script, delegation, in_terminal_scope_by, is_terminal_scope, mem_total,
+        memory_max_refusal, parse_probe, probe_with, scope_args, swap_max_refusal, systemd_version,
+        terminal_scope,
     };
 
     const GIB: u64 = 1 << 30;
@@ -676,6 +730,19 @@ mod tests {
     }
 
     #[test]
+    fn contains_terminals_where_the_probe_split_its_scope_only_after_retrying() {
+        let fake = Fake {
+            probe: reads(&good_reading().replacen(
+                "delegated=yes",
+                "delegated=yes after 7 tries",
+                1,
+            )),
+            ..Fake::new()
+        };
+        assert!(matches!(probe(&caps(), &fake), Ok(Containment::Scoped(_))));
+    }
+
+    #[test]
     fn leaves_oom_policy_out_before_systemd_253_which_would_refuse_it() {
         let fake = Fake {
             version: "systemd 252 (252.1)".into(),
@@ -848,7 +915,7 @@ mod tests {
     #[test]
     fn leaves_them_uncontained_where_the_kernel_shows_another_cap_and_says_why() {
         let good = good_reading();
-        let cases: [(&str, Fake, &str); 5] = [
+        let cases: [(&str, Fake, &str); 6] = [
             (
                 "no cap the manager took",
                 Fake {
@@ -892,6 +959,19 @@ mod tests {
                     ..Fake::new()
                 },
                 "won't delegate a terminal's scope with its memory controller",
+            ),
+            (
+                "a refused step",
+                Fake {
+                    probe: reads(&good.replacen(
+                        "delegated=yes",
+                        "delegated=no: +memory, 10000 tries: sh: 9: echo: I/O error",
+                        1,
+                    )),
+                    ..Fake::new()
+                },
+                "keep its child's cap off itself: its probe refused at +memory, 10000 tries: \
+                 sh: 9: echo: I/O error",
             ),
         ];
         for (name, fake, expected) in cases {
@@ -1296,6 +1376,80 @@ mod tests {
                 "{leaves:?}"
             );
         }
+    }
+
+    /// What a delegating probe prints in a scope where `blocked`, a directory made in the scope
+    /// before it runs, stands where a step writes.
+    fn refused_by(blocked: &str) -> String {
+        let dir = TempDir::new("refused");
+        dir.write("mnt/a.slice/s.scope/memory.max", "3\n");
+        dir.write("cgroup", "0::/a.slice/s.scope\n");
+        std::fs::create_dir(dir.0.join("mnt/a.slice/s.scope").join(blocked)).unwrap();
+        let out = std::process::Command::new(super::PROBE_SHELL)
+            .arg("-c")
+            .arg(delegating_probe_script(Leaves {
+                own: "runner",
+                child: "tests",
+            }))
+            .arg("probe")
+            .arg(dir.0.join("mnt"))
+            .arg(dir.0.join("cgroup"))
+            .env_clear()
+            .output()
+            .unwrap();
+        assert_eq!(
+            (out.status.code(), out.stderr.as_slice()),
+            (Some(0), &b""[..]),
+            "{blocked}"
+        );
+        String::from_utf8(out.stdout).unwrap()
+    }
+
+    #[test]
+    fn a_delegating_probe_names_the_step_that_refused_and_what_the_shell_said() {
+        let refused = |blocked| {
+            refused_by(blocked)
+                .lines()
+                .find_map(|line| line.strip_prefix("delegated=no: ").map(str::to_owned))
+                .unwrap_or_else(|| panic!("{blocked}: no refusal"))
+        };
+        let own = refused("runner");
+        assert!(
+            own.starts_with("mkdir runner: ") && own.ends_with("File exists"),
+            "{own}"
+        );
+        let memory = refused("cgroup.subtree_control");
+        assert!(
+            memory.starts_with(&format!("+memory, {MEMORY_TRIES} tries: "))
+                && memory.ends_with("Is a directory"),
+            "{memory}"
+        );
+        let child = refused("tests");
+        assert!(
+            child.starts_with("mkdir tests: ") && child.ends_with("File exists"),
+            "{child}"
+        );
+    }
+
+    #[test]
+    fn a_probe_delegates_on_a_yes_however_many_tries_and_names_the_step_of_a_no() {
+        let said = |delegated: Option<&str>| {
+            delegation(&ProbeReading {
+                delegated: delegated.map(str::to_owned),
+                ..ProbeReading::default()
+            })
+        };
+        assert_eq!(said(Some("yes")), Ok(()));
+        assert_eq!(said(Some("yes after 63 tries")), Ok(()));
+        assert_eq!(
+            said(Some("no: +memory, 10000 tries: probe: 9: echo: I/O error")),
+            Err(
+                ": its probe refused at +memory, 10000 tries: probe: 9: echo: I/O error".to_owned()
+            )
+        );
+        assert_eq!(said(Some("no")), Err(String::new()));
+        assert_eq!(said(Some("yesterday")), Err(String::new()));
+        assert_eq!(said(None), Err(String::new()));
     }
 
     /// Only an executable file in an absolute directory, as the scope's `systemd-run` is kept.

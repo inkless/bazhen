@@ -5,7 +5,7 @@ use std::io::Read as _;
 use std::time::Duration;
 
 use bazhen_host_guard::scope::{
-    ProbeReading, delegating_probe_script, parse_probe, systemd_version,
+    ProbeReading, delegating_probe_script, delegation, parse_probe, systemd_version,
 };
 use bazhen_rails::SLICE;
 
@@ -51,13 +51,12 @@ pub fn judge_probe(cap: Cap, slice: u64, version: Option<u32>, got: &ProbeReadin
             ));
         }
     }
-    if got.delegated.as_deref() != Some("yes") {
-        return Err(format!(
+    delegation(got).map_err(|why| {
+        format!(
             "systemd {version} won't delegate a run's scope with its memory controller to this \
-             user, so a test killed at its cap could take its runner too"
-        ));
-    }
-    Ok(())
+             user, so a test killed at its cap could take its runner too{why}"
+        )
+    })
 }
 
 /// Six random bytes as hex, for a unit name no other run has.
@@ -296,6 +295,29 @@ mod tests {
                 "{refused}"
             );
         }
+        let named = judged(&ProbeReading {
+            delegated: Some("no: +memory, 10000 tries: /bin/sh: 9: echo: I/O error".to_owned()),
+            ..good()
+        })
+        .unwrap_err();
+        assert!(
+            named.ends_with(
+                "could take its runner too: its probe refused at +memory, 10000 tries: /bin/sh: \
+                 9: echo: I/O error"
+            ),
+            "{named}"
+        );
+    }
+
+    #[test]
+    fn takes_a_scope_whose_probe_split_it_only_after_retrying() {
+        assert_eq!(
+            judged(&ProbeReading {
+                delegated: Some("yes after 63 tries".to_owned()),
+                ..good()
+            }),
+            Ok(())
+        );
     }
 
     #[test]
