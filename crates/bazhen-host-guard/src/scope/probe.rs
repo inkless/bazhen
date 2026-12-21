@@ -13,9 +13,9 @@ use tokio::process::Command;
 
 use super::{
     CapsRefused, Containment, Enforced, MIN_SYSTEMD, ProbeReading, SIZE_MAX, Scoped,
-    TERMINALS_SLICE, TerminalCaps, delegating_probe_script, mem_total, memory_max_refusal,
-    parse_probe, percentage, scope_args, size_bytes, swap_max_refusal, systemd_version,
-    terminal_properties, unique_unit,
+    TERMINALS_SLICE, TerminalCaps, delegating_probe_script, delegation, mem_total,
+    memory_max_refusal, parse_probe, percentage, scope_args, size_bytes, swap_max_refusal,
+    systemd_version, terminal_properties, unique_unit,
 };
 use crate::group::{Ended, Ran, run_kept};
 
@@ -25,8 +25,9 @@ const STEP_TIMEOUT: Duration = Duration::from_secs(10);
 const STDERR_MAX: usize = 2_000;
 /// How far a cap the kernel shows may lie below the bytes asked: it rounds down to a page.
 const PAGE_SLACK: u64 = 64 * 1024;
-/// The shell a probe scope runs, by a path every POSIX system has. The probe uses only its
-/// builtins, since a scope's environment names no `PATH`.
+/// The shell a probe scope runs, by a path every POSIX system has. A scope's environment names no
+/// `PATH`, so the shell finds the commands a delegating probe runs, `mkdir` and, once a write has
+/// failed, `env`, by its own default path.
 pub(super) const PROBE_SHELL: &str = "/bin/sh";
 
 /// How a step of the probe ran: its exit code (`None` for a signal or a failure to start), its
@@ -203,10 +204,10 @@ async fn probe_caps(caps: &TerminalCaps, deps: &impl ProbeDeps) -> Containment {
         Ok(enforced) => enforced,
         Err(why) => return uncontained(why),
     };
-    if reading.delegated.as_deref() != Some("yes") {
+    if let Err(why) = delegation(&reading) {
         return uncontained(format!(
             "systemd {systemd} won't delegate a terminal's scope with its memory controller to \
-             this user, so a holder can't keep its child's cap off itself"
+             this user, so a holder can't keep its child's cap off itself{why}"
         ));
     }
     Containment::Scoped(Scoped {
