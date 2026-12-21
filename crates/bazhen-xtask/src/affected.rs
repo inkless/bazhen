@@ -91,7 +91,7 @@ const WEB_READ_BY: [(&str, &str); 4] = [
     ("apps/poc/src/dev/", "bazhen-xtask::bin/bazhen-xtask"),
 ];
 
-/// Whether `path` is of what `make dev`, which `make test-api` runs, starts vite with: its
+/// Whether `path` is of what `make dev`, which `make test-make-dev` runs, starts vite with: its
 /// config, the modules the config imports (`src/dev/`), its package and the rest outside `src/`.
 fn starts_dev_server(path: &str) -> bool {
     path.strip_prefix("apps/poc/")
@@ -134,9 +134,8 @@ const E2E_SUITE: &str = "tests/e2e/";
 /// do, which every job runs through; but a test of vitest's in `scripts/` itself
 /// (`vitest_test`), which only `check` runs, reaches `CHECK` unless it is here. The token
 /// scripts are of `WEB_PATHS`. Kept so by `places_each_script_by_what_reads_it`.
-pub(crate) const SCRIPTS: [(&str, Reach); 33] = [
+pub(crate) const SCRIPTS: [(&str, Reach); 32] = [
     ("scripts/check-standards.ts", FALSIFY),
-    ("scripts/check.sh", CHECK),
     ("scripts/child-process.ts", FALSIFY),
     ("scripts/e2e-job-limits.ts", CHECK),
     ("scripts/e2e-shards.ts", E2E),
@@ -3641,7 +3640,7 @@ test-e2e: lint
 
     /// The files where the scan reads `make` before a word worked out as the program runs, each
     /// with why that makes no target the scan misses.
-    const MAKE_UNREAD: [(&str, &str); 7] = [
+    const MAKE_UNREAD: [(&str, &str); 8] = [
         (
             "crates/bazhen-daemon/src/run.rs",
             "says it can't make a directory",
@@ -3661,6 +3660,10 @@ test-e2e: lint
         (
             "scripts/token-source.ts",
             "says what a token's components make",
+        ),
+        (
+            "scripts/check.sh",
+            "makes the steps a Makefile line passes it, which `makes_first` reads from that line",
         ),
         ("scripts/xtask.sh", "says it can't make a link or a lock"),
         ("tests/e2e/gallery.spec.ts", "names what the stories make"),

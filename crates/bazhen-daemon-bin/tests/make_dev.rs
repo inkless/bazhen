@@ -1,6 +1,6 @@
 //! `make dev` as a developer's terminal runs it: in a pty, stopped with Ctrl-C. Linux only, for
 //! /proc and util-linux `script`. It signals what make dev started, so it runs only in a sandbox,
-//! and only in nextest's `make-dev` profile (`make test-api`), which builds the release daemon it
+//! and only in nextest's `make-dev` profile (`make test-make-dev`), which builds the release daemon it
 //! runs first: every other profile leaves it out.
 
 #![cfg(target_os = "linux")]
@@ -176,7 +176,7 @@ const MAKE_DEV_BUILDS: [&[&str]; 3] = [
 ];
 
 /// Runs make dev's builds, in the environment make dev gets, before its clock starts, and says on
-/// stderr how long each took and what cargo said, `--quiet` left out. make test-api's own builds
+/// stderr how long each took and what cargo said, `--quiet` left out. make test-make-dev's own builds
 /// run in its whole environment, which cargo builds apart from this one, so the first make dev of
 /// a run rebuilds: here, with the reason `--verbose` gives for each crate, rather than as a start
 /// that never came.

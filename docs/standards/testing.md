@@ -68,8 +68,9 @@ worktree without mounting it) or a CI runner. A disposable host carries a root-o
 `/etc/bazhen-disposable-host`. The api tests check that alone, and CI runs them on Linux and
 macOS; for the e2e tests and `make dev`'s suite the host must also be Linux. Each refuses to
 start anywhere else. Never create that file on a machine you work on. Inside a container or CI
-they are the `make test-rust-all` and `make test-e2e` targets, and `make test-api` for the suite
-of `make dev`. An api test runs on holders. The e2e suite starts one daemon, on holders, as a
+they are the `make test-rust-all` and `make test-e2e` targets, `make test-make-dev` for the suite
+of `make dev`, and `make test-api` for what CI's api job runs: that suite, then the api tests of
+shell integration. An api test runs on holders. The e2e suite starts one daemon, on holders, as a
 Playwright project named for its runtime, and every spec runs on it. Every agent is a real Claude Code, so the `test`
 that `tests/e2e/page.ts` exports closes the agents a test opened when it ends, and every one left
 on its daemon when its worker stops. Each run's containers
