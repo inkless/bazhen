@@ -21,12 +21,27 @@ export const DEVICE = {
   address: "192.168.1.20",
 };
 
-/** An open approval of agent "api", or what `over` makes of it. */
+/** The fields of a row about agent `name`, of `project`. */
+export const agentOf = (name: string, project = "web") => ({
+  agentLabel: name,
+  agentShortLabel: name,
+  project,
+});
+
+/** The fields of a row about no agent: a notice's. */
+export const NOTICE = {
+  source: "notice",
+  agentLabel: null,
+  agentShortLabel: null,
+  project: null,
+} as const;
+
+/** An open approval of agent "api" of "web", or what `over` makes of it. */
 export function needRow(id: string, over: Partial<NeedRow> = {}): NeedRow {
   return {
     actions: [],
     agentId: null,
-    agentLabel: "api",
+    ...agentOf("api"),
     answersInTerminal: false,
     closeText: null,
     closedAt: null,

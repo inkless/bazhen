@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { failureOf } from "./NeedRowView.tsx";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
-import { DEVICE, answered, mounted, needRow, needsBody } from "./needs.fixture.ts";
+import { DEVICE, NOTICE, answered, mounted, needRow, needsBody } from "./needs.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -84,7 +84,7 @@ const posted = (sent: ReturnType<typeof screen>["fake"]["sent"]) =>
 const refused = () => ({ refused: true });
 
 describe("NeedsYouScreen", () => {
-  it("draws each open row in the daemon's order, with its kind, agent, wait and summary", () => {
+  it("draws each open row in the daemon's order, with its kind, project, agent, wait and summary", () => {
     const { fake, text, sub } = screen();
     act(() =>
       fake.view(
@@ -92,7 +92,25 @@ describe("NeedsYouScreen", () => {
         needsBody([needRow("b", { label: "Question", tone: "caution" }), needRow("a")]),
       ),
     );
-    expect(text("[data-need]")).toEqual(["Questionapi5 minAllow b", "Approvalapi5 minAllow a"]);
+    expect(text("[data-need]")).toEqual([
+      "Questionweb \u00b7 api5 minAllow b",
+      "Approvalweb \u00b7 api5 minAllow a",
+    ]);
+  });
+
+  it("says on a row's meta line its agent's project, then the agent, by short id if it has no name", () => {
+    const { fake, text, sub } = screen();
+    const nameless = needRow("b", {
+      agentLabel: "web (3f9a2c)",
+      agentShortLabel: "3f9a2c",
+    });
+    const notice = needRow("n", { ...NOTICE, device: DEVICE });
+    act(() => fake.view(sub(1), needsBody([needRow("a"), nameless, notice])));
+    expect(text("[data-need] .need-where")).toEqual([
+      "web \u00b7 api",
+      "web \u00b7 3f9a2c",
+      "http://bazhen.local:7900 from 192.168.1.20",
+    ]);
   });
 
   it("counts the open rows in its head, and counts again as one goes", () => {
@@ -292,10 +310,9 @@ describe("NeedsYouScreen", () => {
   it("names a pairing notice's device, and dismisses it as a notice", async () => {
     const { fake, sub, press, text } = screen();
     const notice = needRow("n", {
-      source: "notice",
+      ...NOTICE,
       kind: "device_paired",
       label: "Paired",
-      agentLabel: null,
       device: DEVICE,
       actions: ["dismiss"],
     });
@@ -308,8 +325,7 @@ describe("NeedsYouScreen", () => {
   it("names the device of a notice whose dismissal is refused, as it has no agent", async () => {
     const { fake, sub, press } = screen(refused);
     const notice = needRow("n", {
-      source: "notice",
-      agentLabel: null,
+      ...NOTICE,
       device: DEVICE,
       actions: ["dismiss"],
     });
@@ -320,7 +336,7 @@ describe("NeedsYouScreen", () => {
 
   it("tells a device that can't dismiss a notice where it can", () => {
     const { fake, sub, text } = screen();
-    const notice = needRow("n", { source: "notice", agentLabel: null, device: DEVICE });
+    const notice = needRow("n", { ...NOTICE, device: DEVICE });
     act(() => fake.view(sub(1), needsBody([notice])));
     expect(text("[data-need] .need-note")).toEqual([
       `Dismiss it on this machine with bazhen devices dismiss ${DEVICE.id}`,

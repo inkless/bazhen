@@ -2,7 +2,7 @@ import { ShownOnce, Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx
 import type { Serve } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
-import { DEVICE, needRow, needsBody } from "./needs.fixture.ts";
+import { DEVICE, NOTICE, agentOf, needRow, needsBody } from "./needs.fixture.ts";
 
 export default { title: "Needs you", component: NeedsYouScreen } satisfies StoryMeta;
 
@@ -25,13 +25,13 @@ const OPEN = [
   needRow("question", {
     kind: "question",
     label: "Question",
-    agentLabel: "reviewer",
+    ...agentOf("reviewer", "bazhen"),
     actions: ["reply"],
     summary: "Which branch should I rebase onto, main or release/2.4?",
     openedAt: "2026-12-20T09:48:00Z",
   }),
   needRow("terminal", {
-    agentLabel: "docs",
+    ...agentOf("docs", "docs"),
     summary: "Edit README.md",
     answersInTerminal: true,
     openedAt: "2026-12-20T08:30:00Z",
@@ -45,11 +45,10 @@ const OPEN = [
     openedAt: "2026-12-19T16:00:00Z",
   }),
   needRow("paired", {
-    source: "notice",
+    ...NOTICE,
     kind: "device_paired",
     label: "New device",
     tone: "danger",
-    agentLabel: null,
     device: DEVICE,
     actions: ["dismiss"],
     summary: "A device was paired",
@@ -65,11 +64,10 @@ const CLOSED = [
     closedAt: "2026-12-20T09:40:00Z",
   }),
   needRow("dismissed", {
-    source: "notice",
+    ...NOTICE,
     kind: "device_paired",
     label: "New device",
     tone: "neutral",
-    agentLabel: null,
     device: { ...DEVICE, name: "iPad" },
     summary: "A device was paired",
     closeText: "dismissed on this machine",
@@ -79,7 +77,7 @@ const CLOSED = [
     kind: "question",
     label: "Question",
     tone: "neutral",
-    agentLabel: "reviewer",
+    ...agentOf("reviewer", "bazhen"),
     summary: "Should the retry wait double each time?",
     closeText: "replied",
     closedAt: "2026-12-20T08:55:00Z",

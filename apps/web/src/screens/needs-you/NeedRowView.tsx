@@ -143,7 +143,11 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
   const variantOf = (action: Action) => (action === lead ? "primary" : "secondary");
   // Reply's button gives way to its form while replying.
   const drawsAny = DRAWN.some((action) => offers(action) && !(action === "reply" && replying));
-  const where = [row.agentLabel, row.device === null ? null : pairedFrom(row.device)]
+  const where = [
+    row.project,
+    row.agentShortLabel,
+    row.device === null ? null : pairedFrom(row.device),
+  ]
     .filter((part) => part !== null)
     .join(" \u00b7 ");
 
