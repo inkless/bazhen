@@ -46,11 +46,18 @@ struct Request {
     sender_group: Option<Pid>,
 }
 
+/// What the stub daemon tells the test: that it took a connection, as it takes it, and then the
+/// request it read off it.
+enum Taken {
+    Connection,
+    Request(Result<Request>),
+}
+
 /// A stub daemon that waits on each connection before it reads who sent it, answers each request
 /// it takes with the next of its answers, and holds it unanswered once they run out.
 struct Stub {
     dir: Scratch,
-    taken: mpsc::Receiver<Result<Request>>,
+    taken: mpsc::Receiver<Taken>,
 }
 
 impl Stub {
@@ -72,6 +79,7 @@ impl Stub {
             let mut held = Vec::new();
             let mut answers = answers.iter();
             for mut conn in listener.incoming().flatten() {
+                let _ = took.send(Taken::Connection);
                 thread::sleep(stall);
                 let request = read_request(&conn);
                 if request.is_ok()
@@ -79,7 +87,7 @@ impl Stub {
                 {
                     let _ = conn.write_all(answer.as_bytes());
                 }
-                let _ = took.send(request);
+                let _ = took.send(Taken::Request(request));
                 held.push(conn);
             }
         });
@@ -90,10 +98,27 @@ impl Stub {
         self.dir.0.join("bazhen.sock")
     }
 
+    /// The next request, within `BOUND`. One that never comes fails apart from one whose sender
+    /// connected and then sent nothing: the hook drops a report it can't hand on, silently.
     fn next(&self) -> Result<Request> {
-        self.taken
-            .recv_timeout(BOUND)
-            .map_err(|_| format!("no request reached the daemon within {BOUND:?}"))?
+        let by = Instant::now() + BOUND;
+        let mut connected = false;
+        loop {
+            let left = by.saturating_duration_since(Instant::now());
+            match self.taken.recv_timeout(left) {
+                Ok(Taken::Connection) => connected = true,
+                Ok(Taken::Request(request)) => return request,
+                Err(_) if connected => {
+                    return Err(format!(
+                        "a connection reached the daemon, but no request within {BOUND:?}"
+                    )
+                    .into());
+                }
+                Err(_) => {
+                    return Err(format!("nothing connected to the daemon within {BOUND:?}").into());
+                }
+            }
+        }
     }
 }
 
