@@ -156,8 +156,9 @@ impl Runner {
         Ok((!ok).then(|| indented_tail(&without_capped_report(&said))))
     }
 
-    /// Writes HEAD's protocol shadow in the tree by [`SHADOW_STEP`], building into the runner's
-    /// target folder, as the vitest half writes its worktree's.
+    /// Writes HEAD's protocol shadow in the tree by [`SHADOW_STEP`], as the vitest half writes its
+    /// worktree's. The step builds xtask through the tree's own `scripts/xtask.sh`, into the
+    /// tree's `target/xtask`, so each tree pays a whole build of it.
     ///
     /// # Errors
     ///

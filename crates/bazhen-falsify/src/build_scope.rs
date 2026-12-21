@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use crate::Unreadable;
+use crate::binaries::SHADOW_NAME;
 
 /// The crates a test run selects.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,19 +141,19 @@ pub fn package_dir(metadata: &Value, root: &str, package: &str) -> Option<String
 }
 
 /// Whether a file of `sources`, each a path under `root` and its text, in a crate `scope` selects
-/// names `text`. A selected crate `metadata` doesn't place under `root` counts as naming it, so a
-/// crate is only ever taken to name it wrongly, never left out.
+/// names the protocol's shadow by its folder's name, [`SHADOW_NAME`], however the file joins it to
+/// the rest of the path. A selected crate `metadata` doesn't place under `root` counts as naming
+/// it, so a crate is only ever taken to name it wrongly, never left out.
 #[must_use]
-pub fn scope_names(
+pub fn scope_names_shadow(
     scope: &Scope,
     (metadata, root): (Option<&Value>, &str),
     sources: &BTreeMap<String, String>,
-    text: &str,
 ) -> bool {
     let named_under = |dir: &str| {
         sources
             .iter()
-            .any(|(path, source)| path.starts_with(dir) && source.contains(text))
+            .any(|(path, source)| path.starts_with(dir) && source.contains(SHADOW_NAME))
     };
     match scope {
         Scope::Workspace => named_under(""),
@@ -169,7 +170,6 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::binaries::SHADOW;
 
     /// A member's name and its dependencies, each with its kind: `None` for a normal one.
     type Member<'a> = (&'a str, &'a [(&'a str, Option<&'a str>)]);
@@ -316,7 +316,7 @@ mod tests {
 
     #[test]
     fn a_scope_names_the_shadow_by_any_crate_it_selects_placed_by_its_manifest() {
-        let names = |scope: &Scope| scope_names(scope, (Some(&placed()), "/w"), &sources(), SHADOW);
+        let names = |scope: &Scope| scope_names_shadow(scope, (Some(&placed()), "/w"), &sources());
         assert_eq!(
             [
                 names(&packages(&["daemon", "work"])),
@@ -328,6 +328,23 @@ mod tests {
     }
 
     #[test]
+    fn a_scope_names_the_shadow_however_its_source_joins_the_folder() {
+        let named_as = |text: &str| {
+            let sources = BTreeMap::from([("crates/work/src/lib.rs".to_owned(), text.to_owned())]);
+            scope_names_shadow(&packages(&["work"]), (Some(&placed()), "/w"), &sources)
+        };
+        assert_eq!(
+            [
+                named_as("const SHADOW: &str = \"target/protocol-shadow\";"),
+                named_as("root.join(\"target\").join(\"protocol-shadow\")"),
+                named_as("root.join(\"target/protocol-shadow/corpus.json\")"),
+                named_as("root.join(\"target/protocol\")"),
+            ],
+            [true, true, true, false]
+        );
+    }
+
+    #[test]
     fn a_scope_names_the_shadow_by_a_selected_crate_it_cant_place() {
         let unplaced = json!({"packages": [
             {"name": "work", "manifest_path": "/elsewhere/crates/work/Cargo.toml"},
@@ -335,9 +352,9 @@ mod tests {
         let work = packages(&["work"]);
         assert_eq!(
             [
-                scope_names(&work, (Some(&unplaced), "/w"), &sources(), SHADOW),
-                scope_names(&work, (None, "/w"), &sources(), SHADOW),
-                scope_names(&Scope::Workspace, (None, "/w"), &BTreeMap::new(), SHADOW),
+                scope_names_shadow(&work, (Some(&unplaced), "/w"), &sources()),
+                scope_names_shadow(&work, (None, "/w"), &sources()),
+                scope_names_shadow(&Scope::Workspace, (None, "/w"), &BTreeMap::new()),
             ],
             [true, true, false]
         );

@@ -21,8 +21,7 @@ use bazhen_rails::{Env, gate_env::gate_env};
 use serde_json::Value;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
-use crate::binaries::SHADOW;
-use crate::build_scope::{Scope, scope_names, scope_of};
+use crate::build_scope::{Scope, scope_names_shadow, scope_of};
 use crate::guards::breaks_of;
 use crate::moved_rust::{Tree, matched, moved_lines, shown, source_refusal};
 use crate::moved_targets::{Side, Sides, TargetRoot, exact_renames, moved_targets, moved_tests};
@@ -1239,7 +1238,7 @@ fn scope_for(
         }
     };
     let root = runner.dir.canonicalize()?.to_string_lossy().into_owned();
-    if scope_names(&scope, (metadata.as_ref().ok(), &root), sources, SHADOW) {
+    if scope_names_shadow(&scope, (metadata.as_ref().ok(), &root), sources) {
         runner.write_shadow()?;
     }
     Ok(scope)
