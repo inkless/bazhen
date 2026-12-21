@@ -8,6 +8,7 @@ import { guardPan } from "@bazhen/web-ui/pan-guard.ts";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import { followViewport } from "@bazhen/web-ui/viewport.ts";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useNeedsYou } from "../subjects/needs-you.ts";
 import { navigate, RouteLink, usePath, useRoute } from "./router.tsx";
 import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
@@ -71,6 +72,34 @@ function RailBody() {
   );
 }
 
+/**
+ * A medium window's strip beside the centre: the way to open the fleet's drawer, the fleet's
+ * lamps, and the way to Needs you with its count.
+ */
+function Strip({ openFleet }: { openFleet: () => void }) {
+  return (
+    <nav className="bz-shell-strip" aria-label="Agents">
+      <Button variant="quiet" onPress={openFleet}>
+        Fleet
+      </Button>
+      <div className="bz-shell-lamps" />
+      <RouteLink to={HOME} className="bz-shell-strip-needs">
+        <span className="visually-hidden">Needs you </span>
+        <NeedsYouCount />
+      </RouteLink>
+    </nav>
+  );
+}
+
+/** Details: its panel or sheet's landmark, with `head` over it where it is a panel. */
+function DetailsRegion({ head }: { head?: ReactNode }) {
+  return (
+    <aside className="bz-shell-details" aria-label="Details">
+      {head}
+    </aside>
+  );
+}
+
 /** A compact window's tabs: Needs you, the fleet, and the screen the route names, if another. */
 type Tab = "needs-you" | "fleet" | "screen";
 
@@ -79,7 +108,8 @@ const isTab = (id: string): id is Tab => id === "needs-you" || id === "fleet" ||
 /**
  * The frame every screen shows in: the rail, the centre and Details, each a landmark of its own,
  * laid out by the window's size class (docs/app-architecture.md §7). Large: all three side by side.
- * Expanded: Details in a sheet from the end. Medium: the rail too, in a drawer from the start.
+ * Large's Details can be hidden, and a button over the centre shows it again. Expanded: Details in
+ * a sheet from the end. Medium: the rail too, in a drawer opened from a strip of the fleet's lamps.
  * Compact: one region at a time, under tabs, each landmark beside the tabs, not in `main`. The centre shows the screen the page's route names,
  * or says no screen is there.
  */
@@ -97,6 +127,15 @@ export function Shell({ screens }: { screens: Screens }) {
   const [railOpenAt, setRailOpenAt] = useState<string | null>(null);
   const [detailsOpenAt, setDetailsOpenAt] = useState<string | null>(null);
   const [picked, setPicked] = useState<{ path: string; tab: Tab } | null>(null);
+  // Hiding large's Details is a preference, not a place, so it lasts across moves.
+  const [detailsHidden, setDetailsHidden] = useState(false);
+  // Hiding or showing Details takes away the button pressed, so focus goes to the button that
+  // undoes it rather than falling to the page.
+  const hideDetails = (hidden: boolean) => {
+    flushSync(() => setDetailsHidden(hidden));
+    const undo = hidden ? ".bz-shell-bar .button" : ".bz-shell-details-head .button";
+    frame.current?.querySelector<HTMLElement>(undo)?.focus();
+  };
   const onHome = route?.name === "needs-you";
   const railOpen = railOpenAt === path;
   const detailsOpen = detailsOpenAt === path;
@@ -114,7 +153,6 @@ export function Shell({ screens }: { screens: Screens }) {
     ) : (
       screens[route.name](route)
     );
-  const details = <aside className="bz-shell-details" aria-label="Details" />;
 
   if (size === "compact") {
     const items = [
@@ -141,7 +179,7 @@ export function Shell({ screens }: { screens: Screens }) {
               <main className="bz-shell-centre">
                 {tab === "needs-you" ? screens["needs-you"](HOME) : centre}
               </main>
-              {tab === "screen" && details}
+              {tab === "screen" && <DetailsRegion />}
             </>
           )}
         </Tabs>
@@ -151,8 +189,15 @@ export function Shell({ screens }: { screens: Screens }) {
 
   const railInDrawer = size === "medium";
   const detailsInSheet = size !== "large";
+  const detailsShown = detailsInSheet || !detailsHidden;
   return (
-    <div ref={frame} className="bz-shell" data-size={size}>
+    <div
+      ref={frame}
+      className="bz-shell"
+      data-size={size}
+      data-details={detailsShown ? undefined : "hidden"}
+    >
+      {railInDrawer && <Strip openFleet={() => setRailOpenAt(path)} />}
       {railInDrawer ? (
         <Sheet
           side="start"
@@ -170,10 +215,11 @@ export function Shell({ screens }: { screens: Screens }) {
         </nav>
       )}
       <main className="bz-shell-centre">
-        {(railInDrawer || detailsInSheet) && (
+        {!(detailsShown && !detailsInSheet) && (
           <div className="bz-shell-bar">
-            {railInDrawer && <Button onPress={() => setRailOpenAt(path)}>Fleet</Button>}
-            {detailsInSheet && <Button onPress={() => setDetailsOpenAt(path)}>Details</Button>}
+            <Button onPress={() => (detailsInSheet ? setDetailsOpenAt(path) : hideDetails(false))}>
+              Details
+            </Button>
           </div>
         )}
         {centre}
@@ -185,10 +231,19 @@ export function Shell({ screens }: { screens: Screens }) {
           isOpen={detailsOpen}
           onOpenChange={(open) => setDetailsOpenAt(open ? path : null)}
         >
-          {details}
+          <DetailsRegion />
         </Sheet>
       ) : (
-        details
+        detailsShown && (
+          <DetailsRegion
+            head={
+              <div className="bz-shell-details-head">
+                <h2 className="bz-shell-details-title">Details</h2>
+                <Button onPress={() => hideDetails(true)}>Hide</Button>
+              </div>
+            }
+          />
+        )
       )}
     </div>
   );
