@@ -154,9 +154,34 @@ fn manifest_folder(file: &str, tree: &dyn Tree) -> Result<String, String> {
         } else {
             format!("{dir}/Cargo.toml")
         };
-        if tree.exists(&manifest) {
+        if tree.paths().contains(&manifest) {
             return Ok(dir);
         }
     }
     Err("no Cargo.toml above it says what CARGO_MANIFEST_DIR is".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+    use crate::tree::RepoTree;
+    use crate::tree::tests::{Scratch, git};
+
+    #[test]
+    fn finds_the_manifest_of_a_crate_not_yet_added() {
+        let scratch = Scratch::new();
+        let dir = &scratch.0;
+        git(dir, &["init", "--quiet"]);
+        fs::create_dir_all(dir.join("new/src")).unwrap();
+        fs::write(dir.join("new/Cargo.toml"), "").unwrap();
+
+        let tree = RepoTree::list(dir).unwrap();
+
+        assert_eq!(
+            manifest_folder("new/src/lib.rs", &tree),
+            Ok("new".to_owned())
+        );
+    }
 }

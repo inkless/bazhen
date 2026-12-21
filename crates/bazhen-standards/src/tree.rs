@@ -13,10 +13,22 @@ pub trait Tree {
     fn read(&self, path: &str) -> io::Result<Vec<u8>>;
     /// Where the link at `path` points, if a link is there.
     fn link(&self, path: &str) -> Option<String>;
-    /// Whether a file or a folder is at `path`, tracked or not.
+    /// Whether git tracks a file or a link at `path`, or one under it: what a fresh checkout has.
     fn exists(&self, path: &str) -> bool;
     /// Every link the tree lists, to a file, a folder or nothing; one to a file is in `paths` too.
     fn links(&self) -> BTreeSet<String>;
+}
+
+/// Whether one of `entries`, the files and links a tree holds, is at `path` or under it.
+pub(crate) fn holds<'a>(mut entries: impl Iterator<Item = &'a String>, path: &str) -> bool {
+    let path = path
+        .trim_end_matches('/')
+        .split('/')
+        .filter(|segment| *segment != ".")
+        .collect::<Vec<_>>()
+        .join("/");
+    let folder = format!("{path}/");
+    entries.any(|entry| *entry == path || entry.starts_with(&folder))
 }
 
 /// A tree held in memory.
@@ -72,10 +84,7 @@ impl Tree for MemTree {
     }
 
     fn exists(&self, path: &str) -> bool {
-        let folder = format!("{}/", path.trim_end_matches('/'));
-        self.links.contains_key(path)
-            || self.paths.contains(path)
-            || self.paths.iter().any(|p| p.starts_with(&folder))
+        holds(self.links.keys().chain(&self.paths), path)
     }
 
     fn links(&self) -> BTreeSet<String> {
@@ -84,46 +93,87 @@ impl Tree for MemTree {
 }
 
 /// The repository's files as git sees them, tracked or not yet added but not ignored, that are
-/// files on disk: a tracked file since deleted, and a link to a folder, are left out.
+/// files on disk: a tracked file since deleted, and a link to a folder, are left out. `exists`
+/// counts only those git tracks, a staged file among them, and goes through a tracked link.
 #[derive(Debug)]
 pub struct RepoTree {
     root: PathBuf,
     paths: BTreeSet<String>,
     links: BTreeSet<String>,
+    /// The files and links of those above that are in git's index.
+    tracked: BTreeSet<String>,
 }
 
+/// What `git ls-files` lists in `root` under `which`.
+fn listed(root: &Path, which: &str) -> io::Result<Vec<String>> {
+    let out = Command::new("git")
+        .args(["ls-files", "-z", which, "--exclude-standard"])
+        .current_dir(root)
+        .output()?;
+    if !out.status.success() {
+        return Err(io::Error::other(format!(
+            "git ls-files failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )));
+    }
+    let listed = String::from_utf8(out.stdout)
+        .map_err(|_| io::Error::other("git ls-files named a path that isn't UTF-8"))?;
+    Ok(listed
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(str::to_owned)
+        .collect())
+}
+
+/// The most links `exists` goes through on one path, so a loop of them ends.
+const LINKS_FOLLOWED: usize = 8;
+
 impl RepoTree {
+    /// `path` with the first tracked link on its way replaced by where it points. None if no link
+    /// is on its way, or the link points out of the tree.
+    fn through_link(&self, path: &str) -> Option<String> {
+        let (link, rest) = path
+            .match_indices('/')
+            .map(|(at, _)| path.split_at(at))
+            .find(|(start, _)| self.links.contains(*start) && self.tracked.contains(*start))?;
+        let target = self.link(link).filter(|target| !target.starts_with('/'))?;
+        let mut out: Vec<&str> = link.split('/').collect();
+        out.pop();
+        for segment in target.split('/') {
+            match segment {
+                "" | "." => {}
+                ".." => {
+                    out.pop()?;
+                }
+                name => out.push(name),
+            }
+        }
+        Some(out.join("/") + rest)
+    }
+
     /// # Errors
     ///
     /// git can't list the files, or names one in bytes that aren't UTF-8.
     pub fn list(root: &Path) -> io::Result<Self> {
-        let out = Command::new("git")
-            .args(["ls-files", "-z", "-co", "--exclude-standard"])
-            .current_dir(root)
-            .output()?;
-        if !out.status.success() {
-            return Err(io::Error::other(format!(
-                "git ls-files failed: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
-            )));
-        }
-        let listed = String::from_utf8(out.stdout)
-            .map_err(|_| io::Error::other("git ls-files named a path that isn't UTF-8"))?;
-        let listed: Vec<&str> = listed.split('\0').filter(|path| !path.is_empty()).collect();
-        let paths = listed
+        let files = listed(root, "-co")?;
+        let paths: BTreeSet<String> = files
             .iter()
             .filter(|path| fs::metadata(root.join(path)).is_ok_and(|m| m.is_file()))
-            .map(|path| (*path).to_owned())
+            .cloned()
             .collect();
-        let links = listed
-            .iter()
+        let links: BTreeSet<String> = files
+            .into_iter()
             .filter(|path| fs::symlink_metadata(root.join(path)).is_ok_and(|m| m.is_symlink()))
-            .map(|path| (*path).to_owned())
+            .collect();
+        let tracked = listed(root, "-c")?
+            .into_iter()
+            .filter(|path| paths.contains(path) || links.contains(path))
             .collect();
         Ok(Self {
             root: root.to_path_buf(),
             paths,
             links,
+            tracked,
         })
     }
 }
@@ -146,12 +196,17 @@ impl Tree for RepoTree {
     }
 
     fn exists(&self, path: &str) -> bool {
-        Path::new(path).components().all(|c| {
-            matches!(
-                c,
-                std::path::Component::Normal(_) | std::path::Component::CurDir
-            )
-        }) && self.root.join(path).exists()
+        let mut path = path.trim_start_matches("./").to_owned();
+        for _ in 0..=LINKS_FOLLOWED {
+            if holds(self.tracked.iter(), &path) {
+                return true;
+            }
+            let Some(followed) = self.through_link(&path) else {
+                break;
+            };
+            path = followed;
+        }
+        false
     }
 
     fn links(&self) -> BTreeSet<String> {
@@ -160,16 +215,16 @@ impl Tree for RepoTree {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::os::unix::fs::symlink;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::*;
 
-    struct Scratch(PathBuf);
+    pub(crate) struct Scratch(pub(crate) PathBuf);
 
     impl Scratch {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             let nanos = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
@@ -187,7 +242,7 @@ mod tests {
         }
     }
 
-    fn git(dir: &Path, args: &[&str]) {
+    pub(crate) fn git(dir: &Path, args: &[&str]) {
         let status = Command::new("git")
             .args(args)
             .current_dir(dir)
@@ -222,18 +277,89 @@ mod tests {
         );
         assert_eq!(tree.read("d/new file").unwrap(), b"x");
         assert!(tree.read("ignored").is_err());
-        // What is on disk, listed or not, links and folders included, is there; what is outside
-        // the root isn't, however it is named.
         assert_eq!(
             tree.links().iter().map(String::as_str).collect::<Vec<_>>(),
             ["file-link", "folder-link"]
         );
         assert_eq!(tree.link("folder-link").as_deref(), Some("d"));
         assert_eq!(tree.link("tracked"), None);
-        for path in ["d", "d/", "folder-link", "ignored", "./tracked"] {
+    }
+
+    #[test]
+    fn holds_only_what_git_tracks_and_is_on_disk() {
+        let scratch = Scratch::new();
+        let dir = &scratch.0;
+        git(dir, &["init", "--quiet"]);
+        for folder in ["d", "built", "new", "empty"] {
+            fs::create_dir(dir.join(folder)).unwrap();
+        }
+        for file in [".gitignore", "d/staged", "gone", "built/out", "new/file"] {
+            fs::write(dir.join(file), "x").unwrap();
+        }
+        fs::write(dir.join(".gitignore"), "built/\n").unwrap();
+        symlink("d", dir.join("folder-link")).unwrap();
+        git(
+            dir,
+            &["add", ".gitignore", "d/staged", "gone", "folder-link"],
+        );
+        fs::remove_file(dir.join("gone")).unwrap();
+
+        let tree = RepoTree::list(dir).unwrap();
+
+        for path in ["d", "d/", "d/staged", "./d/staged", "folder-link"] {
             assert!(tree.exists(path), "{path}");
         }
-        for path in ["gone", "nothing", "../d", "/tmp", "d/../tracked"] {
+        for path in [
+            "built",
+            "built/",
+            "built/out",
+            "new",
+            "new/file",
+            "empty",
+            "gone",
+            "nothing",
+            "../d",
+            "/tmp",
+            "d/../.gitignore",
+        ] {
+            assert!(!tree.exists(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn follows_the_links_git_tracks_to_what_it_tracks() {
+        let scratch = Scratch::new();
+        let dir = &scratch.0;
+        git(dir, &["init", "--quiet"]);
+        for folder in ["a", "a/b", "links"] {
+            fs::create_dir(dir.join(folder)).unwrap();
+        }
+        fs::write(dir.join("a/b/staged"), "x").unwrap();
+        fs::write(dir.join("a/b/new"), "x").unwrap();
+        symlink("../a/./b", dir.join("links/up")).unwrap();
+        symlink("links/up", dir.join("chain")).unwrap();
+        symlink("loop", dir.join("loop")).unwrap();
+        symlink("../../a", dir.join("links/out")).unwrap();
+        symlink(dir.join("a"), dir.join("absolute")).unwrap();
+        symlink("a", dir.join("new-link")).unwrap();
+        git(
+            dir,
+            &["add", "a/b/staged", "links", "chain", "loop", "absolute"],
+        );
+
+        let tree = RepoTree::list(dir).unwrap();
+
+        for path in ["links/up/staged", "./links/up/staged", "chain/staged"] {
+            assert!(tree.exists(path), "{path}");
+        }
+        for path in [
+            "links/up/new",
+            "links/up/nothing",
+            "loop/staged",
+            "links/out/b/staged",
+            "absolute/b/staged",
+            "new-link/b/staged",
+        ] {
             assert!(!tree.exists(path), "{path}");
         }
     }

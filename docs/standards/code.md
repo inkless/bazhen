@@ -21,6 +21,7 @@ for something no check covers.
 | Errors at seams are typed; nothing is swallowed                          | review                                                                               |
 | Comments explain _why_, never _what_                                     | review                                                                               |
 | Dependencies are pinned exactly, with a reason for any pre-release       | review                                                                               |
+| A path named in agent context is one git tracks                          | `make check` (`crates/bazhen-standards`)                                             |
 | The committed JSON Schema and web types match the Rust protocol          | `make check` (`crates/bazhen-xtask/src/schema`)                                      |
 | `apps/poc` screens use only semantic design tokens (`ui.md`)             | `make check` (`scripts/check-standards.ts`)                                          |
 | Rust follows `rust.md`: pedantic clippy, no suppressions, cargo-deny     | `make check` (`format-check`, `lint-rust`, `deny`, `test-rust`, standards check)     |
@@ -101,6 +102,18 @@ Default to none. A comment earns its place when the reason for the code can't be
 code itself: another program's defect being worked around, a measured limit, or a choice that looks wrong
 but isn't. Never narrate what the next line does. Keep ticket numbers and incident stories in
 the commit message, not the code.
+
+## Paths in agent context
+
+A path that `AGENTS.md`, a standards doc or a skill names in code must be one git tracks, or a
+folder holding one, as a fresh checkout has nothing else. A staged file counts, so `git add` a file
+you just created. `make check` refuses an ignored one, such as a build's output, even while it is
+on your disk. To name such an output, write it so that it doesn't read as a path:
+
+- the folder or file name alone, with no slash or extension: `protocol-shadow`;
+- a placeholder or a glob for a part of it: `target/<profile>/<name>`, `target/protocol-shadow/*`;
+- inside an inline command: `ls target/protocol-shadow`. A fenced block is also read word by
+  word, so this doesn't work there.
 
 ## Dependencies
 
