@@ -1,0 +1,135 @@
+import type { PaletteGroup, PaletteItem } from "@bazhen/web-ui/CommandPalette.tsx";
+import type { PaletteScope } from "@bazhen/web-ui/palette-scope.ts";
+import { APP_KEY_TABLE, type AppAction, chordFor } from "../keys/table.ts";
+import type { Route } from "../routes.ts";
+
+/** An agent as Go to finds it: the fields of the agents view's row it reads. */
+export interface GoToAgent {
+  readonly id: string;
+  readonly label: string;
+  readonly name: string;
+  readonly project: string | null;
+  readonly headline: { readonly text: string } | null;
+}
+
+/** A shell as Go to finds it: the fields of the shells view's row it reads. */
+export interface GoToShell {
+  readonly id: string;
+  readonly label: string;
+  readonly cwd: string;
+  /** The agent it was opened for, or null for a standalone shell. */
+  readonly linkedAgentId: string | null;
+  readonly state: string;
+}
+
+/** What Go to searches. */
+export interface GoToSources {
+  /** In the fleet's order. */
+  readonly agents: readonly GoToAgent[];
+  readonly shells: readonly GoToShell[];
+  /** The actions the app can do now, as their keys would: the others aren't listed. */
+  readonly actions: ReadonlySet<AppAction>;
+}
+
+/** Go to's scopes, in the order its placeholder names them. */
+export const GO_TO_SCOPES: readonly PaletteScope[] = [
+  { key: "actions", char: ">", word: "action", name: "Actions", what: "Actions and commands" },
+  { key: "agents", char: "@", word: "agent", name: "Agents", what: "Agents in every project" },
+  { key: "shells", char: "$", word: "shell", name: "Shells", what: "Shells, yours and agents'" },
+];
+
+/** How many actions show before the agents while nothing is typed. */
+const FIRST_ACTIONS = 6;
+
+/** Shells that can't be gone to: lost with their holder, or closed. */
+const GONE: ReadonlySet<string> = new Set(["lost", "closed"]);
+
+const holds = (query: string) => {
+  const wanted = query.trim().toLowerCase();
+  return (...texts: readonly (string | null | undefined)[]) =>
+    texts.some((text) => text?.toLowerCase().includes(wanted) === true);
+};
+
+function agentItems(sources: GoToSources, query: string): PaletteItem[] {
+  const hit = holds(query);
+  return sources.agents
+    .filter((a) => hit(a.label, a.name, a.project, a.headline?.text))
+    .map((a) => {
+      const detail = [a.project, a.headline?.text].filter((part) => part != null).join(" · ");
+      return { id: `agent:${a.id}`, label: a.label, ...(detail !== "" && { detail }) };
+    });
+}
+
+function shellItems(sources: GoToSources, query: string): PaletteItem[] {
+  const hit = holds(query);
+  const labelOf = (id: string) => sources.agents.find((a) => a.id === id)?.label ?? "an agent";
+  return sources.shells
+    .filter((s) => !GONE.has(s.state) && hit(s.label, s.cwd))
+    .map((s) => ({
+      id: `shell:${s.id}`,
+      label: s.label,
+      detail: s.linkedAgentId === null ? s.cwd : `with ${labelOf(s.linkedAgentId)}`,
+    }));
+}
+
+function actionItems(sources: GoToSources, query: string): PaletteItem[] {
+  const hit = holds(query);
+  return APP_KEY_TABLE.filter(
+    (row) => row.action !== "goto" && sources.actions.has(row.action) && hit(row.label),
+  ).map((row) => {
+    const chord = chordFor(row.action);
+    return { id: `action:${row.action}`, label: row.label, ...(chord !== undefined && { chord }) };
+  });
+}
+
+const group = (id: string, label: string, items: readonly PaletteItem[]): PaletteGroup => ({
+  id,
+  label,
+  items,
+});
+
+/**
+ * What Go to shows for `query` in `scope`. With nothing typed and no scope, the first few actions
+ * and then the agents; shells only once something is typed, or in their scope.
+ */
+export function goToResults(
+  sources: GoToSources,
+  query: string,
+  scope: PaletteScope | undefined,
+): PaletteGroup[] {
+  const agents = group("agents", "Agent", agentItems(sources, query));
+  const shells = group("shells", "Shell", shellItems(sources, query));
+  const actions = group("actions", "Action", actionItems(sources, query));
+  if (scope !== undefined) return [agents, shells, actions].filter((g) => g.id === scope.key);
+  if (query.trim() === "") {
+    return [group("actions", "Action", actions.items.slice(0, FIRST_ACTIONS)), agents];
+  }
+  return [agents, shells, actions];
+}
+
+/** What picking an item does: an action, as its key does it, or a move to a route. */
+export type GoToTarget =
+  | { readonly kind: "action"; readonly action: AppAction }
+  | { readonly kind: "route"; readonly route: Route };
+
+const isAction = (name: string): name is AppAction =>
+  APP_KEY_TABLE.some((row) => row.action === name);
+
+/**
+ * Where the item `id` goes: an agent to its page, a standalone shell to its own, and an agent's
+ * shell to that agent; undefined for an id Go to didn't make, or a shell no longer there.
+ */
+export function targetOf(id: string, sources: GoToSources): GoToTarget | undefined {
+  const [kind = "", ...rest] = id.split(":");
+  const name = rest.join(":");
+  if (kind === "action") return isAction(name) ? { kind, action: name } : undefined;
+  if (kind === "agent") return { kind: "route", route: { name: "agent", id: name } };
+  if (kind !== "shell") return undefined;
+  const shell = sources.shells.find((s) => s.id === name);
+  if (shell === undefined) return undefined;
+  const route: Route =
+    shell.linkedAgentId === null
+      ? { name: "shell", id: shell.id }
+      : { name: "agent", id: shell.linkedAgentId };
+  return { kind: "route", route };
+}
