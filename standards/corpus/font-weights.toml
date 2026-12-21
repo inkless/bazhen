@@ -101,3 +101,87 @@ export function A() {
   return <b style={a} />;
 }
 ''' }
+
+[[case]]
+name = "font-weights: a role with a weight after it, or a weight in capitals, is still a weight"
+files = { "apps/web/src/screens/a/a.css" = '''
+.x {
+  font: var(--typography-label) bold;
+}
+.y {
+  FONT-WEIGHT: 700 !important;
+}
+''' }
+[[case.finding]]
+rule = "font-weights.sets-weight"
+file = "apps/web/src/screens/a/a.css"
+line = 2
+text = "apps/web/src/screens/a/a.css:2: `font: var(--typography-label) bold` sets a font weight on a screen; take a type role: font: var(--typography-<role>) with its letter-spacing, adding a role to design/tokens/ if none fits (docs/standards/ui.md)."
+[[case.finding]]
+rule = "font-weights.sets-weight"
+file = "apps/web/src/screens/a/a.css"
+line = 5
+text = "apps/web/src/screens/a/a.css:5: `FONT-WEIGHT: 700 !important` sets a font weight on a screen; take a type role: font: var(--typography-<role>) with its letter-spacing, adding a role to design/tokens/ if none fits (docs/standards/ui.md)."
+
+[[case]]
+name = "font-weights: inherit in capitals, or marked important, and an important role, pass"
+files = { "apps/web/src/screens/a/a.css" = '''
+.x {
+  font: INHERIT;
+}
+.y {
+  font: inherit !important;
+}
+.z {
+  font: var(--typography-label)  !IMPORTANT;
+}
+''' }
+
+[[case]]
+name = "font-weights: a page's style block sets a weight on the line it is written on"
+files = { "apps/web/index.html" = '''
+<!doctype html>
+<style>
+  body {
+    font-weight: bold;
+  }
+</style>
+''' }
+[[case.finding]]
+rule = "font-weights.sets-weight"
+file = "apps/web/index.html"
+line = 4
+text = "apps/web/index.html:4: `font-weight: bold` sets a font weight on a screen; take a type role: font: var(--typography-<role>) with its letter-spacing, adding a role to design/tokens/ if none fits (docs/standards/ui.md)."
+
+[[case]]
+name = "font-weights: a page whose style block takes a role, and whose text mentions a weight, passes"
+files = { "apps/web/index.html" = '''
+<!doctype html>
+<style>
+  body {
+    font: var(--typography-body);
+  }
+</style>
+<p>font-weight: bold is a step, not a role.</p>
+''' }
+
+[[case]]
+name = "font-weights: a script's attribute, or a shorthand on a line of its own, is a weight"
+files = { "apps/web/src/shell/A.tsx" = '''
+export function A() {
+  const a = {
+    fontWeight
+  };
+  return <b fontWeight="bold" />;
+}
+''' }
+[[case.finding]]
+rule = "font-weights.sets-weight"
+file = "apps/web/src/shell/A.tsx"
+line = 3
+text = "apps/web/src/shell/A.tsx:3: `fontWeight` sets a font weight on a screen; take a type role: font: var(--typography-<role>) with its letter-spacing, adding a role to design/tokens/ if none fits (docs/standards/ui.md)."
+[[case.finding]]
+rule = "font-weights.sets-weight"
+file = "apps/web/src/shell/A.tsx"
+line = 5
+text = "apps/web/src/shell/A.tsx:5: `fontWeight` sets a font weight on a screen; take a type role: font: var(--typography-<role>) with its letter-spacing, adding a role to design/tokens/ if none fits (docs/standards/ui.md)."

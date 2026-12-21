@@ -420,29 +420,40 @@ const FONT_WEIGHT_FIX =
 const ROLE_FONT = /^var\(\s*--typography-[a-z0-9-]+\s*\)$/;
 
 /**
- * A script's property for the weight, as a key or a shorthand (`fontWeight:`, `{ fontWeight }`) or
- * quoted as CSS spells it; a word in a string or a read isn't one.
+ * A script's property for the weight, as a key, a shorthand or an attribute (`fontWeight:`,
+ * `{ fontWeight }`, `fontWeight="bold"`, a line of its own) or quoted as CSS spells it; a word in a
+ * string or a read isn't one.
  */
-const SCRIPT_WEIGHT = /\b(fontWeight)\b(?=\s*[:,}=])|["'`](font-weight)["'`](?=\s*:)/;
+const SCRIPT_WEIGHT = /\b(fontWeight)\b(?=\s*(?:[:,}=]|$))|["'`](font-weight)["'`](?=\s*:)/;
+
+/** A stylesheet's weights, each by its line, `first` being the line its text starts on. */
+function cssWeights(file: string, css: string, first: number): string[] {
+  return cssDeclarations(css)
+    .filter((d) => {
+      const property = d.property.toLowerCase();
+      const value = d.value.replace(/\s*!important\s*$/i, "").toLowerCase();
+      return (
+        property === "font-weight" ||
+        (property === "font" && value !== "inherit" && !ROLE_FONT.test(value))
+      );
+    })
+    .map((d) => `${file}:${first + d.line - 1}: \`${d.property}: ${d.value}\` ${FONT_WEIGHT_FIX}`);
+}
 
 /**
  * Where a screen of apps/web sets a font weight, each by its line: a stylesheet's `font-weight`
  * of any value, or its `font` shorthand, which resets the weight, unless it is `inherit` or a
- * role; a script's `fontWeight` or `"font-weight"` wherever it is written on a line that isn't a comment's.
- * A screen takes a role, which holds its weight (docs/standards/ui.md). Files that are neither a
- * stylesheet nor a script have none.
+ * role (`!important` and case aside); the same in a page's `<style>` blocks; a script's
+ * `fontWeight` or `"font-weight"` on a line that isn't a comment's. A screen takes a role, which
+ * holds its weight (docs/standards/ui.md). Files that are none of these have none.
  */
 export function fontWeightFailures(file: string, text: string): string[] {
-  if (file.endsWith(".css")) {
-    return cssDeclarations(text)
-      .filter((d) => {
-        const property = d.property.toLowerCase();
-        return (
-          property === "font-weight" ||
-          (property === "font" && d.value !== "inherit" && !ROLE_FONT.test(d.value))
-        );
-      })
-      .map((d) => `${file}:${d.line}: \`${d.property}: ${d.value}\` ${FONT_WEIGHT_FIX}`);
+  if (file.endsWith(".css")) return cssWeights(file, text, 1);
+  if (file.endsWith(".html")) {
+    return [...text.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].flatMap((block) => {
+      const before = text.slice(0, block.index + block[0].indexOf(">") + 1);
+      return cssWeights(file, block[1] ?? "", before.split("\n").length);
+    });
   }
   if (!/\.tsx?$/.test(file)) return [];
   return text.split("\n").flatMap((source, i) => {
