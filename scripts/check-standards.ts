@@ -413,6 +413,62 @@ function checkBreakpoints(): void {
   }
 }
 
+const FONT_WEIGHT_FIX =
+  "sets a font weight on a screen; take a type role: font: var(--typography-<role>) with its " +
+  "letter-spacing, adding a role to design/tokens/ if none fits (docs/standards/ui.md).";
+/** The one value of `font` that sets no weight of its own: a role, which carries its own. */
+const ROLE_FONT = /^var\(\s*--typography-[a-z0-9-]+\s*\)$/;
+
+/**
+ * A script's property for the weight, as a key, a shorthand or an attribute (`fontWeight:`,
+ * `{ fontWeight }`, `fontWeight="bold"`, a line of its own) or quoted as CSS spells it; a word in a
+ * string or a read isn't one.
+ */
+const SCRIPT_WEIGHT = /\b(fontWeight)\b(?=\s*(?:[:,}=]|$))|["'`](font-weight)["'`](?=\s*:)/;
+
+/** A stylesheet's weights, each by its line, `first` being the line its text starts on. */
+function cssWeights(file: string, css: string, first: number): string[] {
+  return cssDeclarations(css)
+    .filter((d) => {
+      const property = d.property.toLowerCase();
+      const value = d.value.replace(/\s*!important\s*$/i, "").toLowerCase();
+      return (
+        property === "font-weight" ||
+        (property === "font" && value !== "inherit" && !ROLE_FONT.test(value))
+      );
+    })
+    .map((d) => `${file}:${first + d.line - 1}: \`${d.property}: ${d.value}\` ${FONT_WEIGHT_FIX}`);
+}
+
+/**
+ * Where a screen of apps/web sets a font weight, each by its line: a stylesheet's `font-weight`
+ * of any value, or its `font` shorthand, which resets the weight, unless it is `inherit` or a
+ * role (`!important` and case aside); the same in a page's `<style>` blocks; a script's
+ * `fontWeight` or `"font-weight"` on a line that isn't a comment's. A screen takes a role, which
+ * holds its weight (docs/standards/ui.md). Files that are none of these have none.
+ */
+export function fontWeightFailures(file: string, text: string): string[] {
+  if (file.endsWith(".css")) return cssWeights(file, text, 1);
+  if (file.endsWith(".html")) {
+    return [...text.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].flatMap((block) => {
+      const before = text.slice(0, block.index + block[0].indexOf(">") + 1);
+      return cssWeights(file, block[1] ?? "", before.split("\n").length);
+    });
+  }
+  if (!/\.tsx?$/.test(file)) return [];
+  return text.split("\n").flatMap((source, i) => {
+    const found = COMMENT_LINE.test(source) ? null : SCRIPT_WEIGHT.exec(source);
+    const name = found?.[1] ?? found?.[2];
+    return name === undefined ? [] : [`${file}:${i + 1}: \`${name}\` ${FONT_WEIGHT_FIX}`];
+  });
+}
+
+function checkFontWeights(): void {
+  for (const file of webFiles().filter((f) => f.startsWith("apps/web/"))) {
+    failures.push(...fontWeightFailures(file, readFileSync(join(root, file), "utf8")));
+  }
+}
+
 /** The repository's files, tracked or not yet added, as git sees them. */
 function repoFiles(): string[] {
   return execFileSync("git", ["ls-files", "-co", "--exclude-standard"], {
@@ -977,6 +1033,7 @@ export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkSiblingTests,
   checkWebTokens,
   checkBreakpoints,
+  checkFontWeights,
   checkStories,
   checkLayers,
   checkSignalChokepoints,
