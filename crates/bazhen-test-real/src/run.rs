@@ -1511,6 +1511,21 @@ mod tests {
         );
     }
 
+    #[test]
+    fn prints_the_api_suites_fish_3_command_in_a_dry_run() {
+        let fake = Fake::new(passing);
+        assert_eq!(ran(&fake, &["api", "--fish", "3", "--dry-run"]), 0);
+        assert_eq!(fake.calls(), [] as [Vec<String>; 0]);
+        let told = fake.told();
+        assert!(
+            told.get(1).unwrap().ends_with(
+                "sh -c 'set -e; PATH=/opt/fish-3/bin:$PATH; export PATH; fish --version | grep \
+                 '\\''^fish, version 3\\.'\\''; make test-api'"
+            ),
+            "{told:?}"
+        );
+    }
+
     fn copies(fake: &Fake) -> Vec<Vec<String>> {
         fake.calls()
             .into_iter()

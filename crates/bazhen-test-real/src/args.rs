@@ -117,7 +117,7 @@ pub fn usage() -> String {
     let names: Vec<&str> = Suite::ALL.into_iter().map(Suite::name).collect();
     format!(
         "usage: make test-real ARGS='[{}]… [--base <ref>] [--group <g> [--shard k/n] [--only \
-         <regex>]] [--test <name>,…] [--fish 3|4] [--dry-run]', or ARGS=--pins; rust and holder named \
+         <regex>]] [--test <name>,…] [--fish 3|4, api only] [--dry-run]', or ARGS=--pins; rust and holder named \
          together each take every --test name, and either fails when it has a test for none",
         names.join("|")
     )
@@ -193,9 +193,9 @@ pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
         }
     }
     let fish3 = match fish {
+        Some(_) if !suites.contains(&Suite::Api) => return Err(Refused::FishOption),
+        Some("3") => true,
         None | Some("4") => false,
-        Some("3") if suites.contains(&Suite::Api) => true,
-        Some("3") => return Err(Refused::FishOption),
         Some(other) => return Err(Refused::FishVersion(other.to_owned())),
     };
     let tests = match test {
@@ -298,7 +298,8 @@ pub fn suite_command(suite: Suite, request: &Request) -> Result<Vec<String>, Ref
             "sh".to_owned(),
             "-c".to_owned(),
             format!(
-                "PATH={FISH3_BIN}:$PATH; export PATH; fish --version; make {}",
+                "set -e; PATH={FISH3_BIN}:$PATH; export PATH; fish --version | grep '^fish, version 3\\.'; \
+                 make {}",
                 suite.target()
             ),
         ]),
@@ -485,7 +486,8 @@ mod tests {
             words(&[
                 "sh",
                 "-c",
-                "PATH=/opt/fish-3/bin:$PATH; export PATH; fish --version; make test-api"
+                "set -e; PATH=/opt/fish-3/bin:$PATH; export PATH; fish --version | grep '^fish, version 3\\.'; \
+                 make test-api"
             ])
         );
         assert_eq!(
@@ -498,6 +500,10 @@ mod tests {
     fn refuses_fish_3_without_the_api_suite_and_any_other_version() {
         assert!(matches!(
             parse(&["rust", "--fish", "3"]),
+            Err(Refused::FishOption)
+        ));
+        assert!(matches!(
+            parse(&["rust", "--fish", "4"]),
             Err(Refused::FishOption)
         ));
         assert!(matches!(parse(&["--fish", "3"]), Err(Refused::FishOption)));
