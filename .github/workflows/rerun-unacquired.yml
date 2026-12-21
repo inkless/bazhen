@@ -1,15 +1,16 @@
 name: Rerun unacquired legs
 
-# GitHub sometimes gives a CI job no runner, macOS ones above all, and cancels it after about
-# twenty minutes with "The job was not acquired by Runner". This reruns that run's failed jobs, once,
-# when nothing failed but those jobs and the gates reporting them (scripts/rerun-unacquired.ts).
+# GitHub sometimes gives a CI or macOS job no runner, macOS ones above all, and cancels it after
+# about twenty minutes with "The job was not acquired by Runner". This reruns that run's failed
+# jobs, once, when nothing failed but those jobs and the gates reporting them
+# (scripts/rerun-unacquired.ts).
 #
 # A workflow_run always runs the default branch's copy of this file and checks out the default
 # branch, never a pull request's code, which matters because it holds a token that can rerun runs.
 # Of the run it takes only its id, as data: the script reads everything else from the API.
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, macOS]
     types: [completed]
 
 permissions:

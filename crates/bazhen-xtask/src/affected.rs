@@ -1209,6 +1209,7 @@ mod tests {
             ("pnpm-lock.yaml", "docs/pnpm-lock.md"),
             ("package.json", "crates/bazhen-leaf/package.json"),
             (".github/workflows/ci.yml", "docs/workflows/ci.md"),
+            (".github/workflows/macos.yml", "docs/workflows/macos.md"),
             (
                 ".cargo/config.toml",
                 "crates/bazhen-leaf/.cargo/config.toml",

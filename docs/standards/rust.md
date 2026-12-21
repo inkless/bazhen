@@ -267,7 +267,7 @@ macro's body is read too, and fails on a file under `crates/` that syn can't par
   `schema` and `testing`),
   and a new `target_os` value joins only with a CI job in the same pull request that runs
   `make lint-rust` and `make test-rust` on that OS, as the holder's `linux.rs` and `macos.rs` have
-  (on macOS, the gates and tests legs of CI's `rust-macos` run them);
+  (on macOS, the gates and tests legs of `rust-macos`, in `.github/workflows/macos.yml`, run them);
 - a test harness of a member's own (`harness = false`), which could run nothing.
 
 The targets themselves are read from Cargo, not from the manifests' text, so no spelling of a
@@ -400,7 +400,8 @@ failure.
 `test-make-dev` or `test-holder`, runs the `k`th of `n` slices of the tests:
 nextest's `--partition slice:<k>/<n>`, every `n`th test of the run, counted across all its test
 binaries. It narrows the run, so CI runs every slice of
-`test-all` side by side, each a leg of the check `rust (linux)` or `rust (macos)` that passes only
+`test-all` side by side, each a leg of the check `rust (linux)` or `rust (macos)` (in CI's runs,
+`macos / rust (macos)`; bare in a run of `.github/workflows/macos.yml` alone) that passes only
 when all of them did, and between them they run each test once
 (`crates/bazhen-standards/src/workflows.rs` checks that a job's legs name each slice once). xtask takes it only as two numbers
 with `1 <= k <= n`, and writes the argument nextest gets itself.

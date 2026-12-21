@@ -1,4 +1,4 @@
-// Reruns a CI run's failed jobs when one of them never got a runner
+// Reruns a CI or macOS run's failed jobs when one of them never got a runner
 // (.github/workflows/rerun-unacquired.yml), but only when nothing else failed except the gates
 // reporting it: rerunning failed jobs retries every one of them, and a failure on a runner must
 // stay red until a push fixes it. A pull request's run is rerun only for a job a check the branch
@@ -14,7 +14,8 @@ import { workflowJobs } from "./workflow-jobs.ts";
 
 export const UNACQUIRED = "The job was not acquired by Runner";
 
-const CI_PATH = ".github/workflows/ci.yml";
+/** The workflows whose runs are rerun, each by its path: rerun-unacquired.yml's `workflows:`. */
+export const WORKFLOWS = [".github/workflows/ci.yml", ".github/workflows/macos.yml"];
 const FAILED = new Set(["failure", "cancelled", "timed_out"]);
 const API_ATTEMPTS = 4;
 const API_RETRY_MS = 5000;
@@ -46,7 +47,7 @@ const RUNS_WHATEVER_BECAME = /^(\$\{\{\s*)?(always\(\)|!cancelled\(\))/;
  * run whatever became of it (`if: always()` or `if: ${{ !cancelled() }}`), by the name GitHub
  * shows, `name:` or else the key.
  */
-export function gateNames(workflow: string): Set<string> {
+export function gateNames(workflow: string, prefix = ""): Set<string> {
   const names = new Set<string>();
   for (const [key, lines] of workflowJobs(workflow)) {
     const own = (field: string) =>
@@ -55,7 +56,7 @@ export function gateNames(workflow: string): Set<string> {
         ?.slice(field.length + 5)
         .trim();
     if (own("needs") === undefined || !RUNS_WHATEVER_BECAME.test(own("if") ?? "")) continue;
-    names.add(own("name") ?? key);
+    names.add(prefix + (own("name") ?? key));
   }
   return names;
 }
@@ -68,20 +69,20 @@ const nameOf = (key: string, lines: string[]): string =>
     .trim() ?? key;
 
 /** What a job's runs are named, each expression in its name standing for any text. */
-function namesOf(key: string, lines: string[]): RegExp {
-  const escaped = nameOf(key, lines)
+function namesOf(key: string, lines: string[], prefix: string): RegExp {
+  const escaped = (prefix + nameOf(key, lines))
     .split(/\$\{\{.*?\}\}/)
     .map((part) => part.replace(/[.*+?^$()[\]{}|\\]/g, "\\$&"));
   return new RegExp(`^${escaped.join(".+")}$`);
 }
 
 /** Each check of `gateNames`, with what the runs of the jobs it needs are named. */
-export function reportedBy(workflow: string): Map<string, RegExp[]> {
+export function reportedBy(workflow: string, prefix = ""): Map<string, RegExp[]> {
   const jobs = workflowJobs(workflow);
-  const gates = gateNames(workflow);
+  const gates = gateNames(workflow, prefix);
   const reports = new Map<string, RegExp[]>();
   for (const [key, lines] of jobs) {
-    const gate = nameOf(key, lines);
+    const gate = prefix + nameOf(key, lines);
     if (!gates.has(gate)) continue;
     const needs = (lines.find((line) => line.startsWith("    needs:"))?.slice(10) ?? "")
       .replace(/[[\]]/g, "")
@@ -91,11 +92,45 @@ export function reportedBy(workflow: string): Map<string, RegExp[]> {
       gate,
       needs.flatMap((need) => {
         const job = jobs.get(need);
-        return job === undefined ? [] : [namesOf(need, job)];
+        return job === undefined ? [] : [namesOf(need, job, prefix)];
       }),
     );
   }
   return reports;
+}
+
+const LOCAL_CALL = /^ {4}uses:\s*\.\/(\.github\/workflows\/[\w.-]+\.ya?ml)\s*$/;
+
+/**
+ * The workflows of this repository that a workflow's jobs call, each by the text GitHub puts
+ * before the names of its jobs' runs: the calling job's name and " / ".
+ */
+export function calledWorkflows(workflow: string): Map<string, string> {
+  const called = new Map<string, string>();
+  for (const [key, lines] of workflowJobs(workflow)) {
+    for (const line of lines) {
+      const path = LOCAL_CALL.exec(line)?.[1];
+      if (path !== undefined) called.set(`${nameOf(key, lines)} / `, path);
+    }
+  }
+  return called;
+}
+
+/** The gates of the workflow at `path` and of those it calls, and what each gate reports. */
+export function checksOf(
+  path: string,
+  read: (path: string) => string,
+  prefix = "",
+): { gates: Set<string>; reports: Map<string, RegExp[]> } {
+  const workflow = read(path);
+  const gates = gateNames(workflow, prefix);
+  const reports = reportedBy(workflow, prefix);
+  for (const [caller, called] of calledWorkflows(workflow)) {
+    const inner = checksOf(called, read, prefix + caller);
+    for (const gate of inner.gates) gates.add(gate);
+    for (const [gate, names] of inner.reports) reports.set(gate, names);
+  }
+  return { gates, reports };
 }
 
 const quoted = (jobs: JobFacts[]) => jobs.map((job) => JSON.stringify(job.name)).join(", ");
@@ -341,6 +376,9 @@ async function facts(api: Api, id: string, run: ApiRun): Promise<RunFacts> {
   };
 }
 
+const readRepoFile = (path: string) =>
+  readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), "utf8");
+
 async function main(args: string[]): Promise<number> {
   const dryRun = args[0] === "--dry-run";
   const id = dryRun ? args[1] : args[0];
@@ -355,12 +393,12 @@ async function main(args: string[]): Promise<number> {
   }
   const api = github(token, repo);
   const run = await readRun(api, id);
-  if (run.path !== CI_PATH || run.status !== "completed") {
-    console.log(`run ${id}: not a completed run of ${CI_PATH}; nothing to do.`);
+  if (!WORKFLOWS.includes(run.path) || run.status !== "completed") {
+    console.log(`run ${id}: not a completed run of ${WORKFLOWS.join(" or ")}; nothing to do.`);
     return 0;
   }
-  const ci = readFileSync(fileURLToPath(new URL(`../${CI_PATH}`, import.meta.url)), "utf8");
-  const verdict = decide(await facts(api, id, run), gateNames(ci), reportedBy(ci));
+  const { gates, reports } = checksOf(run.path, readRepoFile);
+  const verdict = decide(await facts(api, id, run), gates, reports);
   console.log(`run ${id}: ${verdict.rerun ? "rerun" : "leave"}: ${verdict.why}`);
   if (verdict.rerun && !dryRun) await api(`actions/runs/${id}/rerun-failed-jobs`, "POST");
   return 0;

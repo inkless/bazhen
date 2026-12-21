@@ -75,12 +75,16 @@ A guard's or a control's break and its `Guard:` or `Control:` lines go in a comm
   nextest run with the tests ignored as signalling processes too, the holder's tests and the
   stand-in daemon's chaos tests among them. That, and the other suites no workstation runs (the api
   and e2e suites; `make test-real` runs each in a container), run on its disposable runners. CI
-  reports every failing Rust test, not the first. It runs on Linux, on the pinned Node. On macOS it
-  runs the Rust gates (`make lint-rust`, `make test-rust-all`), on each push to main, nightly and
-  when started by hand, not on a pull request: a macOS-only break shows as main's red run. On each
+  reports every failing Rust test, not the first. It runs on Linux, on the pinned Node. On macOS,
+  `.github/workflows/macos.yml` runs the Rust gates (`make lint-rust`, `make test-rust-all`),
+  called by CI on each push to main, nightly and when CI is started by hand, not on a pull request:
+  a macOS-only break shows as main's red run. To check a branch on macOS before it merges, start
+  that workflow alone, which runs no Linux job: `gh workflow run macos.yml --ref <branch>`. On each
   OS the Rust gates run in one job, beside Linux's `make check-ts`, and `make test-rust-all` in
   slices beside them, three on each OS (`ARGS='--partition 1/3'` and so on); the checks
-  `rust (linux)` and `rust (macos)` pass when all of an OS's did. On a pull request, Linux's slices
+  `rust (linux)` and `rust (macos)` pass when all of an OS's did. CI's runs name macOS's checks
+  after the job that calls macos.yml, `macos / rust (macos)` and so on; a run of macos.yml alone
+  names them bare. On a pull request, Linux's slices
   run only the Rust tests its change can affect, and `api` and `e2e` only when it changes what
   they build, as the `select` job names them (`make affected`); skipped, they pass. A leg GitHub never gives a runner
   is cancelled with "The job was not acquired by Runner"; `.github/workflows/rerun-unacquired.yml`
