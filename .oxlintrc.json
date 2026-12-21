@@ -2890,6 +2890,13 @@
                   "**/dev/**"
                 ],
                 "message": "apps/web/src/terminal/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/client/**",
+                  "!**/client/terminal-stream.ts"
+                ],
+                "message": "apps/web/src/terminal/ imports only terminal-stream.ts of apps/web/src/client/ (docs/app-architecture.md §2, §9)."
               }
             ]
           }
@@ -3000,6 +3007,13 @@
                   "**/dev/**"
                 ],
                 "message": "apps/web/src/terminal/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/client/**",
+                  "!**/client/terminal-stream.ts"
+                ],
+                "message": "apps/web/src/terminal/ imports only terminal-stream.ts of apps/web/src/client/ (docs/app-architecture.md §2, §9)."
               },
               {
                 "group": [
@@ -3138,6 +3152,13 @@
                   "**/dev/**"
                 ],
                 "message": "apps/web/src/terminal/ may not import apps/web/src/dev/: a folder imports only those below it (docs/app-architecture.md §2, §9)."
+              },
+              {
+                "group": [
+                  "**/client/**",
+                  "!**/client/terminal-stream.ts"
+                ],
+                "message": "apps/web/src/terminal/ imports only terminal-stream.ts of apps/web/src/client/ (docs/app-architecture.md §2, §9)."
               }
             ]
           }

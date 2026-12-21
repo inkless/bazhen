@@ -61,9 +61,16 @@ export type Area = {
 
 /**
  * A folder of an area's `src/`: which of the area's other folders and which libraries it may not
- * import, and whether it holds only `.ts`, so no JSX brings in React's runtime.
+ * import, the one module it may import of a folder it may not import the rest of, and whether it
+ * holds only `.ts`, so no JSX brings in React's runtime.
  */
-export type Layer = { folder: string; notFrom: string[]; notLibs?: string[]; tsOnly?: boolean };
+export type Layer = {
+  folder: string;
+  notFrom: string[];
+  onlyModule?: { of: string; module: string };
+  notLibs?: string[];
+  tsOnly?: boolean;
+};
 
 const PACKAGE_DIR: Record<string, string> = {
   "@bazhen/protocol": "packages/protocol",
@@ -107,7 +114,11 @@ const WEB_LAYERS: Layer[] = [
     notFrom: ["client", "store", "subjects", "terminal", "shell", "screens", ...DEV_ONLY],
   },
   { folder: "store", notFrom: ["host", "subjects", "terminal", "shell", "screens", ...DEV_ONLY] },
-  { folder: "terminal", notFrom: ["host", "store", "subjects", "shell", "screens", ...DEV_ONLY] },
+  {
+    folder: "terminal",
+    notFrom: ["host", "store", "subjects", "shell", "screens", ...DEV_ONLY],
+    onlyModule: { of: "client", module: "terminal-stream.ts" },
+  },
   { folder: "subjects", notFrom: ["client", "host", "terminal", "shell", "screens", ...DEV_ONLY] },
   { folder: "shell", notFrom: ["client", "store", "screens", ...DEV_ONLY] },
   { folder: "screens", notFrom: ["client", "store", ...DEV_ONLY] },
@@ -390,6 +401,13 @@ function restrictions(
         message: `${here} may not import ${area.dir}/src/${folder}/: a folder imports only those below it (docs/app-architecture.md §2, §9).`,
       })),
     );
+    if (layer.onlyModule !== undefined) {
+      const { of, module } = layer.onlyModule;
+      patterns.push({
+        group: [`**/${of}/**`, `!**/${of}/${module}`],
+        message: `${here} imports only ${module} of ${area.dir}/src/${of}/ (docs/app-architecture.md §2, §9).`,
+      });
+    }
     if (layer.notLibs?.length) {
       patterns.push({
         group: layer.notLibs,

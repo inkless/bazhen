@@ -7,16 +7,19 @@ import {
 } from "@bazhen/protocol/web";
 import { ProblemError, type Schema, UNREACHABLE, readBody, refusal } from "./http.ts";
 
+/** What a socket carries: a text frame, or a binary one. */
+export type SocketData = string | Uint8Array<ArrayBuffer>;
+
 /** One open WebSocket, as the client uses it. */
 export interface Socket {
-  send(text: string): void;
+  send(data: SocketData): void;
   close(): void;
 }
 
 /** What a socket tells the client: it opened, a message came, or it closed, with its code. */
 export interface SocketEvents {
   open(): void;
-  message(text: string): void;
+  message(data: SocketData): void;
   close(code: number): void;
 }
 
@@ -82,6 +85,11 @@ export interface Client {
   onUnpaired(listener: () => void): () => void;
   /** The daemon speaks another protocol than this page's, as after an upgrade. */
   onAnotherBuild(listener: () => void): () => void;
+  /**
+   * Asks the daemon whether this browser is still paired, which `onUnpaired` tells, as for a
+   * terminal's stream it cut off. While the views socket is down it is asked once.
+   */
+  checkPairing(): void;
   /** Whether the socket is up. */
   isUp(): boolean;
   /** Checks the build and opens the socket. */
@@ -253,8 +261,8 @@ export function createClient(env: ClientEnv): Client {
         probe();
         tell(ups, undefined);
       },
-      message(text) {
-        if (mine() && up) heard(text);
+      message(data) {
+        if (mine() && up && typeof data === "string") heard(data);
       },
       close(code) {
         if (!mine()) return;
@@ -339,6 +347,9 @@ export function createClient(env: ClientEnv): Client {
     onDown: adder(downs),
     onUnpaired: adder(unpaired),
     onAnotherBuild: adder(anotherBuild),
+    checkPairing() {
+      if (up || !probedDown) probe(!up);
+    },
     isUp: () => up,
     start() {
       if (running) return;

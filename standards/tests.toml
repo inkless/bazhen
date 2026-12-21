@@ -15,6 +15,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "scripts/web-public.ts" = "scripts/web-build.medium.test.ts"
 "packages/protocol/src/holder-fixtures.ts" = "scripts/protocol-schema.medium.test.ts"
 "packages/protocol/src/chords.ts" = "packages/web-ui/src/keys.test.ts"
+"apps/web/src/client/page.fixture.ts" = "apps/web/src/client/client.test.ts"
 "apps/web/src/store/stores.fixture.ts" = "apps/web/src/store/hooks.test.ts"
 "apps/web/src/host/host.fixture.ts" = "apps/web/src/screens/needs-you/signals.test.ts"
 "apps/web/src/screens/needs-you/needs.fixture.ts" = "apps/web/src/screens/needs-you/NeedsYou.test.ts"

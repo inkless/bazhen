@@ -60,6 +60,7 @@ function fakeClient() {
     onDown: listen(downs),
     onUnpaired: () => () => undefined,
     onAnotherBuild: () => () => undefined,
+    checkPairing: () => undefined,
     isUp: () => true,
     start: () => undefined,
     stop: () => undefined,

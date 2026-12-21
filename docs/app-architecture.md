@@ -356,6 +356,7 @@ say it. The proof of concept isn't held to them.
 - Each folder imports only those below it (§2): `screens/` may not import `client/` or `store/`;
   `subjects/` may not import `client/`, `host/`, `terminal/`, `shell/` or `screens/`; `client/`
   imports none of the others, nor React, and holds only `.ts`, since JSX brings in React's runtime.
+  `terminal/` imports only `terminal-stream.ts` of `client/`.
 - Two dev-only folders sit beside the layers, and no layer imports them: `gallery/`, the gallery's
   page, which imports no layer, its stories coming by glob; and `dev/`, what `vite.config.ts`
   imports, which imports neither, nor React, and holds only `.ts`.
