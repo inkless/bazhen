@@ -35,10 +35,12 @@ const say = (listeners: Set<() => void>) => () => {
  * client records what it's asked, and hands its listeners the frames a test makes. An action
  * answers what `reply` makes of its path, once it settles if that's a promise. With `serve`, each
  * view opened is answered as the daemon would, after the open: a story can make no frames.
+ * `startsUp` false makes a client whose socket hasn't opened yet as the stores are made.
  */
 export function fakeStores(
   reply: (path: string) => unknown = () => ({ eventIds: [] }),
   serve?: Serve,
+  startsUp = true,
 ) {
   const sent: Sent[] = [];
   const frames = new Set<(frame: ViewFrame) => void>();
@@ -75,7 +77,7 @@ export function fakeStores(
     onDown: listen(downs),
     onUnpaired: listen(unpaireds),
     onAnotherBuild: listen(builds),
-    isUp: () => true,
+    isUp: () => startsUp,
     start: () => undefined,
     stop: () => undefined,
   };

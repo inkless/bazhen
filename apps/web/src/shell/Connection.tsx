@@ -4,7 +4,8 @@ import { useConnection } from "../subjects/connection.ts";
 import { useToast } from "./toasts.tsx";
 
 /** What the banner says of each way the page can't hear the daemon. */
-const SAID: Record<"down" | "unpaired", ReactNode> = {
+const SAID: Record<"unreached" | "down" | "unpaired", ReactNode> = {
+  unreached: "Can't reach Bazhen.",
   down: "Can't reach Bazhen. Showing what it last said.",
   unpaired: (
     <>
@@ -16,12 +17,13 @@ const SAID: Record<"down" | "unpaired", ReactNode> = {
 
 /**
  * The app's one banner over what the daemon last said, at the head of the centre: while the page
- * can't reach the daemon, or the daemon refuses this browser. It is read out as it changes, so its
+ * can't reach the daemon, saying it shows what the daemon last said only once it has heard it, or
+ * while the daemon refuses this browser. It is read out as it changes, so its
  * live region stays drawn when there is nothing to say.
  */
 export function ConnectionBanner() {
   const { link } = useConnection();
-  const said = link === "down" || link === "unpaired" ? SAID[link] : undefined;
+  const said = link === "up" || link === "connecting" ? undefined : SAID[link];
   return (
     <div role="status" className="bz-shell-banner-slot">
       {said !== undefined && (

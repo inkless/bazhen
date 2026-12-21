@@ -2,13 +2,14 @@ import type { Client } from "../client/client.ts";
 
 /**
  * How the page stands with the daemon. `link`: `connecting` until the client first says whether
- * the views socket opened; `up` once it has; `down` when it drops, or its first try fails, while
- * the page shows what the daemon last said, if anything; `unpaired` once the daemon refuses this browser, until a socket opens
+ * the views socket opened; `unreached` if its first try failed, so the page has heard nothing of
+ * the daemon yet; `up` once it opens; `down` when it drops, while the page shows what the daemon
+ * last said; `unpaired` once the daemon refuses this browser, until a socket opens
  * again. `anotherBuild`: the daemon speaks another protocol than this page, as after an upgrade,
  * which only a reload mends, so it stays.
  */
 export interface Connection {
-  readonly link: "connecting" | "up" | "down" | "unpaired";
+  readonly link: "connecting" | "unreached" | "up" | "down" | "unpaired";
   readonly anotherBuild: boolean;
 }
 
@@ -20,6 +21,15 @@ export interface ConnectionStore {
   /** Stops listening to the client. */
   dispose(): void;
 }
+
+/**
+ * Where a dropped socket takes the link: nowhere once the daemon refused this browser, as a refused
+ * socket closes too and that is the more to the point, and to `unreached` if it was never up.
+ */
+const downFrom = (link: Connection["link"]): Partial<Connection> => {
+  if (link === "unpaired") return {};
+  return { link: link === "connecting" ? "unreached" : "down" };
+};
 
 /** The connection over `client`'s word of its socket, its pairing and its build. */
 export function createConnection(client: Client): ConnectionStore {
@@ -33,8 +43,7 @@ export function createConnection(client: Client): ConnectionStore {
   };
   const unlisten = [
     client.onUp(() => set({ link: "up" })),
-    // A socket the daemon refused closes too: that it's unpaired is the more to the point.
-    client.onDown(() => set(state.link === "unpaired" ? {} : { link: "down" })),
+    client.onDown(() => set(downFrom(state.link))),
     client.onUnpaired(() => set({ link: "unpaired" })),
     client.onAnotherBuild(() => set({ anotherBuild: true })),
   ];

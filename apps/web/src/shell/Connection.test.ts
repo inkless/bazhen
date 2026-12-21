@@ -20,9 +20,12 @@ function AnotherBuild({ reload }: { reload: () => void }): ReactNode {
   return null;
 }
 
-/** The banner and the another-build toast over a fake client, drawn into the page. */
-function open(reload: () => void = () => undefined) {
-  const fake = fakeSubjects();
+/**
+ * The banner and the another-build toast over a fake client, drawn into the page; `neverUp`, a
+ * client whose socket hasn't opened yet.
+ */
+function open(reload: () => void = () => undefined, neverUp = false) {
+  const fake = fakeSubjects(undefined, undefined, !neverUp);
   const page = document.body.appendChild(document.createElement("div"));
   const root = createRoot(page);
   roots.push(root);
@@ -63,6 +66,12 @@ describe("the connection banner", () => {
     act(() => fake.up());
     seen.push(banner());
     expect(seen).toEqual(["Can't reach Bazhen. Showing what it last said.", ""]);
+  });
+
+  it("says only that it can't reach Bazhen when the page has never heard it", () => {
+    const { fake, banner } = open(undefined, true);
+    act(() => fake.down());
+    expect(banner()).toBe("Can't reach Bazhen.");
   });
 
   it("says this browser isn't paired once the daemon refuses it", () => {
