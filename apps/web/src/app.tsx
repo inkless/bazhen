@@ -1,7 +1,11 @@
+import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import type { ReactNode } from "react";
 import type { Client } from "./client/client.ts";
 import { HostContext } from "./host/hooks.ts";
 import type { Host } from "./host/host.ts";
+import { NeedsYouScreen } from "./screens/needs-you/NeedsYou.tsx";
+import { NeedsYouSignals } from "./screens/needs-you/signals.tsx";
+import { type Screens, Shell } from "./shell/Shell.tsx";
 import { type Stores, StoresContext } from "./store/hooks.ts";
 import { createViewStores } from "./store/views.ts";
 
@@ -9,11 +13,26 @@ import { createViewStores } from "./store/views.ts";
 export interface App {
   /** Hands the stores and the host to everything under it. */
   readonly Root: (props: { children?: ReactNode }) => ReactNode;
+  /** The whole page: the shell with each route's screen, and what runs beside every screen. */
+  readonly Page: () => ReactNode;
   /** Closes every view the app opened, and clears its badge, for a page or a window going away. */
   dispose(): void;
 }
 
 const log = (message: string, detail?: unknown) => console.warn(message, detail);
+
+/** A screen still to come, which its route shows until it lands. */
+const notYet = (what: string) => () => <EmptyState title={`${what} aren't here yet.`} />;
+
+/** Each route's screen: the one place that hands the shell its screens. */
+const SCREENS: Screens = {
+  "needs-you": () => <NeedsYouScreen />,
+  agent: notYet("Agents"),
+  shell: notYet("Shells"),
+  tasks: notYet("Tasks"),
+  task: notYet("Tasks"),
+  settings: notYet("Settings"),
+};
 
 /**
  * Builds the stores over `client`, and hands them down with `host` through one context each: a
@@ -26,11 +45,18 @@ export function createApp(client: Client, host: Host): App {
     log,
   });
   const stores: Stores = { client, views, log };
+  const Root = ({ children }: { children?: ReactNode }) => (
+    <HostContext value={host}>
+      <StoresContext value={stores}>{children}</StoresContext>
+    </HostContext>
+  );
   return {
-    Root: ({ children }) => (
-      <HostContext value={host}>
-        <StoresContext value={stores}>{children}</StoresContext>
-      </HostContext>
+    Root,
+    Page: () => (
+      <Root>
+        <NeedsYouSignals />
+        <Shell screens={SCREENS} />
+      </Root>
     ),
     dispose: () => {
       views.dispose();
