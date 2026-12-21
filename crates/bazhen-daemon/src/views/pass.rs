@@ -168,14 +168,17 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
+    use axum::extract::ws::Message;
     use bazhen_protocol::views::{JsonObject, ViewBody};
     use bazhen_store::{Reads, Store, ViewerClass};
+    use serde_json::json;
     use tokio::sync::watch;
     use tokio::time::Instant;
     use tokio_util::sync::CancellationToken;
 
-    use super::{Schedule, once};
+    use super::{Schedule, follow, once};
     use crate::attention::Inbox;
+    use crate::routes::{Shared, Stop};
     use crate::testing::{TempDir, paused, runtime};
     use crate::views::{BuildError, Inputs, Nudge, Spec, Views};
 
@@ -219,6 +222,63 @@ mod tests {
             assert_eq!(
                 (open, views.jobs().len(), peer.outbox.unsent().frames),
                 (1, 0, 1)
+            );
+            thread.finish();
+        });
+    }
+
+    #[test]
+    fn sends_an_open_keys_view_an_edit_of_keys_toml_on_the_tick_with_no_commit() {
+        paused().block_on(async {
+            let dir = TempDir::new("views-keys-tick");
+            let path = dir.path().join("bazhen.db");
+            let (store, thread) = crate::writer::start(Store::open(&path).unwrap(), &path).unwrap();
+            let file = dir.path().join(crate::keys::KEYS_FILE);
+            let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store);
+            shared.keys = Arc::new(crate::keys::Keys::new(Some(file.clone())));
+            let peer = shared.views.join();
+            let args = JsonObject::new();
+            shared
+                .views
+                .open(&peer, ViewerClass::Owner, (1, 7), "keys", &args)
+                .unwrap();
+            let sent = || -> Vec<serde_json::Value> {
+                let texts = peer
+                    .outbox
+                    .drain()
+                    .into_iter()
+                    .map(|frame| match frame.message {
+                        Message::Text(text) => serde_json::from_str(&text).unwrap(),
+                        other => panic!("not a view's frame: {other:?}"),
+                    });
+                texts.collect()
+            };
+            let stop = CancellationToken::new();
+            let edits = async {
+                after(31_000).await;
+                let opened = sent();
+                std::fs::write(&file, "[app]\ngoto = \"mod+j\"\n").unwrap();
+                after(28_000).await;
+                let before = sent();
+                after(2_000).await;
+                stop.cancel();
+                (opened, before, sent())
+            };
+            let ((), (opened, before, edited)) =
+                tokio::join!(follow(shared.clone(), stop.clone()), edits);
+            assert_eq!(
+                (opened.len(), before, edited),
+                (
+                    1,
+                    vec![],
+                    vec![json!({
+                        "type": "changes", "sub": 1, "gen": 7, "at": 0,
+                        "ops": [{
+                            "op": "put", "list": "app",
+                            "row": { "id": "goto", "chords": ["mod+j"] },
+                        }],
+                    })]
+                )
             );
             thread.finish();
         });

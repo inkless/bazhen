@@ -24,8 +24,8 @@ use crate::notices::NoticeDevice;
 mod keys;
 
 pub use keys::{
-    KEY_PROBLEMS_SHOWN, KEYS, KeyBindingRow, KeyProblemRow, KeysArgs, KeysFields, KeysLists,
-    KeysView,
+    KEY_ACTIONS_MAX, KEY_PROBLEMS_SHOWN, KEYS, KeyBindingRow, KeyProblemRow, KeysArgs, KeysFields,
+    KeysLists, KeysView,
 };
 
 /// The largest frame an app sends on `/v1/views`.

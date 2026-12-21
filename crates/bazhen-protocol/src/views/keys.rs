@@ -12,6 +12,9 @@ pub const KEYS: &str = "keys";
 /// The most problems the `keys` view shows; its count has them all.
 pub const KEY_PROBLEMS_SHOWN: usize = 20;
 
+/// The most actions the `keys` view serves, the first by name; a problem says how many it left out.
+pub const KEY_ACTIONS_MAX: usize = 200;
+
 /// The `keys` view's args: it takes none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -41,7 +44,9 @@ pub struct KeysFields {
 #[serde(remote = "KeysLists")]
 pub struct KeysLists {
     /// The actions the file binds, by name. An app says which it has none of.
+    #[cfg_attr(feature = "schema", schemars(length(max = KEY_ACTIONS_MAX)))]
     pub app: Vec<KeyBindingRow>,
+    #[cfg_attr(feature = "schema", schemars(length(max = KEY_PROBLEMS_SHOWN)))]
     pub problems: Vec<KeyProblemRow>,
 }
 
@@ -65,7 +70,8 @@ pub struct KeyBindingRow {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "KeyProblemRow")]
 pub struct KeyProblemRow {
-    /// Its place among the problems: two entries may be shown under one key.
+    /// Its place among the file's problems, since two entries may be shown under one key, or `app`
+    /// for the actions past [`KEY_ACTIONS_MAX`].
     pub id: String,
     /// As [`crate::keys::KeysProblem`]'s, cut to fit a row.
     pub key: String,

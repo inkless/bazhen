@@ -2,8 +2,8 @@
 
 use bazhen_protocol::keys::KeysResponse;
 use bazhen_protocol::views::{
-    JsonObject, KEY_PROBLEMS_SHOWN, KeyBindingRow, KeyProblemRow, KeysFields, KeysLists, KeysView,
-    ViewBody,
+    JsonObject, KEY_ACTIONS_MAX, KEY_PROBLEMS_SHOWN, KeyBindingRow, KeyProblemRow, KeysFields,
+    KeysLists, KeysView, ViewBody,
 };
 use bazhen_store::{Reads, ViewerClass};
 use unicode_segmentation::UnicodeSegmentation as _;
@@ -23,29 +23,42 @@ pub(super) fn build(
 }
 
 fn view(keys: &KeysResponse) -> KeysView {
+    // First, so a file with many problems still says it.
+    let past = keys.app.len().saturating_sub(KEY_ACTIONS_MAX);
+    let capped = (past > 0).then(|| KeyProblemRow {
+        id: "app".to_owned(),
+        key: "app".to_owned(),
+        problem: format!(
+            "only the first {KEY_ACTIONS_MAX} actions, by name, are applied: {past} more aren't"
+        ),
+    });
+    let found = keys
+        .problems
+        .iter()
+        .enumerate()
+        .map(|(at, found)| KeyProblemRow {
+            id: at.to_string(),
+            key: row_text(&found.key),
+            problem: row_text(&found.problem),
+        });
     KeysView {
         fields: KeysFields {
-            problem_count: keys.problems.len() as u64,
+            problem_count: (keys.problems.len() + usize::from(capped.is_some())) as u64,
         },
         lists: KeysLists {
             app: keys
                 .app
                 .iter()
+                .take(KEY_ACTIONS_MAX)
                 .map(|bound| KeyBindingRow {
                     id: bound.action.clone(),
                     chords: bound.chords.clone(),
                 })
                 .collect(),
-            problems: keys
-                .problems
-                .iter()
+            problems: capped
+                .into_iter()
+                .chain(found)
                 .take(KEY_PROBLEMS_SHOWN)
-                .enumerate()
-                .map(|(at, found)| KeyProblemRow {
-                    id: at.to_string(),
-                    key: row_text(&found.key),
-                    problem: row_text(&found.problem),
-                })
                 .collect(),
         },
     }
@@ -74,15 +87,16 @@ fn row_text(text: &str) -> String {
 mod tests {
     use std::sync::Arc;
 
+    use bazhen_protocol::keys::{ACTION_CHORDS_MAX, ACTION_NAME_MAX};
     use bazhen_protocol::views::{JsonObject, ViewBody};
     use bazhen_store::{Store, ViewerClass};
     use serde_json::{Value, json};
 
-    use super::{KEY_PROBLEMS_SHOWN, ROW_TEXT_MAX_BYTES, build};
+    use super::{KEY_ACTIONS_MAX, KEY_PROBLEMS_SHOWN, ROW_TEXT_MAX_BYTES, build};
     use crate::attention::Inbox;
-    use crate::keys::{KEYS_FILE, Keys};
+    use crate::keys::{KEYS_FILE, KEYS_FILE_MAX, Keys};
     use crate::testing::TempDir;
-    use crate::views::Inputs;
+    use crate::views::{Inputs, SOCKET_CAP_BYTES};
 
     /// The view as built once for each of `files`, written in turn over the last.
     fn built(files: &[&str]) -> Vec<Value> {
@@ -163,6 +177,57 @@ mod tests {
             (&view["fields"]["problemCount"], shown.len(), twice),
             (&json!(KEY_PROBLEMS_SHOWN + 2), KEY_PROBLEMS_SHOWN, 2)
         );
+    }
+
+    /// A `keys.toml` as large as one may be: more actions than are served, each with the longest
+    /// name and as many chords as it may have, and problems with the longest texts.
+    fn largest() -> String {
+        let mut text: String = (0..KEY_PROBLEMS_SHOWN)
+            .map(|n| char::from(b'a' + u8::try_from(n).unwrap()))
+            .fold(String::new(), |text, last| {
+                text + &format!("'{}{last}' = 1\n", "\"".repeat(60))
+            });
+        text += "[app]\n";
+        let mut keys = ('\u{20000}'..).map(|key| format!("\"ctrl+alt+shift+meta+{key}\""));
+        for n in 0.. {
+            let chords: Vec<String> = keys.by_ref().take(ACTION_CHORDS_MAX).collect();
+            let line = format!("{n:0>ACTION_NAME_MAX$} = [{}]\n", chords.join(","));
+            if text.len() + line.len() > usize::try_from(KEYS_FILE_MAX).unwrap() {
+                break;
+            }
+            text += &line;
+        }
+        let left = usize::try_from(KEYS_FILE_MAX).unwrap() - text.len();
+        text + &"#".repeat(left)
+    }
+
+    #[test]
+    fn serves_the_first_200_actions_of_the_largest_file_within_the_sockets_cap_and_says_so() {
+        let [view] = <[Value; 1]>::try_from(built(&[&largest()])).unwrap();
+        let app = view["lists"]["app"].as_array().unwrap();
+        let problems = view["lists"]["problems"].as_array().unwrap();
+        assert_eq!(
+            (
+                app.len(),
+                app[0]["chords"].as_array().map(Vec::len),
+                problems.len(),
+                &problems[0],
+                &view["fields"]["problemCount"],
+            ),
+            (
+                KEY_ACTIONS_MAX,
+                Some(ACTION_CHORDS_MAX),
+                KEY_PROBLEMS_SHOWN,
+                &json!({
+                    "id": "app",
+                    "key": "app",
+                    "problem": "only the first 200 actions, by name, are applied: 162 more aren't",
+                }),
+                &json!(KEY_PROBLEMS_SHOWN + 1),
+            )
+        );
+        let bytes = view.to_string().len();
+        assert!(bytes < SOCKET_CAP_BYTES, "{bytes}");
     }
 
     #[test]

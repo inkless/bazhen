@@ -24,6 +24,7 @@
         ],
         "type": "object"
       },
+      "maxItems": 200,
       "type": "array"
     },
     "problems": {
@@ -46,6 +47,7 @@
         ],
         "type": "object"
       },
+      "maxItems": 20,
       "type": "array"
     }
   },
