@@ -52,7 +52,7 @@ pub use agent_snapshot::{AgentView, AttentionView, Evidence, Listener, OpenAtten
 pub use agents::{AgentLaunch, LiveTerminal, Rename, RenameError};
 pub use attention::{Asked, AttentionItem, AttentionKindSpec};
 /// Every event type, with the payload keys a frame of it keeps.
-pub use bazhen_protocol::events::{EVENT_KINDS, EventKind};
+pub use bazhen_protocol::events::{EVENT_KINDS, EventKind, HumanActor};
 pub use devices::{
     DeviceRow, DismissError, Dismissal, LOOPBACK_IDLE, NewDevice, PairError, Paired, RevokeError,
     Revoked, SECURE_IDLE, TOUCH_EVERY, Viewer,

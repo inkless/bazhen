@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use bazhen_store::{EVENT_KINDS, EventKind, Kinds, Segment, StoredEvent};
+use bazhen_store::{EVENT_KINDS, EventKind, HumanActor, Kinds, Segment, StoredEvent};
 use libfuzzer_sys::fuzz_target;
 use serde::{Deserialize, de::IgnoredAny};
 
@@ -22,7 +22,7 @@ const KEPT: EventKind = EventKind {
     name: "note.kept",
     entity: "note",
     streamed: &["title"],
-    human: bazhen_protocol::events::HumanActor::User,
+    human: HumanActor::User,
 };
 
 const NOTES: Segment = Segment {
@@ -39,7 +39,7 @@ const LATER: EventKind = EventKind {
     name: "note.later",
     entity: "note",
     streamed: &[],
-    human: bazhen_protocol::events::HumanActor::User,
+    human: HumanActor::User,
 };
 
 // A stored row of any type, the core's, a layer's or one this build doesn't know, holding any
