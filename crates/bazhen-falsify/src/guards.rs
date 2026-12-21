@@ -145,7 +145,13 @@ fn hunk_counts(line: &str) -> Option<(usize, usize)> {
 pub fn unapplied(said: &str) -> String {
     let said = said
         .lines()
-        .map(|l| l.trim().trim_start_matches("error: "))
+        .map(|l| {
+            let l = l.trim();
+            ["error: ", "fatal: ", "warning: "]
+                .iter()
+                .find_map(|p| l.strip_prefix(p))
+                .unwrap_or(l)
+        })
         .filter(|l| !l.is_empty())
         .collect::<Vec<_>>()
         .join("; ");
@@ -442,10 +448,10 @@ mod tests {
 
     #[test]
     fn says_what_git_said_on_one_line_and_that_a_commit_s_blocks_apply_as_one_patch() {
-        let said = "error: patch failed: x.ts:3\nerror: x.ts: patch does not apply";
+        let said = "error: patch failed: x.ts:3\nerror: x.ts: patch does not apply\nwarning: odd";
         assert_eq!(
             unapplied(said),
-            "doesn't apply to HEAD: patch failed: x.ts:3; x.ts: patch does not apply. All of a \
+            "doesn't apply to HEAD: patch failed: x.ts:3; x.ts: patch does not apply; odd. All of a \
              commit's ```diff blocks apply as one patch, so a block that fails refuses them \
              all, and hunks of two blocks that overlap conflict. If git's message cleanup \
              collapsed its blank lines, commit it with --cleanup=verbatim"

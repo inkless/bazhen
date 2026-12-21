@@ -223,17 +223,18 @@ pub(crate) fn isolated(env: &Env) -> Env {
 
 /// `git <args>` in `dir`: what it printed, or a refusal of the run saying what it said.
 pub(crate) fn git(args: &[&str], dir: &Path, env: &Env) -> Result<String, Unjudged> {
-    git_said(args, dir, env)?.map_err(|said| {
+    git_said(args, dir, env)?.map_err(|(_, said)| {
         Unjudged::Refused(format!("falsify: git {} failed: {said}", args.join(" ")))
     })
 }
 
-/// `git <args>` in `dir`: what it printed, or what it said on stderr when it failed.
+/// `git <args>` in `dir`: what it printed, or its exit code and what it said on stderr when it
+/// failed. `git apply` exits 1 for a patch it won't take, and 128 for a git that couldn't run.
 pub(crate) fn git_said(
     args: &[&str],
     dir: &Path,
     env: &Env,
-) -> Result<Result<String, String>, Unjudged> {
+) -> Result<Result<String, (Option<i32>, String)>, Unjudged> {
     let out = Command::new("git")
         .args(args)
         .current_dir(dir)
@@ -244,7 +245,10 @@ pub(crate) fn git_said(
     Ok(if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().to_owned())
+        Err((
+            out.status.code(),
+            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        ))
     })
 }
 
@@ -2016,6 +2020,20 @@ fn mutate(
 mod tests {
     use super::*;
     use crate::text::PRINTED_LINE_MAX;
+
+    #[test]
+    fn gives_the_exit_code_of_a_git_that_couldn_t_run_beside_what_it_said() {
+        let said = git_said(
+            &["--git-dir=/nonexistent/falsify", "rev-parse", "HEAD"],
+            Path::new("/"),
+            &Env::new(),
+        )
+        .unwrap();
+        assert!(
+            matches!(&said, Err((Some(128), why)) if why.starts_with("fatal: not a git repository")),
+            "{said:?}"
+        );
+    }
 
     #[test]
     fn says_how_a_run_that_gave_no_test_result_ended_and_the_end_of_what_it_said() {

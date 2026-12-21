@@ -464,9 +464,14 @@ fn break_paths(runner: &Runner, patch: &str) -> Result<Result<Vec<String>, Strin
         return Ok(Err("doesn't read as a patch".to_owned()));
     };
     let check = ["apply", "--recount", "--check", &file];
-    if let Err(said) = git_said(&check, &runner.dir, &runner.env)? {
-        let root = format!("{}/", runner.dir.display());
-        return Ok(Err(unapplied(&said.replace(&root, ""))));
+    if let Err((code, said)) = git_said(&check, &runner.dir, &runner.env)? {
+        return if code == Some(1) {
+            Ok(Err(unapplied(&said)))
+        } else {
+            Err(Unjudged::Refused(format!(
+                "falsify: git apply --check failed, which isn't the patch not applying: {said}"
+            )))
+        };
     }
     Ok(match numstat_paths(&numstat) {
         Some(paths) if !reshapes(&summary) => Ok(paths),
