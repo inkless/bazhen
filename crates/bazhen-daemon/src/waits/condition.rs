@@ -17,6 +17,7 @@ use bazhen_protocol::agents::StateSnapshot;
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, MessageId};
+use bazhen_protocol::text::literal;
 use bazhen_protocol::waits::{
     AgentCondition, LayerWait, WaitCondition, WaitRequest, WaitResponse, WaitVerdict,
 };
@@ -271,7 +272,7 @@ async fn targets(
 /// Where `req`'s condition stands: at its first judgement read alone, refusing a reply waited on
 /// by anyone but the agent `sender`, so the human's own mail too; after, from each commit's
 /// shared read. A target missing at the first judgement is unknown, unless the caller waited on
-/// it before. A wait on a layer's kind is the layer's to judge.
+/// it before. A wait on a layer's kind, a task's among them, is the layer's to judge.
 async fn judge(
     shared: &Shared,
     req: &WaitRequest,
@@ -279,11 +280,11 @@ async fn judge(
     sender: Option<&AgentId>,
     first: bool,
 ) -> Result<Judged<WaitResponse>, Unjudged> {
-    match &req.condition {
-        WaitCondition::Layer(wait) => {
-            layer_judgement(shared, wait, sender, req.resumed == Some(true), first).await
+    match req.condition.layer() {
+        Some(wait) => {
+            layer_judgement(shared, &wait, sender, req.resumed == Some(true), first).await
         }
-        _ => judge_core(shared, req, target, sender, first).await,
+        None => judge_core(shared, req, target, sender, first).await,
     }
 }
 
@@ -307,13 +308,15 @@ async fn layer_judgement(
     let mut judging = tokio::task::spawn_blocking(move || {
         let _turn = turn;
         let reader = kinds.reader(&store)?;
-        let judged = (spec.judge)(&WaitCall {
-            fields: &fields,
-            caller: caller.as_ref(),
-            resumed,
-            first,
-            store: &reader.gated(owner),
-        });
+        let judged = reader.gated(owner, |store| {
+            (spec.judge)(&WaitCall {
+                fields: &fields,
+                caller: caller.as_ref(),
+                resumed,
+                first,
+                store,
+            })
+        })?;
         // A refusal may be a read failing, which a judge can say only as a refusal, so its reader
         // isn't read through again.
         if judged.is_ok() {
@@ -349,14 +352,14 @@ fn layer_answer(
     judged: Result<LayerJudged, WaitRefused>,
     unknown: bool,
 ) -> Result<Judged<WaitResponse>, Unjudged> {
-    let answer = |done, verdict, said: String| Judged {
+    let answer = |done, verdict, said: String, task| Judged {
         done,
         value: WaitResponse {
             verdict,
             said,
             agent: None,
             shell: None,
-            task: None,
+            task,
             reply_id: None,
         },
     };
@@ -367,6 +370,8 @@ fn layer_answer(
             verdict,
             said,
             subject,
+            named,
+            task,
         }) => {
             if subject
                 .as_deref()
@@ -376,11 +381,14 @@ fn layer_answer(
                     "layer wait {on}'s judge named a subject that isn't an id"
                 )));
             }
-            let said = format!("{}: {said}", subject.as_deref().unwrap_or(on));
+            let said = match (subject.as_deref(), named) {
+                (Some(id), Some(name)) => format!("{} ({id}) {said}", literal(&name)),
+                (subject, _) => format!("{}: {said}", subject.unwrap_or(on)),
+            };
             Ok(match verdict {
-                LayerVerdict::Met => answer(true, WaitVerdict::Met, said),
-                LayerVerdict::Never => answer(true, WaitVerdict::Never, said),
-                LayerVerdict::Pending => answer(false, WaitVerdict::Pending, said),
+                LayerVerdict::Met => answer(true, WaitVerdict::Met, said, task),
+                LayerVerdict::Never => answer(true, WaitVerdict::Never, said, task),
+                LayerVerdict::Pending => answer(false, WaitVerdict::Pending, said, task),
             })
         }
         Err(WaitRefused::Invalid(said)) => {
@@ -392,9 +400,13 @@ fn layer_answer(
         Err(WaitRefused::Unknown(said)) if unknown => {
             refused(StatusCode::NOT_FOUND, ErrorCode::NotFound, said)
         }
-        Err(WaitRefused::Unknown(said)) => {
-            Ok(answer(true, WaitVerdict::Never, format!("{on}: {said}")))
-        }
+        Err(WaitRefused::Unknown(said)) => Ok(answer(
+            true,
+            WaitVerdict::Never,
+            format!("{on}: {said}"),
+            None,
+        )),
+        Err(WaitRefused::Failed(said)) => Err(Unjudged::Failed(format!("{on}: {said}"))),
     }
 }
 
@@ -430,7 +442,6 @@ async fn judge_core(
             judges::agent(&view, agent_id, *until, unknown, turn)
         }
         WaitCondition::Shell { shell_id, until } => judges::shell(&view, shell_id, *until, unknown),
-        WaitCondition::Task { task_id, .. } => judges::task(&view, task_id, unknown),
         WaitCondition::Reply { message_id } => {
             let sent = match &read {
                 Some(Found::Sent(sent)) => sent.as_ref(),
@@ -438,7 +449,7 @@ async fn judge_core(
             };
             judges::reply(&view, message_id, sent)
         }
-        WaitCondition::Layer(_) => {
+        WaitCondition::Task { .. } | WaitCondition::Layer(_) => {
             return Err(Unjudged::Failed(
                 "a layer's wait reached the core's judges".to_owned(),
             ));

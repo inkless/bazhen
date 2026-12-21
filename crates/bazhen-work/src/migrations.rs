@@ -4,4 +4,18 @@
 
 use bazhen_store::Migration;
 
-pub(crate) const MIGRATIONS: &[Migration] = &[];
+pub(crate) const MIGRATIONS: &[Migration] = &[
+    Migration {
+        name: "2026-12-20-adopt-tasks",
+        sql: include_str!("migrations/2026-12-20-adopt-tasks.sql"),
+        run: None,
+    },
+    Migration {
+        name: "2026-12-20-escalations",
+        sql: include_str!("migrations/2026-12-20-escalations.sql"),
+        run: None,
+    },
+];
+
+#[cfg(test)]
+mod tests;

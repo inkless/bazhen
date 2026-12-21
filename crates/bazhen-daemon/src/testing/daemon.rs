@@ -12,7 +12,7 @@ use bazhen_harness::{
     ActivitySource, BoxFuture, Capabilities, ChannelPort, Delivery, Output, PushPort, ReadySource,
     RunError, RunPort,
 };
-use bazhen_protocol::agents::{HarnessId, LaunchAgentRequest};
+use bazhen_protocol::agents::{CloseAgentRequest, HarnessId, LaunchAgentRequest};
 use bazhen_protocol::ids::AgentId;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -24,6 +24,7 @@ use crate::agents::{Agents, AgentsDeps, prompts};
 use crate::budget::{Budget, Machine, roomy};
 use crate::callers::Caller;
 use crate::config::LaunchLimits;
+use crate::layer::{ActingCore, Launcher, RouteCore, WorkCore};
 use crate::mail::{PushTo, Queued};
 use crate::routes::path_id::PathId;
 use crate::routes::{Shared, Stop};
@@ -73,7 +74,6 @@ pub struct Daemon {
     tracker: TaskTracker,
     pub(crate) stub: StubHarness,
     /// The runtime the agents run on.
-    #[cfg(test)]
     pub(crate) fake: Fake,
     /// The agent a test's mail goes to.
     pub to: AgentId,
@@ -83,7 +83,7 @@ pub struct Daemon {
     pub runtime: tokio::runtime::Runtime,
     /// What the agents' writes handed over, which `hand_over_all` delivers.
     handed: Mutex<UnboundedReceiver<Queued>>,
-    _dir: TempDir,
+    dir: TempDir,
     thread: Option<Thread>,
 }
 
@@ -117,10 +117,38 @@ impl Daemon {
         terminals: u64,
         layers: &[bazhen_store::Segment],
     ) -> Result<Self, Failed> {
+        Self::try_on(stub, limits, terminals, layers, &[])
+    }
+
+    /// The daemon, as [`Daemon::try_with`], its store opened with `layers`, whose hooks on an
+    /// agent's end run as the daemon's do.
+    ///
+    /// # Errors
+    ///
+    /// As [`Daemon::try_with`], or a layer the store didn't open with.
+    pub fn try_layered(
+        stub: StubHarness,
+        limits: LaunchLimits,
+        terminals: u64,
+        layers: &[crate::layer::Layer],
+    ) -> Result<Self, Failed> {
+        let segments: Vec<_> = layers.iter().map(crate::layer::Layer::segment).collect();
+        Self::try_on(stub, limits, terminals, &segments, layers)
+    }
+
+    fn try_on(
+        stub: StubHarness,
+        limits: LaunchLimits,
+        terminals: u64,
+        segments: &[bazhen_store::Segment],
+        layers: &[crate::layer::Layer],
+    ) -> Result<Self, Failed> {
         let dir = TempDir::try_new("mail")?;
         let path = dir.path().join("bazhen.db");
-        let opened = bazhen_store::Store::open_layered(&path, layers)?;
+        let opened = bazhen_store::Store::open_layered(&path, segments)?;
         let (store, thread) = crate::writer::start(opened, &path)?;
+        let on_close = crate::layer::OnCloses::of(&store, layers).map_err(Failed::from)?;
+        let waits = crate::layer::wait_kinds(&store, layers).map_err(Failed::from)?;
         let home = dir.path().join("home");
         std::fs::create_dir_all(home.join("repo"))?;
         let run = dir.path().join("run");
@@ -152,7 +180,7 @@ impl Daemon {
             login_shell: None,
             hooks: Arc::default(),
             handing,
-            on_close: crate::layer::OnCloses::default(),
+            on_close,
             launch_limits: limits,
         }));
         let runtime = try_paused()?;
@@ -178,7 +206,8 @@ impl Daemon {
         let (to, peer) = (launch("launch-1")?, launch("launch-2")?);
         let mut shared = Shared::new(&"f".repeat(64), Stop::default(), store)
             .with_hooks(Arc::clone(agents.hooks()))
-            .with_agents(agents);
+            .with_agents(agents)
+            .with_layer_waits(waits);
         shared.roles = roles;
         shared.mail = super::shipped::mail();
         shared.push = Some(PushTo(Arc::new(Port)));
@@ -186,13 +215,12 @@ impl Daemon {
             shared,
             tracker,
             stub,
-            #[cfg(test)]
             fake,
             to,
             peer,
             runtime,
             handed: Mutex::new(handed),
-            _dir: dir,
+            dir,
             thread: Some(thread),
         };
         daemon.try_set_state(&daemon.to.clone(), "running")?;
@@ -208,6 +236,95 @@ impl Daemon {
     /// The daemon's store.
     pub fn store(&self) -> Store {
         Store::of(self.shared.store.clone())
+    }
+
+    /// The handle the routes of the layer named `layer` act through for `caller`, the human as
+    /// `None`, launching on the daemon's agents: what a layer's test writes and reads with.
+    ///
+    /// # Errors
+    ///
+    /// The store wasn't opened with a layer of that name.
+    pub fn try_acting(
+        &self,
+        layer: &'static str,
+        caller: Option<AgentId>,
+    ) -> Result<ActingCore, Failed> {
+        Ok(self.route_core(layer)?.acting_for(&Caller(caller)))
+    }
+
+    /// The handle the layer named `layer` writes through as the system, as its hooks do.
+    ///
+    /// # Errors
+    ///
+    /// The store wasn't opened with a layer of that name.
+    pub fn try_system(&self, layer: &'static str) -> Result<WorkCore, Failed> {
+        let owner = self.owner(layer)?;
+        Ok(WorkCore::new(
+            self.shared.store.clone(),
+            owner,
+            layer,
+            self.launcher(),
+        ))
+    }
+
+    /// The handle the routes of the layer named `layer` are given, which reads the daemon's
+    /// config folder: what a layer's test calls its routes with.
+    ///
+    /// # Errors
+    ///
+    /// The store wasn't opened with a layer of that name.
+    pub fn try_route_core(&self, layer: &'static str) -> Result<RouteCore, Failed> {
+        self.route_core(layer)
+    }
+
+    /// The handle the routes of the layer named `layer` are given on a daemon over the same
+    /// store that runs no agents, as one with no terminals does.
+    ///
+    /// # Errors
+    ///
+    /// The store wasn't opened with a layer of that name.
+    pub fn try_unserved_route_core(&self, layer: &'static str) -> Result<RouteCore, Failed> {
+        let owner = self.owner(layer)?;
+        Ok(RouteCore::new(
+            self.shared.store.clone(),
+            owner,
+            layer,
+            crate::layer::Launcher::default(),
+            std::sync::Arc::from(self.config().as_path()),
+        ))
+    }
+
+    fn route_core(&self, layer: &'static str) -> Result<RouteCore, Failed> {
+        let owner = self.owner(layer)?;
+        Ok(RouteCore::new(
+            self.shared.store.clone(),
+            owner,
+            layer,
+            self.launcher(),
+            std::sync::Arc::from(self.config().as_path()),
+        ))
+    }
+
+    /// The daemon's config folder, which a layer's routes read their configuration from: empty
+    /// until a test writes to it.
+    #[must_use]
+    pub fn config(&self) -> std::path::PathBuf {
+        self.dir.path().join("config")
+    }
+
+    fn owner(&self, layer: &str) -> Result<bazhen_store::Owner, Failed> {
+        self.shared
+            .store
+            .owner(layer)
+            .ok_or_else(|| Failed::from(format!("the store has no layer {layer}")))
+    }
+
+    fn launcher(&self) -> Launcher {
+        let launcher = Launcher::default();
+        if let Some(agents) = &self.shared.agents {
+            launcher.get_or_init(|| Arc::clone(agents));
+        }
+        launcher
     }
 
     /// Sends `body` to `to` under `key`, as `caller`, and waits for any push it starts; answers
@@ -260,12 +377,76 @@ impl Daemon {
         ))
     }
 
+    /// The socket's router, the routes of `layers` mounted beside the core's and opened to agents
+    /// as the daemon opens them. Served, their handles launch and mail through the daemon's
+    /// agents; unserved, through none, as on a daemon that runs no terminals.
+    ///
+    /// # Errors
+    ///
+    /// The layers' routes unbuilt.
+    pub fn try_socket_router(
+        &self,
+        layers: &[crate::layer::Layer],
+        served: bool,
+    ) -> Result<axum::Router, Failed> {
+        let launcher = if served {
+            self.launcher()
+        } else {
+            Launcher::default()
+        };
+        let config = self.config();
+        let (layered_routes, open) =
+            crate::layer::routes(&self.shared.store, layers, &launcher, &config)?;
+        Ok(crate::routes::socket_router_with(
+            self.shared.clone().with_agent_open(open),
+            layered_routes,
+        ))
+    }
+
+    /// Answers `request`, as `POST /v1/waits` does over the socket, for `caller`, the human's as
+    /// `None`: its status and body.
+    ///
+    /// # Errors
+    ///
+    /// Reading the answer's body.
+    pub fn try_wait(
+        &self,
+        caller: Option<&AgentId>,
+        request: &Value,
+    ) -> Result<(u16, Value), Failed> {
+        let request = request.to_string();
+        let response = self.runtime.block_on(crate::waits::condition::wait(
+            State(self.shared.clone()),
+            axum::Extension(crate::waits::On::Socket),
+            Some(axum::Extension(Caller(caller.cloned()))),
+            None,
+            None,
+            Bytes::from(request),
+        ));
+        let status = response.status().as_u16();
+        let bytes = self
+            .runtime
+            .block_on(axum::body::to_bytes(response.into_body(), 1 << 20))?;
+        Ok((
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        ))
+    }
+
     /// Delivers what the agents' writes have handed over so far, and waits for the pushes that
     /// starts; answers how many it delivered.
     pub fn hand_over_all(&self) -> usize {
         let handed = self.deliver_handed().len();
         self.settle();
         handed
+    }
+
+    /// Delivers what the agents' writes have handed over so far, as `hand_over_all` does;
+    /// answers the agent each was for, in the order handed over.
+    pub fn handed_to(&self) -> Vec<AgentId> {
+        let handed = self.deliver_handed();
+        self.settle();
+        handed.into_iter().map(|queued| queued.agent).collect()
     }
 
     pub(crate) fn deliver_handed(&self) -> Vec<Queued> {
@@ -284,6 +465,36 @@ impl Daemon {
             }
         });
         handed
+    }
+
+    /// Holds each terminal the runtime is asked to create from now on, until the test lets it
+    /// through: what a test of a launch still on its way runs alongside.
+    pub fn hold_creates(&self) -> HeldCreates {
+        let held = crate::terminals::fake::Held::shut();
+        let holding = held.clone();
+        self.fake.set(|state| state.hold_creates = Some(holding));
+        HeldCreates(held)
+    }
+
+    /// Refuses each terminal the runtime is asked to create from now on.
+    pub fn refuse_creates(&self) {
+        self.fake
+            .set(|state| state.creates_refused = Some(crate::terminals::fake::refused()));
+    }
+
+    /// Answers each create from now on as of unknown outcome, having done what it was asked, as a
+    /// runtime whose answer was lost.
+    pub fn answer_creates_unknown(&self) {
+        self.fake.set(|state| state.answers_unknown = true);
+    }
+
+    /// Whether a command waits for agent `agent`'s turn behind the one holding it.
+    #[must_use]
+    pub fn waits_on(&self, agent: &AgentId) -> bool {
+        self.shared
+            .agents
+            .as_ref()
+            .is_some_and(|agents| agents.waits_on(agent.as_str()))
     }
 
     /// Waits for every push under way.
@@ -312,6 +523,33 @@ impl Daemon {
             })
         }))??;
         Ok(())
+    }
+
+    /// Closes `agent` as the close route does, its terminal on the fake runtime ended and each
+    /// layer's hook on a close run in the close's write; answers the events the close recorded.
+    ///
+    /// # Errors
+    ///
+    /// The daemon's agents unbuilt, or the close refused.
+    pub fn try_close(&self, agent: &AgentId) -> Result<Vec<u64>, Failed> {
+        let agents = self
+            .shared
+            .agents
+            .as_ref()
+            .ok_or_else(|| Failed::from("the daemon has no agents".to_owned()))?;
+        let request = CloseAgentRequest {
+            idempotency_key: format!("close-{}", agent.as_str()),
+            generation: 0,
+            force: None,
+            keep_shells: None,
+            confirm_busy: None,
+            confirmed_busy: None,
+        };
+        let closed = self
+            .runtime
+            .block_on(agents.close(agent.as_str(), &request))
+            .map_err(|e| Failed::from(format!("closing {}: {e}", agent.as_str())))?;
+        Ok(closed.event_ids)
     }
 
     /// Each mail event's type and payload, in order.
@@ -399,5 +637,21 @@ impl Daemon {
             self.store().run(|_| ()).await?;
             Ok(answered)
         })
+    }
+}
+
+/// The creates a test holds at the runtime, each until it lets one through.
+#[derive(Debug, Clone)]
+pub struct HeldCreates(crate::terminals::fake::Held);
+
+impl HeldCreates {
+    /// Waits for the next create to reach the runtime.
+    pub async fn reached(&self) {
+        self.0.reached().await;
+    }
+
+    /// Lets `creates` more through.
+    pub fn release(&self, creates: usize) {
+        self.0.go.add_permits(creates);
     }
 }

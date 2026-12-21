@@ -169,7 +169,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-protocol/src/detach_keys.rs::DetachKeys::bytes" = "detach_keys"
 "crates/bazhen-store/src/events.rs::StoredEvent::frame" = "frame"
 "crates/bazhen-daemon/src/stream/said.rs::read" = "stream_frame"
-"crates/bazhen-daemon/src/tasks.rs::asked" = "tasks"
+"crates/bazhen-work/src/tasks.rs::asked" = "tasks"
+"crates/bazhen-work/src/fuzzed.rs::asked" = "tasks"
 "crates/bazhen-daemon/src/files.rs::below" = "files_path"
 "crates/bazhen-hook/src/shell_report.rs::report_body" = "shell_report"
 "crates/bazhen-hook/src/shell_report.rs::micros" = "shell_report"
@@ -437,26 +438,44 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/attention.rs::resend" = """\
   hands its body to edge::edge for ResendAttentionRequest, which the protocol's edge target \
   fuzzes; reads the path only as the item's id, for the store to look up"""
-"crates/bazhen-daemon/src/task_verbs.rs::note" = """\
+"crates/bazhen-work/src/task_verbs.rs::note" = """\
   hands its body to edge::edge for AddTaskNoteRequest, which the protocol's edge target fuzzes; \
   reads the path only as the task's id, through TaskId::parse, for the store to look up"""
-"crates/bazhen-daemon/src/task_verbs.rs::assign" = """\
+"crates/bazhen-work/src/task_verbs.rs::assign" = """\
   hands its body to edge::edge for AssignTaskRequest, which the protocol's edge target fuzzes; \
   reads the path only as the task's id, through TaskId::parse, for the store to look up"""
-"crates/bazhen-daemon/src/task_verbs.rs::broadcast" = """\
+"crates/bazhen-work/src/task_verbs.rs::broadcast" = """\
   hands its body to edge::edge for BroadcastMessageRequest, which the protocol's edge target \
   fuzzes; reads the path only as the task's id, through TaskId::parse, for the store to look up"""
-"crates/bazhen-daemon/src/task_verbs.rs::unassign" = """\
+"crates/bazhen-work/src/task_verbs.rs::unassign" = """\
   hands its body to edge::edge for UnassignTaskRequest, which the protocol's edge target fuzzes; \
   reads the path only as the task's id, through TaskId::parse, for the store to look up"""
-"crates/bazhen-daemon/src/task_verbs.rs::finish" = """\
+"crates/bazhen-work/src/task_verbs.rs::finish" = """\
   hands its body to edge::edge for FinishTaskRequest, which the protocol's edge target fuzzes; \
   reads the path only as the task's id, through TaskId::parse, for the store to look up"""
-"crates/bazhen-daemon/src/task_verbs/escalate.rs::escalate" = """\
+"crates/bazhen-work/src/task_verbs/escalate.rs::escalate" = """\
   hands its body to edge::edge for EscalateRequest, which the protocol's edge target fuzzes; reads \
   no path"""
-"crates/bazhen-daemon/src/task_verbs/delegate.rs::delegate" = """\
+"crates/bazhen-work/src/task_verbs/delegate.rs::delegate" = """\
   hands its body to edge::edge for DelegateTaskRequest, which the protocol's edge target fuzzes; \
+  reads no path"""
+"crates/bazhen-work/src/task_verbs.rs::assigned" = """\
+  assign's body, handed to edge::edge for AssignTaskRequest, which the protocol's edge target fuzzes; \
+  reads the path only as the task's id, through TaskId::parse, for the store to look up"""
+"crates/bazhen-work/src/task_verbs.rs::broadcasted" = """\
+  broadcast's body, handed to edge::edge for BroadcastMessageRequest, which the protocol's edge target fuzzes; \
+  reads the path only as the task's id, through TaskId::parse, for the store to look up"""
+"crates/bazhen-work/src/task_verbs.rs::unassigned" = """\
+  unassign's body, handed to edge::edge for UnassignTaskRequest, which the protocol's edge target fuzzes; \
+  reads the path only as the task's id, through TaskId::parse, for the store to look up"""
+"crates/bazhen-work/src/task_verbs.rs::finished" = """\
+  finish's body, handed to edge::edge for FinishTaskRequest, which the protocol's edge target fuzzes; \
+  reads the path only as the task's id, through TaskId::parse, for the store to look up"""
+"crates/bazhen-work/src/task_verbs/delegate.rs::delegated" = """\
+  delegate's body, handed to edge::edge for DelegateTaskRequest, which the protocol's edge target fuzzes; \
+  reads no path"""
+"crates/bazhen-work/src/task_verbs/escalate.rs::escalated" = """\
+  escalate's body, handed to edge::edge for EscalateRequest, which the protocol's edge target fuzzes; \
   reads no path"""
 "crates/bazhen-daemon/src/hooks.rs::hook" = """\
   hands its body to edge::edge for HookRequest, which the protocol's edge target fuzzes; decodes \
@@ -475,8 +494,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   splits the socket for over; decodes nothing itself. follow reads a client's frames only once \
   tungstenite has bounded them to 1 KiB, and only as serde's derive for a tag and a bool, dropping \
   each either way"""
-"crates/bazhen-daemon/src/routes.rs::create_task" = """\
-  hands its body to tasks::asked, which its tasks target fuzzes; decodes nothing itself"""
+"crates/bazhen-work/src/tasks.rs::create_task" = """\
+  hands its body to tasks::asked, which the work layer's tasks target fuzzes; decodes nothing \
+  itself"""
 "crates/bazhen-daemon/src/shell_routes.rs::parsed" = """\
   reads a request body only as serde_json's derive for the shell request it names, refusing \
   anything else whole"""

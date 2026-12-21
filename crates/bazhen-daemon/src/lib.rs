@@ -57,10 +57,6 @@ mod shells;
 mod socket;
 mod starting;
 mod stream;
-mod task_lift;
-mod task_mail;
-mod task_verbs;
-pub mod tasks;
 mod terminal_routes;
 mod terminals;
 #[cfg(feature = "testing")]

@@ -413,15 +413,6 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("GET", "/v1/caller"),
     ("GET", "/v1/roles"),
     ("GET", "/v1/daemon/doctor"),
-    ("POST", "/v1/tasks"),
-    ("POST", "/v1/tasks/delegate"),
-    ("GET", "/v1/tasks/:id"),
-    ("POST", "/v1/tasks/:id/assign"),
-    ("POST", "/v1/tasks/:id/unassign"),
-    ("POST", "/v1/tasks/:id/finish"),
-    ("POST", "/v1/tasks/:id/notes"),
-    ("POST", "/v1/tasks/:id/messages"),
-    ("POST", "/v1/escalations"),
     ("POST", "/v1/agents/:id/messages"),
     ("POST", "/v1/agents/:id/rename"),
     ("POST", "/v1/messages/wait"),
@@ -2070,15 +2061,10 @@ mod tests {
 
         /// Commits an event through `store`'s writer, which says the store committed it.
         fn commit_one(store: &Writer) {
-            let created = bazhen_store::NewEvent::TaskCreated {
-                task: bazhen_protocol::ids::TaskId::mint(1, [3; 16]),
-                actor: "human".to_owned(),
-                payload: bazhen_protocol::events::TaskCreated {
-                    title: "Ship".to_owned(),
-                    brief: "b".to_owned(),
-                    owner_agent_id: None,
-                    parent_task_id: None,
-                    delegated_from: bazhen_protocol::nullable::Nullable::Null,
+            let created = bazhen_store::NewEvent::DevicePaired {
+                device: bazhen_protocol::ids::DeviceId::mint(1, [3; 16]),
+                payload: bazhen_protocol::events::DevicePaired {
+                    name: "phone".to_owned(),
                 },
             };
             runtime()
@@ -2319,276 +2305,6 @@ mod tests {
                 ),
                 "an agent refused even its own mail, which may hold what the human typed"
             );
-            thread.finish();
-        }
-
-        #[test]
-        fn makes_an_agents_task_and_its_subtask_owned_by_it_and_refuses_one_under_a_task_not_its_own()
-         {
-            let (dir, store, thread) = daemon();
-            let task = |key: &str| json!({ "idempotencyKey": key, "title": "T", "brief": "b" });
-            let under = |key: &str, parent: &Value| {
-                let mut sub = task(key);
-                sub["parentTaskId"] = parent["taskId"].clone();
-                sub
-            };
-            let post = |token: Option<&str>, body| {
-                let mut headers = vec![("content-type", "application/json")];
-                headers.extend(token.map(|token| ("bazhen-agent-token", token)));
-                ask(
-                    router(&store, None),
-                    "POST",
-                    "/v1/tasks",
-                    &headers,
-                    Some(body),
-                    false,
-                )
-            };
-            let (status, mine) = post(Some(TOKEN), task("mine"));
-            assert_eq!(status, 200, "{mine}");
-            let (status, sub) = post(Some(TOKEN), under("sub", &mine));
-            assert_eq!(status, 200, "{sub}");
-            let (_, humans) = post(None, task("humans"));
-            let forbidden = "only the task's coordinator, lead or owner can assign it";
-            assert_eq!(
-                [
-                    post(Some(TOKEN), under("off", &humans)),
-                    post(Some(CLOSING_TOKEN), task("closing")),
-                ],
-                [
-                    (403, json!({ "error": "forbidden", "message": forbidden })),
-                    (
-                        404,
-                        json!({
-                            "error": "not_found",
-                            "message": format!("no agent {} that is open", agent('2').as_str())
-                        })
-                    ),
-                ]
-            );
-            let made: Vec<(String, Option<String>, Option<String>)> = rusqlite::Connection::open(
-                dir.path().join("bazhen.db"),
-            )
-            .unwrap()
-            .prepare(
-                "SELECT id, owner_agent_id, parent_task_id FROM tasks ORDER BY created_event_id",
-            )
-            .unwrap()
-            .query_map((), |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap();
-            let id = |made: &Value| made["taskId"].as_str().unwrap().to_owned();
-            let owner = Some(agent('1').as_str().to_owned());
-            assert_eq!(
-                made,
-                [
-                    (id(&mine), owner.clone(), None),
-                    (id(&sub), owner, Some(id(&mine))),
-                    (id(&humans), None, None),
-                ]
-            );
-            thread.finish();
-        }
-
-        #[test]
-        fn takes_an_agents_escalation_on_the_socket_and_over_http_and_refuses_the_humans_and_a_closing_agents()
-         {
-            let (_dir, store, thread) = daemon();
-            let post = |token: Option<&str>, key: &str| {
-                let mut headers = vec![("content-type", "application/json")];
-                headers.extend(token.map(|token| ("bazhen-agent-token", token)));
-                ask(
-                    router(&store, None),
-                    "POST",
-                    "/v1/escalations",
-                    &headers,
-                    Some(json!({ "idempotencyKey": key, "summary": "Pin 24 or 26?" })),
-                    false,
-                )
-            };
-            let (status, raised) = post(Some(TOKEN), "mine");
-            assert_eq!(status, 200, "{raised}");
-            assert!(raised["attentionId"].as_str().unwrap().starts_with("attn_"));
-            // Over loopback HTTP the agent is read from its terminal, as the guard reads it, and
-            // escalates about a task it made, its untasked one still waiting.
-            let (status, made) = ask(
-                router(&store, None),
-                "POST",
-                "/v1/tasks",
-                &[
-                    ("content-type", "application/json"),
-                    ("bazhen-agent-token", TOKEN),
-                ],
-                Some(json!({ "idempotencyKey": "task", "title": "T", "brief": "b" })),
-                false,
-            );
-            assert_eq!(status, 200, "{made}");
-            let (status, over_http) = ask(
-                http(&store, reading(Ok(peer(150, &[100, 10, 1], None))), false),
-                "POST",
-                "/v1/escalations",
-                &[HOST, ("content-type", "application/json")],
-                Some(json!({
-                    "idempotencyKey": "http",
-                    "summary": "Pin 24 or 26?",
-                    "taskId": made["taskId"]
-                })),
-                true,
-            );
-            assert_eq!(status, 200, "{over_http}");
-            assert_ne!(over_http["attentionId"], raised["attentionId"]);
-            assert_eq!(
-                [post(None, "humans"), post(Some(CLOSING_TOKEN), "closing")],
-                [
-                    (
-                        403,
-                        json!({ "error": "forbidden", "message": "only an agent escalates" })
-                    ),
-                    (
-                        404,
-                        json!({
-                            "error": "not_found",
-                            "message": format!("no agent {} that is open", agent('2').as_str())
-                        })
-                    ),
-                ]
-            );
-            thread.finish();
-        }
-
-        #[test]
-        fn lets_an_agents_delegation_past_the_socket_guard_to_the_verb() {
-            let (_dir, store, thread) = daemon();
-            let body = json!({
-                "idempotencyKey": "d",
-                "agentId": "peer",
-                "title": "Pin Node",
-                "brief": "b"
-            });
-            // This daemon runs no agents, so the verb answers 503 to whoever reaches it.
-            assert_eq!(
-                ask(
-                    router(&store, None),
-                    "POST",
-                    "/v1/tasks/delegate",
-                    &[
-                        ("content-type", "application/json"),
-                        ("bazhen-agent-token", TOKEN)
-                    ],
-                    Some(body),
-                    false,
-                )
-                .0,
-                503
-            );
-            thread.finish();
-        }
-
-        #[test]
-        fn shows_a_task_in_full_to_an_agent_and_the_human_and_no_task_for_an_unknown_id() {
-            let (_dir, store, thread) = daemon();
-            let token = [("bazhen-agent-token", TOKEN)];
-            let made = ask(
-                router(&store, None),
-                "POST",
-                "/v1/tasks",
-                &[token[0], ("content-type", "application/json")],
-                Some(json!({ "idempotencyKey": "k", "title": "T", "brief": "b" })),
-                false,
-            );
-            assert_eq!(made.0, 200, "{}", made.1);
-            let id = made.1["taskId"].as_str().unwrap().to_owned();
-            let show = |path: &str, headers: &[(&str, &str)]| {
-                ask(router(&store, None), "GET", path, headers, None, false)
-            };
-            let shown = json!({
-                "id": id,
-                "title": "T",
-                "state": "open",
-                "ownerAgentId": agent('1').as_str(),
-                "parentTaskId": null,
-                "brief": "b",
-                "note": null,
-                "assignments": [],
-                "subtasks": [],
-                "notes": [],
-            });
-            let unknown = "task_0190a1b2c3d47abc8def0123456789ff";
-            let none = |id: &str| {
-                (
-                    404,
-                    json!({ "error": "not_found", "message": format!("no task {id}") }),
-                )
-            };
-            assert_eq!(
-                [
-                    show(&format!("/v1/tasks/{id}"), &token),
-                    show(&format!("/v1/tasks/{id}"), &[]),
-                    show(&format!("/v1/tasks/{unknown}"), &token),
-                    show("/v1/tasks/nonsense", &[]),
-                ],
-                [
-                    (200, shown.clone()),
-                    (200, shown),
-                    none(unknown),
-                    none("nonsense")
-                ]
-            );
-            thread.finish();
-        }
-
-        #[test]
-        fn notes_the_humans_task_for_the_human_and_refuses_an_agent_off_it() {
-            let (_dir, store, thread) = daemon();
-            let token = ("bazhen-agent-token", TOKEN);
-            let json = ("content-type", "application/json");
-            let made = ask(
-                router(&store, None),
-                "POST",
-                "/v1/tasks",
-                &[json],
-                Some(json!({ "idempotencyKey": "k", "title": "T", "brief": "b" })),
-                false,
-            );
-            assert_eq!(made.0, 200, "{}", made.1);
-            let id = made.1["taskId"].as_str().unwrap().to_owned();
-            let note = |headers: &[(&str, &str)], key: &str, text: &str, on: &str| {
-                let (status, body) = ask(
-                    router(&store, None),
-                    "POST",
-                    &format!("/v1/tasks/{on}/notes"),
-                    headers,
-                    Some(json!({ "idempotencyKey": key, "text": text })),
-                    false,
-                );
-                (status, body["error"].as_str().map(str::to_owned))
-            };
-            let unknown = "task_0190a1b2c3d47abc8def0123456789ff";
-            assert_eq!(
-                [
-                    note(&[token, json], "k1", "mine now", &id),
-                    note(&[json], "k2", "tests pass", &id),
-                    note(&[json], "k3", "  ", &id),
-                    note(&[json], "k4", "x", unknown),
-                ],
-                [
-                    (403, Some("forbidden".to_owned())),
-                    (200, None),
-                    (400, Some("invalid_request".to_owned())),
-                    (404, Some("not_found".to_owned())),
-                ]
-            );
-            let shown = ask(
-                router(&store, None),
-                "GET",
-                &format!("/v1/tasks/{id}"),
-                &[],
-                None,
-                false,
-            );
-            assert_eq!(shown.1["notes"][0]["text"], "tests pass");
-            assert_eq!(shown.1["notes"][0]["agentId"], serde_json::Value::Null);
             thread.finish();
         }
 
@@ -2945,8 +2661,10 @@ mod tests {
             let layered = crate::layer::Routes::default()
                 .both("/agents/{id}/{what}", axum::routing::get(made))
                 .both("/tasks/archive", axum::routing::get(made));
-            let open =
-                std::sync::Arc::from([("GET".to_owned(), "/v1/agents/:id/:what".to_owned())]);
+            let open = std::sync::Arc::from([
+                ("GET".to_owned(), "/v1/agents/:id/:what".to_owned()),
+                ("GET".to_owned(), "/v1/tasks/:id".to_owned()),
+            ]);
             let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone())
                 .with_agent_open(open);
             shared.peers = reading(Ok(peer(150, &[100, 10, 1], None)));

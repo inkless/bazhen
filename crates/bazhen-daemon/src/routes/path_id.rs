@@ -117,7 +117,7 @@ mod tests {
     #[test]
     fn every_route_that_takes_an_id_answers_bad_utf8_in_it_with_the_json_error() {
         let (socket, http) = id_routes();
-        assert!(socket.len() > 20 && http.len() > 20, "{socket:?} {http:?}");
+        assert!(socket.len() > 15 && http.len() > 15, "{socket:?} {http:?}");
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -142,8 +142,10 @@ mod tests {
             .unwrap();
         let (status, body) = runtime.block_on(async {
             let request = Request::builder()
-                .uri("/v1/tasks/task%5Fx")
-                .body(Body::empty())
+                .method(Method::POST)
+                .uri("/v1/attention/attn%5Fx/dismiss")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"idempotencyKey":"k"}"#))
                 .unwrap();
             let response = router(false).oneshot(request).await.unwrap();
             let status = response.status().as_u16();
@@ -154,7 +156,7 @@ mod tests {
         });
         assert_eq!(
             (status, body["message"].as_str()),
-            (404, Some("no task task_x"))
+            (409, Some("attention item attn_x is not open"))
         );
     }
 }

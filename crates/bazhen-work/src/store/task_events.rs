@@ -1,0 +1,318 @@
+//! The task and assignment events after `task.created`, as the TypeScript store projected them: a
+//! task finished, moved up to another owner or noted, and an assignment granted or ended. Ending
+//! one ends every assignment granted under it, however deep. Each is checked against the work
+//! layer's rows, appended as the layer's event, then projected on those rows under its id, all in
+//! the write's transaction.
+
+use bazhen_core::task;
+use bazhen_daemon::layer::LayerTx;
+use bazhen_protocol::ids::{AgentId, Id};
+use bazhen_protocol::names::Role;
+use bazhen_protocol::task_events::{
+    AssignmentEnded, AssignmentGranted, TaskFinished, TaskNoted, TaskOwnerChanged,
+};
+use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState, TaskState};
+use bazhen_store::{AppendError, Gated, LayerEvent};
+use rusqlite::OptionalExtension;
+use rusqlite::types::Value;
+use serde::Serialize;
+
+/// A change to a task after its creation.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum TaskChange {
+    Finished(TaskFinished),
+    OwnerChanged(TaskOwnerChanged),
+    Noted(TaskNoted),
+}
+
+/// A change to an assignment.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum AssignmentChange {
+    Granted(AssignmentGranted),
+    Ended(AssignmentEnded),
+}
+
+impl TaskChange {
+    pub(crate) const fn name(&self) -> &'static str {
+        match self {
+            Self::Finished(_) => "task.finished",
+            Self::OwnerChanged(_) => "task.owner_changed",
+            Self::Noted(_) => "task.noted",
+        }
+    }
+
+    fn payload(&self) -> Result<serde_json::Map<String, serde_json::Value>, AppendError> {
+        match self {
+            Self::Finished(p) => fields(p),
+            Self::OwnerChanged(p) => fields(p),
+            Self::Noted(p) => fields(p),
+        }
+    }
+}
+
+impl AssignmentChange {
+    pub(crate) const fn name(&self) -> &'static str {
+        match self {
+            Self::Granted(_) => "assignment.granted",
+            Self::Ended(_) => "assignment.ended",
+        }
+    }
+
+    fn payload(&self) -> Result<serde_json::Map<String, serde_json::Value>, AppendError> {
+        match self {
+            Self::Granted(p) => fields(p),
+            Self::Ended(p) => fields(p),
+        }
+    }
+}
+
+/// A payload's fields, as the event stream carries them.
+pub(crate) fn fields(
+    payload: &impl Serialize,
+) -> Result<serde_json::Map<String, serde_json::Value>, AppendError> {
+    match serde_json::to_value(payload)? {
+        serde_json::Value::Object(fields) => Ok(fields),
+        _ => Err(AppendError::Refused {
+            event: "layer",
+            reason: "a payload that isn't an object".to_owned(),
+        }),
+    }
+}
+
+/// An event's id as a column holds it.
+pub(crate) fn int(id: u64) -> Result<i64, AppendError> {
+    i64::try_from(id).map_err(|_| AppendError::Refused {
+        event: "layer",
+        reason: format!("event {id} is past what a column holds"),
+    })
+}
+
+fn text(value: impl Into<String>) -> Value {
+    Value::Text(value.into())
+}
+
+fn optional(value: Option<&str>) -> Value {
+    value.map_or(Value::Null, text)
+}
+
+/// A row's `state`, or `None` when there is no such row.
+fn state_of(gated: &Gated<'_>, table: &'static str, id: &str) -> rusqlite::Result<Option<String>> {
+    gated
+        .query_row(
+            &format!("SELECT state FROM {table} WHERE id = ?"),
+            [id],
+            |row| row.get(0),
+        )
+        .optional()
+}
+
+/// Sets `columns` on the row `id` of `table`, as changed by `event`.
+fn update(
+    gated: &Gated<'_>,
+    event: u64,
+    table: &str,
+    id: &str,
+    columns: &[(&'static str, Value)],
+) -> Result<(), AppendError> {
+    let mut set: Vec<String> = columns.iter().map(|(c, _)| format!("{c} = ?")).collect();
+    set.push("updated_event_id = ?".to_owned());
+    let mut values: Vec<Value> = columns.iter().map(|(_, v)| v.clone()).collect();
+    values.push(Value::Integer(int(event)?));
+    values.push(text(id));
+    gated.execute(
+        &format!("UPDATE {table} SET {} WHERE id = ?", set.join(", ")),
+        rusqlite::params_from_iter(values),
+    )?;
+    Ok(())
+}
+
+/// Ends, for `reason`, each active assignment whose `column` is `id`, as changed by `event`.
+pub(crate) fn end_assignments(
+    gated: &Gated<'_>,
+    event: u64,
+    column: &'static str,
+    id: &str,
+    reason: &str,
+) -> Result<(), AppendError> {
+    gated.execute(
+        &format!(
+            "UPDATE assignments SET state = 'ended', end_reason = ?, updated_event_id = ?
+             WHERE {column} = ? AND state = 'active'"
+        ),
+        (reason, int(event)?, id),
+    )?;
+    Ok(())
+}
+
+/// Ends each active assignment granted, however deep, under one `event` ended.
+pub(crate) fn end_descendants(gated: &Gated<'_>, event: u64) -> Result<(), AppendError> {
+    let event = int(event)?;
+    gated.execute(
+        "WITH RECURSIVE work_under (id) AS (
+           SELECT a.id FROM assignments a JOIN assignments p ON a.parent_assignment_id = p.id
+             WHERE p.updated_event_id = ? AND p.state = 'ended'
+           UNION
+           SELECT a.id FROM assignments a JOIN work_under ON a.parent_assignment_id = work_under.id
+         )
+         UPDATE assignments SET state = 'ended', end_reason = 'parent_ended', updated_event_id = ?
+         WHERE state = 'active' AND id IN (SELECT id FROM work_under)",
+        (event, event),
+    )?;
+    Ok(())
+}
+
+/// Records `change` to the task `id`, noted by `author` when it is a note; answers the event's id.
+///
+/// # Errors
+///
+/// [`AppendError::Refused`] for a task that isn't there or a finish its state can't take, with
+/// nothing recorded.
+pub(crate) fn change_task(
+    tx: &LayerTx<'_>,
+    id: &str,
+    author: Option<&AgentId>,
+    change: &TaskChange,
+) -> Result<u64, AppendError> {
+    let refuse = |reason: String| AppendError::Refused {
+        event: change.name(),
+        reason,
+    };
+    let state = state_of(tx, "tasks", id)?.ok_or_else(|| refuse(format!("no task {id}")))?;
+    let finished = match change {
+        TaskChange::Finished(p) => {
+            let was: TaskState = serde_json::from_value(serde_json::Value::String(state))?;
+            Some(task::next(was, p.outcome).map_err(|e| refuse(e.to_string()))?)
+        }
+        TaskChange::OwnerChanged(_) | TaskChange::Noted(_) => None,
+    };
+    let recorded = tx.append(&LayerEvent {
+        kind: change.name(),
+        entity_id: id.to_owned(),
+        payload: change.payload()?,
+    })?;
+    let event = recorded.id;
+    match (change, finished) {
+        (TaskChange::OwnerChanged(p), _) => update(
+            tx,
+            event,
+            "tasks",
+            id,
+            &[
+                (
+                    "owner_agent_id",
+                    optional(p.owner_agent_id.as_ref().map(Id::as_str)),
+                ),
+                (
+                    "delegated_from",
+                    optional(p.delegated_from.as_ref().map(Id::as_str)),
+                ),
+            ],
+        )?,
+        (TaskChange::Finished(p), Some(to)) => {
+            update(
+                tx,
+                event,
+                "tasks",
+                id,
+                &[
+                    ("state", text(to.as_str())),
+                    ("note", optional(p.note.as_deref())),
+                ],
+            )?;
+            end_assignments(
+                tx,
+                event,
+                "task_id",
+                id,
+                AssignmentEndReason::TaskFinished.as_str(),
+            )?;
+            end_descendants(tx, event)?;
+        }
+        (TaskChange::Finished(_), None) => {}
+        (TaskChange::Noted(p), _) => {
+            tx.execute(
+                "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text,
+                   handoff, at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    int(event)?,
+                    id,
+                    author.map(Id::as_str),
+                    p.role.as_ref().map(Role::as_str),
+                    &p.text,
+                    i64::from(p.handoff),
+                    &recorded.ts,
+                ),
+            )?;
+        }
+    }
+    Ok(event)
+}
+
+/// Records `change` to the assignment `id`; answers the event's id.
+///
+/// # Errors
+///
+/// [`AppendError::Refused`] for an end of an assignment that isn't there or whose state can't
+/// take it, with nothing recorded.
+pub(crate) fn change_assignment(
+    tx: &LayerTx<'_>,
+    id: &str,
+    change: &AssignmentChange,
+) -> Result<u64, AppendError> {
+    let refuse = |reason: String| AppendError::Refused {
+        event: change.name(),
+        reason,
+    };
+    let ended = match change {
+        AssignmentChange::Granted(_) => None,
+        AssignmentChange::Ended(p) => {
+            let state = state_of(tx, "assignments", id)?
+                .ok_or_else(|| refuse(format!("no assignment {id}")))?;
+            let was: AssignmentState = serde_json::from_value(serde_json::Value::String(state))?;
+            let reason = p.reason.reason();
+            let to = task::next_assignment(was, reason).map_err(|e| refuse(e.to_string()))?;
+            Some((to, reason))
+        }
+    };
+    let event = tx
+        .append(&LayerEvent {
+            kind: change.name(),
+            entity_id: id.to_owned(),
+            payload: change.payload()?,
+        })?
+        .id;
+    match (change, ended) {
+        (AssignmentChange::Granted(p), _) => {
+            tx.execute(
+                "INSERT INTO assignments (id, task_id, agent_session_id, role,
+                   parent_assignment_id, state, created_event_id, updated_event_id)
+                 VALUES (?, ?, ?, ?, ?, 'active', ?, ?)",
+                (
+                    id,
+                    p.task_id.as_str(),
+                    p.agent_id.as_str(),
+                    p.role.as_str(),
+                    p.parent_assignment_id.as_ref().map(Id::as_str),
+                    int(event)?,
+                    int(event)?,
+                ),
+            )?;
+        }
+        (AssignmentChange::Ended(_), Some((to, reason))) => {
+            update(
+                tx,
+                event,
+                "assignments",
+                id,
+                &[
+                    ("state", text(to.as_str())),
+                    ("end_reason", text(reason.as_str())),
+                ],
+            )?;
+            end_descendants(tx, event)?;
+        }
+        (AssignmentChange::Ended(_), None) => {}
+    }
+    Ok(event)
+}

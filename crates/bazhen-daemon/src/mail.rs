@@ -39,19 +39,19 @@ use crate::routes::{PathId, Shared, fail, internal};
 
 /// A message's limit in the mailbox, once composed, in UTF-16 code units as `body.length` counts
 /// them (`MAIL_LIMIT`).
-pub(crate) const MAIL_LIMIT: usize = 20_000;
+pub const MAIL_LIMIT: usize = 20_000;
 
 /// How long `text` is as the mailbox counts it: in UTF-16 code units, as `body.length` does.
-pub(crate) fn length(text: &str) -> usize {
+pub fn length(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
 /// The agent states that take no more mail: one closing or closed gives its mail up, and one that
 /// failed never started, with nothing to give it up (`GONE`).
-pub(crate) const GONE: [&str; 3] = ["closing", "closed", "failed"];
+pub const GONE: [&str; 3] = ["closing", "closed", "failed"];
 
 /// The caller states from which an agent may no longer send (`CLOSED_CALLER`).
-pub(crate) const CLOSED_CALLER: [&str; 4] = ["closing", "closed", "failed", "lost"];
+pub const CLOSED_CALLER: [&str; 4] = ["closing", "closed", "failed", "lost"];
 
 /// How many times a message is pushed before it is given up as undeliverable.
 const PUSH_ATTEMPTS: u32 = 3;
@@ -143,12 +143,6 @@ impl std::fmt::Display for Sending {
             Self::Once(err) => write!(f, "{err}"),
             Self::Unavailable => f.write_str("this daemon runs no terminals"),
         }
-    }
-}
-
-impl From<bazhen_store::TaskReadError> for Sending {
-    fn from(err: bazhen_store::TaskReadError) -> Self {
-        Self::Internal(err.to_string())
     }
 }
 
@@ -489,26 +483,6 @@ pub(crate) fn bazhen(body: &str) -> NewMail<'_> {
         sender: MessageSender::Bazhen,
         words: None,
     }
-}
-
-/// The human's own `words` to `agent`, framed as `body`, as `send_under` sends Bazhen's, but past
-/// the limit too (`queue_written`).
-pub(crate) fn send_written_under(
-    w: &StoreWriter<'_>,
-    harnesses: &Harnesses,
-    agent: &AgentId,
-    key: &str,
-    (body, words): (&str, &str),
-    fresh: &mut Vec<Queued>,
-) -> Result<SendMessageResponse, Sending> {
-    once_under(w, agent, key, body, || {
-        let mail = NewMail {
-            body,
-            sender: MessageSender::Human,
-            words: Some(words),
-        };
-        queue_written(w, harnesses, agent, mail, fresh)
-    })
 }
 
 /// The words of `from`, an agent, or of the human for `None`, to `agent`, which it reads as

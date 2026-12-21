@@ -653,7 +653,7 @@ impl Agents {
     }
 
     /// Whether a command waits for agent `id`'s turn behind the one holding it.
-    #[cfg(test)]
+    #[cfg(feature = "testing")]
     pub(crate) fn waits_on(&self, id: &str) -> bool {
         self.deps.turns.waiting(id)
     }
@@ -710,23 +710,6 @@ impl Agents {
         by: Option<&AgentId>,
     ) -> Result<LaunchAgentResponse, AgentError> {
         Ok(self.launch_composed(req, by).await?.0)
-    }
-
-    /// Launches one agent for `by` to delegate to, as `launch_as` does, answered once the launch
-    /// has settled: a repeat of a launch still starting waits for the turn that launch holds until
-    /// it settles, then gets its outcome, its failure included. The launch it waits on runs to its
-    /// end on the daemon's tasks, which bounds the wait.
-    pub(crate) async fn launch_by(
-        &self,
-        req: &LaunchAgentRequest,
-        by: &AgentId,
-    ) -> Result<LaunchAgentResponse, AgentError> {
-        let (answer, settled) = self.launch_composed(req, Some(by)).await?;
-        if settled {
-            return Ok(answer);
-        }
-        drop(self.deps.turns.take(answer.agent_id.as_str()).await);
-        Ok(self.launch_composed(req, Some(by)).await?.0)
     }
 
     /// Launches one agent with the prompt the fleet's text and its role compose, as `launch_as`
@@ -1458,7 +1441,8 @@ impl Agents {
         self.settle(key, asked, launched, change, false).await
     }
 
-    /// Records the launch failed, saying why, and the key's answer with it.
+    /// Records the launch failed, saying why, and the key's answer with it, running each layer's
+    /// hook on an agent's end in the same write.
     async fn failed(
         &self,
         key: &str,
@@ -1482,25 +1466,38 @@ impl Agents {
         failed: bool,
     ) -> Result<LaunchAgentResponse, AgentError> {
         let key = key.to_owned();
-        self.write(move |w| {
-            let id = w.append(&NewEvent::Agent {
-                agent: launched.agent_id.clone(),
-                actor: "system".to_owned(),
-                change,
-            })?;
-            let mut response = launched;
-            response.event_ids.push(id);
-            w.remember(
-                &key,
-                &LaunchRecord {
-                    request: asked,
-                    response: response.clone(),
-                    failed,
-                },
-            )?;
-            Ok(response)
-        })
-        .await
+        let closing = self.closing();
+        let (response, mail) = self
+            .write(move |w| {
+                let id = w.append(&NewEvent::Agent {
+                    agent: launched.agent_id.clone(),
+                    actor: "system".to_owned(),
+                    change,
+                })?;
+                let mut response = launched;
+                response.event_ids.push(id);
+                // An agent that failed to start has ended, as one closed has.
+                let ended = failed
+                    .then(|| lifecycle::ended(w, &closing, &response.agent_id, id))
+                    .transpose()?;
+                let mail = ended.map(|ended| {
+                    response.event_ids.extend(ended.ids);
+                    ended.mail
+                });
+                w.remember(
+                    &key,
+                    &LaunchRecord {
+                        request: asked,
+                        response: response.clone(),
+                        failed,
+                    },
+                )?;
+                Ok((response, mail))
+            })
+            .await?;
+        // Its hooks' mail is handed now the write has committed.
+        drop(mail);
+        Ok(response)
     }
 }
 
@@ -1511,7 +1508,6 @@ pub(crate) mod tests {
     use std::sync::Mutex as StdMutex;
 
     use bazhen_harness::{Delivery, LaunchError};
-    use bazhen_protocol::ids::TaskId;
     use bazhen_protocol::names::AgentName;
 
     use super::*;
@@ -1520,7 +1516,7 @@ pub(crate) mod tests {
     use crate::testing::stub_harness::{
         STUB_ARGV, STUB_FORKED, STUB_SESSION, StubHarness, production_for_test, pull,
     };
-    use crate::testing::{TempDir, failing_appends, runtime};
+    use crate::testing::{TempDir, runtime};
 
     /// Agents on a fake runtime, over a store of their own, whose user's home holds `repo`.
     pub(crate) struct Fixture {
@@ -1755,107 +1751,6 @@ pub(crate) mod tests {
             std::iter::from_fn(|| handed.try_recv().ok())
                 .map(|queued| queued.agent)
                 .collect()
-        }
-
-        /// Makes every later write that appends an event of `kind` fail at that append.
-        pub(crate) fn failing(&self, kind: &str) {
-            runtime().block_on(failing_appends(&self.store, kind));
-        }
-
-        /// Makes `lead` the lead on a task the human owns, `worker` a worker granted under that
-        /// lead, and `lead` the owner of a subtask delegated from it: what `lead`'s close ends and
-        /// strands. Answers the subtask.
-        pub(crate) fn leading(&self, lead: &AgentId, worker: &AgentId) -> TaskId {
-            let (top, sub) = (
-                "task_0190a1b2c3d47abc8def0123456789b1",
-                "task_0190a1b2c3d47abc8def0123456789b2",
-            );
-            let (leads, works) = (
-                "asgn_0190a1b2c3d47abc8def0123456789c1",
-                "asgn_0190a1b2c3d47abc8def0123456789c2",
-            );
-            let sql = format!(
-                "INSERT INTO tasks (id, title, brief, state, created_event_id, updated_event_id)
-                   SELECT '{top}', 'Ship it', 'b', 'open', max(id), max(id) FROM events;
-                 INSERT INTO assignments (id, task_id, agent_session_id, role, state,
-                   created_event_id, updated_event_id)
-                   SELECT '{leads}', '{top}', '{lead}', 'lead', 'active', max(id), max(id)
-                   FROM events;
-                 INSERT INTO assignments (id, task_id, agent_session_id, role, state,
-                   parent_assignment_id, created_event_id, updated_event_id)
-                   SELECT '{works}', '{top}', '{worker}', 'worker', 'active', '{leads}', max(id),
-                   max(id) FROM events;
-                 INSERT INTO tasks (id, title, brief, state, owner_agent_id, parent_task_id,
-                   delegated_from, created_event_id, updated_event_id)
-                   SELECT '{sub}', 'Part of it', 'b', 'open', '{lead}', '{top}', '{leads}', max(id),
-                   max(id) FROM events;"
-            );
-            runtime()
-                .block_on(
-                    self.store
-                        .run(move |s| s.write(|w| w.connection().execute_batch(&sql))),
-                )
-                .unwrap()
-                .unwrap();
-            TaskId::parse(sub).unwrap()
-        }
-
-        /// What the close of a lead [`Fixture::leading`] made left: the subtask's owner, the open
-        /// items by agent and summary, and the mail queued for `worker`.
-        pub(crate) fn left(
-            &self,
-            sub: &TaskId,
-            worker: &AgentId,
-        ) -> (Option<AgentId>, Vec<(String, String)>, Vec<String>) {
-            let reader = self.store.reader().unwrap();
-            let owner = reader.reads().task(sub).unwrap().unwrap().owner_agent_id;
-            let items = runtime()
-                .block_on(self.store.run(|s| {
-                    s.write(|w| {
-                        w.connection()
-                            .prepare(
-                                "SELECT agent_session_id, summary FROM attention_items
-                                 WHERE state = 'open' ORDER BY created_event_id",
-                            )?
-                            .query_map((), |row| Ok((row.get(0)?, row.get(1)?)))?
-                            .collect::<rusqlite::Result<Vec<_>>>()
-                    })
-                }))
-                .unwrap()
-                .unwrap();
-            let mail = self
-                .events()
-                .into_iter()
-                .filter(|(kind, payload)| {
-                    kind == "mailbox.queued" && payload["agentId"] == worker.as_str()
-                })
-                .map(|(_, payload)| payload["body"].as_str().unwrap().to_owned())
-                .collect();
-            (owner, items, mail)
-        }
-
-        /// What a close of `lead`, the lead [`Fixture::leading`] made, is to leave: the subtask
-        /// fallen to the human, `lead` escalated, and the worker told its line has ended.
-        pub(crate) fn left_by_close(
-            &self,
-            sub: &TaskId,
-            lead: &AgentId,
-        ) -> (Option<AgentId>, Vec<(String, String)>, Vec<String>) {
-            let reader = self.store.reader().unwrap();
-            let sub = reader.reads().task(sub).unwrap().unwrap();
-            let top = reader.reads();
-            let top = top
-                .task(sub.parent_task_id.as_ref().unwrap())
-                .unwrap()
-                .unwrap();
-            (
-                None,
-                vec![(
-                    lead.as_str().to_owned(),
-                    crate::task_mail::fell_to_the_human(&sub, lead),
-                )],
-                vec![crate::task_mail::line_ended_mail(&top)],
-            )
         }
 
         /// The payload of the last event of `kind`.

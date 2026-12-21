@@ -43,6 +43,29 @@ pub struct EventKind {
     pub name: &'static str,
     pub entity: &'static str,
     pub streamed: &'static [&'static str],
+    /// The actor a layer's event of this type names the human by.
+    pub human: HumanActor,
+}
+
+/// The names the human is recorded by, and the only ones: a layer picks one for each of its
+/// event types, and records no other name, an agent's least of all, as the human's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HumanActor {
+    /// `user`, as the core's own events name the human.
+    User,
+    /// `human`, as the core's task events did before the work layer took them over, kept so
+    /// their wire doesn't change.
+    Human,
+}
+
+impl HumanActor {
+    /// The actor as an event records it.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::Human => "human",
+        }
+    }
 }
 
 const fn registered(
@@ -54,11 +77,24 @@ const fn registered(
         name,
         entity,
         streamed,
+        human: HumanActor::User,
     }
 }
 
-/// Every event type the daemon records, held by the store's fixture to those the TypeScript daemon
-/// registered.
+/// A task or assignment type, whose events name the human `human`, as the core's did.
+const fn of_tasks(
+    name: &'static str,
+    entity: &'static str,
+    streamed: &'static [&'static str],
+) -> EventKind {
+    EventKind {
+        human: HumanActor::Human,
+        ..registered(name, entity, streamed)
+    }
+}
+
+/// Every event type the daemon's core records. With [`WORK_EVENT_KINDS`], the store's fixture holds
+/// them to those the TypeScript daemon registered.
 pub const EVENT_KINDS: &[EventKind] = &[
     registered("environment.registered", "environment", &["kind"]),
     registered(
@@ -213,29 +249,44 @@ pub const EVENT_KINDS: &[EventKind] = &[
     registered("notice.opened", "notice", &["kind", "summary", "device"]),
     registered("notice.closed", "notice", &["reason", "by", "fromDevice"]),
     registered("lease.granted", "terminal", &["attachmentId", "epoch"]),
-    registered(
+];
+
+/// The event types the work layer records: its tasks and who works on them. The work layer
+/// registers them, not the core; they are here because a client is sent them as it is sent the
+/// core's. Only the work layer, through its `Layer.events`, this crate's schema and the readers
+/// of its fixtures, and test stand-ins for the work layer name them: the daemon's and the store's
+/// product code never does, so the core stays blind to which layer runs.
+pub const WORK_EVENT_KINDS: &[EventKind] = &[
+    of_tasks(
         "task.created",
         "task",
         &["title", "ownerAgentId", "parentTaskId", "delegatedFrom"],
     ),
-    registered("task.finished", "task", &["outcome"]),
-    registered(
+    of_tasks("task.finished", "task", &["outcome"]),
+    of_tasks(
         "task.owner_changed",
         "task",
         &["ownerAgentId", "delegatedFrom"],
     ),
-    registered("task.noted", "task", &["handoff", "role"]),
-    registered(
+    of_tasks("task.noted", "task", &["handoff", "role"]),
+    of_tasks(
         "assignment.granted",
         "assignment",
         &["taskId", "agentId", "role", "parentAssignmentId"],
     ),
-    registered("assignment.ended", "assignment", &["reason"]),
+    of_tasks("assignment.ended", "assignment", &["reason"]),
 ];
 
-/// The registered type named `name`.
+/// The core's registered type named `name`.
 pub fn event_kind(name: &str) -> Option<&'static EventKind> {
     EVENT_KINDS.iter().find(|kind| kind.name == name)
+}
+
+/// Every event type a client is sent: the core's, then the work layer's. For the schema of a frame
+/// and what reads frames as a client does; the daemon's and the store's product code never call
+/// it, as they know only the core's types and those their layers register.
+pub fn sent_kinds() -> impl Iterator<Item = &'static EventKind> {
+    EVENT_KINDS.iter().chain(WORK_EVENT_KINDS)
 }
 
 /// One event, as the stream sends it.
@@ -682,7 +733,27 @@ crate::object::objects!(
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{Event, EventFrame, EventStreamQuery, NoticeOpened, TaskCreated};
+    use super::{
+        EVENT_KINDS, Event, EventFrame, EventStreamQuery, HumanActor, NoticeOpened, TaskCreated,
+        WORK_EVENT_KINDS,
+    };
+
+    #[test]
+    fn names_the_human_user_in_the_core_s_events_and_human_in_the_work_layer_s_as_the_core_did() {
+        let named = |kinds: &[super::EventKind]| -> Vec<&str> {
+            let mut names: Vec<&str> = kinds.iter().map(|kind| kind.human.as_str()).collect();
+            names.dedup();
+            names
+        };
+        assert_eq!(
+            (named(EVENT_KINDS), named(WORK_EVENT_KINDS)),
+            (vec!["user"], vec!["human"])
+        );
+        assert_eq!(
+            [HumanActor::User, HumanActor::Human].map(HumanActor::as_str),
+            ["user", "human"]
+        );
+    }
     use crate::redaction::hides_the_secret;
 
     #[test]

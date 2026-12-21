@@ -23,7 +23,7 @@ use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::edge::{EdgeCheck, edge};
 use bazhen_protocol::events::typed::{TypedEvent, TypedEventFrame, TypedRecordedEvent};
 use bazhen_protocol::events::{
-    ClientEventFrame, EVENT_KINDS, Event, EventFrame, EventStreamQuery, event_kind, typed,
+    ClientEventFrame, Event, EventFrame, EventStreamQuery, sent_kinds, typed,
 };
 use bazhen_protocol::ids::{MessageId, TaskId, is_id};
 use bazhen_protocol::input::{has_keystrokes, without_replies};
@@ -220,8 +220,7 @@ fn round_trips_typed_frame(name: &str) -> Result<Report> {
 /// Rust type, and one it cuts left with only the keys it sends.
 fn typed_reader() -> impl Fn(Event) -> Result<Event> {
     let mut generator = bazhen_protocol::schema::generator();
-    let cut: Vec<&str> = EVENT_KINDS
-        .iter()
+    let cut: Vec<&str> = sent_kinds()
         .filter(|kind| {
             typed::payload(kind, &mut generator)
                 .is_some_and(|payload| typed::streamed(kind, &payload).is_some())
@@ -229,7 +228,10 @@ fn typed_reader() -> impl Fn(Event) -> Result<Event> {
         .map(|kind| kind.name)
         .collect();
     move |mut event: Event| {
-        if let Some(kind) = event_kind(&event.kind).filter(|kind| cut.contains(&kind.name)) {
+        if let Some(kind) = sent_kinds()
+            .find(|kind| kind.name == event.kind)
+            .filter(|kind| cut.contains(&kind.name))
+        {
             if let Some(payload) = event.payload.as_object_mut() {
                 payload.retain(|key, _| kind.streamed.contains(&key.as_str()));
             }

@@ -1,9 +1,17 @@
-//! The events of agents, their mail, their items for the human and their tasks, against what the
-//! TypeScript store did, frozen in packages/protocol/fixtures/agents/events.json when the Rust
-//! daemon took over: the same run of events appended, each taken or refused as it was there,
-//! leaving the same rows in every table they write; and the `/v1/state` snapshot of what they left
+//! The events of agents, their mail and their items for the human, against what the TypeScript
+//! store did, frozen in packages/protocol/fixtures/agents/events.json when the Rust daemon took
+//! over: the same run of events appended, each taken or refused as it was there, leaving the same
+//! rows in every core table they write; and the `/v1/state` snapshot of what they left
 //! (snapshot.json), under the same answers to what the snapshot asks of a daemon. The fixtures are
 //! never edited: test a change of behaviour in Rust.
+//!
+//! The fixture's task and assignment events are the work layer's now. Here they are appended as
+//! the events of a stand-in for it, [`FIXTURE_TASKS`], which projects nothing, so every event keeps
+//! the id it had; a step TypeScript refused appends nothing. Their tables (`tasks`, `task_notes`
+//! and `assignments`) and those refusals are tested in the work crate, which replays the whole
+//! fixture through the work layer. A layer stores its payload as an object, keys in order of name,
+//! where TypeScript kept its own order, so the events table compares a layer's payload by value and
+//! the core's as text.
 
 use std::path::PathBuf;
 
@@ -19,12 +27,15 @@ use bazhen_protocol::mail::{AttentionAction, AttentionKind};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::shells::TuiTheme;
 
-use crate::testing::TempDir;
+use crate::testing::{FIXTURE_TASKS, TempDir};
 use crate::{
-    Actor, AgentChange, AgentView, AppendError, AssignmentChange, AttentionChange, AttentionView,
-    Evidence, Listener, MailChange, NewEvent, OpenAttention, SnapshotView, Store, TaskChange,
+    Actor, AgentChange, AgentView, AppendError, AttentionChange, AttentionView, Evidence,
+    LayerActor, LayerEvent, Listener, MailChange, NewEvent, OpenAttention, SnapshotView, Store,
     TerminalChange,
 };
+
+/// The work layer's tables, which its own replay of the fixture compares.
+const LAYER_TABLES: &[&str] = &["tasks", "task_notes", "assignments"];
 
 /// The fixture, each step's payload kept as its text: decoded through a `Value`, whose map sorts
 /// its keys, a locator would lose the order the TypeScript daemon wrote it in.
@@ -164,8 +175,44 @@ fn mail_change(kind: &str, payload: &str) -> MailChange {
     }
 }
 
+/// What a recorded step appends: a core event, or one of the stand-in layer's.
+enum Appended {
+    Core(Box<NewEvent>),
+    Layer(LayerActor, LayerEvent),
+}
+
+/// The stand-in layer's type named `kind`, if it is one.
+fn layer_kind(kind: &str) -> Option<&'static str> {
+    FIXTURE_TASKS
+        .events
+        .iter()
+        .find(|k| k.name == kind)
+        .map(|k| k.name)
+}
+
 /// The event a recorded step appends.
-fn event(step: &Step) -> NewEvent {
+fn event(step: &Step) -> Appended {
+    let Some(kind) = layer_kind(&step.kind) else {
+        return Appended::Core(Box::new(core_event(step)));
+    };
+    let actor = match step.actor.as_str() {
+        "user" => LayerActor::User,
+        "system" => LayerActor::System,
+        agent => LayerActor::Agent(decode(&format!("{agent:?}"))),
+    };
+    let payload: Map<String, Value> = decode(step.payload.get());
+    Appended::Layer(
+        actor,
+        LayerEvent {
+            kind,
+            entity_id: step.entity_id.clone(),
+            payload,
+        },
+    )
+}
+
+/// The core event a recorded step appends.
+fn core_event(step: &Step) -> NewEvent {
     let entity = format!("{:?}", step.entity_id);
     let payload = step.payload.get();
     let actor = step.actor.clone();
@@ -198,28 +245,6 @@ fn event(step: &Step) -> NewEvent {
                 _ => AttentionChange::Closed(decode(payload)),
             },
         },
-        "task" if step.kind == "task.created" => NewEvent::TaskCreated {
-            task: decode(&entity),
-            actor,
-            payload: decode(payload),
-        },
-        "task" => NewEvent::Task {
-            task: decode(&entity),
-            actor,
-            change: match step.kind.as_str() {
-                "task.finished" => TaskChange::Finished(decode(payload)),
-                "task.owner_changed" => TaskChange::OwnerChanged(decode(payload)),
-                _ => TaskChange::Noted(decode(payload)),
-            },
-        },
-        "assignment" => NewEvent::Assignment {
-            assignment: decode(&entity),
-            actor,
-            change: match step.kind.as_str() {
-                "assignment.granted" => AssignmentChange::Granted(decode(payload)),
-                _ => AssignmentChange::Ended(decode(payload)),
-            },
-        },
         "terminal" => NewEvent::Terminal {
             terminal: decode(&entity),
             actor: match actor.as_str() {
@@ -239,11 +264,11 @@ fn event(step: &Step) -> NewEvent {
 /// A store whose host is the fixture's, so the rows it writes name the same one.
 fn store_of_host(dir: &TempDir, host: &str) -> Store {
     let path = dir.db("bazhen.db");
-    drop(Store::open(&path).unwrap());
+    drop(Store::open_layered(&path, &[FIXTURE_TASKS]).unwrap());
     let db = Connection::open(&path).unwrap();
     db.execute("UPDATE host SET id = ?", [host]).unwrap();
     drop(db);
-    Store::open(&path).unwrap()
+    Store::open_layered(&path, &[FIXTURE_TASKS]).unwrap()
 }
 
 /// A table's rows in the order they were inserted, each column by name, an event's `ts` left out
@@ -280,13 +305,63 @@ fn rows(store: &Store, table: &str) -> Vec<Value> {
         .unwrap()
 }
 
+/// `row` with its payload read as JSON where it is an event of the stand-in layer's, whose payload
+/// is kept in order of key, not as TypeScript wrote it, and the human named `human` as the core
+/// named the human in a task's events, where TypeScript named the human `user`.
+fn by_value(mut row: Value) -> Value {
+    let layer = row["type"].as_str().and_then(layer_kind).is_some();
+    if let (true, Some(text)) = (layer, row["payload"].as_str()) {
+        row["payload"] = decode(text);
+    }
+    if layer && row["actor"] == "user" {
+        row["actor"] = "human".into();
+    }
+    row
+}
+
+/// The fixture's rows of the work layer's tables, written as they are, so a snapshot reads them
+/// as the core does until the work layer serves them.
+fn seed_layer_tables(fixture: &Fixture, store: &Store) {
+    for table in LAYER_TABLES {
+        for row in fixture.tables[*table].as_array().unwrap() {
+            let row = row.as_object().unwrap();
+            let names: Vec<&str> = row.keys().map(String::as_str).collect();
+            let sql = format!(
+                "INSERT INTO {table} ({}) VALUES ({})",
+                names.join(", "),
+                vec!["?"; names.len()].join(", ")
+            );
+            let values: Vec<rusqlite::types::Value> = row
+                .values()
+                .map(|value| match value {
+                    Value::Null => rusqlite::types::Value::Null,
+                    Value::Number(n) => rusqlite::types::Value::Integer(n.as_i64().unwrap()),
+                    Value::String(text) => rusqlite::types::Value::Text(text.clone()),
+                    other => panic!("{table}: {other}"),
+                })
+                .collect();
+            store
+                .db
+                .execute(&sql, rusqlite::params_from_iter(values))
+                .unwrap();
+        }
+    }
+}
+
 /// Appends each of the fixture's steps, and says of each how it went otherwise than in TypeScript.
 fn replay(fixture: &Fixture, store: &mut Store) -> Vec<String> {
     let mut wrong = Vec::new();
+    let owner = store.owner(FIXTURE_TASKS.name).unwrap();
     for (i, step) in fixture.steps.iter().enumerate() {
-        let event = event(step);
         // The items the event causes were TypeScript's inbox's, which the fixture's store didn't run.
-        let got = store.write(|w| w.record(&event));
+        let got = match event(step) {
+            Appended::Core(event) => store.write(|w| w.record(&event)),
+            // The work layer judges its own events; its replay tests what TypeScript refused.
+            Appended::Layer(..) if step.refused.is_some() => continue,
+            Appended::Layer(actor, event) => {
+                store.write(|w| w.append_layer(owner, &actor, &event).map(|r| r.id))
+            }
+        };
         // TypeScript records a refusal as its Error's text.
         let refused = step
             .refused
@@ -319,11 +394,20 @@ fn appends_and_refuses_each_event_as_the_typescript_store_did_and_leaves_its_row
     let wrong = replay(&fixture, &mut store);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     for (table, want) in &fixture.tables {
-        let got = rows(&store, table);
-        let want = want.as_array().unwrap();
+        if LAYER_TABLES.contains(&table.as_str()) {
+            continue;
+        }
+        let got: Vec<Value> = rows(&store, table).into_iter().map(by_value).collect();
+        let want: Vec<Value> = want
+            .as_array()
+            .unwrap()
+            .iter()
+            .cloned()
+            .map(by_value)
+            .collect();
         assert_eq!(got.len(), want.len(), "the rows of {table}");
         for (i, (got, want)) in got.iter().zip(want).enumerate() {
-            assert_eq!(got, want, "{table} row {i}");
+            assert_eq!(got, &want, "{table} row {i}");
         }
     }
 }
@@ -335,6 +419,7 @@ fn snapshots_agents_and_their_items_as_the_typescript_store_did_under_the_same_v
     let dir = TempDir::new("agent-snapshot");
     let mut store = store_of_host(&dir, &fixture.host);
     assert_eq!(replay(&fixture, &mut store), Vec::<String>::new());
+    seed_layer_tables(&fixture, &store);
     store
         .db
         .execute("UPDATE events SET ts = ?", [&want.ts])

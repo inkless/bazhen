@@ -21,8 +21,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::{Connection, Params, Row, Statement};
 
-use bazhen_protocol::agents::{HarnessId, PermissionMode};
+use bazhen_protocol::agents::{AgentState, HarnessId, PermissionMode};
 use bazhen_protocol::events::EventKind;
+use bazhen_protocol::names::Role;
+use bazhen_protocol::shells::TerminalState;
 
 use crate::attention::AttentionItem;
 use crate::events::Reads;
@@ -95,8 +97,13 @@ fn lock(gate: &Gate) -> MutexGuard<'_, Option<Policy>> {
 }
 
 /// Whether a statement that may touch `owns` may take `context`'s action: read or write a row of
-/// a table of its own, select, recurse or call a function, by itself or through a view or trigger
-/// of its own; nothing else.
+/// a table of its own, select, recurse or call a function, by itself or through a view, trigger
+/// or CTE of its own; nothing else.
+///
+/// SQLite names the view, trigger or CTE a read goes through, so a layer's recursive query names
+/// its CTE among what it owns. That widens nothing: each read inside one is still held to the
+/// layer's own tables, as every statement's is, whether the body was vetted when a migration made
+/// a view or written as the query ran.
 fn decide(owns: &[&str], context: &AuthContext<'_>) -> Authorization {
     let owned = |name: &str| owns.iter().any(|o| o.eq_ignore_ascii_case(name));
     // `count(*)` reads a table with no database named. A layer can't attach one or make a
@@ -141,8 +148,23 @@ fn secret(table: &str, column: &str) -> bool {
     })
 }
 
+/// Whether `index` is the name `SQLite` gives the index it makes itself for a `PRIMARY KEY` or
+/// `UNIQUE` of `table` that isn't its rowid: `sqlite_autoindex_`, the table's name, `_`, then a
+/// number. No statement can name its own index so, as `SQLite` keeps names that begin `sqlite_`.
+/// `table` is the one the authorizer says the index is on, never read from the name, which can't
+/// tell table `a`'s from table `a_b`'s.
+fn automatic(index: &str, table: &str) -> bool {
+    let index = index.to_ascii_lowercase();
+    let number = index
+        .strip_prefix("sqlite_autoindex_")
+        .and_then(|rest| rest.strip_prefix(&table.to_ascii_lowercase()))
+        .and_then(|rest| rest.strip_prefix('_'));
+    number.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// Whether a migration of a layer owning `owns` may take `context`'s action: make, alter or drop
-/// what it owns, an index or trigger on a table it owns, write its own rows and the schema's rows
+/// what it owns, an index or trigger on a table it owns, the index `SQLite` makes itself for one's
+/// key, write its own rows and the schema's rows
 /// that record it, check its own table, and read any table but [`SECRET`]'s; nothing else.
 fn decide_schema(owns: &[&str], context: &AuthContext<'_>) -> Authorization {
     let owned = |name: &str| owns.iter().any(|o| o.eq_ignore_ascii_case(name));
@@ -171,8 +193,8 @@ fn decide_schema(owns: &[&str], context: &AuthContext<'_>) -> Authorization {
         AuthAction::CreateIndex {
             index_name,
             table_name,
-        }
-        | AuthAction::DropIndex {
+        } => main && owned(table_name) && (owned(index_name) || automatic(index_name, table_name)),
+        AuthAction::DropIndex {
             index_name,
             table_name,
         } => main && owned(index_name) && owned(table_name),
@@ -326,6 +348,18 @@ impl CoreReads<'_> {
         self.0.agent_state(agent_id)
     }
 
+    /// Whether agent `agent_id`'s launch is still on its way: starting, its terminal still being
+    /// created, as a launch whose start hasn't settled leaves it.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn agent_launching(self, agent_id: &str) -> rusqlite::Result<bool> {
+        Ok(self.0.agent_terminal(agent_id)?.is_some_and(|now| {
+            now.state == AgentState::Starting && now.terminal_state == Some(TerminalState::Creating)
+        }))
+    }
+
     /// As [`Reads::agent_project`].
     ///
     /// # Errors
@@ -376,6 +410,7 @@ impl CoreReads<'_> {
             project: launch.project,
             cwd: launch.cwd,
             permission_mode: launch.permission_mode,
+            role: launch.role,
         }))
     }
 
@@ -398,8 +433,8 @@ impl CoreReads<'_> {
     }
 }
 
-/// How an agent was launched, as a layer reads it: its harness, its project and directory, and
-/// what it may do unasked.
+/// How an agent was launched, as a layer reads it: its harness, its project and directory, what
+/// it may do unasked, and the role it was launched in.
 #[derive(Clone, PartialEq, Eq)]
 pub struct LaunchedWith {
     pub harness: HarnessId,
@@ -408,6 +443,8 @@ pub struct LaunchedWith {
     pub cwd: String,
     /// What every start lets it do unasked; none for the harness's own setting.
     pub permission_mode: Option<PermissionMode>,
+    /// The role whose prompt it was launched with; none for one launched in no role.
+    pub role: Option<Role>,
 }
 
 /// Its project and directory are named by a person, and a directory holds their home's: it shows
@@ -419,6 +456,7 @@ impl std::fmt::Debug for LaunchedWith {
             .field("project", &self.project.len())
             .field("cwd", &self.cwd.len())
             .field("permission_mode", &self.permission_mode)
+            .field("role", &self.role)
             .finish()
     }
 }
@@ -438,10 +476,11 @@ mod tests {
             project: "payroll".to_owned(),
             cwd: "/home/dana/payroll".to_owned(),
             permission_mode: None,
+            role: None,
         };
         assert_eq!(
             format!("{launched:?}"),
-            "LaunchedWith { harness: Codex, project: 7, cwd: 18, permission_mode: None }"
+            "LaunchedWith { harness: Codex, project: 7, cwd: 18, permission_mode: None, role: None }"
         );
     }
 
@@ -467,6 +506,7 @@ mod tests {
         "tally",
         "counted_tally",
         "over_core",
+        "walk",
     ];
     const LAYER: Segment = Segment {
         name: "a layer",
@@ -514,13 +554,41 @@ mod tests {
             .unwrap();
         let reader = Reader::open(&dir.db("a.db")).unwrap();
         let read: String = reader
-            .gated(owner)
-            .query_row("SELECT body FROM notes", (), |r| r.get(0))
+            .gated(owner, |gated| {
+                gated.query_row("SELECT body FROM notes", (), |r| r.get(0))
+            })
+            .unwrap()
             .unwrap();
         assert_eq!(
             (written, epoch, events, read),
             (vec!["ab".to_owned()], true, true, "ab".to_owned())
         );
+    }
+
+    #[test]
+    fn reads_a_layer_s_job_in_one_snapshot_whatever_commits_between_its_statements() {
+        let dir = TempDir::new("gate-snapshot");
+        let (mut store, owner) = layered(&dir);
+        let reader = Reader::open(&dir.db("a.db")).unwrap();
+        let count = |gated: &Gated<'_>| -> i64 {
+            gated
+                .query_row("SELECT count(*) FROM notes", (), |r| r.get(0))
+                .unwrap()
+        };
+        let (before, after) = reader
+            .gated(owner, |gated| {
+                let before = count(gated);
+                store
+                    .write(|w| {
+                        w.gated(owner)
+                            .execute("INSERT INTO notes (body) VALUES ('a')", ())
+                    })
+                    .unwrap();
+                (before, count(gated))
+            })
+            .unwrap();
+        let next = reader.gated(owner, count).unwrap();
+        assert_eq!((before, after, next), (0, 0, 1));
     }
 
     #[test]
@@ -542,6 +610,8 @@ mod tests {
             "RELEASE s",
             "BEGIN",
             "COMMIT",
+            "ROLLBACK",
+            "END",
             "SELECT id FROM events",
             "SELECT count(*) FROM host",
             "DELETE FROM events",
@@ -562,7 +632,10 @@ mod tests {
         let reader = Reader::open(&dir.db("a.db")).unwrap();
         let read: Vec<(&str, bool)> = refused
             .iter()
-            .map(|sql| (*sql, denied(reader.gated(owner).execute(sql, ()))))
+            .map(|sql| {
+                let refused = reader.gated(owner, |gated| gated.execute(sql, ())).unwrap();
+                (*sql, denied(refused))
+            })
             .collect();
         let all: Vec<(&str, bool)> = refused.iter().map(|sql| (*sql, true)).collect();
         assert_eq!((written, read), (all.clone(), all));
@@ -639,9 +712,54 @@ mod tests {
             .unwrap();
         let reader = Reader::open(&dir.db("a.db")).unwrap();
         let over_core = reader
-            .gated(owner)
-            .query_row("SELECT count(*) FROM over_core", (), |r| r.get::<_, i64>(0));
+            .gated(owner, |gated| {
+                gated.query_row("SELECT count(*) FROM over_core", (), |r| r.get::<_, i64>(0))
+            })
+            .unwrap();
         assert_eq!((purged, tally, denied(over_core)), (true, 7, true));
+    }
+
+    #[test]
+    fn reads_a_layer_s_rows_through_a_cte_it_names_among_what_it_owns_and_no_core_row() {
+        let dir = TempDir::new("gate-cte");
+        let (mut store, _) = layered(&dir);
+        store
+            .write(|w| {
+                w.connection()
+                    .execute("INSERT INTO notes (id, body) VALUES (1, 'a'), (2, 'b')", ())
+            })
+            .unwrap();
+        let owner = store.owner(LAYER.name).unwrap();
+        let walked = |sql: &'static str| {
+            Reader::open(&dir.db("a.db"))
+                .unwrap()
+                .gated(owner, |gated| {
+                    gated.query_row(sql, (), |r| r.get::<_, i64>(0))
+                })
+                .unwrap()
+        };
+        let own = walked(
+            "WITH RECURSIVE walk (id) AS (
+               SELECT id FROM notes WHERE id = 1
+               UNION SELECT n.id FROM notes n JOIN walk ON n.id = walk.id + 1
+             ) SELECT count(*) FROM walk",
+        );
+        let core = walked(
+            "WITH RECURSIVE walk (id) AS (
+               SELECT rowid FROM agent_sessions
+               UNION SELECT id FROM walk WHERE id < 0
+             ) SELECT count(*) FROM walk",
+        );
+        let unowned = walked(
+            "WITH RECURSIVE other (id) AS (
+               SELECT id FROM notes WHERE id = 1
+               UNION SELECT n.id FROM notes n JOIN other ON n.id = other.id + 1
+             ) SELECT count(*) FROM other",
+        );
+        assert_eq!(
+            (own.ok(), denied(core), denied(unowned)),
+            (Some(2), true, true)
+        );
     }
 
     #[test]
@@ -673,23 +791,27 @@ mod tests {
             )
             .unwrap();
         let reader = Reader::open(&dir.db("a.db")).unwrap();
-        let reads = reader.gated(owner).reads();
-        let read = |agent: &str| {
-            (
-                reads.agent_state(agent).unwrap(),
-                reads.agent_project(agent).unwrap(),
-                reads.agent_cwd(agent).unwrap(),
-            )
-        };
-        let some = |text: &str| Some(text.to_owned());
-        assert_eq!(
-            (read("agent_1"), read("agent_2"), reads.epoch().unwrap()),
-            (
-                (some("running"), some("p"), some("/r")),
-                (None, None, None),
-                reader.reads().epoch().unwrap()
-            )
-        );
+        reader
+            .gated(owner, |gated| {
+                let reads = gated.reads();
+                let read = |agent: &str| {
+                    (
+                        reads.agent_state(agent).unwrap(),
+                        reads.agent_project(agent).unwrap(),
+                        reads.agent_cwd(agent).unwrap(),
+                    )
+                };
+                let some = |text: &str| Some(text.to_owned());
+                assert_eq!(
+                    (read("agent_1"), read("agent_2"), reads.epoch().unwrap()),
+                    (
+                        (some("running"), some("p"), some("/r")),
+                        (None, None, None),
+                        reader.reads().epoch().unwrap()
+                    )
+                );
+            })
+            .unwrap();
     }
 
     #[test]
@@ -714,9 +836,10 @@ mod tests {
             .execute_batch(&format!(
                 "INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
                  INSERT INTO agent_sessions
-                   (id, environment_id, harness, project, cwd, state, name, permission_mode,
+                   (id, environment_id, harness, project, cwd, state, name, permission_mode, role,
                     created_event_id, updated_event_id)
-                 VALUES ('{agent}', 'env_1', 'codex', 'p', '/r', 'running', 'scout', 'readOnly', 1, 1);"
+                 VALUES ('{agent}', 'env_1', 'codex', 'p', '/r', 'running', 'scout', 'readOnly',
+                   'reviewer', 1, 1);"
             ))
             .unwrap();
         let (item, newest) = store
@@ -730,44 +853,97 @@ mod tests {
             })
             .unwrap();
         let reader = Reader::open(&dir.db("a.db")).unwrap();
-        let reads = reader.gated(owner).reads();
-        let id = |found: Option<String>| found.unwrap_or_default();
-        assert_eq!(
-            (
-                [
-                    id(reads.resolve_agent("scout").unwrap()),
-                    id(reads.resolve_agent(agent.as_str()).unwrap())
-                ],
-                reads.agent_name_and_state(agent.as_str()).unwrap(),
-                reads.launched_with(agent.as_str()).unwrap(),
-                reads
-                    .open_attention(agent.as_str())
-                    .unwrap()
-                    .into_iter()
-                    .map(|item| item.id)
-                    .collect::<Vec<_>>(),
-                reads.latest_event_id().unwrap(),
-            ),
-            (
-                [agent.as_str().to_owned(), agent.as_str().to_owned()],
-                Some((Some("scout".to_owned()), "running".to_owned())),
-                Some(LaunchedWith {
-                    harness: HarnessId::parse("codex").unwrap(),
-                    project: "p".to_owned(),
-                    cwd: "/r".to_owned(),
-                    permission_mode: Some(PermissionMode::ReadOnly),
-                }),
-                vec![item],
-                newest,
+        reader
+            .gated(owner, |gated| {
+                let reads = gated.reads();
+                let id = |found: Option<String>| found.unwrap_or_default();
+                assert_eq!(
+                    (
+                        [
+                            id(reads.resolve_agent("scout").unwrap()),
+                            id(reads.resolve_agent(agent.as_str()).unwrap())
+                        ],
+                        reads.agent_name_and_state(agent.as_str()).unwrap(),
+                        reads.launched_with(agent.as_str()).unwrap(),
+                        reads
+                            .open_attention(agent.as_str())
+                            .unwrap()
+                            .into_iter()
+                            .map(|item| item.id)
+                            .collect::<Vec<_>>(),
+                        reads.latest_event_id().unwrap(),
+                    ),
+                    (
+                        [agent.as_str().to_owned(), agent.as_str().to_owned()],
+                        Some((Some("scout".to_owned()), "running".to_owned())),
+                        Some(LaunchedWith {
+                            harness: HarnessId::parse("codex").unwrap(),
+                            project: "p".to_owned(),
+                            cwd: "/r".to_owned(),
+                            permission_mode: Some(PermissionMode::ReadOnly),
+                            role: Role::parse("reviewer"),
+                        }),
+                        vec![item],
+                        newest,
+                    )
+                );
+                assert_eq!(
+                    (
+                        reads.resolve_agent("nobody").unwrap(),
+                        reads.launched_with("agent_2").unwrap(),
+                        reads.open_attention("agent_2").unwrap(),
+                    ),
+                    (None, None, Vec::new())
+                );
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn lets_a_layer_s_migration_make_a_table_of_its_own_keyed_by_text_or_unique() {
+        const KEYED: &[&str] = &["notes", "keyed", "keyed_new", "pair_x"];
+        let dir = TempDir::new("gate-keyed");
+        let (mut store, _) = layered(&dir);
+        let tx = store.db.transaction().unwrap();
+        let made = migrating(&store.gate, KEYED, || {
+            tx.execute_batch(
+                "CREATE TABLE keyed_new (id TEXT PRIMARY KEY, code TEXT UNIQUE) STRICT;
+                 INSERT INTO keyed_new VALUES ('a', 'b');
+                 ALTER TABLE keyed_new RENAME TO keyed;",
             )
+        });
+        let stray = migrating(&store.gate, KEYED, || {
+            tx.execute_batch("CREATE TABLE stray (id TEXT PRIMARY KEY) STRICT")
+        });
+        // Owning `pair_x` is no claim on `pair`, though `pair`'s index would read as `pair_x`'s.
+        let underscored = migrating(&store.gate, KEYED, || {
+            tx.execute_batch("CREATE TABLE pair_x (id TEXT PRIMARY KEY) STRICT")
+        });
+        let prefix = migrating(&store.gate, KEYED, || {
+            tx.execute_batch("CREATE TABLE pair (x TEXT UNIQUE) STRICT")
+        });
+        let indexes: Vec<String> = tx
+            .prepare("SELECT name FROM sqlite_master WHERE tbl_name = 'keyed' ORDER BY name")
+            .unwrap()
+            .query_map((), |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        drop(tx);
+        assert!(made.is_ok(), "{made:?}");
+        assert!(denied(stray), "a table it doesn't own stays refused");
+        assert!(underscored.is_ok(), "{underscored:?}");
+        assert!(
+            denied(prefix),
+            "a table named as a prefix of its own stays refused"
         );
         assert_eq!(
-            (
-                reads.resolve_agent("nobody").unwrap(),
-                reads.launched_with("agent_2").unwrap(),
-                reads.open_attention("agent_2").unwrap(),
-            ),
-            (None, None, Vec::new())
+            indexes,
+            [
+                "keyed",
+                "sqlite_autoindex_keyed_1",
+                "sqlite_autoindex_keyed_2"
+            ]
         );
     }
 

@@ -35,3 +35,16 @@ pub(crate) fn view() -> crate::SnapshotView {
         opening_give_up: None,
     }
 }
+
+/// A stand-in for the work layer in the store's replay of the agents fixture: the event types the
+/// work layer registers, and nothing else. It owns no table and
+/// projects nothing, so the replay keeps each task event's id without the core judging it; the
+/// work crate replays the fixture through the work layer itself.
+pub(crate) const FIXTURE_TASKS: crate::Segment = crate::Segment {
+    name: "fixture-tasks",
+    owns: &[],
+    adopts: &[],
+    migrations: &[],
+    events: bazhen_protocol::events::WORK_EVENT_KINDS,
+    attention: &[],
+};

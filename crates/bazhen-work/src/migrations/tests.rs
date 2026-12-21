@@ -1,0 +1,329 @@
+//! The upgrade tests of the work layer's migrations.
+
+use bazhen_daemon::testing::TempDir;
+use bazhen_store::{Segment, Store};
+use rusqlite::Connection;
+
+const HUMAN_TASK: &str = "task_0190a7b2c3d47e8f9a0b1c2d3e4f5a61";
+const SUBTASK: &str = "task_0190a7b2c3d47e8f9a0b1c2d3e4f5a62";
+const AGENT: &str = "agent_0190a7b2c3d47e8f9a0b1c2d3e4f5a63";
+const GRANT: &str = "asg_0190a7b2c3d47e8f9a0b1c2d3e4f5a64";
+const UNDER: &str = "asg_0190a7b2c3d47e8f9a0b1c2d3e4f5a65";
+
+fn work() -> Segment {
+    let work = crate::layer();
+    Segment {
+        name: work.name,
+        owns: work.owns,
+        adopts: work.adopts,
+        migrations: work.migrations,
+        events: work.events,
+        attention: &[],
+    }
+}
+
+/// Appends an event as the core did, answering its id.
+fn event(db: &Connection, ts: &str, kind: &str, entity: &str, actor: &str) -> i64 {
+    db.execute(
+        "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+         VALUES ((SELECT id FROM host), ?, ?, ?, ?, ?, '{}')",
+        (ts, kind, kind.split('.').next().unwrap(), entity, actor),
+    )
+    .unwrap();
+    db.last_insert_rowid()
+}
+
+/// A store the core's task tables hold a task of the human's and an agent's subtask of it
+/// in, delegated under the agent's role on the first, with a note each, as the core made them.
+fn upgraded(dir: &TempDir) -> Connection {
+    let path = cores(dir);
+    drop(Store::open_layered(&path, &[work()]).unwrap());
+    Connection::open(&path).unwrap()
+}
+
+/// The store [`upgraded`] upgrades, as the core left it.
+fn cores(dir: &TempDir) -> std::path::PathBuf {
+    let path = dir.path().join("bazhen.db");
+    drop(Store::open_layered(&path, &[]).unwrap());
+    let db = Connection::open(&path).unwrap();
+    let launched = event(
+        &db,
+        "2026-12-01T09:59:59.000Z",
+        "agent.launched",
+        AGENT,
+        "user",
+    );
+    db.execute(
+        "INSERT INTO environments (id, kind, created_event_id) VALUES ('env_local', 'local', ?)",
+        [launched],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+           created_event_id, updated_event_id)
+         VALUES (?, 'env_local', 'claude', 'p', '/r', 'running', ?, ?)",
+        (AGENT, launched, launched),
+    )
+    .unwrap();
+    let made = event(
+        &db,
+        "2026-12-01T10:00:00.000Z",
+        "task.created",
+        HUMAN_TASK,
+        "human",
+    );
+    db.execute(
+        "INSERT INTO tasks (id, title, brief, state, created_event_id, updated_event_id)
+         VALUES (?, 'Ship', 'Ship it.', 'open', ?, ?)",
+        (HUMAN_TASK, made, made),
+    )
+    .unwrap();
+    let granted = event(
+        &db,
+        "2026-12-01T10:00:01.000Z",
+        "assignment.granted",
+        GRANT,
+        "user",
+    );
+    db.execute(
+        "INSERT INTO assignments (id, task_id, agent_session_id, role, state,
+           created_event_id, updated_event_id)
+         VALUES (?, ?, ?, 'lead', 'active', ?, ?)",
+        (GRANT, HUMAN_TASK, AGENT, granted, granted),
+    )
+    .unwrap();
+    let made = event(
+        &db,
+        "2026-12-01T10:00:02.000Z",
+        "task.created",
+        SUBTASK,
+        AGENT,
+    );
+    db.execute(
+        "INSERT INTO tasks (id, title, brief, state, owner_agent_id, parent_task_id,
+           delegated_from, created_event_id, updated_event_id)
+         VALUES (?, 'Test', 'Test it.', 'open', ?, ?, ?, ?, ?)",
+        (SUBTASK, AGENT, HUMAN_TASK, GRANT, made, made),
+    )
+    .unwrap();
+    let granted = event(
+        &db,
+        "2026-12-01T10:00:03.000Z",
+        "assignment.granted",
+        UNDER,
+        AGENT,
+    );
+    db.execute(
+        "INSERT INTO assignments (id, task_id, agent_session_id, role, parent_assignment_id,
+           state, created_event_id, updated_event_id)
+         VALUES (?, ?, ?, 'worker', ?, 'active', ?, ?)",
+        (UNDER, SUBTASK, AGENT, GRANT, granted, granted),
+    )
+    .unwrap();
+    for (ts, task, agent, role) in [
+        ("2026-12-01T10:00:04.000Z", HUMAN_TASK, None, None),
+        (
+            "2026-12-01T10:00:05.000Z",
+            SUBTASK,
+            Some(AGENT),
+            Some("worker"),
+        ),
+    ] {
+        let noted = event(&db, ts, "task.noted", task, agent.unwrap_or("human"));
+        db.execute(
+            "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text,
+               handoff)
+             VALUES (?, ?, ?, ?, 'Noted.', 0)",
+            (noted, task, agent, role),
+        )
+        .unwrap();
+    }
+    path
+}
+
+#[test]
+fn refuses_to_adopt_a_task_or_a_note_whose_event_has_gone_and_keeps_the_core_s_tables() {
+    // The core's keys keep an event its rows name; a store edited without them is all that loses
+    // one. The subtask goes alone, nothing else naming it, so no other key refuses its loss.
+    let lone = format!(
+        "DELETE FROM task_notes WHERE task_id = '{SUBTASK}';
+         DELETE FROM assignments WHERE id = '{UNDER}';
+         DELETE FROM events WHERE id = (SELECT created_event_id FROM tasks WHERE id = '{SUBTASK}');"
+    );
+    let note = format!(
+        "DELETE FROM events WHERE id = (SELECT max(event_id) FROM task_notes WHERE task_id = '{SUBTASK}');"
+    );
+    for (gone, edit, kept) in [("task", lone, ["2", "1"]), ("note", note, ["2", "2"])] {
+        let dir = TempDir::try_new(&format!("adopt-{gone}")).unwrap();
+        let path = cores(&dir);
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch(&format!(
+            "PRAGMA foreign_keys = OFF; {edit} PRAGMA foreign_keys = ON;"
+        ))
+        .unwrap();
+        drop(db);
+        let opened = Store::open_layered(&path, &[work()]).map(drop);
+        let left = rows(
+            &Connection::open(&path).unwrap(),
+            "SELECT CAST((SELECT count(*) FROM tasks) AS TEXT),
+               CAST((SELECT count(*) FROM task_notes) AS TEXT),
+               CAST((SELECT count(*) FROM pragma_table_info('tasks')
+                 WHERE name = 'created_by') AS TEXT)",
+        );
+        assert_eq!(
+            (opened.is_err(), left),
+            (
+                true,
+                vec![vec![
+                    Some(kept[0].into()),
+                    Some(kept[1].into()),
+                    Some("0".into())
+                ]]
+            ),
+            "{gone}"
+        );
+    }
+}
+
+/// The rows of `sql`, each column as text.
+fn rows(db: &Connection, sql: &str) -> Vec<Vec<Option<String>>> {
+    let mut statement = db.prepare(sql).unwrap();
+    let width = statement.column_count();
+    statement
+        .query_map((), |row| {
+            (0..width)
+                .map(|i| row.get::<_, Option<String>>(i))
+                .collect()
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+/// The layer with only its migrations before the `n`th.
+fn work_before(n: usize) -> Segment {
+    let work = work();
+    Segment {
+        migrations: work.migrations.get(..n).unwrap(),
+        ..work
+    }
+}
+
+/// Opens a database at the layer's migration before `name`, after every core migration, and
+/// upgrades it through `name`, as a build with it opens it. Asserts that it then records each
+/// migration through `name`, missed none, and has the schema a fresh database migrated through
+/// `name` has.
+fn upgrades_through(name: &str) {
+    let at = work()
+        .migrations
+        .iter()
+        .position(|m| m.name == name)
+        .unwrap_or_else(|| panic!("no migration {name}"));
+    let dir = TempDir::try_new(&format!("upgrade-{name}")).unwrap();
+    let fresh = dir.path().join("fresh.db");
+    let fresh = Store::open_layered(&fresh, &[work_before(at + 1)]).unwrap();
+    let path = dir.path().join("upgraded.db");
+    drop(Store::open_layered(&path, &[work_before(at)]).unwrap());
+    let upgraded = Store::open_layered(&path, &[work_before(at + 1)]).unwrap();
+    assert_eq!(
+        upgraded.applied_migrations().unwrap(),
+        fresh.applied_migrations().unwrap(),
+        "{name}"
+    );
+    assert_eq!(upgraded.missed(), [] as [String; 0], "{name}");
+    let schema = "SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name";
+    assert_eq!(
+        rows(&Connection::open(&path).unwrap(), schema),
+        rows(
+            &Connection::open(dir.path().join("fresh.db")).unwrap(),
+            schema
+        ),
+        "{name}"
+    );
+}
+
+#[test]
+fn upgrades_through_the_adoption_of_the_core_s_task_tables() {
+    upgrades_through("2026-12-20-adopt-tasks");
+}
+
+#[test]
+fn upgrades_through_the_escalations_table() {
+    upgrades_through("2026-12-20-escalations");
+}
+
+#[test]
+fn keeps_who_made_each_task_and_when_each_note_was_written_as_their_events_have_them() {
+    let dir = TempDir::try_new("adopt-backfill").unwrap();
+    let db = upgraded(&dir);
+    assert_eq!(
+        rows(
+            &db,
+            "SELECT t.id, t.created_by, e.actor FROM tasks t
+             JOIN events e ON e.id = t.created_event_id ORDER BY t.id"
+        ),
+        [
+            [HUMAN_TASK, "human", "human"].map(|s| Some(s.to_owned())),
+            [SUBTASK, AGENT, AGENT].map(|s| Some(s.to_owned())),
+        ]
+    );
+    assert_eq!(
+        rows(
+            &db,
+            "SELECT n.task_id, n.at, e.ts FROM task_notes n
+             JOIN events e ON e.id = n.event_id ORDER BY n.event_id"
+        ),
+        [
+            [
+                HUMAN_TASK,
+                "2026-12-01T10:00:04.000Z",
+                "2026-12-01T10:00:04.000Z"
+            ],
+            [
+                SUBTASK,
+                "2026-12-01T10:00:05.000Z",
+                "2026-12-01T10:00:05.000Z"
+            ],
+        ]
+        .map(|row| row.map(|s| Some(s.to_owned())))
+    );
+}
+
+#[test]
+fn keeps_each_task_and_assignment_keyed_to_the_layer_s_rows_alone() {
+    let dir = TempDir::try_new("adopt-keys").unwrap();
+    let db = upgraded(&dir);
+    assert_eq!(
+        rows(
+            &db,
+            "SELECT id, parent_task_id, delegated_from, owner_agent_id FROM tasks ORDER BY id"
+        ),
+        [
+            vec![Some(HUMAN_TASK.to_owned()), None, None, None],
+            vec![
+                Some(SUBTASK.to_owned()),
+                Some(HUMAN_TASK.to_owned()),
+                Some(GRANT.to_owned()),
+                Some(AGENT.to_owned()),
+            ],
+        ]
+    );
+    assert_eq!(
+        rows(
+            &db,
+            "SELECT m.name, f.\"from\", f.\"table\" FROM sqlite_master m,
+               pragma_foreign_key_list(m.name) f
+             WHERE m.name IN ('tasks', 'assignments', 'task_notes')
+             ORDER BY m.name, f.\"from\""
+        ),
+        [
+            ["assignments", "parent_assignment_id", "assignments"],
+            ["assignments", "task_id", "tasks"],
+            ["task_notes", "task_id", "tasks"],
+            ["tasks", "delegated_from", "assignments"],
+            ["tasks", "parent_task_id", "tasks"],
+        ]
+        .map(|row| row.map(|s| Some(s.to_owned())))
+    );
+    assert_eq!(rows(&db, "PRAGMA foreign_key_check"), Vec::<Vec<_>>::new());
+}

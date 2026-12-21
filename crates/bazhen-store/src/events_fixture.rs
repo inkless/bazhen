@@ -5,15 +5,13 @@
 
 use std::path::{Path, PathBuf};
 
-use bazhen_protocol::events::{EVENT_KINDS, TaskCreated};
-use bazhen_protocol::ids::{DeviceId, TaskId};
-use bazhen_protocol::nullable::Nullable;
+use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::tasks::CreateTaskResponse;
 use rusqlite::Connection;
 use serde_json::Value;
 
-use crate::testing::TempDir;
-use crate::{Dismissal, NewDevice, NewEvent, OnceError, Revoked, Store, Viewer};
+use crate::testing::{FIXTURE_TASKS, TempDir};
+use crate::{Dismissal, NewDevice, OnceError, Revoked, Store, Viewer};
 
 fn fixture() -> Value {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -64,7 +62,7 @@ fn written_by_typescript(path: &Path) -> Store {
         }
     }
     drop(db);
-    Store::open(path).unwrap()
+    Store::open_layered(path, &[FIXTURE_TASKS]).unwrap()
 }
 
 fn row(store: &Store, sql: &str) -> Vec<Value> {
@@ -98,14 +96,12 @@ const KEYS_PAST_THE_GOLDEN: &[(&str, &str)] = &[("attention.opened", "detail")];
 
 #[test]
 fn registers_every_event_type_the_typescript_daemon_does_streaming_the_same_keys() {
-    let since: Vec<&str> = EVENT_KINDS
-        .iter()
+    let since: Vec<&str> = bazhen_protocol::events::sent_kinds()
         .map(|kind| kind.name)
         .filter(|name| PAST_THE_GOLDEN.contains(name))
         .collect();
     assert_eq!(since, PAST_THE_GOLDEN);
-    let registry: Vec<Value> = EVENT_KINDS
-        .iter()
+    let registry: Vec<Value> = bazhen_protocol::events::sent_kinds()
         .filter(|kind| !PAST_THE_GOLDEN.contains(&kind.name))
         .map(|kind| {
             let mut streamed = kind.streamed.to_vec();
@@ -127,7 +123,7 @@ fn streams_each_event_the_typescript_daemon_wrote_byte_for_byte_as_its_stream_do
         .events(0, 500)
         .unwrap()
         .iter()
-        .map(|event| event.frame(&crate::Kinds::core()).unwrap())
+        .map(|event| event.frame(&store.kinds()).unwrap())
         .collect();
     let expected: Vec<String> = fixture()["log"]["frames"]
         .as_array()
@@ -142,47 +138,6 @@ fn streams_each_event_the_typescript_daemon_wrote_byte_for_byte_as_its_stream_do
             .all(|f| !f.contains("brief") && !f.contains("half done") && !f.contains("merged")),
         "{frames:?}"
     );
-}
-
-#[test]
-fn appends_a_task_as_the_typescript_daemon_writes_it_event_and_row() {
-    let dir = TempDir::new("events-append");
-    let path = dir.db("bazhen.db");
-    let typescript = written_by_typescript(&dir.db("typescript.db"));
-    {
-        let theirs = written_by_typescript(&path);
-        theirs
-            .db
-            .execute_batch(
-                "DELETE FROM notices; DELETE FROM devices; DELETE FROM task_notes;
-                 DELETE FROM tasks; DELETE FROM events",
-            )
-            .unwrap();
-    }
-    let mut store = Store::open(&path).unwrap();
-    let request = &fixture()["log"]["requests"][0];
-    let task = TaskId::parse(fixture()["log"]["responses"][0]["taskId"].as_str().unwrap()).unwrap();
-    let id = store
-        .write(|w| {
-            w.append(&NewEvent::TaskCreated {
-                task,
-                actor: "human".to_owned(),
-                payload: TaskCreated {
-                    title: request["title"].as_str().unwrap().trim().to_owned(),
-                    brief: request["brief"].as_str().unwrap().to_owned(),
-                    owner_agent_id: None,
-                    parent_task_id: None,
-                    delegated_from: Nullable::Null,
-                },
-            })
-        })
-        .unwrap();
-    assert_eq!(id, 1);
-    let event = "SELECT id, host_id, type, entity_type, entity_id, actor, causation_id,
-                   correlation_id, payload FROM events WHERE id = 1";
-    assert_eq!(row(&store, event), row(&typescript, event));
-    let task = "SELECT * FROM tasks WHERE created_event_id = 1";
-    assert_eq!(row(&store, task), row(&typescript, task));
 }
 
 #[test]

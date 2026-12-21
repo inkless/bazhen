@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
-use super::{EVENT_KINDS, EventKind};
+use super::EventKind;
 use crate::agent_events::{
     AgentCompacted, AgentExited, AgentExternalRefUpdated, AgentFailed, AgentLaunched,
     AgentProcessAdopted, AgentReady, AgentRelaunchRejected, AgentRelaunchRequested, AgentRenamed,
@@ -184,8 +184,7 @@ impl JsonSchema for TypedEvent {
 
     fn json_schema(generator: &mut SchemaGenerator) -> Schema {
         let envelope = super::Event::json_schema(generator);
-        let branches: Vec<Value> = EVENT_KINDS
-            .iter()
+        let branches: Vec<Value> = super::sent_kinds()
             .filter_map(|kind| {
                 let payload = payload(kind, generator)?;
                 let sent = streamed(kind, &payload).unwrap_or(payload);
@@ -216,8 +215,7 @@ impl JsonSchema for TypedRecordedEvent {
     }
 
     fn json_schema(generator: &mut SchemaGenerator) -> Schema {
-        let branches: Vec<Value> = EVENT_KINDS
-            .iter()
+        let branches: Vec<Value> = super::sent_kinds()
             .filter_map(|kind| {
                 let payload = payload(kind, generator)?;
                 Some(serde_json::json!({
@@ -263,8 +261,7 @@ impl JsonSchema for TypedEventFrame {
 /// zod's `EVENTS`: each registered type's entity, its payload, and the narrower form it is
 /// streamed in where it has one.
 pub fn registry(generator: &mut SchemaGenerator) -> Value {
-    let entries: Map<String, Value> = EVENT_KINDS
-        .iter()
+    let entries: Map<String, Value> = super::sent_kinds()
         .filter_map(|kind| {
             let payload = payload(kind, generator)?;
             let mut entry = Map::new();
@@ -287,7 +284,7 @@ mod tests {
 
     #[test]
     fn lists_a_payload_for_each_registered_type_and_for_no_other() {
-        let registered: BTreeSet<&str> = EVENT_KINDS.iter().map(|kind| kind.name).collect();
+        let registered: BTreeSet<&str> = super::super::sent_kinds().map(|kind| kind.name).collect();
         let listed: Vec<&str> = PAYLOADS.iter().map(|(name, _)| *name).collect();
         let unlisted: Vec<&&str> = registered.iter().filter(|n| !listed.contains(n)).collect();
         let unknown: Vec<&&str> = listed.iter().filter(|n| !registered.contains(*n)).collect();
@@ -299,7 +296,7 @@ mod tests {
     fn sends_only_keys_its_payload_has() {
         let mut generator = crate::schema::generator();
         let mut strays = Vec::new();
-        for kind in EVENT_KINDS {
+        for kind in super::super::sent_kinds() {
             let payload = payload(kind, &mut generator).unwrap_or_default();
             let properties = payload.get("properties").and_then(Value::as_object);
             for key in kind.streamed {
@@ -314,7 +311,9 @@ mod tests {
     #[test]
     fn cuts_a_payload_to_the_keys_its_type_streams_and_keeps_the_rest_whole() {
         let mut generator = crate::schema::generator();
-        let kind = super::super::event_kind("task.created").unwrap();
+        let kind = super::super::sent_kinds()
+            .find(|k| k.name == "task.created")
+            .unwrap();
         let recorded = payload(kind, &mut generator).unwrap();
         let cut = streamed(kind, &recorded).unwrap().to_value();
         let keys: BTreeSet<&str> = cut["properties"]

@@ -84,8 +84,8 @@ jobs:
 
           PUSH_JOBS = [
               ["bazhen-daemon"],  # 13.1
-              ["bazhen-protocol", "bazhen-hook", "bazhen", "bazhen-work-config"],
-              # 5.1, 3.6, 3.4, and bazhen-work-config unmeasured
+              ["bazhen-protocol", "bazhen-hook", "bazhen", "bazhen-work-config", "bazhen-work"],
+              # 5.1, 3.6, 3.4, and bazhen-work-config and bazhen-work unmeasured
               ["bazhen-harness", "bazhen-holder-proto", "bazhen-store", "bazhen-host-guard", "bazhen-json"],
               # 2.8, 2.7, 1.9, 1.8, and bazhen-json unmeasured
               ["bazhen-holder", "bazhen-holder-engine", "bazhen-peer", "bazhen-client"],

@@ -7,13 +7,13 @@ use std::num::NonZeroU32;
 use bazhen_protocol::events::{
     AttachmentEnded, AttachmentStarted, DevicePaired, DeviceRevoked, EnvironmentHarnessVersion,
     EnvironmentRegistered, EventKind, LeaseGranted, NoticeClosed, NoticeOpened, ResetReason,
-    TaskCreated, TerminalClosed, TerminalCwdChanged, TerminalFailed, TerminalForegroundChanged,
+    TerminalClosed, TerminalCwdChanged, TerminalFailed, TerminalForegroundChanged,
     TerminalIncarnation, TerminalNeedsRestart, TerminalNoted, TerminalOpened, TerminalRenamed,
     event_kind,
 };
 use bazhen_protocol::ids::{
-    AgentId, AssignmentId, AttachmentId, AttentionId, DeviceId, EnvironmentId, MessageId, NoticeId,
-    ObservedId, TaskId, TerminalId, is_id,
+    AgentId, AttachmentId, AttentionId, DeviceId, EnvironmentId, MessageId, NoticeId, ObservedId,
+    TerminalId, is_id,
 };
 use bazhen_protocol::record::Record;
 use rusqlite::{Connection, OptionalExtension, Transaction};
@@ -26,18 +26,12 @@ use bazhen_protocol::mail_events::MessageObserved;
 use crate::agent_events::AgentChange;
 use crate::mail_events::{AttentionChange, MailChange};
 use crate::projections;
-use crate::task_events::{AssignmentChange, TaskChange};
 
 /// An event this build records, with the entity it is about and who it came from: an agent's id,
 /// or a word naming the human or the system. A device's events and a notice's closing come from
 /// the human, `user`, and a notice opens from the `system`, as the TypeScript daemon recorded them.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NewEvent {
-    TaskCreated {
-        task: TaskId,
-        actor: String,
-        payload: TaskCreated,
-    },
     DevicePaired {
         device: DeviceId,
         payload: DevicePaired,
@@ -108,18 +102,6 @@ pub enum NewEvent {
         attention: AttentionId,
         actor: String,
         change: AttentionChange,
-    },
-    /// A change to a task after its creation.
-    Task {
-        task: TaskId,
-        actor: String,
-        change: TaskChange,
-    },
-    /// A change to an assignment.
-    Assignment {
-        assignment: AssignmentId,
-        actor: String,
-        change: AssignmentChange,
     },
 }
 
@@ -219,7 +201,6 @@ impl TerminalChange {
 impl NewEvent {
     pub(crate) fn name(&self) -> &'static str {
         match self {
-            Self::TaskCreated { .. } => "task.created",
             Self::DevicePaired { .. } => "device.paired",
             Self::DeviceRevoked { .. } => "device.revoked",
             Self::NoticeOpened { .. } => "notice.opened",
@@ -234,14 +215,11 @@ impl NewEvent {
             Self::Mail { change, .. } => change.name(),
             Self::MessageObserved { .. } => "message.observed",
             Self::Attention { change, .. } => change.name(),
-            Self::Task { change, .. } => change.name(),
-            Self::Assignment { change, .. } => change.name(),
         }
     }
 
     fn entity_id(&self) -> &str {
         match self {
-            Self::TaskCreated { task, .. } | Self::Task { task, .. } => task.as_str(),
             Self::DevicePaired { device, .. } | Self::DeviceRevoked { device } => device.as_str(),
             Self::NoticeOpened { notice, .. } | Self::NoticeClosed { notice, .. } => {
                 notice.as_str()
@@ -257,19 +235,15 @@ impl NewEvent {
             Self::Mail { message, .. } => message.as_str(),
             Self::MessageObserved { observed, .. } => observed.as_str(),
             Self::Attention { attention, .. } => attention.as_str(),
-            Self::Assignment { assignment, .. } => assignment.as_str(),
         }
     }
 
     fn actor(&self) -> &str {
         match self {
-            Self::TaskCreated { actor, .. }
-            | Self::Agent { actor, .. }
+            Self::Agent { actor, .. }
             | Self::Mail { actor, .. }
             | Self::MessageObserved { actor, .. }
-            | Self::Attention { actor, .. }
-            | Self::Task { actor, .. }
-            | Self::Assignment { actor, .. } => actor,
+            | Self::Attention { actor, .. } => actor,
             Self::DevicePaired { .. } | Self::DeviceRevoked { .. } | Self::NoticeClosed { .. } => {
                 "user"
             }
@@ -285,7 +259,6 @@ impl NewEvent {
 
     fn payload(&self) -> serde_json::Result<String> {
         match self {
-            Self::TaskCreated { payload, .. } => serde_json::to_string(payload),
             Self::DevicePaired { payload, .. } => serde_json::to_string(payload),
             Self::DeviceRevoked { .. } => serde_json::to_string(&DeviceRevoked {}),
             Self::NoticeOpened { payload, .. } => serde_json::to_string(payload),
@@ -300,8 +273,6 @@ impl NewEvent {
             Self::Mail { change, .. } => change.payload(),
             Self::MessageObserved { payload, .. } => serde_json::to_string(payload),
             Self::Attention { change, .. } => change.payload(),
-            Self::Task { change, .. } => change.payload(),
-            Self::Assignment { change, .. } => change.payload(),
         }
     }
 }
@@ -388,7 +359,7 @@ impl Writer<'_> {
     }
 
     /// Appends `event`, of a type the layer `owner` is registered as appending, from `actor`,
-    /// answering its id.
+    /// answering its id and the time it records, so the layer can keep both with its rows.
     /// The core's read models and items for the human never follow from it.
     ///
     /// # Errors
@@ -401,7 +372,7 @@ impl Writer<'_> {
         owner: crate::Owner,
         actor: &LayerActor,
         event: &LayerEvent,
-    ) -> Result<u64, AppendError> {
+    ) -> Result<Recorded, AppendError> {
         let host = self.host.ok_or(AppendError::NoHost)?;
         let kind = owner
             .events
@@ -418,14 +389,14 @@ impl Writer<'_> {
             });
         }
         let payload = serde_json::to_string(&event.payload)?;
-        self.insert(
-            host,
-            &crate::now(),
-            kind,
-            &event.entity_id,
-            actor.as_str(),
-            &payload,
-        )
+        let ts = crate::now();
+        // The human as the type names the human, so a type a layer took over keeps its wire.
+        let actor = match actor {
+            LayerActor::User => kind.human.as_str(),
+            other => other.as_str(),
+        };
+        let id = self.insert(host, &ts, kind, &event.entity_id, actor, &payload)?;
+        Ok(Recorded { id, ts })
     }
 
     fn insert(
@@ -562,6 +533,13 @@ pub struct LayerEvent {
     pub kind: &'static str,
     pub entity_id: String,
     pub payload: serde_json::Map<String, serde_json::Value>,
+}
+
+/// A layer's event as the store recorded it: its id, and its time as the event's `ts` holds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recorded {
+    pub id: u64,
+    pub ts: String,
 }
 
 /// Whether `text` is an id as the daemon's are: a lowercase prefix, `_`, then a `UUIDv7`.
@@ -1080,8 +1058,6 @@ pub(crate) fn int(n: u64) -> rusqlite::Result<i64> {
 #[cfg(test)]
 mod tests {
     use crate::redaction::hides_the_secret;
-    use bazhen_protocol::ids::TaskId;
-    use bazhen_protocol::nullable::Nullable;
 
     use super::*;
     use crate::testing::TempDir;
@@ -1094,21 +1070,21 @@ mod tests {
         iso.parse().unwrap()
     }
 
-    fn task(n: u8) -> TaskId {
-        TaskId::mint(1, [n; 16])
+    /// An event whose projection writes no row, so each test's own rows are all there is.
+    fn paired(n: u8) -> NewEvent {
+        NewEvent::DevicePaired {
+            device: DeviceId::mint(1, [n; 16]),
+            payload: DevicePaired {
+                name: "phone".to_owned(),
+            },
+        }
     }
 
-    fn created(task: TaskId, parent: Option<TaskId>) -> NewEvent {
-        NewEvent::TaskCreated {
-            task,
-            actor: "human".to_owned(),
-            payload: TaskCreated {
-                title: "Ship".to_owned(),
-                brief: "the brief".to_owned(),
-                owner_agent_id: None,
-                parent_task_id: parent,
-                delegated_from: Nullable::Null,
-            },
+    /// An event whose projection writes a row that points at it: an environment registered.
+    fn registered() -> NewEvent {
+        NewEvent::EnvironmentRegistered {
+            environment: EnvironmentId::mint(1, [9; 16]),
+            payload: serde_json::from_str(r#"{"kind":"local"}"#).unwrap(),
         }
     }
 
@@ -1122,33 +1098,35 @@ mod tests {
         let mut store = Store::open(&dir.db("undoable.db")).unwrap();
         let written = store
             .write(|w| {
-                let before = w.append(&created(task(1), None))?;
+                let before = w.append(&paired(1))?;
                 let failed = w.undoable(|w| {
-                    w.append(&created(task(2), None))?;
+                    w.append(&paired(2))?;
                     Err::<(), _>(AppendError::Refused {
                         event: "task.created",
                         reason: "a step that fails".to_owned(),
                     })
                 })?;
-                let kept = w.undoable(|w| w.append(&created(task(3), None)))??;
-                let after = w.append(&created(task(4), None))?;
+                let kept = w.undoable(|w| w.append(&paired(3)))??;
+                let after = w.append(&paired(4))?;
                 Ok::<_, AppendError>((before, failed.is_err(), kept, after))
             })
             .unwrap();
-        let tasks: Vec<String> = store
+        let kept: Vec<String> = store
             .db
-            .prepare("SELECT id FROM tasks ORDER BY created_event_id")
+            .prepare("SELECT entity_id FROM events ORDER BY id")
             .unwrap()
             .query_map((), |row| row.get(0))
             .unwrap()
             .collect::<rusqlite::Result<_>>()
             .unwrap();
         assert_eq!(
-            (written, ids(&store), tasks),
+            (written, ids(&store), kept),
             (
                 (1, true, 2, 3),
                 vec![1, 2, 3],
-                [1, 3, 4].map(|n| task(n).as_str().to_owned()).to_vec()
+                [1, 3, 4]
+                    .map(|n| DeviceId::mint(1, [n; 16]).as_str().to_owned())
+                    .to_vec()
             )
         );
     }
@@ -1256,54 +1234,10 @@ mod tests {
     }
 
     #[test]
-    fn keeps_a_task_created_without_delegated_from_without_it_and_projects_it_as_null() {
-        let dir = TempDir::new("delegated-from");
-        let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
-        let with = |n: u8, from: Nullable<AssignmentId>| {
-            let NewEvent::TaskCreated {
-                task,
-                actor,
-                mut payload,
-            } = created(task(n), None)
-            else {
-                panic!("created makes a task.created")
-            };
-            payload.delegated_from = from;
-            NewEvent::TaskCreated {
-                task,
-                actor,
-                payload,
-            }
-        };
-        append(&mut store, &with(1, Nullable::Absent));
-        append(&mut store, &with(2, Nullable::Null));
-        let kept: Vec<(String, Option<String>)> = store
-            .db
-            .prepare(
-                "SELECT e.payload, t.delegated_from FROM tasks t
-                 JOIN events e ON e.id = t.created_event_id ORDER BY e.id",
-            )
-            .unwrap()
-            .query_map((), |r| Ok((r.get(0)?, r.get(1)?)))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap();
-        let payload =
-            r#"{"title":"Ship","brief":"the brief","ownerAgentId":null,"parentTaskId":null"#;
-        assert_eq!(
-            kept,
-            [
-                (format!("{payload}}}"), None),
-                (format!(r#"{payload},"delegatedFrom":null}}"#), None),
-            ]
-        );
-    }
-
-    #[test]
     fn reads_back_each_event_whole_payload_included() {
         let dir = TempDir::new("read-back");
         let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
-        let id = append(&mut store, &created(task(1), None));
+        let id = append(&mut store, &paired(1));
         let events = store.reads().events(0, 500).unwrap();
         let [event] = events.as_slice() else {
             panic!("{events:?}")
@@ -1315,7 +1249,12 @@ mod tests {
                 event.entity_type.as_str(),
                 event.entity_id.as_str()
             ),
-            (id, "task.created", "task", task(1).as_str())
+            (
+                id,
+                "device.paired",
+                "device",
+                DeviceId::mint(1, [1; 16]).as_str()
+            )
         );
         assert_eq!(
             (
@@ -1323,12 +1262,9 @@ mod tests {
                 event.causation_id,
                 event.correlation_id.as_deref()
             ),
-            ("human", None, None)
+            ("user", None, None)
         );
-        assert_eq!(
-            event.payload,
-            r#"{"title":"Ship","brief":"the brief","ownerAgentId":null,"parentTaskId":null,"delegatedFrom":null}"#
-        );
+        assert_eq!(event.payload, r#"{"name":"phone"}"#);
         assert_eq!(store.host_id().map(|h| h.as_str().to_owned()), {
             let host: String = store
                 .db
@@ -1343,7 +1279,7 @@ mod tests {
         let dir = TempDir::new("pages");
         let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
         for n in 1..=5 {
-            append(&mut store, &created(task(n), None));
+            append(&mut store, &paired(n));
         }
         let page: Vec<u64> = store
             .reads()
@@ -1360,10 +1296,14 @@ mod tests {
     fn records_no_event_when_its_projection_refuses_it() {
         let dir = TempDir::new("refused");
         let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
-        let orphan = created(task(2), Some(task(9)));
+        let unknown = NewEvent::Agent {
+            agent: AgentId::mint(1, [9; 16]),
+            actor: "system".to_owned(),
+            change: AgentChange::Closed,
+        };
         assert!(matches!(
-            store.write(|w| w.append(&orphan)),
-            Err(AppendError::Sqlite(_))
+            store.write(|w| w.append(&unknown)),
+            Err(AppendError::Refused { .. })
         ));
         assert_eq!(store.reads().latest_event_id().unwrap(), 0);
     }
@@ -1373,7 +1313,7 @@ mod tests {
         let dir = TempDir::new("rolled-back");
         let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
         let failed: Result<(), AppendError> = store.write(|w| {
-            w.append(&created(task(1), None))?;
+            w.append(&paired(1))?;
             Err(AppendError::NoHost)
         });
         assert!(failed.is_err());
@@ -1388,7 +1328,7 @@ mod tests {
     fn calls_a_cursor_foreign_when_it_names_another_store_or_an_event_this_one_never_had() {
         let dir = TempDir::new("foreign");
         let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
-        let newest = append(&mut store, &created(task(1), None));
+        let newest = append(&mut store, &paired(1));
         let reads = store.reads();
         let epoch = reads.epoch().unwrap();
         let faults = [
@@ -1412,7 +1352,7 @@ mod tests {
     fn retires_old_events_no_projection_points_at_and_keeps_those_one_does() {
         let dir = TempDir::new("retire");
         let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
-        let kept = append(&mut store, &created(task(1), None));
+        let kept = append(&mut store, &registered());
         visit(&store);
         let ended = visit(&store);
         age(&store);
@@ -1465,7 +1405,7 @@ mod tests {
         let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
         let first = visit(&store);
         let second = visit(&store);
-        let newest = append(&mut store, &created(task(1), None));
+        let newest = append(&mut store, &paired(1));
         let epoch = store.reads().epoch().unwrap();
         let page = |after| match store.reads().page(&epoch, after, 1).unwrap() {
             Page::Events(events) => Ok(events.iter().map(|e| e.id).collect::<Vec<_>>()),
@@ -1483,37 +1423,6 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_task_whose_title_or_brief_the_typescript_projection_would_refuse() {
-        let dir = TempDir::new("refused-title");
-        let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
-        let with = |title: &str, brief: &str| {
-            let NewEvent::TaskCreated {
-                task,
-                actor,
-                mut payload,
-            } = created(task(1), None)
-            else {
-                panic!("created makes a task.created")
-            };
-            payload.title = title.to_owned();
-            payload.brief = brief.to_owned();
-            NewEvent::TaskCreated {
-                task,
-                actor,
-                payload,
-            }
-        };
-        for event in [with(" Ship", "b"), with("", "b"), with("Ship", "")] {
-            let refused = store.write(|w| w.append(&event));
-            assert!(
-                matches!(refused, Err(AppendError::Refused { .. })),
-                "{event:?}"
-            );
-        }
-        assert_eq!(store.reads().latest_event_id().unwrap(), 0);
-    }
-
-    #[test]
     fn never_retires_the_newest_event_so_later_ids_stay_above_what_retention_passed() {
         let dir = TempDir::new("newest");
         let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
@@ -1527,7 +1436,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(ids(&store), [newest]);
-        assert_eq!(append(&mut store, &created(task(1), None)), newest + 1);
+        assert_eq!(append(&mut store, &paired(1)), newest + 1);
         let epoch = store.reads().epoch().unwrap();
         assert_eq!(store.reads().cursor_fault(&epoch, newest).unwrap(), None);
     }
@@ -1555,14 +1464,11 @@ mod tests {
     #[test]
     fn streams_only_a_types_streamed_keys_in_its_order_whatever_the_values_hold() {
         let corrupt = stored(
-            "task.created",
-            "task",
-            r#"{"brief":{"secret":true},"extra":1,"parentTaskId":7,"title":["x"],"title":"t"}"#,
+            "attachment.started",
+            "attachment",
+            r#"{"secret":{"x":true},"extra":1,"mode":7,"terminalId":["x"],"terminalId":"t"}"#,
         );
-        assert_eq!(
-            streamed_payload(&corrupt),
-            r#"{"title":"t","parentTaskId":7}"#
-        );
+        assert_eq!(streamed_payload(&corrupt), r#"{"terminalId":"t","mode":7}"#);
         let unported = stored(
             "mailbox.queued",
             "message",
@@ -1577,13 +1483,13 @@ mod tests {
     #[test]
     fn refuses_to_stream_a_known_type_about_another_entity_or_a_payload_that_isnt_an_object() {
         let refusals = [
-            stored("task.created", "agent", "{}").frame(&crate::Kinds::core()),
-            stored("task.created", "task", r#""brief""#).frame(&crate::Kinds::core()),
-            stored("task.created", "task", "{").frame(&crate::Kinds::core()),
+            stored("attachment.started", "agent", "{}").frame(&crate::Kinds::core()),
+            stored("attachment.started", "attachment", r#""mode""#).frame(&crate::Kinds::core()),
+            stored("attachment.started", "attachment", "{").frame(&crate::Kinds::core()),
         ];
         assert!(
             matches!(&refusals[0], Err(FrameError::OtherEntity { registered, entity, .. })
-                if registered == "task" && entity == "agent"),
+                if registered == "attachment" && entity == "agent"),
             "{:?}",
             refusals[0]
         );
@@ -1621,7 +1527,7 @@ mod tests {
 
     #[test]
     fn refuses_to_stream_a_payload_that_isnt_an_object_without_quoting_it() {
-        let refused = stored("task.created", "task", r#""s3cret""#)
+        let refused = stored("attachment.started", "attachment", r#""s3cret""#)
             .frame(&crate::Kinds::core())
             .unwrap_err();
         let told = [format!("{refused}"), format!("{refused:?}")];
@@ -1640,7 +1546,7 @@ mod tests {
         let mut create = |store: &mut Store, request: &str| {
             store.once("k", request, |w| -> Result<u64, OnceError> {
                 runs += 1;
-                Ok(w.append(&created(task(runs), None)).unwrap())
+                Ok(w.append(&paired(runs)).unwrap())
             })
         };
         let first = create(&mut store, r#"{"caller":null}"#).unwrap();
@@ -1751,7 +1657,7 @@ mod tests {
 
             #[test]
             fn refuses_or_frames_any_text_without_panicking(payload in ".{0,40}") {
-                let _ = stored("task.created", "task", &payload).frame(&crate::Kinds::core());
+                let _ = stored("attachment.started", "attachment", &payload).frame(&crate::Kinds::core());
             }
         }
     }
@@ -1838,6 +1744,7 @@ mod tests {
         name: "note.kept",
         entity: "note",
         streamed: &["title"],
+        human: bazhen_protocol::events::HumanActor::User,
     };
 
     const NOTES: crate::Segment = crate::Segment {
@@ -1865,10 +1772,11 @@ mod tests {
         let dir = TempDir::new("layer-event");
         let mut store = Store::open_layered(&dir.db("a.db"), &[NOTES]).unwrap();
         let owner = store.owner("notes").unwrap();
-        let id = store
+        let recorded = store
             .write(|w| w.append_layer(owner, &LayerActor::User, &kept("note.kept")))
             .unwrap();
-        let event = store.reads().events(id - 1, 1).unwrap().remove(0);
+        let event = store.reads().events(recorded.id - 1, 1).unwrap().remove(0);
+        assert_eq!((event.id, &event.ts), (recorded.id, &recorded.ts));
         let frame: serde_json::Value =
             serde_json::from_str(&event.frame(&store.kinds()).unwrap()).unwrap();
         assert_eq!(
@@ -1893,7 +1801,7 @@ mod tests {
         let mut store = Store::open_layered(&dir.db("a.db"), &[NOTES]).unwrap();
         let owner = store.owner("notes").unwrap();
         let before = store.reads().latest_event_id().unwrap();
-        for kind in ["task.created", "note.lost"] {
+        for kind in ["agent.closed", "note.lost"] {
             let refused = store.write(|w| w.append_layer(owner, &LayerActor::User, &kept(kind)));
             assert!(
                 matches!(refused, Err(AppendError::Refused { event, .. }) if event == kind),

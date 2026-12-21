@@ -22,10 +22,7 @@ use serde::Serialize;
 
 use super::{AgentError, Agents};
 use crate::layer::OnCloses;
-use crate::mail::{Handing, Queued, Sending};
-use crate::task_lift::lift_stranded;
-use crate::task_mail::line_ended_mail;
-use crate::task_verbs::{Tell, tell};
+use crate::mail::{Handing, Queued};
 use crate::terminals::{Recorded, TerminalError};
 
 /// The request as the idempotency key keeps it, as `JSON.stringify` writes
@@ -182,29 +179,17 @@ impl Drop for ClosedMail {
 
 /// Records `agent` closed, and the mail still on its way to it undeliverable, as `actor` closed
 /// it: in the caller's transaction, so no mail is left on its way to an agent recorded closed but
-/// a row whose id no message could have, which `in_flight_mail` skips. Each agent granted under
-/// one the close ends is told its line has ended, and what the close strands is lifted, in the
-/// same write, so no restart between them leaves a subtask stranded or an agent untold; then each
-/// layer's hook on a close runs. Telling and lifting never stop the close: where either fails,
-/// both are undone and the close is recorded without them, as a layer's hook is.
+/// a row whose id no message could have, which `in_flight_mail` skips. Then each layer's hook on
+/// a close runs, in the same write, given the id of the event that recorded the close: what a
+/// layer keeps on an agent, it ends there.
 pub(crate) fn record_closed(
     w: &StoreWriter<'_>,
     closing: &Closing,
     agent: &AgentId,
     actor: Actor,
 ) -> Result<Closed, AgentError> {
-    let under = w
-        .reads()
-        .active_assignments_of(agent)
-        .and_then(|held| {
-            let held: Vec<_> = held.into_iter().map(|held| held.id).collect();
-            w.reads().active_under(&held)
-        })
-        .unwrap_or_else(|err| {
-            tracing::warn!("bazhen: agent {agent} closes telling no one granted under it: {err}");
-            Vec::new()
-        });
-    let mut ids = vec![append(w, agent, actor, AgentChange::Closed)?];
+    let closed = append(w, agent, actor, AgentChange::Closed)?;
+    let mut ids = vec![closed];
     for message in w.reads().in_flight_mail(agent.as_str())? {
         ids.push(w.append(&NewEvent::Mail {
             message,
@@ -214,22 +199,27 @@ pub(crate) fn record_closed(
             }),
         })?);
     }
+    let ended = ended(w, closing, agent, closed)?;
+    ids.extend(ended.ids);
+    Ok(Closed {
+        ids,
+        mail: ended.mail,
+    })
+}
+
+/// Runs each layer's hook on `agent`'s end, in the caller's write, given the id of the event
+/// that recorded it ended: closed, or failed to start. Every agent that ends runs them, once, as
+/// neither state is left.
+pub(crate) fn ended(
+    w: &StoreWriter<'_>,
+    closing: &Closing,
+    agent: &AgentId,
+    event: u64,
+) -> Result<Closed, AgentError> {
     let mut queued = Vec::new();
-    match w.undoable(|w| tell_and_lift(w, &closing.harnesses, under, &mut queued))? {
-        Ok(told) => ids.extend(told),
-        Err(err) => {
-            queued.clear();
-            tracing::warn!(
-                "bazhen: agent {agent} closes leaving those under it untold and what it strands \
-                 where it is, for the next start to lift: {err}"
-            );
-        }
-    }
-    ids.extend(
-        closing
-            .layers
-            .run(w, &closing.harnesses, agent, &mut queued)?,
-    );
+    let ids = closing
+        .layers
+        .run(w, &closing.harnesses, agent, event, &mut queued)?;
     Ok(Closed {
         ids,
         mail: ClosedMail {
@@ -237,34 +227,6 @@ pub(crate) fn record_closed(
             queued,
         },
     })
-}
-
-/// Tells each of `under` that the line it was on has ended, then lifts what the close stranded.
-/// A lift that outruns its bound keeps what it lifted, and the close goes ahead.
-fn tell_and_lift(
-    w: &StoreWriter<'_>,
-    harnesses: &Harnesses,
-    under: Vec<bazhen_protocol::tasks::Assignment>,
-    queued: &mut Vec<Queued>,
-) -> Result<Vec<u64>, Sending> {
-    let mut to = Vec::new();
-    for ended in under {
-        let task = w
-            .reads()
-            .task(&ended.task_id)?
-            .ok_or_else(|| Sending::Internal(format!("no task {}", ended.task_id)))?;
-        to.push(Tell {
-            body: line_ended_mail(&task),
-            agent: ended.agent_id,
-        });
-    }
-    let mut ids = tell(w, harnesses, to, None, queued)?;
-    let lifted = lift_stranded(w, harnesses, queued)?;
-    if lifted.outran {
-        tracing::warn!("bazhen: subtasks are still stranded after a close lifted every level");
-    }
-    ids.extend(lifted.event_ids);
-    Ok(ids)
 }
 
 /// What a command was doing to an agent, or to a shell, when its runtime failed, for the words
@@ -779,40 +741,6 @@ mod tests {
             (ids, handed),
             (vec![7], vec![queued(1), queued(2), queued(3)])
         );
-    }
-
-    #[test]
-    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-    fn tells_those_under_an_agent_it_closes_and_lifts_what_the_close_strands() {
-        bazhen_test_signal::require_sandbox().unwrap();
-        let (f, lead, generation) = launched();
-        let worker = runtime()
-            .block_on(f.launch(request("k-2")))
-            .unwrap()
-            .agent_id;
-        let sub = f.leading(&lead, &worker);
-        runtime()
-            .block_on(f.agents.close(lead.as_str(), &closing("c-1", generation)))
-            .unwrap();
-        assert_eq!(f.left(&sub, &worker), f.left_by_close(&sub, &lead));
-    }
-
-    #[test]
-    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-    fn tells_those_under_a_lost_agent_it_closes_and_lifts_what_the_close_strands() {
-        bazhen_test_signal::require_sandbox().unwrap();
-        let (f, lead, generation) = launched();
-        let worker = runtime()
-            .block_on(f.launch(request("k-2")))
-            .unwrap()
-            .agent_id;
-        let sub = f.leading(&lead, &worker);
-        mark(&f, &lead, AgentChange::Lost);
-        f.fake().set(|state| state.fail_closes = true);
-        runtime()
-            .block_on(f.agents.close(lead.as_str(), &closing("c-1", generation)))
-            .unwrap();
-        assert_eq!(f.left(&sub, &worker), f.left_by_close(&sub, &lead));
     }
 
     #[test]

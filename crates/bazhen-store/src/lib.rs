@@ -31,10 +31,6 @@ mod readiness;
 mod redaction;
 mod shipped;
 mod snapshot;
-mod task_events;
-mod task_reads;
-mod task_verbs;
-mod tasks;
 mod terminals;
 #[cfg(test)]
 mod testing;
@@ -56,14 +52,14 @@ pub use agent_snapshot::{AgentView, AttentionView, Evidence, Listener, OpenAtten
 pub use agents::{AgentLaunch, LiveTerminal, Rename, RenameError};
 pub use attention::{Asked, AttentionItem, AttentionKindSpec};
 /// Every event type, with the payload keys a frame of it keeps.
-pub use bazhen_protocol::events::{EVENT_KINDS, EventKind};
+pub use bazhen_protocol::events::{EVENT_KINDS, EventKind, HumanActor};
 pub use devices::{
     DeviceRow, DismissError, Dismissal, LOOPBACK_IDLE, NewDevice, PairError, Paired, RevokeError,
     Revoked, SECURE_IDLE, TOUCH_EVERY, Viewer,
 };
 pub use events::{
     Actor, AppendError, FrameError, Kinds, LayerActor, LayerEvent, NewEvent, OnceError, Page,
-    Reads, StoredEvent, TerminalChange, Writer, id_shaped,
+    Reads, Recorded, StoredEvent, TerminalChange, Writer, id_shaped,
 };
 pub use gate::{CoreReads, Gated, LaunchedWith, Owner};
 pub use hooks::{AgentBinding, MAX_TRANSCRIPT_PATH};
@@ -76,10 +72,6 @@ pub use migrations::{MIGRATIONS, Migration, NUMBERED_MIGRATIONS};
 pub use readiness::{STARTS, Waiting};
 pub use shipped::unlike_shipped;
 pub use snapshot::{OpeningGiveUp, SnapshotError, SnapshotView};
-pub use task_events::{AssignmentChange, TaskChange};
-pub use task_reads::{Stranded, TaskReadError};
-pub use task_verbs::{NewGrant, NewNote, TaskVerbError};
-pub use tasks::{Assigning, CreateTaskError, MadeTask, NewTask};
 pub use terminals::{AgentTerminal, RuntimeRow, ShellRow, start_unsettled, takes_exit};
 pub use views::{ViewError, ViewerClass};
 
@@ -493,9 +485,21 @@ impl Reader {
         Reads(&self.db)
     }
 
-    /// Reads from outside the core, of what `owner` owns alone.
-    pub fn gated(&self, owner: Owner) -> Gated<'_> {
-        Gated::new(&self.db, &self.gate, owner)
+    /// Runs `job`, reads from outside the core of what `owner` owns alone, in one snapshot: every
+    /// statement it runs reads the database as the first did, whatever the writer commits
+    /// meanwhile. The snapshot is a read transaction the store opens and rolls back, which the
+    /// gate keeps `job` from ending or nesting. It holds the write-ahead log's frames from that
+    /// first read for as long as `job` runs, so a job does its reads and returns: it waits on
+    /// nothing else.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, opening the transaction; what `job` answers is its own.
+    pub fn gated<T>(&self, owner: Owner, job: impl FnOnce(&Gated<'_>) -> T) -> rusqlite::Result<T> {
+        let snapshot = self.db.unchecked_transaction()?;
+        let read = job(&Gated::new(&snapshot, &self.gate, owner));
+        snapshot.rollback()?;
+        Ok(read)
     }
 }
 

@@ -46,7 +46,7 @@ impl Turns {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "testing")]
 impl Turns {
     /// Whether a command waits for `id`'s turn behind the one holding it.
     pub(crate) fn waiting(&self, id: &str) -> bool {

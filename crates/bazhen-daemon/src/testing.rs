@@ -16,13 +16,39 @@ mod own;
 mod shipped;
 pub(crate) mod stub_harness;
 
-pub use daemon::{Daemon, pull, taking};
+pub use daemon::{Daemon, HeldCreates, pull, taking};
 #[cfg(test)]
 pub(crate) use own::*;
-#[cfg(test)]
-pub(crate) use shipped::mail;
 pub(crate) use shipped::try_roles_with;
 pub use stub_harness::StubHarness;
+
+/// The caller the caller guard would find for a request from `agent`, the human for `None`, as a
+/// layer's test calls its routes as: only a test makes one so.
+#[must_use]
+pub const fn caller(agent: Option<bazhen_protocol::ids::AgentId>) -> crate::callers::Caller {
+    crate::callers::Caller(agent)
+}
+
+/// What a start makes of `layers` once its store is open, on a store of their own: their routes,
+/// the kinds of wait they serve, their roles and what words agents' mail, with no configuration
+/// written. Answers why the daemon won't start with them, if it won't.
+///
+/// # Errors
+///
+/// The store unopened, or the start refused, in the line the daemon says.
+pub fn try_start_layers(layers: &[crate::layer::Layer]) -> Result<(), Failed> {
+    let dir = TempDir::try_new("start-layers")?;
+    let path = dir.path().join("bazhen.db");
+    let segments: Vec<_> = layers.iter().map(crate::layer::Layer::segment).collect();
+    let opened = bazhen_store::Store::open_layered(&path, &segments)?;
+    let (store, thread) = crate::writer::start(opened, &path)?;
+    let brought = crate::serve::brought(layers, &store, &dir.path().join("config"));
+    drop(store);
+    thread.finish();
+    brought
+        .map(drop)
+        .map_err(|refused| refused.to_string().into())
+}
 
 /// Why a part couldn't be built, or a store's job couldn't run.
 pub type Failed = Box<dyn std::error::Error + Send + Sync>;

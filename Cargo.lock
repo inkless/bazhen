@@ -612,11 +612,22 @@ name = "bazhen-work"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "bazhen-core",
  "bazhen-daemon",
+ "bazhen-harness",
+ "bazhen-json",
+ "bazhen-protocol",
  "bazhen-store",
+ "bazhen-test-signal",
  "bazhen-work-config",
+ "proptest",
  "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
  "tower",
+ "tracing",
 ]
 
 [[package]]

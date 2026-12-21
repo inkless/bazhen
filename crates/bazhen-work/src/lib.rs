@@ -2,14 +2,27 @@
 //! binary through `bazhen_daemon::layer`. It brings nothing yet; its tables, events, routes and
 //! work move here from the core a step at a time.
 
+mod attention;
 #[cfg(test)]
 mod commute;
 mod config;
 #[cfg(test)]
 mod daemon;
+mod events;
+pub mod fuzzed;
 mod mail;
 mod migrations;
 mod roles;
+mod store;
+mod tables;
+mod task_lift;
+mod task_mail;
+mod task_verbs;
+mod task_wait;
+mod tasks;
+mod telling;
+#[cfg(test)]
+mod testing;
 
 use bazhen_daemon::layer::Layer;
 
@@ -17,9 +30,19 @@ use bazhen_daemon::layer::Layer;
 #[must_use]
 pub const fn layer() -> Layer {
     Layer {
+        owns: tables::OWNS,
+        scratch: tables::SCRATCH,
+        adopts: tables::ADOPTS,
         migrations: migrations::MIGRATIONS,
+        events: events::EVENTS,
+        attention: attention::KINDS,
+        on_close: Some(task_lift::on_close),
+        at_start: Some(task_lift::at_start),
+        routes: task_verbs::routes,
+        agent_open: task_verbs::AGENT_OPEN,
         roles: Some(roles::read),
         mail: Some(mail::word),
+        waits: task_wait::WAITS,
         ..Layer::named("work")
     }
 }

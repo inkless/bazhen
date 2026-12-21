@@ -158,6 +158,7 @@ mod tests {
         name: "note.kept",
         entity: "note",
         streamed: &["title"],
+        human: bazhen_protocol::events::HumanActor::User,
     };
 
     const fn layer(

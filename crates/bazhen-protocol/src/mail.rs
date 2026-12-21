@@ -467,7 +467,11 @@ pub enum AttentionKind {
     Question,
     Failed,
     Undeliverable,
+    /// The work layer's kind, which the core no longer raises: it stays on the wire only until
+    /// the core stops serving task fields, so nothing in the core raises it anew.
     Escalation,
+    /// The work layer's kind, which the core no longer raises: it stays on the wire only until
+    /// the core stops serving task fields, so nothing in the core raises it anew.
     TaskDone,
     StuckStarting,
     /// A kind added after this build, kept as the daemon named it, so the whole answer it came in
@@ -485,6 +489,16 @@ impl AttentionKind {
         Self::Undeliverable,
         Self::Escalation,
         Self::TaskDone,
+        Self::StuckStarting,
+    ];
+
+    /// The kinds the core raises: every known kind but `escalation` and `task_done`, which the
+    /// work layer raises, and which the wire keeps until the core drops them.
+    pub const CORE: [Self; 5] = [
+        Self::Approval,
+        Self::Question,
+        Self::Failed,
+        Self::Undeliverable,
         Self::StuckStarting,
     ];
 

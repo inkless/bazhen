@@ -735,7 +735,7 @@ mod tests {
                 tags,
                 verdict("WaitRequest", other.as_bytes()).map(|v| v.is_err())
             ),
-            (Some(crate::waits::CORE_WAITS.to_vec()), Some(true))
+            (Some(crate::waits::SCHEMA_WAITS.to_vec()), Some(true))
         );
     }
 

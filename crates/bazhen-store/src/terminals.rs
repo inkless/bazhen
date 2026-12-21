@@ -856,6 +856,20 @@ impl Reads<'_> {
 }
 
 impl Writer<'_> {
+    /// A new id of kind `K`, minted now, for an entity a layer makes.
+    ///
+    /// # Errors
+    ///
+    /// [`AppendError::NoId`] when the kernel gives no random bytes.
+    pub fn mint<K: bazhen_protocol::ids::Kind>(
+        &self,
+    ) -> Result<bazhen_protocol::ids::Id<K>, AppendError> {
+        Ok(bazhen_protocol::ids::Id::mint(
+            crate::now_ms(),
+            crate::urandom().map_err(AppendError::NoId)?,
+        ))
+    }
+
     /// A new terminal's id, minted now.
     ///
     /// # Errors
@@ -1179,6 +1193,38 @@ mod tests {
     use crate::events::Actor;
     use crate::testing::TempDir;
     use crate::{AppendError, Store};
+
+    /// The millisecond a `UUIDv7` id was minted at: its first 48 bits.
+    fn minted_ms(id: &str) -> u64 {
+        let (_, hex) = id.split_once('_').unwrap();
+        u64::from_str_radix(hex.get(..12).unwrap(), 16).unwrap()
+    }
+
+    #[test]
+    fn mints_an_id_of_the_kind_asked_at_the_time_it_is_asked_and_never_the_same_twice() {
+        let dir = TempDir::new("mint");
+        let mut store = Store::open(&dir.db("mint.db")).unwrap();
+        let before = crate::now_ms();
+        let (one, two) = store
+            .write(|w| {
+                Ok::<_, AppendError>((
+                    w.mint::<bazhen_protocol::ids::kind::Task>()?,
+                    w.mint::<bazhen_protocol::ids::kind::Task>()?,
+                ))
+            })
+            .unwrap();
+        let after = crate::now_ms();
+        let at = minted_ms(one.as_str());
+        assert_eq!(
+            (
+                bazhen_protocol::ids::TaskId::parse(one.as_str()).is_some(),
+                (before..=after).contains(&at),
+                one == two
+            ),
+            (true, true, false),
+            "{one:?} at {at}, asked between {before} and {after}"
+        );
+    }
 
     fn locator(generation: &str) -> Record<String> {
         Record::new(

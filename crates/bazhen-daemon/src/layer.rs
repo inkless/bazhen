@@ -31,7 +31,7 @@ pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName, Role};
 pub use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::waits::{CORE_WAITS, is_wait_kind};
 pub use bazhen_store::{
-    AppendError, AttentionKindSpec, EventKind, LayerActor, LayerEvent, OnceError,
+    AppendError, AttentionKindSpec, EventKind, LayerActor, LayerEvent, OnceError, Recorded,
 };
 use bazhen_store::{Gated, Migration, Owner, Segment};
 use serde::Serialize;
@@ -41,12 +41,15 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::agents::{AgentError, Agents, Given, Refusal};
+pub use crate::attention::printable;
 pub use crate::callers::Caller;
+pub use crate::devices::whole;
+pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Queued, Sending};
 use crate::roles::ReadNow;
-pub use crate::routes::fail;
 pub use crate::routes::path_id::PathId;
 use crate::routes::{Gate, Shared, Stop, http_router_with, socket_router_with};
+pub use crate::routes::{fail, internal};
 use crate::writer::Writer;
 
 /// What a layer brings to the daemon.
@@ -55,9 +58,14 @@ pub struct Layer {
     pub name: &'static str,
     /// The tables, views and triggers it made or adopted: its SQL may touch these alone.
     pub owns: &'static [&'static str],
-    /// The core's tables it takes over, each in `owns`: a core migration made it, no core table
-    /// acts on a change to its rows, and none proves or answers a caller, or the daemon refuses to
-    /// start. Its first migration rebuilds each without foreign keys into the core's tables.
+    /// Which of `owns` no schema holds once its migrations have run: a table a migration builds
+    /// under a name of its own for the while, and a name its reads give a CTE. Every other name it
+    /// owns is in the schema.
+    pub scratch: &'static [&'static str],
+    /// The core's tables it takes over, and their indexes, each in `owns`: a core migration made
+    /// it, no core table acts on a change to its rows, and none proves or answers a caller, or the
+    /// daemon refuses to start. Its first migration rebuilds each without foreign keys into the
+    /// core's tables, under a name it owns for the while, then names it back.
     pub adopts: &'static [&'static str],
     /// Its migrations, run after the core's in their order. A shipped one never changes.
     pub migrations: &'static [Migration],
@@ -103,7 +111,8 @@ pub struct Layer {
 pub type HookError = Box<dyn std::error::Error + Send + Sync>;
 
 /// A layer's hook on an agent's close ([`Layer::on_close`]).
-pub type CloseHook = fn(&LayerTx<'_>, &AgentId) -> Result<Vec<u64>, HookError>;
+/// It is given the agent closed and the id of the event that recorded it closed.
+pub type CloseHook = fn(&LayerTx<'_>, &AgentId, u64) -> Result<Vec<u64>, HookError>;
 
 /// A layer's hook on the daemon's start ([`Layer::at_start`]).
 pub type StartHook = fn(&LayerTx<'_>) -> Result<(), HookError>;
@@ -115,6 +124,7 @@ impl Layer {
         Self {
             name,
             owns: &[],
+            scratch: &[],
             adopts: &[],
             migrations: &[],
             events: &[],
@@ -362,12 +372,45 @@ impl Undelivered {
     pub fn response(&self) -> Response {
         crate::mail::refusal(&self.0)
     }
+
+    /// Whether it was refused for an agent that takes no mail now, gone or never there, as a
+    /// layer that tells agents what it did passes over: what it did happened all the same.
+    #[must_use]
+    pub const fn to_no_one(&self) -> bool {
+        matches!(self.0, Sending::NoAgent(_) | Sending::Gone { .. })
+    }
+
+    /// Refuses mail `body` past the mailbox's limit, as a verb checks what it will tell before it
+    /// writes anything, so it is refused even when no one it tells takes mail now.
+    ///
+    /// # Errors
+    ///
+    /// [`Undelivered`] when `body` is past [`MAIL_LIMIT`].
+    pub fn within_limit(body: &str) -> Result<(), Self> {
+        crate::mail::within_limit(body).map_err(Self)
+    }
+
+    /// No agent the store knows by `reference`, its id or its live name, as the core's send
+    /// refuses mail to one.
+    #[must_use]
+    pub fn unnamed(reference: &str) -> Self {
+        Self(Sending::Unnamed(reference.to_owned()))
+    }
+
+    /// A request the edge refused, for `reason`, as the core's send refuses a body it can't take.
+    #[must_use]
+    pub const fn invalid(reason: String) -> Self {
+        Self(Sending::Invalid(reason))
+    }
 }
 
 /// A layer's routes' handle on the daemon's store: it reads, and writes only once
 /// [`RouteCore::acting_for`] names the request's caller, so what a route writes is the caller's.
 #[derive(Debug, Clone)]
-pub struct RouteCore(Handle);
+pub struct RouteCore {
+    handle: Handle,
+    config: Arc<Path>,
+}
 
 /// A handle writing for a request's caller, as the caller guard found it: the human, or an agent
 /// on a route the layer opens to agents, whose writes name it.
@@ -397,10 +440,8 @@ impl Handle {
         E: From<rusqlite::Error> + Send + 'static,
     {
         let (owner, layer) = (self.owner, self.layer);
-        let agents = self.agents.get().cloned();
-        let mailer = agents.clone();
-        let written = self
-            .store
+        let mailer = self.agents.get().cloned();
+        self.store
             .run(move |store| {
                 let queued = RefCell::new(Vec::new());
                 let out = store.write(|w| {
@@ -414,16 +455,15 @@ impl Handle {
                         queued: &queued,
                     })
                 });
-                out.map(|out| (out, queued.into_inner()))
+                // Handed here, on the writer's thread once it commits, so a caller that leaves
+                // before the answer still has its mail sent: what committed is told.
+                if let (Ok(_), Some(agents)) = (&out, &mailer) {
+                    agents.hand(queued.into_inner());
+                }
+                out
             })
             .await
-            .map_err(|_| Unavailable)?;
-        Ok(written.map(|(out, queued)| {
-            if let Some(agents) = agents {
-                agents.hand(queued);
-            }
-            out
-        }))
+            .map_err(|_| Unavailable)
     }
 
     /// Named so as not to be `read`, which the decoder rule takes, given no closure, for a read of
@@ -433,7 +473,7 @@ impl Handle {
         job: impl FnOnce(&Gated<'_>) -> rusqlite::Result<T> + Send + 'static,
     ) -> Result<rusqlite::Result<T>, Unavailable> {
         let (store, owner) = (self.store.clone(), self.owner);
-        tokio::task::spawn_blocking(move || job(&store.reader()?.gated(owner)))
+        tokio::task::spawn_blocking(move || store.reader()?.gated(owner, job)?)
             .await
             .map_err(|_| Unavailable)
     }
@@ -508,19 +548,22 @@ impl Handle {
             )?;
             Ok((out, queued.into_inner()))
         };
+        // Handed in the launch's own task, which runs on when its caller leaves, as a write's
+        // mail is: what committed is told.
         let launched = agents
             .completing(move |agents| async move {
-                Ok(agents.launch_given(&req, given, by.as_ref(), also).await)
+                let launched = agents.launch_given(&req, given, by.as_ref(), also).await;
+                Ok(launched.map(|(answer, wrote)| {
+                    let out = wrote.map(|(out, queued)| {
+                        agents.hand(queued);
+                        out
+                    });
+                    (answer, out)
+                }))
             })
             .await;
         match launched {
-            Ok(Ok((answer, wrote))) => Ok((
-                answer,
-                wrote.map(|(out, queued)| {
-                    agents.hand(queued);
-                    out
-                }),
-            )),
+            Ok(Ok((answer, wrote))) => Ok((answer, wrote)),
             Ok(Err(Refusal::Also(err))) => Err(LaunchError::Also(err)),
             Ok(Err(Refusal::Agent(err))) | Err(err) => Err(LaunchError::Refused(Refused(err))),
         }
@@ -533,13 +576,24 @@ impl RouteCore {
         owner: Owner,
         layer: &'static str,
         agents: Launcher,
+        config: Arc<Path>,
     ) -> Self {
-        Self(Handle {
-            store,
-            owner,
-            layer,
-            agents,
-        })
+        Self {
+            handle: Handle {
+                store,
+                owner,
+                layer,
+                agents,
+            },
+            config,
+        }
+    }
+
+    /// The daemon's config folder, where a layer reads its own configuration, as the layer's
+    /// [`Layer::roles`] and [`Layer::mail`] are given it.
+    #[must_use]
+    pub fn config(&self) -> &Path {
+        &self.config
     }
 
     /// A handle writing for `caller`, the request's as the caller guard found it: the human, or an
@@ -548,7 +602,7 @@ impl RouteCore {
     #[must_use]
     pub fn acting_for(&self, caller: &Caller) -> ActingCore {
         ActingCore {
-            handle: self.0.clone(),
+            handle: self.handle.clone(),
             actor: caller
                 .agent()
                 .map_or(LayerActor::User, |agent| LayerActor::Agent(agent.clone())),
@@ -564,13 +618,29 @@ impl RouteCore {
         &self,
         job: impl FnOnce(&Gated<'_>) -> rusqlite::Result<T> + Send + 'static,
     ) -> Result<rusqlite::Result<T>, Unavailable> {
-        self.0.reading(job).await
+        self.handle.reading(job).await
     }
 
     /// The id of the newest event committed, changing as each commit adds one.
     #[must_use]
     pub fn committed(&self) -> watch::Receiver<u64> {
-        self.0.committed()
+        self.handle.committed()
+    }
+
+    /// What `job` answers, run off the routes' threads and the store's: what may read files, as a
+    /// layer's configuration in force now, which a route takes before its write, as the core
+    /// takes an agent's mail wording.
+    ///
+    /// # Errors
+    ///
+    /// [`Unavailable`]: the job didn't finish, as when the daemon stops.
+    pub async fn blocking<T: Send + 'static>(
+        &self,
+        job: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, Unavailable> {
+        tokio::task::spawn_blocking(job)
+            .await
+            .map_err(|_| Unavailable)
     }
 }
 
@@ -751,13 +821,15 @@ pub struct LayerTx<'a> {
 
 impl LayerTx<'_> {
     /// Appends `event`, of a type the layer appends, in this transaction, from the human, the
-    /// system or the agent its handle writes for, answering its id. Once it commits, the event
-    /// stream sends it, its payload cut to the keys its type streams.
+    /// system or the agent its handle writes for, answering its id and the time it records, for
+    /// the layer's rows to keep: what the layer shows of it can't read the event back, which the
+    /// store may retire. Once it commits, the event stream sends it, its payload cut to the keys
+    /// its type streams.
     ///
     /// # Errors
     ///
     /// [`AppendError`]: refused for a type the layer doesn't append.
-    pub fn append(&self, event: &LayerEvent) -> Result<u64, AppendError> {
+    pub fn append(&self, event: &LayerEvent) -> Result<Recorded, AppendError> {
         self.writer.append_layer(self.owner, &self.actor, event)
     }
 
@@ -921,6 +993,17 @@ impl LayerTx<'_> {
         .map_err(Undelivered)
     }
 
+    /// A new id of kind `K` for an entity the layer makes, minted now as the core mints its own.
+    ///
+    /// # Errors
+    ///
+    /// [`AppendError::NoId`] when the kernel gives no random bytes.
+    pub fn mint<K: bazhen_protocol::ids::Kind>(
+        &self,
+    ) -> Result<bazhen_protocol::ids::Id<K>, AppendError> {
+        self.writer.mint()
+    }
+
     /// Withdraws the open item `id`, of one of the layer's kinds, in this transaction: it no
     /// longer needs the human, and closes as stale.
     ///
@@ -980,13 +1063,19 @@ impl fmt::Debug for WaitCall<'_> {
 }
 
 /// Where a layer's wait stands. The waiting caller is told the verdict and `said`, after the
-/// subject's id or else the kind: text fixed in the layer and an id, never a person's words.
+/// subject's id or else the kind: text fixed in the layer and an id. A person's words only ever
+/// come as the subject's name, quoted as one value, so they can't say how the wait stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LayerJudged {
     pub verdict: LayerVerdict,
     pub said: &'static str,
     /// The id of what the wait is on, if it says it: an id as the daemon's are, or the wait fails.
     pub subject: Option<String>,
+    /// What the subject is named, said quoted before its id; none for no name, or no subject.
+    pub named: Option<String>,
+    /// The task the wait is on, which the answer carries as its `task`: for the layer that judges
+    /// the schema's wait on a task done, and none for any other.
+    pub task: Option<bazhen_protocol::tasks::Task>,
 }
 
 /// A layer's wait's verdict: met and can't be, which answer it, or not yet.
@@ -1007,6 +1096,8 @@ pub enum WaitRefused {
     /// What it waits on doesn't exist: 404 at a first judgement not resumed, after which the wait
     /// can never be met.
     Unknown(&'static str),
+    /// Its reads failed: the wait fails, as one whose reads of the core's rows fail does.
+    Failed(&'static str),
 }
 
 /// How many layers' judgements run at once, each on a blocking thread: a slow judge holds up the
@@ -1194,11 +1285,18 @@ pub(crate) fn routes(
     store: &Writer,
     layers: &[Layer],
     agents: &Launcher,
+    config: &Path,
 ) -> Result<(Routes, AgentOpen), String> {
     let mut all = Routes::default();
     let mut built = Vec::new();
     for (layer, owner) in owners(store, layers)? {
-        let core = RouteCore::new(store.clone(), owner, layer.name, Arc::clone(agents));
+        let core = RouteCore::new(
+            store.clone(),
+            owner,
+            layer.name,
+            Arc::clone(agents),
+            Arc::from(config),
+        );
         let own = catch_unwind(AssertUnwindSafe(|| (layer.routes)(core))).map_err(|refusal| {
             format!(
                 "layer {}'s routes can't be built: {}",
@@ -1246,7 +1344,8 @@ pub(crate) type AgentOpen = Arc<[(String, String)]>;
 /// # Errors
 ///
 /// A line naming the first it doesn't route on its method, the first only the human may use, and
-/// the first some of whose paths another route serves, which refuses an agent.
+/// the first some of whose paths another route serves, which refuses an agent, unless the layer
+/// opens that route to agents too.
 fn opened(layer: &Layer, own: &Routes, served: &[String]) -> Result<Vec<(String, String)>, String> {
     if layer.agent_open.is_empty() {
         return Ok(Vec::new());
@@ -1300,7 +1399,18 @@ fn opened(layer: &Layer, own: &Routes, served: &[String]) -> Result<Vec<(String,
             {
                 return Err(refused("which only the human may use"));
             }
-            if let Some(route) = served.iter().find(|route| lands_elsewhere(&pattern, route)) {
+            // A route the layer opens to agents itself takes them as meant: the guard then holds
+            // each to the method and route it opens.
+            let its_own = |route: &str| {
+                layer
+                    .agent_open
+                    .iter()
+                    .any(|(_, opened)| route.strip_prefix("/v1") == Some(*opened))
+            };
+            if let Some(route) = served
+                .iter()
+                .find(|route| lands_elsewhere(&pattern, route) && !its_own(route))
+            {
                 return Err(refused(&format!("where {route} serves some of its paths")));
             }
             Ok((method.to_owned(), pattern))
@@ -1438,6 +1548,7 @@ impl OnCloses {
         w: &bazhen_store::Writer<'_>,
         harnesses: &Harnesses,
         agent: &AgentId,
+        closed: u64,
         queued: &mut Vec<Queued>,
     ) -> rusqlite::Result<Vec<u64>> {
         let mut ids = Vec::new();
@@ -1455,6 +1566,7 @@ impl OnCloses {
                         queued: &mine,
                     },
                     agent,
+                    closed,
                 )
             })?;
             match ran {
@@ -1582,6 +1694,7 @@ mod tests {
         name: "note.kept",
         entity: "note",
         streamed: &["title"],
+        human: bazhen_protocol::events::HumanActor::User,
     };
 
     const LAYER: Layer = Layer {
@@ -1603,7 +1716,23 @@ mod tests {
         Routes::default()
             .both("/notes", get(count).post(add).with_state(core.clone()))
             .both("/notes/kept", post(keep).with_state(core.clone()))
+            .both("/notes/config", get(config_of).with_state(core.clone()))
+            .both("/notes/aside", get(aside).with_state(core.clone()))
             .socket_only("/notes/terminals", post(reach).with_state(core))
+    }
+
+    async fn config_of(State(core): State<RouteCore>) -> String {
+        core.config().display().to_string()
+    }
+
+    /// Whether a blocking job ran off the route's thread and the store's.
+    async fn aside(State(core): State<RouteCore>) -> String {
+        let route = std::thread::current().id();
+        let ran = core.blocking(std::thread::current).await;
+        ran.map_or_else(
+            |_| "unavailable".to_owned(),
+            |ran| (ran.id() != route && ran.name() != Some("store-writer")).to_string(),
+        )
     }
 
     async fn add(
@@ -1700,7 +1829,8 @@ mod tests {
     /// The socket's router and loopback HTTP's, the human's caller on each, with `LAYER`'s
     /// routes.
     fn routers(writer: &Writer) -> (Router, Router) {
-        let (layered, open) = routes(writer, &[LAYER], &Launcher::default()).unwrap();
+        let (layered, open) =
+            routes(writer, &[LAYER], &Launcher::default(), Path::new("/config")).unwrap();
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer.clone())
             .with_agent_open(open);
         let gate = crate::routes::Gate {
@@ -1710,6 +1840,31 @@ mod tests {
         let http =
             crate::testing::connected(http_router_with(shared.clone(), gate, layered.both.clone()));
         (socket_router_with(shared, layered), http)
+    }
+
+    #[test]
+    fn hands_a_layer_s_routes_the_config_folder_the_daemon_was_given() {
+        let dir = TempDir::new("layer-config");
+        let writer = layered_store(&dir);
+        let (layered, _) = routes(
+            &writer,
+            &[LAYER],
+            &Launcher::default(),
+            Path::new("/home/someone/.config/bazhen"),
+        )
+        .unwrap();
+        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer.clone());
+        let socket = socket_router_with(shared, layered);
+        let seen = runtime().block_on(send(&socket, "GET", "/v1/notes/config"));
+        assert_eq!(seen, (200, "/home/someone/.config/bazhen".to_owned()));
+    }
+
+    #[test]
+    fn runs_a_layer_s_blocking_job_off_the_route_s_thread_and_the_store_s() {
+        let dir = TempDir::new("layer-aside");
+        let (socket, _) = routers(&layered_store(&dir));
+        let seen = runtime().block_on(send(&socket, "GET", "/v1/notes/aside"));
+        assert_eq!(seen, (200, "true".to_owned()));
     }
 
     #[test]
@@ -1745,6 +1900,37 @@ mod tests {
     }
 
     #[test]
+    fn mints_a_layer_an_id_of_the_kind_it_asks_for_and_a_new_one_each_time() {
+        let dir = TempDir::new("layer-mint");
+        let writer = layered_store(&dir);
+        let core = RouteCore::new(
+            writer.clone(),
+            writer.owner("notes").unwrap(),
+            "notes",
+            Launcher::default(),
+            Arc::from(Path::new("/config")),
+        )
+        .acting_for(&Caller(None));
+        let (one, two) = runtime()
+            .block_on(core.write(|tx| {
+                Ok::<_, bazhen_store::AppendError>((
+                    tx.mint::<bazhen_protocol::ids::kind::Task>()?,
+                    tx.mint::<bazhen_protocol::ids::kind::Task>()?,
+                ))
+            }))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (
+                bazhen_protocol::ids::TaskId::parse(one.as_str()).is_some(),
+                one == two
+            ),
+            (true, false),
+            "{one:?} then {two:?}"
+        );
+    }
+
+    #[test]
     fn streams_the_event_a_layer_s_job_appends_with_only_the_keys_its_type_streams() {
         let dir = TempDir::new("layer-events");
         let writer = layered_store(&dir);
@@ -1753,10 +1939,11 @@ mod tests {
             writer.owner("notes").unwrap(),
             "notes",
             Launcher::default(),
+            Arc::from(Path::new("/config")),
         )
         .acting_for(&Caller(None));
         let id = runtime()
-            .block_on(core.write(|tx| tx.append(&kept())))
+            .block_on(core.write(|tx| tx.append(&kept()).map(|r| r.id)))
             .unwrap()
             .unwrap();
         let reader = writer.reader().unwrap();
@@ -1774,6 +1961,27 @@ mod tests {
             frame["event"]["payload"],
             serde_json::json!({"title": "Ship"})
         );
+    }
+
+    #[test]
+    fn answers_the_id_and_time_the_store_recorded_for_a_layer_s_event() {
+        let dir = TempDir::new("layer-recorded");
+        let writer = layered_store(&dir);
+        let core = RouteCore::new(
+            writer.clone(),
+            writer.owner("notes").unwrap(),
+            "notes",
+            Launcher::default(),
+            Arc::from(Path::new("/config")),
+        )
+        .acting_for(&Caller(None));
+        let recorded = runtime()
+            .block_on(core.write(|tx| tx.append(&kept())))
+            .unwrap()
+            .unwrap();
+        let reader = writer.reader().unwrap();
+        let stored = reader.reads().events(recorded.id - 1, 1).unwrap().remove(0);
+        assert_eq!((recorded.id, recorded.ts), (stored.id, stored.ts));
     }
 
     #[test]
@@ -1820,6 +2028,7 @@ mod tests {
                 writer.owner(LAYER.name).unwrap(),
                 LAYER.name,
                 Launcher::default(),
+                Arc::from(Path::new("/config")),
             )
             .read(|db| db.query_row("SELECT count(*) FROM notes", (), |row| row.get(0))),
         )
@@ -1962,7 +2171,7 @@ mod tests {
             WaitKindSpec { on, judge }
         }
         const A: &[WaitKindSpec] = &[kind("note.read")];
-        const CORE: &[WaitKindSpec] = &[kind("task")];
+        const CORE: &[WaitKindSpec] = &[kind("agent")];
         const NAMELESS: &[WaitKindSpec] = &[kind("Note")];
         let refused = |layers: &[Layer]| {
             let dir = TempDir::new("layer-waits");
@@ -1983,7 +2192,7 @@ mod tests {
                 Ok(true),
                 Err("layer b serves a wait on note.read, which an earlier layer serves".to_owned()),
                 Err(
-                    "layer a serves a wait on \"task\", a core wait's kind or no kind's name"
+                    "layer a serves a wait on \"agent\", a core wait's kind or no kind's name"
                         .to_owned()
                 ),
                 Err(
@@ -2041,6 +2250,7 @@ mod tests {
             writer.owner(LAYER.name).unwrap(),
             LAYER.name,
             Launcher::default(),
+            Arc::from(Path::new("/config")),
         )
         .acting_for(&Caller(None));
         let note = |request: &'static str| {
@@ -2085,6 +2295,7 @@ mod tests {
             writer.owner(LAYER.name).unwrap(),
             LAYER.name,
             Launcher::default(),
+            Arc::from(Path::new("/config")),
         );
         let agent = AgentId::mint(1, [1; 16]);
         let status = runtime().block_on(keep(State(core), Extension(Caller(Some(agent.clone())))));
@@ -2230,12 +2441,25 @@ mod tests {
             ..Layer::named("other")
         };
         let refusals = [
-            routes(&writer, &[LAYER, other(on_health)], &Launcher::default()).map(drop),
-            routes(&writer, &[LAYER, other(on_notes)], &Launcher::default()).map(drop),
+            routes(
+                &writer,
+                &[LAYER, other(on_health)],
+                &Launcher::default(),
+                Path::new("/config"),
+            )
+            .map(drop),
+            routes(
+                &writer,
+                &[LAYER, other(on_notes)],
+                &Launcher::default(),
+                Path::new("/config"),
+            )
+            .map(drop),
             routes(
                 &writer,
                 &[LAYER, Layer::named("ghost")],
                 &Launcher::default(),
+                Path::new("/config"),
             )
             .map(drop),
         ];
@@ -2261,6 +2485,8 @@ mod tests {
             .both("/agents/{id}/{what}", get(made))
             .both("/notes/{id}", get(made))
             .socket_only("/devices/mine/revoke", post(made))
+            .both("/kept/{id}", get(made))
+            .both("/kept/mine", post(made))
     }
 
     #[test]
@@ -2276,7 +2502,13 @@ mod tests {
                 agent_open,
                 ..Layer::named("other")
             };
-            routes(&writer, &[LAYER, other], &Launcher::default()).map(|(_, open)| open.to_vec())
+            routes(
+                &writer,
+                &[LAYER, other],
+                &Launcher::default(),
+                Path::new("/config"),
+            )
+            .map(|(_, open)| open.to_vec())
         };
         let refused =
             |what: &str, why: &str| Err(format!("layer other opens {what} to agents, {why}"));
@@ -2289,6 +2521,8 @@ mod tests {
                 opened(&[("POST", "/devices/mine/revoke")]),
                 opened(&[("GET", "/agents/{id}/{what}")]),
                 opened(&[("GET", "/notes/{id}")]),
+                opened(&[("GET", "/kept/{id}")]),
+                opened(&[("GET", "/kept/{id}"), ("POST", "/kept/mine")]),
             ],
             [
                 Ok(vec![("POST".to_owned(), "/v1/others/:id".to_owned())]),
@@ -2304,6 +2538,14 @@ mod tests {
                     "GET /notes/{id}",
                     "where /v1/notes/kept serves some of its paths",
                 ),
+                refused(
+                    "GET /kept/{id}",
+                    "where /v1/kept/mine serves some of its paths",
+                ),
+                Ok(vec![
+                    ("GET".to_owned(), "/v1/kept/:id".to_owned()),
+                    ("POST".to_owned(), "/v1/kept/mine".to_owned()),
+                ]),
             ]
         );
     }
@@ -2324,7 +2566,13 @@ mod tests {
             ..Layer::named("other")
         };
         assert_eq!(
-            routes(&writer, &[notes, other], &Launcher::default()).map(drop),
+            routes(
+                &writer,
+                &[notes, other],
+                &Launcher::default(),
+                Path::new("/config")
+            )
+            .map(drop),
             Err("layer other opens POST /notes to agents, which it doesn't route".to_owned())
         );
     }
@@ -2350,8 +2598,20 @@ mod tests {
             ..Layer::named("other")
         };
         let refusals = [
-            routes(&writer, &[LAYER, other(unrooted)], &Launcher::default()).map(drop),
-            routes(&writer, &[LAYER, other(twice)], &Launcher::default()).map(drop),
+            routes(
+                &writer,
+                &[LAYER, other(unrooted)],
+                &Launcher::default(),
+                Path::new("/config"),
+            )
+            .map(drop),
+            routes(
+                &writer,
+                &[LAYER, other(twice)],
+                &Launcher::default(),
+                Path::new("/config"),
+            )
+            .map(drop),
         ];
         assert_eq!(
             refusals,
@@ -2400,8 +2660,14 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let acting =
-            RouteCore::new(f.store.clone(), owner, LAYER.name, agents).acting_for(&Caller(None));
+        let acting = RouteCore::new(
+            f.store.clone(),
+            owner,
+            LAYER.name,
+            agents,
+            Arc::from(Path::new("/config")),
+        )
+        .acting_for(&Caller(None));
         runtime()
             .block_on(acting.launch(launch("k-1"), |_, _| Ok::<_, OnceError>(())))
             .unwrap();
@@ -2445,12 +2711,16 @@ mod tests {
     /// The agent `noting_start` tells of each start.
     static START_TOLD: OnceLock<AgentId> = OnceLock::new();
 
-    /// Adds a note, tells `CLOSE_TOLD` that `agent` closed, and appends `note.kept`.
-    fn noting_close(tx: &LayerTx<'_>, agent: &AgentId) -> Result<Vec<u64>, HookError> {
-        tx.execute("INSERT INTO notes (body) VALUES ('closed')", ())?;
+    /// Adds a note naming the event that recorded `agent` closed, tells `CLOSE_TOLD` that it
+    /// closed, and appends `note.kept`.
+    fn noting_close(tx: &LayerTx<'_>, agent: &AgentId, closed: u64) -> Result<Vec<u64>, HookError> {
+        tx.execute(
+            "INSERT INTO notes (body) VALUES (?)",
+            [format!("closed:{closed}")],
+        )?;
         let to = CLOSE_TOLD.get().ok_or("no agent to tell")?;
         tx.deliver(to, &format!("closed:{agent}"), "An agent closed.")?;
-        Ok(vec![tx.append(&kept())?])
+        Ok(vec![tx.append(&kept())?.id])
     }
 
     /// Adds a note and tells `START_TOLD` the daemon started, then fails on any start after the
@@ -2533,6 +2803,92 @@ mod tests {
         assert_eq!(
             (after_first, after_told),
             ((true, 3, vec![told.clone()]), (true, 3, vec![]))
+        );
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn gives_a_layer_s_hook_on_a_close_the_id_of_the_event_that_recorded_it() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let stub = StubHarness::new(pull());
+        let f = setup_with(Setup {
+            harnesses: stub.served_as(HarnessId::ClaudeCode),
+            layers: SEGMENTS,
+            closing: HOOKED_LAYERS,
+            ..Setup::default()
+        });
+        let agents = Launcher::default();
+        agents.get_or_init(|| Arc::clone(&f.agents));
+        let owner = f.store.owner(LAYER.name).unwrap();
+        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let [closing_one, told] = ["k-1", "k-2"].map(|key| {
+            runtime()
+                .block_on(core.launch(launch(key), keeping))
+                .unwrap()
+                .0
+                .agent_id
+        });
+        CLOSE_TOLD.set(told).unwrap();
+        runtime()
+            .block_on(
+                f.agents
+                    .close(closing_one.as_str(), &closing(&format!("c-{closing_one}"))),
+            )
+            .unwrap();
+        let recorded = f
+            .store
+            .reader()
+            .unwrap()
+            .reads()
+            .last_event_id(closing_one.as_str(), "agent.closed")
+            .unwrap();
+        assert_eq!(
+            last_note(&f),
+            recorded.map(|id| format!("closed:{id}")),
+            "the hook is given the id of the agent.closed event, not one of those after it"
+        );
+    }
+
+    #[test]
+    fn runs_a_layer_s_hook_on_a_close_in_the_write_that_records_its_agent_failed_to_start() {
+        let stub = StubHarness::new(pull());
+        let f = setup_with(Setup {
+            harnesses: stub.served_as(HarnessId::ClaudeCode),
+            layers: SEGMENTS,
+            closing: HOOKED_LAYERS,
+            ..Setup::default()
+        });
+        let agents = Launcher::default();
+        agents.get_or_init(|| Arc::clone(&f.agents));
+        let owner = f.store.owner(LAYER.name).unwrap();
+        let core = WorkCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let (told, _) = runtime()
+            .block_on(core.launch(launch("k-1"), keeping))
+            .unwrap();
+        CLOSE_TOLD.set(told.agent_id.clone()).unwrap();
+        f.handed();
+        f.fake()
+            .set(|state| state.creates_refused = Some(crate::terminals::fake::refused()));
+        let refused = runtime()
+            .block_on(core.launch(launch("k-2"), keeping))
+            .is_err();
+        let reads = f.store.reader().unwrap();
+        let failed = reads
+            .reads()
+            .events(0, 1000)
+            .unwrap()
+            .into_iter()
+            .rev()
+            .find(|e| e.kind == "agent.failed")
+            .map(|e| e.id);
+        assert_eq!(
+            (refused, last_note(&f), f.handed()),
+            (
+                true,
+                failed.map(|id| format!("closed:{id}")),
+                vec![told.agent_id]
+            ),
+            "an agent that failed to start has ended: its write runs the hook, given its event"
         );
     }
 
@@ -2679,7 +3035,7 @@ mod tests {
     fn keeping(tx: &LayerTx<'_>, _: &AgentId) -> Result<u64, AppendError> {
         tx.execute("INSERT INTO notes (body) VALUES ('kept')", ())
             .map_err(AppendError::from)?;
-        tx.append(&kept())
+        tx.append(&kept()).map(|r| r.id)
     }
 
     #[test]
@@ -2761,13 +3117,33 @@ mod tests {
         );
     }
 
+    /// The body of the newest note.
+    fn last_note(f: &Fixture) -> Option<String> {
+        let owner = f.store.owner(LAYER.name).unwrap();
+        f.store
+            .reader()
+            .unwrap()
+            .gated(owner, |gated| {
+                gated
+                    .query_row(
+                        "SELECT body FROM notes ORDER BY rowid DESC LIMIT 1",
+                        (),
+                        |row| row.get(0),
+                    )
+                    .ok()
+            })
+            .unwrap()
+    }
+
     fn notes_of(f: &Fixture) -> i64 {
         let owner = f.store.owner(LAYER.name).unwrap();
         f.store
             .reader()
             .unwrap()
-            .gated(owner)
-            .query_row("SELECT count(*) FROM notes", (), |row| row.get(0))
+            .gated(owner, |gated| {
+                gated.query_row("SELECT count(*) FROM notes", (), |row| row.get(0))
+            })
+            .unwrap()
             .unwrap()
     }
 
@@ -3002,7 +3378,13 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let route = RouteCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let route = RouteCore::new(
+            f.store.clone(),
+            owner,
+            LAYER.name,
+            agents,
+            Arc::from(Path::new("/config")),
+        );
         let (agent, human) = (
             route.acting_for(&Caller(Some(caller.clone()))),
             route.acting_for(&Caller(None)),
@@ -3072,7 +3454,13 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let route = RouteCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let route = RouteCore::new(
+            f.store.clone(),
+            owner,
+            LAYER.name,
+            agents,
+            Arc::from(Path::new("/config")),
+        );
         (
             route.acting_for(&Caller(Some(caller.clone()))),
             route.acting_for(&Caller(None)),
@@ -3307,7 +3695,13 @@ mod tests {
         let agents = Launcher::default();
         agents.get_or_init(|| Arc::clone(&f.agents));
         let owner = f.store.owner(LAYER.name).unwrap();
-        let route = RouteCore::new(f.store.clone(), owner, LAYER.name, agents);
+        let route = RouteCore::new(
+            f.store.clone(),
+            owner,
+            LAYER.name,
+            agents,
+            Arc::from(Path::new("/config")),
+        );
         let [by_first, by_second, again] = [&first, &second, &first].map(|by| {
             runtime()
                 .block_on(

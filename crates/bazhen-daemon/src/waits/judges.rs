@@ -1,13 +1,11 @@
-//! Where a wait on an agent, a shell, a task or a reply stands, judged from what the caller's
+//! Where a wait on an agent, a shell or a reply stands, judged from what the caller's
 //! `/v1/state` shows, so that a wait tells no one more than they can already read.
 
 use std::fmt;
 
 use bazhen_protocol::agents::{ActivitySource, ActivityValue, Agent, AgentState, StateSnapshot};
-use bazhen_protocol::ids::{AgentId, MessageId, TaskId, TerminalId};
+use bazhen_protocol::ids::{AgentId, MessageId, TerminalId};
 use bazhen_protocol::mail::MailboxState;
-use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState, TaskState};
-use bazhen_protocol::text::literal;
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitResponse, WaitVerdict};
 use bazhen_store::{Sent, TurnAfterMail};
 
@@ -19,7 +17,6 @@ use crate::hooks::RESTARTED;
 pub(crate) enum Unknown {
     Agent(AgentId),
     Shell(TerminalId),
-    Task(TaskId),
     Message(MessageId),
 }
 
@@ -28,7 +25,6 @@ impl fmt::Display for Unknown {
         match self {
             Self::Agent(id) => write!(f, "no agent {id}"),
             Self::Shell(id) => write!(f, "no shell {id}"),
-            Self::Task(id) => write!(f, "no task {id}"),
             Self::Message(id) => write!(f, "no message {id}"),
         }
     }
@@ -42,7 +38,6 @@ pub(crate) type Judgement = Result<Judged<WaitResponse>, Unknown>;
 struct On {
     agent: Option<Agent>,
     shell: Option<bazhen_protocol::shells::Shell>,
-    task: Option<bazhen_protocol::tasks::Task>,
     reply_id: Option<MessageId>,
 }
 
@@ -54,7 +49,7 @@ fn judged(done: bool, verdict: WaitVerdict, said: String, on: On) -> Judged<Wait
             said,
             agent: on.agent,
             shell: on.shell,
-            task: on.task,
+            task: None,
             reply_id: on.reply_id,
         },
     }
@@ -219,43 +214,6 @@ pub(crate) fn shell(
         never(format!("{is}, and can't be {} now", want.as_str()), on)
     } else {
         pending(is, on)
-    })
-}
-
-/// The task `id` done, read from `view`: once it is, or once nobody is still on it and someone
-/// completed their part. A worker's own done ends only its assignment, and leaves the task for
-/// whoever gave it out.
-pub(crate) fn task(view: &StateSnapshot, id: &TaskId, first: bool) -> Judgement {
-    let Some(task) = view.tasks.iter().find(|t| &t.id == id) else {
-        return if first {
-            Err(Unknown::Task(id.clone()))
-        } else {
-            Ok(never(format!("{id} is gone"), On::default()))
-        };
-    };
-    let label = named(Some(&literal(&task.title)), task.id.as_str());
-    let on = On {
-        task: Some(task.clone()),
-        ..On::default()
-    };
-    match task.state {
-        TaskState::Done => return Ok(met(format!("{label} is done"), on)),
-        TaskState::Cancelled => {
-            return Ok(never(
-                format!("{label} is cancelled, and can't be done now"),
-                on,
-            ));
-        }
-        TaskState::Open => {}
-    }
-    let its = || view.assignments.iter().filter(|a| &a.task_id == id);
-    let active = its().filter(|a| a.state == AssignmentState::Active).count();
-    Ok(if active > 0 {
-        pending(format!("{label} is open, with {active} on it"), on)
-    } else if its().any(|a| a.end_reason == Some(AssignmentEndReason::Completed)) {
-        met(format!("{label} is open, and the work on it is done"), on)
-    } else {
-        pending(format!("{label} is open, with no one on it"), on)
     })
 }
 

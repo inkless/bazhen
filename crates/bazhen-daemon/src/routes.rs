@@ -9,7 +9,6 @@ pub(crate) use path_id::PathId;
 
 use std::sync::{Arc, OnceLock};
 
-use axum::body::Bytes;
 use axum::extract::DefaultBodyLimit;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::ws::WebSocketUpgrade;
@@ -25,13 +24,12 @@ use bazhen_protocol::daemon::{
     ErrorCode, ErrorResponse, HealthResponse, HealthStatus, StopResponse, StoreHealth,
 };
 use bazhen_protocol::events::EVENT_FRAME_MAX_BYTES;
-use bazhen_protocol::ids::TaskId;
-use bazhen_store::{NewTask, Reads, SnapshotError, SnapshotView, TaskReadError};
+use bazhen_store::{Reads, SnapshotError, SnapshotView};
 use tokio_util::sync::CancellationToken;
 
 use crate::accept::Held;
 use crate::agent_routes;
-use crate::callers::{self, Caller};
+use crate::callers;
 use crate::events::{self, Streaming};
 use crate::guard::{self, Allowlists, Arrival, Refusal};
 use crate::heartbeat::{HEARTBEAT, Heartbeat};
@@ -42,7 +40,6 @@ use crate::peer::Peers;
 use crate::roles::Roles;
 use crate::shell_routes;
 use crate::shells::Shells;
-use crate::tasks::{self, Refused};
 use crate::terminal_routes;
 use crate::waits::On;
 use crate::writer::Writer;
@@ -373,7 +370,7 @@ async fn stop(State(shared): State<Shared>) -> axum::Json<StopResponse> {
 
 /// What a failure no route expects answers: the error is logged, and the client told nothing of
 /// it, as Hono answers one.
-pub(crate) fn internal(err: &dyn std::fmt::Display) -> Response {
+pub fn internal(err: &dyn std::fmt::Display) -> Response {
     tracing::error!("bazhen: {err}");
     (StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response()
 }
@@ -500,52 +497,6 @@ async fn stream(
             let _device = device;
             events::stream(socket, cursor, how, held.map(|Extension(held)| held)).await;
         })
-}
-
-/// A task for its caller, made once per idempotency key, with the role the body asks to grant on
-/// it, granted in the same write.
-async fn create_task(
-    State(shared): State<Shared>,
-    caller: Option<Extension<Caller>>,
-    body: Bytes,
-) -> Response {
-    let (task, assign) = match tasks::asked(&body) {
-        Ok(asked) => asked,
-        Err(Refused::Invalid(message)) => {
-            return fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, &message);
-        }
-    };
-    let task = NewTask {
-        caller: callers::caller_of(caller),
-        ..task
-    };
-    crate::task_verbs::create(shared, task, assign).await
-}
-
-/// Task `id` in full, to any caller: its brief and note, every assignment it has had, its
-/// subtasks and its notes.
-async fn show_task(State(shared): State<Shared>, PathId(id): PathId) -> Response {
-    let unknown = |id: &str| {
-        fail(
-            StatusCode::NOT_FOUND,
-            ErrorCode::NotFound,
-            &format!("no task {id}"),
-        )
-    };
-    let Some(task) = TaskId::parse(&id) else {
-        return unknown(&id);
-    };
-    let store = shared.store.clone();
-    let read = tokio::task::spawn_blocking(move || -> Result<_, TaskReadError> {
-        store.reader()?.reads().task_detail(&task)
-    })
-    .await;
-    match read {
-        Ok(Ok(Some(detail))) => axum::Json(detail).into_response(),
-        Ok(Ok(None)) => unknown(&id),
-        Ok(Err(err)) => internal(&err),
-        Err(err) => internal(&crate::joined::said(&err)),
-    }
 }
 
 pub(crate) fn not_found() -> Response {
@@ -720,15 +671,6 @@ fn core_routes(on: On) -> Listed {
         .both("/views/{name}", get(crate::views::one))
         .both("/files/{*path}", crate::files::route())
         .both("/terminals/{id}/stream", get(crate::stream::route::stream))
-        .both("/tasks", post(create_task))
-        .both("/tasks/{id}", get(show_task))
-        .both("/tasks/{id}/notes", post(crate::task_verbs::note))
-        .both("/tasks/{id}/assign", post(crate::task_verbs::assign))
-        .both("/tasks/{id}/messages", post(crate::task_verbs::broadcast))
-        .both("/tasks/{id}/unassign", post(crate::task_verbs::unassign))
-        .both("/escalations", post(crate::task_verbs::escalate))
-        .both("/tasks/delegate", post(crate::task_verbs::delegate))
-        .both("/tasks/{id}/finish", post(crate::task_verbs::finish))
         // Whoever pairs and revokes devices is the owner at this machine: over HTTP, a paired
         // device could let in another, or keep out the owner's.
         .socket_only("/pairing/codes", post(paired::issue))
@@ -2473,229 +2415,6 @@ mod tests {
             ]
         );
         assert_eq!(renamed(&path).len(), 1);
-    }
-
-    #[test]
-    fn makes_a_task_for_the_human_once_per_key_on_either_listener() {
-        let (socket, http, _, _finish) = over_a_store();
-        let ask = json!({ "idempotencyKey": "a", "title": " Ship ", "brief": "b" });
-        let (status, made) = send(socket.clone(), post("/v1/tasks", &[], &ask));
-        assert_eq!(status, 200, "{made}");
-        let task = made["taskId"].as_str().unwrap().to_owned();
-        assert!(
-            bazhen_protocol::ids::TaskId::parse(&task).is_some(),
-            "{task}"
-        );
-        assert_eq!(
-            made,
-            json!({ "taskId": task, "assignmentId": null, "eventIds": [1] })
-        );
-        assert_eq!(
-            send(socket.clone(), post("/v1/tasks", &[], &ask)),
-            (200, made)
-        );
-        let child =
-            json!({ "idempotencyKey": "b", "title": "C", "brief": "b", "parentTaskId": task });
-        let (status, under) = send(http, post("/v1/tasks", &LOCAL, &child));
-        assert_eq!((status, &under["eventIds"]), (200, &json!([2])), "{under}");
-        let other = json!({ "idempotencyKey": "a", "title": "Ship", "brief": "else" });
-        assert_eq!(
-            send(socket, post("/v1/tasks", &[], &other)),
-            (
-                409,
-                refused(
-                    "conflict",
-                    "idempotency key a was first used for a different request"
-                )
-            )
-        );
-    }
-
-    #[test]
-    fn makes_a_task_whose_title_and_brief_are_astral_text_at_their_bounds() {
-        let (socket, _, _, _finish) = over_a_store();
-        let emoji = |n: usize| "\u{1f600}".repeat(n);
-        let ask = |key: &str, title: String, brief: String| {
-            let body = json!({ "idempotencyKey": key, "title": title, "brief": brief });
-            let (status, answer) = send(socket.clone(), post("/v1/tasks", &[], &body));
-            (status, answer["error"].clone())
-        };
-        assert_eq!(
-            [
-                ask("t", emoji(200), "b".to_owned()),
-                ask("b", "T".to_owned(), emoji(20_000)),
-                ask("t2", emoji(201), "b".to_owned()),
-                ask("b2", "T".to_owned(), emoji(20_001)),
-            ],
-            [
-                (200, Value::Null),
-                (200, Value::Null),
-                (400, json!("invalid_request")),
-                (400, json!("invalid_request")),
-            ]
-        );
-    }
-
-    #[test]
-    fn refuses_a_task_it_cant_make_as_the_typescript_daemon_does() {
-        let (socket, _, path, _finish) = over_a_store();
-        let missing = "task_01900000000070008000000000000009";
-        let ask = |key: &str, more: Value| {
-            let mut body = json!({ "idempotencyKey": key, "title": "T", "brief": "b" });
-            body.as_object_mut()
-                .unwrap()
-                .extend(more.as_object().unwrap().clone());
-            post("/v1/tasks", &[], &body)
-        };
-        assert_eq!(
-            send(socket.clone(), ask("a", json!({ "parentTaskId": missing }))),
-            (404, refused("not_found", &format!("no task {missing}")))
-        );
-        let (_, made) = send(socket.clone(), ask("b", json!({})));
-        rusqlite::Connection::open(&path)
-            .unwrap()
-            .execute("UPDATE tasks SET state = 'cancelled'", ())
-            .unwrap();
-        let under = json!({ "parentTaskId": made["taskId"] });
-        assert_eq!(
-            send(socket.clone(), ask("c", under)),
-            (409, refused("conflict", "the parent task is cancelled"))
-        );
-        let grant = json!({ "assign": { "agentId": "reviewer-1", "role": "worker" } });
-        assert_eq!(
-            send(socket.clone(), ask("d", grant)),
-            (503, refused("unavailable", "this daemon runs no terminals"))
-        );
-        let (status, invalid) = send(socket, ask("e", json!({ "brief": "" })));
-        assert_eq!(
-            (status, &invalid["error"]),
-            (400, &json!("invalid_request"))
-        );
-    }
-
-    #[test]
-    fn refuses_an_unassign_it_cant_read_or_run_without_agents() {
-        let (socket, http, _path, _finish) = over_a_store();
-        let path = "/v1/tasks/task_01900000000070008000000000000009/unassign";
-        let asgn = "asgn_01900000000070008000000000000009";
-        let (status, invalid) = send(
-            socket.clone(),
-            post(path, &[], &json!({ "idempotencyKey": "a" })),
-        );
-        let asked = |router: Router, headers: &[(&str, &str)], key: &str| {
-            let body = json!({ "idempotencyKey": key, "assignmentId": asgn });
-            let (status, answer) = send(router, post(path, headers, &body));
-            (status, answer["message"].clone())
-        };
-        assert_eq!(
-            [
-                (status, invalid["error"].clone()),
-                asked(socket, &[], "b"),
-                asked(http, &LOCAL, "c"),
-            ],
-            [
-                (400, json!("invalid_request")),
-                (503, json!("this daemon runs no terminals")),
-                (503, json!("this daemon runs no terminals")),
-            ]
-        );
-    }
-
-    #[test]
-    fn refuses_a_delegation_it_cant_read_or_without_agents_a_launch_too_over_either_listener() {
-        let (socket, http, _path, _finish) = over_a_store();
-        let path = "/v1/tasks/delegate";
-        let body = |key: &str, launch: bool| {
-            let mut body = json!({ "idempotencyKey": key, "title": "Pin Node", "brief": "b" });
-            if launch {
-                body["launch"] = json!({ "harness": "claude-code" });
-            } else {
-                body["agentId"] = json!("peer");
-            }
-            body
-        };
-        let asked = |router: Router, headers: &[(&str, &str)], body: &Value| {
-            let (status, answer) = send(router, post(path, headers, body));
-            (status, answer["error"].clone())
-        };
-        let shown = send(socket.clone(), request("GET", path, &[]));
-        // No task is shown at the path: it answers the bare 404 of a path nothing routes, not a
-        // task read's "no task delegate".
-        assert_eq!(shown, (404, json!("404 Not Found")));
-        assert_eq!(
-            [
-                asked(socket.clone(), &[], &json!({ "idempotencyKey": "a" })),
-                asked(socket.clone(), &[], &body("b", true)),
-                asked(http.clone(), &LOCAL, &body("c", true)),
-                asked(socket, &[], &body("d", false)),
-                asked(http, &LOCAL, &body("e", false)),
-            ],
-            [
-                (400, json!("invalid_request")),
-                (503, json!("unavailable")),
-                (503, json!("unavailable")),
-                (503, json!("unavailable")),
-                (503, json!("unavailable")),
-            ]
-        );
-    }
-
-    #[test]
-    fn refuses_an_escalation_it_cant_read_and_the_humans_over_either_listener() {
-        let (socket, http, _path, _finish) = over_a_store();
-        let path = "/v1/escalations";
-        let (status, invalid) = send(
-            socket.clone(),
-            post(path, &[], &json!({ "idempotencyKey": "a", "summary": " " })),
-        );
-        let asked = |router: Router, headers: &[(&str, &str)], key: &str| {
-            let body = json!({ "idempotencyKey": key, "summary": "Pin 24 or 26?" });
-            let (status, answer) = send(router, post(path, headers, &body));
-            (status, answer["message"].clone())
-        };
-        assert_eq!(
-            [
-                (status, invalid["error"].clone()),
-                asked(socket, &[], "b"),
-                asked(http, &LOCAL, "c"),
-            ],
-            [
-                (400, json!("invalid_request")),
-                (403, json!("only an agent escalates")),
-                (403, json!("only an agent escalates")),
-            ]
-        );
-    }
-
-    #[test]
-    fn refuses_a_finish_it_cant_read_or_run_without_agents() {
-        let (socket, http, _path, _finish) = over_a_store();
-        let path = "/v1/tasks/task_01900000000070008000000000000009/finish";
-        let (status, invalid) = send(
-            socket.clone(),
-            post(
-                path,
-                &[],
-                &json!({ "idempotencyKey": "a", "outcome": "finished" }),
-            ),
-        );
-        let asked = |router: Router, headers: &[(&str, &str)], key: &str| {
-            let body = json!({ "idempotencyKey": key, "outcome": "done" });
-            let (status, answer) = send(router, post(path, headers, &body));
-            (status, answer["message"].clone())
-        };
-        assert_eq!(
-            [
-                (status, invalid["error"].clone()),
-                asked(socket, &[], "b"),
-                asked(http, &LOCAL, "c"),
-            ],
-            [
-                (400, json!("invalid_request")),
-                (503, json!("this daemon runs no terminals")),
-                (503, json!("this daemon runs no terminals")),
-            ]
-        );
     }
 
     #[test]

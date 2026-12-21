@@ -47,29 +47,6 @@ const UNSHARED_CHECKS: &[Unshared] = &[];
 /// Each message a route reads, the route, and whether it is the HTTP listener's alone.
 const ROUTES: &[(&str, &str, bool)] = &[
     (
-        "AssignTaskRequest",
-        "/v1/tasks/task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d/assign",
-        false,
-    ),
-    (
-        "AddTaskNoteRequest",
-        "/v1/tasks/task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d/notes",
-        false,
-    ),
-    ("CreateTaskRequest", "/v1/tasks", false),
-    (
-        "UnassignTaskRequest",
-        "/v1/tasks/task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d/unassign",
-        false,
-    ),
-    (
-        "FinishTaskRequest",
-        "/v1/tasks/task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d/finish",
-        false,
-    ),
-    ("EscalateRequest", "/v1/escalations", false),
-    ("DelegateTaskRequest", "/v1/tasks/delegate", false),
-    (
         "DismissNoticeRequest",
         "/v1/notices/notice_1/dismiss",
         false,
@@ -111,11 +88,6 @@ const ROUTES: &[(&str, &str, bool)] = &[
     ),
     ("WaitMessagesRequest", "/v1/messages/wait", false),
     ("WaitRequest", "/v1/waits", false),
-    (
-        "BroadcastMessageRequest",
-        "/v1/tasks/task_01900000000070008000000000000001/messages",
-        false,
-    ),
     ("EnvRefreshRequest", "/v1/daemon/env", false),
     ("PairRequest", "/v1/pairing", true),
 ];
@@ -162,6 +134,19 @@ async fn refused(path: &str, http: bool, body: &str) -> (bool, u16, Value) {
     (invalid, status, answer)
 }
 
+/// Whether `case` waits on a kind the schema lists and a layer judges, a task's, which the
+/// router of a daemon with no layers refuses as no layer's: the layer's own check of the corpus
+/// judges it.
+fn layer_judged(case: &Value) -> bool {
+    let body: Value =
+        serde_json::from_str(case["body"].as_str().unwrap_or_default()).unwrap_or(Value::Null);
+    case["schema"] == "WaitRequest"
+        && body["condition"]["on"].as_str().is_some_and(|on| {
+            bazhen_protocol::waits::SCHEMA_WAITS.contains(&on)
+                && !bazhen_protocol::waits::CORE_WAITS.contains(&on)
+        })
+}
+
 /// The corpus's cases, or why there are none.
 fn corpus() -> Vec<Value> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -187,6 +172,9 @@ fn each_route_refuses_as_invalid_what_the_edge_refuses_and_nothing_it_takes() {
         let Some((path, http)) = route(message) else {
             continue;
         };
+        if layer_judged(case) {
+            continue;
+        }
         let edge_refuses = match (&case["edge"]["taken"], &case["edge"]["refused"]) {
             (Value::Null, Value::Null) => continue,
             (_, Value::Null) => false,
