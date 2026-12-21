@@ -125,21 +125,6 @@ export const Pending = () => (
   </Pressed>
 );
 
-const refusal = (message: string) => () =>
-  Promise.reject(Object.assign(new Error(message), { problem: { message } }));
-
-/** Allow refused, in the daemon's words, and with none it can show. */
-export const Refused = () => (
-  <>
-    <Pressed names={["Allow"]}>
-      <Rows rows={[ALLOW_OR_DENY]} answer={refusal("The approval was already answered.")} />
-    </Pressed>
-    <Pressed names={["Allow"]}>
-      <Rows rows={[ALLOW_OR_DENY]} answer={() => ({ unexpected: true })} />
-    </Pressed>
-  </>
-);
-
 /** Reply pressed: the reply's field, empty. */
 export const Replying = () => (
   <Pressed names={["Reply"]}>
