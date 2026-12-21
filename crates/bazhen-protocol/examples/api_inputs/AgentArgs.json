@@ -1,0 +1,15 @@
+[
+  {
+    "name": "example 1",
+    "wire": { "id": "agent_019000000000700080000000000000a1", "observed": 60 }
+  },
+  { "name": "example 2", "wire": { "id": "agent_019000000000700080000000000000a1" } },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "id": "agent_019000000000700080000000000000a1",
+      "observed": 60,
+      "fieldFromANewerDaemon": { "any": [1] }
+    }
+  }
+]

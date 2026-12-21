@@ -78,7 +78,6 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{KEY_ACTIONS_MAX, KEY_PROBLEMS_SHOWN, ROW_TEXT_MAX_BYTES, build};
-    use crate::attention::Inbox;
     use crate::keys::{KEYS_FILE, KEYS_FILE_MAX, Keys};
     use crate::testing::TempDir;
     use crate::views::{Inputs, SOCKET_CAP_BYTES};
@@ -88,11 +87,9 @@ mod tests {
         let dir = TempDir::new("views-keys");
         let store = Store::open(&dir.path().join("bazhen.db")).unwrap();
         let file = dir.path().join(KEYS_FILE);
-        let kinds = store.kinds();
         let inputs = Inputs {
-            inbox: Inbox(Arc::default(), Arc::clone(&kinds)),
-            kinds,
             keys: Arc::new(Keys::new(Some(file.clone()))),
+            ..Inputs::bare(store.kinds())
         };
         let view = |text: &&str| {
             std::fs::write(&file, text).unwrap();

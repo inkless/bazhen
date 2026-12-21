@@ -410,7 +410,8 @@ async fn shells(
         tracker: tracker.clone(),
         stop: stop.clone(),
         integration,
-    });
+    })
+    .nudging(shared.hooks.approvals.nudge.clone());
     if let Err(err) = shells.reconcile().await {
         return Err(unread_shells(startup, store, &err).await);
     }

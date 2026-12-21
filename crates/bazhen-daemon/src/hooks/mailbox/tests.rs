@@ -1168,3 +1168,23 @@ fn hands_a_fold_nothing_once_its_client_has_stopped_waiting_and_leaves_the_mail_
         (0, true, vec!["queued".to_owned()], 1, true)
     );
 }
+
+#[test]
+fn nudges_the_views_as_a_turn_starts_or_ends_and_not_for_one_already_so() {
+    let nudge = crate::views::Nudge::default();
+    let mailbox = Mailbox::new(
+        Arc::new(Waiters::nudging(nudge.clone())),
+        Deadlines::default(),
+    );
+    let agent = AgentId::parse("agent_0190a1b2c3d47abc8def0123456789ab").unwrap();
+    let mut seen = vec![nudge.was_nudged()];
+    mailbox.set_turn(&agent, "p-1");
+    seen.push(nudge.was_nudged());
+    mailbox.set_turn(&agent, "p-2");
+    seen.push(nudge.was_nudged());
+    mailbox.clear_turn(&agent);
+    seen.push(nudge.was_nudged());
+    mailbox.clear_turn(&agent);
+    seen.push(nudge.was_nudged());
+    assert_eq!(seen, [false, true, false, true, false]);
+}

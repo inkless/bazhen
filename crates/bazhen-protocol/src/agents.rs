@@ -458,6 +458,10 @@ pub struct Agent {
     pub last_started_at: Option<String>,
 }
 
+/// The longest folder path an agent or a shell opens in, in bytes: Linux's `PATH_MAX`, less the
+/// NUL it counts. A longer one is refused, so a folder bounds what a view writes of it.
+pub const CWD_MAX_BYTES: usize = 4095;
+
 /// How long after its request a start is overdue, in milliseconds: twice the time a holder has
 /// to answer, after which one that started has answered, and the daemon settles one that didn't.
 pub const START_OVERDUE_AFTER_MS: u64 = 4000;

@@ -17,6 +17,8 @@ use super::quiet;
 pub(crate) struct Waiters {
     held: StdMutex<HashMap<AgentId, Entry>>,
     epochs: AtomicU64,
+    /// Nudged as a waiter is held or let go, which changes whether its agent is listening.
+    pub(crate) nudge: crate::views::Nudge,
 }
 
 #[derive(Debug)]
@@ -36,6 +38,14 @@ pub(crate) struct Waiting {
 }
 
 impl Waiters {
+    /// No waiters, nudging `nudge` as one is held or let go.
+    pub(crate) fn nudging(nudge: crate::views::Nudge) -> Self {
+        Self {
+            nudge,
+            ..Self::default()
+        }
+    }
+
     /// Registers `agent`'s new waiter, answering the one it replaces quiet.
     pub(crate) fn wait(self: &Arc<Self>, agent: &AgentId) -> Waiting {
         let epoch = self.epochs.fetch_add(1, Ordering::Relaxed);
@@ -45,6 +55,7 @@ impl Waiters {
             // Its client may have gone already, with nothing left to answer.
             let _ = older.answer.send(quiet());
         }
+        self.nudge.nudge();
         Waiting {
             waiters: Arc::clone(self),
             agent: agent.clone(),
@@ -58,6 +69,7 @@ impl Waiters {
         if let Some(held) = self.held().remove(agent) {
             // Its client may have gone already, with nothing left to answer.
             let _ = held.answer.send(quiet());
+            self.nudge.nudge();
         }
     }
 
@@ -75,6 +87,9 @@ impl Waiters {
     /// client was still there to take it.
     pub(crate) fn answer(&self, agent: &AgentId, reply: HookReply) -> bool {
         let held = self.held().remove(agent);
+        if held.is_some() {
+            self.nudge.nudge();
+        }
         held.is_some_and(|entry| entry.answer.send(reply).is_ok())
     }
 
@@ -102,6 +117,7 @@ impl Drop for Waiting {
         let mut held = self.waiters.held();
         if held.get(&self.agent).is_some_and(|e| e.epoch == self.epoch) {
             held.remove(&self.agent);
+            self.waiters.nudge.nudge();
         }
     }
 }
@@ -109,6 +125,32 @@ impl Drop for Waiting {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nudges_the_views_as_a_waiter_is_held_answered_or_let_go_and_not_for_none_held() {
+        let nudge = crate::views::Nudge::default();
+        let waiters = Arc::new(Waiters::nudging(nudge.clone()));
+        let agent = AgentId::parse("agent_0190a1b2c3d47abc8def0123456789ab").unwrap();
+        let mut seen = Vec::new();
+        let first = waiters.wait(&agent);
+        seen.push(nudge.was_nudged());
+        waiters.answer(&agent, quiet());
+        seen.push(nudge.was_nudged());
+        drop(first);
+        seen.push(nudge.was_nudged());
+        let second = waiters.wait(&agent);
+        nudge.was_nudged();
+        drop(second);
+        seen.push(nudge.was_nudged());
+        let third = waiters.wait(&agent);
+        nudge.was_nudged();
+        waiters.release(&agent);
+        seen.push(nudge.was_nudged());
+        waiters.release(&agent);
+        drop(third);
+        seen.push(nudge.was_nudged());
+        assert_eq!(seen, [true, true, false, true, true, false]);
+    }
 
     fn agent() -> AgentId {
         AgentId::parse("agent_01900000000070008000000000000001").unwrap()

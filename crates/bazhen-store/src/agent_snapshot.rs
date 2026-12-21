@@ -107,14 +107,9 @@ struct AgentRow {
     last_started_at: Option<String>,
 }
 
-/// Every agent, oldest first.
-pub(crate) fn agents(
-    db: &rusqlite::Connection,
-    view: &SnapshotView,
-    agents: &dyn AgentView,
-) -> Result<Vec<Agent>, SnapshotError> {
-    let mut statement = db.prepare(
-        "SELECT a.id, coalesce(a.name, ''), a.environment_id, a.harness, a.project, a.cwd, a.state,
+/// Each agent as the protocol has it, `{}` choosing which and in what order.
+const AGENT_ROWS: &str =
+    "SELECT a.id, coalesce(a.name, ''), a.environment_id, a.harness, a.project, a.cwd, a.state,
            a.launched_by, a.role, a.terminal_id, t.generation, a.external_ref,
            t.exit, coalesce(t.theme, 'dark'), s.activity, a.usage, t.state, t.runtime,
            a.transcript, t.restart_protocol, n.text, n.task_id, ne.ts,
@@ -129,10 +124,38 @@ pub(crate) fn agents(
          LEFT JOIN task_notes n ON n.event_id = (
            SELECT max(event_id) FROM task_notes WHERE agent_session_id = a.id)
          LEFT JOIN events ne ON ne.id = n.event_id
-         ORDER BY a.created_event_id",
-    )?;
+         {}";
+
+/// Every agent, oldest first.
+pub(crate) fn agents(
+    db: &rusqlite::Connection,
+    view: &SnapshotView,
+    agents: &dyn AgentView,
+) -> Result<Vec<Agent>, SnapshotError> {
+    agents_where(db, view, agents, "ORDER BY a.created_event_id", (), None)
+}
+
+/// The agent `id`, ended or not; none if the store has no such agent.
+pub(crate) fn agent_of(
+    db: &rusqlite::Connection,
+    view: &SnapshotView,
+    agents: &dyn AgentView,
+    id: &str,
+) -> Result<Option<Agent>, SnapshotError> {
+    Ok(agents_where(db, view, agents, "WHERE a.id = ?1", [id], Some(id))?.pop())
+}
+
+fn agents_where(
+    db: &rusqlite::Connection,
+    view: &SnapshotView,
+    agents: &dyn AgentView,
+    which: &str,
+    params: impl rusqlite::Params,
+    only: Option<&str>,
+) -> Result<Vec<Agent>, SnapshotError> {
+    let mut statement = db.prepare(&AGENT_ROWS.replace("{}", which))?;
     let rows = statement
-        .query_map((), |row| {
+        .query_map(params, |row| {
             let note = match row.get::<_, Option<String>>(20)? {
                 Some(text) => Some((text, row.get(21)?, row.get(22)?)),
                 None => None,
@@ -177,7 +200,7 @@ pub(crate) fn agents(
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut labels = labels(db)?;
+    let mut labels = labels(db, only)?;
     rows.into_iter()
         .map(|row| {
             let labelled = labels.remove(&row.id).unwrap_or_default();
@@ -186,13 +209,16 @@ pub(crate) fn agents(
         .collect()
 }
 
-/// Each labelled agent's labels, by its id.
+/// Each labelled agent's labels, by its id: every agent's, or `only`'s.
 fn labels(
     db: &rusqlite::Connection,
+    only: Option<&str>,
 ) -> Result<HashMap<String, BTreeMap<LabelWord, LabelWord>>, SnapshotError> {
-    let mut statement = db.prepare("SELECT agent_id, key, value FROM agent_labels")?;
+    let mut statement = db.prepare(
+        "SELECT agent_id, key, value FROM agent_labels WHERE ?1 IS NULL OR agent_id = ?1",
+    )?;
     let rows = statement
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .query_map([only], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
         .collect::<rusqlite::Result<Vec<(String, String, String)>>>()?;
     let mut labels: HashMap<String, BTreeMap<LabelWord, LabelWord>> = HashMap::new();
     for (agent, key, value) in rows {

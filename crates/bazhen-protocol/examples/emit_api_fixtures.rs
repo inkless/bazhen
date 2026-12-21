@@ -68,8 +68,8 @@ use bazhen_protocol::text::{
 };
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::views::{
-    AgentListArgs, AgentListView, KeysArgs, KeysView, NeedsYouArgs, NeedsYouView, ViewClientFrame,
-    ViewResponse, ViewServerFrame,
+    AgentArgs, AgentListArgs, AgentListView, AgentPage, KeysArgs, KeysView, NeedsYouArgs,
+    NeedsYouView, ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -193,6 +193,8 @@ const MESSAGES: &[Message] = &[
     message("TerminalScreen", read::<TerminalScreen>),
     message("UnassignTaskRequest", read::<UnassignTaskRequest>),
     message("UnlinkShellRequest", at_edge::<UnlinkShellRequest>),
+    message("AgentArgs", read::<AgentArgs>),
+    message("AgentPage", read::<AgentPage>),
     message("AgentListArgs", read::<AgentListArgs>),
     message("AgentListView", read::<AgentListView>),
     message("KeysArgs", read::<KeysArgs>),

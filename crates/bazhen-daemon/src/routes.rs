@@ -378,24 +378,21 @@ pub(crate) struct Snapshotter {
     inbox: crate::attention::Inbox,
 }
 
+/// What a snapshot needs of the daemon now: this machine's name, and what `shells` hold of
+/// each shell.
+pub(crate) fn snapshot_view(host: &str, shells: Option<&Shells>) -> SnapshotView {
+    SnapshotView {
+        host: host.to_owned(),
+        restart_holders: shells.map_or_else(Default::default, |shells| shells.restarts().holders()),
+        shells_report: shells.is_some_and(Shells::reports),
+        opening_give_up: shells.map(Shells::opening_give_up),
+    }
+}
+
 impl Snapshotter {
     pub(crate) fn of(shared: &Shared) -> Self {
         Self {
-            view: SnapshotView {
-                host: shared.host.to_string(),
-                restart_holders: shared
-                    .shells
-                    .as_ref()
-                    .map_or_else(Default::default, |shells| shells.restarts().holders()),
-                shells_report: shared
-                    .shells
-                    .as_ref()
-                    .is_some_and(|shells| shells.reports()),
-                opening_give_up: shared
-                    .shells
-                    .as_ref()
-                    .map(|shells| shells.opening_give_up()),
-            },
+            view: snapshot_view(&shared.host, shared.shells.as_deref()),
             agents: shared.agents.clone(),
             inbox: crate::attention::Inbox(
                 Arc::clone(&shared.hooks.approvals),

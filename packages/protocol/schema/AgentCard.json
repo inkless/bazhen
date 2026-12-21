@@ -1,0 +1,361 @@
+{
+  "$id": "AgentCard",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "attachCommand": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "canOpenShell": {
+      "type": "boolean"
+    },
+    "commands": {
+      "items": {
+        "enum": [
+          "close",
+          "respawn",
+          "signal",
+          "relaunch"
+        ],
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "cwd": {
+      "type": "string"
+    },
+    "environmentId": {
+      "pattern": "^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "type": "string"
+    },
+    "exit": {
+      "anyOf": [
+        {
+          "oneOf": [
+            {
+              "properties": {
+                "code": {
+                  "format": "int64",
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "type": {
+                  "const": "exited",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "code"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "signal": {
+                  "type": "string"
+                },
+                "type": {
+                  "const": "signalled",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "signal"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "type": {
+                  "const": "unknown",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "externalRef": {
+      "anyOf": [
+        {
+          "properties": {
+            "environmentId": {
+              "pattern": "^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+              "type": "string"
+            },
+            "id": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "claude-session",
+                "codex-thread"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "environmentId",
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "generation": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "harness": {
+      "enum": [
+        "claude-code",
+        "codex"
+      ],
+      "type": "string"
+    },
+    "headline": {
+      "anyOf": [
+        {
+          "properties": {
+            "at": {
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+              "type": "string"
+            },
+            "taskId": {
+              "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "text",
+            "taskId",
+            "at"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "id": {
+      "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "type": "string"
+    },
+    "labels": {
+      "additionalProperties": {
+        "pattern": "^[A-Za-z0-9\\._-]{1,64}$",
+        "type": "string",
+        "x-bazhen-message": "a label's key or value is 1 to 64 letters, digits, '.', '_' or '-'"
+      },
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9\\._-]{1,64}$",
+        "type": "string",
+        "x-bazhen-message": "a label's key or value is 1 to 64 letters, digits, '.', '_' or '-'"
+      },
+      "type": "object"
+    },
+    "lastStartedAt": {
+      "anyOf": [
+        {
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "launchedBy": {
+      "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "model": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._:/\\[\\]-]{0,99}$",
+          "type": "string",
+          "x-bazhen-message": "a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "needsRestart": {
+      "anyOf": [
+        {
+          "properties": {
+            "holderPid": {
+              "format": "uint64",
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "served": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "holderPid"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "permissionMode": {
+      "anyOf": [
+        {
+          "enum": [
+            "ask",
+            "acceptEdits",
+            "plan",
+            "auto",
+            "readOnly"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "project": {
+      "type": "string"
+    },
+    "promptChanged": {
+      "type": "boolean"
+    },
+    "resumable": {
+      "type": "boolean"
+    },
+    "role": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9-]{0,31}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "startRequestedAt": {
+      "anyOf": [
+        {
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "enum": [
+        "starting",
+        "running",
+        "exited",
+        "unknown",
+        "lost",
+        "closing",
+        "closed",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "terminalId": {
+      "pattern": "^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "theme": {
+      "enum": [
+        "light",
+        "dark"
+      ],
+      "type": "string"
+    },
+    "themes": {
+      "items": {
+        "enum": [
+          "light",
+          "dark"
+        ],
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "environmentId",
+    "harness",
+    "project",
+    "cwd",
+    "state",
+    "terminalId",
+    "generation",
+    "externalRef",
+    "exit",
+    "theme",
+    "themes",
+    "attachCommand",
+    "commands",
+    "resumable",
+    "canOpenShell",
+    "launchedBy",
+    "headline",
+    "needsRestart",
+    "role",
+    "model",
+    "permissionMode",
+    "labels",
+    "promptChanged",
+    "startRequestedAt",
+    "lastStartedAt"
+  ],
+  "type": "object"
+}

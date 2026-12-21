@@ -14,7 +14,6 @@ use bazhen_protocol::views::{
     AgentListRow, AgentListView, ROW_TEXT_MAX_BYTES, ShellCount, agent_label,
 };
 use sha2::{Digest as _, Sha256};
-use unicode_segmentation::UnicodeSegmentation as _;
 
 use super::ViewError;
 use crate::agent_snapshot::headline;
@@ -278,23 +277,9 @@ impl Columns {
     }
 }
 
-/// `text` cut to [`ROW_TEXT_MAX_BYTES`] as JSON writes it, at a grapheme's edge, each control
-/// character a space.
-fn row_text(text: &str) -> String {
-    let mut cut = String::new();
-    let mut written = 0;
-    for grapheme in text.graphemes(true) {
-        let grapheme: String = grapheme
-            .chars()
-            .map(|c| if c.is_control() { ' ' } else { c })
-            .collect();
-        written += grapheme.len() + grapheme.matches(['"', '\\']).count();
-        if written > ROW_TEXT_MAX_BYTES {
-            break;
-        }
-        cut.push_str(&grapheme);
-    }
-    cut
+/// `text` cut to [`ROW_TEXT_MAX_BYTES`], as [`super::cut`] cuts.
+pub(crate) fn row_text(text: &str) -> String {
+    super::cut(text, ROW_TEXT_MAX_BYTES)
 }
 
 /// A group's id: stable for its environment and project, and saying neither, since ids may be

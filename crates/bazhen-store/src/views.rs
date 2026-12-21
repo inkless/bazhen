@@ -1,6 +1,9 @@
 //! The views' builders: each reads what one screen draws from the store, its rows worked out,
 //! for the caller to read in one transaction so its lists agree.
 
+use unicode_segmentation::UnicodeSegmentation as _;
+
+pub(crate) mod agent;
 pub(crate) mod agent_list;
 pub(crate) mod needs_you;
 
@@ -12,6 +15,26 @@ pub enum ViewerClass {
     Owner,
     /// A paired device: it is shown what the owner is, but a notice is the owner's to dismiss.
     Device,
+}
+
+/// `text` cut to at most `max` bytes as JSON writes it, at a grapheme's edge, each control
+/// character a space: a quote or a backslash counts the two bytes it is written as, and no
+/// character is left to be written as a six-byte escape.
+pub(crate) fn cut(text: &str, max: usize) -> String {
+    let mut cut = String::new();
+    let mut written = 0;
+    for grapheme in text.graphemes(true) {
+        let grapheme: String = grapheme
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect();
+        written += grapheme.len() + grapheme.matches(['"', '\\']).count();
+        if written > max {
+            break;
+        }
+        cut.push_str(&grapheme);
+    }
+    cut
 }
 
 impl crate::Reads<'_> {
@@ -36,6 +59,8 @@ pub enum ViewError {
     Json(#[from] bazhen_json::Unquoted),
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
+    #[error(transparent)]
+    Snapshot(#[from] crate::SnapshotError),
 }
 
 impl From<serde_json::Error> for ViewError {
