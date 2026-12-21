@@ -294,7 +294,10 @@ Details can be hidden there; expanded puts Details in a sheet; medium puts the r
 opened from a strip of the fleet's lamps beside the centre; compact shows one region at a time under
 tabs. The proof of concept's one-pane layout follows the compact class. Screens get the space
 they're given; a component still uses CSS media and container queries to draw itself at a size. The
-page is sized to what the window shows and never scrolls; each region scrolls inside itself.
+page is sized to what the window shows and never scrolls; each region scrolls inside itself. The
+centre is a column: the banner (§8), then the screen. A screen fills the rest (`flex: 1;
+min-height: 0`) and scrolls its own content in a pane of its own, so its head and the banner stay
+in view; a screen that doesn't fill it, such as an empty state, scrolls with the centre.
 
 **Focus, keys and overlays.** `shell/` owns the app's key registry (`shell/keys/`), names the regions (rail,
 centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one overlay root and the

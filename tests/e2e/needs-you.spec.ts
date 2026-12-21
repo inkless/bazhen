@@ -182,3 +182,38 @@ test("tells four items that opened over a sleep as one notification, which opens
   await expect(page).toHaveURL(/\/needs-you$/);
   await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
 });
+
+test("scrolls its list under its head and the banner over what the daemon last said, which stay put", async ({
+  page,
+}) => {
+  test.slow();
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("needs"));
+  const asked = Array.from({ length: 8 }, (_, n) => `Which shard, ${String(n + 1)}?`);
+  await Promise.all(asked.map((question) => raiseQuestion(home, agentId, question)));
+  await page.setViewportSize({ width: 1280, height: 700 });
+  const line = await routeViews(page);
+  await page.goto(appPage("/needs-you"));
+  const rows = page.getByRole("list", { name: "Open" }).getByRole("listitem");
+  await expect(rows).toHaveCount(asked.length);
+
+  await line.cut();
+  const centre = page.getByRole("main");
+  const banner = centre.getByRole("status");
+  await expect(banner).toHaveText("Can't reach Bazhen. Showing what it last said.");
+  const head = page.getByRole("heading", { name: "Needs you", level: 1 });
+  const tops = async () => ({
+    centre: (await centre.boundingBox())?.y,
+    banner: (await banner.boundingBox())?.y,
+    head: (await head.boundingBox())?.y,
+  });
+  const before = await tops();
+  // The list is long enough to scroll at all: its last row starts out of view.
+  await expect(rows.last()).not.toBeInViewport();
+
+  await rows.first().hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(rows.last()).toBeInViewport();
+  expect([await tops(), await centre.evaluate((main) => main.scrollTop)]).toEqual([before, 0]);
+  expect(before.banner).toBe(before.centre);
+});
