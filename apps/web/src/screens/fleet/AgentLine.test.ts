@@ -1,4 +1,6 @@
-import { createElement } from "react";
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AgentLine } from "./AgentLine.tsx";
@@ -11,22 +13,30 @@ const draw = (line: FleetLine, current = false) =>
 const attribute = (markup: string, name: string) =>
   new RegExp(`<button [^>]*${name}="([^"]*)"`).exec(markup)?.[1];
 
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
 /** The line's button's accessible name: its `aria-label`, which outranks its text, or its text. */
-const named = (markup: string) =>
-  attribute(markup, "aria-label") ??
-  /<button [^>]*>(.*?)<\/button>/.exec(markup)?.[1]?.replaceAll(/<[^>]*>/g, "");
+function named(line: FleetLine) {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  act(() => root.render(createElement(AgentLine, { line, now: NOW })));
+  const button = container.querySelector("button");
+  const name = button?.getAttribute("aria-label") ?? button?.textContent;
+  act(() => root.unmount());
+  return name;
+}
 
 const delta = (line: FleetLine) => /class="agent-line-delta">([^<]*)</.exec(draw(line))?.[1];
 
 describe("AgentLine", () => {
   it("is named by the task it shows, then the agent and the word its lamp says", () => {
-    expect(named(draw(fleetLine("lark-3")))).toBe(
+    expect(named(fleetLine("lark-3"))).toBe(
       "Sync conflicts resolve without a reload, lark-3, working",
     );
   });
 
   it("is named by the agent and the word alone when the work layer gives it no task", () => {
-    expect(named(draw(fleetLine("lark-3", { taskTitle: undefined })))).toBe("lark-3, working");
+    expect(named(fleetLine("lark-3", { taskTitle: undefined }))).toBe("lark-3, working");
   });
 
   it("is described by its headline, then its context in words", () => {
