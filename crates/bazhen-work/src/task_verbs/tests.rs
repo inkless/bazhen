@@ -13,8 +13,9 @@ use serde_json::{Value, json};
 use super::*;
 use crate::testing::{acting, on_store, segment};
 
+mod broadcast;
 mod escalate;
-// PORTING: mod broadcast; mod delegate; mod delegate_launch;
+// PORTING: mod delegate; mod delegate_launch;
 
 /// The daemon, its store opened with the work layer, and the handle the layer's routes are given.
 pub(super) struct Fixture {
@@ -34,6 +35,17 @@ impl Fixture {
     /// Each mail event's type and payload, in order.
     pub(super) fn mail(&self) -> Vec<(String, Value)> {
         self.try_mail().unwrap()
+    }
+
+    /// Sends `body` to `to` under `key`, as `by`, on the core's route, and hands it over.
+    pub(super) fn send(
+        &self,
+        by: Option<&AgentId>,
+        to: &AgentId,
+        key: &str,
+        body: &str,
+    ) -> (u16, Value) {
+        self.try_send(by, to, key, body).unwrap()
     }
 
     /// Sets an agent's state as its row records it.

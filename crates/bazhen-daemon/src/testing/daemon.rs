@@ -250,6 +250,23 @@ impl Daemon {
         self.route_core(layer)
     }
 
+    /// The handle the routes of the layer named `layer` are given on a daemon over the same
+    /// store that runs no agents, as one with no terminals does.
+    ///
+    /// # Errors
+    ///
+    /// The store wasn't opened with a layer of that name.
+    pub fn try_unserved_route_core(&self, layer: &'static str) -> Result<RouteCore, Failed> {
+        let owner = self.owner(layer)?;
+        Ok(RouteCore::new(
+            self.shared.store.clone(),
+            owner,
+            layer,
+            crate::layer::Launcher::default(),
+            std::sync::Arc::from(self.config().as_path()),
+        ))
+    }
+
     fn route_core(&self, layer: &'static str) -> Result<RouteCore, Failed> {
         let owner = self.owner(layer)?;
         Ok(RouteCore::new(
