@@ -69,6 +69,13 @@ function buttonIn(within: ParentNode, label: string) {
   return button;
 }
 
+/** The closed row `id` in `within`. */
+function closedIn(within: ParentNode, id: string) {
+  const found = within.querySelector(`[data-closed="${id}"]`);
+  if (found === null) throw new Error(`no closed row ${id}`);
+  return found;
+}
+
 /** The keys the actions were posted under. */
 const keysOf = (sent: ReturnType<typeof screen>["fake"]["sent"]) =>
   sent.flatMap((s) => (s.type === "act" ? [s.key] : []));
@@ -383,6 +390,41 @@ describe("NeedsYouScreen", () => {
       { closed: 0 },
       [],
     ]);
+  });
+
+  it("undoes a dismissal only where a closed row offers it, pending until the row reopens", async () => {
+    const { fake, sub, press, text, element } = screen();
+    act(() => fake.view(sub(1), needsBody([], [], 2)));
+    await press("Show closed");
+    const closed = [
+      needRow("c0", { closeText: "dismissed here", reopenable: true }),
+      needRow("c1", { closeText: "answered here" }),
+    ];
+    act(() => fake.view(sub(2), needsBody([], closed, 2)));
+    const offered = text("[data-closed] button");
+    await press("Undo");
+    const pending = pendingIn(closedIn(element, "c0"));
+    act(() =>
+      fake.changes(sub(2), [
+        { op: "drop", list: "closed", id: "c0" },
+        { op: "put", list: "open", row: needRow("c0", { actions: ["dismiss"] }) },
+      ]),
+    );
+    expect([offered, posted(fake.sent), pending, text("[data-closed]")]).toEqual([
+      ["Undo"],
+      [["/v1/needs/c0/reopen", {}]],
+      "Undo",
+      ["\u2713 answered hereAllow c1"],
+    ]);
+  });
+
+  it("says a refused undo in a toast naming whom the row is about", async () => {
+    const { fake, sub, press } = screen(refused);
+    act(() => fake.view(sub(1), needsBody([], [], 1)));
+    await press("Show closed");
+    act(() => fake.view(sub(2), needsBody([], [needRow("c0", { reopenable: true })], 1)));
+    await press("Undo");
+    expect(refusals()).toEqual(["Undo didn't go through for api."]);
   });
 
   it("offers to notify only while the browser hasn't been asked", async () => {

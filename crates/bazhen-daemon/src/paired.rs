@@ -1094,6 +1094,100 @@ mod tests {
     }
 
     #[test]
+    fn opens_again_a_dismissed_notice_only_for_the_owner_never_a_paired_device() {
+        let daemon = over_a_store(true);
+        let (cookie, _) = daemon.paired();
+        let owner = send(&daemon.socket, "GET", "/v1/state", &[], None);
+        let notice = owner.body["notices"][0]["id"].as_str().unwrap().to_owned();
+        let key = |key: &str| Some(json!({ "idempotencyKey": key }));
+        let dismissed = send(
+            &daemon.socket,
+            "POST",
+            &format!("/v1/notices/{notice}/dismiss"),
+            &[],
+            key("d"),
+        );
+        let path = format!("/v1/needs/{notice}/reopen");
+        let by_device = send(
+            &daemon.http,
+            "POST",
+            &path,
+            &[("host", HOST), ("origin", OWN), ("cookie", &cookie)],
+            key("r1"),
+        );
+        let by_owner = send(&daemon.socket, "POST", &path, &[], key("r2"));
+        let after = send(&daemon.socket, "GET", "/v1/state", &[], None);
+        assert_eq!(
+            (
+                dismissed.status,
+                (by_device.status, by_device.body),
+                by_owner.status,
+                &after.body["notices"][0]["state"],
+            ),
+            (
+                200,
+                (
+                    409,
+                    json!({
+                        "error": "conflict",
+                        "message": format!("notice {notice} can't be opened again by this device")
+                    })
+                ),
+                200,
+                &json!("open"),
+            )
+        );
+    }
+
+    #[test]
+    fn refuses_to_open_again_a_dismissed_notice_whose_device_was_revoked_since() {
+        let daemon = over_a_store(true);
+        let (_, device) = daemon.paired();
+        let owner = send(&daemon.socket, "GET", "/v1/state", &[], None);
+        let notice = owner.body["notices"][0]["id"].as_str().unwrap().to_owned();
+        let key = |key: &str| Some(json!({ "idempotencyKey": key }));
+        let dismissed = send(
+            &daemon.socket,
+            "POST",
+            &format!("/v1/notices/{notice}/dismiss"),
+            &[],
+            key("d"),
+        );
+        let revoked = send(
+            &daemon.socket,
+            "POST",
+            &format!("/v1/devices/{device}/revoke"),
+            &[],
+            None,
+        );
+        let path = format!("/v1/needs/{notice}/reopen");
+        let refused = send(&daemon.socket, "POST", &path, &[], key("r"));
+        let after = send(&daemon.socket, "GET", "/v1/state", &[], None);
+        assert_eq!(
+            (
+                dismissed.status,
+                revoked.status,
+                (refused.status, refused.body),
+                &after.body["notices"][0]["state"],
+            ),
+            (
+                200,
+                200,
+                (
+                    409,
+                    json!({
+                        "error": "conflict",
+                        "message": format!(
+                            "notice {notice}'s device has been revoked, so it can't be opened again"
+                        )
+                    })
+                ),
+                &json!("closed"),
+            )
+        );
+    }
+
+    #[test]
     fn revokes_a_device_so_its_cookie_no_longer_passes_and_lists_it_no_more() {
         let daemon = over_a_store(true);
         let (cookie, device) = daemon.paired();

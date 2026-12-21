@@ -51,6 +51,6 @@
     "VIEW_SUBS_PER_SOCKET": 64,
     "VISIBILITY_HEARTBEAT_MS": 30000
   },
-  "reason": "GET /v1/files/<path> answers the human one file's bytes from the folder the daemon serves, each segment of the path percent-decoded once, sandboxed with no scripts; a build before answers it 404.",
-  "revision": 5
+  "reason": "POST /v1/needs/<id>/reopen opens again an attention item or a notice the human dismissed, and no other closed one, and a needs_you row says it would take it with reopenable; a build before answers the route 404.",
+  "revision": 6
 }

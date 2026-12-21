@@ -700,6 +700,7 @@ fn core_routes(on: On) -> Listed {
         .both("/attention/{id}/reply", post(crate::attention::reply))
         .both("/attention/{id}/dismiss", post(crate::attention::dismiss))
         .both("/attention/{id}/resend", post(crate::attention::resend))
+        .both("/needs/{id}/reopen", post(crate::needs::reopen))
         // A hook names its agent itself, past the caller guard (`SELF_IDENTIFIED`), so only the
         // owner's socket may carry one. It carries what its harness sent, such as a whole file an
         // edit wrote, and the TypeScript daemon bounded neither body.
