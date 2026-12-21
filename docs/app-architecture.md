@@ -295,9 +295,12 @@ opened from a strip of the fleet's lamps beside the centre; compact shows one re
 tabs. The proof of concept's one-pane layout follows the compact class. Screens get the space
 they're given; a component still uses CSS media and container queries to draw itself at a size. The
 page is sized to what the window shows and never scrolls; each region scrolls inside itself. The
-centre is a column: the banner (§8), then the screen. A screen fills the rest (`flex: 1;
-min-height: 0`) and scrolls its own content in a pane of its own, so its head and the banner stay
-in view; a screen that doesn't fill it, such as an empty state, scrolls with the centre.
+centre is a column: the banner (§8), the bar with Fleet and Details where those are panels, then
+the screen. A screen fills the rest (`flex: 1; min-height: 0`) and scrolls its own content in a
+pane of its own, so its head and the banner stay in view. The pane is a labelled region that takes
+focus, as Page Down and Space scroll only what holds focus or contains it. A screen that doesn't
+fill the centre, such as an empty state, scrolls with it. A compact window's tab fills the frame
+under the tabs the same way.
 
 **Focus, keys and overlays.** `shell/` owns the app's key registry (`shell/keys/`), names the regions (rail,
 centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one overlay root and the

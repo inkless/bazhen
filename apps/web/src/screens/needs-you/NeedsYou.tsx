@@ -80,7 +80,8 @@ export function NeedsYouScreen({ now }: { now?: number }) {
         <p className="needs-you-scope">All projects, most urgent first</p>
         <NotifyControl />
       </header>
-      <div className="needs-you-scroll">
+      {/* Focusable, so the keys that scroll a page scroll the list. */}
+      <div className="needs-you-scroll" role="region" aria-label="What needs you" tabIndex={0}>
         <div className="needs-you-body">
           {needs.status === "error" && <ErrorState message={needs.error.message} />}
           {shown === undefined ? (

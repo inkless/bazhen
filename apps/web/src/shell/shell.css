@@ -139,6 +139,24 @@ body {
   padding: var(--space-8);
 }
 
+/* A compact window's tabs fill the frame, and the region a tab shows fills the rest under them,
+   so a screen there scrolls inside itself as it does beside the rail. */
+.bz-shell[data-size="compact"] > .tabs,
+.bz-shell[data-size="compact"] .tab-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.bz-shell[data-size="compact"] .tab-panel {
+  flex: 1;
+}
+
+.bz-shell[data-size="compact"] .tab-panel > :is(.bz-shell-centre, .bz-shell-rail) {
+  flex: 1;
+  min-height: 0;
+}
+
 /* A screen that fills it, as Needs you does, scrolls inside itself under the banner. */
 .bz-shell-centre {
   display: flex;

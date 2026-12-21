@@ -243,6 +243,23 @@ describe("NeedsYouScreen", () => {
     expect(text("[data-need] .need-note")).toEqual(["Answer it in the agent's terminal."]);
   });
 
+  it("draws no row of actions where a row has none to offer, or its one gave way to the reply", async () => {
+    const { fake, sub, text, press } = screen();
+    act(() =>
+      fake.view(
+        sub(1),
+        needsBody([
+          needRow("a", { answersInTerminal: true }),
+          needRow("b", { kind: "question", actions: ["reply"] }),
+          needRow("c", { actions: ["allow"] }),
+        ]),
+      ),
+    );
+    const before = text("[data-need] .need-actions");
+    await press("Reply");
+    expect([before, text("[data-need] .need-actions")]).toEqual([["Reply", "Allow"], ["Allow"]]);
+  });
+
   it("shows what an approval asks to run, after the tool that runs it", () => {
     const { fake, sub, text } = screen();
     const detail = { tool: "Bash", command: "rm -rf build", path: null, cwd: "/w", cut: [] };

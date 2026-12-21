@@ -141,6 +141,8 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
 
   const lead = DRAWN.find(offers);
   const variantOf = (action: Action) => (action === lead ? "primary" : "secondary");
+  // Reply's button gives way to its form while replying.
+  const drawsAny = DRAWN.some((action) => offers(action) && !(action === "reply" && replying));
   const where = [row.agentLabel, row.device === null ? null : pairedFrom(row.device)]
     .filter((part) => part !== null)
     .join(" \u00b7 ");
@@ -172,25 +174,27 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
       <h2 className="need-summary">{subject}</h2>
       <Detail row={row} />
       <Note row={row} />
-      <div className="need-actions">
-        {offers("allow") && button("Allow", "allow", decide("allow"))}
-        {offers("deny") && button("Deny", "deny", decide("deny"))}
-        {offers("reply") && !replying && (
-          <Button
-            variant={variantOf("reply")}
-            isDisabled={pending}
-            onPress={() => setReplying(true)}
-          >
-            {row.kind === "undeliverable" ? "Reply with new text" : "Reply"}
-          </Button>
-        )}
-        {offers("resend") &&
-          button("Send the message again", "resend", (key) => actions.resend(row.id, key))}
-        {offers("dismiss") &&
-          button("Dismiss", "dismiss", (key) =>
-            notice ? actions.dismissNotice(row.id, key) : actions.dismiss(row.id, key),
+      {drawsAny && (
+        <div className="need-actions">
+          {offers("allow") && button("Allow", "allow", decide("allow"))}
+          {offers("deny") && button("Deny", "deny", decide("deny"))}
+          {offers("reply") && !replying && (
+            <Button
+              variant={variantOf("reply")}
+              isDisabled={pending}
+              onPress={() => setReplying(true)}
+            >
+              {row.kind === "undeliverable" ? "Reply with new text" : "Reply"}
+            </Button>
           )}
-      </div>
+          {offers("resend") &&
+            button("Send the message again", "resend", (key) => actions.resend(row.id, key))}
+          {offers("dismiss") &&
+            button("Dismiss", "dismiss", (key) =>
+              notice ? actions.dismissNotice(row.id, key) : actions.dismiss(row.id, key),
+            )}
+        </div>
+      )}
       {replying && (
         <form className="need-reply" onSubmit={send}>
           <label>
