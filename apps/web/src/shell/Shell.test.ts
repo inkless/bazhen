@@ -371,6 +371,34 @@ describe("the shell's keys", () => {
     expect(goTo()).toContain("Keyboard shortcuts");
   });
 
+  it("gives focus back to the rail's Go to button once a pick after its press closes Go to", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks");
+    act(() => container.querySelector<HTMLElement>(".bz-shell-rail a")?.focus());
+    chord("Slash", "?");
+    chord("Slash", "?");
+    const button = [...container.querySelectorAll<HTMLElement>(".bz-shell-rail button")].find(
+      (b) => said(b) === "Go to",
+    );
+    // A press focuses the button in a browser, not in happy-dom.
+    act(() => button?.focus());
+    act(() => button?.click());
+    pick("Show or hide Details");
+    expect([goTo(), said(document.activeElement)]).toEqual([null, "Go to"]);
+  });
+
+  it("drops from Go to an action the window stops being able to do while it is open", () => {
+    resize(1280, 800);
+    openShell("/tasks");
+    chord("KeyK", "K");
+    const large = goTo();
+    act(() => resize(390, 844));
+    expect([large?.includes("Show or hide the fleet"), goTo()]).toEqual([
+      true,
+      ["Needs you", "Move focus to the fleet", "Keyboard shortcuts"],
+    ]);
+  });
+
   it("lists in Go to only the actions the window's size can do now", () => {
     resize(390, 844);
     openShell("/tasks");

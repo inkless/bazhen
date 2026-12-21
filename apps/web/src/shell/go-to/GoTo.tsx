@@ -1,5 +1,7 @@
 import { CommandPalette } from "@bazhen/web-ui/CommandPalette.tsx";
+import { useSyncExternalStore } from "react";
 import { useAppKeyHandlers } from "../keys/AppKeys.tsx";
+import type { AppKeyHandlers } from "../keys/listen.ts";
 import { APP_KEY_TABLE } from "../keys/table.ts";
 import { navigate } from "../router.tsx";
 import { type GoToAgent, type GoToShell, GO_TO_SCOPES, goToResults, targetOf } from "./sources.ts";
@@ -15,15 +17,24 @@ export interface GoToProps {
   apple?: boolean;
 }
 
+/** The actions whose keys do something now, comma-joined, so an unchanged list reads as equal. */
+const doable = (handlers: AppKeyHandlers | null) =>
+  APP_KEY_TABLE.map((row) => row.action)
+    .filter((action) => handlers?.handler(action) !== undefined)
+    .join(",");
+
 /**
  * Go to: the agents, the shells and the actions the app can do now, searched from one field. A
  * pick closes it, then goes where it names, or does the action as its key would.
  */
 export function GoTo({ isOpen, onOpenChange, close, agents, shells, apple }: GoToProps) {
   const handlers = useAppKeyHandlers();
-  const actions = new Set(
-    APP_KEY_TABLE.map((row) => row.action).filter((a) => handlers?.handler(a) !== undefined),
+  const live = useSyncExternalStore(
+    (changed) => handlers?.subscribe(changed) ?? (() => undefined),
+    () => doable(handlers),
   );
+  const names = live.split(",");
+  const actions = new Set(APP_KEY_TABLE.map((row) => row.action).filter((a) => names.includes(a)));
   const sources = { agents, shells, actions };
   return (
     <CommandPalette

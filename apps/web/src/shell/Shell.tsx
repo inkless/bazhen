@@ -490,11 +490,13 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
 
   /**
    * Opens an overlay from a rail button. The drawer closes under it, so focus waits on the strip's
-   * Fleet button, which reopens the drawer, for the overlay to give it back to.
+   * Fleet button, which reopens the drawer, for the overlay to give it back to. That is kept as a
+   * key keeps it, so closing the overlay as its key does, as a pick in Go to does, goes back there.
    */
   const openFromRail = (open: (isOpen: boolean) => void) => {
     flushSync(() => setRailOpenAt(null));
     stripFleet.current?.focus();
+    back.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     open(true);
   };
   const railRegion = (
