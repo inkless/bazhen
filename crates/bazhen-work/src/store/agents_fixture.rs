@@ -1,0 +1,284 @@
+//! The task and assignment events of packages/protocol/fixtures/agents/events.json, frozen when the
+//! Rust daemon took over from TypeScript, replayed through the work layer. Each is taken or refused
+//! as TypeScript took or refused it, and appended as the same event. Together they leave the same
+//! rows in `tasks`, `task_notes` and `assignments`. The store's own replay of the fixture tests the
+//! core's events and tables, and holds the work layer's events by id only, so between them every
+//! table the fixture keeps is compared.
+//!
+//! The core's events are laid down as the fixture's rows, so each task event keeps the place it
+//! had among them. The daemon's own start takes the first ids, so every id of the fixture lands
+//! `base` later, and the comparison takes `base` back off. An agent's close ends its assignments
+//! as the TypeScript store's projection of `agent.closed` did, through the layer's close hook's
+//! ending of them. That hook's mail and lifts came after the fixture, and their tests are the
+//! layer's own.
+
+use bazhen_daemon::testing::Daemon;
+use bazhen_protocol::ids::{AgentId, TaskId};
+use bazhen_protocol::tasks::AssignmentEndReason;
+use bazhen_store::AppendError;
+use rusqlite::types::ValueRef;
+use serde::de::DeserializeOwned;
+use serde_json::{Map, Value};
+
+use super::task_events::{
+    AssignmentChange, TaskChange, change_assignment, change_task, end_assignments, end_descendants,
+};
+use super::tasks::record_created;
+use crate::testing::{acting, daemon, latest_event, on_store, system};
+
+/// The layer's tables, each with the columns it keeps since the fixture was frozen and the
+/// columns that name an event.
+const TABLES: &[(&str, &[&str], &[&str])] = &[
+    (
+        "tasks",
+        &["created_by"],
+        &["created_event_id", "updated_event_id"],
+    ),
+    ("task_notes", &["at"], &["event_id"]),
+    (
+        "assignments",
+        &[],
+        &["created_event_id", "updated_event_id"],
+    ),
+];
+
+fn fixture() -> Value {
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packages/protocol/fixtures/agents/events.json");
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn decode<T: DeserializeOwned>(payload: &Value) -> T {
+    serde_json::from_value(payload.clone()).unwrap_or_else(|e| panic!("{payload}: {e}"))
+}
+
+fn is_layers(kind: &str) -> bool {
+    crate::events::EVENTS.iter().any(|k| k.name == kind)
+}
+
+/// Appends a step of the layer's as the actor that took it, and projects it.
+fn take(daemon: &Daemon, step: &Value) -> Result<u64, AppendError> {
+    let kind = step["type"].as_str().unwrap().to_owned();
+    let entity = step["entityId"].as_str().unwrap().to_owned();
+    let actor = step["actor"].as_str().unwrap().to_owned();
+    let payload = step["payload"].clone();
+    let author: Option<AgentId> =
+        (actor != "user" && actor != "system").then(|| decode(&Value::String(actor.clone())));
+    let job = move |tx: &bazhen_daemon::layer::LayerTx<'_>| match kind.as_str() {
+        "task.created" => {
+            let id: TaskId = decode(&Value::String(entity));
+            record_created(tx, &id, &decode(&payload), &actor)
+        }
+        "task.finished" => change_task(tx, &entity, None, &TaskChange::Finished(decode(&payload))),
+        "task.owner_changed" => change_task(
+            tx,
+            &entity,
+            None,
+            &TaskChange::OwnerChanged(decode(&payload)),
+        ),
+        "task.noted" => change_task(
+            tx,
+            &entity,
+            author.as_ref(),
+            &TaskChange::Noted(decode(&payload)),
+        ),
+        "assignment.granted" => {
+            change_assignment(tx, &entity, &AssignmentChange::Granted(decode(&payload)))
+        }
+        "assignment.ended" => {
+            change_assignment(tx, &entity, &AssignmentChange::Ended(decode(&payload)))
+        }
+        other => panic!("no event {other} of the layer's"),
+    };
+    let written = match step["actor"].as_str().unwrap() {
+        "system" => daemon.runtime.block_on(system(daemon).write(job)),
+        "user" => daemon.runtime.block_on(acting(daemon, None).write(job)),
+        agent => {
+            let agent: AgentId = decode(&Value::String(agent.to_owned()));
+            daemon
+                .runtime
+                .block_on(acting(daemon, Some(&agent)).write(job))
+        }
+    };
+    written.unwrap()
+}
+
+/// Lays down the fixture's row of a core event at its id `base` later, under the daemon's host.
+fn lay_down(daemon: &Daemon, row: &Value, base: u64) {
+    let row = row.clone();
+    let base = i64::try_from(base).unwrap();
+    on_store(daemon, move |store| {
+        store
+            .write(|w| {
+                w.connection().execute(
+                    "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor,
+                       causation_id, correlation_id, payload)
+                     SELECT ?, id, '2026-01-01T00:00:00.000Z', ?, ?, ?, ?, ?, ?, ? FROM host",
+                    (
+                        row["id"].as_i64().unwrap() + base,
+                        row["type"].as_str(),
+                        row["entity_type"].as_str(),
+                        row["entity_id"].as_str(),
+                        row["actor"].as_str(),
+                        row["causation_id"].as_i64().map(|c| c + base),
+                        row["correlation_id"].as_str(),
+                        row["payload"].as_str(),
+                    ),
+                )
+            })
+            .unwrap();
+    });
+}
+
+/// Ends the assignments of the agent `agent` closed at event `closed`, as the layer's close hook
+/// ends them.
+fn close(daemon: &Daemon, agent: &str, closed: u64) {
+    let agent = agent.to_owned();
+    daemon
+        .runtime
+        .block_on(system(daemon).write(move |tx| {
+            let reason = AssignmentEndReason::AgentClosed.as_str();
+            end_assignments(tx, closed, "agent_session_id", &agent, reason)?;
+            end_descendants(tx, closed)
+        }))
+        .unwrap()
+        .unwrap();
+}
+
+/// Replays the fixture's steps, the events' rows of the fixture walked beside them, and says of
+/// each step of the layer's how it went otherwise than in TypeScript.
+fn replay(daemon: &Daemon, fixture: &Value, base: u64) -> Vec<String> {
+    let mut rows = fixture["tables"]["events"].as_array().unwrap().iter();
+    let mut wrong = Vec::new();
+    for (i, step) in fixture["steps"].as_array().unwrap().iter().enumerate() {
+        let kind = step["type"].as_str().unwrap();
+        // TypeScript records a refusal as its Error's text.
+        let refused = step["refused"]
+            .as_str()
+            .map(|r| r.strip_prefix("Error: ").unwrap_or(r));
+        if !is_layers(kind) {
+            if refused.is_none() {
+                let row = rows.next().unwrap();
+                lay_down(daemon, row, base);
+                if kind == "agent.closed" {
+                    let id = row["id"].as_u64().unwrap() + base;
+                    close(daemon, step["entityId"].as_str().unwrap(), id);
+                }
+            }
+            continue;
+        }
+        let got = take(daemon, step);
+        match (&got, refused) {
+            (Ok(_), None) => {
+                rows.next().unwrap();
+            }
+            (Err(AppendError::Refused { reason, .. }), Some(want)) if reason == want => {}
+            (Ok(_), Some(want)) => wrong.push(format!(
+                "step {i} {kind}: taken, where TypeScript refused it: {want}"
+            )),
+            (Err(err), want) => wrong.push(format!(
+                "step {i} {kind}: {err:?}, where TypeScript {}",
+                want.map_or_else(|| "took it".to_owned(), |w| format!("refused it: {w}"))
+            )),
+        }
+    }
+    wrong
+}
+
+/// `sql`'s rows, each column by name.
+fn rows(daemon: &Daemon, sql: String) -> Vec<Map<String, Value>> {
+    on_store(daemon, move |store| {
+        store
+            .write(|w| {
+                let mut statement = w.connection().prepare(&sql)?;
+                let names: Vec<String> = statement.column_names().map(str::to_owned).collect();
+                statement
+                    .query_map((), |row| {
+                        let mut columns = Map::new();
+                        for (i, name) in names.iter().enumerate() {
+                            let value = match row.get_ref(i)? {
+                                ValueRef::Null => Value::Null,
+                                ValueRef::Integer(n) => n.into(),
+                                ValueRef::Real(x) => x.into(),
+                                ValueRef::Text(t) => String::from_utf8_lossy(t).into_owned().into(),
+                                ValueRef::Blob(_) => Value::String(format!("{name} is a blob")),
+                            };
+                            columns.insert(name.clone(), value);
+                        }
+                        Ok(columns)
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+            })
+            .unwrap()
+    })
+}
+
+/// A table's rows in the order they were inserted, the columns kept since the fixture set aside
+/// once seen, and each event an id `base` earlier.
+fn table(daemon: &Daemon, name: &str, base: u64) -> Vec<Map<String, Value>> {
+    let (_, since, events) = TABLES.iter().find(|(t, ..)| *t == name).unwrap();
+    rows(daemon, format!("SELECT * FROM {name} ORDER BY rowid"))
+        .into_iter()
+        .map(|mut row| {
+            for column in *since {
+                assert!(row.remove(*column).is_some(), "{name}.{column}");
+            }
+            for column in *events {
+                let id = row[*column].as_u64().unwrap();
+                row[*column] = (id - base).into();
+            }
+            row
+        })
+        .collect()
+}
+
+/// The layer's events, each an id `base` earlier and its payload read as JSON: the layer keeps a
+/// payload's keys in order of name, where TypeScript kept its own order.
+fn events(daemon: &Daemon, base: u64) -> Vec<Map<String, Value>> {
+    let kinds: Vec<String> = crate::events::EVENTS
+        .iter()
+        .map(|k| format!("'{}'", k.name))
+        .collect();
+    rows(
+        daemon,
+        format!(
+            "SELECT id, type, entity_type, entity_id, actor, causation_id, correlation_id,
+               payload
+             FROM events WHERE id > {base} AND type IN ({}) ORDER BY id",
+            kinds.join(", ")
+        ),
+    )
+    .into_iter()
+    .map(|mut row| {
+        row["id"] = (row["id"].as_u64().unwrap() - base).into();
+        row["payload"] = serde_json::from_str(row["payload"].as_str().unwrap()).unwrap();
+        row
+    })
+    .collect()
+}
+
+#[test]
+fn takes_and_refuses_each_task_event_as_the_typescript_store_did_and_leaves_its_rows() {
+    let fixture = fixture();
+    let daemon = daemon();
+    let base = latest_event(&daemon);
+    let wrong = replay(&daemon, &fixture, base);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    for (name, ..) in TABLES {
+        let want: Vec<Map<String, Value>> = decode(&fixture["tables"][*name]);
+        assert_eq!(table(&daemon, name, base), want, "the rows of {name}");
+    }
+    let want: Vec<Map<String, Value>> = fixture["tables"]["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| is_layers(row["type"].as_str().unwrap()))
+        .map(|row| {
+            let mut row: Map<String, Value> = decode(row);
+            row.remove("host_id");
+            row["payload"] = serde_json::from_str(row["payload"].as_str().unwrap()).unwrap();
+            row
+        })
+        .collect();
+    assert_eq!(events(&daemon, base), want, "the layer's events");
+}

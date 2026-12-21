@@ -2,6 +2,8 @@
 //! them: each read and written through the gate, in the transaction of the handle a caller or the
 //! system acts through.
 
+#[cfg(test)]
+mod agents_fixture;
 pub(crate) mod task_events;
 pub(crate) mod task_reads;
 pub(crate) mod task_verbs;

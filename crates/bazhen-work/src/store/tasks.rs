@@ -179,11 +179,32 @@ pub(crate) fn create_task(
             .clone()
             .map_or(Nullable::Null, Nullable::Value),
     };
+    let maker = task.caller.as_ref().map_or("user", AgentId::as_str);
+    let event = record_created(tx, &id, &payload, maker)?;
+    Ok(MadeTask {
+        task_id: id,
+        event,
+        delegated_from,
+    })
+}
+
+/// Appends `task.created` for the task `id`, made by `maker` as its event names it, and lays down
+/// its row; answers the event's id.
+///
+/// # Errors
+///
+/// [`AppendError`] when the event or its row can't be written; the write is rolled back then.
+pub(crate) fn record_created(
+    tx: &LayerTx<'_>,
+    id: &TaskId,
+    payload: &TaskCreated,
+    maker: &str,
+) -> Result<u64, AppendError> {
     let event = tx
         .append(&LayerEvent {
             kind: "task.created",
             entity_id: id.as_str().to_owned(),
-            payload: fields(&payload)?,
+            payload: fields(payload)?,
         })?
         .id;
     tx.execute(
@@ -192,21 +213,17 @@ pub(crate) fn create_task(
          VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)",
         (
             id.as_str(),
-            &task.title,
-            &task.brief,
-            task.caller.as_ref().map(AgentId::as_str),
-            task.parent.as_ref().map(TaskId::as_str),
-            delegated_from.as_ref().map(AssignmentId::as_str),
+            &payload.title,
+            &payload.brief,
+            payload.owner_agent_id.as_ref().map(AgentId::as_str),
+            payload.parent_task_id.as_ref().map(TaskId::as_str),
+            payload.delegated_from.value().map(AssignmentId::as_str),
             int(event)?,
             int(event)?,
-            task.caller.as_ref().map_or("user", AgentId::as_str),
+            maker,
         ),
     )?;
-    Ok(MadeTask {
-        task_id: id,
-        event,
-        delegated_from,
-    })
+    Ok(event)
 }
 
 /// Whether `agent` can act: it is known, and not closing or gone.
