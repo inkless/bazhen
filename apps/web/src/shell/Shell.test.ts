@@ -38,6 +38,8 @@ function openShell(path: string) {
   window.history.replaceState(null, "", path);
   const entries = window.history.length;
   const container = document.body.appendChild(document.createElement("div"));
+  // The page's root, which React Aria makes inert behind a modal, as the app's keys read it.
+  container.id = "root";
   const root = createRoot(container);
   roots.push(root);
   const { Provide } = fakeSubjects();
@@ -85,12 +87,19 @@ describe("the shell", () => {
   });
 });
 
+/**
+ * What an element says: a button's label without its key hint, or its text. Only a button's own
+ * label is read, so focus fallen to the page reads as the page's text, never a button's.
+ */
+const said = (element: Element | null) =>
+  (element?.closest("button")?.querySelector(".button-label") ?? element)?.textContent ?? "";
+
 /** The shell's landmarks and controls that show in `container`, by role and name. */
 function regions(container: HTMLElement) {
   const found = (selector: string) =>
     [...container.querySelectorAll(selector)].map(
       (e) =>
-        `${e.tagName.toLowerCase()}:${e.getAttribute("aria-label") ?? (e.tagName === "MAIN" ? "" : e.textContent)}`,
+        `${e.tagName.toLowerCase()}:${e.getAttribute("aria-label") ?? (e.tagName === "MAIN" ? "" : said(e))}`,
     );
   return found('nav, main, aside, [role="tablist"], [role="tab"], .bz-shell-bar button');
 }
@@ -98,7 +107,7 @@ function regions(container: HTMLElement) {
 /** Clicks the button in `container` that `selector` finds and `text` names. */
 function press(container: HTMLElement, selector: string, text: string) {
   const button = [...container.querySelectorAll<HTMLElement>(selector)].find(
-    (element) => element.textContent === text,
+    (element) => said(element) === text,
   );
   button?.click();
 }
@@ -151,9 +160,9 @@ describe("the shell's layout", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");
     act(() => press(container, ".bz-shell-details button", "Hide"));
-    const focused = [document.activeElement?.textContent];
+    const focused = [said(document.activeElement)];
     act(() => press(container, ".bz-shell-bar button", "Details"));
-    focused.push(document.activeElement?.textContent);
+    focused.push(said(document.activeElement));
     expect(focused).toEqual(["Details", "Hide"]);
   });
 
@@ -176,6 +185,160 @@ describe("the shell's layout", () => {
     act(() => resize(1280, 400));
     seen.push(regions(container).length);
     expect(seen).toEqual([3, 6, 6]);
+  });
+});
+
+/** Presses a chord with Mod off a Mac, where Mod is Ctrl with Shift, as the browser sends it. */
+function chord(code: string, key: string, held: { alt?: boolean } = {}) {
+  const init = { code, key, ctrlKey: true, shiftKey: true, altKey: held.alt === true };
+  act(() => {
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true }),
+    );
+  });
+}
+
+/** The titles of the sheets open in the page, leaving out one sliding away as it closes. */
+const sheets = () =>
+  [...document.querySelectorAll(".sheet:not([data-exiting]) [role=dialog]")].map(
+    (dialog) =>
+      document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")?.textContent ?? "",
+  );
+
+/** The landmarks named `name` anywhere in the page, a sheet's included. */
+const anywhere = (name: string) => regions(document.body).filter((region) => region === name);
+
+describe("the shell's keys", () => {
+  it("goes to Needs you on Mod+I", () => {
+    openShell("/tasks");
+    chord("KeyI", "I");
+    expect(window.location.pathname).toBe("/needs-you");
+  });
+
+  it("hides the rail on Mod+B where it is a panel, and shows it again", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks");
+    chord("KeyB", "B");
+    const shown = [regions(container)];
+    chord("KeyB", "B");
+    shown.push(regions(container));
+    expect(shown).toEqual([
+      ["main:", "button:Fleet", "aside:Details"],
+      ["nav:Rail", "main:", "aside:Details"],
+    ]);
+  });
+
+  it("shows a hidden rail again from over the centre", () => {
+    resize(1000, 800);
+    const { container } = openShell("/tasks");
+    chord("KeyB", "B");
+    act(() => press(container, ".bz-shell-bar button", "Fleet"));
+    expect(regions(container)).toEqual(["nav:Rail", "main:", "button:Details"]);
+  });
+
+  it("opens the fleet's drawer on Mod+B when medium", () => {
+    resize(700, 800);
+    openShell("/tasks");
+    chord("KeyB", "B");
+    expect(anywhere("nav:Rail")).toEqual(["nav:Rail"]);
+  });
+
+  it("hides large's Details on Mod+Alt+B, and opens its sheet below large", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks");
+    chord("KeyB", "B", { alt: true });
+    const shown = [regions(container)];
+    act(() => resize(1000, 800));
+    chord("KeyB", "B", { alt: true });
+    shown.push(anywhere("aside:Details"));
+    expect(shown).toEqual([["nav:Rail", "main:", "button:Details"], ["aside:Details"]]);
+  });
+
+  it("moves focus to what shows a region a key hid with focus in it, and leaves it otherwise", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks");
+    act(() => container.querySelector<HTMLElement>(".bz-shell-rail a")?.focus());
+    chord("KeyB", "B");
+    const focused = [said(document.activeElement)];
+    chord("KeyB", "B", { alt: true });
+    focused.push(said(document.activeElement));
+    expect(focused).toEqual(["Fleet", "Fleet"]);
+  });
+
+  it("moves focus to the rail on Mod+E, showing it if hidden", () => {
+    resize(1280, 800);
+    openShell("/tasks");
+    chord("KeyB", "B");
+    chord("KeyE", "E");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Rail");
+  });
+
+  it("moves focus to the rail in medium's drawer on Mod+E", () => {
+    resize(700, 800);
+    openShell("/tasks");
+    chord("KeyE", "E");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Rail");
+  });
+
+  it("closes the drawer, the sheet and the list on the key that opened each", () => {
+    resize(700, 800);
+    openShell("/tasks");
+    const seen: string[][] = [];
+    chord("KeyB", "B");
+    seen.push(sheets());
+    chord("KeyB", "B");
+    seen.push(sheets());
+    chord("KeyB", "B", { alt: true });
+    seen.push(sheets());
+    chord("KeyB", "B", { alt: true });
+    seen.push(sheets());
+    chord("Slash", "?");
+    seen.push(sheets());
+    chord("Slash", "?");
+    seen.push(sheets());
+    expect(seen).toEqual([["Fleet"], [], ["Details"], [], ["Keyboard shortcuts"], []]);
+  });
+
+  it("leaves focus on the strip's Fleet button for the list opened from the drawer to give back", () => {
+    resize(700, 800);
+    const { container } = openShell("/tasks");
+    act(() => press(container, ".bz-shell-strip button", "Fleet"));
+    act(() => press(document.body, ".bz-shell-rail button", "Keys"));
+    expect([said(document.activeElement), sheets()]).toEqual(["Fleet", ["Keyboard shortcuts"]]);
+  });
+
+  it("leaves the fleet's key to a modal over it once its drawer is no longer drawn", () => {
+    resize(700, 800);
+    const { container } = openShell("/tasks");
+    chord("KeyB", "B");
+    act(() => resize(1280, 800));
+    chord("Slash", "?");
+    // React Aria hides the page's root behind the list in a browser, not in happy-dom.
+    container.setAttribute("aria-hidden", "true");
+    chord("KeyB", "B");
+    expect([regions(container)[0], sheets()]).toEqual(["nav:Rail", ["Keyboard shortcuts"]]);
+  });
+
+  it("gives focus back to the strip's Fleet button once Mod+B closes the drawer it opened", () => {
+    resize(700, 800);
+    openShell("/tasks");
+    chord("KeyB", "B");
+    // The drawer takes focus in a browser, not in happy-dom.
+    act(() => document.querySelector<HTMLElement>(".bz-shell-rail")?.focus());
+    chord("KeyB", "B");
+    expect(said(document.activeElement)).toBe("Fleet");
+  });
+
+  it("opens the shortcut list on Mod+/", () => {
+    openShell("/tasks");
+    chord("Slash", "?");
+    expect(sheets()).toEqual(["Keyboard shortcuts"]);
+  });
+
+  it("opens the shortcut list from the rail's Keys button", () => {
+    const { container } = openShell("/tasks");
+    act(() => press(container, ".bz-shell-rail button", "Keys"));
+    expect(sheets()).toEqual(["Keyboard shortcuts"]);
   });
 });
 

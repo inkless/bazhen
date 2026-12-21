@@ -79,3 +79,14 @@ test("a medium window's fleet drawer opens beside its strip, leaving the strip i
     })
     .toEqual({ beside: true, width: 344, strip: 76 });
 });
+
+test("the new app's keys hide its rail and open its shortcut list, off a Mac", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${appPage()}/tasks`);
+  const rail = page.getByRole("navigation", { name: "Rail" });
+  await expect(rail).toBeVisible();
+  await page.keyboard.press("Control+Shift+KeyB");
+  await expect(rail).toHaveCount(0);
+  await page.keyboard.press("Control+Shift+Slash");
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+});

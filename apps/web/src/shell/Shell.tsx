@@ -7,9 +7,12 @@ import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import { guardPan } from "@bazhen/web-ui/pan-guard.ts";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import { followViewport } from "@bazhen/web-ui/viewport.ts";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useNeedsYou } from "../subjects/needs-you.ts";
+import { AppKeysProvider, useAppKey } from "./keys/AppKeys.tsx";
+import { ShortcutList } from "./keys/ShortcutList.tsx";
+import { type AppAction, chordFor } from "./keys/table.ts";
 import { navigate, RouteLink, usePath, useRoute } from "./router.tsx";
 import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
 import { useSizeClass } from "./size.ts";
@@ -60,15 +63,40 @@ const TITLES: Readonly<Record<RouteName, string>> = {
   settings: "Settings",
 };
 
-/** What the rail holds: the way to Needs you, with its count, and the fleet's place. */
-function RailBody() {
+/** The key hint a button that does `action` shows: its first key, when it has one. */
+const hintFor = (action: AppAction) => {
+  const kbd = chordFor(action);
+  return kbd === undefined ? {} : { kbd };
+};
+
+/**
+ * What the rail holds: the way to Needs you, with its count, the fleet's place, and below them
+ * `keys`, the button that opens the shortcut list, where the rail has it.
+ */
+function RailBody({ keys }: { keys?: ReactNode }) {
   return (
     <>
       <RouteLink to={{ name: "needs-you" }} className="bz-shell-rail-link">
         Needs you <NeedsYouCount />
       </RouteLink>
       <div className="bz-shell-fleet" />
+      {keys}
     </>
+  );
+}
+
+/** The button that opens the shortcut list, as its key does. */
+function KeysButton({ onPress, button }: { onPress: () => void; button: Ref<HTMLButtonElement> }) {
+  return (
+    <Button
+      ref={button}
+      variant="quiet"
+      icon="keyboard"
+      {...hintFor("shortcuts")}
+      onPress={onPress}
+    >
+      Keys
+    </Button>
   );
 }
 
@@ -76,10 +104,10 @@ function RailBody() {
  * A medium window's strip beside the centre: the way to open the fleet's drawer, the fleet's
  * lamps, and the way to Needs you with its count.
  */
-function Strip({ openFleet }: { openFleet: () => void }) {
+function Strip({ openFleet, fleet }: { openFleet: () => void; fleet: Ref<HTMLButtonElement> }) {
   return (
     <nav className="bz-shell-strip" aria-label="Agents">
-      <Button variant="quiet" onPress={openFleet}>
+      <Button ref={fleet} variant="quiet" onPress={openFleet}>
         Fleet
       </Button>
       <div className="bz-shell-lamps" />
@@ -91,13 +119,9 @@ function Strip({ openFleet }: { openFleet: () => void }) {
   );
 }
 
-/** Details: its panel or sheet's landmark, with `head` over it where it is a panel. */
-function DetailsRegion({ head }: { head?: ReactNode }) {
-  return (
-    <aside className="bz-shell-details" aria-label="Details">
-      {head}
-    </aside>
-  );
+/** Details, in a sheet or a compact window's tab. */
+function DetailsRegion() {
+  return <aside className="bz-shell-details" aria-label="Details" />;
 }
 
 /** A compact window's tabs: Needs you, the fleet, and the screen the route names, if another. */
@@ -107,13 +131,63 @@ const isTab = (id: string): id is Tab => id === "needs-you" || id === "fleet" ||
 
 /**
  * The frame every screen shows in: the rail, the centre and Details, each a landmark of its own,
- * laid out by the window's size class (docs/app-architecture.md §7). Large: all three side by side.
- * Large's Details can be hidden, and a button over the centre shows it again. Expanded: Details in
- * a sheet from the end. Medium: the rail too, in a drawer opened from a strip of the fleet's lamps.
- * Compact: one region at a time, under tabs, each landmark beside the tabs, not in `main`. The centre shows the screen the page's route names,
- * or says no screen is there.
+ * laid out by the window's size class (docs/app-architecture.md §7), and the app's keys for
+ * everything in it. Large: all three side by side. Expanded: Details in a sheet from the end.
+ * Medium: the rail too, in a drawer opened from a strip of the fleet's lamps. Compact: one region
+ * at a time, under tabs, each landmark beside the tabs, not in `main`. Where the rail and Details
+ * are panels, each can be hidden, and a button over the centre shows it again. The centre shows
+ * the screen the page's route names, or says no screen is there.
  */
 export function Shell({ screens }: { screens: Screens }) {
+  return (
+    <AppKeysProvider>
+      <Frame screens={screens} />
+    </AppKeysProvider>
+  );
+}
+
+/** A region or control focus can leave or land on, as its ref holds it once drawn. */
+interface Landing {
+  readonly current: HTMLElement | null;
+}
+
+/**
+ * Hides or shows a region with `set`. When the control pressed, or focus, goes with what is
+ * hidden, focus moves to `landing`, read once the change is drawn, rather than falling to the
+ * page; a key pressed elsewhere leaves it be.
+ */
+function toggle(set: () => void, leaving: Landing, landing: Landing, pressed: boolean) {
+  const lost = pressed || (leaving.current?.contains(document.activeElement) ?? false);
+  flushSync(set);
+  if (lost) landing.current?.focus();
+}
+
+/** Where focus goes back to when a sheet a key opened closes. */
+interface Back {
+  current: HTMLElement | null;
+}
+
+/**
+ * Opens a sheet from a key with `open`. Focus on the page moves first to `stand`, the control the
+ * key stands for, so the sheet gives focus back to a control however it closes, never to the page.
+ */
+function openByKey(open: () => void, stand: Landing, back: Back) {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || active === document.body) stand.current?.focus();
+  back.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  open();
+}
+
+/**
+ * Closes a sheet a key opened with `close`, and gives focus back to what had it when it opened,
+ * as closing it any other way does, rather than leaving it in the sheet as it slides away.
+ */
+function closeByKey(close: () => void, back: Back) {
+  flushSync(close);
+  back.current?.focus();
+}
+
+function Frame({ screens }: { screens: Screens }) {
   const path = usePath();
   const route = useRoute();
   const size = useSizeClass();
@@ -127,23 +201,83 @@ export function Shell({ screens }: { screens: Screens }) {
   const [railOpenAt, setRailOpenAt] = useState<string | null>(null);
   const [detailsOpenAt, setDetailsOpenAt] = useState<string | null>(null);
   const [picked, setPicked] = useState<{ path: string; tab: Tab } | null>(null);
-  // Hiding large's Details is a preference, not a place, so it lasts across moves.
+  // Hiding the rail or Details is a preference, not a place, so it lasts across moves.
+  const [railHidden, setRailHidden] = useState(false);
   const [detailsHidden, setDetailsHidden] = useState(false);
-  // Hiding or showing Details takes away the button pressed, so focus goes to the button that
-  // undoes it rather than falling to the page.
-  const hideDetails = (hidden: boolean) => {
-    flushSync(() => setDetailsHidden(hidden));
-    const undo = hidden ? ".bz-shell-bar .button" : ".bz-shell-details-head .button";
-    frame.current?.querySelector<HTMLElement>(undo)?.focus();
-  };
+  const [keysOpen, setKeysOpen] = useState(false);
+  const rail = useRef<HTMLElement>(null);
+  const details = useRef<HTMLElement>(null);
+  const showRail = useRef<HTMLButtonElement>(null);
+  const showDetails = useRef<HTMLButtonElement>(null);
+  const hideDetailsButton = useRef<HTMLButtonElement>(null);
+  const stripFleet = useRef<HTMLButtonElement>(null);
+  const keysButton = useRef<HTMLButtonElement>(null);
+  const back = useRef<HTMLElement | null>(null);
+  const hideRail = (hidden: boolean, pressed = false) =>
+    toggle(
+      () => setRailHidden(hidden),
+      hidden ? rail : showRail,
+      hidden ? showRail : rail,
+      pressed,
+    );
+  const hideDetails = (hidden: boolean, pressed = false) =>
+    toggle(
+      () => setDetailsHidden(hidden),
+      hidden ? details : showDetails,
+      hidden ? showDetails : hideDetailsButton,
+      pressed,
+    );
   const onHome = route?.name === "needs-you";
-  const railOpen = railOpenAt === path;
-  const detailsOpen = detailsOpenAt === path;
   const tab = picked?.path === path ? picked.tab : onHome ? "needs-you" : "screen";
   useEffect(() => {
     // `/`, a trailing slash or an id spelled another way: the address bar shows the route's own.
     if (route !== undefined && pathOf(route) !== path) navigate(route, { replace: true });
   }, [path, route]);
+
+  const compact = size === "compact";
+  const railInDrawer = size === "medium";
+  const detailsInSheet = size !== "large";
+  const railShown = railInDrawer || !railHidden;
+  const detailsShown = detailsInSheet || !detailsHidden;
+  // Open only where the window draws them as a drawer or a sheet: one kept open at another size
+  // isn't drawn, so its key mustn't answer under another modal.
+  const railOpen = railInDrawer && railOpenAt === path;
+  const detailsOpen = detailsInSheet && detailsOpenAt === path;
+  const toggleDrawer = () =>
+    railOpen
+      ? closeByKey(() => setRailOpenAt(null), back)
+      : openByKey(() => setRailOpenAt(path), stripFleet, back);
+  const toggleSheet = () =>
+    detailsOpen
+      ? closeByKey(() => setDetailsOpenAt(null), back)
+      : openByKey(() => setDetailsOpenAt(path), showDetails, back);
+  useAppKey("needs-you", () => navigate(HOME));
+  // The key that opened a drawer or a sheet closes it from inside, as Escape does.
+  useAppKey(
+    "shortcuts",
+    () =>
+      keysOpen
+        ? closeByKey(() => setKeysOpen(false), back)
+        : openByKey(() => setKeysOpen(true), railInDrawer ? stripFleet : keysButton, back),
+    keysOpen,
+  );
+  useAppKey("fleet.focus", () => {
+    // Each change is drawn before focus moves, so the rail it lands on is there.
+    if (railInDrawer) openByKey(() => flushSync(() => setRailOpenAt(path)), stripFleet, back);
+    else if (compact) flushSync(() => setPicked({ path, tab: "fleet" }));
+    else flushSync(() => setRailHidden(false));
+    rail.current?.focus();
+  });
+  useAppKey(
+    "fleet.toggle",
+    compact ? undefined : () => (railInDrawer ? toggleDrawer() : hideRail(railShown)),
+    railOpen,
+  );
+  useAppKey(
+    "details.toggle",
+    compact ? undefined : () => (detailsInSheet ? toggleSheet() : hideDetails(detailsShown)),
+    detailsOpen,
+  );
 
   const centre =
     route === undefined ? (
@@ -153,8 +287,16 @@ export function Shell({ screens }: { screens: Screens }) {
     ) : (
       screens[route.name](route)
     );
+  const shortcuts = (
+    <ShortcutList
+      isOpen={keysOpen}
+      onOpenChange={setKeysOpen}
+      side={compact ? "bottom" : "end"}
+      platformChoice={!compact}
+    />
+  );
 
-  if (size === "compact") {
+  if (compact) {
     const items = [
       { id: "needs-you", label: "Needs you" },
       { id: "fleet", label: "Fleet" },
@@ -171,7 +313,7 @@ export function Shell({ screens }: { screens: Screens }) {
           onSelect={(id) => isTab(id) && setPicked({ path, tab: id })}
         >
           {tab === "fleet" ? (
-            <nav className="bz-shell-rail" aria-label="Rail">
+            <nav ref={rail} tabIndex={-1} className="bz-shell-rail" aria-label="Rail">
               <RailBody />
             </nav>
           ) : (
@@ -183,21 +325,38 @@ export function Shell({ screens }: { screens: Screens }) {
             </>
           )}
         </Tabs>
+        {shortcuts}
       </div>
     );
   }
 
-  const railInDrawer = size === "medium";
-  const detailsInSheet = size !== "large";
-  const detailsShown = detailsInSheet || !detailsHidden;
+  const railRegion = (
+    <nav ref={rail} tabIndex={-1} className="bz-shell-rail" aria-label="Rail">
+      <RailBody
+        keys={
+          <KeysButton
+            button={keysButton}
+            onPress={() => {
+              // The drawer closes under the list, so focus waits on the strip's Fleet button, which
+              // reopens it, for the list to give it back to.
+              flushSync(() => setRailOpenAt(null));
+              stripFleet.current?.focus();
+              setKeysOpen(true);
+            }}
+          />
+        }
+      />
+    </nav>
+  );
   return (
     <div
       ref={frame}
       className="bz-shell"
       data-size={size}
+      data-rail={railShown ? undefined : "hidden"}
       data-details={detailsShown ? undefined : "hidden"}
     >
-      {railInDrawer && <Strip openFleet={() => setRailOpenAt(path)} />}
+      {railInDrawer && <Strip openFleet={() => setRailOpenAt(path)} fleet={stripFleet} />}
       {railInDrawer ? (
         <Sheet
           side="start"
@@ -205,21 +364,32 @@ export function Shell({ screens }: { screens: Screens }) {
           isOpen={railOpen}
           onOpenChange={(open) => setRailOpenAt(open ? path : null)}
         >
-          <nav className="bz-shell-rail" aria-label="Rail">
-            <RailBody />
-          </nav>
+          {railRegion}
         </Sheet>
       ) : (
-        <nav className="bz-shell-rail" aria-label="Rail">
-          <RailBody />
-        </nav>
+        railShown && railRegion
       )}
       <main className="bz-shell-centre">
-        {!(detailsShown && !detailsInSheet) && (
+        {!(railShown && detailsShown && !detailsInSheet) && (
           <div className="bz-shell-bar">
-            <Button onPress={() => (detailsInSheet ? setDetailsOpenAt(path) : hideDetails(false))}>
-              Details
-            </Button>
+            {!railShown && (
+              <Button
+                ref={showRail}
+                {...hintFor("fleet.toggle")}
+                onPress={() => hideRail(false, true)}
+              >
+                Fleet
+              </Button>
+            )}
+            {!(detailsShown && !detailsInSheet) && (
+              <Button
+                ref={showDetails}
+                {...hintFor("details.toggle")}
+                onPress={() => (detailsInSheet ? setDetailsOpenAt(path) : hideDetails(false, true))}
+              >
+                Details
+              </Button>
+            )}
           </div>
         )}
         {centre}
@@ -235,16 +405,21 @@ export function Shell({ screens }: { screens: Screens }) {
         </Sheet>
       ) : (
         detailsShown && (
-          <DetailsRegion
-            head={
-              <div className="bz-shell-details-head">
-                <h2 className="bz-shell-details-title">Details</h2>
-                <Button onPress={() => hideDetails(true)}>Hide</Button>
-              </div>
-            }
-          />
+          <aside ref={details} className="bz-shell-details" aria-label="Details">
+            <div className="bz-shell-details-head">
+              <h2 className="bz-shell-details-title">Details</h2>
+              <Button
+                ref={hideDetailsButton}
+                {...hintFor("details.toggle")}
+                onPress={() => hideDetails(true, true)}
+              >
+                Hide
+              </Button>
+            </div>
+          </aside>
         )
       )}
+      {shortcuts}
     </div>
   );
 }

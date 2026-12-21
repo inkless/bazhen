@@ -349,7 +349,9 @@ buttons: React Aria's `GridList` is a selection widget, with `role="grid"`. Nati
 ## App keys
 
 What the app does from a key is one table, `apps/poc/src/app-keys/table.ts`: each action's label,
-its group and its default chords, as key maps write them (`mod+i`, `?`). What shows a key reads
+its group and its default chords, as key maps write them (`mod+i`, `?`). The new app's port of the
+registry is `apps/web/src/shell/keys/`, with the actions its shell does so far, and works as this
+section says, but for keys.toml's `[app]` table, which it doesn't read yet. What shows a key reads
 it there, never from a literal, so nothing can show a key the app doesn't answer. A part of the
 app that can do an action binds it with `useAppKey(action, handler)`, and passes `undefined` while
 it has nothing to act on, which leaves the key to the page. Nothing else listens for keydown to do
@@ -366,8 +368,11 @@ One listener, in the window's capture, before xterm.js and React Aria, matches t
 - nothing while an input method composes, and never F6, which is the terminal's or the landmarks'.
 
 A key it matches is kept from the rest of the page, so a terminal's program is sent nothing for it.
-While a modal is open (a dialog, a sheet, a popover or a menu) it matches nothing, and every key
-is the modal's: it reads that from React Aria, which makes the app's root inert behind a modal.
+While a modal is open (a dialog, a sheet, a popover or a menu) every key is the modal's: it reads
+that from React Aria, which makes the app's root inert behind a modal. The one key it still takes
+is the one the part of the app that opened a sheet registered to close it, as `useAppKey`'s
+`inModal`: in the new app, the key that opened the fleet's drawer, Details' sheet or the shortcut
+list closes it again.
 
 The shortcut list, `apps/poc/src/app-keys/ShortcutList.tsx`, draws the table: a sheet opened by
 its key or the rail's Keys button, filtered by an action's label or its keys as drawn, for a Mac
