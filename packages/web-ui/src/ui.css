@@ -857,21 +857,21 @@ pre {
   flex: none;
   align-items: center;
   gap: var(--space-4);
-  padding: 0 var(--space-8);
-  border-radius: var(--radius-pill);
+  padding: var(--space-2) var(--space-8);
+  border-radius: var(--radius-s);
   background: var(--tone-subtle);
   color: var(--tone-fg);
-  font: var(--typography-caption);
-  letter-spacing: var(--typography-caption-letter-spacing);
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
   white-space: nowrap;
 }
 
-/* Neutral's tint is a surface step, gone on a selected row, so its outline keeps the pill. */
+/* Neutral's tint is a surface step, gone on a selected row, so its outline keeps the chip's edge. */
 .status-chip[data-tone="neutral"][data-variant="subtle"] {
   box-shadow: inset 0 0 0 var(--stroke-hairline) var(--color-border-strong);
 }
 
-/* Accent's tint is close to the selected fill, so on a selected row its outline keeps the pill. */
+/* Accent's tint is close to the selected fill, so on a selected row its outline keeps the chip's edge. */
 :is([aria-current="true"], [aria-current="page"], [data-selected])
   .status-chip[data-tone="accent"][data-variant="subtle"] {
   box-shadow: inset 0 0 0 var(--stroke-hairline) var(--tone-fg);
