@@ -71,6 +71,11 @@ const WEB_PATHS: [&str; 7] = [
     "scripts/tokens-web.",
 ];
 
+/// Of `WEB_PATHS`, what no browser suite reads yet: e2e and the gallery build, serve and drive the
+/// POC and the design system, so a change here alone runs neither. Kept so by
+/// `runs_no_browser_suite_for_what_none_of_them_reads`, which fails once one of them names it.
+const UNBROWSED: [&str; 1] = ["apps/web/"];
+
 fn in_web(path: &str) -> bool {
     WEB_PATHS.iter().any(|p| path.starts_with(p))
 }
@@ -854,7 +859,7 @@ pub(crate) fn select(
             }
             Place::Docs => {}
             Place::Web => {
-                web = true;
+                web |= !UNBROWSED.iter().any(|p| path.starts_with(p));
                 dev_server |= starts_dev_server(path);
             }
             Place::Reaches(reach) => reached.push(reach),
@@ -1446,11 +1451,14 @@ mod tests {
     }
 
     #[test]
-    fn runs_the_browser_suites_and_no_crate_but_census_for_a_change_to_the_new_app() {
+    fn runs_census_alone_for_a_change_to_the_new_app() {
         let selection = on_pr(&[
             "apps/web/src/client/client.ts",
             "apps/web/src/client/client.test.ts",
             "apps/web/package.json",
+            "apps/web/vite.config.ts",
+            "apps/web/tsconfig.json",
+            "apps/web/index.html",
         ]);
         assert_eq!(
             (
@@ -1464,12 +1472,91 @@ mod tests {
             (
                 only(&["bazhen-falsify::census"]),
                 false,
-                true,
-                true,
+                false,
+                false,
                 false,
                 only(&[])
             )
         );
+    }
+
+    #[test]
+    fn runs_a_crate_changed_with_the_new_app_as_it_would_alone() {
+        let leaf = ["crates/bazhen-leaf/src/lib.rs"];
+        let alone = on_pr(&leaf);
+        let with_app = on_pr(&[leaf[0], "apps/web/index.html", "apps/web/package.json"]);
+        assert_eq!(
+            (
+                &with_app.rust,
+                with_app.api,
+                with_app.e2e,
+                with_app.gallery,
+                with_app.gates
+            ),
+            (&alone.rust, alone.api, alone.e2e, alone.gallery, true)
+        );
+    }
+
+    #[test]
+    fn runs_no_browser_suite_for_what_none_of_them_reads() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let listed = Command::new("git")
+            .args([
+                "ls-files",
+                "--",
+                "Makefile",
+                "tests/e2e",
+                "crates/bazhen-daemon/src",
+            ])
+            .current_dir(&root)
+            .output()
+            .unwrap();
+        assert!(listed.status.success());
+        let listed = String::from_utf8(listed.stdout).unwrap();
+        let read: Vec<String> = listed
+            .lines()
+            .flat_map(|f| {
+                let text = String::from_utf8_lossy(&fs::read(root.join(f)).unwrap()).into_owned();
+                browsed(&text)
+                    .into_iter()
+                    .map(move |p| format!("{f} names {p}"))
+            })
+            .collect();
+        assert!(listed.lines().count() > 20);
+        assert_eq!(read, [] as [String; 0]);
+        // Controls: a suite that serves, builds or lists the app, and names that only start alike.
+        for text in [
+            "\tcd apps/web && exec node_modules/.bin/vite build",
+            "const dist = join(root, \"apps/web/dist\");",
+            "checkout.join(\"apps\").join(\"web\")",
+        ] {
+            assert_ne!(browsed(text), [] as [&str; 0], "{text}");
+        }
+        assert_eq!(
+            browsed("apps/webx/ apps/web-ui \"apps\" web"),
+            [] as [&str; 0]
+        );
+    }
+
+    /// The `UNBROWSED` prefixes `text` names, as a path or joined from `"apps"` and its folder.
+    fn browsed(text: &str) -> Vec<&'static str> {
+        UNBROWSED
+            .iter()
+            .copied()
+            .filter(|p| {
+                let dir = p.trim_end_matches('/');
+                let folder = dir.rsplit('/').next().unwrap_or(dir);
+                let path = text.match_indices(dir).any(|(at, _)| {
+                    !text
+                        .get(at + dir.len()..)
+                        .unwrap_or_default()
+                        .chars()
+                        .next()
+                        .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                });
+                path || text.contains(&format!("join(\"apps\").join(\"{folder}\")"))
+            })
+            .collect()
     }
 
     #[test]
@@ -1963,7 +2050,7 @@ mod tests {
 
     /// Where a crate's source may name `apps/poc`, `design/` or `"apps"`: `(file, what the line
     /// holds, why)`. Each reads nothing of `WEB_PATHS` that `WEB_READ_BY` doesn't name.
-    const WEB_MENTIONS: [(&str, &str, &str); 30] = [
+    const WEB_MENTIONS: [(&str, &str, &str); 33] = [
         (
             "crates/bazhen-holder-proto/src/terminal_colours.rs",
             "// Generated by `make tokens` from design/tokens/terminal/",
@@ -1983,6 +2070,11 @@ mod tests {
         (
             "crates/bazhen-standards/src/web_tools.rs",
             "\"design/\",",
+            "what pins skips, where the standards refuse a tool named; its tests read none",
+        ),
+        (
+            "crates/bazhen-standards/src/web_tools.rs",
+            "\"packages/web-ui/\",",
             "what pins skips, where the standards refuse a tool named; its tests read none",
         ),
         (
@@ -2014,6 +2106,16 @@ mod tests {
             "crates/bazhen-xtask/tests/pins.rs",
             "\"design/\",",
             "what its scan skips, and reads none of",
+        ),
+        (
+            "crates/bazhen-xtask/tests/pins.rs",
+            "\"packages/web-ui/\",",
+            "what its scan skips, and reads none of",
+        ),
+        (
+            "crates/bazhen-falsify/src/binaries.rs",
+            "`packages/web-ui/src/*`",
+            "a doc comment's example of a package's exports: it reads none",
         ),
         (
             "crates/bazhen-xtask/tests/pins.rs",
@@ -2193,16 +2295,18 @@ mod tests {
                 .any(|(f, holds, _)| *f == file && line.contains(holds))
         };
         let mentions = text.lines().enumerate().filter(|(_, line)| {
-            let named = ["apps/poc", "design/"].iter().any(|dir| {
-                line.match_indices(dir).any(|(at, _)| {
-                    !line
-                        .get(..at)
-                        .unwrap_or_default()
-                        .chars()
-                        .next_back()
-                        .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-                })
-            });
+            let named = ["apps/poc", "apps/web", "design/", "packages/web-ui"]
+                .iter()
+                .any(|dir| {
+                    line.match_indices(dir).any(|(at, _)| {
+                        !line
+                            .get(..at)
+                            .unwrap_or_default()
+                            .chars()
+                            .next_back()
+                            .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                    })
+                });
             // A path ending at the apps folder, which one to the client can be joined onto, or at
             // the design, as `../../apps`; one into the design; or a token script's name, which
             // joins onto `scripts`.
@@ -2338,6 +2442,8 @@ mod tests {
         for read in [
             "const T: &str = include_str!(\"../../../design/tokens.json\");",
             "let p = root.join(\"apps/poc/package.json\");",
+            "let p = checkout.join(\"apps/web/dist\");",
+            "let p = root.join(\"packages/web-ui/src/tokens.generated.css\");",
             "let p = root.join(\"apps\").join(\"web\");",
             "let p = root.join(\"apps/\").join(\"web\");",
             "let p = root.join(\"design\").join(\"x\");",
