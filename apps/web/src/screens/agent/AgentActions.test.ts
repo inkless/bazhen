@@ -1,0 +1,42 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { AgentActions } from "./AgentActions.tsx";
+import { agentDetails } from "./agent.fixture.ts";
+import { buttons, clear, draw, press } from "./page.fixture.ts";
+
+afterEach(clear);
+
+const forceOffered = () => buttons().some((button) => button.textContent === "Force close…");
+
+describe("AgentActions", () => {
+  it("offers only what the daemon would take", () => {
+    const { box, again } = draw(AgentActions, agentDetails({ commands: ["respawn"] }));
+    const actions = () =>
+      [...box.querySelectorAll(".agent-actions button")].map((b) => b.textContent);
+    const offered = [actions()];
+    again(agentDetails({ commands: ["close", "relaunch"], agent: { state: "lost" } }));
+    offered.push(actions());
+    expect(offered).toEqual([["Respawn"], ["Relaunch…", "Remove…"]]);
+  });
+
+  it("offers a force close only once a close couldn't be confirmed", () => {
+    const { again } = draw(AgentActions, agentDetails());
+    const seen = [forceOffered()];
+    again(agentDetails({ closeUnconfirmed: true }));
+    seen.push(forceOffered());
+    expect(seen).toEqual([false, true]);
+  });
+
+  it("asks for a fresh session only when the last can't be resumed", () => {
+    const fresh: boolean[] = [];
+    const props = { commands: ["relaunch"] as const, onRelaunch: (f: boolean) => fresh.push(f) };
+    const { again } = draw(AgentActions, agentDetails(props));
+    press("Relaunch…");
+    act(() => document.querySelector<HTMLElement>(".dialog-actions .button-primary")?.click());
+    again(agentDetails({ ...props, resumable: false }));
+    press("Relaunch…");
+    press("Relaunch fresh");
+    expect(fresh).toEqual([false, true]);
+  });
+});

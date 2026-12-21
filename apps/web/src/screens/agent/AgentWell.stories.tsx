@@ -7,7 +7,14 @@ export default { title: "Agent well", component: AgentWell } satisfies StoryMeta
 /** Wells one under another, each at a height that shows its head and its words. */
 function Wells({ wells }: { wells: AgentWellProps[] }) {
   return (
-    <div style={{ display: "grid", gap: "var(--space-12)", gridAutoRows: 120 }}>
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "minmax(0, 1fr)",
+        gap: "var(--space-12)",
+        gridAutoRows: 120,
+      }}
+    >
       {wells.map((well) => (
         <div key={`${well.theme} ${well.agent.name}`} style={{ display: "flex" }}>
           <AgentWell {...well} />

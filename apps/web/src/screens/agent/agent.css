@@ -12,28 +12,6 @@
   color: var(--color-terminal-text);
 }
 
-/* The terminal's theme needn't be the page's, so a lamp takes the terminal's tones; attention's
-   fill stands out on both. */
-[data-terminal] .agent-head [data-tone="neutral"] {
-  --tone-solid: var(--color-terminal-dim);
-}
-
-[data-terminal] .agent-head [data-tone="positive"] {
-  --tone-solid: var(--color-terminal-tone-positive);
-}
-
-[data-terminal] .agent-head [data-tone="caution"] {
-  --tone-solid: var(--color-terminal-tone-caution);
-}
-
-[data-terminal] .agent-head [data-tone="danger"] {
-  --tone-solid: var(--color-terminal-tone-danger);
-}
-
-[data-terminal] .agent-head [data-tone="accent"] {
-  --tone-solid: var(--color-terminal-tone-accent);
-}
-
 [data-terminal] .agent-head-name {
   flex: 0 1 auto;
   min-inline-size: 0;
@@ -77,6 +55,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+  min-inline-size: 0;
   min-block-size: 0;
   background: var(--color-terminal-bg);
   color: var(--color-terminal-text);
@@ -104,4 +83,184 @@
   color: var(--color-terminal-muted);
   font: var(--typography-body-sm);
   letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+/* The mockup's Details: sections 20px apart, each fact a line under an 84px column of names. */
+.agent-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  padding: 14px var(--space-16) var(--space-24);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.agent-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.agent-section-title {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+}
+
+.agent-facts {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-6) var(--space-10);
+  margin: 0;
+}
+
+.agent-facts dt {
+  color: var(--color-text-muted);
+}
+
+.agent-facts dd {
+  min-inline-size: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-name,
+.agent-rename,
+.agent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6) var(--space-8);
+}
+
+.agent-name-shown {
+  font: var(--typography-body-bold);
+  letter-spacing: var(--typography-body-bold-letter-spacing);
+}
+
+.agent-rename input {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-inline-size: 110px;
+  max-inline-size: 240px;
+  block-size: var(--size-control);
+  font: var(--typography-code);
+  letter-spacing: var(--typography-code-letter-spacing);
+}
+
+.agent-rename-problem,
+.agent-note {
+  flex-basis: 100%;
+  margin: 0;
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.agent-rename-problem {
+  color: var(--color-tone-danger-fg);
+}
+
+.agent-note {
+  color: var(--color-text-muted);
+}
+
+.agent-link {
+  color: var(--color-link);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+}
+
+.agent-cwd {
+  font: var(--typography-code);
+  letter-spacing: var(--typography-code-letter-spacing);
+}
+
+.agent-actions {
+  margin-block-start: var(--space-4);
+}
+
+.agent-close-shells {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: var(--space-12) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.agent-close-shells label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.agent-messages {
+  padding-block-start: var(--space-4);
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+}
+
+.agent-messages h3 {
+  margin: 0;
+}
+
+.agent-messages-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  inline-size: 100%;
+  min-block-size: var(--size-control-sm);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+  text-align: start;
+  cursor: pointer;
+}
+
+.agent-messages-body {
+  padding-inline-start: 22px;
+}
+
+.agent-messages-body p {
+  margin: 0 0 var(--space-6);
+}
+
+.agent-messages-body ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-messages-body li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-block: var(--space-8);
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+
+.agent-message-head {
+  display: flex;
+  gap: var(--space-8);
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.agent-message-who {
+  color: var(--color-text);
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+}
+
+.agent-message-refused {
+  margin-inline-start: auto;
+  color: var(--tone-fg);
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
 }
