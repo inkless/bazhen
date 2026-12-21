@@ -7,9 +7,10 @@
 //! binary its code runs (`RUNS`), and every crate whose tests use one of those, through a
 //! dev-dependency or a binary they run (`TESTED_WITH`); with the tests that read every file of
 //! the repository (`READERS`). api and e2e run when a crate they build changed. A change to
-//! the web client or the design runs e2e, and of Rust only the tests that read it: `READERS`,
-//! and those `WEB_READ_BY` names. api runs too when it changes what `make dev` starts;
-//! the gallery job, which draws the client's stories, runs for a change to the client or the design,
+//! the web clients or the design runs, of Rust, only the tests that read it: `READERS`, and
+//! those `WEB_READ_BY` names; and e2e, unless it is to what no browser suite reads yet
+//! (`UNBROWSED`). api runs too when it changes what `make dev` starts; the gallery job, which
+//! draws the client's stories, runs for a change to the client or the design but `UNBROWSED`,
 //! or to the rail that runs them. A change to the browser suite, `tests/e2e`, runs e2e and the
 //! gallery, and of Rust only `READERS`.
 //! A crate's fuzz crate is built when a member its manifest names by path is one whose build
@@ -1506,55 +1507,92 @@ mod tests {
                 "--",
                 "Makefile",
                 "tests/e2e",
-                "crates/bazhen-daemon/src",
+                "crates",
+                "apps/poc",
             ])
             .current_dir(&root)
             .output()
             .unwrap();
         assert!(listed.status.success());
         let listed = String::from_utf8(listed.stdout).unwrap();
-        let read: Vec<String> = listed
+        // What builds, serves and drives the browser suites: the POC's config and the files beside
+        // it, not its source, which lint holds to its imports.
+        let files: Vec<&str> = listed
             .lines()
+            .filter(|f| !f.starts_with("apps/poc/src/"))
+            .collect();
+        let read: Vec<String> = files
+            .iter()
             .flat_map(|f| {
                 let text = String::from_utf8_lossy(&fs::read(root.join(f)).unwrap()).into_owned();
-                browsed(&text)
-                    .into_iter()
-                    .map(move |p| format!("{f} names {p}"))
+                text.lines()
+                    .enumerate()
+                    .filter(|(_, line)| {
+                        !held(f, line)
+                            && !NAMES_ONLY
+                                .iter()
+                                .any(|(file, holds, _)| file == f && line.contains(holds))
+                    })
+                    .flat_map(|(n, line)| {
+                        browsed(line)
+                            .into_iter()
+                            .map(move |p| format!("{f}:{} names {p}", n + 1))
+                    })
+                    .collect::<Vec<_>>()
             })
             .collect();
-        assert!(listed.lines().count() > 20);
+        assert!(files.len() > 100, "{}", files.len());
+        assert!(files.contains(&"apps/poc/vite.config.ts"));
         assert_eq!(read, [] as [String; 0]);
-        // Controls: a suite that serves, builds or lists the app, and names that only start alike.
+        // Controls: a suite that serves, builds or lists the app, by its folder, its package or a
+        // path from the POC, and names that only start alike.
         for text in [
             "\tcd apps/web && exec node_modules/.bin/vite build",
             "const dist = join(root, \"apps/web/dist\");",
             "checkout.join(\"apps\").join(\"web\")",
+            "\texec pnpm --filter @bazhen/web build",
+            "import { App } from \"@bazhen/web/app.tsx\";",
+            "resolve: { alias: { \"@app\": \"../web/src\" } },",
         ] {
             assert_ne!(browsed(text), [] as [&str; 0], "{text}");
         }
         assert_eq!(
-            browsed("apps/webx/ apps/web-ui \"apps\" web"),
+            browsed("apps/webx/ apps/web-ui \"apps\" web @bazhen/web-ui @bazhen/webx ../webx/"),
             [] as [&str; 0]
         );
     }
 
-    /// The `UNBROWSED` prefixes `text` names, as a path or joined from `"apps"` and its folder.
+    /// Where a file the browser suites' guard reads may name an `UNBROWSED` app: `(file, what the
+    /// line holds, why)`. None builds, serves or drives it.
+    const NAMES_ONLY: [(&str, &str, &str); 1] = [(
+        "crates/bazhen-standards/src/context.rs",
+        "@bazhen/web",
+        "a package's name in fixtures of docs and pnpm commands",
+    )];
+
+    /// The `UNBROWSED` prefixes `text` names: as a path, as its package (`@bazhen/` and its
+    /// folder), as a path from a sibling app, or joined from `"apps"` and its folder.
     fn browsed(text: &str) -> Vec<&'static str> {
+        let ends = |at: usize| {
+            !text
+                .get(at..)
+                .unwrap_or_default()
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        };
         UNBROWSED
             .iter()
             .copied()
             .filter(|p| {
                 let dir = p.trim_end_matches('/');
                 let folder = dir.rsplit('/').next().unwrap_or(dir);
-                let path = text.match_indices(dir).any(|(at, _)| {
-                    !text
-                        .get(at + dir.len()..)
-                        .unwrap_or_default()
-                        .chars()
-                        .next()
-                        .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-                });
-                path || text.contains(&format!("join(\"apps\").join(\"{folder}\")"))
+                let package = format!("@bazhen/{folder}");
+                [dir, package.as_str()].iter().any(|name| {
+                    text.match_indices(name)
+                        .any(|(at, _)| ends(at + name.len()))
+                }) || text.contains(&format!("../{folder}/"))
+                    || text.contains(&format!("join(\"apps\").join(\"{folder}\")"))
             })
             .collect()
     }
@@ -2048,8 +2086,9 @@ mod tests {
         assert_eq!(leaving, ["../a", "./../b", "../c", "../d", "../e"]);
     }
 
-    /// Where a crate's source may name `apps/poc`, `design/` or `"apps"`: `(file, what the line
-    /// holds, why)`. Each reads nothing of `WEB_PATHS` that `WEB_READ_BY` doesn't name.
+    /// Where a crate's source may name `apps/poc`, `apps/web`, `packages/web-ui`, `design/` or
+    /// `"apps"`: `(file, what the line holds, why)`. Each reads nothing of `WEB_PATHS` that
+    /// `WEB_READ_BY` doesn't name.
     const WEB_MENTIONS: [(&str, &str, &str); 33] = [
         (
             "crates/bazhen-holder-proto/src/terminal_colours.rs",
@@ -2288,12 +2327,14 @@ mod tests {
 
     /// The mentions of `WEB_PATHS`, or of `"apps"`, in `text` that `WEB_MENTIONS` doesn't hold
     /// for `file`, and its includes outside its crate that `INCLUDES_OUT` doesn't.
+    /// Whether `WEB_MENTIONS` holds `line` of `file`.
+    fn held(file: &str, line: &str) -> bool {
+        WEB_MENTIONS
+            .iter()
+            .any(|(f, holds, _)| *f == file && line.contains(holds))
+    }
+
     fn unheld_reads(file: &str, text: &str) -> Vec<String> {
-        let held = |line: &str| {
-            WEB_MENTIONS
-                .iter()
-                .any(|(f, holds, _)| *f == file && line.contains(holds))
-        };
         let mentions = text.lines().enumerate().filter(|(_, line)| {
             let named = ["apps/poc", "apps/web", "design/", "packages/web-ui"]
                 .iter()
@@ -2319,7 +2360,7 @@ mod tests {
                         .filter_map(|p| p.strip_prefix("scripts/"))
                         .any(|name| last.starts_with(name))
             });
-            (named || literal) && !held(line)
+            (named || literal) && !held(file, line)
         });
         let includes = included_outside(file, text).into_iter().filter(|i| {
             !INCLUDES_OUT
