@@ -16,7 +16,7 @@ import {
   type TextFieldProps,
 } from "react-aria-components";
 import { Button } from "./Button.tsx";
-import { KeepFocus } from "./Dialog.tsx";
+import { useKeepFocus } from "./keep-focus.ts";
 import { Icon } from "./Icon.tsx";
 import { Kbd } from "./Kbd.tsx";
 import { canonical } from "./keys.ts";
@@ -80,7 +80,6 @@ export function CommandPalette({ isOpen, onOpenChange, ...body }: CommandPalette
       onOpenChange={onOpenChange}
       className="modal-overlay command-palette-overlay"
     >
-      <KeepFocus />
       <Modal className="modal command-palette">
         <AriaDialog aria-label={body.label} className="command-palette-dialog">
           <Palette {...body} />
@@ -109,6 +108,7 @@ const helpGroup = (scopes: readonly PaletteScope[], query: string): PaletteGroup
 
 /** The palette's body, drawn afresh at each opening, so it starts empty and unscoped each time. */
 function Palette({ label, scopes, results, onAction, apple, defaultQuery = "" }: PaletteProps) {
+  useKeepFocus();
   const [initial] = useState(
     () =>
       parseScope(defaultQuery, [...scopes, HELP_SCOPE]) ?? {
