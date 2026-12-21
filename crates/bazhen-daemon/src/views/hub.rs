@@ -243,6 +243,7 @@ impl Peer {
         if self.outbox.unsent().bytes >= SOCKET_CAP_BYTES {
             self.owe(sub);
             self.owing.store(true, Ordering::Relaxed);
+            // The writer may have drained after the check, before `owing` could wake a refresh.
             self.sent(self.outbox.unsent());
             return;
         }

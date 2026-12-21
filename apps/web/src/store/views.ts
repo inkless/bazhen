@@ -109,10 +109,10 @@ interface Entry {
   readonly ref: ViewRef;
   readonly sub: number;
   /**
-   * Whether the view is open on the socket, which holds `VIEW_SUBS_PER_SOCKET`: one past them
-   * waits, first come first served, for another to close.
+   * Where the view stands on the socket, which holds `VIEW_SUBS_PER_SOCKET`: open; waiting, first
+   * come first served, for another to close; or ended for good by the daemon, which freed it.
    */
-  held: boolean;
+  place: "open" | "waiting" | "ended";
   gen: number;
   readers: number;
   body: ViewBody | null;
@@ -330,6 +330,11 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
     snap(entry);
     wake(entry, [topics.body]);
     if (retryable) later(entry);
+    else if (entry.place === "open") {
+      entry.place = "ended";
+      onSocket--;
+      admit();
+    }
   }
 
   function heard(frame: ViewFrame): void {
@@ -357,7 +362,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
       }
     }),
     client.onUp(() => {
-      for (const entry of entries.values()) if (entry.held) open(entry);
+      for (const entry of entries.values()) if (entry.place === "open") open(entry);
     }),
   ];
 
@@ -367,7 +372,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
     const entry: Entry = {
       ref,
       sub: ++nextSub,
-      held: false,
+      place: "waiting",
       gen: 0,
       readers: 0,
       body: null,
@@ -394,8 +399,20 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
 
   function hold(entry: Entry): void {
     onSocket++;
-    entry.held = true;
+    entry.place = "open";
     open(entry);
+  }
+
+  /** Opens the view that has waited longest for the socket, if one waits. */
+  function admit(): void {
+    for (const next of entries.values()) {
+      if (next.place !== "waiting") continue;
+      next.problem = null;
+      snap(next);
+      hold(next);
+      wake(next, [topics.body]);
+      return;
+    }
   }
 
   function release(entry: Entry): void {
@@ -403,17 +420,10 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
     stopWaiting(entry);
     entries.delete(entry.ref.key);
     bySub.delete(entry.sub);
-    if (!entry.held) return;
+    if (entry.place !== "open") return;
     onSocket--;
     client.close(entry.sub);
-    for (const next of entries.values()) {
-      if (next.held) continue;
-      next.problem = null;
-      snap(next);
-      hold(next);
-      wake(next, [topics.body]);
-      return;
-    }
+    admit();
   }
 
   return {
@@ -448,7 +458,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
       const held = [...entries.values()];
       for (const entry of held) {
         stopWaiting(entry);
-        if (entry.held) client.close(entry.sub);
+        if (entry.place === "open") client.close(entry.sub);
       }
       entries.clear();
       bySub.clear();

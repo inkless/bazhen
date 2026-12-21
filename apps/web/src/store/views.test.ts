@@ -428,6 +428,33 @@ describe("createViewStores", () => {
     });
   });
 
+  it("opens a view waiting for the socket once the daemon ends another for good, and never opens or closes the ended one again", () => {
+    const fake = fakeClient();
+    const stores = createViewStores(fake.client, fake.env);
+    const refs = Array.from({ length: VIEW_SUBS_PER_SOCKET + 1 }, (_, n) =>
+      viewRef("agent", { n }),
+    );
+    const stops = refs.map((ref) => stores.watch(ref, topics.body, noop));
+    const past = VIEW_SUBS_PER_SOCKET + 1;
+    const pastOpens = fake.opens(past);
+    fake.gone(1, "not_found");
+    const opened = fake.opens(past) - pastOpens;
+    const sentAfter = fake.sent.length;
+    fake.down();
+    fake.up();
+    stops[0]?.();
+    const ended = fake.sent.slice(sentAfter).filter((s) => s.sub === 1);
+    expect({
+      opened,
+      ended,
+      past: stores.body(viewRef("agent", { n: VIEW_SUBS_PER_SOCKET })),
+    }).toEqual({
+      opened: 1,
+      ended: [],
+      past: { status: "loading" },
+    });
+  });
+
   it("reopens only the views the socket holds once it is up again, and closes only those once disposed", () => {
     const fake = fakeClient();
     const stores = createViewStores(fake.client, fake.env);
