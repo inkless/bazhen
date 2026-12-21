@@ -1058,13 +1058,19 @@ impl fmt::Debug for WaitCall<'_> {
 }
 
 /// Where a layer's wait stands. The waiting caller is told the verdict and `said`, after the
-/// subject's id or else the kind: text fixed in the layer and an id, never a person's words.
+/// subject's id or else the kind: text fixed in the layer and an id. A person's words only ever
+/// come as the subject's name, quoted as one value, so they can't say how the wait stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LayerJudged {
     pub verdict: LayerVerdict,
     pub said: &'static str,
     /// The id of what the wait is on, if it says it: an id as the daemon's are, or the wait fails.
     pub subject: Option<String>,
+    /// What the subject is named, said quoted before its id; none for no name, or no subject.
+    pub named: Option<String>,
+    /// The task the wait is on, which the answer carries as its `task`: for the layer that judges
+    /// the schema's wait on a task done, and none for any other.
+    pub task: Option<bazhen_protocol::tasks::Task>,
 }
 
 /// A layer's wait's verdict: met and can't be, which answer it, or not yet.

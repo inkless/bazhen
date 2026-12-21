@@ -1,5 +1,5 @@
 //! The wait on a task done, which the layer serves: `{ "on": "task", "taskId", "until": "done" }`.
-//! Its answer names the task by its id, never by its title: a layer's wait says no person's words.
+//! Its answer names the task by its title, quoted, and its id, and carries the task.
 
 use bazhen_daemon::layer::{LayerJudged, LayerVerdict, WaitCall, WaitKindSpec, WaitRefused};
 use bazhen_protocol::ids::TaskId;
@@ -45,6 +45,8 @@ pub(crate) fn task_done(call: &WaitCall<'_>) -> Result<LayerJudged, WaitRefused>
             verdict,
             said,
             subject: Some(id.as_str().to_owned()),
+            named: Some(task.title.clone()),
+            task: Some(task.clone()),
         })
     };
     match task.state {
