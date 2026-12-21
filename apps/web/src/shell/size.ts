@@ -10,7 +10,7 @@ function subscribe(listener: () => void): () => void {
 const current = (): SizeClass => sizeClass(window.innerWidth, window.innerHeight);
 
 /**
- * The window's size class (design-system.md §10), rendering again when it changes. The shell
+ * The window's size class (docs/app-architecture.md §7), rendering again when it changes. The shell
  * alone reads it, and decides which regions show and how; a screen takes the space it is given.
  */
 export const useSizeClass = (): SizeClass => useSyncExternalStore(subscribe, current);

@@ -125,7 +125,7 @@ const same = (a: AppViewport, b: AppViewport | null) =>
   a.typing === b.typing;
 
 /**
- * The layout a window gets, by design-system.md §10: `compact` under 600px wide or 500px tall,
+ * The layout a window gets, by the `size-class` tokens (docs/standards/ui.md): `compact` under 600px wide or 500px tall,
  * one region at a time; `medium` under 840px; `expanded` under 1200px; `large` from there. The
  * widths are the `size-class` tokens'.
  */

@@ -114,11 +114,11 @@ describe("the shell's layout", () => {
     expect(regions(container)).toEqual(["main:", "button:Fleet", "button:Details"]);
   });
 
-  it("shows one region at a time under tabs when compact, the screen first", () => {
+  it("shows one region at a time under tabs when compact, the screen first, beside its tabs", () => {
     resize(390, 844);
     const { container, centre } = openShell("/tasks");
     expect([regions(container), centre()]).toEqual([
-      ["main:", "div:Regions", "div:Needs you", "div:Fleet", "div:Tasks", "aside:Details"],
+      ["div:Regions", "div:Needs you", "div:Fleet", "div:Tasks", "main:", "aside:Details"],
       expect.stringContaining('{"name":"tasks"}'),
     ]);
   });

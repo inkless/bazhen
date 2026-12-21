@@ -35,12 +35,17 @@ function useAppViewport(): void {
   useEffect(() => {
     const root = document.documentElement;
     const focus = { events: document, inTerminal: () => false };
-    return followViewport(window, focus, (viewport) => {
+    const stop = followViewport(window, focus, (viewport) => {
       root.style.setProperty("--app-top", `${viewport.top}px`);
       root.style.setProperty("--app-height", `${viewport.height}px`);
       root.toggleAttribute("data-keyboard", viewport.keyboard);
       root.toggleAttribute("data-typing", viewport.typing);
     });
+    return () => {
+      stop();
+      for (const property of ["--app-top", "--app-height"]) root.style.removeProperty(property);
+      for (const flag of ["data-keyboard", "data-typing"]) root.removeAttribute(flag);
+    };
   }, []);
 }
 
@@ -73,9 +78,9 @@ const isTab = (id: string): id is Tab => id === "needs-you" || id === "fleet" ||
 
 /**
  * The frame every screen shows in: the rail, the centre and Details, each a landmark of its own,
- * laid out by the window's size class (design-system.md §10). Large: all three side by side.
+ * laid out by the window's size class (docs/app-architecture.md §7). Large: all three side by side.
  * Expanded: Details in a sheet from the end. Medium: the rail too, in a drawer from the start.
- * Compact: one region at a time, under tabs. The centre shows the screen the page's route names,
+ * Compact: one region at a time, under tabs, each landmark beside the tabs, not in `main`. The centre shows the screen the page's route names,
  * or says no screen is there.
  */
 export function Shell({ screens }: { screens: Screens }) {
@@ -87,13 +92,14 @@ export function Shell({ screens }: { screens: Screens }) {
   // A drag over what can't scroll mustn't pan the page, as it would on a phone. Every class draws
   // the same frame element, so it is guarded once.
   useEffect(() => (frame.current === null ? undefined : guardPan(frame.current)), []);
-  const [detailsOpen, setDetailsOpen] = useState(false);
   // Each is kept for the path it was set at, so a move shows where it went: the drawer closes,
   // and a compact window shows the screen.
   const [railOpenAt, setRailOpenAt] = useState<string | null>(null);
+  const [detailsOpenAt, setDetailsOpenAt] = useState<string | null>(null);
   const [picked, setPicked] = useState<{ path: string; tab: Tab } | null>(null);
   const onHome = route?.name === "needs-you";
   const railOpen = railOpenAt === path;
+  const detailsOpen = detailsOpenAt === path;
   const tab = picked?.path === path ? picked.tab : onHome ? "needs-you" : "screen";
   useEffect(() => {
     // `/`, a trailing slash or an id spelled another way: the address bar shows the route's own.
@@ -120,27 +126,25 @@ export function Shell({ screens }: { screens: Screens }) {
     ];
     return (
       <div ref={frame} className="bz-shell" data-size={size}>
-        <main className="bz-shell-centre">
-          <Tabs
-            label="Regions"
-            items={items}
-            selected={tab}
-            onSelect={(id) => isTab(id) && setPicked({ path, tab: id })}
-          >
-            {tab === "fleet" ? (
-              <nav className="bz-shell-rail" aria-label="Rail">
-                <RailBody />
-              </nav>
-            ) : tab === "needs-you" ? (
-              screens["needs-you"](HOME)
-            ) : (
-              <>
-                {centre}
-                {details}
-              </>
-            )}
-          </Tabs>
-        </main>
+        <Tabs
+          label="Regions"
+          items={items}
+          selected={tab}
+          onSelect={(id) => isTab(id) && setPicked({ path, tab: id })}
+        >
+          {tab === "fleet" ? (
+            <nav className="bz-shell-rail" aria-label="Rail">
+              <RailBody />
+            </nav>
+          ) : (
+            <>
+              <main className="bz-shell-centre">
+                {tab === "needs-you" ? screens["needs-you"](HOME) : centre}
+              </main>
+              {tab === "screen" && details}
+            </>
+          )}
+        </Tabs>
       </div>
     );
   }
@@ -169,13 +173,18 @@ export function Shell({ screens }: { screens: Screens }) {
         {(railInDrawer || detailsInSheet) && (
           <div className="bz-shell-bar">
             {railInDrawer && <Button onPress={() => setRailOpenAt(path)}>Fleet</Button>}
-            {detailsInSheet && <Button onPress={() => setDetailsOpen(true)}>Details</Button>}
+            {detailsInSheet && <Button onPress={() => setDetailsOpenAt(path)}>Details</Button>}
           </div>
         )}
         {centre}
       </main>
       {detailsInSheet ? (
-        <Sheet side="end" title="Details" isOpen={detailsOpen} onOpenChange={setDetailsOpen}>
+        <Sheet
+          side="end"
+          title="Details"
+          isOpen={detailsOpen}
+          onOpenChange={(open) => setDetailsOpenAt(open ? path : null)}
+        >
           {details}
         </Sheet>
       ) : (
