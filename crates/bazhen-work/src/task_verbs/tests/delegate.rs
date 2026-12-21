@@ -603,3 +603,41 @@ fn refuses_a_delegation_its_grant_refuses_after_the_subtask_was_made_leaving_non
         (409, true, before)
     );
 }
+
+#[test]
+fn answers_a_launching_delegation_the_core_answered_before_the_upgrade_launching_nothing_again() {
+    let f = fixture();
+    coordinated(&f, "p", &f.to);
+    let mut body = delegating("d", "unused", "worker", None);
+    body.as_object_mut().unwrap().remove("agentId");
+    body["launch"] = json!({ "harness": "claude-code" });
+    let first = delegate_as(&f, Some(&f.to), &body);
+    assert_eq!(first.0, 200, "{}", first.1);
+    // As the core kept them before the layer took the route: the delegation under the caller's
+    // own key, its launch under the core's, and neither under any key of the layer's.
+    let (launch, core_launch) = (
+        format!("layer:work:by:{}:delegate:d", f.to),
+        format!("d:launch:{}", f.to),
+    );
+    let moved = sql(&f, move |db| {
+        Ok(db.execute(
+            "UPDATE idempotency_keys SET key = 'd' WHERE key = 'layer:work:once:d'",
+            (),
+        )? + db.execute(
+            "UPDATE idempotency_keys SET key = ? WHERE key = ?",
+            [core_launch, launch],
+        )?)
+    });
+    let counted = |f: &Fixture| -> (i64, i64) {
+        sql(f, |db| {
+            db.query_row(
+                "SELECT (SELECT count(*) FROM agent_sessions), (SELECT count(*) FROM tasks)",
+                (),
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+        })
+    };
+    let before = counted(&f);
+    let again = delegate_as(&f, Some(&f.to), &body);
+    assert_eq!((moved, again, counted(&f)), (2, first, before));
+}
