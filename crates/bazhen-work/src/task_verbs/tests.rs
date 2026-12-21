@@ -16,6 +16,7 @@ use crate::testing::{acting, on_store};
 mod broadcast;
 mod delegate;
 mod delegate_launch;
+mod edge;
 mod escalate;
 mod routes;
 mod wait;

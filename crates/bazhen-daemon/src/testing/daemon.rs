@@ -403,6 +403,97 @@ impl Daemon {
         ))
     }
 
+    /// Where the routes of `layers` judge the edge's corpus otherwise than the edge: each case
+    /// `cargo xtask schema` wrote of a message in `routes`, each a message and the path it is
+    /// posted to, that `judged` keeps, sent to its route over the socket as the human, that the
+    /// route refuses as invalid where the edge takes it, or takes where the edge refuses it; and
+    /// each message of which the corpus holds no case the edge takes, or none it refuses. None,
+    /// when they agree.
+    ///
+    /// # Errors
+    ///
+    /// The corpus unread, which the schema's xtask writes, or the layers' routes unbuilt.
+    pub fn try_edge_disagreements(
+        &self,
+        layers: &[crate::layer::Layer],
+        routes: &[(&str, &str)],
+        judged: impl Fn(&Value) -> bool,
+    ) -> Result<Vec<String>, Failed> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let corpus = root.join("target/protocol-shadow/corpus.json");
+        let text = std::fs::read_to_string(&corpus).map_err(|err| {
+            format!(
+                "{}: {err}; `scripts/xtask.sh xtask schema` writes it",
+                corpus.display()
+            )
+        })?;
+        let cases: Vec<Value> = serde_json::from_str(&text)?;
+        let service = self.try_socket_router(layers, true)?;
+        let mut found = Vec::new();
+        let mut counts: std::collections::BTreeMap<&str, (usize, usize)> = routes
+            .iter()
+            .map(|(message, _)| (*message, (0, 0)))
+            .collect();
+        for case in &cases {
+            let message = case["schema"].as_str().unwrap_or_default();
+            let Some((_, path)) = routes.iter().find(|(m, _)| *m == message) else {
+                continue;
+            };
+            if !judged(case) {
+                continue;
+            }
+            let edge = |side: &str| {
+                case.get("edge")
+                    .and_then(|edge| edge.get(side))
+                    .is_some_and(|value| !value.is_null())
+            };
+            let edge_refuses = match (edge("taken"), edge("refused")) {
+                (false, false) => continue,
+                (_, refused) => refused,
+            };
+            if let Some(count) = counts.get_mut(message) {
+                if edge_refuses {
+                    count.1 += 1;
+                } else {
+                    count.0 += 1;
+                }
+            }
+            let body = case["body"].as_str().unwrap_or_default();
+            let request = axum::http::Request::builder()
+                .method(axum::http::Method::POST)
+                .uri(*path)
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(body.to_owned()))?;
+            let response = self
+                .runtime
+                .block_on(tower::ServiceExt::oneshot(service.clone(), request))?;
+            let status = response.status().as_u16();
+            let bytes = self
+                .runtime
+                .block_on(axum::body::to_bytes(response.into_body(), 1 << 20))?;
+            let answer: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            let route_refuses = matches!(status, 400 | 413)
+                && answer.get("error").and_then(Value::as_str) == Some("invalid_request");
+            if route_refuses != edge_refuses {
+                let edge = if edge_refuses { "refuses" } else { "takes" };
+                found.push(format!(
+                    "{message}{} ({}): the edge {edge} {body}, and {path} answers {status} {answer}",
+                    case["path"].as_str().unwrap_or_default(),
+                    case["kind"].as_str().unwrap_or_default(),
+                ));
+            }
+        }
+        for (message, (taken, refused)) in counts {
+            if taken == 0 || refused == 0 {
+                found.push(format!(
+                    "the corpus holds {taken} cases of {message} the edge takes and {refused} it \
+                     refuses; each route needs both"
+                ));
+            }
+        }
+        Ok(found)
+    }
+
     /// Answers `request`, as `POST /v1/waits` does over the socket, for `caller`, the human's as
     /// `None`: its status and body.
     ///
