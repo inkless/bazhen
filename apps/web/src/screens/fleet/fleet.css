@@ -1,0 +1,136 @@
+/* The mockup's fleet line: three lines, the headline and the foot indented past the lamp, under
+   the title. Only the title is in the button, which a pseudo-element stretches over the whole
+   line, so a press anywhere on it opens the agent. */
+.agent-line {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  width: 100%;
+  margin: var(--space-2) 0;
+  padding: var(--space-10) var(--space-10) var(--space-10) var(--space-12);
+  border-radius: var(--radius-l);
+  color: var(--color-text);
+}
+
+.agent-line:hover {
+  background: var(--color-surface-hover);
+}
+
+.agent-line:has(.agent-line-open:active) {
+  transform: translateY(1px);
+}
+
+.agent-line:has(.agent-line-open:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.agent-line[data-current] {
+  padding-inline-start: calc(var(--space-12) - var(--stroke-selection));
+  border-inline-start: var(--stroke-selection) solid var(--color-accent);
+  background: var(--color-surface-selected);
+}
+
+.agent-line[data-current]:hover {
+  background: var(--color-surface-selected-hover);
+}
+
+/* Ended: its own text goes quiet; the lamp and the word keep their tone. */
+.agent-line[data-ended] :is(.agent-line-title, .agent-line-headline) {
+  color: var(--color-text-muted);
+}
+
+.agent-line-open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.agent-line-open:focus-visible {
+  outline: none;
+}
+
+.agent-line-open::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.agent-line-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  width: 100%;
+}
+
+.agent-line-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-line-delta {
+  flex: none;
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+/* Two lines at most, the mockup's 36px. */
+.agent-line-headline {
+  display: -webkit-box;
+  overflow: hidden;
+  padding-inline-start: var(--space-20);
+  color: var(--color-text-secondary);
+  font: var(--typography-label);
+  font-weight: 400;
+  letter-spacing: var(--typography-label-letter-spacing);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.agent-line-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  padding-inline-start: var(--space-20);
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.agent-line-word {
+  color: var(--tone-fg);
+  font-weight: 750;
+}
+
+.agent-line-context {
+  margin-inline-start: auto;
+}
+
+@media (forced-colors: active) {
+  .agent-line[data-current] {
+    border-inline-start-color: Highlight;
+  }
+
+  .agent-line:has(.agent-line-open:focus-visible) {
+    outline-color: Highlight;
+  }
+}

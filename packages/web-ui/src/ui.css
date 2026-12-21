@@ -882,6 +882,35 @@ pre {
   color: var(--tone-on-solid);
 }
 
+/* The mockup's context bar: a short track, filled in the caller's tone, with the figure beside it.
+   Neutral's fill is the secondary text colour, as the mockup's ink, not the tone's grey solid. */
+.meter {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The mockup's own meter: a 32×4 track with a radius of 2, no step of the spacing scale. */
+.meter-track {
+  width: 32px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--color-border);
+}
+
+.meter-fill {
+  display: block;
+  height: 100%;
+  background: var(--tone-solid);
+}
+
+.meter[data-tone="neutral"] .meter-fill {
+  background: var(--color-text-secondary);
+}
+
 @keyframes lamp-pulse {
   50% {
     opacity: 0.35;
@@ -908,6 +937,24 @@ pre {
     .lamp {
       forced-color-adjust: preserve-parent-color;
       border-color: currentColor;
+    }
+  }
+
+  /* Forced colours drop the track's and the fill's backgrounds: a border keeps the track, and
+     the fill keeps a colour of its own, as the lamp does. */
+  .meter-track {
+    border: var(--stroke-hairline) solid CanvasText;
+  }
+
+  .meter[data-tone] .meter-fill {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  @supports (forced-color-adjust: preserve-parent-color) {
+    .meter[data-tone] .meter-fill {
+      forced-color-adjust: preserve-parent-color;
+      background: currentColor;
     }
   }
 }

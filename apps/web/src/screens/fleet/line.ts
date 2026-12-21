@@ -1,0 +1,103 @@
+import type { ActivityValue, AgentState, Role } from "@bazhen/protocol/web";
+import type { LampState, Tone } from "@bazhen/web-ui/tone.ts";
+
+/**
+ * One agent as its fleet line shows it: the fleet view's row, with the task title the work layer
+ * adds to it. Times are the protocol's timestamps.
+ */
+export type FleetLine = {
+  id: string;
+  name: string;
+  state: AgentState;
+  activity: ActivityValue | null;
+  needsYou: boolean;
+  role: Role | null;
+  /** The work layer's, so absent where it has nothing to say of the agent. */
+  taskTitle?: string | undefined;
+  headline: { text: string; at: string } | null;
+  /** When what its lamp says last changed. */
+  stateChangedAt: string;
+  contextUsedPercent: number | null;
+};
+
+export type Lamped = { lamp: LampState; word: string };
+
+const BY_STATE: Readonly<Record<Exclude<AgentState, "running">, Lamped>> = {
+  starting: { lamp: "starting", word: "starting" },
+  exited: { lamp: "idle", word: "exited" },
+  unknown: { lamp: "idle", word: "unknown" },
+  lost: { lamp: "lost", word: "lost" },
+  closing: { lamp: "closing", word: "closing" },
+  closed: { lamp: "idle", word: "closed" },
+  failed: { lamp: "failed-to-start", word: "failed to start" },
+};
+
+const NEEDS_YOU: Lamped = { lamp: "needs-you", word: "needs you" };
+
+const BY_ACTIVITY: Readonly<Record<ActivityValue, Lamped>> = {
+  working: { lamp: "working", word: "working" },
+  waiting_input: NEEDS_YOU,
+  needs_approval: NEEDS_YOU,
+  idle: { lamp: "idle", word: "idle" },
+  done: { lamp: "finished", word: "finished" },
+  failed: { lamp: "failing", word: "failing" },
+  limited: { lamp: "failing", word: "limited" },
+  unknown: { lamp: "idle", word: "idle" },
+};
+
+/**
+ * What the line's lamp shows, and the word beside it. An ended agent shows its end, as nothing it
+ * waits on can be answered; then something waiting on the owner outranks everything; then the
+ * agent's life (starting, lost, …); then, while it runs, what its harness last reported.
+ */
+export function lampOf(line: Pick<FleetLine, "state" | "activity" | "needsYou">): Lamped {
+  if (line.needsYou && !ended(line.state)) return NEEDS_YOU;
+  if (line.state !== "running") return BY_STATE[line.state];
+  return BY_ACTIVITY[line.activity ?? "unknown"];
+}
+
+/** Closed, or failed to start: the line is drawn dimmed. */
+export const ended = (state: AgentState): boolean => state === "closed" || state === "failed";
+
+/**
+ * When the line last said something new: the later of its headline and what its lamp shows, or
+ * whichever of them is a time when the other isn't.
+ */
+export function changedAt(line: Pick<FleetLine, "headline" | "stateChangedAt">): string {
+  const { headline, stateChangedAt } = line;
+  if (headline === null || Number.isNaN(Date.parse(headline.at))) return stateChangedAt;
+  return Date.parse(headline.at) > Date.parse(stateChangedAt) ||
+    Number.isNaN(Date.parse(stateChangedAt))
+    ? headline.at
+    : stateChangedAt;
+}
+
+/**
+ * How long ago `at` was by `now`, in its largest whole unit, short: `12s`, `4m`, `2h`, `3d`, `1w`.
+ * Nothing for a time it can't read.
+ */
+export function since(at: string, now: number): string {
+  const then = Date.parse(at);
+  if (Number.isNaN(then)) return "";
+  const seconds = Math.floor((now - then) / 1000);
+  if (seconds < 1) return "now";
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`;
+}
+
+/** The context meter's tone: caution from 80% used, attention from 95%. */
+export function contextTone(percent: number): Tone {
+  if (percent >= 95) return "attention";
+  return percent >= 80 ? "caution" : "neutral";
+}
+
+/** The role named on the line: a worker, or an agent with no role, has none. */
+export function roleMark(role: Role | null): string | null {
+  if (role === null || role === "worker") return null;
+  return role.charAt(0).toUpperCase() + role.slice(1);
+}

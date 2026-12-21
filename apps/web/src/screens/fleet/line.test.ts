@@ -1,0 +1,146 @@
+import { ActivityValue, AgentState } from "@bazhen/protocol/web";
+import { describe, expect, it } from "vitest";
+import { changedAt, contextTone, ended, lampOf, roleMark, since } from "./line.ts";
+
+const AT = "2026-12-20T10:00:00Z";
+const later = (seconds: number) => Date.parse(AT) + seconds * 1000;
+const iso = (seconds: number) => new Date(later(seconds)).toISOString();
+
+describe("lampOf", () => {
+  it("shows a running agent by what its harness last reported", () => {
+    expect(
+      ActivityValue.options.map((activity) =>
+        lampOf({ state: "running", activity, needsYou: false }),
+      ),
+    ).toEqual([
+      { lamp: "working", word: "working" },
+      { lamp: "needs-you", word: "needs you" },
+      { lamp: "needs-you", word: "needs you" },
+      { lamp: "idle", word: "idle" },
+      { lamp: "finished", word: "finished" },
+      { lamp: "failing", word: "failing" },
+      { lamp: "failing", word: "limited" },
+      { lamp: "idle", word: "idle" },
+    ]);
+  });
+
+  it("shows a running agent its harness hasn't reported on as idle", () => {
+    expect(lampOf({ state: "running", activity: null, needsYou: false })).toEqual({
+      lamp: "idle",
+      word: "idle",
+    });
+  });
+
+  it("shows an agent that isn't running by its state, whatever it last reported", () => {
+    expect(
+      AgentState.options.map((state) => lampOf({ state, activity: "working", needsYou: false })),
+    ).toEqual([
+      { lamp: "starting", word: "starting" },
+      { lamp: "working", word: "working" },
+      { lamp: "idle", word: "exited" },
+      { lamp: "idle", word: "unknown" },
+      { lamp: "lost", word: "lost" },
+      { lamp: "closing", word: "closing" },
+      { lamp: "idle", word: "closed" },
+      { lamp: "failed-to-start", word: "failed to start" },
+    ]);
+  });
+
+  it("shows an agent that needs you as that, whatever its report, until it has ended", () => {
+    expect(
+      AgentState.options.map((state) => lampOf({ state, activity: "working", needsYou: true })),
+    ).toEqual([
+      { lamp: "needs-you", word: "needs you" },
+      { lamp: "needs-you", word: "needs you" },
+      { lamp: "needs-you", word: "needs you" },
+      { lamp: "needs-you", word: "needs you" },
+      { lamp: "needs-you", word: "needs you" },
+      { lamp: "needs-you", word: "needs you" },
+      { lamp: "idle", word: "closed" },
+      { lamp: "failed-to-start", word: "failed to start" },
+    ]);
+  });
+});
+
+describe("ended", () => {
+  it("is closed or failed to start, and no other state", () => {
+    expect(AgentState.options.filter(ended)).toEqual(["closed", "failed"]);
+  });
+});
+
+describe("changedAt", () => {
+  it("is the headline's time when it came after the lamp's last change", () => {
+    expect(changedAt({ headline: { text: "Tests pass", at: iso(30) }, stateChangedAt: AT })).toBe(
+      iso(30),
+    );
+  });
+
+  it("is the lamp's last change when it came after the headline, or there is none", () => {
+    expect([
+      changedAt({ headline: { text: "Tests pass", at: AT }, stateChangedAt: iso(30) }),
+      changedAt({ headline: null, stateChangedAt: iso(30) }),
+    ]).toEqual([iso(30), iso(30)]);
+  });
+
+  it("is whichever of the two is a time when the other isn't", () => {
+    expect([
+      changedAt({ headline: { text: "Tests pass", at: "soon" }, stateChangedAt: AT }),
+      changedAt({ headline: { text: "Tests pass", at: AT }, stateChangedAt: "soon" }),
+    ]).toEqual([AT, AT]);
+  });
+});
+
+describe("since", () => {
+  it("says how long ago in the largest whole unit, short", () => {
+    expect(
+      [
+        0.5,
+        1,
+        59,
+        60,
+        3599,
+        3600,
+        86_399,
+        86_400,
+        3 * 86_400,
+        7 * 86_400 - 1,
+        7 * 86_400,
+        21 * 86_400,
+      ].map((s) => since(AT, later(s))),
+    ).toEqual(["now", "1s", "59s", "1m", "59m", "1h", "23h", "1d", "3d", "6d", "1w", "3w"]);
+  });
+
+  it("says nothing for a time it can't read", () => {
+    expect(since("soon", later(0))).toBe("");
+  });
+
+  it("says now for a time ahead of the page's clock", () => {
+    expect(since(iso(5), later(0))).toBe("now");
+  });
+});
+
+describe("contextTone", () => {
+  it("is neutral below 80%, caution from 80%, and attention from 95%", () => {
+    expect([0, 79.9, 80, 94.9, 95, 100].map(contextTone)).toEqual([
+      "neutral",
+      "neutral",
+      "caution",
+      "caution",
+      "attention",
+      "attention",
+    ]);
+  });
+});
+
+describe("roleMark", () => {
+  it("names every role but a worker's, and none for an agent with no role", () => {
+    expect(["lead", "reviewer", "coordinator", "qa", "worker", null].map(roleMark)).toEqual([
+      "Lead",
+      "Reviewer",
+      "Coordinator",
+      "Qa",
+      null,
+      null,
+    ]);
+  });
+});
