@@ -1,0 +1,53 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { type Root, createRoot } from "react-dom/client";
+import { afterEach, expect, it } from "vitest";
+import type { ServedKeys } from "../../subjects/keys.ts";
+import { AppKeysProvider } from "./AppKeys.tsx";
+import { NOTHING_SERVED } from "./bindings.ts";
+import { ShortcutList } from "./ShortcutList.tsx";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const roots: Root[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) act(() => root.unmount());
+  document.body.replaceChildren();
+});
+
+/** The list as drawn for Linux with `served` in keys.toml: the page's text by selector. */
+function drawn(served: ServedKeys) {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  roots.push(root);
+  const list = createElement(ShortcutList, {
+    isOpen: true,
+    onOpenChange: () => undefined,
+    side: "end",
+    platformChoice: true,
+    apple: false,
+  });
+  act(() => root.render(createElement(AppKeysProvider, { served }, list)));
+  return (selector: string) => [...document.querySelectorAll(selector)].map((e) => e.textContent);
+}
+
+it("says an action keys.toml unbinds has no key", () => {
+  const text = drawn({ ...NOTHING_SERVED, app: [{ id: "goto", chords: [] }] });
+  expect(text(".shortcut-row")[0]).toBe("Go toNo key");
+});
+
+it("names each entry of keys.toml that wasn't applied and why, and counts those not shown", () => {
+  const text = drawn({
+    app: [{ id: "zoom", chords: ["mod+j"] }],
+    problems: [{ id: "0", key: "app.Goto", problem: "not a name" }],
+    problemCount: 4,
+  });
+  expect(text(".shortcut-problems > *")).toEqual([
+    "Some of keys.toml was not applied",
+    "app.Goto: not a nameapp.zoom: this app has no such action",
+    "And 3 more.",
+  ]);
+});
+
+it("says nothing of keys.toml when all of it was applied", () => {
+  expect(drawn(NOTHING_SERVED)(".shortcut-problems")).toEqual([]);
+});

@@ -1,6 +1,6 @@
 import { CommandPalette } from "@bazhen/web-ui/CommandPalette.tsx";
 import { useSyncExternalStore } from "react";
-import { useAppKeyHandlers } from "../keys/AppKeys.tsx";
+import { useAppBindings, useAppKeyHandlers } from "../keys/AppKeys.tsx";
 import type { AppKeyHandlers } from "../keys/listen.ts";
 import { APP_KEY_TABLE } from "../keys/table.ts";
 import { navigate } from "../router.tsx";
@@ -29,13 +29,14 @@ const doable = (handlers: AppKeyHandlers | null) =>
  */
 export function GoTo({ isOpen, onOpenChange, close, agents, shells, apple }: GoToProps) {
   const handlers = useAppKeyHandlers();
+  const { keys: bindings } = useAppBindings(apple);
   const live = useSyncExternalStore(
     (changed) => handlers?.subscribe(changed) ?? (() => undefined),
     () => doable(handlers),
   );
   const names = live.split(",");
   const actions = new Set(APP_KEY_TABLE.map((row) => row.action).filter((a) => names.includes(a)));
-  const sources = { agents, shells, actions };
+  const sources = { agents, shells, actions, bindings };
   return (
     <CommandPalette
       isOpen={isOpen}

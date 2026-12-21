@@ -96,10 +96,7 @@ export const DEFAULT_BINDINGS: readonly AppKey[] = APP_KEY_TABLE.map(({ action, 
 }));
 
 /** The first of `action`'s keys in `bindings`, as a button shows it; none when it has no key. */
-export function chordFor(
-  action: AppAction,
-  bindings: readonly AppKey[] = DEFAULT_BINDINGS,
-): string | undefined {
+export function chordFor(action: AppAction, bindings: readonly AppKey[]): string | undefined {
   return bindings.find((b) => b.action === action)?.chords[0];
 }
 

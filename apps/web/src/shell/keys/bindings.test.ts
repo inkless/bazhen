@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import { bindingsFrom, NOTHING_SERVED, PROBLEMS_SHOWN } from "./bindings.ts";
+import { chordFor, DEFAULT_BINDINGS } from "./table.ts";
+
+const MAC = true;
+const LINUX = false;
+
+/** The bindings with `app` in keys.toml, as each action's chords. */
+const bound = (app: Record<string, string[]>, apple = LINUX) =>
+  bindingsFrom(
+    { ...NOTHING_SERVED, app: Object.entries(app).map(([id, chords]) => ({ id, chords })) },
+    apple,
+  );
+
+const problem = (n: number) => ({ id: String(n), key: `app.K${n}`, problem: "no" });
+
+/** The keys `action` has with `app` in keys.toml. */
+const keysOf = (action: string, app: Record<string, string[]>, apple = LINUX) =>
+  bound(app, apple).keys.find((b) => b.action === action)?.chords;
+
+/** The keys the shortcut list keeps when keys.toml gives `chord` to Go to. */
+const shortcutsUnder = (chord: string, apple: boolean) =>
+  keysOf("shortcuts", { goto: [chord] }, apple);
+
+describe("bindingsFrom", () => {
+  it("keeps every default when keys.toml sets nothing", () => {
+    expect(bindingsFrom(NOTHING_SERVED, LINUX)).toEqual({
+      keys: DEFAULT_BINDINGS,
+      problems: [],
+      problemCount: 0,
+    });
+  });
+
+  it("gives an action keys.toml binds exactly its keys there, and leaves the others theirs", () => {
+    const app = { goto: ["mod+j", "mod+p"] };
+    expect([keysOf("goto", app), keysOf("needs-you", app)]).toEqual([
+      ["mod+j", "mod+p"],
+      ["mod+i"],
+    ]);
+  });
+
+  it("leaves an action keys.toml unbinds with no key", () => {
+    const { keys } = bound({ "fleet.toggle": [] });
+    expect([keys.length, chordFor("fleet.toggle", keys)]).toEqual([
+      DEFAULT_BINDINGS.length,
+      undefined,
+    ]);
+  });
+
+  it("takes a default another action's key in keys.toml meets, and only that one", () => {
+    const app = { goto: ["mod+b"], "needs-you": ["?"] };
+    expect([keysOf("fleet.toggle", app), keysOf("shortcuts", app)]).toEqual([[], ["mod+/"]]);
+  });
+
+  it("knows a press written another way for the platform it is on", () => {
+    expect([
+      shortcutsUnder("ctrl+shift+?", LINUX),
+      shortcutsUnder("ctrl+shift+/", LINUX),
+      shortcutsUnder("ctrl+shift+/", MAC),
+      shortcutsUnder("meta+/", MAC),
+      shortcutsUnder("shift+?", LINUX),
+    ]).toEqual([["?"], ["?"], ["mod+/", "?"], ["?"], ["mod+/"]]);
+  });
+
+  it("puts the person's keys before the defaults, so theirs is the one a press finds", () => {
+    expect(bound({ "details.toggle": ["mod+j"] }).keys[0]?.action).toBe("details.toggle");
+  });
+
+  it("makes an action the app hasn't a problem, named as keys.toml writes it, and frees its key", () => {
+    const app = { "shell.new": ["mod+k"], zoom: ["mod+i"] };
+    const { problems, problemCount } = bound(app);
+    expect([problems.map(({ key, problem: why }) => [key, why]), problemCount]).toEqual([
+      [
+        ['app."shell.new"', "this app has no such action"],
+        ["app.zoom", "this app has no such action"],
+      ],
+      2,
+    ]);
+    expect(keysOf("goto", app)).toEqual(["mod+k"]);
+  });
+
+  it("shows the first problems, each under an id of its own, and counts the rest", () => {
+    const { problems, problemCount } = bindingsFrom(
+      {
+        app: ["a", "b"].map((id) => ({ id, chords: [] })),
+        problems: Array.from({ length: PROBLEMS_SHOWN - 1 }, (_, n) => problem(n)),
+        problemCount: 30,
+      },
+      LINUX,
+    );
+    expect([problems.length, new Set(problems.map((p) => p.id)).size, problemCount]).toEqual([
+      PROBLEMS_SHOWN,
+      PROBLEMS_SHOWN,
+      32,
+    ]);
+    expect(problems.at(-1)?.key).toBe("app.a");
+  });
+});

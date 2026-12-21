@@ -154,13 +154,19 @@ must be an absolute path), so your rc files run again at every launch, like a ne
 
 ### On every device
 
-Terminal key bindings in `~/.config/bazhen/keys.toml` (or `<BAZHEN_HOME>/config/keys.toml`) reach
-every device, read again when the file changes and a page is next shown or focused: no restart.
+Key bindings in `~/.config/bazhen/keys.toml` (or `<BAZHEN_HOME>/config/keys.toml`) reach every
+device, read again when the file changes, with no restart: a terminal's when a page is next shown or
+focused, and the new web app's own within 30 seconds, with no reload.
 
 ```toml
 [terminal] # what a chord sends to the terminal's program, or false to unbind
 "shift+enter" = "\u001b\r"
 "meta+." = false
+
+[app] # the key an action has in place of its default, a list of up to 4, or false for none
+goto = "mod+j"
+"details.toggle" = ["mod+alt+d", "mod+alt+b"]
+"fleet.toggle" = false
 ```
 
 A chord is modifiers (`ctrl`, `alt`, `shift`, `meta`) then a key, one character or a key's name
@@ -168,19 +174,23 @@ such as `enter`, `escape`, `space` or `f5`, joined by `+`.
 
 An `[app]` chord may also write `mod`, which is ⌘ on Apple's platforms and Ctrl+Shift elsewhere.
 So `mod` takes no `ctrl`, `shift` or `meta` beside it: off Apple, `mod+shift+p` names the same
-modifiers and key as `mod+p`, so write `meta+shift+p` instead. Two actions whose chords name the
-same modifiers and key on any platform are both skipped. Chords are compared as written, by the
-key's name, not by the key pressed: Shift with a digit or a symbol, or Option with a letter on a
-Mac, can be one press under two names, and that isn't caught.
+modifiers and key as `mod+p`, so write `meta+shift+p` instead. Two actions whose chords are
+one press on any platform are both skipped, however each is written: off Apple, `ctrl+shift+?` is
+`mod+/`.
 
-The file's `[app]` table, for the app's own shortcuts, is read and checked but not applied yet:
-the web app keeps its default keys, which its shortcut list shows. A terminal's text is at most 256 bytes and the file at most 64 KiB. A file Bazhen can't read,
-or an entry it can't use, never stops the daemon: it is skipped, and the page shows what was and
-why, above the terminal. A device's own `bazhen.keyMap` (below) applies over the file, chord by
-chord. To make a key map you set in one browser follow you, copy its entries into `[terminal]`,
+`[app]` binds the new web app's actions: `goto`, `needs-you`, `fleet.focus`, `fleet.toggle`,
+`details.toggle` and `shortcuts`. An action it doesn't name keeps its default keys, but for one you
+gave to another action. The app's shortcut list shows the keys as they are now, and names each entry
+it couldn't apply and why. The current web client reads `[terminal]` only. At most 200 actions are
+served.
+
+A terminal's text is at most 256 bytes and the file at most 64 KiB. A file Bazhen can't read, or an
+entry it can't use, never stops the daemon: it is skipped, and the page shows what was and why, above
+the terminal. A device's own `bazhen.keyMap` (below) applies over the file, chord by chord. To make a key map you set in one browser follow you, copy its entries into `[terminal]`,
 then `localStorage.removeItem("bazhen.keyMap")` there.
 
-Only the human reads the file through the daemon: an agent is refused `GET /v1/keys`.
+Only the human reads the file through the daemon: an agent is refused `GET /v1/keys` and the
+`keys` view.
 
 ### On each device
 

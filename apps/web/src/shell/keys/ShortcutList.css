@@ -48,6 +48,24 @@
   color: var(--color-text-muted);
 }
 
+.shortcut-none {
+  color: var(--color-text-muted);
+}
+
+.shortcut-problems {
+  margin-block-end: var(--space-16);
+  overflow-wrap: anywhere;
+}
+
+.shortcut-problems p,
+.shortcut-problems ul {
+  margin: 0;
+}
+
+.shortcut-problems li {
+  color: var(--color-text-muted);
+}
+
 .shortcut-empty {
   color: var(--color-text-muted);
 }

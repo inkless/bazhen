@@ -4,27 +4,39 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { isApple } from "@bazhen/web-ui/keys.ts";
+import type { ServedKeys } from "../../subjects/keys.ts";
+import { type AppBindings, bindingsFrom, NOTHING_SERVED } from "./bindings.ts";
 import { type AppKeyHandlers, appKeyHandlers, behindModal, listenForAppKeys } from "./listen.ts";
-import { type AppAction, DEFAULT_BINDINGS } from "./table.ts";
+import type { AppAction } from "./table.ts";
 
 const Handlers = createContext<AppKeyHandlers | null>(null);
+const Served = createContext<ServedKeys>(NOTHING_SERVED);
 
 /**
- * The app's keys, for everything inside it: one listener, and the handlers its parts register, in
- * `handlers` if given, as a story gives them registered up front.
+ * The app's keys, for everything inside it: the defaults under what keys.toml `served`, one
+ * listener, and the handlers its parts register, in `handlers` if given, as a story gives them
+ * registered up front.
  */
 export function AppKeysProvider({
   children,
+  served = NOTHING_SERVED,
   handlers: given,
 }: {
-  children: ReactNode;
+  children?: ReactNode;
+  served?: ServedKeys;
   handlers?: AppKeyHandlers;
 }) {
   const [handlers] = useState(() => given ?? appKeyHandlers((problem) => console.error(problem)));
+  const { keys } = useMemo(() => bindingsFrom(served, isApple(navigator.userAgent)), [served]);
+  const latest = useRef(keys);
+  useLayoutEffect(() => {
+    latest.current = keys;
+  }, [keys]);
   useEffect(
     () =>
       listenForAppKeys(
@@ -34,12 +46,25 @@ export function AppKeysProvider({
           modalOpen: () => behindModal(document.getElementById("root")),
         },
         handlers,
-        () => DEFAULT_BINDINGS,
+        () => latest.current,
         isApple(navigator.userAgent),
       ),
     [handlers],
   );
-  return <Handlers value={handlers}>{children}</Handlers>;
+  return (
+    <Handlers value={handlers}>
+      <Served value={served}>{children}</Served>
+    </Handlers>
+  );
+}
+
+/**
+ * The keys as they are now, for Apple's keyboards or the others, the device's own by default. What
+ * shows a key reads it here. Outside an `AppKeysProvider`, as in a story, they are the defaults.
+ */
+export function useAppBindings(apple = isApple(navigator.userAgent)): AppBindings {
+  const served = useContext(Served);
+  return useMemo(() => bindingsFrom(served, apple), [served, apple]);
 }
 
 /**

@@ -4,6 +4,8 @@ import { SearchField } from "@bazhen/web-ui/SearchField.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import { Kbd } from "@bazhen/web-ui/Kbd.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
+import { useAppBindings } from "./AppKeys.tsx";
+import type { AppBindings } from "./bindings.ts";
 import { type ShortcutGroup, shortcutGroups } from "./shortcuts.ts";
 import "./ShortcutList.css";
 
@@ -48,7 +50,8 @@ function Shortcuts(props: { platformChoice: boolean; apple: boolean }) {
   const [filter, setFilter] = useState("");
   const [platform, setPlatform] = useState<Platform>(props.apple ? "mac" : "linux");
   const apple = platform === "mac";
-  const groups = shortcutGroups(filter, apple);
+  const bindings = useAppBindings(apple);
+  const groups = shortcutGroups(filter, apple, bindings.keys);
   return (
     <div className="shortcut-list">
       <div className="shortcut-controls">
@@ -69,6 +72,7 @@ function Shortcuts(props: { platformChoice: boolean; apple: boolean }) {
           />
         )}
       </div>
+      {bindings.problemCount > 0 && <Problems {...bindings} />}
       {/* Drawn while it is empty too, so a filter that empties the list is read out. */}
       <p className="shortcut-empty" role="status">
         {groups.length === 0 && `No shortcut matches “${filter}”.`}
@@ -76,6 +80,24 @@ function Shortcuts(props: { platformChoice: boolean; apple: boolean }) {
       {groups.map((group) => (
         <Group key={group.group} {...group} apple={apple} />
       ))}
+    </div>
+  );
+}
+
+/** What of keys.toml wasn't applied, and why: a key missing from the list may be one of these. */
+function Problems({ problems, problemCount }: AppBindings) {
+  const more = problemCount - problems.length;
+  return (
+    <div className="shortcut-problems">
+      <p>Some of keys.toml was not applied</p>
+      <ul>
+        {problems.map(({ id, key, problem }) => (
+          <li key={id}>
+            {key}: {problem}
+          </li>
+        ))}
+      </ul>
+      {more > 0 && <p>And {more} more.</p>}
     </div>
   );
 }
@@ -93,12 +115,18 @@ function Group({ group, rows, apple }: ShortcutGroup & { apple: boolean }) {
               {row.chords.map((chord) => (
                 <Kbd key={chord} chord={chord} apple={apple} />
               ))}
+              {row.chords.length === 0 && <span className="shortcut-none">No key</span>}
             </dd>
             {row.caveat !== undefined && (
               <dd className="shortcut-caveat">
                 <strong>Needs testing:</strong> {row.caveat}
               </dd>
             )}
+            {row.unreachable.map((reason) => (
+              <dd key={reason} className="shortcut-caveat">
+                {reason}
+              </dd>
+            ))}
           </div>
         ))}
       </dl>

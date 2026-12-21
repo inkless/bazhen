@@ -11,11 +11,13 @@ import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import { followViewport } from "@bazhen/web-ui/viewport.ts";
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { useKeys } from "../subjects/keys.ts";
 import { useNeedsYou } from "../subjects/needs-you.ts";
 import { ConnectionBanner, useAnotherBuildToast } from "./Connection.tsx";
 import { GoTo } from "./go-to/GoTo.tsx";
 import type { GoToAgent, GoToShell } from "./go-to/sources.ts";
-import { AppKeysProvider, useAppKey } from "./keys/AppKeys.tsx";
+import { AppKeysProvider, useAppBindings, useAppKey } from "./keys/AppKeys.tsx";
+import { NOTHING_SERVED } from "./keys/bindings.ts";
 import { ShortcutList } from "./keys/ShortcutList.tsx";
 import { type AppAction, chordFor } from "./keys/table.ts";
 import { navigate, RouteLink, usePath, useRoute } from "./router.tsx";
@@ -74,11 +76,14 @@ const TITLES: Readonly<Record<RouteName, string>> = {
   settings: "Settings",
 };
 
-/** The key hint a button that does `action` shows: its first key, when it has one. */
-const hintFor = (action: AppAction) => {
-  const kbd = chordFor(action);
-  return kbd === undefined ? {} : { kbd };
-};
+/** The key hint a button that does an action shows: its first key now, when it has one. */
+function useHintFor() {
+  const { keys } = useAppBindings();
+  return (action: AppAction) => {
+    const kbd = chordFor(action, keys);
+    return kbd === undefined ? {} : { kbd };
+  };
+}
 
 /**
  * What the rail holds: the way to Needs you, with its count, the fleet's place, and below them
@@ -98,6 +103,7 @@ function RailBody({ keys }: { keys?: ReactNode }) {
 
 /** The button that opens Go to, as its key does, until a top bar holds it. */
 function GoToButton({ onPress, button }: { onPress: () => void; button: Ref<HTMLButtonElement> }) {
+  const hintFor = useHintFor();
   return (
     <Button ref={button} variant="quiet" icon="search" {...hintFor("goto")} onPress={onPress}>
       Go to
@@ -107,6 +113,7 @@ function GoToButton({ onPress, button }: { onPress: () => void; button: Ref<HTML
 
 /** The button that opens the shortcut list, as its key does. */
 function KeysButton({ onPress, button }: { onPress: () => void; button: Ref<HTMLButtonElement> }) {
+  const hintFor = useHintFor();
   return (
     <Button
       ref={button}
@@ -159,10 +166,12 @@ const isTab = (id: string): id is Tab => id === "needs-you" || id === "fleet" ||
  * the screen the page's route names, or says no screen is there.
  */
 export function Shell({ screens, reload = reloadPage }: { screens: Screens; reload?: () => void }) {
+  const keys = useKeys();
+  const served = (keys.status === "loading" ? undefined : keys.data) ?? NOTHING_SERVED;
   return (
     <OverlayRoot container={OVERLAYS}>
       <ToastsProvider>
-        <AppKeysProvider>
+        <AppKeysProvider served={served}>
           <Frame screens={screens} reload={reload} />
         </AppKeysProvider>
       </ToastsProvider>
@@ -309,6 +318,7 @@ function closeByKey(close: () => void, back: Back) {
 }
 
 function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
+  const hintFor = useHintFor();
   const path = usePath();
   const route = useRoute();
   const size = useSizeClass();

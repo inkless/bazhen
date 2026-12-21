@@ -27,7 +27,7 @@ describe("the app keys table", () => {
   });
 
   it("shows an action's first key on its button, and none for an action without one", () => {
-    expect(chordFor("shortcuts")).toBe("mod+/");
+    expect(chordFor("shortcuts", DEFAULT_BINDINGS)).toBe("mod+/");
     expect(chordFor("fleet.toggle", [])).toBeUndefined();
     expect(
       chordFor("fleet.toggle", [{ action: "fleet.toggle", chords: ["mod+alt+f", "mod+b"] }]),
@@ -35,11 +35,11 @@ describe("the app keys table", () => {
   });
 
   it("opens Go to on Mod+K, first in the Go group", () => {
-    expect([chordFor("goto"), APP_KEY_TABLE[0]?.action, APP_KEY_TABLE[0]?.group]).toEqual([
-      "mod+k",
-      "goto",
-      "Go",
-    ]);
+    expect([
+      chordFor("goto", DEFAULT_BINDINGS),
+      APP_KEY_TABLE[0]?.action,
+      APP_KEY_TABLE[0]?.group,
+    ]).toEqual(["mod+k", "goto", "Go"]);
   });
 
   it("serves the table's keys in the daemon's shape, one entry an action", () => {
