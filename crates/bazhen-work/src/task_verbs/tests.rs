@@ -141,7 +141,7 @@ pub(super) fn fixture_on(stub: StubHarness, limits: LaunchLimits, terminals: u64
 /// A task the human made, with `brief`.
 pub(super) fn made(f: &Fixture, key: &str, brief: &str) -> String {
     let body = json!({ "idempotencyKey": key, "title": "Fix the build", "brief": brief });
-    let answer = f.answer(crate::tasks::create(
+    let answer = f.answer(crate::tasks::create_task(
         State(f.core.clone()),
         Extension(caller(None)),
         Bytes::from(body.to_string()),

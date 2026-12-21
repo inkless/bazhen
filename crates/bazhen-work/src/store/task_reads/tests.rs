@@ -138,7 +138,7 @@ impl HeldReads<'_> {
     }
 
     pub(crate) fn stranded(&self) -> Read<Vec<Stranded>> {
-        self.0.read(|r| r.stranded())
+        self.0.read(|r| TaskReads(r.0).stranded())
     }
 
     pub(crate) fn task(&self, id: &TaskId) -> Read<Option<Task>> {
@@ -147,7 +147,7 @@ impl HeldReads<'_> {
     }
 
     pub(crate) fn open_task_count(&self) -> rusqlite::Result<u64> {
-        self.0.read(|r| r.open_task_count())
+        self.0.read(|r| TaskReads(r.0).open_task_count())
     }
 
     pub(crate) fn granters(&self, id: &AssignmentId) -> Read<Vec<AgentId>> {

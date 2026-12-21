@@ -9,10 +9,12 @@ mod config;
 #[cfg(test)]
 mod daemon;
 mod events;
+pub mod fuzzed;
 mod mail;
 mod migrations;
 mod roles;
 mod store;
+mod tables;
 mod task_lift;
 mod task_mail;
 mod task_verbs;
@@ -28,9 +30,9 @@ use bazhen_daemon::layer::Layer;
 #[must_use]
 pub const fn layer() -> Layer {
     Layer {
-        owns: migrations::OWNS,
-        scratch: migrations::SCRATCH,
-        adopts: migrations::ADOPTS,
+        owns: tables::OWNS,
+        scratch: tables::SCRATCH,
+        adopts: tables::ADOPTS,
         migrations: migrations::MIGRATIONS,
         events: events::EVENTS,
         attention: attention::KINDS,

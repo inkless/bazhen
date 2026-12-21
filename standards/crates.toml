@@ -274,8 +274,8 @@ codex.why = "the doctor reply's field for one harness's block"
 "crates/bazhen/src/mcp.rs".why = """\
   the MCP server Bazhen gives each Codex thread, whose sandbox refuses the daemon's socket: it \
   calls as the thread a tool call names, as a command in that thread does"""
-"crates/bazhen-daemon/src/task_mail.rs".names = ["\"claude-code", "\"codex"]
-"crates/bazhen-daemon/src/task_mail.rs".why = """\
+"crates/bazhen-work/src/task_mail.rs".names = ["\"claude-code", "\"codex"]
+"crates/bazhen-work/src/task_mail.rs".why = """\
   the task brief, verbatim as the TypeScript daemon gave it: its delegate line names the harnesses \
   --launch takes"""
 "crates/bazhen-daemon/src/callers.rs".names = [
@@ -455,38 +455,15 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
   tasks, assignments and the built-in roles' rules, which move to the work layer"""
 "bazhen-daemon".names = [
   "assignment",
-  "assignment_id",
-  "delegate",
-  "Delegated",
-  "Delegating",
-  "Delegation",
-  "escalate",
-  "Escalating",
-  "from_task",
-  "from_task_id",
   "HANDOFF",
   "Handoff",
-  "KeptAssign",
-  "KeptDelegate",
-  "KeptEscalate",
-  "KeptUnassign",
-  "NoRole",
-  "NoTask",
   "notebook",
-  "OPEN_ESCALATIONS",
   "project",
   "role",
   "Roles",
   "roles",
   "RolesNow",
-  "subtasks",
-  "Task",
   "task",
-  "task_id",
-  "task_lift",
-  "task_mail",
-  "task_verbs",
-  "TaskGrant",
   "tasks",
 ]
 "bazhen-daemon".why = """\
@@ -573,36 +550,7 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
 "bazhen-protocol".why = """\
   the task, assignment and role wire, and the task fields on agents and events, which leave for \
   the work layer's own"""
-"bazhen-store".names = [
-  "assign",
-  "Assigning",
-  "ASSIGNMENT",
-  "Assignment",
-  "assignment",
-  "AssignmentChange",
-  "CreateTaskError",
-  "delegated_from",
-  "handoff",
-  "MadeTask",
-  "NewTask",
-  "NoTask",
-  "parent_task_id",
-  "project",
-  "role",
-  "TASK",
-  "Task",
-  "task",
-  "task_events",
-  "task_id",
-  "task_reads",
-  "task_verbs",
-  "TaskChange",
-  "TaskCreated",
-  "TaskReadError",
-  "TaskRow",
-  "tasks",
-  "TaskVerbError",
-]
+"bazhen-store".names = ["project", "role", "task_id"]
 "bazhen-store".why = """\
   the task and assignment tables' code, their events, and the role and project kept on agents, \
   which move to the work layer"""

@@ -7,11 +7,11 @@
 //!
 //! The fixture's task and assignment events are the work layer's now. Here they are appended as
 //! the events of a stand-in for it, [`FIXTURE_TASKS`], which projects nothing, so every event keeps
-//! the id it had; a step TypeScript refused appends nothing. Their tables (tasks, task_notes and
-//! assignments) and those refusals are tested in the work crate, which replays the whole fixture
-//! through the work layer. A layer stores its payload as an object, keys in order of name, where
-//! TypeScript kept its own order, so the events table compares a layer's payload by value and the
-//! core's as text.
+//! the id it had; a step TypeScript refused appends nothing. Their tables (`tasks`, `task_notes`
+//! and `assignments`) and those refusals are tested in the work crate, which replays the whole
+//! fixture through the work layer. A layer stores its payload as an object, keys in order of name,
+//! where TypeScript kept its own order, so the events table compares a layer's payload by value and
+//! the core's as text.
 
 use std::path::PathBuf;
 
@@ -177,7 +177,7 @@ fn mail_change(kind: &str, payload: &str) -> MailChange {
 
 /// What a recorded step appends: a core event, or one of the stand-in layer's.
 enum Appended {
-    Core(NewEvent),
+    Core(Box<NewEvent>),
     Layer(LayerActor, LayerEvent),
 }
 
@@ -193,7 +193,7 @@ fn layer_kind(kind: &str) -> Option<&'static str> {
 /// The event a recorded step appends.
 fn event(step: &Step) -> Appended {
     let Some(kind) = layer_kind(&step.kind) else {
-        return Appended::Core(core_event(step));
+        return Appended::Core(Box::new(core_event(step)));
     };
     let actor = match step.actor.as_str() {
         "user" => LayerActor::User,

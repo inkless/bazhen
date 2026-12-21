@@ -51,7 +51,7 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
     Routes::default()
         .both(
             "/tasks",
-            post(crate::tasks::create).with_state(core.clone()),
+            post(crate::tasks::create_task).with_state(core.clone()),
         )
         .both("/tasks/{id}", get(show).with_state(core.clone()))
         .both("/tasks/{id}/notes", post(note).with_state(core.clone()))
@@ -252,23 +252,35 @@ impl From<LiftError> for Granting {
     }
 }
 
-macro_rules! internal_from {
-    ($($err:ty),*) => {$(
-        impl From<$err> for Granting {
-            fn from(err: $err) -> Self {
-                Self::Internal(err.to_string())
-            }
-        }
-    )*};
+impl From<rusqlite::Error> for Granting {
+    fn from(err: rusqlite::Error) -> Self {
+        Self::Internal(err.to_string())
+    }
 }
 
-internal_from!(
-    rusqlite::Error,
-    AppendError,
-    TaskReadError,
-    serde_json::Error,
-    Unavailable
-);
+impl From<AppendError> for Granting {
+    fn from(err: AppendError) -> Self {
+        Self::Internal(err.to_string())
+    }
+}
+
+impl From<TaskReadError> for Granting {
+    fn from(err: TaskReadError) -> Self {
+        Self::Internal(err.to_string())
+    }
+}
+
+impl From<serde_json::Error> for Granting {
+    fn from(err: serde_json::Error) -> Self {
+        Self::Internal(err.to_string())
+    }
+}
+
+impl From<Unavailable> for Granting {
+    fn from(err: Unavailable) -> Self {
+        Self::Internal(err.to_string())
+    }
+}
 
 /// The protocol's error for a verb that gave no one work, in the TypeScript daemon's words.
 pub(crate) fn granting(err: Granting) -> Response {

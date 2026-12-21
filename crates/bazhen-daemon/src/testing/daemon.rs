@@ -83,7 +83,7 @@ pub struct Daemon {
     pub runtime: tokio::runtime::Runtime,
     /// What the agents' writes handed over, which `hand_over_all` delivers.
     handed: Mutex<UnboundedReceiver<Queued>>,
-    _dir: TempDir,
+    dir: TempDir,
     thread: Option<Thread>,
 }
 
@@ -220,7 +220,7 @@ impl Daemon {
             peer,
             runtime,
             handed: Mutex::new(handed),
-            _dir: dir,
+            dir,
             thread: Some(thread),
         };
         daemon.try_set_state(&daemon.to.clone(), "running")?;
@@ -309,7 +309,7 @@ impl Daemon {
     /// until a test writes to it.
     #[must_use]
     pub fn config(&self) -> std::path::PathBuf {
-        self._dir.path().join("config")
+        self.dir.path().join("config")
     }
 
     fn owner(&self, layer: &str) -> Result<bazhen_store::Owner, Failed> {
@@ -403,10 +403,12 @@ impl Daemon {
         })?;
         let cases: Vec<Value> = serde_json::from_str(&text)?;
         let config = self.config();
-        let (layered, open) =
+        let (layered_routes, open) =
             crate::layer::routes(&self.shared.store, layers, &self.launcher(), &config)?;
-        let router =
-            crate::routes::socket_router_with(self.shared.clone().with_agent_open(open), layered);
+        let service = crate::routes::socket_router_with(
+            self.shared.clone().with_agent_open(open),
+            layered_routes,
+        );
         let mut found = Vec::new();
         let mut counts: std::collections::BTreeMap<&str, (usize, usize)> = routes
             .iter()
@@ -420,10 +422,14 @@ impl Daemon {
             if !judged(case) {
                 continue;
             }
-            let edge_refuses = match (&case["edge"]["taken"], &case["edge"]["refused"]) {
-                (Value::Null, Value::Null) => continue,
-                (_, Value::Null) => false,
-                _ => true,
+            let edge = |side: &str| {
+                case.get("edge")
+                    .and_then(|edge| edge.get(side))
+                    .is_some_and(|value| !value.is_null())
+            };
+            let edge_refuses = match (edge("taken"), edge("refused")) {
+                (false, false) => continue,
+                (_, refused) => refused,
             };
             if let Some(count) = counts.get_mut(message) {
                 if edge_refuses {
@@ -440,13 +446,14 @@ impl Daemon {
                 .body(axum::body::Body::from(body.to_owned()))?;
             let response = self
                 .runtime
-                .block_on(tower::ServiceExt::oneshot(router.clone(), request))?;
+                .block_on(tower::ServiceExt::oneshot(service.clone(), request))?;
             let status = response.status().as_u16();
             let bytes = self
                 .runtime
                 .block_on(axum::body::to_bytes(response.into_body(), 1 << 20))?;
             let answer: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-            let route_refuses = matches!(status, 400 | 413) && answer["error"] == "invalid_request";
+            let route_refuses = matches!(status, 400 | 413)
+                && answer.get("error").and_then(Value::as_str) == Some("invalid_request");
             if route_refuses != edge_refuses {
                 let edge = if edge_refuses { "refuses" } else { "takes" };
                 found.push(format!(

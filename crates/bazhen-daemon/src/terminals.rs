@@ -592,7 +592,9 @@ pub(crate) mod fake {
 
         /// Waits for the next call to reach it.
         pub(crate) async fn reached(&self) {
-            self.reached.acquire().await.unwrap().forget();
+            if let Ok(permit) = self.reached.acquire().await {
+                permit.forget();
+            }
         }
 
         pub(crate) async fn pass(held: Option<Self>) {

@@ -21,7 +21,7 @@ use crate::store::tasks::NewTask;
 
 /// `POST /v1/tasks`: a task for its caller, made once per idempotency key, with the role the body
 /// asks to grant on it, granted in the same write.
-pub(crate) async fn create(
+pub(crate) async fn create_task(
     State(core): State<RouteCore>,
     Extension(caller): Extension<Caller>,
     body: Bytes,
