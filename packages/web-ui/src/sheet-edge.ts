@@ -7,7 +7,7 @@
 export function toEdge(sheet: HTMLElement, way: "in" | "out"): { left: number; top: number } {
   const box = sheet.getBoundingClientRect();
   const style = getComputedStyle(sheet);
-  const margin = (side: "left" | "right" | "bottom") =>
+  const margin = (side: "left" | "right" | "top" | "bottom") =>
     Number.parseFloat(style.getPropertyValue(`margin-${side}`)) || 0;
   const position = sheet.dataset["position"];
   if (position === "left") {
@@ -16,6 +16,9 @@ export function toEdge(sheet: HTMLElement, way: "in" | "out"): { left: number; t
   if (position === "right") {
     const left = way === "in" ? box.right + margin("right") : box.left;
     return { left: left - window.innerWidth, top: 0 };
+  }
+  if (position === "top") {
+    return { left: 0, top: way === "in" ? box.top - margin("top") : box.bottom };
   }
   const top = way === "in" ? box.bottom + margin("bottom") : box.top;
   return { left: 0, top: top - window.innerHeight };
