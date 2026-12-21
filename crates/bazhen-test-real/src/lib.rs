@@ -60,6 +60,12 @@ pub enum Refused {
     UnknownGroup(String),
     #[error("--only takes a regex, without lookaround or backreferences: {0}")]
     Only(String),
+    #[error("--test goes with the rust and holder suites, so name one of them; {usage}", usage = usage())]
+    TestOptions,
+    #[error(
+        "--test takes test names, each words of letters, digits and _ joined by ::, comma-separated, not \"{0}\""
+    )]
+    TestName(String),
     #[error("{var} must be a number of CPUs, at least 0.1, got \"{0}\"", var = budget::CPUS_VAR)]
     Cpus(String),
     #[error("{var} must be a number of GiB, at least 1, got \"{0}\"", var = budget::MEMORY_VAR)]
