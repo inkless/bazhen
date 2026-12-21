@@ -1150,7 +1150,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -1220,7 +1221,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -1291,7 +1293,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -1390,7 +1393,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -1496,7 +1500,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -1612,7 +1617,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -1756,7 +1762,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -2211,7 +2218,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -2312,7 +2320,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -2441,7 +2450,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -2552,7 +2562,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -2647,7 +2658,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -2770,7 +2782,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -2887,7 +2900,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -2988,7 +3002,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -3117,7 +3132,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -3503,7 +3519,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -3586,7 +3603,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."
@@ -3697,7 +3715,8 @@
               },
               {
                 "group": [
-                  "**"
+                  "**",
+                  "!**/*.css"
                 ],
                 "importNamePattern": "^useMediaQuery$",
                 "message": "Only shell/ and host/ read the window's size or reach the desktop app's bridge (window.bazhen): the shell picks what shows at each size, through packages/web-ui's viewport.ts, a screen gets the space it is given, and the rest ask the host through useHost() (docs/app-architecture.md §5, §7, §9)."

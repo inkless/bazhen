@@ -132,6 +132,14 @@ const SIZE: Record<string, string> = {
   "apps/web/src/host/b.ts": SIZED,
 };
 
+// A folder's own stylesheet, which names nothing, beside an import that does bring a size hook in.
+const STYLED: Record<string, string> = {
+  "apps/web/src/screens/needs/a.ts": lines(
+    'import "./needs.css";',
+    'export { useMediaQuery } from "./media.ts";',
+  ),
+};
+
 // The module that builds the app, imported by the entry and tests alone.
 const ENTRY: Record<string, string> = {
   "apps/web/src/main.tsx": lines('export { createApp } from "./app.tsx";'),
@@ -167,7 +175,15 @@ const PACKAGES: Record<string, string> = {
   "apps/poc/src/k.ts": lines('export { a } from "../../web/src/client/a.ts";'),
 };
 
-const WEB_APP_FIXTURES = { ...LAYERED, ...LIBRARIES, ...SIZE, ...ENTRY, ...TESTS, ...PACKAGES };
+const WEB_APP_FIXTURES = {
+  ...LAYERED,
+  ...LIBRARIES,
+  ...SIZE,
+  ...STYLED,
+  ...ENTRY,
+  ...TESTS,
+  ...PACKAGES,
+};
 
 type Diagnostic = {
   code?: string;
@@ -328,6 +344,10 @@ describe("the new app's layers, run by oxlint", () => {
       "apps/web/src/shell/b.ts": ["9 no-restricted-globals"],
       "apps/web/src/host/b.ts": ["9 no-restricted-globals"],
     });
+  });
+
+  it("lets a screen import its own stylesheet, and still not a size hook", () => {
+    expect(lineHits(STYLED)).toEqual({ "apps/web/src/screens/needs/a.ts": [`2 ${IMPORT}`] });
   });
 
   it("lets only the entry and tests import the module that builds the app", () => {
