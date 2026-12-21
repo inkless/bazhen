@@ -430,11 +430,12 @@ Every new test must be shown to fail without the code it covers.
   the rule it broke, and one naming no file, `Renamed: <old title> -> <new title>`, says so. A
   SURVIVED or INVALID test that is a lost base test, moved or under a new title, is printed with
   the trailer it needs, in place of the control an INVALID test would otherwise ask for. A
-  renamed `describe` never made a test look new. Rust tests take no `Renamed:` trailer: a renamed
-  one is judged by mutants and can take a `Control:`, and one moved unchanged to another crate or
-  module takes a `Moved:` line (§ Controls for INVALID tests). On a branch that changes falsify, the
-  base's falsify reads the trailer as the base spells it, so a renamed or moved test there may
-  also need a real control.
+  renamed `describe` never made a test look new. A corpus case takes no trailer: falsify finds one
+  whose only change is a path by itself (§ The standards corpus's cases). Rust tests take no
+  `Renamed:` trailer: a renamed one is judged by mutants and can take a `Control:`, and one moved
+  unchanged to another crate or module takes a `Moved:` line (§ Controls for INVALID tests). On a
+  branch that changes falsify, the base's falsify reads the trailer as the base spells it, so a
+  renamed or moved test there may also need a real control.
 
 - **The standards corpus's cases.** The standards check's cases are data:
   `standards/corpus/<family>.toml`, each case an input tree and the findings the check gives for
@@ -462,8 +463,22 @@ Every new test must be shown to fail without the code it covers.
   checks the same tree. Nor does `uses`: the runner checks it against the lists its family reads
   but never feeds the lists to the check, so naming another list changes nothing the case
   checks, and a family that comes to read a list can have its cases name it without each
-  counting as new. A new case runs in the reverted worktree and is judged as any new test is: KILLED, SURVIVED (a `Guard:`) or INVALID (a `Control:` naming
-  `scripts/standards-corpus.test.ts › <name>`). The
+  counting as new. Nor is a case whose one change is one path renamed throughout, if the base's
+  check passes it. Falsify finds the rename from the two copies of the case, so it takes no
+  trailer. It pairs a path of the base's case, its base's tree included, that HEAD's lacks with
+  one HEAD's has that the base's lacks, less the segments they end in alike: a case's
+  old/src/a.ts and new/src/a.ts give old and new. A move up a level leaves one side empty, so it
+  is always judged new. The rename holds when the base's case, renamed, is HEAD's exactly, its
+  base's tree included, and the base's case names the new path nowhere. Renamed are the paths of
+  its tree and its findings, and, in its bodies, its findings' texts and its args' values, each
+  place that names the path as a path: as a folder followed by `/`, or as the whole renamed
+  path. A bare word never is, and nor are its family, its rules and the names of its args. Any
+  other change with the rename, even one character, leaves the case new. A renamed case runs in
+  the reverted worktree, as a moved one does, even on a branch with no source change to revert.
+  If the base's check passes it, falsify prints it as RENAMED with its two paths. If not, the
+  branch changed how the check treats the new path, and the case is judged as any new test is.
+  A new case runs in the reverted worktree and is judged as any new test is: KILLED, SURVIVED (a
+  `Guard:`) or INVALID (a `Control:` naming `scripts/standards-corpus.test.ts › <name>`). The
   runner's tests are its cases alone, never the calls in its source, so a change to how the
   runner runs a case, with no change to the corpus, is judged by nothing new: it must come with a
   change to `scripts/standards-corpus.faults.test.ts` that shows the new behaviour. The

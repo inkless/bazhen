@@ -1551,6 +1551,66 @@ fn fails_a_moved_case_the_base_never_reports_as_one_that_didn_t_pass_there() -> 
     })
 }
 
+/// A corpus case with no findings, its one file under `dir`.
+fn page_under(dir: &str) -> String {
+    format!("[[case]]\nname = \"page\"\nfiles = {{ \"{dir}/a.rs\" = \"\" }}\n")
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn runs_a_case_whose_one_change_is_a_path_renamed_at_the_base_and_takes_it_as_renamed_if_it_passes()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    judged(&(Some(0), true, true), |leg| {
+        let result = leg.corpus_branch(
+            &[(CORPUS, page_under("site/new"))],
+            "page",
+            &[("STUB_STATUS", "passed")],
+            &[],
+            &[(CORPUS, &page_under("site/old"))],
+        )?;
+        Ok((
+            result.status,
+            result.output.contains(&format!(
+                "RENAMED  {CORPUS_RUNNER} › page (its path site/old is site/new; the base passes it)"
+            )),
+            leg.log().contains(&format!(
+                "VITEST: exec vitest run --project unit {CORPUS_RUNNER}"
+            )),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn judges_a_renamed_case_the_base_fails_as_new_since_the_branch_changed_how_its_path_is_checked()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    judged(&(Some(0), true, false), |leg| {
+        let result = leg.corpus_branch(
+            &[
+                (SCRIPT, "export const s = 2;\n".to_owned()),
+                (CORPUS, page_under("site/new")),
+            ],
+            "page",
+            &[
+                ("STUB_SOURCE", SCRIPT),
+                ("STUB_STATUS", "failed"),
+                ("STUB_FAILURE", "AssertionError: no finding"),
+            ],
+            &[],
+            &[(CORPUS, &page_under("site/old"))],
+        )?;
+        Ok((
+            result.status,
+            result.output.contains(&format!(
+                "KILLED   {CORPUS_RUNNER} › page (its path site/old is site/new, and the base fails it)"
+            )),
+            result.output.contains("RENAMED  "),
+        ))
+    })
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn judges_a_case_whose_from_names_a_test_the_branch_kept_and_says_why_it_isn_t_moved() -> Result<()>

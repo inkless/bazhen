@@ -128,6 +128,14 @@ pub struct MovedCase {
     pub from: TestRef,
 }
 
+/// A corpus case whose one change is its path `from` renamed `to` throughout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenamedCase {
+    pub test: TestRef,
+    pub from: String,
+    pub to: String,
+}
+
 /// What falsify found of a branch, to say.
 #[derive(Debug)]
 pub struct Found<'a> {
@@ -138,6 +146,8 @@ pub struct Found<'a> {
     pub moved: &'a [MovedCase],
     /// The moved cases the base's check doesn't pass, each with what failed it.
     pub unmoved: &'a [(MovedCase, Option<String>)],
+    /// The renamed cases the base's check passes, so they check what the base's case did.
+    pub renamed: &'a [RenamedCase],
     pub rust: &'a Judgement,
     /// The Rust half's limit on one run, in ms.
     pub rust_timeout_ms: u64,
@@ -260,7 +270,7 @@ pub fn told(found: &Found<'_>) -> Told {
     told
 }
 
-/// Each verdict, and each moved case the base passes.
+/// Each verdict, and each moved or renamed case the base passes.
 fn verdict_lines(found: &Found<'_>) -> Vec<String> {
     let base: String = found.base.chars().take(12).collect();
     let mut out = vec![format!(
@@ -335,6 +345,14 @@ fn verdict_lines(found: &Found<'_>) -> Vec<String> {
             "  MOVED    {} (from {}; the base passes it)",
             named(&m.test),
             named(&m.from)
+        ));
+    }
+    for r in found.renamed {
+        out.push(format!(
+            "  RENAMED  {} (its path {} is {}; the base passes it)",
+            named(&r.test),
+            r.from,
+            r.to
         ));
     }
     out
@@ -546,6 +564,7 @@ mod tests {
             results,
             moved: &[],
             unmoved: &[],
+            renamed: &[],
             rust,
             rust_timeout_ms: 1500,
             messages,
@@ -657,12 +676,18 @@ mod tests {
             test: t("scripts/standards-corpus.test.ts", "case"),
             from: t("scripts/x.test.ts", "old"),
         }];
+        let renamed_case = [RenamedCase {
+            test: t("scripts/standards-corpus.test.ts", "page"),
+            from: "site/old".to_owned(),
+            to: "site/new".to_owned(),
+        }];
         let messages = "Control: a.test.ts › stopped: x -> y\n\
                         Control: b.test.ts › other: x -> y\n\
                         Control: c.test.ts › runs: x -> y\n";
         let renames = BTreeMap::new();
         let told = told(&Found {
             moved: &moved,
+            renamed: &renamed_case,
             ..found(&results, &rust, &renames, messages)
         });
         assert_eq!(
@@ -679,6 +704,7 @@ mod tests {
                     "           failed: spawn ENOENT",
                     "  SKIPPED  bazhen-x › m::left_out (Rust: nextest's default filter leaves it out, so falsify doesn't run it)",
                     "  MOVED    scripts/standards-corpus.test.ts › case (from scripts/x.test.ts › old; the base passes it)",
+                    "  RENAMED  scripts/standards-corpus.test.ts › page (its path site/old is site/new; the base passes it)",
                     "falsify: 2 of the change's 3 Rust mutants run (at most 100)",
                     "  INVALID  mutant m.rs:1: replace a (its run timed out after 1.5 s)",
                 ]

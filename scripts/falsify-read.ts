@@ -225,8 +225,16 @@ export type FileSides = {
   counterpart: string | null;
 };
 
-/** A changed corpus case: its name, its `from`, and why that doesn't show it moved, if it doesn't. */
-export type ChangedCase = { name: string; from: string | null; refusal: string | null };
+/**
+ * A changed corpus case: its name, its `from`, why that doesn't show it moved, if it doesn't, and
+ * the one path it renamed, if that is all that changed (`pathRenamed`).
+ */
+export type ChangedCase = {
+  name: string;
+  from: string | null;
+  refusal: string | null;
+  renamed: [string, string] | null;
+};
 
 /**
  * The corpus's cases that are new on the branch, read by the runner's own parser: a name the
@@ -245,14 +253,139 @@ export function corpusCases(
   if (typeof after === "string") return { side: "head", why: after };
   const before = readCorpus(base);
   if (typeof before === "string") return { side: "base", why: before };
-  const was = new Map(before.map((c) => [c.name, caseContent(c)]));
-  return after
-    .filter((c) => was.get(c.name) !== caseContent(c))
-    .map((c) => ({
-      name: c.name,
-      from: c.from ?? null,
-      refusal: c.from === undefined ? null : (movedRefusal(c, olds) ?? null),
-    }));
+  const was = new Map(before.map((c) => [c.name, c]));
+  return after.flatMap((c) => {
+    const old = was.get(c.name);
+    if (old !== undefined && caseContent(old) === caseContent(c)) return [];
+    const renamed = old === undefined ? null : pathRenamed(old, c);
+    const judged = renamed === null && c.from !== undefined;
+    return [
+      {
+        name: c.name,
+        from: c.from ?? null,
+        refusal: judged ? (movedRefusal(c, olds) ?? null) : null,
+        renamed,
+      },
+    ];
+  });
+}
+
+/** A regex of `text` itself. */
+const escaped = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** What may stand next to a path's segment within one: a longer name or a path around it. */
+const PATH_CHAR = String.raw`\p{L}\p{N}_.@-`;
+
+/** `path` where it stands as whole segments, not inside a longer name or path. */
+const asSegments = (path: string): RegExp =>
+  new RegExp(`(?<![/${PATH_CHAR}])${escaped(path)}(?![${PATH_CHAR}])`, "u");
+
+/** `path` where text names it as a path: a folder above a `/`, or, if `whole`, the path itself. */
+const inText = (path: string, whole: boolean): RegExp =>
+  new RegExp(`(?<![/${PATH_CHAR}])${escaped(path)}${whole ? `(?![${PATH_CHAR}])` : "(?=/)"}`, "gu");
+
+/** A rename of the paths `from` names, `from` itself and the paths below it, to `to`. */
+type Rename = { from: string; to: string; text: RegExp };
+
+/** `path` renamed if it is the rename's path or one below it. */
+const movedPath = ({ from, to }: Rename, path: string): string =>
+  path === from ? to : path.startsWith(`${from}/`) ? `${to}${path.slice(from.length)}` : path;
+
+/** `text` with each place it names the rename's path as a path renamed. */
+const movedText = ({ to, text: at }: Rename, text: string): string => text.replace(at, () => to);
+
+/** An arg's `value` with its texts and its tables' keys renamed as text. */
+function movedArg(rename: Rename, value: unknown): unknown {
+  if (typeof value === "string") return movedText(rename, value);
+  if (Array.isArray(value)) return value.map((item) => movedArg(rename, item));
+  if (typeof value !== "object" || value === null || value instanceof Date) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [movedText(rename, key), movedArg(rename, item)]),
+  );
+}
+
+/**
+ * Case `c` renamed: the paths of its tree and of its findings, and in its bodies, its findings'
+ * texts and items and its args, each place that names the path as a path. Never its family, its
+ * rules or the names of its args, which say what checks it, not what it checks.
+ */
+function renamedCase(c: CorpusCase, rename: Rename): CorpusCase {
+  const tree = <T>(t: Readonly<Record<string, T>>, body: (value: T) => T): Record<string, T> =>
+    Object.fromEntries(
+      Object.entries(t).map(([path, value]) => [movedPath(rename, path), body(value)]),
+    );
+  const text = (value: string) => movedText(rename, value);
+  return {
+    ...c,
+    args: Object.fromEntries(
+      Object.entries(c.args).map(([name, value]) => [name, movedArg(rename, value)]),
+    ),
+    files: tree(c.files, text),
+    own: tree(c.own, (body) => (body === null ? null : text(body))),
+    findings: c.findings.map((f) => ({
+      ...f,
+      file: movedPath(rename, f.file),
+      text: text(f.text),
+      ...(f.item === undefined ? {} : { item: text(f.item) }),
+    })),
+  };
+}
+
+/** Every string in `value`, and every table's key. */
+function textsIn(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(textsIn);
+  if (typeof value !== "object" || value === null || value instanceof Date) return [];
+  return Object.entries(value).flatMap(([key, item]) => [key, ...textsIn(item)]);
+}
+
+/** Every path a case has: its tree's, its base's included, and its findings'. */
+const pathsOf = (c: CorpusCase): string[] =>
+  [...new Set([...Object.keys(c.files), ...c.findings.map((f) => f.file)])].toSorted(byCodePoint);
+
+/** What a case checks, its whole tree included: its base's files as much as its own. */
+const checked = (c: CorpusCase): string =>
+  JSON.stringify([
+    caseContent(c),
+    Object.entries(c.files).toSorted(([a], [b]) => byCodePoint(a, b)),
+  ]);
+
+/** `a` and `b` without the segments they end in alike, or undefined when either is left empty. */
+function differing(a: string, b: string): [string, string] | undefined {
+  const [x, y] = [a.split("/"), b.split("/")];
+  while (x.length > 0 && y.length > 0 && x.at(-1) === y.at(-1)) {
+    x.pop();
+    y.pop();
+  }
+  return x.length === 0 || y.length === 0 ? undefined : [x.join("/"), y.join("/")];
+}
+
+/**
+ * The one path `head`, a case of `base`'s name, renamed throughout, when that is all that changed,
+ * or null. Each candidate pairs a path `base` has and `head` doesn't with one `head` has and `base`
+ * doesn't, its base's tree included, less the segments they end in alike: `apps/web/index.html`
+ * and `apps/poc/index.html` give `apps/web` to `apps/poc`. A move up a level leaves one side empty,
+ * so it is never one. A candidate holds when `base` renamed (`renamedCase`) checks exactly what
+ * `head` checks, its whole tree included, and `base` nowhere names the new path, so a rename never
+ * merges two paths.
+ */
+export function pathRenamed(base: CorpusCase, head: CorpusCase): [string, string] | null {
+  const [was, now] = [pathsOf(base), pathsOf(head)];
+  const gone = was.filter((path) => !now.includes(path));
+  const come = now.filter((path) => !was.includes(path));
+  const goal = checked(head);
+  const texts = textsIn([base.files, base.findings, base.args]);
+  for (const a of gone) {
+    for (const b of come) {
+      const pair = differing(a, b);
+      if (pair === undefined) continue;
+      const [from, to] = pair;
+      if (texts.some((text) => asSegments(to).test(text))) continue;
+      const rename = { from, to, text: inText(from, was.includes(from)) };
+      if (checked(renamedCase(base, rename)) === goal) return pair;
+    }
+  }
+  return null;
 }
 
 function readCorpus(corpus: Readonly<Record<string, string>>): CorpusCase[] | string {
@@ -275,7 +408,7 @@ function holds(literal: Literal, text: string): boolean {
   if (!fixed.includes("/") || !text.startsWith(fixed) || text.slice(fixed.length).includes("/")) {
     return false;
   }
-  const parts = [fixed, ...rest].map((part) => part.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const parts = [fixed, ...rest].map(escaped);
   return new RegExp(`^${parts.join("[^/]+")}$`, "su").test(text);
 }
 
