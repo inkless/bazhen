@@ -423,8 +423,12 @@ fake host, and subjects over a client with no daemon that answers each view it o
 says and each action as `answer` says, so the screen is given no props a story alone would use. A
 state only a press reaches, such as an action in flight or refused, is drawn by pressing it:
 `Pressed` in the story kit presses the buttons it names once they have drawn, and is `aria-busy`
-until they are answered. What draws only after a delay, such as a skeleton, is wrapped in
-`ShownOnce`, `aria-busy` until it shows, so it is never shot blank.
+until a turn after the last press. What draws only after a delay, such as a skeleton, is wrapped in
+`ShownOnce`, `aria-busy` until it shows, so it is never shot blank. So is an answer that draws in a
+render of its own, such as a refusal, which can come after `Pressed` is done. Both boxes are
+`visibility: hidden` while busy, so only the state a story ends in is ever painted. A frame
+painted half-way leaves Chrome re-rastering part of a tile over it, and an edge can then shade one
+way or the other from run to run.
 
 The index shows the chosen story twice, in a light pane and a dark pane, each a `color-scheme` of
 its own. _Coarse input_ sets the tokens of `@media (pointer: coarse)` on both, so finger sizes
@@ -453,7 +457,8 @@ leaves them out, and they refuse to run wherever the renderer's marker is missin
 once it is ready, nothing in it is `aria-busy` and every face the page asked for has loaded, with
 motion reduced and the place and device set (`tests/e2e/gallery.config.ts`) and the clock fixed
 (the spec). So a story that waits on something before it draws, as the terminal well waits on its
-faces, is `aria-busy` until then. Each story is a test of its own, named from the story files as
+faces, is `aria-busy` until then, and one that reaches its state through steps in between hides
+them with the story kit's boxes rather than letting them paint. Each story is a test of its own, named from the story files as
 the spec loads, and a test checks that list against the gallery's.
 
 In e2e and in the renderer, axe checks every story in both schemes at both widths with the
