@@ -292,7 +292,7 @@ tabs. The proof of concept's one-pane layout follows the compact class. Screens 
 they're given; a component still uses CSS media and container queries to draw itself at a size. The
 page is sized to what the window shows and never scrolls; each region scrolls inside itself.
 
-**Focus, keys and overlays.** `shell/` owns the app's key registry, names the regions (rail,
+**Focus, keys and overlays.** `shell/` owns the app's key registry (`shell/keys/`), names the regions (rail,
 centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one overlay root and the
 `Toasts` region. Screens register keys with `useAppKey`. While a modal is open every app key stands
 down, and Escape and the dialog's own keys answer it.
