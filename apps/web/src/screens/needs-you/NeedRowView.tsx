@@ -20,6 +20,10 @@ export function failureOf(error: unknown): string {
   return typeof problem.message === "string" ? problem.message : FAILED;
 }
 
+/** Whom a row is about, for words away from it: its agent, else what it says, quoted. */
+export const whose = (row: NeedRow): string =>
+  row.agentLabel ?? `\u201c${row.device?.name ?? row.summary}\u201d`;
+
 export const pairedFrom = (device: NoticeDevice): string =>
   device.address === null ? device.origin : `${device.origin} from ${device.address}`;
 
@@ -62,8 +66,9 @@ function useAttempt(row: NeedRow, actions: NeedActions) {
 }
 
 /**
- * Says a refused attempt in a toast that stays, with a try again under the same key, made on the
- * row as it is then. It closes once the attempt is tried again or replaced, or the row goes.
+ * Says a refused attempt in a toast that stays, naming whom its row is about, with a try again
+ * under the same key, made on the row as it is then. It closes once the attempt is tried again or
+ * replaced, or the row goes.
  */
 function useRefusalToast(current: Attempt | null, row: NeedRow, start: (next: Attempt) => void) {
   const { show, close } = useToast();
@@ -75,7 +80,7 @@ function useRefusalToast(current: Attempt | null, row: NeedRow, start: (next: At
   useEffect(() => {
     if (refused === null) return undefined;
     const words = refused.failure;
-    const key = show(`${refused.label} didn't go through.`, {
+    const key = show(`${refused.label} didn't go through for ${whose(refused.row)}.`, {
       failure: true,
       detail: words === null || words === FAILED ? undefined : words,
       action: {

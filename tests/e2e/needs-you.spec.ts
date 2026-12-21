@@ -109,7 +109,7 @@ test("says the daemon's refusal of an answer in a toast, and gives the row its a
   await row.getByRole("button", { name: "Allow" }).click();
   // In the toasts' region, which React Aria names by how many it holds, not on the row.
   const refusal = page.getByRole("region", { name: /^\d+ notifications?\.$/ }).getByRole("alert");
-  await expect(refusal).toContainText("Allow didn't go through.");
+  await expect(refusal).toContainText("Allow didn't go through for");
   await expect(refusal).toContainText(`attention item ${approval.id} is not open`);
   await expect(row.getByRole("button", { name: "Allow" })).toBeEnabled();
 

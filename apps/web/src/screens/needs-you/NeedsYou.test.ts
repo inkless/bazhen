@@ -173,7 +173,7 @@ describe("NeedsYouScreen", () => {
     await press("Try again", toastRegion());
     const keys = keysOf(fake.sent);
     expect([said, offered, keys.length, new Set(keys).size]).toEqual([
-      ["Dismiss didn't go through."],
+      ["Dismiss didn't go through for api."],
       false,
       2,
       1,
@@ -186,7 +186,7 @@ describe("NeedsYouScreen", () => {
     await press("Dismiss");
     const said = refusals();
     act(() => fake.changes(sub(1), [{ op: "drop", list: "open", id: "a" }]));
-    expect([said, refusals()]).toEqual([["Dismiss didn't go through."], []]);
+    expect([said, refusals()]).toEqual([["Dismiss didn't go through for api."], []]);
   });
 
   it("sends a reply's text", async () => {
@@ -227,6 +227,19 @@ describe("NeedsYouScreen", () => {
     const shown = text("[data-need] .need-summary");
     await press("Dismiss");
     expect([shown, posted(fake.sent)]).toEqual([["Pixel"], [["/v1/notices/n/dismiss", {}]]]);
+  });
+
+  it("names the device of a notice whose dismissal is refused, as it has no agent", async () => {
+    const { fake, sub, press } = screen(refused);
+    const notice = needRow("n", {
+      source: "notice",
+      agentLabel: null,
+      device: DEVICE,
+      actions: ["dismiss"],
+    });
+    act(() => fake.view(sub(1), needsBody([notice])));
+    await press("Dismiss");
+    expect(refusals()).toEqual(["Dismiss didn't go through for \u201cPixel\u201d."]);
   });
 
   it("tells a device that can't dismiss a notice where it can", () => {
