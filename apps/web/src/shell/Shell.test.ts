@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fakeSubjects } from "../subjects/subjects.fixture.ts";
 import { navigate } from "./router.tsx";
 import type { Route } from "./routes.ts";
+import { ScrollPane } from "./ScrollPane.tsx";
 import { type Screens, Shell } from "./Shell.tsx";
 
 /** A screen naming the route it was given, params and all. */
@@ -16,6 +17,17 @@ const SCREENS: Screens = {
   tasks: named,
   task: named,
   settings: named,
+};
+
+/** A screen naming its route, as `named` does, inside a scroll pane. */
+const inPane = (route: Route) => createElement(ScrollPane, { label: "List" }, named(route));
+const PANED: Screens = {
+  "needs-you": inPane,
+  agent: inPane,
+  shell: inPane,
+  tasks: inPane,
+  task: inPane,
+  settings: inPane,
 };
 
 const roots: Root[] = [];
@@ -34,7 +46,7 @@ afterEach(() => {
 });
 
 /** The shell at `path`, over fake stores, drawn into the document. */
-function openShell(path: string) {
+function openShell(path: string, screens = SCREENS) {
   window.history.replaceState(null, "", path);
   const entries = window.history.length;
   const container = document.body.appendChild(document.createElement("div"));
@@ -43,9 +55,7 @@ function openShell(path: string) {
   const root = createRoot(container);
   roots.push(root);
   const fake = fakeSubjects();
-  act(() =>
-    root.render(createElement(fake.Provide, null, createElement(Shell, { screens: SCREENS }))),
-  );
+  act(() => root.render(createElement(fake.Provide, null, createElement(Shell, { screens }))));
   /** What the centre shows: the screen's, or the shell's own not-found state. */
   const centre = () =>
     (container.querySelector("main output") ?? container.querySelector("main .empty-state"))
@@ -368,15 +378,23 @@ describe("the shell's page", () => {
   });
 });
 
-/** Where focus is: the centre, a control by what it says, or the page. */
+/** Where focus is: the centre, a screen's scroll pane, a control by what it says, or the page. */
 const focused = () => {
   const active = document.activeElement;
-  return active === null || active === document.body
-    ? "page"
-    : active.tagName === "MAIN"
-      ? "centre"
-      : said(active);
+  if (active === null || active === document.body) return "page";
+  if (active.tagName === "MAIN") return "centre";
+  return active.getAttribute("role") === "region" ? "pane" : said(active);
 };
+
+/** Presses F6 where focus is, as the landmarks' own key. */
+function f6() {
+  const target = document.activeElement ?? document.body;
+  act(() => {
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "F6", bubbles: true, cancelable: true }),
+    );
+  });
+}
 
 /** Lets React Aria take its turn after focus leaves, and the shell its own after. */
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
@@ -389,6 +407,15 @@ describe("the shell's focus", () => {
     act(() => navigate({ name: "settings" }));
     seen.push(focused());
     expect(seen).toEqual(["page", "centre"]);
+  });
+
+  it("puts focus on the screen's scroll pane when a move leaves it on the page", () => {
+    resize(1280, 800);
+    openShell("/tasks", PANED);
+    const seen = [focused()];
+    act(() => navigate({ name: "settings" }));
+    seen.push(focused());
+    expect(seen).toEqual(["page", "pane"]);
   });
 
   it("leaves focus on a control a move keeps", () => {
@@ -409,6 +436,34 @@ describe("the shell's focus", () => {
     await settle();
     seen.push(focused());
     expect(seen).toEqual(["dialog", "centre"]);
+  });
+
+  it("puts focus on the screen's scroll pane when the sheet that held it is no longer drawn", async () => {
+    resize(1000, 800);
+    const { container } = openShell("/tasks", PANED);
+    act(() => press(container, ".bz-shell-bar button", "Details"));
+    act(() => document.querySelector<HTMLElement>('.sheet [role="dialog"]')?.focus());
+    const seen = [document.activeElement?.getAttribute("role")];
+    act(() => resize(1280, 800));
+    await settle();
+    seen.push(focused());
+    expect(seen).toEqual(["dialog", "pane"]);
+  });
+
+  it("puts focus on the centre when F6 comes to it on a screen with no scroll pane", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks");
+    act(() => container.querySelector<HTMLElement>("nav a")?.focus());
+    f6();
+    expect(focused()).toBe("centre");
+  });
+
+  it("puts focus on the screen's scroll pane when F6 comes to the centre", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks", PANED);
+    act(() => container.querySelector<HTMLElement>("nav a")?.focus());
+    f6();
+    expect(focused()).toBe("pane");
   });
 });
 

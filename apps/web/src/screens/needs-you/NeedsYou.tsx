@@ -5,6 +5,7 @@ import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useEffect, useState } from "react";
 import { useHost } from "../../host/hooks.ts";
 import type { NotifyPermission } from "../../host/host.ts";
+import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import { type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
 import { ClosedRowView, NeedRowView } from "./NeedRowView.tsx";
 import "./needs-you.css";
@@ -80,8 +81,7 @@ export function NeedsYouScreen({ now }: { now?: number }) {
         <p className="needs-you-scope">All projects, most urgent first</p>
         <NotifyControl />
       </header>
-      {/* Focusable, so the keys that scroll a page scroll the list. */}
-      <div className="needs-you-scroll" role="region" aria-label="What needs you" tabIndex={0}>
+      <ScrollPane label="Open and closed needs">
         <div className="needs-you-body">
           {needs.status === "error" && <ErrorState message={needs.error.message} />}
           {shown === undefined ? (
@@ -101,7 +101,7 @@ export function NeedsYouScreen({ now }: { now?: number }) {
             </>
           )}
         </div>
-      </div>
+      </ScrollPane>
     </section>
   );
 }
