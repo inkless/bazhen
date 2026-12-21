@@ -123,3 +123,24 @@ const same = (a: AppViewport, b: AppViewport | null) =>
   a.height === b.height &&
   a.keyboard === b.keyboard &&
   a.typing === b.typing;
+
+/**
+ * The layout a window gets, by the `size-class` tokens (docs/standards/ui.md): `compact` under 600px wide or 500px tall,
+ * one region at a time; `medium` under 840px; `expanded` under 1200px; `large` from there. The
+ * widths are the `size-class` tokens'.
+ */
+export type SizeClass = "compact" | "medium" | "expanded" | "large";
+
+/** Where each class past `compact` starts, in CSS pixels: the `size-class` tokens. */
+export const SIZE_CLASS_FROM = { medium: 600, expanded: 840, large: 1200 } as const;
+
+/** Under this height, in CSS pixels, a window is `compact` whatever its width. */
+export const COMPACT_UNDER_HEIGHT = 500;
+
+/** The size class of a window `width` by `height` CSS pixels. */
+export function sizeClass(width: number, height: number): SizeClass {
+  if (width < SIZE_CLASS_FROM.medium || height < COMPACT_UNDER_HEIGHT) return "compact";
+  if (width < SIZE_CLASS_FROM.expanded) return "medium";
+  if (width < SIZE_CLASS_FROM.large) return "expanded";
+  return "large";
+}

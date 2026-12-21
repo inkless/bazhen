@@ -64,9 +64,8 @@ layout, not to the look. Breakpoints are `size-class.medium`, `expanded` and `la
 1200), written as numbers in a media query, which can't read a custom property. The standards
 check holds every width feature written in apps/poc, in a stylesheet or in a script's or markup's
 string, to one of them in px; one it can't read as a number, such as `var()` or `${…}`, fails.
-Two wait for the app shell's medium layout and are named in the check, in the two files that write
-them: the one-pane layout below 700px and the dock beside the TUI from 70rem. A height query has
-no class.
+One waits for the new app's agent screen and is named in the check, in the two files that write
+it: the dock beside the TUI from 70rem. A height query has no class.
 
 - **Type**: screens use a role, never a step of `font.size` or `font.weight`. A role
   (`typography.tag`, `kbd`, `caption`, `label-sm`, `label`, `code`, `code-block`, `body`,
@@ -482,7 +481,7 @@ below the fold. So:
   what the user sees. A pinch and a drag in a text field are left alone, and so is a drag's
   first 10px where anything scrolls either way, since a swipe can lean the wrong way at first.
   React Aria's modals and popovers prevent it themselves.
-- Under 700px wide, or 500px tall (`ONE_PANE`, `apps/poc/src/shells/layout.ts`), the app shows
+- Under 600px wide, or 500px tall (`ONE_PANE`, `apps/poc/src/shells/layout.ts`), the app shows
   one thing at a time: the fleet, or what was opened from it under the Fleet, Inbox and Tasks
   links. The app's header, the daemon's details, the launch form and the attach commands are on
   the fleet screen, or a wider one, only there; an agent's TUI and its shells are tabs, not one

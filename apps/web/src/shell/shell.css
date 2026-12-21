@@ -1,8 +1,57 @@
+/* The regions by size class (docs/app-architecture.md §7), at the mockup's widths: layout
+   constants, not tokens. The fleet rail is 340px when large and 312px when expanded; Details
+   beside the work 372px. Under large, Details is a 420px sheet; under expanded, the rail is a
+   344px drawer too; compact is one column of tabs. */
+/* The page is the part of the window the user sees, and the document never scrolls: a soft
+   keyboard shortens it (`--app-top`, `--app-height`, from script) rather than covering it, and
+   only a region whose content is longer than it scrolls, inside itself. */
+:root {
+  --app-top: 0px;
+  --app-height: 100dvh;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .bz-shell {
+  position: fixed;
+  inset-inline: 0;
+  top: var(--app-top);
+  height: var(--app-height);
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  block-size: 100dvh;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
   background: var(--color-bg);
+}
+
+.bz-shell[data-size="large"] {
+  grid-template-columns: 340px minmax(0, 1fr) 372px;
+}
+
+.bz-shell[data-size="expanded"] {
+  grid-template-columns: 312px minmax(0, 1fr);
+}
+
+/* The app's two sheets, whose overlay sits outside the frame: the fleet's drawer, and Details. */
+.sheet[data-position="left"] {
+  width: min(344px, 100%);
+}
+
+.sheet[data-position="right"] {
+  width: min(420px, 100%);
+}
+
+.bz-shell-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-8);
 }
 
 .bz-shell-rail {

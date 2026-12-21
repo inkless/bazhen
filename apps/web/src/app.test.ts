@@ -76,7 +76,7 @@ function openPage(path: string) {
   const root = createRoot(container);
   roots.push(root);
   act(() => root.render(createElement(app.Page)));
-  const centre = () => container.querySelector("main")?.textContent ?? "";
+  const centre = () => container.querySelector("main .empty-state")?.textContent ?? "";
   return { root, badges: host.badges, centre };
 }
 

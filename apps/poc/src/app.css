@@ -180,7 +180,7 @@ body {
  * the launch form and the attach commands are on the fleet screen, or a wider one, only. An
  * agent's dock puts its shells' tabs beside its own header rather than under it.
  */
-@media (width < 700px), (height < 500px) {
+@media (width < 600px), (height < 500px) {
   .dashboard {
     grid-template-columns: 1fr;
     grid-template-rows: auto minmax(0, 1fr);

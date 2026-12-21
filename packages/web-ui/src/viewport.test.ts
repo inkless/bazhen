@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { followViewport, SETTLE_MS, TYPING_HELD_MS, type AppViewport } from "./viewport.ts";
+import {
+  type AppViewport,
+  followViewport,
+  SETTLE_MS,
+  sizeClass,
+  TYPING_HELD_MS,
+} from "./viewport.ts";
 
 /** A window and its visual viewport the test moves, and where focus is. */
 function fakeWindow(innerWidth: number, innerHeight: number) {
@@ -180,5 +186,23 @@ describe("the app's viewport", () => {
     const applied: AppViewport[] = [];
     followViewport({ ...window, visualViewport: null }, focus, (v) => applied.push(v));
     expect(applied).toEqual([]);
+  });
+});
+
+describe("the size class", () => {
+  it("steps at 600, 840 and 1200 wide", () => {
+    expect([599, 600, 839, 840, 1199, 1200, 2560].map((width) => sizeClass(width, 900))).toEqual([
+      "compact",
+      "medium",
+      "medium",
+      "expanded",
+      "expanded",
+      "large",
+      "large",
+    ]);
+  });
+
+  it("is compact under 500 tall, however wide", () => {
+    expect([499, 500].map((height) => sizeClass(1280, height))).toEqual(["compact", "large"]);
   });
 });

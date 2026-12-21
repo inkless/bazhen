@@ -314,6 +314,23 @@ async function closeAgent(page: Page, id: string): Promise<void> {
   });
 }
 
+test("shows the fleet beside the agent from the medium class, 600px wide, with no page scroll", async ({
+  browser,
+}) => {
+  const page = await (
+    await browser.newContext({ viewport: { width: 640, height: 900 } })
+  ).newPage();
+  await page.goto(`/#/agent/${agentId}`);
+  await dismissThemeNotice(page);
+  const fleet = page.getByRole("navigation", { name: "fleet" });
+  const centre = page.locator(".dashboard .centre");
+  await expect(fleet).toBeVisible();
+  await expect(centre).toBeVisible();
+  const [rail, beside] = await Promise.all([fleet.boundingBox(), centre.boundingBox()]);
+  expect((rail?.x ?? 0) + (rail?.width ?? 0)).toBeLessThanOrEqual(beside?.x ?? 0);
+  await expect.poll(() => overflow(page)).toEqual({ down: 0, across: 0 });
+});
+
 test("fits a 40-character name on a phone, wherever the agent is shown", async ({ browser }) => {
   const page = await (await browser.newContext(IPHONE.options)).newPage();
   await page.goto("/");

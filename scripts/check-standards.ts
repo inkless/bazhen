@@ -328,15 +328,14 @@ export function sizeClasses(css: string): Map<string, number> {
 }
 
 /**
- * Width queries that break where no size class does, by the files that write them, kept until the
- * app shell has a layout for the medium class: the one-pane layout below 700px, which then moves
- * to the compact class, and the dock beside the TUI from 70rem, decided with that layout. Each is
- * written in app.css and again in shells/layout.ts, whose matchMedia follows it.
+ * Width queries that break where no size class does, by the files that write them: the dock
+ * beside the TUI from 70rem, kept until the new app's agent screen decides where its dock goes.
+ * It is written in app.css and again in shells/layout.ts, whose matchMedia follows it.
  */
 const BREAKPOINT_EXCEPTIONS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
   ["apps/poc/src/app.css", "apps/poc/src/shells/layout.ts"].map((file) => [
     file,
-    new Set(["(width < 700px)", "(min-width: 70rem)"]),
+    new Set(["(min-width: 70rem)"]),
   ]),
 );
 /** A parenthesised group holding no quote, and at most one level of parentheses, as `calc(…)`. */

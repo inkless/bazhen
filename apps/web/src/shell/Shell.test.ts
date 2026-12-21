@@ -8,7 +8,7 @@ import type { Route } from "./routes.ts";
 import { type Screens, Shell } from "./Shell.tsx";
 
 /** A screen naming the route it was given, params and all. */
-const named = (route: Route) => JSON.stringify(route);
+const named = (route: Route) => createElement("output", null, JSON.stringify(route));
 const SCREENS: Screens = {
   "needs-you": named,
   agent: named,
@@ -19,7 +19,16 @@ const SCREENS: Screens = {
 };
 
 const roots: Root[] = [];
+
+/** Sizes the window `width` by `height`, telling the page as a resize would. */
+function resize(width: number, height: number) {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
+  window.dispatchEvent(new Event("resize"));
+}
+
 afterEach(() => {
+  resize(1024, 768);
   for (const root of roots.splice(0)) act(() => root.unmount());
   document.body.replaceChildren();
 });
@@ -33,7 +42,10 @@ function openShell(path: string) {
   roots.push(root);
   const { Provide } = fakeSubjects();
   act(() => root.render(createElement(Provide, null, createElement(Shell, { screens: SCREENS }))));
-  const centre = () => container.querySelector("main")?.textContent ?? "";
+  /** What the centre shows: the screen's, or the shell's own not-found state. */
+  const centre = () =>
+    (container.querySelector("main output") ?? container.querySelector("main .empty-state"))
+      ?.textContent ?? "";
   return { centre, entries, container };
 }
 
@@ -70,5 +82,79 @@ describe("the shell", () => {
       { name: "agent", id: "a 1" },
       { name: "settings" },
     ]);
+  });
+});
+
+/** The shell's landmarks and controls that show in `container`, by role and name. */
+function regions(container: HTMLElement) {
+  const found = (selector: string) =>
+    [...container.querySelectorAll(selector)].map(
+      (e) =>
+        `${e.tagName.toLowerCase()}:${e.getAttribute("aria-label") ?? (e.tagName === "MAIN" ? "" : e.textContent)}`,
+    );
+  return found('nav, main, aside, [role="tablist"], [role="tab"], .bz-shell-bar button');
+}
+
+describe("the shell's layout", () => {
+  it("sets the rail, the centre and Details side by side when large", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks");
+    expect(regions(container)).toEqual(["nav:Rail", "main:", "aside:Details"]);
+  });
+
+  it("puts Details in a sheet, opened from the centre, when expanded", () => {
+    resize(1000, 800);
+    const { container } = openShell("/tasks");
+    expect(regions(container)).toEqual(["nav:Rail", "main:", "button:Details"]);
+  });
+
+  it("puts the rail in a drawer too, opened from the centre, when medium", () => {
+    resize(700, 800);
+    const { container } = openShell("/tasks");
+    expect(regions(container)).toEqual(["main:", "button:Fleet", "button:Details"]);
+  });
+
+  it("shows one region at a time under tabs when compact, the screen first, beside its tabs", () => {
+    resize(390, 844);
+    const { container, centre } = openShell("/tasks");
+    expect([regions(container), centre()]).toEqual([
+      ["div:Regions", "div:Needs you", "div:Fleet", "div:Tasks", "main:", "aside:Details"],
+      expect.stringContaining('{"name":"tasks"}'),
+    ]);
+  });
+
+  it("follows the window as it changes class", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks");
+    const seen = [regions(container).length];
+    act(() => resize(390, 844));
+    seen.push(regions(container).length);
+    act(() => resize(1280, 400));
+    seen.push(regions(container).length);
+    expect(seen).toEqual([3, 6, 6]);
+  });
+});
+
+describe("the shell's page", () => {
+  it("takes the height the visual viewport shows, as a soft keyboard leaves it", () => {
+    const shown = {
+      height: 400,
+      offsetTop: 0,
+      scale: 1,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    };
+    resize(390, 844);
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: shown });
+    try {
+      openShell("/tasks");
+      const root = document.documentElement;
+      expect([
+        root.style.getPropertyValue("--app-height"),
+        root.hasAttribute("data-keyboard"),
+      ]).toEqual(["400px", true]);
+    } finally {
+      Object.defineProperty(window, "visualViewport", { configurable: true, value: null });
+    }
   });
 });

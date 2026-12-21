@@ -25,3 +25,32 @@ test("the new app says when no screen is at an address", async ({ page }) => {
   await page.goto(`${appPage()}/nowhere`);
   await expect(page.getByRole("main")).toContainText("Nothing is at this address.");
 });
+
+/** The regions the new app shows at each size class, by docs/app-architecture.md §7. */
+const LAYOUTS = [
+  { size: "compact", width: 390, height: 844, rail: 0, details: 1, tabs: 1 },
+  { size: "medium", width: 700, height: 900, rail: 0, details: 0, tabs: 0 },
+  { size: "expanded", width: 1000, height: 900, rail: 1, details: 0, tabs: 0 },
+  { size: "large", width: 1280, height: 800, rail: 1, details: 1, tabs: 0 },
+] as const;
+
+for (const { size, width, height, ...shown } of LAYOUTS) {
+  test(`the new app lays out its regions when ${size}, ${width}px wide, with no page scroll`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${appPage()}/tasks`);
+    await expect(page.getByRole("main")).toBeVisible();
+    await expect
+      .poll(async () => ({
+        rail: await page.getByRole("navigation", { name: "Rail" }).count(),
+        details: await page.getByRole("complementary", { name: "Details" }).count(),
+        tabs: await page.getByRole("tablist", { name: "Regions" }).count(),
+        scroll: await page.evaluate<number[]>(`(() => {
+          const doc = document.documentElement;
+          return [doc.scrollHeight - doc.clientHeight, doc.scrollWidth - doc.clientWidth];
+        })()`),
+      }))
+      .toEqual({ ...shown, scroll: [0, 0] });
+  });
+}
