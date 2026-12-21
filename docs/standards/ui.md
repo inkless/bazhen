@@ -285,8 +285,8 @@ segmented control's choice is a raised thumb on a `surface.rail` track instead.
   `destructive` draws the confirm as `danger`, for an action that ends or discards something:
   closing, removing or cancelling, not one that starts it again.
 - `Sheet` for a panel that slides in from an edge (`start`, `end` or `bottom`) over the page, such
-  as Details on a phone: a modal dialog named by its heading, with a close button. Under reduced
-  motion it is at its edge as it opens, with no slide.
+  as Details on a phone: a modal dialog named by its heading, with a secondary "Close" `Button`.
+  Under reduced motion it is at its edge as it opens, with no slide.
 - `Tabs` for a list shown one panel at a time, such as an agent's shells in a tabbed dock: arrow
   keys move between tabs, and only the selected tab's panel is drawn, so a hidden terminal never
   streams.

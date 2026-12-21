@@ -7,7 +7,7 @@ import {
   SheetOverlay,
   SheetTrigger,
 } from "react-aria-components";
-import { IconButton } from "./Button.tsx";
+import { Button } from "./Button.tsx";
 import type { Opening } from "./Dialog.tsx";
 import { useScrollFocus } from "./scroll-focus.ts";
 import { toEdge } from "./sheet-edge.ts";
@@ -45,7 +45,7 @@ export function Sheet({ trigger, isOpen, onOpenChange, title, children, side }: 
                 <Heading slot="title" className="dialog-title">
                   {title}
                 </Heading>
-                <IconButton slot="close" icon="x" aria-label="Close" />
+                <Button slot="close">Close</Button>
               </div>
               <div className="sheet-body" {...body}>
                 {children}
