@@ -141,16 +141,17 @@ impl Reads<'_> {
 
     /// Every open notice, and the latest `closed` closed.
     fn notice_needs(self, viewer: ViewerClass, closed: u32) -> Result<Vec<Need>, ViewError> {
-        let mut statement = self.0.prepare(
+        let mut statement = self.0.prepare(&format!(
             "SELECT n.id, n.kind, n.state, n.close_reason, n.summary, opened.ts,
                n.created_event_id, shut.ts, n.updated_event_id, n.device_id, n.device_name,
-               n.device_origin, n.device_address, n.closed_from_device IS NOT NULL
+               n.device_origin, n.device_address, n.closed_from_device IS NOT NULL, {}
              FROM notices n JOIN events opened ON opened.id = n.created_event_id
                JOIN events shut ON shut.id = n.updated_event_id
              WHERE n.state = 'open' OR n.id IN (
                SELECT id FROM notices WHERE state = 'closed'
                ORDER BY updated_event_id DESC LIMIT ?)",
-        )?;
+            needs::DEVICE_REVOKED
+        ))?;
         let rows = statement
             .query_map([closed], |row| {
                 let device = match row.get::<_, Option<String>>(9)? {
@@ -169,6 +170,7 @@ impl Reads<'_> {
                     closed_event: row.get(8)?,
                     device,
                     from_a_shell: row.get(13)?,
+                    device_revoked: row.get(14)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -310,6 +312,7 @@ struct NoticeRow {
     closed_event: i64,
     device: Option<(String, String, String, Option<String>)>,
     from_a_shell: bool,
+    device_revoked: bool,
 }
 
 fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
@@ -320,7 +323,8 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
     };
     let reopenable = !row.open
         && viewer == ViewerClass::Owner
-        && needs::notice_reopens("closed", row.close_reason.as_deref());
+        && needs::notice_reopens("closed", row.close_reason.as_deref())
+        && !row.device_revoked;
     let close_text = if row.open {
         None
     } else {

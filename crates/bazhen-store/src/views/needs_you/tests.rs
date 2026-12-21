@@ -443,7 +443,7 @@ fn marks_only_an_open_approval_or_question_with_nothing_to_do_here_as_answered_i
 }
 
 #[test]
-fn offers_to_open_again_only_what_was_dismissed_and_a_notice_only_to_the_owner() {
+fn offers_to_open_again_only_what_was_dismissed_and_a_notice_only_to_the_owner_its_device_kept() {
     let f = Fixture::new("reopenable");
     let agent = f.agent(1, Some("lead"), "running");
     let dismissed = f.item(1, &agent, "escalation", 1);
@@ -455,14 +455,31 @@ fn offers_to_open_again_only_what_was_dismissed_and_a_notice_only_to_the_owner()
     let put_away = f.notice(1, "device_paired", Some(&device), 6);
     let tablet = f.device(2, "tablet");
     let revoked = f.notice(2, "device_paired", Some(&tablet), 7);
+    let laptop = f.device(3, "laptop");
+    let gone_since = f.notice(3, "device_paired", Some(&laptop), 8);
     f.close_item(&dismissed, Some("dismissed"), 10);
     f.close_item(&answered, Some("answered"), 11);
     f.close_item(&replied, Some("replied"), 12);
     f.close_item(&unsaid, None, 13);
     f.close_notice(&put_away, "dismissed", Some(&device), 14);
     f.close_notice(&revoked, "revoked", None, 15);
+    f.close_notice(&gone_since, "dismissed", None, 16);
+    f.store
+        .db
+        .execute(
+            "UPDATE devices SET revoked_at = ?1 WHERE id = ?2",
+            (at(17), &laptop),
+        )
+        .unwrap();
     let rows = [
-        &dismissed, &answered, &replied, &unsaid, &put_away, &revoked, &open,
+        &dismissed,
+        &answered,
+        &replied,
+        &unsaid,
+        &put_away,
+        &revoked,
+        &gone_since,
+        &open,
     ];
     let offered = |viewer: ViewerClass| {
         let view = f.view(viewer, 20).unwrap();
@@ -471,11 +488,11 @@ fn offers_to_open_again_only_what_was_dismissed_and_a_notice_only_to_the_owner()
     };
     assert_eq!(
         offered(ViewerClass::Owner),
-        [true, false, false, false, true, false, false]
+        [true, false, false, false, true, false, false, false]
     );
     assert_eq!(
         offered(ViewerClass::Device),
-        [true, false, false, false, false, false, false]
+        [true, false, false, false, false, false, false, false]
     );
 }
 
