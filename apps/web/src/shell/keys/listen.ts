@@ -12,6 +12,8 @@ export interface AppKeyHandlers {
   handler(action: string): (() => void) | undefined;
   /** Whether `action`'s handler answers while a modal is open. */
   inModal(action: string): boolean;
+  /** Calls `listener` whenever a handler is registered or unregistered, until the answer is called. */
+  subscribe(listener: () => void): () => void;
 }
 
 /**
@@ -22,6 +24,10 @@ export interface AppKeyHandlers {
 export function appKeyHandlers(report: (problem: string) => void): AppKeyHandlers {
   const registered = new Map<string, { readonly run: () => void; readonly inModal: boolean }[]>();
   const reported = new Set<string>();
+  const listeners = new Set<() => void>();
+  const changed = () => {
+    for (const listener of listeners) listener();
+  };
   return {
     register(action, handler, inModal = false) {
       const entry = { run: handler, inModal };
@@ -31,14 +37,22 @@ export function appKeyHandlers(report: (problem: string) => void): AppKeyHandler
         report(`Two parts of the app handle the app key "${action}" at once.`);
       }
       registered.set(action, [...stack, entry]);
+      changed();
       return () => {
         const left = (registered.get(action) ?? []).filter((e) => e !== entry);
         if (left.length === 0) registered.delete(action);
         else registered.set(action, left);
+        changed();
       };
     },
     handler: (action) => registered.get(action)?.at(-1)?.run,
     inModal: (action) => registered.get(action)?.at(-1)?.inModal === true,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
   };
 }
 

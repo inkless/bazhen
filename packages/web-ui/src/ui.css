@@ -420,6 +420,195 @@ pre {
   margin-top: var(--space-16);
 }
 
+/* Go to hangs from the top, so its list grows down from under the field as it is typed in. */
+.command-palette-overlay {
+  place-items: start center;
+  padding: 72px var(--space-16) 38px;
+}
+
+.command-palette {
+  width: min(100%, 600px);
+  border-color: var(--color-border);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+}
+
+.command-palette-dialog {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+}
+
+.command-palette-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-10);
+  border-bottom: var(--stroke-hairline) solid var(--color-border);
+}
+
+.command-palette-chip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-6);
+  height: var(--size-control);
+  padding: 0 var(--space-8) 0 var(--space-10);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-selected);
+  color: var(--color-accent);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+  white-space: nowrap;
+}
+
+.command-palette-chip > .icon {
+  color: var(--color-text-muted);
+}
+
+.command-palette-chip[data-focus-visible] {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.command-palette-field {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.command-palette-input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 var(--space-12);
+  border: var(--stroke-hairline) solid var(--color-border-strong);
+  border-radius: var(--radius-m);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: var(--typography-field);
+  letter-spacing: var(--typography-field-letter-spacing);
+}
+
+.command-palette-input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.command-palette-input[data-focused] {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.command-palette-head > .button {
+  height: 44px;
+}
+
+.command-palette-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-6);
+}
+
+.command-palette-menu {
+  outline: none;
+}
+
+.command-palette-item {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  gap: var(--space-10);
+  min-height: 36px;
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-m);
+  color: var(--color-text);
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+  cursor: default;
+  outline: none;
+}
+
+.command-palette-item[data-hovered] {
+  background: var(--color-surface-hover);
+}
+
+.command-palette-item[data-focused] {
+  background: var(--color-surface-selected);
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+.command-palette-kind {
+  flex: none;
+  width: 50px;
+  color: var(--color-text-muted);
+  font: var(--typography-tag);
+  letter-spacing: var(--typography-tag-letter-spacing);
+}
+
+.command-palette-label {
+  flex: none;
+  max-width: 52%;
+  overflow: hidden;
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-palette-detail {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-palette-item > .kbd {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.command-palette-empty {
+  margin: var(--space-10);
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.command-palette-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-14);
+  padding: var(--space-8) var(--space-14);
+  border-top: var(--stroke-hairline) solid var(--color-border);
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.command-palette-hint {
+  margin-inline-start: auto;
+}
+
+@media (forced-colors: active) {
+  .command-palette-item[data-focused] {
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+}
+
 /* The scrim and the sheet are one fixed layer, so the layer takes the sheet's place, `z.drawer`:
    over the key bar and under the popovers opened from inside it. */
 .sheet-overlay {

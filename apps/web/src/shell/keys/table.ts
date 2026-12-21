@@ -2,6 +2,7 @@ import type { AppKey } from "@bazhen/protocol/web";
 
 /** What the app does on a key, by the name keys.toml's `[app]` binds it by: those this app has. */
 export type AppAction =
+  | "goto"
   | "needs-you"
   | "fleet.focus"
   | "fleet.toggle"
@@ -39,6 +40,16 @@ export interface KeyCaveat {
  * (`apps/poc/src/app-keys/table.ts`) and the redesign's, for the actions the shell has so far.
  */
 export const APP_KEY_TABLE: readonly AppKeyRow[] = [
+  {
+    action: "goto",
+    label: "Go to",
+    group: "Go",
+    chords: ["mod+k"],
+    caveats: [
+      { apple: false, reason: "Firefox opens its web console on Ctrl+Shift+K." },
+      { apple: true, reason: "Firefox puts focus in its search bar on ⌘K." },
+    ],
+  },
   {
     action: "needs-you",
     label: "Needs you",

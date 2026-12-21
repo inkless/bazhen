@@ -131,6 +131,48 @@ test("the new app's keys hide its rail and open its shortcut list, off a Mac", a
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
 });
 
+test("the new app's Go to opens on its key, does the action typed, and gives focus back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${appPage()}/tasks`);
+  await page.keyboard.press("Control+Shift+KeyK");
+  const goTo = page.getByRole("dialog", { name: "Go to" });
+  const field = goTo.getByRole("textbox", { name: "Go to" });
+  await expect(field).toBeFocused();
+  await field.pressSequentially("keyboard");
+  await expect(goTo.getByRole("menuitem")).toHaveText([/Keyboard shortcuts/]);
+  await page.keyboard.press("Enter");
+  const list = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(list).toBeVisible();
+  await expect(goTo).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(
+    page.getByRole("navigation", { name: "Rail" }).getByRole("button", { name: /Go to/ }),
+  ).toBeFocused();
+});
+
+test("the new app's Go to narrows to a scope by its prefix, and Backspace leaves it", async ({
+  page,
+}) => {
+  await page.goto(`${appPage()}/tasks`);
+  await page
+    .getByRole("navigation", { name: "Rail" })
+    .getByRole("button", { name: /Go to/ })
+    .click();
+  const goTo = page.getByRole("dialog", { name: "Go to" });
+  const field = goTo.getByRole("textbox", { name: "Go to" });
+  await field.pressSequentially(">");
+  const chip = goTo.getByRole("button", { name: "Remove the Actions filter" });
+  await expect(chip).toBeVisible();
+  await expect(goTo.getByRole("menuitem").first()).toHaveText(/Needs you/);
+  await field.press("Backspace");
+  await expect(chip).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(goTo).toHaveCount(0);
+});
+
 /**
  * Presses `key`, then says the region focus is in, by its element, or `region` for the toasts',
  * and its name, or the page.

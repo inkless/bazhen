@@ -105,19 +105,6 @@ export async function raiseQuestion(
   return opened(home, question);
 }
 
-/**
- * Fails the agent's turn with `error`, as its Claude Code says a turn ended on an API error: an
- * item the person may dismiss. Answers once the daemon has it open.
- */
-export async function failTurn(home: string, agentId: string, error: string): Promise<OpenNeed> {
-  await postHook(home, agentId, "StopFailure", {
-    session_id: await sessionOf(home, agentId),
-    hook_event_name: "StopFailure",
-    error,
-  });
-  return opened(home, error);
-}
-
 /** Drops every approval still held, as an agent whose hook client exits does. */
 export function dropRaised(): void {
   for (const controller of dropping) controller.abort();

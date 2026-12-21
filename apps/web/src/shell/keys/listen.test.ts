@@ -165,4 +165,15 @@ describe("appKeyHandlers", () => {
     first();
     expect([ran, handlers.handler("details.toggle")]).toEqual([["first"], undefined]);
   });
+
+  it("tells a subscriber each time a handler comes or goes, until it leaves", () => {
+    const handlers = appKeyHandlers(() => {});
+    let told = 0;
+    const leave = handlers.subscribe(() => (told += 1));
+    const unregister = handlers.register("shortcuts", () => {});
+    unregister();
+    leave();
+    handlers.register("shortcuts", () => {});
+    expect(told).toBe(2);
+  });
 });

@@ -23,7 +23,6 @@ mod mail;
 mod mail_events;
 mod mailbox;
 mod migrations;
-mod needs;
 mod owners;
 mod private;
 mod projections;
@@ -70,7 +69,6 @@ pub use mailbox::{
     Mail, Message, MessageState, NewMail, ObservedSend, Sender, Sent, TurnAfterMail,
 };
 pub use migrations::{MIGRATIONS, Migration, NUMBERED_MIGRATIONS};
-pub use needs::{ReopenError, Reopening};
 pub use readiness::{STARTS, Waiting};
 pub use shipped::unlike_shipped;
 pub use snapshot::{OpeningGiveUp, SnapshotError, SnapshotView};

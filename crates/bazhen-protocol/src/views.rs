@@ -577,8 +577,6 @@ pub struct NeedRow {
     pub close_text: Option<String>,
     /// What the viewer can do about it now.
     pub actions: Vec<AttentionAction>,
-    /// The viewer can open it again, at `/v1/needs/:id/reopen`: a closed row the human dismissed.
-    pub reopenable: bool,
     /// An approval or a question the viewer can answer only in the agent's terminal.
     pub answers_in_terminal: bool,
     /// What an approval asks to do.
@@ -612,24 +610,6 @@ impl fmt::Debug for NeedRow {
     }
 }
 
-/// `POST /v1/needs/:id/reopen`: opens again an attention item or a notice the human dismissed.
-/// Only a dismissal is undone: every other close reached the agent, or was the daemon's.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "ReopenNeedRequest", rename_all = "camelCase")]
-pub struct ReopenNeedRequest {
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
-    pub idempotency_key: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "ReopenNeedResponse", rename_all = "camelCase")]
-pub struct ReopenNeedResponse {
-    #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
-    pub event_ids: Vec<u64>,
-}
-
 crate::object::objects!(
     ViewOp,
     ViewClientFrame,
@@ -640,8 +620,6 @@ crate::object::objects!(
     NeedsYouFields,
     NeedsYouLists,
     NeedRow,
-    ReopenNeedRequest,
-    ReopenNeedResponse,
 );
 
 /// What a screen calls an agent. A live agent's name is unique among live agents, so it is
@@ -1263,7 +1241,7 @@ mod tests {
             "id": "attn_1", "source": "attention", "kind": "approval", "label": "Approval",
             "tone": "attention", "agentId": null, "agentLabel": "s3cret", "summary": "s3cret",
             "openedAt": "2026-12-14T10:00:00.000Z", "closedAt": null, "closeText": null,
-            "actions": [], "reopenable": false, "answersInTerminal": true, "detail": null, "device": null
+            "actions": [], "answersInTerminal": true, "detail": null, "device": null
         }))
         .unwrap();
         hides_the_secret(&row, &["attn_1", "approval"]);

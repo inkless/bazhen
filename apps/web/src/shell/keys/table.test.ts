@@ -34,6 +34,14 @@ describe("the app keys table", () => {
     ).toBe("mod+alt+f");
   });
 
+  it("opens Go to on Mod+K, first in the Go group", () => {
+    expect([chordFor("goto"), APP_KEY_TABLE[0]?.action, APP_KEY_TABLE[0]?.group]).toEqual([
+      "mod+k",
+      "goto",
+      "Go",
+    ]);
+  });
+
   it("serves the table's keys in the daemon's shape, one entry an action", () => {
     expect(DEFAULT_BINDINGS.find((b) => b.action === "shortcuts")).toEqual({
       action: "shortcuts",

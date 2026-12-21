@@ -4,7 +4,6 @@ import {
   DismissAttentionResponse,
   DismissNoticeResponse,
   NeedRow,
-  ReopenNeedResponse,
   ReplyAttentionResponse,
   ResendAttentionResponse,
   type ViewBody,
@@ -115,8 +114,6 @@ export interface NeedActions {
   resend(id: string, key?: string): Promise<void>;
   dismiss(id: string, key?: string): Promise<void>;
   dismissNotice(id: string, key?: string): Promise<void>;
-  /** Opens again a closed row its viewer may, as `reopenable` says: one the human dismissed. */
-  reopen(id: string, key?: string): Promise<void>;
 }
 
 export function useNeedActions(): NeedActions {
@@ -141,8 +138,6 @@ export function useNeedActions(): NeedActions {
       dismiss: (id, key) => post(attention(id, "dismiss"), {}, key, DismissAttentionResponse),
       dismissNotice: (id, key) =>
         post(`/v1/notices/${encodeURIComponent(id)}/dismiss`, {}, key, DismissNoticeResponse),
-      reopen: (id, key) =>
-        post(`/v1/needs/${encodeURIComponent(id)}/reopen`, {}, key, ReopenNeedResponse),
     };
   }, [client]);
 }

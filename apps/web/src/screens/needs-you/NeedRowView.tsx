@@ -223,28 +223,12 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
   );
 });
 
-/**
- * A closed row: how it closed, and what it was; and an undo where the daemon says its viewer may
- * open it again, as after a dismissal, pending until the row leaves the closed rows.
- */
+/** A closed row: how it closed, and what it was. */
 export const ClosedRowView = memo(function ClosedRowView({ row }: { row: NeedRow }) {
-  const actions = useNeedActions();
-  const { act, pending } = useAttempt(row, actions);
   return (
     <li className="need-closed" data-closed={row.id}>
       {row.closeText !== null && <b className="need-closed-how">{`\u2713 ${row.closeText}`}</b>}
       <span className="need-closed-what">{row.device?.name ?? row.summary}</span>
-      {row.reopenable && (
-        <Button
-          variant="quiet"
-          size="sm"
-          aria-label={`Undo: ${row.closeText ?? "closed"}, ${row.device?.name ?? row.summary}`}
-          isPending={pending}
-          onPress={() => act("Undo", (key) => actions.reopen(row.id, key))}
-        >
-          Undo
-        </Button>
-      )}
     </li>
   );
 });

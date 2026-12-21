@@ -52,7 +52,6 @@ const row = (id: string, summary: string) => ({
   kind: "permission",
   label: "Approval",
   openedAt: "2026-12-01T10:00:00Z",
-  reopenable: false,
   source: "attention",
   summary,
   tone: "attention",
@@ -211,7 +210,6 @@ describe("useNeedActions", () => {
     await actions?.resend("att_3");
     await actions?.dismiss("att_4");
     await actions?.dismissNotice("ntc_5");
-    await actions?.reopen("ntc_6");
     expect(fake.sent.filter((s) => s.type === "act")).toEqual([
       {
         type: "act",
@@ -223,7 +221,6 @@ describe("useNeedActions", () => {
       { type: "act", path: "/v1/attention/att_3/resend", body: {}, key: "key-3" },
       { type: "act", path: "/v1/attention/att_4/dismiss", body: {}, key: "key-4" },
       { type: "act", path: "/v1/notices/ntc_5/dismiss", body: {}, key: "key-5" },
-      { type: "act", path: "/v1/needs/ntc_6/reopen", body: {}, key: "key-6" },
     ]);
   });
 
