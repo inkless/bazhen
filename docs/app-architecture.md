@@ -278,15 +278,15 @@ A screen moves the page with `navigate(route)` or a `RouteLink`, a real link tha
 follows in place; `app.tsx` hands the shell each route's screen, and a path no route takes shows
 a not-found state in the centre.
 
-**Size classes.** Four, by the `size-class` tokens (`docs/standards/ui.md`): `compact` under
-600 px wide or 500 tall, `medium` under 840, `expanded` under 1200, `large` from there. One
-source, web-ui's `sizeClass()` in `viewport.ts`, read only by `shell/`, through `useSizeClass()`,
-which decides which regions show and how. Large sets the rail, the centre and Details side by
-side; expanded puts Details in a sheet; medium puts the rail in a drawer too; compact shows one
-region at a time under tabs. The proof of concept's one-pane layout follows the compact class.
-Screens get the space they're given; a component still uses CSS media and container queries to
-draw itself at a size. The page is sized to what the window shows and never scrolls; each region
-scrolls inside itself.
+**Size classes.** Four, by the `size-class` tokens (`docs/standards/ui.md`): `compact` under 600 px
+wide or 500 tall, `medium` under 840, `expanded` under 1200, `large` from there. One source,
+web-ui's `sizeClass()` in `viewport.ts`, read only by `shell/`, through `useSizeClass()`, which
+decides which regions show and how. Large sets the rail, the centre and Details side by side, and
+Details can be hidden there; expanded puts Details in a sheet; medium puts the rail in a drawer too,
+opened from a strip of the fleet's lamps beside the centre; compact shows one region at a time under
+tabs. The proof of concept's one-pane layout follows the compact class. Screens get the space
+they're given; a component still uses CSS media and container queries to draw itself at a size. The
+page is sized to what the window shows and never scrolls; each region scrolls inside itself.
 
 **Focus, keys and overlays.** `shell/` owns the app's key registry, names the regions (rail,
 centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one overlay root and the
