@@ -38,6 +38,8 @@ function openShell(path: string) {
   window.history.replaceState(null, "", path);
   const entries = window.history.length;
   const container = document.body.appendChild(document.createElement("div"));
+  // The page's root, which React Aria makes inert behind a modal, as the app's keys read it.
+  container.id = "root";
   const root = createRoot(container);
   roots.push(root);
   const { Provide } = fakeSubjects();
@@ -303,6 +305,28 @@ describe("the shell's keys", () => {
     act(() => press(container, ".bz-shell-strip button", "Fleet"));
     act(() => press(document.body, ".bz-shell-rail button", "Keys"));
     expect([said(document.activeElement), sheets()]).toEqual(["Fleet", ["Keyboard shortcuts"]]);
+  });
+
+  it("leaves the fleet's key to a modal over it once its drawer is no longer drawn", () => {
+    resize(700, 800);
+    const { container } = openShell("/tasks");
+    chord("KeyB", "B");
+    act(() => resize(1280, 800));
+    chord("Slash", "?");
+    // React Aria hides the page's root behind the list in a browser, not in happy-dom.
+    container.setAttribute("aria-hidden", "true");
+    chord("KeyB", "B");
+    expect([regions(container)[0], sheets()]).toEqual(["nav:Rail", ["Keyboard shortcuts"]]);
+  });
+
+  it("gives focus back to the strip's Fleet button once Mod+B closes the drawer it opened", () => {
+    resize(700, 800);
+    openShell("/tasks");
+    chord("KeyB", "B");
+    // The drawer takes focus in a browser, not in happy-dom.
+    act(() => document.querySelector<HTMLElement>(".bz-shell-rail")?.focus());
+    chord("KeyB", "B");
+    expect(said(document.activeElement)).toBe("Fleet");
   });
 
   it("opens the shortcut list on Mod+/", () => {

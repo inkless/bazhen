@@ -86,9 +86,15 @@ function RailBody({ keys }: { keys?: ReactNode }) {
 }
 
 /** The button that opens the shortcut list, as its key does. */
-function KeysButton({ onPress }: { onPress: () => void }) {
+function KeysButton({ onPress, button }: { onPress: () => void; button: Ref<HTMLButtonElement> }) {
   return (
-    <Button variant="quiet" icon="keyboard" {...hintFor("shortcuts")} onPress={onPress}>
+    <Button
+      ref={button}
+      variant="quiet"
+      icon="keyboard"
+      {...hintFor("shortcuts")}
+      onPress={onPress}
+    >
       Keys
     </Button>
   );
@@ -156,6 +162,31 @@ function toggle(set: () => void, leaving: Landing, landing: Landing, pressed: bo
   if (lost) landing.current?.focus();
 }
 
+/** Where focus goes back to when a sheet a key opened closes. */
+interface Back {
+  current: HTMLElement | null;
+}
+
+/**
+ * Opens a sheet from a key with `open`. Focus on the page moves first to `stand`, the control the
+ * key stands for, so the sheet gives focus back to a control however it closes, never to the page.
+ */
+function openByKey(open: () => void, stand: Landing, back: Back) {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || active === document.body) stand.current?.focus();
+  back.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  open();
+}
+
+/**
+ * Closes a sheet a key opened with `close`, and gives focus back to what had it when it opened,
+ * as closing it any other way does, rather than leaving it in the sheet as it slides away.
+ */
+function closeByKey(close: () => void, back: Back) {
+  flushSync(close);
+  back.current?.focus();
+}
+
 function Frame({ screens }: { screens: Screens }) {
   const path = usePath();
   const route = useRoute();
@@ -180,6 +211,8 @@ function Frame({ screens }: { screens: Screens }) {
   const showDetails = useRef<HTMLButtonElement>(null);
   const hideDetailsButton = useRef<HTMLButtonElement>(null);
   const stripFleet = useRef<HTMLButtonElement>(null);
+  const keysButton = useRef<HTMLButtonElement>(null);
+  const back = useRef<HTMLElement | null>(null);
   const hideRail = (hidden: boolean, pressed = false) =>
     toggle(
       () => setRailHidden(hidden),
@@ -195,8 +228,6 @@ function Frame({ screens }: { screens: Screens }) {
       pressed,
     );
   const onHome = route?.name === "needs-you";
-  const railOpen = railOpenAt === path;
-  const detailsOpen = detailsOpenAt === path;
   const tab = picked?.path === path ? picked.tab : onHome ? "needs-you" : "screen";
   useEffect(() => {
     // `/`, a trailing slash or an id spelled another way: the address bar shows the route's own.
@@ -208,29 +239,43 @@ function Frame({ screens }: { screens: Screens }) {
   const detailsInSheet = size !== "large";
   const railShown = railInDrawer || !railHidden;
   const detailsShown = detailsInSheet || !detailsHidden;
+  // Open only where the window draws them as a drawer or a sheet: one kept open at another size
+  // isn't drawn, so its key mustn't answer under another modal.
+  const railOpen = railInDrawer && railOpenAt === path;
+  const detailsOpen = detailsInSheet && detailsOpenAt === path;
+  const toggleDrawer = () =>
+    railOpen
+      ? closeByKey(() => setRailOpenAt(null), back)
+      : openByKey(() => setRailOpenAt(path), stripFleet, back);
+  const toggleSheet = () =>
+    detailsOpen
+      ? closeByKey(() => setDetailsOpenAt(null), back)
+      : openByKey(() => setDetailsOpenAt(path), showDetails, back);
   useAppKey("needs-you", () => navigate(HOME));
   // The key that opened a drawer or a sheet closes it from inside, as Escape does.
-  useAppKey("shortcuts", () => setKeysOpen((open) => !open), keysOpen);
+  useAppKey(
+    "shortcuts",
+    () =>
+      keysOpen
+        ? closeByKey(() => setKeysOpen(false), back)
+        : openByKey(() => setKeysOpen(true), railInDrawer ? stripFleet : keysButton, back),
+    keysOpen,
+  );
   useAppKey("fleet.focus", () => {
     // Each change is drawn before focus moves, so the rail it lands on is there.
-    if (railInDrawer) flushSync(() => setRailOpenAt(path));
+    if (railInDrawer) openByKey(() => flushSync(() => setRailOpenAt(path)), stripFleet, back);
     else if (compact) flushSync(() => setPicked({ path, tab: "fleet" }));
     else flushSync(() => setRailHidden(false));
     rail.current?.focus();
   });
   useAppKey(
     "fleet.toggle",
-    compact
-      ? undefined
-      : () => (railInDrawer ? setRailOpenAt(railOpen ? null : path) : hideRail(railShown)),
+    compact ? undefined : () => (railInDrawer ? toggleDrawer() : hideRail(railShown)),
     railOpen,
   );
   useAppKey(
     "details.toggle",
-    compact
-      ? undefined
-      : () =>
-          detailsInSheet ? setDetailsOpenAt(detailsOpen ? null : path) : hideDetails(detailsShown),
+    compact ? undefined : () => (detailsInSheet ? toggleSheet() : hideDetails(detailsShown)),
     detailsOpen,
   );
 
@@ -290,6 +335,7 @@ function Frame({ screens }: { screens: Screens }) {
       <RailBody
         keys={
           <KeysButton
+            button={keysButton}
             onPress={() => {
               // The drawer closes under the list, so focus waits on the strip's Fleet button, which
               // reopens it, for the list to give it back to.
