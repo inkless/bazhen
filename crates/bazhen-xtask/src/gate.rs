@@ -248,7 +248,7 @@ const CONTAINMENT_HOLDER: [&str; 6] = [
 const MAKE_DEV_PROFILE: [&str; 2] = ["--profile", "make-dev"];
 /// What `test-make-dev` builds in place of `test-all`'s whole workspace: the one binary its profile
 /// runs, so it builds no crate's unit tests only to skip them: bazhen-daemon's alone took the
-/// build near `make test-api`'s memory cap. bazhen-holder is selected too, though it has no
+/// build near `make test-make-dev`'s memory cap. bazhen-holder is selected too, though it has no
 /// `make_dev` target, so `--all-features` turns on its `sandbox-tripwire`, which only the
 /// workspace's build of the holder's own tests would otherwise give a test build.
 const MAKE_DEV_SCOPE: [&str; 6] = [

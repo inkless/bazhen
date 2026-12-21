@@ -1,8 +1,8 @@
 #!/bin/sh
-# `make check`'s runner: `scripts/check.sh <step>… -- <ARGS>` runs each step as `make <step>`, in
-# order, and runs the next one whether the last was green or red, so one red gate doesn't hide what
-# the rest find. It ends with the steps that were red, and fails if any was. The steps are the
-# Makefile's `check` line, which crates/bazhen-standards/src/make.rs holds to the gates CI runs.
+# The runner of `make check` and `make test-api`: `scripts/check.sh <step>… -- <ARGS>` runs each
+# step as `make <step>`, in order, and runs the next one whether the last was green or red, so one
+# red step doesn't hide what the rest find. It ends with the steps that were red, and fails if any
+# was. `check`'s steps are the gates CI runs, which crates/bazhen-standards/src/make.rs holds.
 set -u
 
 total=0
@@ -11,7 +11,7 @@ for word in "$@"; do
   total=$((total + 1))
 done
 if [ "$total" -eq "$#" ] || [ "$#" -gt $((total + 1)) ]; then
-  echo "make check takes no ARGS, as it runs every gate: pass them to one gate, 'make <gate> ARGS=…'." >&2
+  echo "This target takes no ARGS, as it runs each of its steps: pass them to one step, 'make <step> ARGS=…'." >&2
   exit 2
 fi
 
@@ -34,8 +34,8 @@ while [ "$index" -lt "$total" ]; do
 done
 
 if [ "$count" -eq 0 ]; then
-  echo "make check: all $total gates passed"
+  echo "all $total steps passed"
   exit 0
 fi
-echo "make check: $count of $total gates red:$red"
+echo "$count of $total steps red:$red"
 exit 1

@@ -84,8 +84,8 @@ const PACKAGE_PROGRAMS: [&str; 3] = ["node", "pnpm", "npx"];
 
 /// What `check`'s own command is, around its steps: `scripts/check.sh` runs each step as a make
 /// of its own, in order, whether the last was green or red, so one red gate doesn't hide what the
-/// others find. It is the one target whose deps are words of its command and not `$(MAKE)` lines,
-/// as a dep that fails ends a recipe.
+/// others find. It and `test-api`, which runs CI's api job the same way, are the targets whose
+/// deps are words of their command and not `$(MAKE)` lines, as a dep that fails ends a recipe.
 pub const CHECK_COMMAND: (&str, &str) = ("exec scripts/check.sh ", " -- $(value ARGS)");
 
 /// The steps of `check` and `format-check` that run each gate. `check` also runs

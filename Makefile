@@ -10,10 +10,11 @@
 # `make -n`, which runs every line that names $(MAKE). Then its own command, a line per program,
 # each `exec`ed, after a `cd` at most: make's child is then the program itself, so a SIGTERM to
 # make, which make passes to its children alone, reaches it and leaves nothing running.
-# Only `dev` runs two at once, its servers, which never exit. `check` has no deps: its steps are the
-# words of its one command, which scripts/check.sh runs as makes of their own, so a red gate doesn't
-# end the recipe and hide the gates after it. That script stands between make and the gate, so
-# `check`'s gate keeps running if only make is signalled, and Ctrl-C still reaches the whole group.
+# Only `dev` runs two at once, its servers, which never exit. `check` and `test-api` have no deps:
+# their steps are the words of their one command, which scripts/check.sh runs as makes of their
+# own, so a red step doesn't end the recipe and hide the steps after it. That script stands between
+# make and the step, so a step keeps running if only make is signalled, and Ctrl-C still reaches
+# the whole group.
 # A step that starts tests runs under the `capped` rail, `scripts/xtask.sh capped`. crates/bazhen-standards/src/make.rs holds
 # all of this, and the gates and `check` to their pinned commands. Nothing of node_modules is on a
 # recipe's PATH, so a package's tool is named by its path.
@@ -248,14 +249,24 @@ test-holder: ## The holder's Rust tests and the stand-in daemon's chaos tests: a
 test-containment: ## Holders and capped in real systemd scopes: CI's containment job only
 	exec scripts/xtask.sh capped --memory 6G --time 20m -- scripts/xtask.sh xtask gate test-containment $(value ARGS)
 
+# CI's api job runs this, and so does test-real's api suite: the shell-integration tests run after
+# a red make dev suite all the same, as they test something else.
+.PHONY: test-api
+test-api: ## CI's api job: make dev's suite, then the shell-integration tests, red if either is, no ARGS: a sandbox only
+	exec scripts/check.sh test-make-dev test-shell-integration -- $(value ARGS)
+
 # make dev's suite: the daemon's make_dev tests, which run the release daemon built here first.
 # nextest's make-dev profile runs them, and every other profile leaves them out.
-.PHONY: test-api
-test-api: ## make dev's suite: a sandbox only
+.PHONY: test-make-dev
+test-make-dev: ## make dev's suite: a sandbox only
 	$(MAKE) build-daemon
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
 	exec scripts/xtask.sh capped --memory 6G --time 20m -- scripts/xtask.sh xtask gate test-make-dev $(value ARGS)
+
+.PHONY: test-shell-integration
+test-shell-integration: ## The daemon's shell-integration tests, of its api tests: a sandbox only
+	exec scripts/xtask.sh capped --memory 6G --time 30m -- scripts/xtask.sh xtask gate test-all shell_integration $(value ARGS)
 
 .PHONY: test-soak
 test-soak: ## A clean smoke soak that must pass and a faulty one that must fail: a sandbox only

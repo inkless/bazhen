@@ -383,7 +383,7 @@ holder selected so its `sandbox-tripwire` is on). It refuses to run off a sandbo
 left out of every other profile, and builds only that binary (`-p bazhen-daemon-bin -p
 bazhen-holder --test make_dev`, the holder selected so its `sandbox-tripwire` is on), not the
 whole workspace: its tests run `make dev`, whose release daemon only
-`make test-api` builds before it runs them. It refuses to run off a sandbox too. `test-holder` is
+`make test-make-dev` builds before it runs them. It refuses to run off a sandbox too. `test-holder` is
 `test-all` built for the packages `bazhen-holder` and `bazhen-stand-in-daemon` alone: the
 holder's tests, its binary's among them, and the chaos tests (`make test-holder`, which
 `make test-real ARGS=holder` runs). It refuses to run off a sandbox as `test-all` does.

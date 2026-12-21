@@ -302,14 +302,15 @@ jobs:
             test "$FUZZ" = skipped || exit 1
           fi
 
-  # The rust legs run the daemon's api tests. This job runs make dev's suite, and the api tests of
-  # shell integration again on 24.04's own fish. `api (ubuntu-24.04)` below stands for it.
+  # The rust legs run the daemon's api tests. This job runs `make test-api`, as test-real's api suite
+  # does: make dev's suite, and the api tests of shell integration again on 24.04's own fish.
+  # `api (ubuntu-24.04)` below stands for it.
   api-suites:
     name: api (${{ matrix.os }}, suites)
     needs: select
     if: ${{ github.event_name != 'schedule' && !cancelled() && (needs.select.result != 'success' || needs.select.outputs.api != 'false') }}
     runs-on: ${{ matrix.os }}
-    # The builds, make dev's suite and the shell-integration tests, which the Makefile caps at 10
+    # The builds, make dev's suite and the shell-integration tests, which the Makefile caps at 20
     # and 30 minutes, though these few take far less.
     timeout-minutes: 40
     strategy:
@@ -338,12 +339,8 @@ jobs:
           tool: cargo-nextest@0.9.152
       - run: pnpm install --frozen-lockfile
         id: install
-      - name: make dev's suite
+      - name: make dev's suite and the shell-integration tests
         run: make test-api
-      - name: The shell-integration tests
-        # After a red make dev suite all the same: they test something else.
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: make test-rust-all ARGS=shell_integration
 
   # The check the branch ruleset requires, standing for the suites as `e2e` does for its shards.
   # A matrix job skipped before it expands reports under its unexpanded name, so the job named for
