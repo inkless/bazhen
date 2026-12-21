@@ -294,8 +294,10 @@ page is sized to what the window shows and never scrolls; each region scrolls in
 
 **Focus, keys and overlays.** `shell/` owns the app's key registry (`shell/keys/`), names the regions (rail,
 centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one overlay root and the
-`Toasts` region. Screens register keys with `useAppKey`. While a modal is open every app key stands
-down, and Escape and the dialog's own keys answer it.
+`Toasts` region. Every overlay mounts in the page's `#overlays`, beside the app's `#root`, so
+behind a modal React Aria hides the whole root. Screens register keys with `useAppKey`. While a
+modal is open every app key stands down, and Escape and the dialog's own keys answer it. When a
+move, or an overlay closing, leaves focus on the page, the shell puts it on the centre.
 
 **A terminal open in several views.** One view holds the lease: only its keys reach the program.
 Input takes it (a key, a paste, or a click the program asked for), never focus. The terminal takes
