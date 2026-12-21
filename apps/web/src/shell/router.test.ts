@@ -87,16 +87,20 @@ describe("a route link", () => {
 
   it("leaves a click that opens elsewhere to the browser", () => {
     const link = renderLink({ name: "settings" });
-    const taken = [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { button: 1 }].map(
-      (init) => {
-        const event = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
-        act(() => {
-          link.dispatchEvent(event);
-        });
-        return event.defaultPrevented;
-      },
-    );
+    const taken = [
+      { metaKey: true },
+      { ctrlKey: true },
+      { shiftKey: true },
+      { altKey: true },
+      { button: 1 },
+    ].map((init) => {
+      const event = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
+      act(() => {
+        link.dispatchEvent(event);
+      });
+      return event.defaultPrevented;
+    });
     // Not taken in place, the browser follows it as it would any link.
-    expect(taken).toEqual([false, false, false, false]);
+    expect(taken).toEqual([false, false, false, false, false]);
   });
 });

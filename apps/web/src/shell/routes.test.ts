@@ -6,9 +6,10 @@ const anyRoute: Arbitrary<Route> = oneof(
   constant<Route>({ name: "needs-you" }),
   constant<Route>({ name: "tasks" }),
   constant<Route>({ name: "settings" }),
-  tuple(constantFrom("agent", "shell", "task"), string({ minLength: 1 })).map(
-    ([name, id]): Route => ({ name, id }),
-  ),
+  tuple(
+    constantFrom("agent", "shell", "task"),
+    string({ minLength: 1 }).filter((id) => id !== "." && id !== ".."),
+  ).map(([name, id]): Route => ({ name, id })),
 );
 
 describe("the routes", () => {
@@ -27,6 +28,14 @@ describe("the routes", () => {
     ]);
   });
 
+  it("read a path with a trailing slash as the path without it", () => {
+    expect(["/needs-you/", "/agents/a/", "/tasks/"].map(parseRoute)).toEqual([
+      { name: "needs-you" },
+      { name: "agent", id: "a" },
+      { name: "tasks" },
+    ]);
+  });
+
   it("send / to the first screen", () => {
     expect(parseRoute("/")).toEqual(HOME);
     expect(HOME).toEqual({ name: "needs-you" });
@@ -39,7 +48,8 @@ describe("the routes", () => {
         "/agents",
         "/agents/",
         "/agents/a/b",
-        "/needs-you/",
+        "/agents/.",
+        "/agents/%2e%2e",
         "/Needs-you",
         "/needs%2Dyou",
         "/tasks/%E0",
@@ -48,10 +58,10 @@ describe("the routes", () => {
         "/constructor/x",
         "/v1/health",
       ].map(parseRoute),
-    ).toEqual(Array.from({ length: 12 }, () => undefined));
+    ).toEqual(Array.from({ length: 13 }, () => undefined));
   });
 
-  it("build a path that reads back as the same route, whatever an id holds", () => {
+  it("build a path that reads back as the same route, whatever an id they take holds", () => {
     const routes: Route[] = [
       ...["a/b", "%", "?q#h", " ", "é"].map((id): Route => ({ name: "agent", id })),
       ...sample(anyRoute, { numRuns: 300, seed: 1 }),

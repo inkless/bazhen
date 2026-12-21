@@ -5,7 +5,7 @@ import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { type ReactNode, useEffect } from "react";
 import { useNeedsYou } from "../subjects/needs-you.ts";
 import { navigate, RouteLink, usePath, useRoute } from "./router.tsx";
-import { HOME, type Route, type RouteName } from "./routes.ts";
+import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
 
 /**
  * What fills the centre for each route, which the app hands the shell: it never imports a screen.
@@ -29,8 +29,9 @@ export function Shell({ screens }: { screens: Screens }) {
   const path = usePath();
   const route = useRoute();
   useEffect(() => {
-    if (path === "/") navigate(HOME, { replace: true });
-  }, [path]);
+    // `/`, a trailing slash or an id spelled another way: the address bar shows the route's own.
+    if (route !== undefined && pathOf(route) !== path) navigate(route, { replace: true });
+  }, [path, route]);
   return (
     <div className="bz-shell">
       <nav className="bz-shell-rail" aria-label="Rail">

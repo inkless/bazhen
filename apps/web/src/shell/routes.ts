@@ -43,17 +43,23 @@ function decoded(segment: string): string | undefined {
   }
 }
 
+/** Ids no route takes: empty, or a dot segment, which a URL built on the id would resolve away. */
+const NOT_IDS: ReadonlySet<string> = new Set(["", ".", ".."]);
+
 /**
- * The route `path` names, `HOME` for `/`, or `undefined` for a path no route takes. Fixed
- * segments are matched as sent; an id is decoded, and is never empty.
+ * The route `path` names, `HOME` for `/`, or `undefined` for a path no route takes. One trailing
+ * slash is ignored. Fixed segments are matched as sent; an id is decoded, and is never empty, `.`
+ * or `..`.
  */
 export function parseRoute(path: string): Route | undefined {
   if (path === "/") return HOME;
-  const [, first = "", second, ...rest] = path.split("/");
+  const [, first = "", second, ...rest] = (path.endsWith("/") ? path.slice(0, -1) : path).split(
+    "/",
+  );
   if (rest.length > 0) return undefined;
   if (second === undefined) return Object.hasOwn(FIXED, first) ? FIXED[first] : undefined;
   const id = decoded(second);
-  if (!isById(first) || id === undefined || id === "") return undefined;
+  if (!isById(first) || id === undefined || NOT_IDS.has(id)) return undefined;
   return BY_ID[first](id);
 }
 
