@@ -2421,7 +2421,7 @@ mod tests {
         ),
         (
             "crates/bazhen-falsify/tests/census.rs",
-            "(\"tests/e2e/playwright.config.ts\"",
+            "(\"tests/e2e/daemon-process.ts\"",
             "TypeScript the census reads, whose reader is in READERS",
         ),
         (
