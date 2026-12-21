@@ -7,6 +7,9 @@ const SOURCES = ["../../apps/web/src/", "../../apps/poc/src/", "../../packages/w
   (dir) => fileURLToPath(new URL(dir, import.meta.url)),
 );
 
+/** Where the new app's screens are, whose stories have no baselines (docs/standards/testing.md). */
+export const SCREENS = fileURLToPath(new URL("../../apps/web/src/screens/", import.meta.url));
+
 /** As the gallery's own: `WithIcon` is `with-icon`. */
 const kebab = (name: string) =>
   name

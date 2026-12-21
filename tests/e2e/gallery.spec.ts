@@ -5,7 +5,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./page-base.ts";
 import { refuseOutsideRenderer } from "./renderer.ts";
-import { storyIdsInSource } from "./stories.ts";
+import { SCREENS, storyIdsInSource } from "./stories.ts";
 
 const SCHEMES = ["light", "dark"] as const;
 const SIZES = [
@@ -20,6 +20,9 @@ const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-
 
 /** Every story, read from the story files as this file loads, so each gets tests of its own. */
 const STORIES = storyIdsInSource();
+const SCREEN_STORIES = storyIdsInSource([SCREENS]);
+/** The stories with baselines: every one but a screen's. */
+const SHOT = STORIES.filter((id) => !SCREEN_STORIES.includes(id));
 
 const shotName = (id: string, scheme: string, width: number) =>
   `${id}--${scheme}-${String(width)}.png`;
@@ -87,17 +90,22 @@ const fails = (rule: { tags: string[]; impact?: string | null }) =>
   rule.impact === "serious" ||
   rule.impact === "critical";
 
+/** The test that `id` looks as its baseline in one scheme at one size. */
+function looksAsBaseline(id: string, scheme: string, size: (typeof SIZES)[number], at: string) {
+  test(`${id} looks as its baseline in ${at}`, { tag: "@renderer" }, async ({ page }) => {
+    refuseOutsideRenderer();
+    await page.clock.setFixedTime(SHOT_AT);
+    await page.setViewportSize(size);
+    await drawn(page, id, scheme);
+    await expect(page).toHaveScreenshot(shotName(id, scheme, size.width), { fullPage: true });
+  });
+}
+
 for (const id of STORIES) {
   for (const scheme of SCHEMES) {
     for (const size of SIZES) {
       const at = `${scheme} at ${String(size.width)}px`;
-      test(`${id} looks as its baseline in ${at}`, { tag: "@renderer" }, async ({ page }) => {
-        refuseOutsideRenderer();
-        await page.clock.setFixedTime(SHOT_AT);
-        await page.setViewportSize(size);
-        await drawn(page, id, scheme);
-        await expect(page).toHaveScreenshot(shotName(id, scheme, size.width), { fullPage: true });
-      });
+      if (SHOT.includes(id)) looksAsBaseline(id, scheme, size, at);
 
       test(`${id} passes axe in ${at}`, async ({ page }) => {
         // No fade is sampled half-way: axe reads colours as they end.
@@ -223,10 +231,10 @@ test("a screenshot test refuses to run where the renderer's marker is missing", 
 
 test("the baselines are exactly the screenshots the stories make", () => {
   // With no story named, redrawing would delete every baseline.
-  expect(STORIES).not.toEqual([]);
-  expect(FORCED_COLOURS.filter((id) => !STORIES.includes(id))).toEqual([]);
+  expect(SHOT).not.toEqual([]);
+  expect(FORCED_COLOURS.filter((id) => !SHOT.includes(id))).toEqual([]);
   const named = new Set([
-    ...STORIES.flatMap((id) =>
+    ...SHOT.flatMap((id) =>
       SCHEMES.flatMap((scheme) => SIZES.map((size) => shotName(id, scheme, size.width))),
     ),
     ...FORCED_COLOURS.map(forcedShotName),
