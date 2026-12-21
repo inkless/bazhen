@@ -10,8 +10,8 @@
 //! the web clients or the design runs, of Rust, only the tests that read it: `READERS`, and
 //! those `WEB_READ_BY` names; and e2e. api runs too when it changes what `make dev` starts; the
 //! gallery job, which draws the proof of concept's stories, runs for a change to it or the design,
-//! or to the rail that runs them, but not for one to the new app alone. A change to the browser suite, `tests/e2e`, runs e2e and the
-//! gallery, and of Rust only `READERS`.
+//! or to the rail that runs them, but not for one to the new app alone. A change to the browser
+//! suite, `tests/e2e`, runs e2e and the gallery, and of Rust only `READERS`.
 //! A crate's fuzz crate is built when a member its manifest names by path is one whose build
 //! changes. A script under `scripts/` runs only what `SCRIPTS` says reaches it, beside the jobs
 //! every pull request runs; one it doesn't place runs everything. A change to the Makefile runs

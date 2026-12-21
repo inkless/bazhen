@@ -8,8 +8,8 @@ and the widgets are `docs/standards/ui.md`.
 concept, in `apps/poc`; the app described here is written fresh beside it (§10), and where this
 says `apps/web` it means the new app. `apps/web` holds its folder rules (§9), its client, store and
 host, `createApp`, its first subject, `useNeedsYou()` (§3–§5), and its first screen, Needs you
-(`screens/needs-you/`), with its badge and notifier (`NeedsYouSignals`), which the app will mount
-once _(planned)_: nothing mounts it yet.
+(`screens/needs-you/`), with its badge and notifier (`NeedsYouSignals`), which `app.tsx` mounts
+once, beside the shell (`shell/`), whose routes (§7) show the screen at `/needs-you`.
 `apps/electron` doesn't exist yet, and every other piece not on main yet is marked _(planned)_
 where it appears, with what stands today.
 
@@ -264,8 +264,9 @@ the packaged build on a stock machine.
 
 ## 7. Routes, sizes, focus
 
-**Routes.** One typed table, each route with a parser, a builder and typed search params, read
-through one hook, on path URLs: `/needs-you`, `/agents/:id`, `/shells/:id`, `/tasks`,
+**Routes.** One typed table, `shell/routes.ts`, each route with a parser, a builder and typed
+search params _(planned)_, read through one hook, `useRoute()`, on path URLs (`/` goes to
+`/needs-you`): `/needs-you`, `/agents/:id`, `/shells/:id`, `/tasks`,
 `/tasks/:id`, `/settings`; later `/projects/:id`, `/notebook/*path`. Routes never take `/v1`,
 `/assets` or `/files`. The daemon never answers a path under `/v1` or `/files` with the page,
 so `/files/…` _(planned, with `/v1/files`)_ is its sandboxed-file route's alone: a grant URL
@@ -273,6 +274,9 @@ reaches its file or a 404, never the app. Under `/assets` a path is the bundle's
 The daemon serves the page for every other GET, a path with dots included, so
 `/notebook/notes/plan.md` reaches the app. The three names are matched as sent: `/V1/…` and
 `/%66iles/…` reach no route, and load the page. Deep links and notifications open the same paths.
+A screen moves the page with `navigate(route)` or a `RouteLink`, a real link that a plain click
+follows in place; `app.tsx` hands the shell each route's screen, and a path no route takes shows
+a not-found state in the centre.
 
 **Size classes** _(planned; today the one threshold is `ONE_PANE`, in
 `apps/poc/src/shells/layout.ts`)_. One source, web-ui's `viewport.ts`: `compact` (under 700 px wide or 500 tall),

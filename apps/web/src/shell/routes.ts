@@ -1,0 +1,79 @@
+/**
+ * The app's routes, on path URLs (docs/app-architecture.md §7): one table, each route parsed from
+ * a path and built back into one. A screen names where to go by a `Route`, never by a string.
+ */
+export type Route =
+  | { readonly name: "needs-you" }
+  | { readonly name: "agent"; readonly id: string }
+  | { readonly name: "shell"; readonly id: string }
+  | { readonly name: "tasks" }
+  | { readonly name: "task"; readonly id: string }
+  | { readonly name: "settings" };
+
+export type RouteName = Route["name"];
+
+/** The route of `name`, with the params it takes. */
+export type RouteOf<N extends RouteName> = Extract<Route, { readonly name: N }>;
+
+/** Where `/` goes: the first screen, and the one notifications open. */
+export const HOME: Route = { name: "needs-you" };
+
+/** Each route without params, by its one segment. */
+const FIXED: Readonly<Record<string, Route>> = {
+  "needs-you": { name: "needs-you" },
+  tasks: { name: "tasks" },
+  settings: { name: "settings" },
+};
+
+/** Each route of one id, by the segment before it. */
+const BY_ID = {
+  agents: (id: string): Route => ({ name: "agent", id }),
+  shells: (id: string): Route => ({ name: "shell", id }),
+  tasks: (id: string): Route => ({ name: "task", id }),
+} as const;
+
+const isById = (segment: string): segment is keyof typeof BY_ID => Object.hasOwn(BY_ID, segment);
+
+/** A path segment as written, or `undefined` for one no browser would send whole. */
+function decoded(segment: string): string | undefined {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Ids no route takes: empty, or a dot segment, which a URL built on the id would resolve away. */
+const NOT_IDS: ReadonlySet<string> = new Set(["", ".", ".."]);
+
+/**
+ * The route `path` names, `HOME` for `/`, or `undefined` for a path no route takes. One trailing
+ * slash is ignored. Fixed segments are matched as sent; an id is decoded, and is never empty, `.`
+ * or `..`.
+ */
+export function parseRoute(path: string): Route | undefined {
+  if (path === "/") return HOME;
+  const [, first = "", second, ...rest] = (path.endsWith("/") ? path.slice(0, -1) : path).split(
+    "/",
+  );
+  if (rest.length > 0) return undefined;
+  if (second === undefined) return Object.hasOwn(FIXED, first) ? FIXED[first] : undefined;
+  const id = decoded(second);
+  if (!isById(first) || id === undefined || NOT_IDS.has(id)) return undefined;
+  return BY_ID[first](id);
+}
+
+/** The path each route's own segment, or the one before its id, starts with. */
+const BASE: Readonly<Record<RouteName, string>> = {
+  "needs-you": "/needs-you",
+  agent: "/agents",
+  shell: "/shells",
+  tasks: "/tasks",
+  task: "/tasks",
+  settings: "/settings",
+};
+
+/** The path of `route`, which `parseRoute` reads back as the same route. */
+export function pathOf(route: Route): string {
+  return "id" in route ? `${BASE[route.name]}/${encodeURIComponent(route.id)}` : BASE[route.name];
+}
