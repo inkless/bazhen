@@ -69,12 +69,15 @@ impl Fixture {
         self.try_left_before_it_committed(route).unwrap()
     }
 
-    /// Runs the layer's start, as the daemon does once its store is open.
+    /// Runs the start hook the layer brings, as the daemon does once its store is open: none, for
+    /// a layer that brings none.
     pub(super) fn started(&self) {
-        self.runtime
-            .block_on(crate::testing::system(self).write(crate::task_lift::at_start))
-            .unwrap()
-            .unwrap();
+        if let Some(start) = crate::layer().at_start {
+            self.runtime
+                .block_on(crate::testing::system(self).write(start))
+                .unwrap()
+                .unwrap();
+        }
     }
 
     /// An agent the human launched in `role` under `key`, running.
