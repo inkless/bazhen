@@ -14,8 +14,9 @@ use super::*;
 use crate::testing::{acting, on_store, segment};
 
 mod broadcast;
+mod delegate;
 mod escalate;
-// PORTING: mod delegate; mod delegate_launch;
+// PORTING: mod delegate_launch;
 
 /// The daemon, its store opened with the work layer, and the handle the layer's routes are given.
 pub(super) struct Fixture {
@@ -37,15 +38,11 @@ impl Fixture {
         self.try_mail().unwrap()
     }
 
-    /// Sends `body` to `to` under `key`, as `by`, on the core's route, and hands it over.
-    pub(super) fn send(
-        &self,
-        by: Option<&AgentId>,
-        to: &AgentId,
-        key: &str,
-        body: &str,
-    ) -> (u16, Value) {
-        self.try_send(by, to, key, body).unwrap()
+    /// Writes the user's role file `key`, as `text`, to the daemon's config folder.
+    pub(super) fn role_file(&self, key: &str, text: &str) {
+        let roles = self.config().join("roles");
+        std::fs::create_dir_all(&roles).unwrap();
+        std::fs::write(roles.join(format!("{key}.md")), text).unwrap();
     }
 
     /// Sets an agent's state as its row records it.
@@ -296,6 +293,34 @@ fn refuses_what_it_cant_assign_and_records_and_hands_over_nothing() {
     assert_eq!(
         (granted(&f), bodies(&f).len(), f.handed_to().len()),
         (0, 0, 0)
+    );
+}
+
+#[test]
+fn grants_a_role_the_user_wrote_after_the_daemon_started_and_by_its_file_as_it_reads_now() {
+    let f = fixture();
+    let task = made(&f, "c", "b");
+    let before = refused(&assign_as(&f, None, &task, "a1", f.to.as_str(), "tester"));
+    f.role_file(
+        "tester",
+        "---\ntitle: Tester\ngrants: [worker]\n---\nTest it.\n",
+    );
+    let after = assign_as(&f, None, &task, "a2", f.to.as_str(), "tester");
+    let prompt = bodies(&f)
+        .into_iter()
+        .find(|body| body.contains("Test it."));
+    assert_eq!(
+        (before, after.0, prompt.is_some()),
+        (
+            (
+                400,
+                "no role is defined as tester: bazhen roles lists them".to_owned()
+            ),
+            200,
+            true
+        ),
+        "{}",
+        after.1
     );
 }
 

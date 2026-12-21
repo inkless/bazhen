@@ -1,14 +1,12 @@
 //! `POST /v1/tasks/delegate`, its cases ported from the TypeScript daemon's tests.
 
-use crate::mail::tests::left_before_it_committed;
-
 use super::*;
 
 /// Asks, as `caller`, for the delegation `body` describes.
-pub(super) fn delegate_as(f: &Fixture, caller: Option<&AgentId>, body: &Value) -> (u16, Value) {
+pub(super) fn delegate_as(f: &Fixture, by: Option<&AgentId>, body: &Value) -> (u16, Value) {
     let response = f.runtime.block_on(delegate(
-        State(f.shared.clone()),
-        Some(Extension(Caller(caller.cloned()))),
+        State(f.core.clone()),
+        Extension(caller(by.cloned())),
         Bytes::from(body.to_string()),
     ));
     let status = response.status().as_u16();
@@ -59,27 +57,7 @@ pub(super) fn coordinated(f: &Fixture, key: &str, agent: &AgentId) -> (String, S
 
 /// A third agent, launched and running.
 fn third(f: &Fixture) -> AgentId {
-    let request = LaunchAgentRequest {
-        idempotency_key: "launch-3".to_owned(),
-        harness: HarnessId::ClaudeCode,
-        cwd: "~/repo".to_owned(),
-        project: None,
-        theme: None,
-        name: None,
-        role: None,
-        compact_window_tokens: None,
-        model: None,
-        permission_mode: None,
-        session: None,
-    };
-    let agents = Arc::clone(f.shared.agents.as_ref().unwrap());
-    let launched = f
-        .runtime
-        .block_on(agents.launch(&request))
-        .unwrap()
-        .agent_id;
-    f.set_state(&launched, "running");
-    launched
+    f.launched_in("launch-3", "worker")
 }
 
 /// A task `coordinator` made, with `lead` as its lead, who delegated a subtask to `worker`:
@@ -141,7 +119,7 @@ fn granted_under(f: &Fixture, assignment: &Value) -> Option<String> {
 
 #[test]
 fn makes_a_subtask_the_delegator_owns_under_its_task_and_mails_the_worker_what_it_is_part_of() {
-    let f = fixture(pull());
+    let f = fixture();
     let (parent, coordinating) = coordinated(&f, "p", &f.to);
     let answer = delegate_as(
         &f,
@@ -174,7 +152,7 @@ fn makes_a_subtask_the_delegator_owns_under_its_task_and_mails_the_worker_what_i
 
 #[test]
 fn mails_the_worker_the_delegators_brief_quoted_and_the_humans_as_written() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let humans = bodies(&f).last().unwrap().clone();
     let mut body = delegating("d", f.peer.as_str(), "worker", None);
@@ -199,7 +177,7 @@ fn mails_the_worker_the_delegators_brief_quoted_and_the_humans_as_written() {
 
 #[test]
 fn delegates_from_a_task_the_agent_owns_holding_no_role_on_it_under_no_assignment() {
-    let f = fixture(pull());
+    let f = fixture();
     let body = json!({ "idempotencyKey": "c", "title": "Fix the build", "brief": "b" });
     let (status, made) = create_as(&f, Some(&f.to), &body);
     assert_eq!(status, 200, "{made}");
@@ -225,7 +203,7 @@ fn delegates_from_a_task_the_agent_owns_holding_no_role_on_it_under_no_assignmen
 
 #[test]
 fn tells_the_delegator_when_the_worker_finishes_the_subtask() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let sub = subtask(&delegate_as(
         &f,
@@ -249,7 +227,7 @@ fn tells_the_delegator_when_the_worker_finishes_the_subtask() {
 
 #[test]
 fn refuses_a_worker_and_the_human_though_either_would_own_the_subtask_recording_nothing() {
-    let f = fixture(pull());
+    let f = fixture();
     let (parent, _) = coordinated(&f, "p", &f.to);
     let sub = subtask(&delegate_as(
         &f,
@@ -283,7 +261,7 @@ fn refuses_a_worker_and_the_human_though_either_would_own_the_subtask_recording_
 
 #[test]
 fn asks_which_task_to_delegate_from_when_the_agent_coordinates_more_than_one_or_none() {
-    let f = fixture(pull());
+    let f = fixture();
     let (first, _) = coordinated(&f, "p1", &f.to);
     let (second, _) = coordinated(&f, "p2", &f.to);
     let which = |what: String| (409, format!("say which task to delegate from: {what}"));
@@ -309,7 +287,7 @@ fn asks_which_task_to_delegate_from_when_the_agent_coordinates_more_than_one_or_
 
 #[test]
 fn refuses_a_closing_agent_before_asking_which_task_it_delegates_from() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p1", &f.to);
     coordinated(&f, "p2", &f.to);
     f.set_state(&f.to.clone(), "closing");
@@ -325,7 +303,7 @@ fn refuses_a_closing_agent_before_asking_which_task_it_delegates_from() {
 
 #[test]
 fn refuses_delegating_to_itself_or_up_to_whoever_gave_it_the_work_and_takes_one_down() {
-    let f = fixture(pull());
+    let f = fixture();
     let worker = third(&f);
     let (task, _, _) = delegated_by_lead(&f, &f.to, &f.peer, &worker);
     // The worker already holds the one task a worker may, so it is asked down as a reviewer.
@@ -356,7 +334,7 @@ fn refuses_delegating_to_itself_or_up_to_whoever_gave_it_the_work_and_takes_one_
 
 #[test]
 fn refuses_a_lead_the_human_assigned_delegating_to_its_tasks_coordinator() {
-    let f = fixture(pull());
+    let f = fixture();
     let (task, _) = coordinated(&f, "p", &f.to);
     granted_id(&assign_as(&f, None, &task, "l", f.peer.as_str(), "lead"));
     assert_eq!(
@@ -377,18 +355,11 @@ fn refuses_a_lead_the_human_assigned_delegating_to_its_tasks_coordinator() {
 
 #[test]
 fn refuses_delegating_back_to_an_agent_that_granted_the_work_in_a_role_the_tree_doesnt_name() {
-    let mut f = fixture(pull());
-    let manager = bazhen_protocol::roles::RoleDefinition {
-        key: Role::parse("manager").unwrap(),
-        title: "Manager".to_owned(),
-        description: String::new(),
-        grants: vec![Role::parse("lead").unwrap()],
-        single_per_task: false,
-        max_active_tasks: None,
-        prompt: "Manage it.".to_owned(),
-        source: bazhen_protocol::roles::RoleSource::User,
-    };
-    f.shared.roles = Arc::new(crate::testing::roles_with(&[manager]));
+    let f = fixture();
+    f.role_file(
+        "manager",
+        "---\ntitle: Manager\ngrants: [lead]\n---\nManage it.\n",
+    );
     let task = made(&f, "c", "b");
     granted_id(&assign_as(&f, None, &task, "m", f.to.as_str(), "manager"));
     granted_id(&assign_as(
@@ -417,7 +388,7 @@ fn refuses_delegating_back_to_an_agent_that_granted_the_work_in_a_role_the_tree_
 
 #[test]
 fn moves_a_delegated_subtask_up_to_the_parents_owner_when_its_delegator_is_unassigned() {
-    let f = fixture(pull());
+    let f = fixture();
     let worker = third(&f);
     let (task, leading, sub) = delegated_by_lead(&f, &f.to, &f.peer, &worker);
     let answer = unassign_as(&f, Some(&f.to), &task, "u", &leading);
@@ -436,7 +407,7 @@ fn moves_a_delegated_subtask_up_to_the_parents_owner_when_its_delegator_is_unass
 
 #[test]
 fn refuses_a_delegation_to_no_agent_in_a_role_not_defined_or_from_no_task_or_one_not_open() {
-    let f = fixture(pull());
+    let f = fixture();
     let (parent, _) = coordinated(&f, "p", &f.to);
     let unknown = "task_01900000000070008000000000000009";
     let mut answers = vec![
@@ -481,18 +452,18 @@ fn refuses_a_delegation_to_no_agent_in_a_role_not_defined_or_from_no_task_or_one
 
 #[test]
 fn answers_a_replayed_delegation_as_it_first_did_handing_nothing_over_again() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let body = delegating("d", f.peer.as_str(), "worker", None);
     let first = delegate_as(&f, Some(&f.to), &body);
     assert_eq!(first.0, 200, "{}", first.1);
-    f.hand_over();
+    f.handed_to();
     let mut other = body.clone();
     other["title"] = json!("Pin Node 22");
     assert_eq!(
         (
             delegate_as(&f, Some(&f.to), &body),
-            f.hand_over().len(),
+            f.handed_to().len(),
             delegate_as(&f, Some(&f.to), &other),
             tasks(&f).len()
         ),
@@ -513,7 +484,7 @@ fn answers_a_replayed_delegation_as_it_first_did_handing_nothing_over_again() {
 
 #[test]
 fn delegates_a_brief_too_long_to_carry_cutting_it_short_in_the_workers_mail() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let mut body = delegating("d", f.peer.as_str(), "worker", None);
     body["brief"] = json!("x".repeat(TASK_BRIEF_MAX_CHARS));
@@ -533,25 +504,22 @@ fn delegates_a_brief_too_long_to_carry_cutting_it_short_in_the_workers_mail() {
 #[test]
 fn hands_a_delegations_mail_over_once_it_commits_even_with_its_caller_gone_and_none_when_it_fails()
 {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     // The coordinator's own mail, handed over first, so only the delegation's is counted.
-    f.hand_over();
+    f.handed_to();
     let body = delegating("d", f.peer.as_str(), "worker", None);
     let before = bodies(&f).len();
-    let answered = left_before_it_committed(
-        &f,
-        delegate(
-            State(f.shared.clone()),
-            Some(Extension(Caller(Some(f.to.clone())))),
-            Bytes::from(body.to_string()),
-        ),
-    );
-    let (queued, handed) = (bodies(&f).len() - before, f.hand_over().len());
-    let g = fixture(pull());
+    let answered = f.left_before_it_committed(delegate(
+        State(f.core.clone()),
+        Extension(caller(Some(f.to.clone()))),
+        Bytes::from(body.to_string()),
+    ));
+    let (queued, handed) = (bodies(&f).len() - before, f.handed_to().len());
+    let g = fixture();
     coordinated(&g, "p", &g.to);
-    g.hand_over();
-    g.fail_the_last_step();
+    g.handed_to();
+    g.try_fail_the_last_step().unwrap();
     let failed = delegate_as(
         &g,
         Some(&g.to),
@@ -560,15 +528,15 @@ fn hands_a_delegations_mail_over_once_it_commits_even_with_its_caller_gone_and_n
     assert_eq!(
         (
             (answered, queued > 0, handed),
-            (failed.0, tasks(&g).len(), g.hand_over().len())
+            (failed.0, tasks(&g).len(), g.handed_to().len())
         ),
         ((false, true, queued), (500, 1, 0))
     );
 }
 
-/// What a key keeps its request as.
+/// What the layer's key `key` keeps its request as.
 pub(super) fn kept(f: &Fixture, key: &str) -> String {
-    let key = key.to_owned();
+    let key = format!("layer:work:once:{key}");
     sql(f, move |db| {
         db.query_row(
             "SELECT json_extract(response, '$.request') FROM idempotency_keys WHERE key = ?",
@@ -580,7 +548,7 @@ pub(super) fn kept(f: &Fixture, key: &str) -> String {
 
 #[test]
 fn keeps_a_delegation_as_the_typescript_daemon_keeps_it_with_the_agent_as_resolved() {
-    let f = fixture(pull());
+    let f = fixture();
     let (parent, _) = coordinated(&f, "p", &f.to);
     subtask(&delegate_as(
         &f,
@@ -616,7 +584,7 @@ fn keeps_a_delegation_as_the_typescript_daemon_keeps_it_with_the_agent_as_resolv
 
 #[test]
 fn refuses_a_delegation_its_grant_refuses_after_the_subtask_was_made_leaving_none() {
-    let f = fixture(pull());
+    let f = fixture();
     coordinated(&f, "p", &f.to);
     let other = made(&f, "o", "b");
     granted_id(&assign_as(&f, None, &other, "w", f.peer.as_str(), "worker"));
