@@ -32,9 +32,10 @@ use crate::routes::Shared;
 /// A body larger than this, serialized, is not sent: its subscriptions are closed as too large.
 const BODY_MAX_BYTES: usize = 1 << 20;
 
-/// What a socket may hold written and not yet sent before its `changes` are dropped and its whole
-/// views held back: each subscription is sent the whole view it is owed once it drains under
-/// half of it.
+/// What a socket may hold written and not yet sent before whole views are held back, and
+/// `changes` that would pass it dropped, their subscription owed its whole view instead: each
+/// subscription is sent the whole view it is owed once the socket drains under half of it, and
+/// while it owes one, no more than half of it of `changes` is queued.
 const SOCKET_CAP_BYTES: usize = 256 << 10;
 
 /// What a socket may hold written and not yet sent at all: a frame that would take it past this

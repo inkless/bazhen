@@ -4,7 +4,7 @@
 //! The hub's lock is taken before a socket's queue's, and never held across an `.await`.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 
 use axum::extract::ws::Message;
@@ -183,15 +183,16 @@ struct Subscription {
     owed: Option<u64>,
 }
 
-/// A socket the views are sent on: the frames queued for its writer; whether its `changes` were
-/// dropped, so each of its subscriptions is owed its whole view, and whether a subscription may
-/// be owed one, either sent once it drains; and whether it went past its limits, to be closed.
+/// A socket the views are sent on: the frames queued for its writer; whether a subscription on it
+/// may be owed its whole view, sent once it drains; and whether it went past its limits, to be
+/// closed.
 #[derive(Debug, Default)]
 pub(crate) struct Peer {
     id: u64,
     pub(crate) outbox: Outbox<Frame>,
-    stale: AtomicBool,
     owing: AtomicBool,
+    /// The bytes of `changes` queued while the socket owed a view, since its last refresh.
+    queued_owing: AtomicUsize,
     /// The next place in line for a whole view owed.
     line: AtomicU64,
     drained: Notify,
@@ -203,8 +204,7 @@ impl Peer {
     /// The writer sent a frame and has `unsent` left: a socket that owes views and drained under
     /// half its cap is due them.
     pub(crate) fn sent(&self, unsent: Unsent) {
-        let owes = self.stale.load(Ordering::Relaxed) || self.owing.load(Ordering::Relaxed);
-        if owes && unsent.bytes < SOCKET_CAP_BYTES / 2 {
+        if self.owing.load(Ordering::Relaxed) && unsent.bytes < SOCKET_CAP_BYTES / 2 {
             self.drained.notify_one();
         }
     }
@@ -241,60 +241,93 @@ impl Peer {
     /// socket that reads past its limit.
     fn send_whole(&self, sub: &mut Subscription, at: u64, body: &ViewBody) {
         if self.outbox.unsent().bytes >= SOCKET_CAP_BYTES {
-            self.owe(sub);
-            self.owing.store(true, Ordering::Relaxed);
-            // The writer may have drained after the check, before `owing` could wake a refresh.
-            self.sent(self.outbox.unsent());
-            return;
+            return self.owe(sub);
         }
         sub.owed = None;
         self.send(&whole(*sub, at, body));
     }
 
-    /// Puts `sub` at the back of the line for a whole view, unless it is already in it.
+    /// Puts `sub` at the back of the line for a whole view, unless it is already in it, to be
+    /// sent once the socket drains.
     fn owe(&self, sub: &mut Subscription) {
         if sub.owed.is_none() {
             sub.owed = Some(self.line.fetch_add(1, Ordering::Relaxed));
         }
+        self.owing.store(true, Ordering::Relaxed);
+        // The writer may have drained since the caller's check, before `owing` could wake a refresh.
+        self.sent(self.outbox.unsent());
     }
 
-    /// Queues `frame`; a `changes` frame only while the socket keeps up. One that would take the
-    /// socket past its cap drops every `changes` queued and marks the socket stale; any frame
-    /// that would take it past its limit closes it.
-    fn send(&self, frame: &ViewServerFrame) {
-        let changes = matches!(frame, ViewServerFrame::Changes { .. });
-        if self.over.load(Ordering::Relaxed) || changes && self.stale.load(Ordering::Relaxed) {
-            return;
-        }
-        let Ok(text) = serde_json::to_string(frame) else {
-            tracing::error!("a view's frame didn't serialize");
+    /// Queues what changed in `sub`'s view as of event `at` while the socket keeps up: under its
+    /// cap, and while it owes a view, with no more than half its cap of `changes` queued since,
+    /// so they can't hold it from draining to its owed views. Changes past either are dropped,
+    /// with every `changes` of `sub` queued, and `sub` is owed its whole view, which carries
+    /// them; the socket's other subscriptions keep theirs.
+    fn send_changes(&self, sub: &mut Subscription, at: u64, ops: &[ViewOp]) {
+        let Some(text) = self.text(&ViewServerFrame::Changes {
+            sub: sub.sub,
+            generation: sub.generation,
+            at,
+            ops: ops.to_vec(),
+        }) else {
             return;
         };
-        if changes && self.outbox.unsent().bytes + text.len() > SOCKET_CAP_BYTES {
-            let dropped = self.outbox.retain(|frame| !frame.changes);
-            self.stale.store(true, Ordering::Relaxed);
+        let owing = self.owing.load(Ordering::Relaxed);
+        let owed_since = self.queued_owing.load(Ordering::Relaxed);
+        if self.outbox.unsent().bytes + text.len() > SOCKET_CAP_BYTES
+            || owing && owed_since + text.len() > SOCKET_CAP_BYTES / 2
+        {
+            let dropped = self
+                .outbox
+                .retain(|frame| frame.changes_of != Some(sub.sub));
             tracing::info!(
                 peer = self.id,
                 dropped,
                 "a slow app's view changes were dropped"
             );
-            self.sent(self.outbox.unsent());
-            return;
+            return self.owe(sub);
         }
+        if owing {
+            self.queued_owing.fetch_add(text.len(), Ordering::Relaxed);
+        }
+        self.queue(text, Some(sub.sub));
+    }
+
+    /// Queues `frame`, any but `changes`.
+    fn send(&self, frame: &ViewServerFrame) {
+        if let Some(text) = self.text(frame) {
+            self.queue(text, None);
+        }
+    }
+
+    /// `frame` serialized, unless the socket went past its limits.
+    fn text(&self, frame: &ViewServerFrame) -> Option<String> {
+        if self.over.load(Ordering::Relaxed) {
+            return None;
+        }
+        serde_json::to_string(frame)
+            .inspect_err(|_| tracing::error!("a view's frame didn't serialize"))
+            .ok()
+    }
+
+    /// Queues `text`, the `changes` of `changes_of` if it carries any; a frame that would take the
+    /// socket past its limit closes it.
+    fn queue(&self, text: String, changes_of: Option<u32>) {
         if self.outbox.unsent().bytes + text.len() > SOCKET_MAX_BYTES {
             return self.overrun("an app that doesn't read its views");
         }
         self.outbox.send(Frame {
             message: Message::Text(text.into()),
-            changes,
+            changes_of,
         });
     }
 }
 
-/// A frame for a socket's writer, and whether it carries `changes`, which a slow socket drops.
+/// A frame for a socket's writer, and the subscription whose `changes` it carries, if it carries
+/// any: a slow socket drops them.
 pub(crate) struct Frame {
     message: Message,
-    changes: bool,
+    changes_of: Option<u32>,
 }
 
 /// A frame by its kind and length alone: it carries what a view shows.
@@ -309,7 +342,7 @@ impl std::fmt::Debug for Frame {
         };
         f.debug_struct("Frame")
             .field("message", &format_args!("{kind}({len})"))
-            .field("changes", &self.changes)
+            .field("changes_of", &self.changes_of)
             .finish()
     }
 }
@@ -330,7 +363,7 @@ impl From<Message> for Frame {
     fn from(message: Message) -> Self {
         Self {
             message,
-            changes: false,
+            changes_of: None,
         }
     }
 }
@@ -507,12 +540,7 @@ impl Views {
                 None => peer.send_whole(sub, made.at, &built.body),
                 // Owed its whole view, which carries these.
                 Some(_) if sub.owed.is_some() => {}
-                Some(ops) => peer.send(&ViewServerFrame::Changes {
-                    sub: sub.sub,
-                    generation: sub.generation,
-                    at: made.at,
-                    ops: ops.clone(),
-                }),
+                Some(ops) => peer.send_changes(sub, made.at, ops),
             }
         }
         instance.body = Some(built.body);
@@ -520,25 +548,19 @@ impl Views {
 
     /// Sends each subscription on `peer` the whole view it is owed, first owed first, after
     /// `peer` drained under half its cap, until it holds its cap again: the rest wait their turn
-    /// for its next drain. Once `peer` is stale every subscription is owed one, those already
-    /// owed first, so a view that keeps changing can't keep the others from their turn.
+    /// for its next drain. A view owed again goes to the back of the line, so a view that keeps
+    /// changing can't keep the others from their turn.
     pub(crate) fn refresh(&self, peer: &Peer) {
         let mut hub = self.hub();
-        let owes = peer.stale.load(Ordering::Relaxed) || peer.owing.load(Ordering::Relaxed);
+        let owes = peer.owing.load(Ordering::Relaxed);
         if !owes || peer.outbox.unsent().bytes >= SOCKET_CAP_BYTES / 2 {
             return;
         }
-        let all = peer.stale.swap(false, Ordering::Relaxed);
         peer.owing.store(false, Ordering::Relaxed);
+        peer.queued_owing.store(0, Ordering::Relaxed);
         let mut line = Vec::new();
-        for (key, instance) in &mut hub.instances {
-            if instance.body.is_none() {
-                continue;
-            }
-            for sub in instance.subs.iter_mut().filter(|sub| sub.peer == peer.id) {
-                if all {
-                    peer.owe(sub);
-                }
+        for (key, instance) in &hub.instances {
+            for sub in instance.subs.iter().filter(|sub| sub.peer == peer.id) {
                 if let Some(place) = sub.owed {
                     line.push((place, key.clone(), sub.sub));
                 }
@@ -842,7 +864,7 @@ mod tests {
         }
         let row = "x".repeat(SOCKET_MAX_BYTES / 5);
         offer(&views, &key, 1, Ok(body(0, &[&row])));
-        // Each change comes while a whole view is unsent: the socket drops it, and owes its views.
+        // Each change comes while a whole view is unsent: the socket drops it, and owes that view.
         let mut sent_whole = Vec::new();
         for at in 2..=5 {
             offer(&views, &key, at, Ok(body(at, &[&row])));
@@ -886,6 +908,102 @@ mod tests {
                 ],
                 vec![(view, json!(3), json!(2))],
             ]
+        );
+    }
+
+    #[test]
+    fn owes_its_whole_view_again_only_to_the_subscription_whose_changes_it_dropped() {
+        let views = Views::default();
+        let peer = views.join();
+        let busy = open(&views, &peer, 1, json!({})).unwrap();
+        let other = open(&views, &peer, 2, json!({ "closed": 20 })).unwrap();
+        offer(&views, &busy, 1, Ok(body(0, &[])));
+        offer(&views, &other, 1, Ok(body(0, &[])));
+        sent(&peer);
+        offer(&views, &other, 2, Ok(body(1, &[])));
+        // Each of the busy view's changes is over half the cap: its second doesn't fit.
+        let row = "x".repeat(SOCKET_CAP_BYTES * 3 / 5);
+        offer(&views, &busy, 2, Ok(body(0, &[&format!("a{row}")])));
+        offer(&views, &busy, 3, Ok(body(0, &[&format!("b{row}")])));
+        offer(&views, &other, 3, Ok(body(2, &[])));
+        views.refresh(&peer);
+        let (view, changes) = (json!("view"), json!("changes"));
+        assert_eq!(
+            rounds(&views, &peer),
+            vec![vec![
+                (changes.clone(), json!(2), json!(2)),
+                (changes, json!(2), json!(3)),
+                (view, json!(1), json!(3)),
+            ]]
+        );
+    }
+
+    /// The writer sending the oldest frame `peer` holds, as `(type, sub, at)`, then the views it
+    /// was owed, if it was due them.
+    fn send_one(views: &Views, peer: &Peer) -> Option<(Value, Value, Value)> {
+        let mut oldest = None;
+        peer.outbox.retain(|frame| {
+            oldest.is_some() || {
+                oldest = Some(frame.message.clone());
+                false
+            }
+        });
+        peer.sent(peer.outbox.unsent());
+        if peer.drained().now_or_never().is_some() {
+            views.refresh(peer);
+        }
+        oldest.map(|message| {
+            let Message::Text(text) = message else {
+                panic!("not a view's frame: {message:?}");
+            };
+            let frame: Value = serde_json::from_str(&text).unwrap();
+            (
+                frame["type"].clone(),
+                frame["sub"].clone(),
+                frame["at"].clone(),
+            )
+        })
+    }
+
+    #[test]
+    fn sends_a_view_it_owes_however_steadily_the_others_change() {
+        let views = Views::default();
+        let peer = views.join();
+        let busy = open(&views, &peer, 1, json!({})).unwrap();
+        let owed = open(&views, &peer, 2, json!({ "closed": 20 })).unwrap();
+        offer(&views, &busy, 1, Ok(body(0, &[])));
+        offer(&views, &owed, 1, Ok(body(0, &[])));
+        sent(&peer);
+        // The busy view's changes, a fifth of the cap each, fill four fifths of it; the other
+        // view's next change doesn't fit, and it is owed its whole view.
+        let row = "x".repeat(SOCKET_CAP_BYTES / 5);
+        let busy_at = |at: u64| body(0, &[&format!("{at}{row}")]);
+        for at in 2..=5 {
+            offer(&views, &busy, at, Ok(busy_at(at)));
+        }
+        let large = "y".repeat(SOCKET_CAP_BYTES * 3 / 10);
+        offer(&views, &owed, 2, Ok(body(0, &[&large])));
+        // The busy view changes once for each frame the writer sends: were its changes queued,
+        // they would hold the socket between half its cap and its cap for good. Half the cap of
+        // them at most is queued while the other view is owed; the next is dropped, and the socket
+        // drains.
+        let mut frames = Vec::new();
+        for at in 6..=13 {
+            frames.extend(send_one(&views, &peer));
+            offer(&views, &busy, at, Ok(busy_at(at)));
+        }
+        let (view, changes) = (json!("view"), json!("changes"));
+        assert_eq!(
+            frames.get(..5),
+            Some(
+                &[
+                    (changes.clone(), json!(1), json!(2)),
+                    (changes.clone(), json!(1), json!(3)),
+                    (changes, json!(1), json!(4)),
+                    (view.clone(), json!(2), json!(2)),
+                    (view, json!(1), json!(8)),
+                ][..]
+            )
         );
     }
 
@@ -1068,7 +1186,7 @@ mod tests {
         hides_the_secret(&peer, &["queued: 2"]);
         hides_the_secret(&views, &["needs_you", "built: true"]);
         let frames = peer.outbox.drain();
-        hides_the_secret(&frames, &["Text(", "changes: true"]);
+        hides_the_secret(&frames, &["Text(", "changes_of: Some(1)"]);
     }
 
     #[test]
