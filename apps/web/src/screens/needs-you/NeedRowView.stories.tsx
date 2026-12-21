@@ -1,5 +1,7 @@
 import type { NeedRow } from "@bazhen/protocol/web";
-import { Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { OverlayRoot } from "@bazhen/web-ui/OverlayRoot.tsx";
+import { Pressed, ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { useId } from "react";
 import { FakeApp } from "../app.fixture.tsx";
 import { ClosedRowView, NeedRowView } from "./NeedRowView.tsx";
 import { DEVICE, answered, needRow } from "./needs.fixture.ts";
@@ -124,6 +126,34 @@ export const Pending = () => (
     <Rows rows={[ALLOW_OR_DENY]} answer={() => new Promise(() => undefined)} />
   </Pressed>
 );
+
+const refusal = (message: string) => () =>
+  Promise.reject(Object.assign(new Error(message), { problem: { message } }));
+
+/**
+ * Allow pressed and refused, said as the screen says it, in a toast. The toast mounts inside the
+ * story's box, so it draws nothing until it shows, and the story is shot once it shows: it draws
+ * a render after the refusal, which can come after `Pressed` is done.
+ */
+function RefusedRow({ answer }: { answer: (path: string) => unknown }) {
+  const overlays = useId();
+  return (
+    <ShownOnce selector='.toasts [role="alert"]'>
+      <div id={overlays} />
+      <OverlayRoot container={overlays}>
+        <Pressed names={["Allow"]}>
+          <Rows rows={[ALLOW_OR_DENY]} answer={answer} />
+        </Pressed>
+      </OverlayRoot>
+    </ShownOnce>
+  );
+}
+
+/** Allow refused, with the daemon's words after the toast's own. */
+export const Refused = () => <RefusedRow answer={refusal("The approval was already answered.")} />;
+
+/** Allow refused with no words the daemon gave: the toast's own alone. */
+export const RefusedWithoutWords = () => <RefusedRow answer={() => ({ unexpected: true })} />;
 
 /** Reply pressed: the reply's field, empty. */
 export const Replying = () => (
