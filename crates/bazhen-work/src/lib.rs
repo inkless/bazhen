@@ -32,6 +32,7 @@ pub const fn layer() -> Layer {
         migrations: migrations::MIGRATIONS,
         events: events::EVENTS,
         attention: attention::KINDS,
+        on_close: Some(task_lift::on_close),
         at_start: Some(task_lift::at_start),
         routes: task_verbs::routes,
         agent_open: task_verbs::AGENT_OPEN,

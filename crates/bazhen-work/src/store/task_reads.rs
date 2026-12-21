@@ -327,6 +327,23 @@ impl TaskReads<'_, '_> {
         )
     }
 
+    /// The assignments `event` ended as granted under one it ended, oldest first: those whose line
+    /// it ended.
+    ///
+    /// # Errors
+    ///
+    /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
+    pub(crate) fn ended_under(self, event: u64) -> Result<Vec<Assignment>, TaskReadError> {
+        rows(
+            self.0,
+            &format!(
+                "{ASSIGNMENT} WHERE updated_event_id = ? AND end_reason = 'parent_ended'
+                 ORDER BY created_event_id"
+            ),
+            [i64::try_from(event).unwrap_or(i64::MAX)],
+        )
+    }
+
     /// A task's open subtasks, however deep, the deepest first, so each can finish before its
     /// parent.
     ///

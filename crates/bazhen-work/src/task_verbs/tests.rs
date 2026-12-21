@@ -11,7 +11,7 @@ use bazhen_protocol::text::TASK_BRIEF_MAX_CHARS;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::testing::{acting, on_store, segment};
+use crate::testing::{acting, on_store};
 
 mod broadcast;
 mod delegate;
@@ -128,7 +128,7 @@ pub(super) fn fixture_with(stub: StubHarness) -> Fixture {
 /// The fixture, its agents' harness `stub`, their launches held to `limits`, with room for
 /// `terminals` open at once.
 pub(super) fn fixture_on(stub: StubHarness, limits: LaunchLimits, terminals: u64) -> Fixture {
-    let daemon = Daemon::try_with(stub, limits, terminals, &[segment()]).unwrap();
+    let daemon = Daemon::try_layered(stub, limits, terminals, &[crate::layer()]).unwrap();
     let core = daemon.try_route_core("work").unwrap();
     Fixture { daemon, core }
 }

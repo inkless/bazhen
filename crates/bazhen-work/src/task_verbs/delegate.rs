@@ -11,7 +11,7 @@ use axum::response::Response;
 use bazhen_core::roles::RoleBook;
 use bazhen_core::task::{Refusal, TaskRefused, check_delegate};
 use bazhen_daemon::layer::{Caller, Launch, LaunchError, LayerTx, RouteCore, Undelivered};
-use bazhen_protocol::agents::PermissionMode;
+use bazhen_protocol::agents::{AgentState, PermissionMode};
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
@@ -20,6 +20,7 @@ use bazhen_protocol::tasks::{
 };
 use bazhen_store::Gated;
 use bazhen_work_config::Snapshot;
+use rusqlite::OptionalExtension as _;
 use serde::Serialize;
 
 use super::{Grant, Granting, Under, answer, brief_of, check_caller, once_in, roles};
@@ -144,7 +145,9 @@ async fn launch_and_delegate(
         );
         acting
             .write(move |tx| {
-                if let Some(prior) = replayed(tx, &req.idempotency_key, &kept)? {
+                if let Some(prior) = replayed(tx, &req.idempotency_key, &kept)?
+                    && settled(tx, &prior)?
+                {
                     return Ok::<_, Granting>(Err(prior));
                 }
                 Ok(Ok(prepare(tx, by.as_ref(), &req, &launch, roles.book())?))
@@ -200,6 +203,27 @@ async fn launch_and_delegate(
         Err(LaunchError::Refused(err)) => Err(Granting::Launch(err)),
         Err(LaunchError::Unavailable) => Err(Granting::NoTerminals),
     }
+}
+
+/// Whether the delegation `prior` answered stands as answered: its agent's launch isn't still on
+/// its way, nor failed. One whose agent is, a repeat asks its launch again under the same key, which
+/// the core answers once the start has settled, as it settled.
+fn settled(tx: &LayerTx<'_>, prior: &CreateTaskResponse) -> Result<bool, Granting> {
+    let Some(assignment) = &prior.assignment_id else {
+        return Ok(true);
+    };
+    let agent: Option<String> = tx
+        .query_row(
+            "SELECT agent_session_id FROM assignments WHERE id = ?",
+            [assignment.as_str()],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(agent) = agent else {
+        return Ok(true);
+    };
+    let failed = tx.reads().agent_state(&agent)?.as_deref() == Some(AgentState::Failed.as_str());
+    Ok(!failed && !tx.reads().agent_launching(&agent)?)
 }
 
 /// What the delegation under `key` first answered, if it was asked as `kept`.

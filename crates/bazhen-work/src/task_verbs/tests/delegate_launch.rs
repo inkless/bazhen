@@ -152,11 +152,11 @@ async fn newest(f: &Fixture) -> AgentId {
     AgentId::parse(&id).unwrap()
 }
 
-/// Until a command waits behind the one holding agent `id`'s turn, failing once [`BOUND`]
-/// passes: it yields rather than awaits, so the host's clock is read between.
-async fn until_waiting(f: &Fixture, id: &AgentId) {
+/// Until `asked` waits behind the one holding agent `id`'s turn, or has answered without, failing
+/// once [`BOUND`] passes: it yields rather than awaits, so the host's clock is read between.
+async fn until_waiting(f: &Fixture, id: &AgentId, asked: &tokio::task::JoinHandle<Response>) {
     let deadline = std::time::Instant::now() + BOUND;
-    while !f.waits_on(id) {
+    while !f.waits_on(id) && !asked.is_finished() {
         assert!(
             std::time::Instant::now() < deadline,
             "no command waited for {id}'s turn within {BOUND:?}"
@@ -302,15 +302,31 @@ fn launches_nothing_for_a_delegation_it_would_refuse_anyway() {
     );
 }
 
+/// How many tasks there are, the newest's owner, and how the newest assignment ended.
+fn handed_back(f: &Fixture) -> (usize, Option<String>, Option<String>) {
+    let tasks = tasks(f);
+    let owner = tasks.last().and_then(|task| task.1.clone());
+    let ended = assignments(f).last().and_then(|row| row.2.clone());
+    (tasks.len(), owner, ended)
+}
+
 #[test]
-fn delegates_nothing_when_the_launch_fails() {
+fn leaves_its_delegator_the_subtask_of_a_launch_that_failed_to_start_its_assignment_ended() {
     let f = fixture();
     coordinated(&f, "p", &f.to);
     f.refuse_creates();
     let answer = delegate_as(&f, Some(&f.to), &launching("d", "worker", None));
     assert_eq!(
-        (answer.0, answer.1["error"].clone(), tasks(&f).len()),
-        (502, json!("launch_failed"), 1)
+        (answer.0, answer.1["error"].clone(), handed_back(&f)),
+        (
+            502,
+            json!("launch_failed"),
+            (
+                2,
+                Some(f.to.as_str().to_owned()),
+                Some("agent_closed".to_owned())
+            )
+        )
     );
 }
 
@@ -326,7 +342,7 @@ fn launches_and_delegates_once_for_a_request_repeated_while_its_launch_starts() 
         reached(&held).await;
         let starting = newest(&f).await;
         let again = delegated(&f, &f.to, &body);
-        until_waiting(&f, &starting).await;
+        until_waiting(&f, &starting, &again).await;
         held.release(1);
         (joined(first).await, joined(again).await)
     });
@@ -336,7 +352,7 @@ fn launches_and_delegates_once_for_a_request_repeated_while_its_launch_starts() 
 }
 
 #[test]
-fn delegates_nothing_for_a_request_repeated_while_its_launch_fails() {
+fn answers_a_request_repeated_while_its_launch_fails_as_failed_too() {
     let f = fixture();
     coordinated(&f, "p", &f.to);
     let count = agents(&f);
@@ -348,13 +364,13 @@ fn delegates_nothing_for_a_request_repeated_while_its_launch_fails() {
         reached(&held).await;
         let starting = newest(&f).await;
         let again = delegated(&f, &f.to, &body);
-        until_waiting(&f, &starting).await;
+        until_waiting(&f, &starting, &again).await;
         held.release(1);
         [joined(first).await.0, joined(again).await.0]
     });
     assert_eq!(
-        (both, tasks(&f).len(), agents(&f)),
-        ([502, 502], 1, count + 1)
+        (both, handed_back(&f).0, agents(&f)),
+        ([502, 502], 2, count + 1)
     );
 }
 

@@ -22,7 +22,7 @@ pub(crate) fn segment() -> Segment {
 
 /// The daemon, its store opened with the layer, and its agents `to` and `peer` running.
 pub(crate) fn daemon() -> Daemon {
-    Daemon::try_with(pull(), LaunchLimits::default(), 100, &[segment()]).unwrap()
+    Daemon::try_layered(pull(), LaunchLimits::default(), 100, &[crate::layer()]).unwrap()
 }
 
 /// The handle the layer's routes act through for `caller`, the human as `None`.

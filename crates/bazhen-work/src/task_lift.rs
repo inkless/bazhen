@@ -3,11 +3,14 @@
 //! holding.
 
 use bazhen_daemon::layer::{AppendError, HookError, LayerTx, Undelivered};
+use bazhen_protocol::ids::AgentId;
+use bazhen_protocol::tasks::AssignmentEndReason;
 
 use crate::attention::ESCALATION;
+use crate::store::task_events::{end_assignments, end_descendants};
 use crate::store::task_reads::{Stranded, TaskReadError, TaskReads};
 use crate::store::task_verbs::change_owner;
-use crate::task_mail::{fell_to_the_human, owned_mail};
+use crate::task_mail::{fell_to_the_human, line_ended_mail, owned_mail};
 use crate::telling::{Tell, reachable, tell};
 
 /// Why a lift wrote nothing.
@@ -101,6 +104,42 @@ fn lift(tx: &LayerTx<'_>, lifted: &Stranded) -> Result<Vec<u64>, LiftError> {
             }
         }
     }
+    Ok(event_ids)
+}
+
+/// Ends what agent `agent` held when it ended, by event `ended`, closed or failed to start: its
+/// assignments, and those granted under them, however deep. Each agent whose line that ends is
+/// told so, then what the end stranded is lifted, all in the write that recorded the end, so no
+/// restart between them leaves a subtask stranded or an agent untold. A lift that outruns its
+/// bound keeps what it lifted.
+///
+/// # Errors
+///
+/// [`LiftError`]; the core undoes what the hook wrote, logs it, and the end goes ahead.
+pub(crate) fn on_close(
+    tx: &LayerTx<'_>,
+    agent: &AgentId,
+    ended: u64,
+) -> Result<Vec<u64>, HookError> {
+    let reason = AssignmentEndReason::AgentClosed.as_str();
+    end_assignments(tx, ended, "agent_session_id", agent.as_str(), reason)?;
+    end_descendants(tx, ended)?;
+    let mut to = Vec::new();
+    for under in TaskReads(tx).ended_under(ended)? {
+        let task = TaskReads(tx)
+            .task(&under.task_id)?
+            .ok_or_else(|| LiftError::NoTask(under.task_id.to_string()))?;
+        to.push(Tell {
+            body: line_ended_mail(&task),
+            agent: under.agent_id,
+        });
+    }
+    let mut event_ids = tell(tx, ended, to, None).map_err(LiftError::from)?;
+    let lifted = lift_stranded(tx)?;
+    if lifted.outran {
+        tracing::warn!("bazhen: subtasks are still stranded after an end lifted every level");
+    }
+    event_ids.extend(lifted.event_ids);
     Ok(event_ids)
 }
 
