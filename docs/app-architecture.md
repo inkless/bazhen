@@ -146,7 +146,11 @@ screen lands once its view does.
 - One WebSocket per page to `/v1/views`, multiplexing subscriptions: `open`, `close` and
   `visibility`.
 - The store keys each open view by name and args; subscribers share one subscription, counted;
-  the last to leave closes it.
+  the last to leave closes it. It opens at most `VIEW_SUBS_PER_SOCKET` (64) views on the
+  socket, as the daemon closes a socket that opens more; a view past them answers an error until
+  another closes, then opens.
+- The daemon sends whole views a cap at a time as the socket drains, so a page that opens, or
+  reopens after a reconnect, many large views at once isn't closed for holding too much unsent.
 - Each `open` carries a generation the client picks, and every frame for it echoes it, so the
   client drops every frame for any open but its latest.
 - `useView(ref, select)` is the store's hook, over a `viewRef(name, args)`; subject hooks wrap it;

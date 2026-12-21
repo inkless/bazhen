@@ -4,17 +4,17 @@
 //! The hub's lock is taken before a socket's queue's, and never held across an `.await`.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 
 use axum::extract::ws::Message;
-use bazhen_protocol::views::{GoneReason, JsonObject, ViewBody, ViewOp, ViewServerFrame, diff};
+use bazhen_protocol::views::{
+    GoneReason, JsonObject, VIEW_SUBS_PER_SOCKET, ViewBody, ViewOp, ViewServerFrame, diff,
+};
 use bazhen_store::ViewerClass;
 use tokio::sync::Notify;
 
-use super::{
-    BODY_MAX_BYTES, BuildError, SOCKET_CAP_BYTES, SOCKET_MAX_BYTES, SUBS_PER_SOCKET, Spec, spec,
-};
+use super::{BODY_MAX_BYTES, BuildError, SOCKET_CAP_BYTES, SOCKET_MAX_BYTES, Spec, spec};
 use crate::socket::{Outbox, Queued, Unsent};
 
 /// An instance: a view by its name, its args as it reads them, and the class of its viewer.
@@ -172,33 +172,39 @@ impl std::fmt::Debug for Instance {
     }
 }
 
-/// A subscription: the socket it is on, the id its app gave it there, and the `gen` of the open
-/// it answers.
+/// A subscription: the socket it is on, the id its app gave it there, the `gen` of the open it
+/// answers, and, when it is owed its whole view, held back while its socket was at its cap, its
+/// place in line for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Subscription {
     peer: u64,
     sub: u32,
     generation: u32,
+    owed: Option<u64>,
 }
 
-/// A socket the views are sent on: the frames queued for its writer, whether its `changes` were
-/// dropped, so each of its subscriptions is sent its whole view once it drains, and whether it
-/// went past its limits, to be closed.
+/// A socket the views are sent on: the frames queued for its writer; whether its `changes` were
+/// dropped, so each of its subscriptions is owed its whole view, and whether a subscription may
+/// be owed one, either sent once it drains; and whether it went past its limits, to be closed.
 #[derive(Debug, Default)]
 pub(crate) struct Peer {
     id: u64,
     pub(crate) outbox: Outbox<Frame>,
     stale: AtomicBool,
+    owing: AtomicBool,
+    /// The next place in line for a whole view owed.
+    line: AtomicU64,
     drained: Notify,
     over: AtomicBool,
     overran: Notify,
 }
 
 impl Peer {
-    /// The writer sent a frame and has `unsent` left: a stale socket drained under half its cap
-    /// is due its views again.
+    /// The writer sent a frame and has `unsent` left: a socket that owes views and drained under
+    /// half its cap is due them.
     pub(crate) fn sent(&self, unsent: Unsent) {
-        if self.stale.load(Ordering::Relaxed) && unsent.bytes < SOCKET_CAP_BYTES / 2 {
+        let owes = self.stale.load(Ordering::Relaxed) || self.owing.load(Ordering::Relaxed);
+        if owes && unsent.bytes < SOCKET_CAP_BYTES / 2 {
             self.drained.notify_one();
         }
     }
@@ -227,6 +233,28 @@ impl Peer {
             "a views socket went past its limits"
         );
         self.overran.notify_one();
+    }
+
+    /// Queues `sub`'s whole view, as of event `at`, while the socket holds less than its cap
+    /// unsent; past it, `sub` is owed the view, sent once the socket drains. So a burst of whole
+    /// views, as an app's opens after it reconnects, goes out a cap at a time and doesn't take a
+    /// socket that reads past its limit.
+    fn send_whole(&self, sub: &mut Subscription, at: u64, body: &ViewBody) {
+        if self.outbox.unsent().bytes >= SOCKET_CAP_BYTES {
+            self.owe(sub);
+            self.owing.store(true, Ordering::Relaxed);
+            self.sent(self.outbox.unsent());
+            return;
+        }
+        sub.owed = None;
+        self.send(&whole(*sub, at, body));
+    }
+
+    /// Puts `sub` at the back of the line for a whole view, unless it is already in it.
+    fn owe(&self, sub: &mut Subscription) {
+        if sub.owed.is_none() {
+            sub.owed = Some(self.line.fetch_add(1, Ordering::Relaxed));
+        }
     }
 
     /// Queues `frame`; a `changes` frame only while the socket keeps up. One that would take the
@@ -337,7 +365,7 @@ impl Views {
     /// Opens the view `name` with `args` as `sub` on `peer`, for `viewer`, in place of what `sub`
     /// had open: sent the whole view at once if its instance has one, or once it is built. An
     /// instance new to the hub is returned, to be built at once. An open that would take `peer`
-    /// past [`SUBS_PER_SOCKET`] closes it.
+    /// past [`VIEW_SUBS_PER_SOCKET`] closes it.
     pub(crate) fn open(
         &self,
         peer: &Peer,
@@ -349,7 +377,7 @@ impl Views {
         let mut hub = self.hub();
         hub.unsubscribe(peer.id, sub);
         let held = hub.instances.values().flat_map(|instance| &instance.subs);
-        if held.filter(|open| open.peer == peer.id).count() >= SUBS_PER_SOCKET {
+        if held.filter(|open| open.peer == peer.id).count() >= VIEW_SUBS_PER_SOCKET {
             peer.overrun("an app that opens more views than a socket holds");
             return None;
         }
@@ -383,15 +411,16 @@ impl Views {
             read: 0,
             subs: Vec::new(),
         });
-        let joining = Subscription {
+        let mut joining = Subscription {
             peer: peer.id,
             sub,
             generation,
+            owed: None,
         };
-        instance.subs.push(joining);
         if let Some(body) = &instance.body {
-            peer.send(&whole(joining, instance.at, body));
+            peer.send_whole(&mut joining, instance.at, body);
         }
+        instance.subs.push(joining);
         new.then_some(Job {
             key,
             spec,
@@ -469,12 +498,14 @@ impl Views {
         if ops.as_ref().is_some_and(Vec::is_empty) {
             return;
         }
-        for sub in &instance.subs {
+        for sub in &mut instance.subs {
             let Some(peer) = peers.get(&sub.peer) else {
                 continue;
             };
             match &ops {
-                None => peer.send(&whole(*sub, made.at, &built.body)),
+                None => peer.send_whole(sub, made.at, &built.body),
+                // Owed its whole view, which carries these.
+                Some(_) if sub.owed.is_some() => {}
                 Some(ops) => peer.send(&ViewServerFrame::Changes {
                     sub: sub.sub,
                     generation: sub.generation,
@@ -486,22 +517,46 @@ impl Views {
         instance.body = Some(built.body);
     }
 
-    /// Sends each subscription on `peer` its whole view, once `peer` is stale and has drained
-    /// under half its cap.
+    /// Sends each subscription on `peer` the whole view it is owed, first owed first, after
+    /// `peer` drained under half its cap, until it holds its cap again: the rest wait their turn
+    /// for its next drain. Once `peer` is stale every subscription is owed one, those already
+    /// owed first, so a view that keeps changing can't keep the others from their turn.
     pub(crate) fn refresh(&self, peer: &Peer) {
-        let hub = self.hub();
-        if !peer.stale.load(Ordering::Relaxed) || peer.outbox.unsent().bytes >= SOCKET_CAP_BYTES / 2
-        {
+        let mut hub = self.hub();
+        let owes = peer.stale.load(Ordering::Relaxed) || peer.owing.load(Ordering::Relaxed);
+        if !owes || peer.outbox.unsent().bytes >= SOCKET_CAP_BYTES / 2 {
             return;
         }
-        peer.stale.store(false, Ordering::Relaxed);
-        for instance in hub.instances.values() {
-            let Some(body) = &instance.body else {
+        let all = peer.stale.swap(false, Ordering::Relaxed);
+        peer.owing.store(false, Ordering::Relaxed);
+        let mut line = Vec::new();
+        for (key, instance) in &mut hub.instances {
+            if instance.body.is_none() {
+                continue;
+            }
+            for sub in instance.subs.iter_mut().filter(|sub| sub.peer == peer.id) {
+                if all {
+                    peer.owe(sub);
+                }
+                if let Some(place) = sub.owed {
+                    line.push((place, key.clone(), sub.sub));
+                }
+            }
+        }
+        line.sort_unstable_by_key(|(place, ..)| *place);
+        for (_, key, owed) in line {
+            let Some(instance) = hub.instances.get_mut(&key) else {
                 continue;
             };
-            for sub in instance.subs.iter().filter(|sub| sub.peer == peer.id) {
-                peer.send(&whole(*sub, instance.at, body));
-            }
+            let Instance { body, at, subs, .. } = instance;
+            let (Some(body), Some(sub)) = (
+                body,
+                subs.iter_mut()
+                    .find(|sub| sub.sub == owed && sub.peer == peer.id),
+            ) else {
+                continue;
+            };
+            peer.send_whole(sub, *at, body);
         }
     }
 }
@@ -735,23 +790,133 @@ mod tests {
         );
     }
 
+    /// Each round of `peer`'s writer sending all it holds: what it sent, as `(type, sub, at)`,
+    /// then the views it was owed, once it was due them, until a round sends nothing.
+    fn rounds(views: &Views, peer: &Peer) -> Vec<Vec<(Value, Value, Value)>> {
+        let mut rounds = Vec::new();
+        loop {
+            let frames = sent(peer);
+            if frames.is_empty() {
+                return rounds;
+            }
+            rounds.push(
+                frames
+                    .iter()
+                    .map(|f| (f["type"].clone(), f["sub"].clone(), f["at"].clone()))
+                    .collect(),
+            );
+            peer.sent(peer.outbox.unsent());
+            if peer.drained().now_or_never().is_some() {
+                views.refresh(peer);
+            }
+        }
+    }
+
+    #[test]
+    fn sends_a_burst_of_whole_views_a_cap_at_a_time_as_the_socket_drains_and_never_closes_it() {
+        let views = Views::default();
+        let peer = views.join();
+        let key = open(&views, &peer, 1, json!({})).unwrap();
+        for sub in 2..=4 {
+            open(&views, &peer, sub, json!({}));
+        }
+        let row = "x".repeat(SOCKET_MAX_BYTES / 5 + 1024);
+        offer(&views, &key, 1, Ok(body(0, &[&row])));
+        for sub in 5..=8 {
+            open(&views, &peer, sub, json!({}));
+        }
+        let each: Vec<_> = (1..=8)
+            .map(|sub| vec![(json!("view"), json!(sub), json!(1))])
+            .collect();
+        assert_eq!((rounds(&views, &peer), overran(&peer)), (each, false));
+    }
+
+    #[test]
+    fn sends_the_views_it_owes_first_owed_first_however_often_a_view_sent_changes() {
+        let views = Views::default();
+        let peer = views.join();
+        let key = open(&views, &peer, 1, json!({})).unwrap();
+        for sub in 2..=3 {
+            open(&views, &peer, sub, json!({}));
+        }
+        let row = "x".repeat(SOCKET_MAX_BYTES / 5);
+        offer(&views, &key, 1, Ok(body(0, &[&row])));
+        // Each change comes while a whole view is unsent: the socket drops it, and owes its views.
+        let mut sent_whole = Vec::new();
+        for at in 2..=5 {
+            offer(&views, &key, at, Ok(body(at, &[&row])));
+            sent_whole.push(
+                sent(&peer)
+                    .iter()
+                    .map(|frame| frame["sub"].clone())
+                    .collect::<Vec<_>>(),
+            );
+            peer.sent(peer.outbox.unsent());
+            if peer.drained().now_or_never().is_some() {
+                views.refresh(&peer);
+            }
+        }
+        assert_eq!(sent_whole, [[json!(1)], [json!(2)], [json!(3)], [json!(1)]]);
+    }
+
+    #[test]
+    fn sends_a_view_it_owes_no_changes_and_then_the_whole_view_as_last_built() {
+        let views = Views::default();
+        let peer = views.join();
+        let key = open(&views, &peer, 1, json!({})).unwrap();
+        for sub in 2..=3 {
+            open(&views, &peer, sub, json!({}));
+        }
+        let row = "x".repeat(SOCKET_CAP_BYTES * 3 / 5);
+        offer(&views, &key, 1, Ok(body(0, &[&row])));
+        // The writer sends the first whole view: the socket is back under its cap but not due.
+        let mut first = true;
+        peer.outbox.retain(|_| !std::mem::take(&mut first));
+        peer.sent(peer.outbox.unsent());
+        offer(&views, &key, 2, Ok(body(1, &[&row])));
+        let (view, changes) = (json!("view"), json!("changes"));
+        assert_eq!(
+            rounds(&views, &peer),
+            vec![
+                vec![
+                    (view.clone(), json!(2), json!(1)),
+                    (changes.clone(), json!(1), json!(2)),
+                    (changes, json!(2), json!(2)),
+                ],
+                vec![(view, json!(3), json!(2))],
+            ]
+        );
+    }
+
     #[test]
     fn closes_a_socket_that_would_hold_past_4_mib_unsent_and_drops_what_it_held() {
         let views = Views::default();
         let peer = views.join();
-        let key = open(&views, &peer, 1, json!({})).unwrap();
-        let row = "x".repeat(SOCKET_MAX_BYTES / 5 + 1024);
-        offer(&views, &key, 1, Ok(body(0, &[&row])));
-        for sub in 2..=4 {
-            open(&views, &peer, sub, json!({}));
-        }
-        let held = (peer.outbox.unsent().frames, overran(&peer));
-        open(&views, &peer, 5, json!({}));
-        let past = (peer.outbox.unsent().frames, overran(&peer));
-        offer(&views, &key, 2, Ok(body(1, &[&row])));
+        let mut opens = 0_u32;
+        let closed = loop {
+            if overran(&peer) {
+                break true;
+            }
+            if opens > 200_000 {
+                break false;
+            }
+            let unknown = (opens, 1);
+            views.open(
+                &peer,
+                ViewerClass::Owner,
+                unknown,
+                "fleet",
+                &JsonObject::new(),
+            );
+            opens += 1;
+        };
         assert_eq!(
-            (held, past, peer.outbox.unsent().frames),
-            ((4, false), (0, true), 0)
+            (
+                closed,
+                peer.outbox.unsent().frames,
+                opens as usize > SOCKET_MAX_BYTES / 64
+            ),
+            (true, 0, true)
         );
     }
 

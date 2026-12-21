@@ -1,5 +1,6 @@
 import {
   type GoneReason,
+  VIEW_SUBS_PER_SOCKET,
   ViewApplyError,
   type ViewBody,
   type ViewOp,
@@ -89,6 +90,11 @@ const DISPOSED: Async<ViewBody> = {
   error: { code: null, message: "this page's views were closed", retryable: false },
 };
 const NO_IDS: readonly string[] = [];
+const PAST_THE_SOCKET: Problem = {
+  code: null,
+  message: "this page has more views open than the daemon holds at once",
+  retryable: false,
+};
 
 /** Why the daemon closed a view, as the person reads it. */
 const GONE: Record<GoneReason, string> = {
@@ -102,6 +108,11 @@ const GONE: Record<GoneReason, string> = {
 interface Entry {
   readonly ref: ViewRef;
   readonly sub: number;
+  /**
+   * Whether the view is open on the socket, which holds `VIEW_SUBS_PER_SOCKET`: one past them
+   * waits, first come first served, for another to close.
+   */
+  held: boolean;
   gen: number;
   readers: number;
   body: ViewBody | null;
@@ -224,6 +235,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
   const entries = new Map<string, Entry>();
   const bySub = new Map<number, Entry>();
   let nextSub = 0;
+  let onSocket = 0;
   let disposed = false;
 
   function wake(entry: Entry, which: Iterable<Topic> | "all"): void {
@@ -345,7 +357,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
       }
     }),
     client.onUp(() => {
-      for (const entry of entries.values()) open(entry);
+      for (const entry of entries.values()) if (entry.held) open(entry);
     }),
   ];
 
@@ -355,6 +367,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
     const entry: Entry = {
       ref,
       sub: ++nextSub,
+      held: false,
       gen: 0,
       readers: 0,
       body: null,
@@ -370,8 +383,19 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
     };
     entries.set(ref.key, entry);
     bySub.set(entry.sub, entry);
-    open(entry);
+    if (onSocket < VIEW_SUBS_PER_SOCKET) {
+      hold(entry);
+    } else {
+      entry.problem = PAST_THE_SOCKET;
+      snap(entry);
+    }
     return entry;
+  }
+
+  function hold(entry: Entry): void {
+    onSocket++;
+    entry.held = true;
+    open(entry);
   }
 
   function release(entry: Entry): void {
@@ -379,7 +403,17 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
     stopWaiting(entry);
     entries.delete(entry.ref.key);
     bySub.delete(entry.sub);
+    if (!entry.held) return;
+    onSocket--;
     client.close(entry.sub);
+    for (const next of entries.values()) {
+      if (next.held) continue;
+      next.problem = null;
+      snap(next);
+      hold(next);
+      wake(next, [topics.body]);
+      return;
+    }
   }
 
   return {
@@ -414,7 +448,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
       const held = [...entries.values()];
       for (const entry of held) {
         stopWaiting(entry);
-        client.close(entry.sub);
+        if (entry.held) client.close(entry.sub);
       }
       entries.clear();
       bySub.clear();

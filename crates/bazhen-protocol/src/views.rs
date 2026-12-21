@@ -24,6 +24,10 @@ use crate::notices::NoticeDevice;
 /// The largest frame an app sends on `/v1/views`.
 pub const VIEW_CLIENT_FRAME_MAX_BYTES: usize = 1024;
 
+/// The most views an app may have open on one `/v1/views` socket: an open past them closes the
+/// socket.
+pub const VIEW_SUBS_PER_SOCKET: usize = 64;
+
 /// The view of what needs the human: attention items and notices.
 pub const NEEDS_YOU: &str = "needs_you";
 

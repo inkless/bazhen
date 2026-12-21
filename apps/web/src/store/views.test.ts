@@ -1,5 +1,6 @@
 import {
   type GoneReason,
+  VIEW_SUBS_PER_SOCKET,
   type ViewBody,
   type ViewOp,
   applyView,
@@ -387,6 +388,69 @@ describe("createViewStores", () => {
       return reopenedAfter(fake, 1);
     });
     expect(waits).toEqual([500, 1000, 2000]);
+  });
+
+  it("opens no more views than the socket holds, tells a view past them so, and opens it once another closes", () => {
+    const fake = fakeClient();
+    const stores = createViewStores(fake.client, fake.env);
+    const refs = Array.from({ length: VIEW_SUBS_PER_SOCKET + 1 }, (_, n) =>
+      viewRef("agent", { n }),
+    );
+    const stops = refs.map((ref) => stores.watch(ref, topics.body, noop));
+    const past = viewRef("agent", { n: VIEW_SUBS_PER_SOCKET });
+    const opens = () => fake.sent.filter((s) => s.type === "open").length;
+    const held = { opens: opens(), past: stores.body(past) };
+    stops[0]?.();
+    expect({ held, opens: opens(), past: stores.body(past), last: fake.sent.slice(-2) }).toEqual({
+      held: {
+        opens: VIEW_SUBS_PER_SOCKET,
+        past: {
+          status: "error",
+          error: {
+            code: null,
+            message: "this page has more views open than the daemon holds at once",
+            retryable: false,
+          },
+        },
+      },
+      opens: VIEW_SUBS_PER_SOCKET + 1,
+      past: { status: "loading" },
+      last: [
+        { type: "close", sub: 1 },
+        {
+          type: "open",
+          sub: VIEW_SUBS_PER_SOCKET + 1,
+          gen: 1,
+          view: "agent",
+          args: { n: VIEW_SUBS_PER_SOCKET },
+        },
+      ],
+    });
+  });
+
+  it("reopens only the views the socket holds once it is up again, and closes only those once disposed", () => {
+    const fake = fakeClient();
+    const stores = createViewStores(fake.client, fake.env);
+    for (let n = 0; n <= VIEW_SUBS_PER_SOCKET; n++)
+      stores.watch(viewRef("agent", { n }), topics.body, noop);
+    const past = VIEW_SUBS_PER_SOCKET + 1;
+    fake.down();
+    const before = fake.sent.length;
+    fake.up();
+    const reopened = fake.sent.slice(before);
+    stores.dispose();
+    const closed = fake.sent.slice(before + reopened.length);
+    expect({
+      reopened: reopened.length,
+      reopenedPast: reopened.some((s) => s.sub === past),
+      closed: closed.length,
+      closedPast: closed.some((s) => s.sub === past),
+    }).toEqual({
+      reopened: VIEW_SUBS_PER_SOCKET,
+      reopenedPast: false,
+      closed: VIEW_SUBS_PER_SOCKET,
+      closedPast: false,
+    });
   });
 
   it("opens an unavailable view again after a backoff, and keeps the data of one gone for good as an error", () => {
