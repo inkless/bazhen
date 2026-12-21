@@ -1,0 +1,119 @@
+/** What a host can do that a screen may ask of it; a desktop shell lists what its bridge has. */
+export type Capability = "notify" | "badge" | "openExternal" | "copy" | "download";
+
+export type Os = "mac" | "windows" | "linux" | "other";
+
+/** Which host the page runs in, and on what. */
+export interface Platform {
+  readonly host: "browser" | "desktop";
+  readonly os: Os;
+}
+
+export type NotifyPermission = "granted" | "denied" | "default" | "unsupported";
+
+/**
+ * Everything that differs between a tab and the desktop app (docs/app-architecture.md §5). A
+ * screen asks it through `useHost()`, and never reads `navigator` or the desktop bridge itself.
+ */
+export interface Host {
+  readonly platform: Platform;
+  readonly capabilities: ReadonlySet<Capability>;
+  notifyPermission(): NotifyPermission;
+  /**
+   * Asks the person to let the page notify, answering what they chose. Call it from a click or a
+   * key press: a browser refuses, or ignores, an ask that no gesture of the person's started.
+   */
+  askToNotify(): Promise<NotifyPermission>;
+  /**
+   * Shows a notification, if allowed; clicking it closes it and brings the page up at `route`, a
+   * path of this page's origin. Any other route throws.
+   */
+  notify(title: string, body: string, route: string): void;
+  /** Shows how many items need the person; 0 clears it. */
+  badge(count: number): void;
+  /** Opens an http(s) link outside the app; any other link throws. */
+  openExternal(url: string): void;
+  copy(text: string): Promise<void>;
+  /** Saves `blob` as a file named `name`. */
+  download(name: string, blob: Blob): void;
+}
+
+/** The OS a platform string, as `navigator` gives one, names. */
+export function osOf(platform: string): Os {
+  if (/^mac|iphone|ipad/i.test(platform)) return "mac";
+  if (/^win/i.test(platform)) return "windows";
+  if (/linux|x11|cros/i.test(platform)) return "linux";
+  return "other";
+}
+
+type Notifications = typeof Notification;
+
+/** How long a download's blob URL outlives its click, which some browsers read after. */
+const DOWNLOAD_HOLD_MS = 10_000;
+
+/**
+ * The host of a page in a browser tab, from what `win` gives it. Its badge counts on the title the
+ * page had when the host was made.
+ */
+export function browserHost(win: Window & typeof globalThis = window): Host {
+  const notifications: Notifications | undefined = (win as { Notification?: Notifications })
+    .Notification;
+  const clipboard: Clipboard | undefined = win.navigator.clipboard;
+  const title = win.document.title;
+  const capabilities = new Set<Capability>(["badge", "openExternal", "download"]);
+  if (notifications !== undefined) capabilities.add("notify");
+  if (clipboard !== undefined) capabilities.add("copy");
+
+  const permission = (): NotifyPermission => notifications?.permission ?? "unsupported";
+  const go = (route: string) => {
+    win.history.pushState(null, "", route);
+    win.dispatchEvent(new win.PopStateEvent("popstate"));
+  };
+
+  return {
+    platform: { host: "browser", os: osOf(win.navigator.platform) },
+    capabilities,
+    notifyPermission: permission,
+    askToNotify: async () =>
+      notifications === undefined ? "unsupported" : notifications.requestPermission(),
+    notify(heading, body, route) {
+      if (
+        !route.startsWith("/") ||
+        new URL(route, win.location.href).origin !== win.location.origin
+      ) {
+        throw new Error(`a notification routes only to a path of this page, not ${route}`);
+      }
+      if (notifications === undefined || permission() !== "granted") return;
+      const shown = new notifications(heading, { body });
+      shown.addEventListener("click", () => {
+        shown.close();
+        win.focus();
+        go(route);
+      });
+    },
+    badge(count) {
+      win.document.title = count > 0 ? `(${count}) ${title}` : title;
+    },
+    openExternal(url) {
+      const link = new URL(url);
+      if (link.protocol !== "http:" && link.protocol !== "https:") {
+        throw new Error(`only an http(s) link opens outside the app, not ${link.protocol}`);
+      }
+      win.open(link.href, "_blank", "noopener,noreferrer");
+    },
+    copy: async (text) => {
+      if (clipboard === undefined) throw new Error("this page can't reach the clipboard");
+      await clipboard.writeText(text);
+    },
+    download(name, blob) {
+      const href = win.URL.createObjectURL(blob);
+      const link = win.document.createElement("a");
+      link.href = href;
+      link.download = name;
+      win.document.body.append(link);
+      link.click();
+      link.remove();
+      win.setTimeout(() => win.URL.revokeObjectURL(href), DOWNLOAD_HOLD_MS);
+    },
+  };
+}

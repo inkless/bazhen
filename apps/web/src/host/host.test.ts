@@ -1,0 +1,125 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { browserHost, osOf } from "./host.ts";
+
+/** The test's page, titled "Bazhen", with notifications only if `shown` gives them. */
+function page(shown?: unknown): Window & typeof globalThis {
+  window.document.title = "Bazhen";
+  Object.defineProperty(window, "Notification", { value: shown, configurable: true });
+  return window;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(window, "Notification");
+});
+
+/** Notifications the person answered `permission` to, listing each one shown. */
+function notifications(permission: NotificationPermission) {
+  const shown: { title: string; body: string | undefined; closed: boolean; click(): void }[] = [];
+  class Shown extends EventTarget {
+    static readonly permission = permission;
+    readonly #seen;
+    constructor(title: string, options: NotificationOptions) {
+      super();
+      this.#seen = {
+        title,
+        body: options.body,
+        closed: false,
+        click: () => this.dispatchEvent(new Event("click")),
+      };
+      shown.push(this.#seen);
+    }
+    close() {
+      this.#seen.closed = true;
+    }
+  }
+  return { Notification: Shown, shown };
+}
+
+describe("browserHost", () => {
+  it("names the OS from the platform the browser gives", () => {
+    expect(["MacIntel", "Win32", "Linux x86_64", "iPad", "FreeBSD"].map(osOf)).toEqual([
+      "mac",
+      "windows",
+      "linux",
+      "mac",
+      "other",
+    ]);
+  });
+
+  it("shows how many need the person in the title, and clears it at 0", () => {
+    const win = page();
+    const host = browserHost(win);
+    host.badge(3);
+    const counted = win.document.title;
+    host.badge(0);
+    expect([counted, win.document.title]).toEqual(["(3) Bazhen", "Bazhen"]);
+  });
+
+  it("opens only an http(s) link outside the app, with no way back to the page", () => {
+    const win = page();
+    const opened = vi.spyOn(win, "open").mockReturnValue(null);
+    const host = browserHost(win);
+    host.openExternal("https://example.com/a b");
+    expect(() => host.openExternal("javascript:alert(1)")).toThrow(
+      "only an http(s) link opens outside the app, not javascript:",
+    );
+    expect(() => host.openExternal("file:///etc/passwd")).toThrow("not file:");
+    expect(opened.mock.calls).toEqual([
+      ["https://example.com/a%20b", "_blank", "noopener,noreferrer"],
+    ]);
+  });
+
+  it("notifies only once the person allows it, and a click brings the page up at the route", () => {
+    const allowed = notifications("granted");
+    const win = page(allowed.Notification);
+    const routes: string[] = [];
+    win.addEventListener("popstate", () => routes.push(win.location.pathname));
+    browserHost(win).notify("Needs you", "Allow Bash?", "/needs/att_1");
+    for (const shown of allowed.shown) shown.click();
+    const denied = notifications("denied");
+    browserHost(page(denied.Notification)).notify("Needs you", "", "/");
+    expect([
+      allowed.shown.map(({ title, body, closed }) => [title, body, closed]),
+      routes,
+      denied.shown,
+    ]).toEqual([[["Needs you", "Allow Bash?", true]], ["/needs/att_1"], []]);
+  });
+
+  it("refuses to notify with a route that leaves the page", () => {
+    const allowed = notifications("granted");
+    const host = browserHost(page(allowed.Notification));
+    const refused = ["//example.com/x", "/\\example.com/x", "https://example.com/x", "needs"].map(
+      (route) => () => host.notify("Needs you", "", route),
+    );
+    for (const notify of refused)
+      expect(notify).toThrow("a notification routes only to a path of this page");
+    expect(allowed.shown).toEqual([]);
+  });
+
+  it("can notify only where the browser has notifications", () => {
+    const bare = browserHost(page());
+    const full = browserHost(page(notifications("default").Notification));
+    expect([
+      [...bare.capabilities].toSorted(),
+      full.capabilities.has("notify"),
+      bare.notifyPermission(),
+    ]).toEqual([["badge", "copy", "download", "openExternal"], true, "unsupported"]);
+  });
+
+  it("saves a file through a link that downloads it", () => {
+    const win = page();
+    const clicked: string[] = [];
+    vi.spyOn(win.HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push(this.download, this.href.slice(0, 5), String(this.isConnected));
+    });
+    browserHost(win).download("log.txt", new Blob(["hello"]));
+    expect([clicked, win.document.querySelectorAll("a").length]).toEqual([
+      ["log.txt", "blob:", "true"],
+      0,
+    ]);
+  });
+});

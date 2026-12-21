@@ -6,7 +6,8 @@ and the widgets are `docs/standards/ui.md`.
 
 **This is the target design, and most of it isn't built.** Today's web client is a proof of
 concept, in `apps/poc`; the app described here is written fresh beside it (§10), and where this
-says `apps/web` it means the new app. `apps/web` holds its folder rules (§9) and is being filled in;
+says `apps/web` it means the new app. `apps/web` holds its folder rules (§9), its client, store and
+host, `createApp`, and its first subject, `useNeedsYou()` (§3–§5); it has no screens yet.
 `apps/electron` doesn't exist yet, and every other piece not on main yet is marked _(planned)_
 where it appears, with what stands today.
 
@@ -20,8 +21,8 @@ product and `apps/electron` for the folder.
 - **Rail, centre, Details, dock:** the shell's regions: the list down the side, the main pane, the
   panel of the selected item's details, and the strip of an agent's terminals.
 - **Go to:** the command palette, which finds agents, shells and actions by name.
-- **`Problem`:** the app's error value _(planned)_: what failed, in plain words, from the daemon's
-  error, and whether Retry can help.
+- **`Problem`:** the app's error value (`apps/web/src/client/problem.ts`): what failed, in plain
+  words, from the daemon's error, and whether Retry can help.
 - **zod:** the schema library that parses every frame and response at the network boundary.
 
 ## 1. What the app is
@@ -97,7 +98,8 @@ Three kinds, kept apart:
 order beside it, and a listener set per key, read through `useSyncExternalStore` with selectors.
 It also does what no library does for us: one subscription per (view, args), counted as
 components come and go; bodies kept and marked stale on a drop; frames of an earlier generation
-dropped; pending overlays. That is a few hundred lines, so a state library buys little here.
+dropped; pending overlays _(planned)_. That is a few hundred lines, so a state library buys little
+here.
 
 - A change to one row re-renders one row: the applier keeps unchanged rows the same objects, rows
   are memoized, and a row is found through the id map, never by searching the list (a search
@@ -109,9 +111,10 @@ dropped; pending overlays. That is a few hundred lines, so a state library buys 
   `oxc-transform-react`, the compiler's Rust port, installed as an optional peer dependency. It is
   marked experimental. It makes memoized rows the default; it doesn't replace identity-keeping
   apply or the id map.
-- `createApp(client, host)` builds the client, the stores and the host at the root and hands them
-  down through one context, so a test, a story or a second window gets its own, fed from
-  fixtures, with no daemon. Nothing holds server state at module level.
+- The entry builds the client and the host, and `createApp(client, host)` (`src/app.tsx`) builds
+  the stores over the client and hands them and the host down from one `Root`, so a test, a story
+  or a second window gets its own, fed from fixtures, with no daemon; its `dispose()` closes the
+  app's views. Nothing holds server state at module level.
 
 **Changes go through actions, not optimism.** A control calls an action; the action posts through
 `client/` with an idempotency key; the control shows pending until the change arrives in its view.
@@ -127,8 +130,9 @@ reopens every view with a new generation, and each whole body replaces what was 
 ## 4. Subjects and views
 
 A **subject hook** is what a screen reads: `useFleet()`, `useAgent(id)`, `useNeedsYou()`,
-`useShells()`, later `useTasks(project)`. Each returns an `Async` (§8) of a view-shaped value,
-with selectors for one row (`useFleetRow(id)`). A subject picks its view and args, adds the
+`useShells()`, later `useTasks(project)`; only `useNeedsYou()` is built, and the rest are
+_(planned)_. Each returns an `Async` (§8) of a view-shaped value, with selectors for one row
+(`useFleetRow(id)`). A subject picks its view and args, adds the
 actions (send, interrupt, answer), joins two views where a screen shows both, and is what a story
 or a test fakes.
 
@@ -143,21 +147,24 @@ screen lands once its view does.
   the last to leave closes it.
 - Each `open` carries a generation the client picks, and every frame for it echoes it, so the
   client drops every frame for any open but its latest.
-- `useView(name, args)` is the store's hook; subject hooks wrap it; screens never call it.
+- `useView(ref, select)` is the store's hook, over a `viewRef(name, args)`; subject hooks wrap it;
+  screens never call it.
 - Each frame is parsed with zod.
 
 **Applying a view's changes.** The daemon sends a view whole, then the ops that turn the body it
 last sent into the newest (`crates/bazhen-protocol/src/views.rs`): ops name a row by its id, never
 its place in a list, so the store wakes only that row's readers. The store applies them keeping
-untouched rows the same objects. An apply error reopens the view with a new generation, which
-brings it back whole, and is logged. The e2e suite and dev builds check the applied body against
-`GET /v1/views/{name}`; production never resends whole views on a timer, which would hide an
-applier bug.
+untouched rows the same objects. An apply error is logged and reopens the view with a new
+generation, which brings it back whole, after a wait that doubles while its changes keep failing. The e2e suite and dev builds check the applied body against
+`GET /v1/views/{name}` _(planned)_; production never resends whole views on a timer, which would
+hide an applier bug.
 
 ## 5. The host
 
 One build runs in a tab and in Electron. Everything that differs sits behind one interface,
-`Host`, made at startup and handed down with the stores:
+`Host`, made at startup and handed down with the stores. The browser's column is
+`browserHost()`, but for key bindings and deep links, which wait for the shell's router; the
+desktop app's column is _(planned)_ with `apps/electron`:
 
 | Capability              | Browser                                               | Electron                                                  |
 | ----------------------- | ----------------------------------------------------- | --------------------------------------------------------- |
