@@ -8,7 +8,16 @@ import { expect, test as routedTest } from "./page-base.ts";
 import { answerPatched } from "./support/state-route.ts";
 import { giveTranscript } from "../support/transcript.ts";
 import { workDir } from "./env.ts";
-import { closableAgents, closeAgents, homeOf, isRuntime, type Runtime } from "./daemons.ts";
+import {
+  appOrigin,
+  closableAgents,
+  closeAgents,
+  e2eDaemons,
+  homeOf,
+  isRuntime,
+  sessionOf,
+  type Runtime,
+} from "./daemons.ts";
 
 /** The options each project gives its tests: `home`, its daemon's. */
 export interface DaemonOptions {
@@ -85,6 +94,13 @@ const read = (page: Page, hook: Hook, terminalId?: string) =>
     },
     [hook, terminalId] as const,
   );
+
+/** The new web app's page on the dev server beside the running test's daemon, at `path`. */
+export function appPage(path = ""): string {
+  const daemon = e2eDaemons().find((d) => d.runtime === runtime());
+  if (daemon === undefined) throw new Error(`no daemon runs ${runtime()}`);
+  return `${appOrigin(daemon)}${path}`;
+}
 
 /** A terminal's screen as text, read from xterm's buffer whichever renderer draws it. */
 export async function screen(page: Page, terminalId?: string): Promise<string> {
@@ -236,16 +252,9 @@ export async function attachCommandFor(page: Page, agentId: string): Promise<Reg
  * Gives an agent's Claude Code session a conversation to resume, as its hooks would report it.
  * Its own TUI names a transcript it hasn't written, so only once that TUI has exited.
  */
-export async function givePageAgentTranscript(page: Page, agentId: string): Promise<void> {
-  const session = await page.evaluate(async (id) => {
-    const state: unknown = await (await fetch("/v1/state")).json();
-    const agents: unknown = Reflect.get(Object(state), "agents");
-    const agent: unknown = Array.isArray(agents)
-      ? agents.find((a: unknown) => Reflect.get(Object(a), "id") === id)
-      : undefined;
-    return String(Reflect.get(Object(Reflect.get(Object(agent), "externalRef")), "id"));
-  }, agentId);
-  await giveTranscript(daemonHome(), agentId, session);
+export async function giveAgentTranscript(agentId: string): Promise<void> {
+  const home = daemonHome();
+  await giveTranscript(home, agentId, await sessionOf(home, agentId));
 }
 
 /**

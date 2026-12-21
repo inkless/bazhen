@@ -5,7 +5,7 @@ import {
   attachCommandFor,
   expect,
   generationOf,
-  givePageAgentTranscript,
+  giveAgentTranscript,
   kill,
   launch,
   patchState,
@@ -220,7 +220,7 @@ test("respawns an agent whose process ended, onto a fresh terminal", async ({ pa
   expect(killed).toBe(200);
   await expect(workspaceState(page, "exited")).toBeVisible({ timeout: 10_000 });
   // It never reached a model; given a conversation, its session can be resumed.
-  await givePageAgentTranscript(page, agentId);
+  await giveAgentTranscript(agentId);
 
   await workspace(page).getByRole("button", { name: "Respawn" }).click();
   // The conversation it was given is no real one, so the new TUI gives up on it and ends, never
