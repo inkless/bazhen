@@ -36,6 +36,13 @@ fn event(db: &Connection, ts: &str, kind: &str, entity: &str, actor: &str) -> i6
 /// A store the core's task tables hold a task of the human's and an agent's subtask of it
 /// in, delegated under the agent's role on the first, with a note each, as the core made them.
 fn upgraded(dir: &TempDir) -> Connection {
+    let path = cores(dir);
+    drop(Store::open_layered(&path, &[work()]).unwrap());
+    Connection::open(&path).unwrap()
+}
+
+/// The store [`upgraded`] upgrades, as the core left it.
+fn cores(dir: &TempDir) -> std::path::PathBuf {
     let path = dir.path().join("bazhen.db");
     drop(Store::open_layered(&path, &[]).unwrap());
     let db = Connection::open(&path).unwrap();
@@ -131,9 +138,51 @@ fn upgraded(dir: &TempDir) -> Connection {
         )
         .unwrap();
     }
-    drop(db);
-    drop(Store::open_layered(&path, &[work()]).unwrap());
-    Connection::open(&path).unwrap()
+    path
+}
+
+#[test]
+fn refuses_to_adopt_a_task_or_a_note_whose_event_has_gone_and_keeps_the_core_s_tables() {
+    // The core's keys keep an event its rows name; a store edited without them is all that loses
+    // one. The subtask goes alone, nothing else naming it, so no other key refuses its loss.
+    let lone = format!(
+        "DELETE FROM task_notes WHERE task_id = '{SUBTASK}';
+         DELETE FROM assignments WHERE id = '{UNDER}';
+         DELETE FROM events WHERE id = (SELECT created_event_id FROM tasks WHERE id = '{SUBTASK}');"
+    );
+    let note = format!(
+        "DELETE FROM events WHERE id = (SELECT max(event_id) FROM task_notes WHERE task_id = '{SUBTASK}');"
+    );
+    for (gone, edit, kept) in [("task", lone, ["2", "1"]), ("note", note, ["2", "2"])] {
+        let dir = TempDir::try_new(&format!("adopt-{gone}")).unwrap();
+        let path = cores(&dir);
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch(&format!(
+            "PRAGMA foreign_keys = OFF; {edit} PRAGMA foreign_keys = ON;"
+        ))
+        .unwrap();
+        drop(db);
+        let opened = Store::open_layered(&path, &[work()]).map(drop);
+        let left = rows(
+            &Connection::open(&path).unwrap(),
+            "SELECT CAST((SELECT count(*) FROM tasks) AS TEXT),
+               CAST((SELECT count(*) FROM task_notes) AS TEXT),
+               CAST((SELECT count(*) FROM pragma_table_info('tasks')
+                 WHERE name = 'created_by') AS TEXT)",
+        );
+        assert_eq!(
+            (opened.is_err(), left),
+            (
+                true,
+                vec![vec![
+                    Some(kept[0].into()),
+                    Some(kept[1].into()),
+                    Some("0".into())
+                ]]
+            ),
+            "{gone}"
+        );
+    }
 }
 
 /// The rows of `sql`, each column as text.

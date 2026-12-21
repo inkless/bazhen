@@ -17,8 +17,7 @@
       -- The assignment an agent delegated the task under; NULL for the human's tasks, and for one
       -- an agent delegated as the parent's owner.
       delegated_from TEXT REFERENCES assignments_new (id),
-      -- Who made it, as its task.created event's actor has it: an agent's id, or the human's
-      -- "user", "human" in a task the core made.
+      -- Who made it, as its task.created event's actor has it: an agent's id, or "human".
       created_by TEXT NOT NULL
     ) STRICT;
     CREATE TABLE assignments_new (
@@ -45,12 +44,15 @@
     ) STRICT;
 
     -- A task and the assignment it was delegated under are keyed to each other: the tasks come
-    -- first, then the assignments, then what each task was delegated under.
+    -- first, then the assignments, then what each task was delegated under. The core's keys keep
+    -- each task's and note's event; in a store edited without them, a task or a note whose event
+    -- has gone is read all the same, its maker or its time NULL, which the column refuses, and
+    -- the whole migration with it, rather than leave the row behind.
     INSERT INTO tasks_new (id, title, brief, state, owner_agent_id, parent_task_id, note,
       created_event_id, updated_event_id, created_by)
     SELECT t.id, t.title, t.brief, t.state, t.owner_agent_id, t.parent_task_id, t.note,
       t.created_event_id, t.updated_event_id, e.actor
-    FROM tasks t JOIN events e ON e.id = t.created_event_id;
+    FROM tasks t LEFT JOIN events e ON e.id = t.created_event_id;
     INSERT INTO assignments_new SELECT id, task_id, agent_session_id, role, parent_assignment_id,
       state, end_reason, created_event_id, updated_event_id FROM assignments;
     UPDATE tasks_new SET delegated_from =
@@ -58,7 +60,7 @@
     INSERT INTO task_notes_new (event_id, task_id, agent_session_id, author_role, text, handoff,
       at)
     SELECT n.event_id, n.task_id, n.agent_session_id, n.author_role, n.text, n.handoff, e.ts
-    FROM task_notes n JOIN events e ON e.id = n.event_id;
+    FROM task_notes n LEFT JOIN events e ON e.id = n.event_id;
 
     -- So the old tasks let go of theirs, and the old tables go one at a time with no key left
     -- dangling.
