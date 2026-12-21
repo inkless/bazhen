@@ -8,10 +8,9 @@
 //! dev-dependency or a binary they run (`TESTED_WITH`); with the tests that read every file of
 //! the repository (`READERS`). api and e2e run when a crate they build changed. A change to
 //! the web clients or the design runs, of Rust, only the tests that read it: `READERS`, and
-//! those `WEB_READ_BY` names; and e2e, unless it is to what no browser suite reads yet
-//! (`UNBROWSED`). api runs too when it changes what `make dev` starts; the gallery job, which
-//! draws the client's stories, runs for a change to the client or the design but `UNBROWSED`,
-//! or to the rail that runs them. A change to the browser suite, `tests/e2e`, runs e2e and the
+//! those `WEB_READ_BY` names; and e2e. api runs too when it changes what `make dev` starts; the
+//! gallery job, which draws the proof of concept's stories, runs for a change to it or the design,
+//! or to the rail that runs them, but not for one to the new app alone. A change to the browser suite, `tests/e2e`, runs e2e and the
 //! gallery, and of Rust only `READERS`.
 //! A crate's fuzz crate is built when a member its manifest names by path is one whose build
 //! changes. A script under `scripts/` runs only what `SCRIPTS` says reaches it, beside the jobs
@@ -71,11 +70,6 @@ const WEB_PATHS: [&str; 7] = [
     "scripts/tokens.",
     "scripts/tokens-web.",
 ];
-
-/// Of `WEB_PATHS`, what no browser suite reads yet: e2e and the gallery build, serve and drive the
-/// POC and the design system, so a change here alone runs neither. The standards' list, which
-/// refuses what builds, serves or drives a suite naming one of them (`browsed.rs`), is the same.
-const UNBROWSED: [&str; 1] = ["apps/web/"];
 
 fn in_web(path: &str) -> bool {
     WEB_PATHS.iter().any(|p| path.starts_with(p))
@@ -844,7 +838,7 @@ pub(crate) fn select(
         ));
     }
     let mut crates: BTreeSet<&str> = BTreeSet::new();
-    let (mut web, mut dev_server) = (false, false);
+    let (mut web, mut drawn, mut dev_server) = (false, false, false);
     let mut reached: Vec<Reach> = Vec::new();
     for path in changed {
         if path == "Makefile" {
@@ -859,7 +853,12 @@ pub(crate) fn select(
             }
             Place::Docs => {}
             Place::Web => {
-                web |= !UNBROWSED.iter().any(|p| path.starts_with(p));
+                // Every web path runs the browser suites. Leaving one out again, as the old
+                // UNBROWSED list did, needs back the check that kept such a list true.
+                web = true;
+                // The gallery draws only the proof of concept's stories, so the new app alone
+                // needs none of it until its stories move there.
+                drawn |= !path.starts_with("apps/web/");
                 dev_server |= starts_dev_server(path);
             }
             Place::Reaches(reach) => reached.push(reach),
@@ -927,7 +926,7 @@ pub(crate) fn select(
         rust: Rust::Only(rust),
         api: dev_server || meets(&API_ROOTS),
         e2e: web || e2e_script || meets(&E2E_ROOTS),
-        gallery: web || e2e_script || meets(&GALLERY_ROOTS),
+        gallery: drawn || e2e_script || meets(&GALLERY_ROOTS),
         gates: !crates.is_empty(),
         fuzz: Rust::Only(fuzz),
         why,
@@ -1451,7 +1450,7 @@ mod tests {
     }
 
     #[test]
-    fn runs_census_alone_for_a_change_to_the_new_app() {
+    fn runs_census_and_e2e_but_not_the_gallery_for_a_change_to_the_new_app() {
         let selection = on_pr(&[
             "apps/web/src/client/client.ts",
             "apps/web/src/client/client.test.ts",
@@ -1472,7 +1471,7 @@ mod tests {
             (
                 only(&["bazhen-falsify::census"]),
                 false,
-                false,
+                true,
                 false,
                 false,
                 only(&[])
@@ -1481,7 +1480,7 @@ mod tests {
     }
 
     #[test]
-    fn runs_a_crate_changed_with_the_new_app_as_it_would_alone() {
+    fn runs_a_crate_changed_with_the_new_app_as_it_would_alone_and_e2e() {
         let leaf = ["crates/bazhen-leaf/src/lib.rs"];
         let alone = on_pr(&leaf);
         let with_app = on_pr(&[leaf[0], "apps/web/index.html", "apps/web/package.json"]);
@@ -1493,8 +1492,10 @@ mod tests {
                 with_app.gallery,
                 with_app.gates
             ),
-            (&alone.rust, alone.api, alone.e2e, alone.gallery, true)
+            (&alone.rust, alone.api, true, false, true)
         );
+        // Control: the crate alone runs neither browser suite.
+        assert_eq!((alone.e2e, alone.gallery), (false, false));
     }
 
     #[test]
@@ -1920,8 +1921,21 @@ mod tests {
             })
     }
 
+    /// Whether the config's relative `spec` is a script of `scripts/` itself that nothing here
+    /// places, so a change to it runs everything, api included.
+    fn runs_everything(spec: &str) -> bool {
+        spec.strip_prefix("../../scripts/").is_some_and(|name| {
+            !name.contains('/')
+                && matches!(
+                    place(&format!("scripts/{name}"), &graph_of_names()),
+                    Place::Everything(_)
+                )
+        })
+    }
+
     // `starts_dev_server` takes the config's own modules for `src/dev/`'s: a relative import of
     // the config's elsewhere in `src/` would start vite with a module whose change runs no api.
+    // The dev servers' shared plugins are scripts nothing places, which run everything.
     #[test]
     fn finds_every_module_vites_config_imports_of_the_client_under_src_dev() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -1933,7 +1947,10 @@ mod tests {
         assert_ne!(relative, [] as [&str; 0]);
         assert_eq!(file_reads(&config), [] as [&str; 0], "vite.config.ts");
         for spec in relative {
-            assert!(under_dev(spec), "vite.config.ts imports {spec}");
+            assert!(
+                under_dev(spec) || runs_everything(spec),
+                "vite.config.ts imports {spec}"
+            );
         }
         for dev in fs::read_dir(root.join("apps/poc/src/dev")).unwrap() {
             let path = dev.unwrap().path();
@@ -1965,6 +1982,15 @@ mod tests {
         );
         // Controls: each way an import could leave src/dev/, and one that stays.
         assert!(under_dev("./src/dev/loopback.ts"));
+        assert!(runs_everything("../../scripts/vite-plugins.ts"));
+        // Controls: a script something places, a test of vitest's, and one in a folder of its own.
+        for spec in [
+            "../../scripts/is-main.ts",
+            "../../scripts/vite-loopback.test.ts",
+            "../../scripts/engine-snapshot/a.ts",
+        ] {
+            assert!(!runs_everything(spec), "{spec}");
+        }
         for spec in [
             "./src/app.tsx",
             "../web/src/dev/loopback.ts",
@@ -1989,23 +2015,7 @@ mod tests {
     /// Where a crate's source may name `apps/poc`, `apps/web`, `packages/web-ui`, `design/` or
     /// `"apps"`: `(file, what the line holds, why)`. Each reads nothing of `WEB_PATHS` that
     /// `WEB_READ_BY` doesn't name.
-    const WEB_MENTIONS: [(&str, &str, &str); 36] = [
-        (
-            "crates/bazhen-standards/src/browsed.rs",
-            "\"apps/web/\"",
-            "what no browser suite reads, where the standards refuse a suite naming it; its tests \
-             read none",
-        ),
-        (
-            "crates/bazhen-standards/src/browsed.rs",
-            "const READ:",
-            "what the standards read for a suite naming an app none reads; its tests read none",
-        ),
-        (
-            "crates/bazhen-standards/src/browsed.rs",
-            "const SOURCE:",
-            "the POC's source, which the standards skip there; its tests read none",
-        ),
+    const WEB_MENTIONS: [(&str, &str, &str); 33] = [
         (
             "crates/bazhen-holder-proto/src/terminal_colours.rs",
             "// Generated by `make tokens` from design/tokens/terminal/",
@@ -2341,15 +2351,6 @@ mod tests {
         );
     }
 
-    // A change to an `UNBROWSED` app runs no browser suite, so the standards, which run on every
-    // change, refuse a suite that names one: their list must be the same one.
-    #[test]
-    fn holds_the_standards_check_of_browser_suites_to_what_they_dont_read() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let standards = fs::read_to_string(root.join("bazhen-standards/src/browsed.rs")).unwrap();
-        assert_eq!(listed(&standards, "UNBROWSED"), UNBROWSED);
-    }
-
     // pins skips `WEB_PATHS`, so the standards, which run on every change, refuse a tool named
     // there: their list must be the same one.
     #[test]
@@ -2452,12 +2453,7 @@ mod tests {
     /// Where a crate's source may name the browser suite, `E2E_SUITE`: `(file, what the line
     /// holds, why)`, an empty hold standing for every line. Each reads nothing of the suite of
     /// this repository but as one of `READERS`.
-    const E2E_MENTIONS: [(&str, &str, &str); 24] = [
-        (
-            "crates/bazhen-standards/src/browsed.rs",
-            "const READ:",
-            "what the standards read for a suite naming an app none reads; its tests read none",
-        ),
+    const E2E_MENTIONS: [(&str, &str, &str); 23] = [
         (
             "crates/bazhen-falsify/src/moved_targets.rs",
             "\"tests/e2e/x.rs\"",

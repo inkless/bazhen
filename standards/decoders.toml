@@ -2030,9 +2030,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-standards/src/appended.rs::unlisted" = """\
   reads the repository's own standards/tests.toml as main has it, parsing it with the toml crate \
   as Lists::read does the copy now; any text it can't parse is a finding"""
-"crates/bazhen-standards/src/browsed.rs::failures" = """\
-  reads the repository's own text files as UTF-8 only to search them for an app's names with str \
-  methods; parses nothing"""
 "crates/bazhen-standards/src/lists.rs::one" = """\
   reads a list under standards/, the repository's own, only through toml's serde derive, refusing \
   any shape but the list's whole"""

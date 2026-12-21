@@ -288,7 +288,8 @@ lives in `$XDG_RUNTIME_DIR/bazhen` on Linux and `$TMPDIR/bazhen` on macOS, mode 
 `BAZHEN_WEB_PORT` and `BAZHEN_APP_PORT` name the web dev servers' ports, whose pages may act: the
 daemon admits their loopback origins (`http://127.0.0.1:<port>`, `http://localhost:<port>`) only
 when set, and never as a Host. `make dev` sets `BAZHEN_WEB_PORT` to 7901, for the proof of
-concept's. `BAZHEN_APP_PORT` is the new app's, and goes once the daemon serves it.
+concept's. To work on the new app, run `BAZHEN_APP_PORT=7903 make dev` and `make web-app-dev` beside
+it. `BAZHEN_APP_PORT` goes once the daemon serves the new app.
 `BAZHEN_CLAUDE_PERMISSION_MODE` starts every Claude Code agent in that permission mode instead of
 the one your settings pick, unless its launch names one (`--permission-mode`, or More… in the web
 form).

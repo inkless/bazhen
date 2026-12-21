@@ -1,0 +1,15 @@
+.bz-shell {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  block-size: 100dvh;
+  background: var(--color-bg);
+}
+
+.bz-shell-rail {
+  background: var(--color-surface-rail);
+  border-inline-end: 1px solid var(--color-border);
+}
+
+.bz-shell-details {
+  border-inline-start: 1px solid var(--color-border);
+}

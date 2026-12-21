@@ -1,0 +1,51 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import pageProtocol from "virtual:bazhen/protocol-id";
+import { createApp } from "./app.tsx";
+import { type ClientEnv, createClient } from "./client/client.ts";
+import { browserHost } from "./host/host.ts";
+import { Shell } from "./shell/Shell.tsx";
+
+/** The client's world in this page: its daemon is the origin that served it. */
+const browserEnv = (): ClientEnv => ({
+  fetch: (path, init) => window.fetch(path, init),
+  socket(path, events) {
+    const socket = new WebSocket(`${location.origin.replace(/^http/, "ws")}${path}`);
+    socket.addEventListener("open", () => events.open());
+    socket.addEventListener("message", (e: MessageEvent<unknown>) => {
+      if (typeof e.data === "string") events.message(e.data);
+    });
+    socket.addEventListener("close", (e) => events.close(e.code));
+    return { send: (text) => socket.send(text), close: () => socket.close() };
+  },
+  now: () => Date.now(),
+  setTimeout: (run, ms) => window.setTimeout(run, ms),
+  clearTimeout: (timer) => window.clearTimeout(timer),
+  visible: () => document.visibilityState === "visible",
+  onVisibility(listener) {
+    document.addEventListener("visibilitychange", listener);
+    return () => document.removeEventListener("visibilitychange", listener);
+  },
+  onOnline(listener) {
+    window.addEventListener("online", listener);
+    return () => window.removeEventListener("online", listener);
+  },
+  newKey: () => crypto.randomUUID(),
+  protocol: pageProtocol,
+  log: (message, detail) => console.warn(message, detail),
+});
+
+const client = createClient(browserEnv());
+const app = createApp(client, browserHost(window));
+client.start();
+window.addEventListener("pagehide", () => app.dispose());
+
+const root = document.getElementById("root");
+if (!root) throw new Error("missing #root element");
+createRoot(root).render(
+  <StrictMode>
+    <app.Root>
+      <Shell />
+    </app.Root>
+  </StrictMode>,
+);

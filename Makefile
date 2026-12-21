@@ -125,6 +125,7 @@ build: ## The hook, daemon, CLI, holder, types and web client, the dependencies 
 	$(MAKE) build-holder-release
 	$(MAKE) typecheck
 	$(MAKE) web-build
+	$(MAKE) web-app-build
 
 .PHONY: typecheck
 typecheck: ## Type-check sources, tests and scripts
@@ -415,6 +416,17 @@ web-build: ## The web client's build
 .PHONY: web-preview
 web-preview: ## Serve the web client's build
 	cd apps/poc && exec node_modules/.bin/vite preview $(value ARGS)
+
+# The new web app's, beside the proof of concept's until it replaces it: on BAZHEN_APP_PORT (7903).
+# The daemon admits its pages only when it was started with the same BAZHEN_APP_PORT, never by
+# default, so it trusts no port this server doesn't hold. On no terminal's input, as web-dev is.
+.PHONY: web-app-dev
+web-app-dev: ## The new web app's dev server
+	cd apps/web && exec node_modules/.bin/vite $(value ARGS) < /dev/null
+
+.PHONY: web-app-build
+web-app-build: ## The new web app's build, in apps/web/dist
+	cd apps/web && exec node_modules/.bin/vite build $(value ARGS)
 
 # The gallery's own build, kept out of apps/poc/dist: the daemon serves that folder to other machines.
 .PHONY: gallery-build

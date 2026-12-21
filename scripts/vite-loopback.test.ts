@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answer, NO_FRAMING, refuseUpgrade, servesHere } from "./loopback.ts";
+import { answer, NO_FRAMING, refuseUpgrade, servesHere } from "./vite-loopback.ts";
 
 /** Whether a request from a page at `origin` is answered. */
 const at = (origin: string) => servesHere({ host: "127.0.0.1:7901", origin }, 7901);
