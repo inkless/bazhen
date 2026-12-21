@@ -1,5 +1,5 @@
 import type { NeedRow } from "@bazhen/protocol/web";
-import { Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { Pressed, ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { FakeApp } from "../app.fixture.tsx";
 import { ClosedRowView, NeedRowView } from "./NeedRowView.tsx";
 import { DEVICE, answered, needRow } from "./needs.fixture.ts";
@@ -123,6 +123,29 @@ export const Pending = () => (
   <Pressed names={["Allow"]}>
     <Rows rows={[ALLOW_OR_DENY]} answer={() => new Promise(() => undefined)} />
   </Pressed>
+);
+
+const refusal = (message: string) => () =>
+  Promise.reject(Object.assign(new Error(message), { problem: { message } }));
+
+/**
+ * Allow pressed and refused. It is shot once its alert shows: the refusal draws in a render of
+ * its own, which can come after `Pressed` is done.
+ */
+const RefusedRow = ({ answer }: { answer: (path: string) => unknown }) => (
+  <ShownOnce selector='[role="alert"]'>
+    <Pressed names={["Allow"]}>
+      <Rows rows={[ALLOW_OR_DENY]} answer={answer} />
+    </Pressed>
+  </ShownOnce>
+);
+
+/** Allow refused, in the daemon's words, and with none it can show. */
+export const Refused = () => (
+  <>
+    <RefusedRow answer={refusal("The approval was already answered.")} />
+    <RefusedRow answer={() => ({ unexpected: true })} />
+  </>
 );
 
 /** Reply pressed: the reply's field, empty. */

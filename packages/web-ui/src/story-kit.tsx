@@ -54,8 +54,10 @@ const buttonNamed = (box: HTMLElement, name: string) =>
  * would: what a story can't reach otherwise, such as an action in flight or refused. Each button
  * is looked for until it shows, as one that a view's answer draws shows late, and a name not found
  * within `LOOKS` looks fails the story. It is `aria-busy` until a turn of the event loop after
- * the last press, by when an answer a fake settles at once has settled and drawn, so the gallery
- * doesn't shoot it before then. A press leaves no focus behind, as a mouse's shows no ring.
+ * the last press, and draws nothing until then, so the gallery doesn't shoot a state half-way and
+ * no frame of one is ever painted. An answer that draws in a render of its own can come later:
+ * wait for what it shows with `ShownOnce`. A press leaves no focus behind, as a mouse's shows no
+ * ring.
  */
 export function Pressed({ names, children }: { names: readonly string[]; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
@@ -88,15 +90,16 @@ export function Pressed({ names, children }: { names: readonly string[]; childre
   }, [presses]);
   if (failure !== null) throw failure;
   return (
-    <div ref={box} aria-busy={!done}>
+    <div ref={box} className="story-wait" aria-busy={!done}>
       {children}
     </div>
   );
 }
 
 /**
- * Its children, `aria-busy` until something `selector` matches is among them: for what draws
- * only after a delay, such as a skeleton, so the gallery doesn't shoot the blank before it.
+ * Its children, `aria-busy` and drawn as nothing until something `selector` matches is among
+ * them: for what draws only after a delay, such as a skeleton or an answer, so the gallery doesn't
+ * shoot what comes before it.
  */
 export function ShownOnce({ selector, children }: { selector: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
@@ -113,7 +116,7 @@ export function ShownOnce({ selector, children }: { selector: string; children: 
     return () => watch.disconnect();
   }, [selector]);
   return (
-    <div ref={box} aria-busy={!shown}>
+    <div ref={box} className="story-wait" aria-busy={!shown}>
       {children}
     </div>
   );
