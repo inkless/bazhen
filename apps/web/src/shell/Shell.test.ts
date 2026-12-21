@@ -99,6 +99,31 @@ describe("the shell", () => {
   });
 });
 
+describe("keys.toml's keys in the shell", () => {
+  it("draws and does the keys keys.toml gives, as it changes, with no reload", () => {
+    resize(1280, 800);
+    const { container, fake } = openShell("/needs-you");
+    const sub = fake.sent.filter((s) => s.type === "open").find((s) => s.view === "keys")?.sub;
+    const hint = () =>
+      [...container.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Go to"))
+        ?.textContent;
+    const before = hint();
+    act(() =>
+      fake.view(Number(sub), {
+        fields: { problemCount: 0 },
+        lists: { app: [{ id: "goto", chords: ["mod+j"] }], problems: [] },
+      }),
+    );
+    const init = { key: "J", code: "KeyJ", ctrlKey: true, shiftKey: true, cancelable: true };
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", init)));
+    expect([before === hint(), document.querySelectorAll('[role="dialog"]').length]).toEqual([
+      false,
+      1,
+    ]);
+    expect(hint()).toContain("J");
+  });
+});
+
 /**
  * What an element says: a button's label without its key hint, or its text. Only a button's own
  * label is read, so focus fallen to the page reads as the page's text, never a button's.

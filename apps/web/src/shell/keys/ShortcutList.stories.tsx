@@ -1,5 +1,6 @@
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { useState } from "react";
+import { AppKeysProvider } from "./AppKeys.tsx";
 import { ShortcutList, type ShortcutListProps } from "./ShortcutList.tsx";
 
 // Named apart from the proof of concept's list, whose stories the gallery shows beside these
@@ -17,3 +18,27 @@ export const Linux = () => <Open side="end" platformChoice apple={false} />;
 
 /** A Mac's keys, with their caveats. */
 export const Mac = () => <Open side="end" platformChoice apple />;
+
+/** keys.toml's keys over the defaults: a key moved, one unbound, one the browser keeps, and what wasn't applied. */
+export const FromKeysToml = () => (
+  <AppKeysProvider
+    served={{
+      app: [
+        { id: "goto", chords: ["mod+j"] },
+        { id: "fleet.toggle", chords: [] },
+        { id: "needs-you", chords: ["mod+t"] },
+        { id: "zoom", chords: ["mod+z"] },
+      ],
+      problems: [
+        {
+          id: "0",
+          key: "app.Goto",
+          problem: "an action's name is lowercase words joined by dots, as agent.next",
+        },
+      ],
+      problemCount: 1,
+    }}
+  >
+    <Open side="end" platformChoice apple={false} />
+  </AppKeysProvider>
+);

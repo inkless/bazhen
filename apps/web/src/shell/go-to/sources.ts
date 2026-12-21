@@ -1,3 +1,4 @@
+import type { AppKey } from "@bazhen/protocol/web";
 import type { PaletteGroup, PaletteItem } from "@bazhen/web-ui/CommandPalette.tsx";
 import type { PaletteScope } from "@bazhen/web-ui/palette-scope.ts";
 import { APP_KEY_TABLE, type AppAction, chordFor } from "../keys/table.ts";
@@ -29,6 +30,8 @@ export interface GoToSources {
   readonly shells: readonly GoToShell[];
   /** The actions the app can do now, as their keys would: the others aren't listed. */
   readonly actions: ReadonlySet<AppAction>;
+  /** The keys the actions have now. */
+  readonly bindings: readonly AppKey[];
 }
 
 /** Go to's scopes, in the order its placeholder names them. */
@@ -77,7 +80,7 @@ function actionItems(sources: GoToSources, query: string): PaletteItem[] {
   return APP_KEY_TABLE.filter(
     (row) => row.action !== "goto" && sources.actions.has(row.action) && hit(row.label),
   ).map((row) => {
-    const chord = chordFor(row.action);
+    const chord = chordFor(row.action, sources.bindings);
     return { id: `action:${row.action}`, label: row.label, ...(chord !== undefined && { chord }) };
   });
 }

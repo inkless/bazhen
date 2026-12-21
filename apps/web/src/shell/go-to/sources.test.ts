@@ -53,6 +53,19 @@ describe("goToResults", () => {
     ]);
   });
 
+  it("shows an action's first key as it is bound now, and none for one with no key", () => {
+    const bindings = [
+      { action: "shortcuts", chords: ["mod+j", "?"] },
+      { action: "needs-you", chords: [] },
+    ];
+    const [actions] = goToResults(goToSources({ bindings }), "", scope("actions"));
+    expect(
+      ["shortcuts", "needs-you"].map(
+        (action) => actions?.items.find((item) => item.id === `action:${action}`)?.chord,
+      ),
+    ).toEqual(["mod+j", undefined]);
+  });
+
   it("lists only the actions the app can do now, and never Go to itself", () => {
     const sources = goToSources({ actions: new Set(["goto", "shortcuts"]) });
     expect(shown(goToResults(sources, "", scope("actions")))).toEqual([

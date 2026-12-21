@@ -1,4 +1,4 @@
-import type { AppAction } from "../keys/table.ts";
+import { type AppAction, DEFAULT_BINDINGS } from "../keys/table.ts";
 import type { GoToAgent, GoToShell, GoToSources } from "./sources.ts";
 
 /** An agent at work in project lark, or what `over` makes of it. */
@@ -53,6 +53,7 @@ export function goToSources(over: Partial<GoToSources> = {}): GoToSources {
       }),
     ],
     actions: new Set(ALL_ACTIONS),
+    bindings: DEFAULT_BINDINGS,
     ...over,
   };
 }
