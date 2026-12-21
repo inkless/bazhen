@@ -1,10 +1,30 @@
 /* The regions by size class (design-system.md §10). Layout widths, not tokens: the fleet rail
    is 340px and Details beside the work 372px. Under large, Details is a sheet; under expanded,
    the rail is too; compact is one column of tabs. */
+/* The page is the part of the window the user sees, and the document never scrolls: a soft
+   keyboard shortens it (`--app-top`, `--app-height`, from script) rather than covering it, and
+   only a region whose content is longer than it scrolls, inside itself. */
+:root {
+  --app-top: 0px;
+  --app-height: 100dvh;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .bz-shell {
+  position: fixed;
+  inset-inline: 0;
+  top: var(--app-top);
+  height: var(--app-height);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  block-size: 100dvh;
+  grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
   background: var(--color-bg);
 }

@@ -46,10 +46,10 @@ for (const { size, width, height, ...shown } of LAYOUTS) {
         rail: await page.getByRole("navigation", { name: "Rail" }).count(),
         details: await page.getByRole("complementary", { name: "Details" }).count(),
         tabs: await page.getByRole("tablist", { name: "Regions" }).count(),
-        scroll: await page.evaluate(() => {
+        scroll: await page.evaluate<number[]>(`(() => {
           const doc = document.documentElement;
           return [doc.scrollHeight - doc.clientHeight, doc.scrollWidth - doc.clientWidth];
-        }),
+        })()`),
       }))
       .toEqual({ ...shown, scroll: [0, 0] });
   });

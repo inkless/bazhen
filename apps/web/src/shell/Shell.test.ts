@@ -134,3 +134,27 @@ describe("the shell's layout", () => {
     expect(seen).toEqual([3, 6, 6]);
   });
 });
+
+describe("the shell's page", () => {
+  it("takes the height the visual viewport shows, as a soft keyboard leaves it", () => {
+    const shown = {
+      height: 400,
+      offsetTop: 0,
+      scale: 1,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    };
+    resize(390, 844);
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: shown });
+    try {
+      openShell("/tasks");
+      const root = document.documentElement;
+      expect([
+        root.style.getPropertyValue("--app-height"),
+        root.hasAttribute("data-keyboard"),
+      ]).toEqual(["400px", true]);
+    } finally {
+      Object.defineProperty(window, "visualViewport", { configurable: true, value: null });
+    }
+  });
+});

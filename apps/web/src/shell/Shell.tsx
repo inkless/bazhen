@@ -4,8 +4,10 @@ import "./shell.css";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
+import { guardPan } from "@bazhen/web-ui/pan-guard.ts";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
-import { type ReactNode, useEffect, useState } from "react";
+import { followViewport } from "@bazhen/web-ui/viewport.ts";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNeedsYou } from "../subjects/needs-you.ts";
 import { navigate, RouteLink, usePath, useRoute } from "./router.tsx";
 import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
@@ -22,6 +24,24 @@ function NeedsYouCount() {
   const needs = useNeedsYou(0);
   const count = needs.status === "loading" ? undefined : needs.data?.open.length;
   return count === undefined ? null : <span className="bz-shell-count">{count}</span>;
+}
+
+/**
+ * Sizes the page to the part of the window the user sees, as shell.css reads it, so a soft
+ * keyboard shortens the page rather than covering its bottom. No screen holds a terminal yet, so
+ * focus is never in one.
+ */
+function useAppViewport(): void {
+  useEffect(() => {
+    const root = document.documentElement;
+    const focus = { events: document, inTerminal: () => false };
+    return followViewport(window, focus, (viewport) => {
+      root.style.setProperty("--app-top", `${viewport.top}px`);
+      root.style.setProperty("--app-height", `${viewport.height}px`);
+      root.toggleAttribute("data-keyboard", viewport.keyboard);
+      root.toggleAttribute("data-typing", viewport.typing);
+    });
+  }, []);
 }
 
 /** What each route's screen is called, where the shell names it: a compact window's tab. */
@@ -62,6 +82,11 @@ export function Shell({ screens }: { screens: Screens }) {
   const path = usePath();
   const route = useRoute();
   const size = useSizeClass();
+  useAppViewport();
+  const frame = useRef<HTMLDivElement>(null);
+  // A drag over what can't scroll mustn't pan the page, as it would on a phone. Every class draws
+  // the same frame element, so it is guarded once.
+  useEffect(() => (frame.current === null ? undefined : guardPan(frame.current)), []);
   const [detailsOpen, setDetailsOpen] = useState(false);
   // Each is kept for the path it was set at, so a move shows where it went: the drawer closes,
   // and a compact window shows the screen.
@@ -94,7 +119,7 @@ export function Shell({ screens }: { screens: Screens }) {
         : [{ id: "screen", label: route === undefined ? "Not found" : TITLES[route.name] }]),
     ];
     return (
-      <div className="bz-shell" data-size={size}>
+      <div ref={frame} className="bz-shell" data-size={size}>
         <main className="bz-shell-centre">
           <Tabs
             label="Regions"
@@ -123,7 +148,7 @@ export function Shell({ screens }: { screens: Screens }) {
   const railInDrawer = size === "medium";
   const detailsInSheet = size !== "large";
   return (
-    <div className="bz-shell" data-size={size}>
+    <div ref={frame} className="bz-shell" data-size={size}>
       {railInDrawer ? (
         <Sheet
           side="start"
