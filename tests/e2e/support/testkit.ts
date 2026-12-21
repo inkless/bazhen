@@ -44,12 +44,27 @@ export function teardown(homes: readonly string[]): void {
   execFileSync(TESTKIT, ["teardown", ...homes], { stdio: "inherit" });
 }
 
+/** `env` as the testkit's `NAME=VALUE` words. */
+const assignments = (env: Record<string, string>) =>
+  Object.entries(env).map(([name, value]) => `${name}=${value}`);
+
+/** Stops the daemon on each of `homes` over its socket, as `bazhen stop` does; holders run on. */
+export function stopDaemons(homes: readonly string[]): void {
+  execFileSync(TESTKIT, ["stop", ...homes], { stdio: "inherit" });
+}
+
+/**
+ * Runs `argv` with exactly `env` and waits for it to end: for a program that leaves what it starts
+ * running on its own, as `bazhen-daemon start` does.
+ */
+export function runToEnd(env: Record<string, string>, argv: readonly string[]): void {
+  execFileSync(TESTKIT, ["run", ...assignments(env), "--", ...argv], { stdio: "inherit" });
+}
+
 /**
  * A webServer command: the testkit starts `argv` with exactly `env`. Playwright merges its own
  * whole environment into a command's, so this is what keeps a real model credential or provider
  * switch from the daemon and the agents it launches.
  */
 export const runCommand = (env: Record<string, string>, argv: readonly string[]): string =>
-  [TESTKIT, "run", ...Object.entries(env).map(([name, value]) => `${name}=${value}`), "--", ...argv]
-    .map(shellWord)
-    .join(" ");
+  [TESTKIT, "run", ...assignments(env), "--", ...argv].map(shellWord).join(" ");

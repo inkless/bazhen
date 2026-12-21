@@ -90,6 +90,15 @@ pub fn stop(home: &Path) -> Result<(), Error> {
     )))
 }
 
+/// Stops the daemon on each home, each tried whatever an earlier one did; its holders run on.
+///
+/// # Errors
+///
+/// Once every daemon has been tried, naming each that is still running.
+pub fn stop_each(homes: &[&Path]) -> Result<(), Error> {
+    all_of(homes.iter().map(|home| stop(home)), "a daemon still runs")
+}
+
 /// Stops the daemon on each home, then closes every holder under each: a daemon left running
 /// would go on starting terminals in a home being closed. Every step is tried whatever an earlier
 /// one did.
@@ -98,12 +107,15 @@ pub fn stop(home: &Path) -> Result<(), Error> {
 ///
 /// Once every step has been tried, naming each that left something running.
 pub fn teardown(homes: &[&Path]) -> Result<(), Error> {
-    let mut steps: Vec<_> = homes.iter().map(|home| stop(home)).collect();
-    steps.extend(
-        homes
-            .iter()
-            .map(|home| crate::holders::close_holders_under(home)),
-    );
+    let stops = homes.iter().map(|home| stop(home));
+    let closes = homes
+        .iter()
+        .map(|home| crate::holders::close_holders_under(home));
+    all_of(stops.chain(closes), "teardown left something running")
+}
+
+/// Every step's failure, said once all of them have run, after `what`.
+fn all_of(steps: impl IntoIterator<Item = Result<(), Error>>, what: &str) -> Result<(), Error> {
     let failed: Vec<String> = steps
         .into_iter()
         .filter_map(Result::err)
@@ -112,9 +124,45 @@ pub fn teardown(homes: &[&Path]) -> Result<(), Error> {
     if failed.is_empty() {
         Ok(())
     } else {
-        Err(Error::Failed(format!(
-            "teardown left something running: {}",
-            failed.join("; ")
-        )))
+        Err(Error::Failed(format!("{what}: {}", failed.join("; "))))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_of_names_every_failure_after_what_failed_and_passes_when_none_did() {
+        assert!(all_of([Ok(()), Ok(())], "steps failed").is_ok());
+        let said = all_of(
+            [
+                Err(Error::Failed("one".to_owned())),
+                Ok(()),
+                Err(Error::Failed("two".to_owned())),
+            ],
+            "steps failed",
+        )
+        .unwrap_err()
+        .to_string();
+        assert_eq!(said, "steps failed: one; two");
+    }
+
+    #[test]
+    fn stopping_a_home_whose_socket_hangs_up_fails_saying_a_daemon_still_runs() {
+        let home = std::env::temp_dir().join(format!("bazhen-testkit-stop-{}", std::process::id()));
+        let socket = socket_of(&home);
+        std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        // Hangs up on the probe and then on the stop, as nothing that is a daemon would.
+        let hangs_up = thread::spawn(move || listener.incoming().take(2).for_each(drop));
+        let stopped = stop_each(&[&home]);
+        std::fs::remove_dir_all(&home).unwrap();
+        assert!(
+            matches!(&stopped, Err(e) if e.to_string().starts_with("a daemon still runs: ")),
+            "{stopped:?}"
+        );
+        // Only once both calls came: a stop that called nothing leaves this waiting.
+        hangs_up.join().unwrap();
     }
 }

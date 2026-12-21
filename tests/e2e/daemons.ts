@@ -26,12 +26,13 @@ export type PortKind = "DAEMON" | "WEB" | "APP";
 export const portVariable = (runtime: Runtime, kind: PortKind) =>
   `BZ_E2E_${runtime.toUpperCase()}_${kind}_PORT`;
 
-function port(runtime: Runtime, kind: PortKind): number {
-  const name = portVariable(runtime, kind);
+function portSetting(name: string): number {
   const value = Number(setting(name));
   if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} is unset`);
   return value;
 }
+
+const port = (runtime: Runtime, kind: PortKind) => portSetting(portVariable(runtime, kind));
 
 /** The daemon of `runtime`, as the config chose its home and ports for the run. */
 const e2eDaemon = (runtime: Runtime): E2eDaemon => ({
@@ -44,10 +45,38 @@ const e2eDaemon = (runtime: Runtime): E2eDaemon => ({
 
 export const e2eDaemons = () => RUNTIMES.map(e2eDaemon);
 
+/**
+ * The daemon a spec stops and starts itself, which no other spec uses, so a restart that fails
+ * leaves the rest of the run its daemons. The config starts only the new app's dev server beside
+ * it, proxying to its port; the spec starts the daemon.
+ */
+export interface RestartableDaemon {
+  readonly runtime: Runtime;
+  readonly home: string;
+  readonly daemonPort: number;
+  readonly appPort: number;
+}
+
+/** The settings the config chooses the restartable daemon's ports in. */
+export const RESTARTABLE_PORTS = {
+  daemon: "BZ_E2E_RESTARTABLE_DAEMON_PORT",
+  app: "BZ_E2E_RESTARTABLE_APP_PORT",
+} as const;
+
+export const restartableHome = () => join(runRoot(), "restartable");
+
+export const restartableDaemon = (): RestartableDaemon => ({
+  runtime: "holder",
+  home: restartableHome(),
+  daemonPort: portSetting(RESTARTABLE_PORTS.daemon),
+  appPort: portSetting(RESTARTABLE_PORTS.app),
+});
+
 export const webOrigin = (daemon: E2eDaemon) => `http://127.0.0.1:${daemon.webPort}`;
 
 /** The new web app's page, which its own dev server serves beside the proof of concept's. */
-export const appOrigin = (daemon: E2eDaemon) => `http://127.0.0.1:${daemon.appPort}`;
+export const appOrigin = (daemon: { readonly appPort: number }) =>
+  `http://127.0.0.1:${daemon.appPort}`;
 
 const socketOf = (home: string) => join(home, "run", "bazhen.sock");
 

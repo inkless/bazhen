@@ -1,6 +1,6 @@
 import { rmSync } from "node:fs";
 import { chosenRoot, tmuxDir } from "./env.ts";
-import { homeOf, RUNTIMES } from "./daemons.ts";
+import { homeOf, restartableHome, RUNTIMES } from "./daemons.ts";
 import { onDisposableHost, teardown as endDaemons } from "./support/testkit.ts";
 
 // Ends what each daemon started, then removes the run's directory. Playwright stops its web servers
@@ -18,7 +18,7 @@ export default function teardown(): void {
     }
   };
   const root = chosenRoot();
-  if (root) attempt(() => endDaemons(RUNTIMES.map(homeOf)));
+  if (root) attempt(() => endDaemons([...RUNTIMES.map(homeOf), restartableHome()]));
   const tmux = tmuxDir();
   if (tmux) attempt(() => rmSync(tmux, { recursive: true, force: true }));
   // An agent's process may still be writing its state as its terminal goes down.

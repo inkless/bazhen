@@ -24,7 +24,7 @@ const RUNS_BINARIES: [(&str, &[&str]); 3] = [
         "scripts/engine-snapshot.medium.test.ts",
         &["release/bazhen-holder-replay"],
     ),
-    ("tests/e2e/playwright.config.ts", &["release/bazhen-daemon"]),
+    ("tests/e2e/daemon-process.ts", &["release/bazhen-daemon"]),
     ("tests/e2e/support/testkit.ts", &["release/bazhen-testkit"]),
 ];
 
