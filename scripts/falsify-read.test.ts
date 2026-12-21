@@ -429,6 +429,9 @@ const quiet = (dir: string) => `[[case]]\nname = "quiet"\nfiles = { "${dir}/a.ts
 const overBase = (base: readonly string[], file: string, body = "x") =>
   `[base.files]\n${base.map((path) => `"${path}" = ""`).join("\n")}\n\n[[case]]\nname = "quiet"\nfiles = { "${file}" = "${body}" }\n`;
 
+/** A case with one file under `dir`, its text `body`. */
+const underApp = (dir: string, body: string) => overBase([], `${dir}/a.ts`, body);
+
 /** A case with one file under `dir`, and an arg named `name` that holds a path under `dir`. */
 const withArg = (dir: string, name: string) =>
   `[[case]]\nname = "quiet"\nfiles = { "${dir}/a.ts" = "" }\nargs = { ${name} = "${dir}/a.ts" }\n`;
@@ -481,6 +484,26 @@ describe("pathRenamed", () => {
       renamedTo(overBase([], "poc/a.ts", "// poc"), overBase([], "web/a.ts", "// web")),
       renamedTo(overBase([], "poc/a.ts", "// poc/b.ts"), overBase([], "web/a.ts", "// web/b.ts")),
     ]).toEqual([null, null, ["web", "poc"]]);
+  });
+
+  it("renames a path of more than one segment wherever it stands whole in free text", () => {
+    expect([
+      renamedTo(underApp("apps/poc", "'apps/web'"), underApp("apps/web", "'apps/web'")),
+      renamedTo(underApp("apps/poc", "see apps/web."), underApp("apps/web", "see apps/web.")),
+      renamedTo(underApp("apps/poc", "(apps/web)"), underApp("apps/web", "(apps/web)")),
+      renamedTo(
+        underApp("apps/poc", "'apps/poc' (apps/poc)."),
+        underApp("apps/web", "'apps/web' (apps/web)."),
+      ),
+      renamedTo(underApp("apps/poc", "apps/web.ts"), underApp("apps/web", "apps/web.ts")),
+    ]).toEqual([null, null, null, ["apps/web", "apps/poc"], ["apps/web", "apps/poc"]]);
+  });
+
+  it("renames a top-level file in free text only when it has an extension", () => {
+    expect([
+      renamedTo(overBase([], "exec", "// exec it"), overBase([], "eval", "// eval it")),
+      renamedTo(overBase([], "b.ts", "// b.ts"), overBase([], "a.ts", "// a.ts")),
+    ]).toEqual([null, ["a.ts", "b.ts"]]);
   });
 
   it("renames the base's tree with the case's, and never onto a path the base's tree has", () => {

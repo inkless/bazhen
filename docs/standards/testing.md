@@ -478,8 +478,9 @@ Every new test must be shown to fail without the code it covers.
   is always judged new. The rename holds when the base's case, renamed, is HEAD's exactly, its
   base's tree included, and the base's case names the new path nowhere. Renamed are the paths of
   its tree and its findings, and, in its bodies, its findings' texts and its args' values, each
-  place that names the path as a path: as a folder followed by `/`, or as the whole renamed
-  path. A bare word never is, and nor are its family, its rules and the names of its args. Any
+  place that names the path as a path: followed by `/`, or standing whole if it has more than
+  one segment or is one of its files with an extension. A path of one segment is otherwise a
+  word, and a word is never renamed, nor are its family, its rules and the names of its args. Any
   other change with the rename, even one character, leaves the case new. A renamed case runs in
   the reverted worktree, as a moved one does, even on a branch with no source change to revert.
   If the base's check passes it, falsify prints it as RENAMED with its two paths. If not, the
