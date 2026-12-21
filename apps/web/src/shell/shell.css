@@ -139,7 +139,10 @@ body {
   padding: var(--space-8);
 }
 
+/* A screen that fills it, as Needs you does, scrolls inside itself under the banner. */
 .bz-shell-centre {
+  display: flex;
+  flex-direction: column;
   overflow: auto;
 }
 

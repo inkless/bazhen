@@ -84,7 +84,7 @@ const posted = (sent: ReturnType<typeof screen>["fake"]["sent"]) =>
 const refused = () => ({ refused: true });
 
 describe("NeedsYouScreen", () => {
-  it("draws each open row in the daemon's order, with its kind, agent, summary and wait", () => {
+  it("draws each open row in the daemon's order, with its kind, agent, wait and summary", () => {
     const { fake, text, sub } = screen();
     act(() =>
       fake.view(
@@ -92,7 +92,44 @@ describe("NeedsYouScreen", () => {
         needsBody([needRow("b", { label: "Question", tone: "caution" }), needRow("a")]),
       ),
     );
-    expect(text("[data-need]")).toEqual(["QuestionapiAllow b5 min", "ApprovalapiAllow a5 min"]);
+    expect(text("[data-need]")).toEqual(["Questionapi5 minAllow b", "Approvalapi5 minAllow a"]);
+  });
+
+  it("counts the open rows in its head, and counts again as one goes", () => {
+    const { fake, text, sub } = screen();
+    act(() => fake.view(sub(1), needsBody([needRow("a"), needRow("b")])));
+    const before = text(".needs-you-count");
+    act(() => fake.changes(sub(1), [{ op: "drop", list: "open", id: "a" }]));
+    expect([before, text(".needs-you-count")]).toEqual([["2 open"], ["1 open"]]);
+  });
+
+  it("makes the first action a row offers its primary one, in the order they're drawn", () => {
+    const { fake, sub, row } = screen();
+    act(() =>
+      fake.view(
+        sub(1),
+        needsBody([
+          needRow("a", { actions: ["deny", "allow"] }),
+          needRow("b", { kind: "undeliverable", actions: ["dismiss", "resend", "reply"] }),
+        ]),
+      ),
+    );
+    const variants = (id: string) =>
+      [...row(id).querySelectorAll("button")].map((b) => [
+        b.textContent,
+        b.classList.contains("button-primary"),
+      ]);
+    expect([variants("a"), variants("b")]).toEqual([
+      [
+        ["Allow", true],
+        ["Deny", false],
+      ],
+      [
+        ["Reply with new text", true],
+        ["Send the message again", false],
+        ["Dismiss", false],
+      ],
+    ]);
   });
 
   it("says nothing needs you when nothing is open", () => {
@@ -206,11 +243,33 @@ describe("NeedsYouScreen", () => {
     expect(text("[data-need] .need-note")).toEqual(["Answer it in the agent's terminal."]);
   });
 
-  it("shows what an approval asks to run", () => {
+  it("shows what an approval asks to run, after the tool that runs it", () => {
     const { fake, sub, text } = screen();
     const detail = { tool: "Bash", command: "rm -rf build", path: null, cwd: "/w", cut: [] };
     act(() => fake.view(sub(1), needsBody([needRow("a", { detail })])));
-    expect(text("[data-need] code")).toEqual(["rm -rf build"]);
+    expect([text("[data-need] .need-tool"), text("[data-need] code")]).toEqual([
+      ["Bash"],
+      ["rm -rf build"],
+    ]);
+  });
+
+  it("notes where an approval runs, but not over saying to answer it in the terminal", () => {
+    const { fake, sub, text } = screen();
+    const detail = { tool: "Bash", command: "make", path: null, cwd: "/home/dev/api", cut: [] };
+    act(() =>
+      fake.view(
+        sub(1),
+        needsBody([
+          needRow("a", { detail }),
+          needRow("b", { detail, answersInTerminal: true }),
+          needRow("c"),
+        ]),
+      ),
+    );
+    expect(text("[data-need] .need-note")).toEqual([
+      "Working directory /home/dev/api",
+      "Answer it in the agent's terminal.",
+    ]);
   });
 
   it("names a pairing notice's device, and dismisses it as a notice", async () => {
@@ -255,7 +314,7 @@ describe("NeedsYouScreen", () => {
     const { fake, sub, press, text } = screen();
     act(() => fake.view(sub(1), needsBody([], [], 45)));
     const before = fake.sent.filter((s) => s.type === "open").length;
-    await press("Show closed (45)");
+    await press("Show closed");
     const closed = Array.from({ length: 20 }, (_, i) =>
       needRow(`c${i}`, { closedAt: "2026-12-20T10:01:00Z", closeText: "answered here" }),
     );
@@ -267,6 +326,29 @@ describe("NeedsYouScreen", () => {
       1,
       20,
       [{ closed: 0 }, { closed: 20 }, { closed: 40 }],
+    ]);
+  });
+
+  it("says how many rows are closed beside the toggle, and nothing once none are", () => {
+    const { fake, sub, text } = screen();
+    act(() => fake.view(sub(1), needsBody([], [], 45)));
+    const before = text(".needs-you-closed");
+    act(() => fake.view(sub(1), needsBody([], [], 0)));
+    expect([before, text(".needs-you-closed")]).toEqual([["45 closed.Show closed"], []]);
+  });
+
+  it("hides the closed rows again, asking the view for none", async () => {
+    const { fake, sub, press, text } = screen();
+    act(() => fake.view(sub(1), needsBody([], [], 2)));
+    await press("Show closed");
+    const closed = [needRow("c0", { closeText: "answered here" }), needRow("c1")];
+    act(() => fake.view(sub(2), needsBody([], closed, 2)));
+    const shown = text("[data-closed]");
+    await press("Hide closed");
+    expect([shown, opensOf(fake.sent).at(-1), text("[data-closed]")]).toEqual([
+      ["\u2713 answered hereAllow c0", "Allow c1"],
+      { closed: 0 },
+      [],
     ]);
   });
 

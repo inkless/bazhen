@@ -71,25 +71,36 @@ export function NeedsYouScreen({ now }: { now?: number }) {
     <section className="needs-you" aria-labelledby="needs-you-heading">
       <header className="needs-you-head">
         <h1 id="needs-you-heading">Needs you</h1>
+        {shown !== undefined && (
+          <span className="needs-you-count">
+            {shown.open.length}
+            <span className="visually-hidden"> open</span>
+          </span>
+        )}
+        <p className="needs-you-scope">All projects, most urgent first</p>
         <NotifyControl />
       </header>
-      {needs.status === "error" && <ErrorState message={needs.error.message} />}
-      {shown === undefined ? (
-        needs.status === "loading" && <Skeleton label="Loading what needs you" />
-      ) : (
-        <>
-          {shown.open.length === 0 ? (
-            <EmptyState title="Nothing needs you." />
+      <div className="needs-you-scroll">
+        <div className="needs-you-body">
+          {needs.status === "error" && <ErrorState message={needs.error.message} />}
+          {shown === undefined ? (
+            needs.status === "loading" && <Skeleton label="Loading what needs you" />
           ) : (
-            <ul className="needs-list" aria-label="Open">
-              {shown.open.map((row) => (
-                <NeedRowView key={row.id} row={row} now={clock} />
-              ))}
-            </ul>
+            <>
+              {shown.open.length === 0 ? (
+                <EmptyState title="Nothing needs you." />
+              ) : (
+                <ul className="needs-list" aria-label="Open">
+                  {shown.open.map((row) => (
+                    <NeedRowView key={row.id} row={row} now={clock} />
+                  ))}
+                </ul>
+              )}
+              <Closed needs={shown} asked={closed} ask={setClosed} />
+            </>
           )}
-          <Closed needs={shown} asked={closed} ask={setClosed} />
-        </>
-      )}
+        </div>
+      </div>
     </section>
   );
 }
@@ -105,29 +116,22 @@ function Closed({
   ask: (closed: number) => void;
 }) {
   if (needs.closedCount === 0) return null;
-  if (asked === 0) {
-    return (
-      <Button variant="link" onPress={() => ask(CLOSED_STEP)}>
-        {`Show closed (${needs.closedCount})`}
-      </Button>
-    );
-  }
+  const more = asked > 0 && needs.closed.length < needs.closedCount && needs.closed.length >= asked;
   return (
     <>
-      <ul className="needs-list" aria-label="Closed">
-        {needs.closed.map((row) => (
-          <ClosedRowView key={row.id} row={row} />
-        ))}
-      </ul>
-      <div className="needs-you-more">
-        {needs.closed.length < needs.closedCount && needs.closed.length >= asked && (
-          <Button variant="link" onPress={() => ask(asked + CLOSED_STEP)}>
-            Show more
-          </Button>
-        )}
-        <Button variant="link" onPress={() => ask(0)}>
-          Hide closed
+      {asked > 0 && (
+        <ul className="needs-list" aria-label="Closed">
+          {needs.closed.map((row) => (
+            <ClosedRowView key={row.id} row={row} />
+          ))}
+        </ul>
+      )}
+      <div className="needs-you-closed">
+        <span>{`${needs.closedCount} closed.`}</span>
+        <Button onPress={() => ask(asked === 0 ? CLOSED_STEP : 0)}>
+          {asked === 0 ? "Show closed" : "Hide closed"}
         </Button>
+        {more && <Button onPress={() => ask(asked + CLOSED_STEP)}>Show more</Button>}
       </div>
     </>
   );
