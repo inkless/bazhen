@@ -4,7 +4,8 @@
 //! only what it owns, and the core's typed reads: [`RouteCore`] for its routes, which writes only
 //! as [`ActingCore`], for the caller the guard found, and [`WorkCore`] for what it starts, which
 //! writes for the system. Only the daemon makes either, or a [`Caller`], so a layer can't say who
-//! what it writes came from. The core reads each layer once, at start-up, and
+//! what it writes came from. The views it serves the human read only what it owns, through its
+//! gate, as [`LayerView`] says. The core reads each layer once, at start-up, and
 //! refuses to start when the store refuses its layers as clashing, or a layer's routes would take
 //! a path the core or another layer serves. A layer never holds the store, its `Writer` or a
 //! connection.
@@ -29,9 +30,12 @@ pub use bazhen_protocol::ids::{AgentId, AttentionId};
 pub use bazhen_protocol::mail::{AttentionAction, SendMessageResponse};
 pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName, PastSessionId, Role};
 pub use bazhen_protocol::shells::TuiTheme;
+pub use bazhen_protocol::views::JsonObject;
+use bazhen_protocol::views::ViewName;
 use bazhen_protocol::waits::{CORE_WAITS, is_wait_kind};
 pub use bazhen_store::{
     AppendError, AttentionKindSpec, EventKind, LayerActor, LayerEvent, OnceError, Recorded,
+    ViewError,
 };
 use bazhen_store::{Gated, Migration, Owner, Segment};
 use serde::Serialize;
@@ -104,6 +108,9 @@ pub struct Layer {
     /// agents it finds running are read and before `start`. Where it fails, nothing it wrote is
     /// kept, the daemon's log says so, and the start goes on.
     pub at_start: Option<StartHook>,
+    /// The views it serves the human on `/v1/views`, as the core serves its own: each named as
+    /// no other layer's is, or the daemon refuses to start.
+    pub views: &'static [LayerView],
 }
 
 /// Why a layer's hook on the core's own writes failed, which the daemon's log says.
@@ -136,6 +143,7 @@ impl Layer {
             mail: None,
             on_close: None,
             at_start: None,
+            views: &[],
         }
     }
 
@@ -174,6 +182,72 @@ impl fmt::Debug for WordMail {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("WordMail").finish_non_exhaustive()
     }
+}
+
+/// A view a layer serves the human on `/v1/views`, opened, kept up to date and sent as the core's
+/// views are. Its body is read through the layer's gate, so it shows what the layer owns and no
+/// core row: an app joins its rows to the core's by their ids. A pass reads it in a snapshot of its
+/// own, so it may be a commit apart from a core view the same pass builds.
+#[derive(Clone, Copy)]
+pub struct LayerView {
+    /// Its name: the layer's, a `.`, then a word of lowercase letters and `_`, as
+    /// `work.assignments`, or the daemon refuses to start.
+    pub name: &'static str,
+    /// Its args as it reads them, each it takes named, so two that read alike are one instance;
+    /// none for args it doesn't take. [`view_args`] reads them as a type does.
+    pub args: fn(&JsonObject) -> Option<JsonObject>,
+    /// Its body, given its args as `args` read them: an object of `fields`, an object, and
+    /// `lists`, an object of lists of rows, each an object with an `id` unique in its list. It
+    /// reads in one snapshot, and only what the layer owns.
+    pub build: fn(&Gated<'_>, &JsonObject) -> Result<serde_json::Value, ViewError>,
+}
+
+impl fmt::Debug for LayerView {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LayerView")
+            .field("name", &self.name)
+            .finish_non_exhaustive()
+    }
+}
+
+/// `args` as `A` reads them and writes them back, every field named, for [`LayerView::args`]; none
+/// for args `A` refuses, or names it doesn't take.
+#[must_use]
+pub fn view_args<A: DeserializeOwned + Serialize>(args: &JsonObject) -> Option<JsonObject> {
+    crate::views::canonical::<A>(args)
+}
+
+/// The views `layers` serve, each with what its layer owns.
+///
+/// # Errors
+///
+/// A line naming the first view named as no view of its layer may be, or as an earlier one is,
+/// or a layer the store didn't open with.
+pub(crate) fn views(store: &Writer, layers: &[Layer]) -> Result<Vec<(LayerView, Owner)>, String> {
+    let mut views: Vec<(LayerView, Owner)> = Vec::new();
+    for (layer, owner) in owners(store, layers)? {
+        for view in layer.views {
+            let named = ViewName::parse(view.name).is_some()
+                && view
+                    .name
+                    .split_once('.')
+                    .is_some_and(|(prefix, _)| prefix == layer.name);
+            if !named {
+                return Err(format!(
+                    "layer {} serves a view named {:?}: a layer's view is named {}.<word>",
+                    layer.name, view.name, layer.name
+                ));
+            }
+            if views.iter().any(|(served, _)| served.name == view.name) {
+                return Err(format!(
+                    "layer {} serves the view {} twice",
+                    layer.name, view.name
+                ));
+            }
+            views.push((*view, owner));
+        }
+    }
+    Ok(views)
 }
 
 /// What gives the words an agent is told at a launch that gives it no prompt of its own, in force
@@ -1749,8 +1823,44 @@ mod tests {
             held: false,
         }],
         routes: notes,
+        views: &[
+            LayerView {
+                name: "notes.all",
+                args: view_args::<NoArgs>,
+                build: all_notes,
+            },
+            LayerView {
+                name: "notes.terminals",
+                args: view_args::<NoArgs>,
+                build: terminals_seen,
+            },
+        ],
         ..Layer::named("notes")
     };
+
+    /// A view's args: it takes none.
+    #[derive(serde::Deserialize, Serialize)]
+    struct NoArgs {}
+
+    /// Every note, with how many there are.
+    fn all_notes(gated: &Gated<'_>, _: &JsonObject) -> Result<serde_json::Value, ViewError> {
+        let notes = gated.query_map("SELECT id, body FROM notes ORDER BY id", (), |row| {
+            Ok(serde_json::json!({
+                "id": row.get::<_, i64>(0)?.to_string(),
+                "body": row.get::<_, String>(1)?,
+            }))
+        })?;
+        Ok(serde_json::json!({
+            "fields": { "count": notes.len() },
+            "lists": { "notes": notes },
+        }))
+    }
+
+    /// A core table, which the layer doesn't own.
+    fn terminals_seen(gated: &Gated<'_>, _: &JsonObject) -> Result<serde_json::Value, ViewError> {
+        let seen: i64 = gated.query_row("SELECT count(*) FROM terminals", (), |row| row.get(0))?;
+        Ok(serde_json::json!({ "fields": { "seen": seen }, "lists": {} }))
+    }
 
     fn notes(core: RouteCore) -> Routes {
         Routes::default()
@@ -2185,6 +2295,106 @@ mod tests {
                 Err(
                     "layers a and c both give the mail's wording, which one layer gives".to_owned()
                 ),
+            ]
+        );
+    }
+
+    /// `LAYER`'s routes on the socket, with its views served beside the core's.
+    fn viewing(writer: &Writer) -> Router {
+        let (layered, open) =
+            routes(writer, &[LAYER], &Launcher::default(), Path::new("/config")).unwrap();
+        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer.clone())
+            .with_agent_open(open)
+            .with_views(crate::views::Views::of(writer, &[LAYER]).unwrap());
+        socket_router_with(shared, layered)
+    }
+
+    #[test]
+    fn serves_a_layers_view_of_what_it_owns_as_of_the_latest_event_and_none_of_a_core_table() {
+        let dir = TempDir::new("layer-views");
+        let writer = layered_store(&dir);
+        let router = viewing(&writer);
+        let answered = runtime().block_on(async {
+            send(&router, "POST", "/v1/notes").await;
+            send(&router, "POST", "/v1/notes/kept").await;
+            let mut answered = Vec::new();
+            for path in [
+                "/v1/views/notes.all",
+                "/v1/views/notes.all?closed=0",
+                "/v1/views/notes.terminals",
+                "/v1/views/notes.other",
+            ] {
+                let (status, body) = send(&router, "GET", path).await;
+                let body: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+                answered.push((status, body["body"].clone(), body["error"].clone()));
+            }
+            let at = send(&router, "GET", "/v1/views/notes.all").await.1;
+            let at = serde_json::from_str::<serde_json::Value>(&at).unwrap()["at"].clone();
+            (answered, at)
+        });
+        let latest = writer.reader().unwrap().reads().latest_event_id().unwrap();
+        let refused =
+            |status, error: &str| (status, serde_json::Value::Null, serde_json::json!(error));
+        assert_eq!(
+            answered,
+            (
+                vec![
+                    (
+                        200,
+                        serde_json::json!({
+                            "fields": { "count": 1 },
+                            "lists": { "notes": [{ "id": "1", "body": "a" }] },
+                        }),
+                        serde_json::Value::Null
+                    ),
+                    refused(400, "invalid_request"),
+                    refused(503, "unavailable"),
+                    refused(404, "not_found"),
+                ],
+                serde_json::json!(latest)
+            )
+        );
+    }
+
+    #[test]
+    fn refuses_a_layer_serving_a_view_named_as_no_view_of_its_own_or_twice() {
+        const fn named(names: &'static [LayerView]) -> Layer {
+            Layer {
+                views: names,
+                ..LAYER
+            }
+        }
+        const fn view(name: &'static str) -> LayerView {
+            LayerView {
+                name,
+                args: view_args::<NoArgs>,
+                build: all_notes,
+            }
+        }
+        const OWN: &[LayerView] = &[view("notes.all")];
+        const OTHERS: &[LayerView] = &[view("work.all")];
+        const BARE: &[LayerView] = &[view("notes")];
+        const TWICE: &[LayerView] = &[view("notes.all"), view("notes.all")];
+        let served = |layer: Layer| {
+            let dir = TempDir::new("layer-view-names");
+            views(&layered_store(&dir), &[layer])
+                .map(|views| views.iter().map(|(view, _)| view.name).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            [OWN, OTHERS, BARE, TWICE].map(|names| served(named(names))),
+            [
+                Ok(vec!["notes.all"]),
+                Err(
+                    "layer notes serves a view named \"work.all\": a layer's view is named \
+                     notes.<word>"
+                        .to_owned()
+                ),
+                Err(
+                    "layer notes serves a view named \"notes\": a layer's view is named \
+                     notes.<word>"
+                        .to_owned()
+                ),
+                Err("layer notes serves the view notes.all twice".to_owned()),
             ]
         );
     }

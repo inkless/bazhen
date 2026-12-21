@@ -20,7 +20,7 @@ use bazhen_protocol::views::{
     AGENT_LIST, AgentListArgs, BodyError, JsonObject, KEYS, KeysArgs, NEEDS_YOU, NeedsYouArgs,
     ViewBody,
 };
-use bazhen_store::{Kinds, Reads, ViewError, ViewerClass};
+use bazhen_store::{Gated, Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -32,6 +32,7 @@ pub(crate) use route::{one, socket};
 
 use crate::attention::Inbox;
 use crate::keys::Keys;
+use crate::layer::LayerView;
 use crate::routes::Shared;
 
 /// A body larger than this, serialized, is not sent: its subscriptions are closed as too large.
@@ -55,13 +56,47 @@ const PASS_EVERY: Duration = Duration::from_millis(50);
 const TICK: Duration = Duration::from_secs(30);
 
 /// A view the daemon serves: its name, how it reads its args, and its builder.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct Spec {
     pub(crate) name: &'static str,
     /// The args as the view reads them, each it takes named, so two that read alike are one
     /// instance; none for args it doesn't take.
     args: fn(&JsonObject) -> Option<JsonObject>,
-    build: fn(Reads<'_>, &Inputs, &JsonObject, ViewerClass) -> Result<ViewBody, BuildError>,
+    build: Build,
+}
+
+/// A core view's builder, given its args as it reads them and its viewer's class.
+type CoreBuild = fn(Reads<'_>, &Inputs, &JsonObject, ViewerClass) -> Result<ViewBody, BuildError>;
+
+/// How a view is built: by the core, from what it reads of the store and its inputs, or by a
+/// layer, from what the layer owns alone.
+#[derive(Debug, Clone, Copy)]
+enum Build {
+    Core(CoreBuild),
+    Layer(
+        fn(&Gated<'_>, &JsonObject) -> Result<Value, ViewError>,
+        Owner,
+    ),
+}
+
+impl Spec {
+    /// A layer's `view`, read through the gate of what `owner` owns.
+    fn layer(view: LayerView, owner: Owner) -> Self {
+        Self {
+            name: view.name,
+            args: view.args,
+            build: Build::Layer(view.build, owner),
+        }
+    }
+
+    /// The core's builder of the view, which a pass runs with the core's others in one read;
+    /// none for a layer's.
+    const fn core(&self) -> Option<CoreBuild> {
+        match self.build {
+            Build::Core(build) => Some(build),
+            Build::Layer(..) => None,
+        }
+    }
 }
 
 /// The core's views.
@@ -69,24 +104,19 @@ const CORE: &[Spec] = &[
     Spec {
         name: NEEDS_YOU,
         args: canonical::<NeedsYouArgs>,
-        build: needs_you,
+        build: Build::Core(needs_you),
     },
     Spec {
         name: KEYS,
         args: canonical::<KeysArgs>,
-        build: keys::build,
+        build: Build::Core(keys::build),
     },
     Spec {
         name: AGENT_LIST,
         args: canonical::<AgentListArgs>,
-        build: agent_list,
+        build: Build::Core(agent_list),
     },
 ];
-
-/// The view named `name`, if this daemon serves one.
-pub(crate) fn spec(name: &str) -> Option<&'static Spec> {
-    CORE.iter().find(|spec| spec.name == name)
-}
 
 /// What a builder reads besides the store: what the hooks hold for each open item, the event
 /// types the store's events may have, and the human's key bindings.
@@ -135,20 +165,32 @@ impl From<rusqlite::Error> for BuildError {
     }
 }
 
-/// `spec`'s body with `args`, for `viewer`, read through `reads`.
+/// `spec`'s body with `args`, for `viewer`, read in one transaction of `reader`'s, with the event
+/// it is as of: a core view's through the core's reads, a layer's through its gate.
 fn build(
-    spec: &Spec,
-    reads: Reads<'_>,
+    reader: &Reader,
+    spec: Spec,
     inputs: &Inputs,
     args: &JsonObject,
     viewer: ViewerClass,
-) -> Result<ViewBody, BuildError> {
-    (spec.build)(reads, inputs, args, viewer)
+) -> rusqlite::Result<(u64, Result<ViewBody, BuildError>)> {
+    match spec.build {
+        Build::Core(core) => reader
+            .reads()
+            .as_of(|at, reads| (at, core(reads, inputs, args, viewer))),
+        Build::Layer(layered, owner) => reader.gated(owner, |gated| {
+            let at = gated.reads().latest_event_id()?;
+            let body = layered(gated, args)
+                .map_err(BuildError::Store)
+                .and_then(|body| body_of(&body));
+            Ok((at, body))
+        })?,
+    }
 }
 
 /// `args` as `A` reads them and writes them back, every field named; none for args it refuses or
 /// one it doesn't take.
-fn canonical<A: DeserializeOwned + Serialize>(args: &JsonObject) -> Option<JsonObject> {
+pub(crate) fn canonical<A: DeserializeOwned + Serialize>(args: &JsonObject) -> Option<JsonObject> {
     let read = serde_json::from_value::<A>(Value::Object(args.clone())).ok()?;
     let Ok(Value::Object(canonical)) = serde_json::to_value(read) else {
         return None;

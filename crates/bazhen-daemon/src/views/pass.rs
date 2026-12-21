@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use bazhen_protocol::views::ViewBody;
-use bazhen_store::{Reader, Reads};
+use bazhen_store::Reader;
 use tokio::sync::watch;
 use tokio::time::{Instant, Interval, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
@@ -49,10 +49,10 @@ pub(super) async fn once(
             Some(reader) => reader,
             None => store.reader()?,
         };
-        let (at, built) = pass(reader.reads(), &inputs, jobs)?;
+        let (at, built) = pass(&reader, &inputs, jobs)?;
         let made: Vec<Made> = built
             .into_iter()
-            .map(|(job, body)| job.made(at, body))
+            .map(|(at, job, body)| job.made(at, body))
             .collect();
         Ok::<_, rusqlite::Error>((reader, at, made))
     })
@@ -80,25 +80,35 @@ pub(super) async fn once(
     }
 }
 
-/// What a pass built, for each job.
-pub(super) type Built = Vec<(Job, Result<ViewBody, BuildError>)>;
+/// What a pass built, for each job, with the event it is as of.
+pub(super) type Built = Vec<(u64, Job, Result<ViewBody, BuildError>)>;
 
-/// Builds each of `jobs` through `reads`, in one transaction, as of the event it reads at.
+/// Builds each of `jobs` through `reader`: the core's views in one transaction, as of the event
+/// it reads at, which the pass answers; then each layer's view in a snapshot of its own, as of the
+/// event it reads at.
 pub(super) fn pass(
-    reads: Reads<'_>,
+    reader: &Reader,
     inputs: &Inputs,
     jobs: Vec<Job>,
 ) -> rusqlite::Result<(u64, Built)> {
-    reads.as_of(|at, reads| {
-        let built = jobs
+    let (core, layered): (Vec<Job>, Vec<Job>) =
+        jobs.into_iter().partition(|job| job.spec.core().is_some());
+    let (at, mut built) = reader.reads().as_of(|at, reads| {
+        let built: Built = core
             .into_iter()
-            .map(|job| {
-                let body = build(job.spec, reads, inputs, &job.args, job.key.viewer);
-                (job, body)
+            .filter_map(|job| {
+                let build = job.spec.core()?;
+                let body = build(reads, inputs, &job.args, job.key.viewer);
+                Some((at, job, body))
             })
             .collect();
         (at, built)
-    })
+    })?;
+    for job in layered {
+        let (at, body) = build(reader, job.spec, inputs, &job.args, job.key.viewer)?;
+        built.push((at, job, body));
+    }
+    Ok((at, built))
 }
 
 /// When a pass runs: on a commit, a nudge or the tick, each start at least [`PASS_EVERY`] after
@@ -192,10 +202,10 @@ mod tests {
         panic!("a builder that ends its thread")
     }
 
-    static ENDS: Spec = Spec {
+    const ENDS: Spec = Spec {
         name: "needs_you",
         args: |_| None,
-        build: ends,
+        build: super::super::Build::Core(ends),
     };
 
     #[test]
@@ -216,12 +226,110 @@ mod tests {
             let mut job = views
                 .open(&peer, ViewerClass::Owner, (1, 7), "needs_you", &args)
                 .unwrap();
-            job.spec = &ENDS;
+            job.spec = ENDS;
             let open = views.jobs().len();
             once(&views, vec![job], &store, &inputs, &mut None).await;
             assert_eq!(
                 (open, views.jobs().len(), peer.outbox.unsent().frames),
                 (1, 0, 1)
+            );
+            thread.finish();
+        });
+    }
+
+    /// Every note, by id.
+    fn notes(
+        gated: &bazhen_store::Gated<'_>,
+        _: &JsonObject,
+    ) -> Result<serde_json::Value, bazhen_store::ViewError> {
+        let notes = gated.query_map("SELECT id FROM notes ORDER BY id", (), |row| {
+            Ok(json!({ "id": row.get::<_, i64>(0)?.to_string() }))
+        })?;
+        Ok(json!({ "fields": {}, "lists": { "notes": notes } }))
+    }
+
+    /// A layer serving a view of the notes it owns.
+    const NOTES: crate::layer::Layer = crate::layer::Layer {
+        owns: &["notes"],
+        migrations: &[bazhen_store::Migration {
+            name: "2026-12-21-notes",
+            sql: "CREATE TABLE notes (id INTEGER PRIMARY KEY)",
+            run: None,
+        }],
+        views: &[crate::layer::LayerView {
+            name: "notes.all",
+            args: |args| args.is_empty().then(JsonObject::new),
+            build: notes,
+        }],
+        ..crate::layer::Layer::named("notes")
+    };
+
+    #[test]
+    fn sends_an_open_layers_view_what_a_pass_reads_of_it_after_a_write() {
+        runtime().block_on(async {
+            let dir = TempDir::new("views-pass-layer");
+            let path = dir.path().join("bazhen.db");
+            let opened = Store::open_layered(&path, &[NOTES.segment()]).unwrap();
+            let (store, thread) = crate::writer::start(opened, &path).unwrap();
+            let views = Views::of(&store, &[NOTES]).unwrap();
+            let kinds = store.kinds();
+            let inputs = Arc::new(Inputs {
+                inbox: Inbox(Arc::default(), Arc::clone(&kinds)),
+                kinds,
+                keys: Arc::new(crate::keys::Keys::new(None)),
+            });
+            let peer = views.join();
+            let sent = || -> Vec<serde_json::Value> {
+                let texts = peer
+                    .outbox
+                    .drain()
+                    .into_iter()
+                    .map(|frame| match frame.message {
+                        Message::Text(text) => serde_json::from_str(&text).unwrap(),
+                        other => panic!("not a view's frame: {other:?}"),
+                    });
+                texts.collect()
+            };
+            let opened = views.open(
+                &peer,
+                ViewerClass::Owner,
+                (1, 7),
+                "notes.all",
+                &JsonObject::new(),
+            );
+            let mut kept = None;
+            once(
+                &views,
+                opened.into_iter().collect(),
+                &store,
+                &inputs,
+                &mut kept,
+            )
+            .await;
+            let first = sent();
+            store
+                .run(|store| {
+                    store.write(|w| {
+                        w.connection()
+                            .execute("INSERT INTO notes (id) VALUES (4)", ())
+                    })
+                })
+                .await
+                .unwrap()
+                .unwrap();
+            once(&views, views.jobs(), &store, &inputs, &mut kept).await;
+            assert_eq!(
+                (first, sent()),
+                (
+                    vec![json!({
+                        "type": "view", "sub": 1, "gen": 7, "at": 0,
+                        "body": { "fields": {}, "lists": { "notes": [] } },
+                    })],
+                    vec![json!({
+                        "type": "changes", "sub": 1, "gen": 7, "at": 0,
+                        "ops": [{ "op": "put", "list": "notes", "row": { "id": "4" } }],
+                    })]
+                )
             );
             thread.finish();
         });

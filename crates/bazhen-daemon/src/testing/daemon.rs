@@ -396,8 +396,9 @@ impl Daemon {
         let config = self.config();
         let (layered_routes, open) =
             crate::layer::routes(&self.shared.store, layers, &launcher, &config)?;
+        let views = crate::views::Views::of(&self.shared.store, layers)?;
         Ok(crate::routes::socket_router_with(
-            self.shared.clone().with_agent_open(open),
+            self.shared.clone().with_agent_open(open).with_views(views),
             layered_routes,
         ))
     }

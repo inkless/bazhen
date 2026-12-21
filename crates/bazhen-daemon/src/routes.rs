@@ -197,6 +197,12 @@ impl Shared {
         self
     }
 
+    /// The same, serving the layers' views, `views`, beside the core's.
+    pub(crate) fn with_views(mut self, views: crate::views::Views) -> Self {
+        self.views = Arc::new(views);
+        self
+    }
+
     /// The same, telling an agent launched with no prompt of its own what `told` words.
     pub(crate) fn with_told(mut self, told: crate::layer::Told) -> Self {
         self.told = told;

@@ -726,35 +726,34 @@ pub(crate) fn brought(layers: &[Layer], store: &Writer, config: &Path) -> Result
     let mail = layer::mail(layers, config)
         .map_err(refused)?
         .unwrap_or_else(crate::mail::unworded);
-    Ok((routes, open, agents, waits, told, mail))
+    let views = crate::views::Views::of(store, layers).map_err(refused)?;
+    Ok((routes, open, agents, (waits, views), told, mail))
 }
 
 /// What the layers bring the daemon's listeners: their routes and those an agent may call, the
-/// agents they launch through, the kinds of wait they serve, what an agent is told and what words
-/// agents' mail to each other.
+/// agents they launch through, the kinds of wait and the views they serve, what an agent is told
+/// and what words agents' mail to each other.
 type Layered = (
     Routes,
     layer::AgentOpen,
     Launcher,
-    layer::WaitKinds,
+    Served,
     layer::Told,
     layer::WordMail,
 );
 
+/// The kinds of wait the layers serve, and the views, the core's with theirs.
+type Served = (layer::WaitKinds, crate::views::Views);
+
 /// What every route of the daemon shares, with what the layers bring it: the routes an agent may
-/// call, the kinds of wait they serve, what an agent is told and what words agents' mail to each
-/// other.
+/// call, the kinds of wait and the views they serve, what an agent is told and what words agents'
+/// mail to each other.
 fn shared(
     startup: &Startup,
     serving: &Serving,
     store: &Writer,
     stop: &Stop,
-    (open, waits, told, mail): (
-        layer::AgentOpen,
-        layer::WaitKinds,
-        layer::Told,
-        layer::WordMail,
-    ),
+    (open, (waits, views), told, mail): (layer::AgentOpen, Served, layer::Told, layer::WordMail),
 ) -> Shared {
     Shared::new(
         bazhen_protocol::id::PROTOCOL_ID,
@@ -767,6 +766,7 @@ fn shared(
     .with_keys(Path::new(&startup.paths.config).join(crate::keys::KEYS_FILE))
     .with_waits(serving.socket.connections, serving.http.connections)
     .with_layer_waits(waits)
+    .with_views(views)
     .with_agent_open(open)
 }
 
