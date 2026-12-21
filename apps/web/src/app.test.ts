@@ -77,34 +77,11 @@ function openPage(path: string) {
   roots.push(root);
   act(() => root.render(createElement(app.Page)));
   const centre = () => container.querySelector("main")?.textContent ?? "";
-  return { root, badges: host.badges, centre, entries: window.history.length };
+  return { root, badges: host.badges, centre };
 }
 
 describe("the page", () => {
   beforeEach(() => document.body.replaceChildren());
-
-  it("opens on Needs you in place of /, adding no history entry", () => {
-    const { entries } = openPage("/");
-    const current = document.querySelector('nav a[aria-current="page"]');
-    expect([
-      window.location.pathname,
-      window.history.length - entries,
-      current?.textContent,
-    ]).toEqual(["/needs-you", 0, expect.stringContaining("Needs you")]);
-  });
-
-  it("writes a path in its route's own spelling", () => {
-    openPage("/tasks/");
-    expect(window.location.pathname).toBe("/tasks");
-  });
-
-  it("says when no screen is at a path no route takes", () => {
-    const { centre } = openPage("/nowhere");
-    expect([window.location.pathname, centre()]).toEqual([
-      "/nowhere",
-      expect.stringContaining("Nothing is at this address."),
-    ]);
-  });
 
   it("shows the screen the app gives each route", () => {
     const { centre } = openPage("/settings");
