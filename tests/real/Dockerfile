@@ -88,6 +88,31 @@ RUN cd /tmp/rust-tools \
   && cargo install --locked --root /rust-tools \
     "cargo-nextest@${NEXTEST_VERSION}" "cargo-mutants@${CARGO_MUTANTS_VERSION}"
 
+# fish 3.x, side by side with the final stage's fish 4: the version of Ubuntu 24.04's fish, which
+# CI's api job runs the shell-integration tests on, so `make test-real ARGS='api --fish 3'` can
+# repeat a failure only that fish has (crates/bazhen-test-real names the prefix). Debian has no 3.x
+# since bookworm, so it is built from its release tarball, checked against the digest below before
+# it is extracted: a different file fails the build. A stage of its own, so only a version change
+# rebuilds it, which takes a minute or two. The binary links the system's libpcre2-32, which the
+# final stage installs for it.
+FROM debian AS fish3
+ARG FISH3_VERSION=3.7.0
+ARG FISH3_SHA256=df1b7378b714f0690b285ed9e4e58afe270ac98dbc9ca5839589c1afcca33ab1
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends cmake g++ make libncurses-dev \
+  && rm -rf /var/lib/apt/lists/*
+RUN cd /tmp \
+  && curl --fail --silent --show-error --location --retry 5 --output fish.tar.xz \
+    "https://github.com/fish-shell/fish-shell/releases/download/${FISH3_VERSION}/fish-${FISH3_VERSION}.tar.xz" \
+  && echo "${FISH3_SHA256}  fish.tar.xz" | sha256sum --check --strict - \
+  && tar -xf fish.tar.xz \
+  && cmake -S "fish-${FISH3_VERSION}" -B build -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX="/opt/fish-3" -DWITH_GETTEXT=OFF \
+  && cmake --build build --parallel \
+  && cmake --install build \
+  && /opt/fish-3/bin/fish --version \
+  && rm -rf /tmp/fish.tar.xz /tmp/build "/tmp/fish-${FISH3_VERSION}"
+
 # What the gallery rail, on CI and on any host, runs `make test-gallery-in-renderer` in: the
 # renderer, the repository's packages, and the toolchain capped, which every test target runs under,
 # is built with; none of the suites' tools. Its layers are in the order test-real's are, so a source
@@ -133,17 +158,23 @@ ARG IPROUTE2_VERSION=6.15.0-1
 # A UTF-8 locale, as CI runners and login sessions set.
 ENV HUSKY=0 CI=1 LANG=C.UTF-8
 
-# fish and zsh are login shells agents.shell = "login" is tested against; neovim, less, man-db and
-# htop are what the shell-terminal suite runs in a shell, as a person would.
+# fish and zsh are login shells agents.shell = "login" is tested against, libpcre2-32-0 the library
+# of the fish 3 below; neovim, less, man-db and htop are what the shell-terminal suite runs in a
+# shell, as a person would.
 # man-db would rebuild its index on install, which nothing here reads.
 RUN echo "man-db man-db/auto-update boolean false" | debconf-set-selections \
   && apt-get update \
-  && apt-get install -y --no-install-recommends "fish=${FISH_VERSION}" zsh \
+  && apt-get install -y --no-install-recommends "fish=${FISH_VERSION}" zsh libpcre2-32-0 \
     "neovim=${NEOVIM_VERSION}" "less=${LESS_VERSION}" "man-db=${MAN_DB_VERSION}" \
     "htop=${HTOP_VERSION}" "rustup=${RUSTUP_VERSION}" "iproute2=${IPROUTE2_VERSION}" \
   && rm -rf /var/lib/apt/lists/* \
   && npm install -g "pnpm@${PNPM_VERSION}" \
   && touch /etc/bazhen-disposable-host
+
+# fish 3, which `ARGS='api --fish 3'` puts first on the PATH; fish stays the one above.
+COPY --from=fish3 /opt/fish-3 /opt/fish-3
+RUN /opt/fish-3/bin/fish --version \
+  && fish --version | grep -q '^fish, version 4\.'
 
 # Onto the PATH every user and suite has, where a cargo install as root would not be.
 COPY --from=rust-tools /rust-tools/bin/cargo-nextest /rust-tools/bin/cargo-mutants /usr/local/bin/

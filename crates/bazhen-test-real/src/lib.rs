@@ -62,6 +62,10 @@ pub enum Refused {
     Only(String),
     #[error("--test goes with the rust and holder suites, so name one of them; {usage}", usage = usage())]
     TestOptions,
+    #[error("--fish 3 goes with the api suite, so name it; {usage}", usage = usage())]
+    FishOption,
+    #[error("--fish is 3 or 4, not \"{0}\"; 4 is the image's own")]
+    FishVersion(String),
     #[error(
         "--test takes test names, each words of letters, digits and _ joined by ::, comma-separated, not \"{0}\""
     )]

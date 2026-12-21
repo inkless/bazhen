@@ -74,7 +74,9 @@ macOS; for the e2e tests and `make dev`'s suite the host must also be Linux. Eac
 start anywhere else. Never create that file on a machine you work on. Inside a container or CI
 they are the `make test-rust-all` and `make test-e2e` targets, `make test-make-dev` for the suite
 of `make dev`, and `make test-api` for what CI's api job runs: that suite, then the api tests of
-shell integration. An api test runs on holders. The e2e suite starts one daemon, on holders, as a
+shell integration. The image's fish is 4.0.2 and CI's runner has fish 3.7.0, so
+`make test-real ARGS='api --fish 3'` runs the whole api suite, printing its `fish --version` first, with the image's other fish, a 3.7.0
+built beside it, first on the PATH, to repeat a failure only fish 3 has. An api test runs on holders. The e2e suite starts one daemon, on holders, as a
 Playwright project named for its runtime, and every spec runs on it. Every agent is a real Claude Code, so the `test`
 that `tests/e2e/page.ts` exports closes the agents a test opened when it ends, and every one left
 on its daemon when its worker stops. Each run's containers
