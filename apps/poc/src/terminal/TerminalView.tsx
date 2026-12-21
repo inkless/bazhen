@@ -33,7 +33,7 @@ import {
   type TerminalKind,
 } from "./scroll.ts";
 import { attachScrollInput } from "./scroll-input.ts";
-import { terminalFont, terminalFontFamily } from "./font.ts";
+import { terminalFont, terminalFontFamily } from "@bazhen/web-ui/font.ts";
 import { loadSettings, type TerminalSettings } from "./settings.ts";
 import { deviceStorage } from "../storage.ts";
 import { attachTakeover } from "./takeover.ts";

@@ -12,9 +12,9 @@ export function galleryPort(value: string | undefined): number {
 
 /**
  * What `--mode gallery` adds to the web config: a build of the gallery page alone, to a folder of
- * its own because the daemon serves `dist` to other machines and a dev page must not ship in it,
- * and a preview of that folder on a port of its own that proxies nothing, since the gallery calls
- * no daemon.
+ * its own because the app's `dist` is for the daemon to serve to other machines and a dev page
+ * must not ship in it, and a preview of that folder on a port of its own that proxies nothing,
+ * since the gallery calls no daemon.
  */
 export function galleryConfig(port: number) {
   return {

@@ -6,12 +6,12 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { galleryConfig } from "../apps/poc/src/dev/gallery.ts";
+import { galleryConfig } from "../apps/web/src/dev/gallery.ts";
 
-type Vite = typeof import("../apps/poc/node_modules/vite/dist/node/index.js");
+type Vite = typeof import("../apps/web/node_modules/vite/dist/node/index.js");
 
-const web = fileURLToPath(new URL("../apps/poc/", import.meta.url));
-const vite = new URL("../apps/poc/node_modules/vite/dist/node/index.js", import.meta.url).href;
+const web = fileURLToPath(new URL("../apps/web/", import.meta.url));
+const vite = new URL("../apps/web/node_modules/vite/dist/node/index.js", import.meta.url).href;
 const scratch = mkdtempSync(join(tmpdir(), "bz-gallery-"));
 
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));

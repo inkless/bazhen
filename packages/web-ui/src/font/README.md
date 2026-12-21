@@ -20,8 +20,9 @@ writes them. `symbols-ranges.json` lists the symbols face's code points, as incl
 
 ## Licence
 
-The licence notice ships with the page, at `apps/poc/public/fonts/LICENSE.txt`: JetBrains Mono's
-OFL 1.1 and the icon sets' licences, from the archive's `OFL.txt` and `README.md`.
+The licence notice is `LICENSE.txt`, beside the faces, and ships with the proof of concept's page
+as its copy `apps/poc/public/fonts/LICENSE.txt`: JetBrains Mono's OFL 1.1 and the icon sets'
+licences, from the archive's `OFL.txt` and `README.md`.
 
 The OFL keeps a Reserved Font Name from a modified version, and these faces are cut from the
 originals. JetBrains Mono declares none: the copyright line of the archive's `OFL.txt`, which is

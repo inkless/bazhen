@@ -338,6 +338,9 @@ say it. The proof of concept isn't held to them.
 - Each folder imports only those below it (§2): `screens/` may not import `client/` or `store/`;
   `subjects/` may not import `client/`, `host/`, `terminal/`, `shell/` or `screens/`; `client/`
   imports none of the others, nor React, and holds only `.ts`, since JSX brings in React's runtime.
+- Two dev-only folders sit beside the layers, and no layer imports them: `gallery/`, the gallery's
+  page, which imports no layer, its stories coming by glob; and `dev/`, what `vite.config.ts`
+  imports, which imports neither, nor React, and holds only `.ts`.
 - `src/` holds only the layers' folders, `app.tsx`, `main.tsx` and their tests, which `make check`
   checks: a folder no layer names would have no rule, and any folder could reach any other through
   it. Its scripts are `.ts` or `.tsx`, the files the import rules read, beside the `.css` a folder
@@ -366,7 +369,8 @@ The proof of concept keeps working until the new app covers what it does:
    `host/`, then the shell and its screens, all on `@bazhen/web-ui`, with React Compiler on from
    the start.
 4. Each screen lands as its view does: Needs you first, then the fleet, an agent and shells.
-5. The daemon serves `apps/web`, and `apps/poc` is deleted.
+5. The daemon serves `apps/web`, and `apps/poc` is deleted, its stories leaving the gallery with
+   it.
 
 `apps/electron` needs a daemon that serves its embedded page and proves itself, and from the new
 app only the host interface. A future native desktop app is named when it is designed.

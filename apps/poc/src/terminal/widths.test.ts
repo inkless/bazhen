@@ -1,7 +1,7 @@
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import headless from "@xterm/headless";
 import { expect, it } from "vitest";
-import ranges from "./font/symbols-ranges.json" with { type: "json" };
+import ranges from "@bazhen/web-ui/font/symbols-ranges.json" with { type: "json" };
 
 const COLS = 80;
 

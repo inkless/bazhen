@@ -7,9 +7,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   FONT_DIR,
+  NOTICE,
   offCell,
   readme,
   recorded,
+  SHIPPED_NOTICE,
   SYMBOLS_FILE,
   TEXT_FACES,
   textFile,
@@ -47,5 +49,13 @@ describe("the committed terminal font", () => {
       faces.map(() => [1000, []]),
     );
     expect(readWoff2(readFileSync(join(FONT_DIR, SYMBOLS_FILE))).advances).toHaveLength(10_611);
+  });
+
+  it("ships with the proof of concept's page the licence notice that sits beside the faces", () => {
+    const beside = readFileSync(NOTICE, "utf8");
+    expect(beside).toContain("SIL Open Font License");
+    expect(readFileSync(SHIPPED_NOTICE, "utf8")).toBe(beside);
+    // Control: another file beside the faces is not the notice.
+    expect(text).not.toBe(beside);
   });
 });

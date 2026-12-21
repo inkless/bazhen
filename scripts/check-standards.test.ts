@@ -471,6 +471,27 @@ describe("storyGaps", () => {
     expect(storyGaps(ui, {})).toEqual([]);
   });
 
+  it("lets a .ts file take a bundled face's URL from its font folder, and no other asset", () => {
+    const faces = {
+      "packages/web-ui/src/font.ts":
+        'import regular from "./font/JetBrainsMonoNFM-Regular.woff2";\n' +
+        'import symbols from "./font/JetBrainsMonoNFM-Symbols.woff2";\n',
+    };
+    expect(storyGaps(faces, {})).toEqual([]);
+    // Controls: a face from elsewhere, another asset in the folder, and a script beside the faces.
+    const others = {
+      "packages/web-ui/src/font.ts":
+        'import far from "../font/Face.woff2";\n' +
+        'import icon from "./font/icon.svg";\n' +
+        'import { Face } from "./font/Face.tsx";\n',
+    };
+    expect(storyGaps(others, {}).map((g) => g.split(", but")[0])).toEqual([
+      "packages/web-ui/src/font.ts: takes an import from ../font/Face.woff2",
+      "packages/web-ui/src/font.ts: takes an import from ./font/icon.svg",
+      "packages/web-ui/src/font.ts: takes an import from ./font/Face.tsx",
+    ]);
+  });
+
   it("refuses any other value a .ts file takes from react-stately", () => {
     const ui = {
       "packages/web-ui/src/a.ts": 'import { ToastQueue, useListState } from "react-stately";\n',

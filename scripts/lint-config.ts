@@ -75,21 +75,32 @@ const WIDGET_LIBS = ["react-aria-components", "react-aria-components/*", ...STAT
 const WEB_PROTOCOL = ["web", "id"];
 const REACT = ["react", "react/*", "react-dom", "react-dom/*"];
 
+// The dev-only folders beside the app's layers, which no layer imports: the gallery's page, and
+// the modules vite.config.ts imports.
+const DEV_ONLY = ["gallery", "dev"];
+const APP_LAYERS = ["client", "host", "store", "subjects", "terminal", "shell", "screens"];
+
 // docs/app-architecture.md §2 and §9, lowest first: each folder imports only those below it.
 // client/ is reached only through store/ and terminal/, and store/ only through subjects/.
 const WEB_LAYERS: Layer[] = [
   {
     folder: "client",
-    notFrom: ["host", "store", "subjects", "terminal", "shell", "screens"],
+    notFrom: ["host", "store", "subjects", "terminal", "shell", "screens", ...DEV_ONLY],
     notLibs: REACT,
     tsOnly: true,
   },
-  { folder: "host", notFrom: ["client", "store", "subjects", "terminal", "shell", "screens"] },
-  { folder: "store", notFrom: ["host", "subjects", "terminal", "shell", "screens"] },
-  { folder: "terminal", notFrom: ["host", "store", "subjects", "shell", "screens"] },
-  { folder: "subjects", notFrom: ["client", "host", "terminal", "shell", "screens"] },
-  { folder: "shell", notFrom: ["client", "store", "screens"] },
-  { folder: "screens", notFrom: ["client", "store"] },
+  {
+    folder: "host",
+    notFrom: ["client", "store", "subjects", "terminal", "shell", "screens", ...DEV_ONLY],
+  },
+  { folder: "store", notFrom: ["host", "subjects", "terminal", "shell", "screens", ...DEV_ONLY] },
+  { folder: "terminal", notFrom: ["host", "store", "subjects", "shell", "screens", ...DEV_ONLY] },
+  { folder: "subjects", notFrom: ["client", "host", "terminal", "shell", "screens", ...DEV_ONLY] },
+  { folder: "shell", notFrom: ["client", "store", "screens", ...DEV_ONLY] },
+  { folder: "screens", notFrom: ["client", "store", ...DEV_ONLY] },
+  // Its stories come by glob, not import, so it draws whatever has one and imports no layer.
+  { folder: "gallery", notFrom: [...APP_LAYERS, "dev"] },
+  { folder: "dev", notFrom: [...APP_LAYERS, "gallery"], notLibs: REACT, tsOnly: true },
 ];
 
 // tech-stack-and-scaffold.md §3. The single source of the import matrix: docs/standards/code.md

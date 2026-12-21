@@ -23,14 +23,13 @@ const isVite = (module: unknown): module is Vite =>
 async function builtPageUrls(): Promise<string[]> {
   const loaded: unknown = await import(vite);
   if (!isVite(loaded)) throw new Error(`${vite} isn't Vite's Node API`);
-  const config = appConfig({ command: "build", mode: "production" });
   await loaded.build({
-    ...config,
+    ...appConfig,
     configFile: false,
     root: web,
     mode: "production",
     logLevel: "silent",
-    build: { ...config.build, outDir: scratch, emptyOutDir: true },
+    build: { ...appConfig.build, outDir: scratch, emptyOutDir: true },
   });
   const page = readFileSync(join(scratch, "index.html"), "utf8");
   return [...page.matchAll(/\s(?:src|href)="([^"]*)"/g)].flatMap(([, url]) => url ?? []);
