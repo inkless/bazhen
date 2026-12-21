@@ -1,5 +1,7 @@
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { appPage, expect, test } from "./page.ts";
+import { appPage, daemonHome, expect, test } from "./page.ts";
 
 test("the new app's page draws the shell's frame: the rail, the centre and Details", async ({
   page,
@@ -129,6 +131,35 @@ test("the new app's keys hide its rail and open its shortcut list, off a Mac", a
   await expect(rail).toHaveCount(0);
   await page.keyboard.press("Control+Shift+Slash");
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+});
+
+const keysToml = () => join(daemonHome(), "config", "keys.toml");
+
+test.describe("the new app's keys, with keys.toml binding one", () => {
+  // The daemon is every spec's, so this binds an action whose key no other spec presses.
+  test.beforeEach(() => {
+    mkdirSync(join(daemonHome(), "config"), { recursive: true });
+    writeFileSync(keysToml(), '[app]\nneeds-you = "mod+j"\nzoom = "mod+z"\n');
+  });
+  test.afterEach(() => rmSync(keysToml(), { force: true }));
+
+  test("the key it gives an action works, the default doesn't, and the list says so", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${appPage()}/tasks`);
+    await page.keyboard.press("Control+Shift+Slash");
+    const list = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(list).toContainText("Ctrl+Shift+J");
+    await expect(list).not.toContainText("Ctrl+Shift+I");
+    await expect(list).toContainText("app.zoom: this app has no such action");
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+    await page.keyboard.press("Control+Shift+KeyI");
+    await expect(page).toHaveURL(/\/tasks$/);
+    await page.keyboard.press("Control+Shift+KeyJ");
+    await expect(page).toHaveURL(/\/needs-you$/);
+  });
 });
 
 test("the new app's Go to opens on its key, does the action typed, and gives focus back", async ({

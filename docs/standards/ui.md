@@ -358,8 +358,10 @@ buttons: React Aria's `GridList` is a selection widget, with `role="grid"`. Nati
 What the app does from a key is one table, `apps/poc/src/app-keys/table.ts`: each action's label,
 its group and its default chords, as key maps write them (`mod+i`, `?`). The new app's port of the
 registry is `apps/web/src/shell/keys/`, with the actions its shell does so far, and works as this
-section says, but for keys.toml's `[app]` table, which it doesn't read yet. What shows a key reads
-it there, never from a literal, so nothing can show a key the app doesn't answer. A part of the
+section says. It lays keys.toml's `[app]` table, from the daemon's `keys` view, over the defaults
+(`bindingsFrom`): the person's key beats a default it meets. What shows a key there reads
+`useAppBindings()`, never a literal or the table's defaults, so nothing can show a key the app
+doesn't answer. A part of the
 app that can do an action binds it with `useAppKey(action, handler)`, and passes `undefined` while
 it has nothing to act on, which leaves the key to the page. Nothing else listens for keydown to do
 an app action.
@@ -397,8 +399,9 @@ layout a punctuation key it names may not be the one the app takes.
 
 A browser extension's keys come before the page's too, and the list of them is the user's: 1Password
 fills on ⌘\ on a Mac, which is the new shell's default there, so there that key may never reach
-the page. The shortcut list marks such a default with a caveat. keys.toml's `[app]` table, which
-will rebind one, is read and checked but not applied yet.
+the page. The shortcut list marks such a default with a caveat, and keys.toml's `[app]` table
+rebinds one in the new app. Its shortcut list also says which of the person's keys never reach the
+page, and names what of keys.toml wasn't applied.
 
 Matching by where a key sits means that on Dvorak or Colemak Mod+I is the key where I sits on a US
 keyboard. So a key hint names the key to press by the layout's own label for it,
