@@ -10,7 +10,8 @@
     "packages/protocol/src/**/*.test.ts",
     "tests/support/*.ts",
     "tests/e2e/support/*.ts",
-    "scripts/*.ts"
+    "scripts/*.ts",
+    "apps/poc/vite.config.ts"
   ],
   "references": [
     {
