@@ -65,7 +65,7 @@ impl Reads<'_> {
         let mut open = Vec::new();
         let mut shut = Vec::new();
         for need in self
-            .attention_needs(viewer, closed, kinds, view)?
+            .attention_needs(closed, kinds, view)?
             .into_iter()
             .chain(self.notice_needs(viewer, closed)?)
         {
@@ -98,7 +98,6 @@ impl Reads<'_> {
     /// Every open item, and the latest `closed` closed.
     fn attention_needs(
         self,
-        viewer: ViewerClass,
         closed: u32,
         kinds: &Kinds,
         view: &dyn AttentionView,
@@ -136,7 +135,7 @@ impl Reads<'_> {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         rows.into_iter()
-            .map(|row| item_need(row, viewer, kinds, view))
+            .map(|row| item_need(row, kinds, view))
             .collect()
     }
 
@@ -201,12 +200,7 @@ struct ItemRow {
     agent_label: Option<String>,
 }
 
-fn item_need(
-    row: ItemRow,
-    viewer: ViewerClass,
-    kinds: &Kinds,
-    view: &dyn AttentionView,
-) -> Result<Need, ViewError> {
+fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Need, ViewError> {
     let id: AttentionId = word(row.id)?;
     let agent_id: AgentId = word(row.agent_id)?;
     let kind: AttentionKind = word(row.kind.clone())?;
@@ -262,10 +256,7 @@ fn item_need(
             closed_at: (!row.open).then_some(row.closed_at),
             close_text,
             actions,
-            detail: match viewer {
-                ViewerClass::Owner => kept_detail(row.detail.as_deref()),
-                ViewerClass::Device => None,
-            },
+            detail: kept_detail(row.detail.as_deref()),
             device: None,
         },
     })

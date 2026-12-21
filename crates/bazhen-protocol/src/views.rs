@@ -579,7 +579,7 @@ pub struct NeedRow {
     pub actions: Vec<AttentionAction>,
     /// An approval or a question the viewer can answer only in the agent's terminal.
     pub answers_in_terminal: bool,
-    /// What an approval asks to do, for the owner only.
+    /// What an approval asks to do.
     #[cfg_attr(
         feature = "schema",
         schemars(with = "crate::schema::Required<ApprovalDetail>")
