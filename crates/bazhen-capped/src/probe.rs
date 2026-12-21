@@ -53,8 +53,8 @@ pub fn judge_probe(cap: Cap, slice: u64, version: Option<u32>, got: &ProbeReadin
     }
     delegation(got).map_err(|why| {
         format!(
-            "systemd {version} won't delegate a run's scope with its memory controller to this \
-             user, so a test killed at its cap could take its runner too{why}"
+            "systemd {version} won't delegate a run's scope with its memory controller{why}, so a \
+             test killed at its cap could take its runner too"
         )
     })
 }
@@ -295,18 +295,26 @@ mod tests {
                 "{refused}"
             );
         }
-        let named = judged(&ProbeReading {
-            delegated: Some("no: +memory, 10000 tries: /bin/sh: 9: echo: I/O error".to_owned()),
-            ..good()
-        })
-        .unwrap_err();
-        assert!(
-            named.ends_with(
-                "could take its runner too: its probe refused at +memory, 10000 tries: /bin/sh: \
-                 9: echo: I/O error"
-            ),
-            "{named}"
-        );
+        // What falsify keeps of a line of capped's: its first 300 characters.
+        for why in [
+            "+memory, 10000 tries: echo: write error: Device or resource busy",
+            "mkdir runner: mkdir: cannot create directory '<scope>/runner': Permission denied",
+        ] {
+            let named = judged(&ProbeReading {
+                delegated: Some(format!("no: {why}")),
+                ..good()
+            })
+            .unwrap_err();
+            let line = format!("capped: systemd gave it no scope ({named}), no BZ_CAPPED_OWNER");
+            let kept: String = line.chars().take(300).collect();
+            assert!(
+                kept.contains(&format!(
+                    "won't delegate a run's scope with its memory controller: its probe refused \
+                     at {why}, so"
+                )),
+                "{kept}"
+            );
+        }
     }
 
     #[test]

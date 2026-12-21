@@ -65,19 +65,21 @@ esac
 /// What a probe scope runs whose real scope splits in two, as a terminal's holder and a capped run
 /// split theirs: `PROBE_SCRIPT`, then `leaves`, made the same way, and `delegated=yes` once they
 /// are. A manager that won't delegate the memory controller refuses a step, and the probe prints
-/// `delegated=no: <step>: <what the shell said>`.
+/// `delegated=no: <step>: <what was said>`, the scope's cgroup written `<scope>` so the words
+/// after it survive a reader that clips the line.
 ///
 /// The write of `+memory` is tried up to [`MEMORY_TRIES`] times, and a probe that needed more
 /// than one says `delegated=yes after <n> tries`. The kernel refuses that write while the scope's
-/// cgroup holds a task, and `mkdir` is a child the shell starts in that cgroup: `wait` returns
-/// before an exited child has left its cgroup, so for a moment the cgroup still holds it, though
-/// `cgroup.procs` no longer lists it. The fork can't be avoided: sh has no builtin `mkdir`, and the shell needs the
-/// cgroup it makes to move into before the write. A real scope never races, as capped and the
-/// holder start nothing before the same write.
+/// cgroup holds a task, and each `mkdir` is a child the shell starts in that cgroup, in the
+/// command substitution that keeps what it said: `wait` returns before an exited child has left
+/// its cgroup, so for a moment the cgroup still holds it, though `cgroup.procs` no longer lists
+/// it. The fork can't be avoided: sh has no builtin `mkdir`, and the shell needs the cgroup it
+/// makes to move into before the write. A real scope never races, as capped and the holder start
+/// nothing before the same write.
 ///
-/// Each step runs in the probe's own shell. Only once one has failed is it repeated in a
-/// command substitution, a child, to read what the shell said: the move must move the shell, and
-/// no child may be left in the scope's cgroup before the write.
+/// The move and the writes run in the probe's own shell, as the move must move the shell. Only
+/// once one has failed for good is it repeated through `env echo`, a child, to read why: sh's own
+/// `echo` says `I/O error` for any failed write, and coreutils' names the kernel's error.
 #[must_use]
 pub fn delegating_probe_script(leaves: Leaves) -> String {
     let Leaves { own, child } = leaves;
@@ -86,10 +88,14 @@ pub fn delegating_probe_script(leaves: Leaves) -> String {
   d=$mount$cg
   nl='
 '
-  no() {{ said=$2; printf 'delegated=no: %s: %s\n' "$1" "${{said%%"$nl"*}}"; }}
+  no() {{
+    said=${{2%%"$nl"*}}
+    case $said in *"$d"*) said=${{said%%"$d"*}}'<scope>'${{said#*"$d"}} ;; esac
+    printf 'delegated=no: %s: %s\n' "$1" "${{said:-(passed on repeat)}}"
+  }}
   if ! said=$(mkdir "$d/{own}" 2>&1); then no 'mkdir {own}' "$said"
   elif ! {{ echo 0 > "$d/{own}/cgroup.procs"; }} 2>/dev/null; then
-    no 'move into {own}' "$({{ echo 0 > "$d/{own}/cgroup.procs"; }} 2>&1)"
+    no 'move into {own}' "$({{ env echo 0 > "$d/{own}/cgroup.procs"; }} 2>&1)"
   else
     tries=0 memory=
     while [ -z "$memory" ] && [ "$tries" -lt {MEMORY_TRIES} ]; do
@@ -97,10 +103,10 @@ pub fn delegating_probe_script(leaves: Leaves) -> String {
       {{ echo +memory > "$d/cgroup.subtree_control"; }} 2>/dev/null && memory=on
     done
     if [ -z "$memory" ]; then
-      no "+memory, $tries tries" "$({{ echo +memory > "$d/cgroup.subtree_control"; }} 2>&1)"
+      no "+memory, $tries tries" "$({{ env echo +memory > "$d/cgroup.subtree_control"; }} 2>&1)"
     elif ! said=$(mkdir "$d/{child}" 2>&1); then no 'mkdir {child}' "$said"
     elif ! {{ echo max > "$d/{child}/memory.max"; }} 2>/dev/null; then
-      no 'uncap {child}' "$({{ echo max > "$d/{child}/memory.max"; }} 2>&1)"
+      no 'uncap {child}' "$({{ env echo max > "$d/{child}/memory.max"; }} 2>&1)"
     elif [ "$tries" -gt 1 ]; then echo "delegated=yes after $tries tries"
     else echo delegated=yes
     fi
@@ -112,7 +118,7 @@ esac
 }
 
 /// How many times a delegating probe writes `+memory` before it takes the kernel's refusal as the
-/// manager's: the most a probe on CI's runner needed was 63.
+/// manager's: the most a probe on CI's runner needed was 88.
 pub const MEMORY_TRIES: u32 = 10_000;
 
 /// Whether a probe's scope split, from its `delegated` line.
@@ -1378,13 +1384,19 @@ mod tests {
         }
     }
 
-    /// What a delegating probe prints in a scope where `blocked`, a directory made in the scope
-    /// before it runs, stands where a step writes.
-    fn refused_by(blocked: &str) -> String {
+    /// What a delegating probe prints in a scope where `blocked`, made in the scope before it
+    /// runs, stands where a step writes: a directory, or with `full` a link to `/dev/full`, every
+    /// write to which the kernel refuses with `ENOSPC`.
+    fn refused_by(blocked: &str, full: bool) -> String {
         let dir = TempDir::new("refused");
         dir.write("mnt/a.slice/s.scope/memory.max", "3\n");
         dir.write("cgroup", "0::/a.slice/s.scope\n");
-        std::fs::create_dir(dir.0.join("mnt/a.slice/s.scope").join(blocked)).unwrap();
+        let at = dir.0.join("mnt/a.slice/s.scope").join(blocked);
+        if full {
+            std::os::unix::fs::symlink("/dev/full", at).unwrap();
+        } else {
+            std::fs::create_dir(at).unwrap();
+        }
         let out = std::process::Command::new(super::PROBE_SHELL)
             .arg("-c")
             .arg(delegating_probe_script(Leaves {
@@ -1407,27 +1419,41 @@ mod tests {
 
     #[test]
     fn a_delegating_probe_names_the_step_that_refused_and_what_the_shell_said() {
-        let refused = |blocked| {
-            refused_by(blocked)
+        let refused = |blocked, full| {
+            refused_by(blocked, full)
                 .lines()
                 .find_map(|line| line.strip_prefix("delegated=no: ").map(str::to_owned))
                 .unwrap_or_else(|| panic!("{blocked}: no refusal"))
         };
-        let own = refused("runner");
+        let own = refused("runner", false);
         assert!(
-            own.starts_with("mkdir runner: ") && own.ends_with("File exists"),
+            own.starts_with("mkdir runner: ")
+                && own.contains("<scope>/runner")
+                && own.ends_with("File exists"),
             "{own}"
         );
-        let memory = refused("cgroup.subtree_control");
+        let memory = refused("cgroup.subtree_control", false);
         assert!(
             memory.starts_with(&format!("+memory, {MEMORY_TRIES} tries: "))
                 && memory.ends_with("Is a directory"),
             "{memory}"
         );
-        let child = refused("tests");
+        let child = refused("tests", false);
         assert!(
             child.starts_with("mkdir tests: ") && child.ends_with("File exists"),
             "{child}"
+        );
+    }
+
+    #[test]
+    fn a_delegating_probe_names_the_kernels_error_for_a_write_it_refused() {
+        let line = refused_by("cgroup.subtree_control", true);
+        assert!(
+            line.contains(&format!(
+                "delegated=no: +memory, {MEMORY_TRIES} tries: echo: write error: No space left on \
+                 device\n"
+            )),
+            "{line}"
         );
     }
 
