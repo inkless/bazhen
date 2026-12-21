@@ -73,8 +73,8 @@ const WEB_PATHS: [&str; 7] = [
 ];
 
 /// Of `WEB_PATHS`, what no browser suite reads yet: e2e and the gallery build, serve and drive the
-/// POC and the design system, so a change here alone runs neither. Kept so by
-/// `runs_no_browser_suite_for_what_none_of_them_reads`, which fails once one of them names it.
+/// POC and the design system, so a change here alone runs neither. The standards' list, which
+/// refuses what builds, serves or drives a suite naming one of them (`browsed.rs`), is the same.
 const UNBROWSED: [&str; 1] = ["apps/web/"];
 
 fn in_web(path: &str) -> bool {
@@ -1499,105 +1499,6 @@ mod tests {
     }
 
     #[test]
-    fn runs_no_browser_suite_for_what_none_of_them_reads() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let listed = Command::new("git")
-            .args([
-                "ls-files",
-                "--",
-                "Makefile",
-                "tests/e2e",
-                "crates",
-                "apps/poc",
-            ])
-            .current_dir(&root)
-            .output()
-            .unwrap();
-        assert!(listed.status.success());
-        let listed = String::from_utf8(listed.stdout).unwrap();
-        // What builds, serves and drives the browser suites: the POC's config and the files beside
-        // it, not its source, which lint holds to its imports.
-        let files: Vec<&str> = listed
-            .lines()
-            .filter(|f| !f.starts_with("apps/poc/src/"))
-            .collect();
-        let read: Vec<String> = files
-            .iter()
-            .flat_map(|f| {
-                let text = String::from_utf8_lossy(&fs::read(root.join(f)).unwrap()).into_owned();
-                text.lines()
-                    .enumerate()
-                    .filter(|(_, line)| {
-                        !held(f, line)
-                            && !NAMES_ONLY
-                                .iter()
-                                .any(|(file, holds, _)| file == f && line.contains(holds))
-                    })
-                    .flat_map(|(n, line)| {
-                        browsed(line)
-                            .into_iter()
-                            .map(move |p| format!("{f}:{} names {p}", n + 1))
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .collect();
-        assert!(files.len() > 100, "{}", files.len());
-        assert!(files.contains(&"apps/poc/vite.config.ts"));
-        assert_eq!(read, [] as [String; 0]);
-        // Controls: a suite that serves, builds or lists the app, by its folder, its package or a
-        // path from the POC, and names that only start alike.
-        for text in [
-            "\tcd apps/web && exec node_modules/.bin/vite build",
-            "const dist = join(root, \"apps/web/dist\");",
-            "checkout.join(\"apps\").join(\"web\")",
-            "\texec pnpm --filter @bazhen/web build",
-            "import { App } from \"@bazhen/web/app.tsx\";",
-            "resolve: { alias: { \"@app\": \"../web/src\" } },",
-        ] {
-            assert_ne!(browsed(text), [] as [&str; 0], "{text}");
-        }
-        assert_eq!(
-            browsed("apps/webx/ apps/web-ui \"apps\" web @bazhen/web-ui @bazhen/webx ../webx/"),
-            [] as [&str; 0]
-        );
-    }
-
-    /// Where a file the browser suites' guard reads may name an `UNBROWSED` app: `(file, what the
-    /// line holds, why)`. None builds, serves or drives it.
-    const NAMES_ONLY: [(&str, &str, &str); 1] = [(
-        "crates/bazhen-standards/src/context.rs",
-        "@bazhen/web",
-        "a package's name in fixtures of docs and pnpm commands",
-    )];
-
-    /// The `UNBROWSED` prefixes `text` names: as a path, as its package (`@bazhen/` and its
-    /// folder), as a path from a sibling app, or joined from `"apps"` and its folder.
-    fn browsed(text: &str) -> Vec<&'static str> {
-        let ends = |at: usize| {
-            !text
-                .get(at..)
-                .unwrap_or_default()
-                .chars()
-                .next()
-                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-        };
-        UNBROWSED
-            .iter()
-            .copied()
-            .filter(|p| {
-                let dir = p.trim_end_matches('/');
-                let folder = dir.rsplit('/').next().unwrap_or(dir);
-                let package = format!("@bazhen/{folder}");
-                [dir, package.as_str()].iter().any(|name| {
-                    text.match_indices(name)
-                        .any(|(at, _)| ends(at + name.len()))
-                }) || text.contains(&format!("../{folder}/"))
-                    || text.contains(&format!("join(\"apps\").join(\"{folder}\")"))
-            })
-            .collect()
-    }
-
-    #[test]
     fn runs_a_crate_changed_with_the_web_client_as_it_would_alone() {
         let leaf = ["crates/bazhen-leaf/src/lib.rs"];
         let alone = on_pr(&leaf);
@@ -2089,7 +1990,23 @@ mod tests {
     /// Where a crate's source may name `apps/poc`, `apps/web`, `packages/web-ui`, `design/` or
     /// `"apps"`: `(file, what the line holds, why)`. Each reads nothing of `WEB_PATHS` that
     /// `WEB_READ_BY` doesn't name.
-    const WEB_MENTIONS: [(&str, &str, &str); 33] = [
+    const WEB_MENTIONS: [(&str, &str, &str); 36] = [
+        (
+            "crates/bazhen-standards/src/browsed.rs",
+            "\"apps/web/\"",
+            "what no browser suite reads, where the standards refuse a suite naming it; its tests \
+             read none",
+        ),
+        (
+            "crates/bazhen-standards/src/browsed.rs",
+            "const READ:",
+            "what the standards read for a suite naming an app none reads; its tests read none",
+        ),
+        (
+            "crates/bazhen-standards/src/browsed.rs",
+            "const SOURCE:",
+            "the POC's source, which the standards skip there; its tests read none",
+        ),
         (
             "crates/bazhen-holder-proto/src/terminal_colours.rs",
             "// Generated by `make tokens` from design/tokens/terminal/",
@@ -2327,14 +2244,12 @@ mod tests {
 
     /// The mentions of `WEB_PATHS`, or of `"apps"`, in `text` that `WEB_MENTIONS` doesn't hold
     /// for `file`, and its includes outside its crate that `INCLUDES_OUT` doesn't.
-    /// Whether `WEB_MENTIONS` holds `line` of `file`.
-    fn held(file: &str, line: &str) -> bool {
-        WEB_MENTIONS
-            .iter()
-            .any(|(f, holds, _)| *f == file && line.contains(holds))
-    }
-
     fn unheld_reads(file: &str, text: &str) -> Vec<String> {
+        let held = |line: &str| {
+            WEB_MENTIONS
+                .iter()
+                .any(|(f, holds, _)| *f == file && line.contains(holds))
+        };
         let mentions = text.lines().enumerate().filter(|(_, line)| {
             let named = ["apps/poc", "apps/web", "design/", "packages/web-ui"]
                 .iter()
@@ -2360,7 +2275,7 @@ mod tests {
                         .filter_map(|p| p.strip_prefix("scripts/"))
                         .any(|name| last.starts_with(name))
             });
-            (named || literal) && !held(file, line)
+            (named || literal) && !held(line)
         });
         let includes = included_outside(file, text).into_iter().filter(|i| {
             !INCLUDES_OUT
@@ -2425,6 +2340,15 @@ mod tests {
             skipped_by_pins("const TOOLS: [&str; 1] = [\"a\"];"),
             [] as [&str; 0]
         );
+    }
+
+    // A change to an `UNBROWSED` app runs no browser suite, so the standards, which run on every
+    // change, refuse a suite that names one: their list must be the same one.
+    #[test]
+    fn holds_the_standards_check_of_browser_suites_to_what_they_dont_read() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let standards = fs::read_to_string(root.join("bazhen-standards/src/browsed.rs")).unwrap();
+        assert_eq!(listed(&standards, "UNBROWSED"), UNBROWSED);
     }
 
     // pins skips `WEB_PATHS`, so the standards, which run on every change, refuse a tool named
@@ -2529,7 +2453,12 @@ mod tests {
     /// Where a crate's source may name the browser suite, `E2E_SUITE`: `(file, what the line
     /// holds, why)`, an empty hold standing for every line. Each reads nothing of the suite of
     /// this repository but as one of `READERS`.
-    const E2E_MENTIONS: [(&str, &str, &str); 23] = [
+    const E2E_MENTIONS: [(&str, &str, &str); 24] = [
+        (
+            "crates/bazhen-standards/src/browsed.rs",
+            "const READ:",
+            "what the standards read for a suite naming an app none reads; its tests read none",
+        ),
         (
             "crates/bazhen-falsify/src/moved_targets.rs",
             "\"tests/e2e/x.rs\"",
