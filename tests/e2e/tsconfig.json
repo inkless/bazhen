@@ -10,6 +10,7 @@
     "support/*.ts",
     "../support/agent-env.ts",
     "../support/transcript.ts",
+    "../support/hooks.ts",
     "../support/programs.ts",
     "../support/key-*.ts",
     "../../scripts/e2e-shards.ts",

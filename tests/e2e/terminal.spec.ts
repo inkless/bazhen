@@ -2,7 +2,7 @@ import type { Page, Request } from "@playwright/test";
 import {
   expect,
   foregrounds,
-  givePageAgentTranscript,
+  giveAgentTranscript,
   kill,
   openSecondView,
   screen,
@@ -113,7 +113,7 @@ test("draws an agent's terminal in the theme it started in, and respawns it in t
   // Once it has exited with a conversation, it respawns in light, behind the confirm.
   expect(await kill(page, agentId)).toBe(200);
   await expect.poll(() => agentState(page, agentId), { timeout: 10_000 }).toBe("exited");
-  await givePageAgentTranscript(page, agentId);
+  await giveAgentTranscript(agentId);
   const respawn = row.getByRole("button", { name: "Respawn in light" });
   await expect(respawn).toBeEnabled({ timeout: 10_000 });
   await respawn.click();

@@ -80,6 +80,17 @@ export function socketCall(
   });
 }
 
+/** The id of the Claude Code session the agent at `home` is on, as the daemon's state says. */
+export async function sessionOf(home: string, agentId: string): Promise<string> {
+  const agents: unknown = Reflect.get(Object(await socketCall(home, "GET", "/v1/state")), "agents");
+  const agent: unknown = Array.isArray(agents)
+    ? agents.find((a: unknown) => Reflect.get(Object(a), "id") === agentId)
+    : undefined;
+  const id: unknown = Reflect.get(Object(Reflect.get(Object(agent), "externalRef")), "id");
+  if (typeof id !== "string") throw new Error(`the daemon names no session for ${agentId}`);
+  return id;
+}
+
 /** An agent the daemon would take a close for now, at the generation it has for it. */
 export interface ClosableAgent {
   readonly id: string;
