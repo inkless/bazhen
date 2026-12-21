@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isClosedSocketError } from "./proxy-log.ts";
+import { isClosedSocketError } from "./vite-proxy-log.ts";
 
 /** A socket error as Node raises one: a read or write names its syscall, a hang-up none. */
 const withCode = (code: string, syscall?: string) =>

@@ -23,6 +23,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/poc/src/App.tsx" = "tests/e2e/health.spec.ts"
 "apps/poc/src/theme.ts" = "tests/e2e/health.spec.ts"
 "apps/poc/src/main.tsx" = "tests/e2e/health.spec.ts"
+"scripts/vite-plugins.ts" = "scripts/vite-dev.medium.test.ts"
 "apps/poc/src/api.ts" = "tests/e2e/terminal.spec.ts"
 "apps/poc/src/Dashboard.tsx" = "tests/e2e/dashboard.spec.ts"
 "apps/poc/src/app-keys/AppKeys.tsx" = "tests/e2e/keys.spec.ts"

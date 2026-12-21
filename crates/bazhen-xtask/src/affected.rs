@@ -1920,8 +1920,21 @@ mod tests {
             })
     }
 
+    /// Whether the config's relative `spec` is a script of `scripts/` itself that nothing here
+    /// places, so a change to it runs everything, api included.
+    fn runs_everything(spec: &str) -> bool {
+        spec.strip_prefix("../../scripts/").is_some_and(|name| {
+            !name.contains('/')
+                && matches!(
+                    place(&format!("scripts/{name}"), &graph_of_names()),
+                    Place::Everything(_)
+                )
+        })
+    }
+
     // `starts_dev_server` takes the config's own modules for `src/dev/`'s: a relative import of
     // the config's elsewhere in `src/` would start vite with a module whose change runs no api.
+    // The dev servers' shared plugins are scripts nothing places, which run everything.
     #[test]
     fn finds_every_module_vites_config_imports_of_the_client_under_src_dev() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -1933,7 +1946,10 @@ mod tests {
         assert_ne!(relative, [] as [&str; 0]);
         assert_eq!(file_reads(&config), [] as [&str; 0], "vite.config.ts");
         for spec in relative {
-            assert!(under_dev(spec), "vite.config.ts imports {spec}");
+            assert!(
+                under_dev(spec) || runs_everything(spec),
+                "vite.config.ts imports {spec}"
+            );
         }
         for dev in fs::read_dir(root.join("apps/poc/src/dev")).unwrap() {
             let path = dev.unwrap().path();
@@ -1965,6 +1981,15 @@ mod tests {
         );
         // Controls: each way an import could leave src/dev/, and one that stays.
         assert!(under_dev("./src/dev/loopback.ts"));
+        assert!(runs_everything("../../scripts/vite-plugins.ts"));
+        // Controls: a script something places, a test of vitest's, and one in a folder of its own.
+        for spec in [
+            "../../scripts/is-main.ts",
+            "../../scripts/vite-loopback.test.ts",
+            "../../scripts/engine-snapshot/a.ts",
+        ] {
+            assert!(!runs_everything(spec), "{spec}");
+        }
         for spec in [
             "./src/app.tsx",
             "../web/src/dev/loopback.ts",
