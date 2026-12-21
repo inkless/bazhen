@@ -92,12 +92,17 @@ test("the new app's keys hide its rail and open its shortcut list, off a Mac", a
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
 });
 
-/** Presses `key`, then says the region focus is in, by its element and name, or the page. */
+/**
+ * Presses `key`, then says the region focus is in, by its element, or `region` for the toasts',
+ * and its name, or the page.
+ */
 async function pressIn(page: Page, key: string): Promise<string> {
   await page.keyboard.press(key);
   return page.evaluate<string>(`(() => {
-    const region = document.activeElement?.closest("nav, main, aside");
-    return region ? region.tagName.toLowerCase() + ":" + (region.getAttribute("aria-label") ?? "") : "page";
+    const region = document.activeElement?.closest("nav, main, aside, [role=region]");
+    if (!region) return "page";
+    const kind = region.matches("nav, main, aside") ? region.tagName.toLowerCase() : "region";
+    return kind + ":" + (region.getAttribute("aria-label") ?? "");
   })()`);
 }
 
@@ -115,4 +120,55 @@ test("F6 and Shift+F6 move focus between the new app's regions, round", async ({
     await pressIn(page, "Shift+F6"),
   ];
   expect(seen).toEqual(["main:", "aside:Details", "nav:Rail", "aside:Details"]);
+});
+
+test.describe("the new app's Details key, and F6 with a toast up", () => {
+  test("the new app's key hides Details and shows it again, off a Mac", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${appPage()}/tasks`);
+    const details = page.getByRole("complementary", { name: "Details" });
+    await expect(details).toBeVisible();
+    await page.keyboard.press("Control+Shift+Alt+KeyB");
+    await expect(details).toHaveCount(0);
+    await page.keyboard.press("Control+Shift+Alt+KeyB");
+    await expect(details).toBeVisible();
+  });
+
+  test("F6 reaches the toasts' region while a toast shows, after Details, and Shift+F6 walks back", async ({
+    page,
+  }) => {
+    // The daemon answers its health in another protocol, as after an upgrade: the shell says so in
+    // a toast that stays.
+    await page.route("**/v1/health", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), protocolId: "another" },
+      });
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${appPage()}/tasks`);
+    // By its class: what F6 reaches, and by what name, is the test's to say.
+    await expect(page.locator(".toasts .toast")).toContainText("Bazhen was updated.");
+    await page
+      .getByRole("navigation", { name: "Rail" })
+      .getByRole("link", { name: /Needs you/ })
+      .focus();
+    const seen = [
+      await pressIn(page, "F6"),
+      await pressIn(page, "F6"),
+      await pressIn(page, "F6"),
+      await pressIn(page, "F6"),
+      await pressIn(page, "Shift+F6"),
+      await pressIn(page, "Shift+F6"),
+    ];
+    expect(seen).toEqual([
+      "main:",
+      "aside:Details",
+      "region:1 notification.",
+      "nav:Rail",
+      "region:1 notification.",
+      "aside:Details",
+    ]);
+  });
 });
