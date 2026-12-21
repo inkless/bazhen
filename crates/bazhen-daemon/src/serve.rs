@@ -108,6 +108,19 @@ pub(crate) struct Startup {
     pub(crate) layers: &'static [Layer],
 }
 
+/// Who may reach the daemon and act on it: its own address, the dev servers the config names, and
+/// the external origins the user configured.
+fn gate(startup: &Startup) -> Gate {
+    Gate {
+        allow: guard::allowlists(
+            startup.port,
+            &startup.settings.config.dev_servers(),
+            &startup.external_origins,
+        ),
+        pairing_required: startup.pairing_required,
+    }
+}
+
 /// A start-up failure, said in one line before the daemon exits 1.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Refused {
@@ -785,14 +798,7 @@ async fn listen(
         .map_err(|unopened| Refused::Said(format!("bazhen won't start: {unopened}")))?;
     layer::start(&store, startup.layers, &launcher, ran, token, &tracker)
         .map_err(|unopened| Refused::Said(format!("bazhen won't start: {unopened}")))?;
-    let gate = Gate {
-        allow: guard::allowlists(
-            startup.port,
-            &startup.settings.config.dev_servers(),
-            &startup.external_origins,
-        ),
-        pairing_required: startup.pairing_required,
-    };
+    let gate = gate(startup);
     let url = format!("http://{}:{}", guard::LOOPBACK, startup.port);
     let web = match shared.web.clone() {
         Some(bundle) => {
@@ -1086,6 +1092,38 @@ mod tests {
             pairing_required: false,
             layers: &[],
         }
+    }
+
+    #[test]
+    fn lets_the_pages_of_the_dev_servers_the_config_names_act_and_no_others() {
+        let env = |name: &str| match name {
+            "BAZHEN_WEB_PORT" => Some("7901".to_owned()),
+            "BAZHEN_APP_PORT" => Some("7903".to_owned()),
+            _ => None,
+        };
+        let mut configured = startup(Path::new("/nowhere"));
+        configured.port = 7900;
+        configured.settings.config =
+            crate::config::resolve_config(&crate::config::FileConfig::default(), &env).unwrap();
+        let acting = |origin: &str| {
+            guard::refusal(
+                &gate(&configured).allow,
+                guard::Arrival {
+                    host: Some("127.0.0.1:7900"),
+                    origin: Some(origin),
+                    acting: true,
+                },
+            )
+        };
+        assert_eq!(
+            [
+                acting("http://127.0.0.1:7900"),
+                acting("http://127.0.0.1:7901"),
+                acting("http://localhost:7903"),
+                acting("http://127.0.0.1:7902"),
+            ],
+            [None, None, None, Some(guard::Refusal::OriginNotAllowed)]
+        );
     }
 
     const QUICK: Serving = Serving {
