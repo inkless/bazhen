@@ -12,6 +12,9 @@ import {
 const port = Number(process.env.BAZHEN_WEB_PORT ?? 7901);
 
 export default defineConfig({
+  // The new app's public folder, so both apps ship one copy of the icon, the manifest and the
+  // fonts' licences.
+  publicDir: "../web/public",
   // The UI is written in English, so React Aria's strings for its other locales (the dialog's
   // hidden dismiss button, among others) would only add weight.
   plugins: [

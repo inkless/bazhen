@@ -22,9 +22,9 @@ export const FONTTOOLS = "fonttools[woff]==4.68.0";
 export const FONT_DIR = fileURLToPath(new URL("../packages/web-ui/src/font/", import.meta.url));
 /** The licence notice, beside the faces it covers. */
 export const NOTICE = join(FONT_DIR, "LICENSE.txt");
-/** The notice's copy that ships with the proof of concept's page, which serves only `public/`. */
+/** The notice's copy that ships with the page, which serves only `public/`. */
 export const SHIPPED_NOTICE = fileURLToPath(
-  new URL("../apps/poc/public/fonts/LICENSE.txt", import.meta.url),
+  new URL("../apps/web/public/fonts/LICENSE.txt", import.meta.url),
 );
 
 /** The upstream Mono faces, and what each is cut into. */
@@ -155,9 +155,9 @@ writes them. \`symbols-ranges.json\` lists the symbols face's code points, as in
 
 ## Licence
 
-The licence notice is \`LICENSE.txt\`, beside the faces, and ships with the proof of concept's page
-as its copy \`apps/poc/public/fonts/LICENSE.txt\`: JetBrains Mono's OFL 1.1 and the icon sets'
-licences, from the archive's \`OFL.txt\` and \`README.md\`.
+The licence notice is \`LICENSE.txt\`, beside the faces, and ships with the page as its copy
+\`apps/web/public/fonts/LICENSE.txt\`: JetBrains Mono's OFL 1.1 and the icon sets' licences, from
+the archive's \`OFL.txt\` and \`README.md\`.
 
 The OFL keeps a Reserved Font Name from a modified version, and these faces are cut from the
 originals. JetBrains Mono declares none: the copyright line of the archive's \`OFL.txt\`, which is

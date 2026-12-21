@@ -141,7 +141,7 @@ describe("the app icons", () => {
   // literals: the text colour, the background and the dark accent.
   const expected = new Set(["color.neutral.12", "color.neutral.1", "color.blue-dark.9"].map(hexOf));
 
-  it.each(["apps/poc/public/icon.svg", "apps/notify-mac/icon.svg"])(
+  it.each(["apps/web/public/icon.svg", "apps/notify-mac/icon.svg"])(
     "%s draws only the source's colours",
     (icon) => {
       expect(coloursIn(read(icon))).toEqual(expected);

@@ -368,7 +368,9 @@ The proof of concept keeps working until the new app covers what it does:
 3. A new `apps/web` starts with its rules (done), then `client/`, `store/`, `subjects/` and
    `host/`, then the shell and its screens, all on `@bazhen/web-ui`, with React Compiler on from
    the start.
-4. Each screen lands as its view does: Needs you first, then the fleet, an agent and shells.
+4. Each screen lands as its view does: Needs you first, then the fleet, an agent and shells. The
+   terminal brings the install offer with it: `apps/web` ships its manifest but links it only
+   where a terminal needs the keys an installed window passes on.
 5. The daemon serves `apps/web`, and `apps/poc` is deleted, its stories leaving the gallery with
    it.
 

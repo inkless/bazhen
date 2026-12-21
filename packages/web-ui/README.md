@@ -1,7 +1,8 @@
 # @bazhen/web-ui
 
 The design system: the tokens, the stylesheets, the bundled monospace faces (`font.ts`, with the
-files and their licence notice in `font/`) and the one wrapper of each widget, for every web app. It imports no app; `make lint` holds it to that (`scripts/lint-config.ts`), and to the rest of
+files and their licence notice in `font/`) and the one wrapper of each widget, for every web app.
+It imports no app; `make lint` holds it to that (`scripts/lint-config.ts`), and to the rest of
 `docs/standards/ui.md`.
 
 ## Its surface
