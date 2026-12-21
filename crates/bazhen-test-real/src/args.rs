@@ -1,6 +1,6 @@
 //! What a run is asked to do: its suites in order, falsify's base, for the holder's mutants their
-//! group, shard and narrowing. Everything it refuses, it refuses here, before an image is built for
-//! a run that would refuse it later.
+//! group, shard and narrowing, and for the Rust and holder suites the tests they run. Everything it
+//! refuses, it refuses here, before an image is built for a run that would refuse it later.
 
 use regex_automata::meta::Regex;
 
@@ -99,6 +99,10 @@ pub struct Request {
     pub base: String,
     /// Given exactly when `suites` holds the mutants suite.
     pub mutants: Option<MutantsPart>,
+    /// The names the Rust and holder suites run only the tests whose paths contain, all of their
+    /// tests when empty. Both suites take every name, so with both named, names only one of them
+    /// has tests for fail the other with no tests to run.
+    pub tests: Vec<String>,
     /// Print the docker commands the run would start, and start none.
     pub dry_run: bool,
     /// Print the image's build arguments, and run nothing. Set only when it is the one argument.
@@ -111,7 +115,8 @@ pub fn usage() -> String {
     let names: Vec<&str> = Suite::ALL.into_iter().map(Suite::name).collect();
     format!(
         "usage: make test-real ARGS='[{}]… [--base <ref>] [--group <g> [--shard k/n] [--only \
-         <regex>]] [--dry-run]', or ARGS=--pins",
+         <regex>]] [--test <name>,…] [--dry-run]', or ARGS=--pins; rust and holder named \
+         together each take every --test name, and either fails when it has a test for none",
         names.join("|")
     )
 }
@@ -120,12 +125,13 @@ const BASE: &str = "--base";
 const GROUP: &str = "--group";
 const SHARD: &str = "--shard";
 const ONLY: &str = "--only";
+const TEST: &str = "--test";
 const DRY_RUN: &str = "--dry-run";
 /// What drew the gallery's baselines before `make gallery-baselines` did, refused with a pointer
 /// to it.
 const UPDATE: &str = "--update";
 const PINS: &str = "--pins";
-const OPTIONS: [&str; 4] = [BASE, GROUP, SHARD, ONLY];
+const OPTIONS: [&str; 5] = [BASE, GROUP, SHARD, ONLY, TEST];
 
 /// Reads a run's command line. An option takes the word after it as its value, even one that is
 /// then missing because it starts with `-`; the last of an option given twice counts.
@@ -133,10 +139,11 @@ const OPTIONS: [&str; 4] = [BASE, GROUP, SHARD, ONLY];
 /// # Errors
 ///
 /// A suite it doesn't know, an option with no value, the mutants suite without a group or a group
-/// without it, a group the container can't run, an `--only` that is no regex, `--update`, which
+/// without it, a group the container can't run, an `--only` that is no regex, `--test` without the
+/// Rust or holder suite named or with a name a test gate refuses, `--update`, which
 /// `make gallery-baselines` took over, or `--pins` with anything.
 pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
-    let mut values: [Option<Option<&str>>; 4] = [None; 4];
+    let mut values: [Option<Option<&str>>; 5] = [None; 5];
     let mut names: Vec<&str> = Vec::new();
     let (mut dry_run, mut pins) = (false, false);
     let mut words = args.iter().map(String::as_str);
@@ -170,13 +177,20 @@ pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
     if values.iter().any(|value| matches!(value, Some(None))) {
         return Err(Refused::Usage);
     }
-    let [base, group, shard, only] = values.map(Option::flatten);
+    let [base, group, shard, only, test] = values.map(Option::flatten);
     let mut suites: Vec<Suite> = Vec::new();
     for suite in names.iter().filter_map(|name| Suite::named(name)) {
         if !suites.contains(&suite) {
             suites.push(suite);
         }
     }
+    let tests = match test {
+        None => Vec::new(),
+        Some(_) if !suites.iter().any(|suite| TESTED.contains(suite)) => {
+            return Err(Refused::TestOptions);
+        }
+        Some(test) => test_names(test)?,
+    };
     if suites.is_empty() {
         suites = Suite::DEFAULT.to_vec();
     }
@@ -204,9 +218,24 @@ pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
         suites,
         base: base.unwrap_or(DEFAULT_BASE).to_owned(),
         mutants,
+        tests,
         dry_run,
         pins,
     })
+}
+
+/// The suites `--test` narrows: those whose make targets hand test names to nextest.
+const TESTED: [Suite; 2] = [Suite::Rust, Suite::Holder];
+
+/// The comma-separated names in `text`, each one a test gate takes.
+fn test_names(text: &str) -> Result<Vec<String>, Refused> {
+    text.split(',')
+        .map(|name| {
+            bazhen_rails::is_test_name(name)
+                .then(|| name.to_owned())
+                .ok_or_else(|| Refused::TestName(text.to_owned()))
+        })
+        .collect()
 }
 
 /// Why `text` can't narrow the holder's mutants, or nothing. It is read as Rust's regex syntax,
@@ -219,7 +248,8 @@ fn regex_error(text: &str) -> Option<String> {
 }
 
 /// What a suite's container runs for `request`. Falsify judges against the base the image carries,
-/// and then, as CI does, has the base's falsify judge a branch that changes falsify.
+/// and then, as CI does, has the base's falsify judge a branch that changes falsify. The Rust and
+/// holder suites run the tests the request names.
 ///
 /// # Errors
 ///
@@ -248,6 +278,7 @@ pub fn suite_command(suite: Suite, request: &Request) -> Result<Vec<String>, Ref
                 ),
             ])
         }
+        Suite::Rust | Suite::Holder => Ok(make_run(suite.target(), &request.tests)),
         _ => Ok(make_run(suite.target(), &[])),
     }
 }
@@ -333,6 +364,7 @@ mod tests {
                 suites: vec![Suite::Falsify],
                 base: "gz/below".to_owned(),
                 mutants: None,
+                tests: Vec::new(),
                 dry_run: false,
                 pins: false,
             }
@@ -385,6 +417,63 @@ mod tests {
                 "test-mutants-holder",
                 r"ARGS=--group rest --only '^crates/bazhen-holder/src/ring\.rs:(?:10|12):'",
             ])
+        );
+    }
+
+    #[test]
+    fn runs_only_the_tests_named_in_the_rust_and_holder_suites_and_every_test_without_names() {
+        let request = parse(&["api", "rust", "holder", "--test", "a_test,daemon::b_test"]).unwrap();
+        assert_eq!(request.tests, ["a_test", "daemon::b_test"]);
+        for (suite, target) in [
+            (Suite::Rust, "test-rust-all"),
+            (Suite::Holder, "test-holder"),
+        ] {
+            assert_eq!(
+                suite_command(suite, &request).unwrap(),
+                words(&["make", target, "ARGS=a_test daemon::b_test"]),
+            );
+            assert_eq!(
+                suite_command(suite, &parse(&["rust", "holder"]).unwrap()).unwrap(),
+                words(&["make", target]),
+            );
+        }
+        assert_eq!(
+            suite_command(Suite::Api, &request).unwrap(),
+            words(&["make", "test-api"])
+        );
+        assert_eq!(parse(&["rust"]).unwrap().tests, [] as [String; 0]);
+    }
+
+    #[test]
+    fn refuses_test_unless_the_rust_or_holder_suite_is_named() {
+        for args in [
+            &["--test", "a_test"][..],
+            &["api", "--test", "a_test"],
+            &["mutants", "--group", "rest", "--test", "a_test"],
+        ] {
+            assert_eq!(parse(args), Err(Refused::TestOptions), "{args:?}");
+        }
+        for args in [
+            &["holder", "--test", "a_test"][..],
+            &["api", "rust", "--test", "a_test"],
+        ] {
+            assert!(parse(args).is_ok(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn refuses_a_test_name_a_test_gate_would_refuse_before_building_anything() {
+        for test in ["", "a,,b", "a,", "a b", "a;b", "a,-x", "a*", "package(a)"] {
+            assert_eq!(
+                parse(&["rust", "--test", test]),
+                Err(Refused::TestName(test.to_owned())),
+                "{test:?}"
+            );
+        }
+        assert_eq!(parse(&["rust", "--test", "-x"]), Err(Refused::Usage));
+        assert_eq!(
+            parse(&["rust", "--test", "a::b,c"]).unwrap().tests,
+            ["a::b", "c"]
         );
     }
 

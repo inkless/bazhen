@@ -446,7 +446,11 @@ pub(crate) fn parse(name: &str, tests: &[OsString]) -> Result<(Gate, Vec<String>
     }
     let names: Option<Vec<String>> = tests
         .iter()
-        .map(|t| t.to_str().filter(|t| is_test_name(t)).map(str::to_owned))
+        .map(|t| {
+            t.to_str()
+                .filter(|t| bazhen_rails::is_test_name(t))
+                .map(str::to_owned)
+        })
         .collect();
     names.map(|names| (gate, names)).ok_or_else(usage)
 }
@@ -595,12 +599,6 @@ impl Slice {
         let select = self.select.iter().flat_map(Selected::args);
         partition.chain(select).collect()
     }
-}
-
-/// `name::path::to_test`: words of letters, digits and `_`, joined by `::`.
-fn is_test_name(name: &str) -> bool {
-    name.split("::")
-        .all(|w| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
 }
 
 /// What a CI or sandbox run passes nextest, so that one failing test doesn't hide those after it. A

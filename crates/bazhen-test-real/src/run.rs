@@ -1519,6 +1519,35 @@ mod tests {
     }
 
     #[test]
+    fn runs_the_rust_suites_named_tests_in_its_container_and_refuses_a_bad_name_before_building() {
+        let fake = Fake::new(passing);
+        assert_eq!(ran(&fake, &["rust", "--test", "a_test,daemon::b"]), 0);
+        let suite = first_suite_run(&fake);
+        assert!(
+            suite.ends_with(&words(&[
+                IMAGE,
+                "make",
+                "test-rust-all",
+                "ARGS=a_test daemon::b"
+            ])),
+            "{suite:?}"
+        );
+        let whole = Fake::new(passing);
+        assert_eq!(ran(&whole, &["rust"]), 0);
+        let suite = first_suite_run(&whole);
+        assert!(
+            suite.ends_with(&words(&[IMAGE, "make", "test-rust-all"])),
+            "{suite:?}"
+        );
+        let refused = Fake::new(passing);
+        assert!(matches!(
+            run(&words(&["rust", "--test", "a;b"]), &refused),
+            Err(Error::Refused(Refused::TestName(_)))
+        ));
+        assert_eq!(refused.calls(), [] as [Vec<String>; 0]);
+    }
+
+    #[test]
     fn runs_the_gallery_in_a_container_removed_as_it_exits_and_copies_nothing_out() {
         let fake = Fake::new(passing);
         assert_eq!(ran(&fake, &["gallery"]), 0);

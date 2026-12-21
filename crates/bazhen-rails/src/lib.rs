@@ -123,9 +123,43 @@ fn marks_sandbox(marker: Option<(bool, u32)>) -> bool {
     marker == Some((true, 0))
 }
 
+/// Whether `name` is a test's name or a part of one a test gate hands nextest as a filter:
+/// `name::path::to_test`, words of letters, digits and `_` joined by `::`. Nothing else is, so no
+/// word a shell or nextest reads as an option or a filterset reaches nextest.
+#[must_use]
+pub fn is_test_name(name: &str) -> bool {
+    name.split("::")
+        .all(|w| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn takes_as_a_test_name_only_words_of_letters_digits_and_underscores_joined_by_colons() {
+        for name in ["a_test", "tests::properties::round_trips", "T1"] {
+            assert!(is_test_name(name), "{name:?}");
+        }
+        for name in [
+            "",
+            "-x",
+            "--ignored",
+            "a b",
+            "a;b",
+            "a::",
+            "::a",
+            "a:::b",
+            "a:b",
+            "a-b",
+            "a,b",
+            "é",
+            "a*",
+            "test(a)",
+        ] {
+            assert!(!is_test_name(name), "{name:?}");
+        }
+    }
 
     #[test]
     fn only_a_plain_file_root_owns_marks_a_sandbox() {
