@@ -33,6 +33,7 @@ pub mod layer;
 mod lock;
 mod log;
 mod mail;
+mod needs;
 mod notifier;
 mod notify;
 mod paired;

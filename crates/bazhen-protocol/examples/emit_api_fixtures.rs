@@ -68,7 +68,8 @@ use bazhen_protocol::text::{
 };
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::views::{
-    NeedsYouArgs, NeedsYouView, ViewClientFrame, ViewResponse, ViewServerFrame,
+    NeedsYouArgs, NeedsYouView, ReopenNeedRequest, ReopenNeedResponse, ViewClientFrame,
+    ViewResponse, ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -166,6 +167,8 @@ const MESSAGES: &[Message] = &[
     message("PairingCodeResponse", read::<PairingCodeResponse>),
     message("RecordedEvent", read_recorded),
     message("RelaunchAgentRequest", read::<RelaunchAgentRequest>),
+    message("ReopenNeedRequest", at_edge::<ReopenNeedRequest>),
+    message("ReopenNeedResponse", read::<ReopenNeedResponse>),
     message("RenameAgentRequest", read::<RenameAgentRequest>),
     message("RenameShellRequest", at_edge::<RenameShellRequest>),
     message("ReplyAttentionRequest", at_edge::<ReplyAttentionRequest>),

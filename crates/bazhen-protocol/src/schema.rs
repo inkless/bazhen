@@ -44,7 +44,10 @@ use crate::tasks::{
     UnassignTaskRequest,
 };
 use crate::terminals::TerminalScreen;
-use crate::views::{NeedsYouArgs, NeedsYouView, ViewClientFrame, ViewResponse, ViewServerFrame};
+use crate::views::{
+    NeedsYouArgs, NeedsYouView, ReopenNeedRequest, ReopenNeedResponse, ViewClientFrame,
+    ViewResponse, ViewServerFrame,
+};
 use crate::waits::{WaitRequest, WaitResponse};
 
 /// A generator of the protocol's dialect: JSON Schema 2020-12, each named type under `$defs`, each
@@ -119,6 +122,8 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<DevicesResponse>(),
         generator.subschema_for::<DismissNoticeRequest>(),
         generator.subschema_for::<DismissNoticeResponse>(),
+        generator.subschema_for::<ReopenNeedRequest>(),
+        generator.subschema_for::<ReopenNeedResponse>(),
         generator.subschema_for::<DoctorResponse>(),
         generator.subschema_for::<EnvRefreshRequest>(),
         generator.subschema_for::<EnvRefreshResponse>(),
@@ -662,6 +667,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "DelegateTaskRequest" => given(edge::<DelegateTaskRequest>(body)),
         "DismissAttentionRequest" => given(edge::<DismissAttentionRequest>(body)),
         "DismissNoticeRequest" => given(edge::<DismissNoticeRequest>(body)),
+        "ReopenNeedRequest" => given(edge::<ReopenNeedRequest>(body)),
         "EscalateRequest" => given(edge::<EscalateRequest>(body)),
         "FinishTaskRequest" => given(edge::<FinishTaskRequest>(body)),
         "OpenShellRequest" => given(edge::<OpenShellRequest>(body)),

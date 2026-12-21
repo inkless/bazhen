@@ -15,7 +15,7 @@ use super::{ViewError, ViewerClass};
 use crate::agent_snapshot::kept_detail;
 use crate::agents::{ENDED, word};
 use crate::events::{Kinds, Reads};
-use crate::{AttentionView, OpenAttention};
+use crate::{AttentionView, OpenAttention, needs};
 
 /// How soon a kind wants the human: an approval, a question and a harness that hasn't come up
 /// hold an agent up, so they come first; then failures; then the rest, notices among them.
@@ -141,16 +141,17 @@ impl Reads<'_> {
 
     /// Every open notice, and the latest `closed` closed.
     fn notice_needs(self, viewer: ViewerClass, closed: u32) -> Result<Vec<Need>, ViewError> {
-        let mut statement = self.0.prepare(
+        let mut statement = self.0.prepare(&format!(
             "SELECT n.id, n.kind, n.state, n.close_reason, n.summary, opened.ts,
                n.created_event_id, shut.ts, n.updated_event_id, n.device_id, n.device_name,
-               n.device_origin, n.device_address, n.closed_from_device IS NOT NULL
+               n.device_origin, n.device_address, n.closed_from_device IS NOT NULL, {}
              FROM notices n JOIN events opened ON opened.id = n.created_event_id
                JOIN events shut ON shut.id = n.updated_event_id
              WHERE n.state = 'open' OR n.id IN (
                SELECT id FROM notices WHERE state = 'closed'
                ORDER BY updated_event_id DESC LIMIT ?)",
-        )?;
+            needs::DEVICE_REVOKED
+        ))?;
         let rows = statement
             .query_map([closed], |row| {
                 let device = match row.get::<_, Option<String>>(9)? {
@@ -169,6 +170,7 @@ impl Reads<'_> {
                     closed_event: row.get(8)?,
                     device,
                     from_a_shell: row.get(13)?,
+                    device_revoked: row.get(14)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -222,17 +224,11 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
     let agent_label = row
         .agent_label
         .unwrap_or_else(|| unknown_agent(agent_id.as_str()));
-    let close_text = if row.open {
-        None
-    } else {
-        Some(
-            row.close_reason
-                .map(word::<AttentionCloseReason>)
-                .transpose()?
-                .map_or("closed", item_closed)
-                .to_owned(),
-        )
-    };
+    let reason = row
+        .close_reason
+        .map(word::<AttentionCloseReason>)
+        .transpose()?;
+    let close_text = (!row.open).then(|| reason.map_or("closed", item_closed).to_owned());
     Ok(Need {
         urgency,
         event: if row.open {
@@ -256,6 +252,7 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
             closed_at: (!row.open).then_some(row.closed_at),
             close_text,
             actions,
+            reopenable: !row.open && needs::attention_reopens(reason),
             detail: kept_detail(row.detail.as_deref()),
             device: None,
         },
@@ -315,6 +312,7 @@ struct NoticeRow {
     closed_event: i64,
     device: Option<(String, String, String, Option<String>)>,
     from_a_shell: bool,
+    device_revoked: bool,
 }
 
 fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
@@ -323,6 +321,10 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
         "device_paired" => ("New device", Tone::Danger),
         _ => ("Notice", Tone::Neutral),
     };
+    let reopenable = !row.open
+        && viewer == ViewerClass::Owner
+        && needs::notice_reopens("closed", row.close_reason.as_deref())
+        && !row.device_revoked;
     let close_text = if row.open {
         None
     } else {
@@ -365,6 +367,7 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
             } else {
                 Vec::new()
             },
+            reopenable,
             answers_in_terminal: false,
             detail: None,
             device,

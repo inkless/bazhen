@@ -36,6 +36,8 @@ pub enum AttentionChange {
     Opened(Box<AttentionOpened>),
     Answered(AttentionAnswered),
     Closed(AttentionClosed),
+    /// An item the human dismissed, opened again.
+    Reopened,
 }
 
 /// The payload of an event that carries none.
@@ -75,6 +77,7 @@ impl AttentionChange {
             Self::Opened(_) => "attention.opened",
             Self::Answered(_) => "attention.answered",
             Self::Closed(_) => "attention.closed",
+            Self::Reopened => "attention.reopened",
         }
     }
 
@@ -83,6 +86,7 @@ impl AttentionChange {
             Self::Opened(p) => serde_json::to_string(p),
             Self::Answered(p) => serde_json::to_string(p),
             Self::Closed(p) => serde_json::to_string(p),
+            Self::Reopened => serde_json::to_string(&Empty {}),
         }
     }
 }
@@ -240,7 +244,40 @@ pub(crate) fn project_attention(
             close_attention(tx, at, id, change.name(), AttentionCloseReason::Answered)
         }
         AttentionChange::Closed(p) => close_attention(tx, at, id, change.name(), p.reason.reason()),
+        AttentionChange::Reopened => reopen_attention(tx, at, id, change.name()),
     }
+}
+
+fn reopen_attention(
+    tx: &Transaction<'_>,
+    at: &At<'_>,
+    id: &str,
+    name: &'static str,
+) -> Result<(), AppendError> {
+    let refuse = refused(name);
+    let closed: Option<(String, Option<String>)> = tx
+        .query_row(
+            "SELECT state, close_reason FROM attention_items WHERE id = ?",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let (state, reason) = closed.ok_or_else(|| refuse(format!("no attention item {id}")))?;
+    let was: AttentionState = serde_json::from_value(serde_json::Value::String(state))?;
+    let reason: Option<AttentionCloseReason> = reason
+        .map(|reason| serde_json::from_value(serde_json::Value::String(reason)))
+        .transpose()?;
+    let to = attention::reopen(was, reason).map_err(|e| refuse(e.to_string()))?;
+    update(
+        tx,
+        at,
+        "attention_items",
+        id,
+        &[
+            ("state", Value::Text(to.as_str().to_owned())),
+            ("close_reason", Value::Null),
+        ],
+    )
 }
 
 fn close_attention(

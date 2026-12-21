@@ -12,7 +12,7 @@
 //! way a client of the build before would misread.
 
 /// How many times the protocol has changed in a way its schema doesn't show.
-pub const REVISION: u32 = 5;
+pub const REVISION: u32 = 6;
 
 /// Why `REVISION` last moved.
-pub const REASON: &str = "GET /v1/files/<path> answers the human one file's bytes from the folder the daemon serves, each segment of the path percent-decoded once, sandboxed with no scripts; a build before answers it 404.";
+pub const REASON: &str = "POST /v1/needs/<id>/reopen opens again an attention item or a notice the human dismissed, and no other closed one, and a needs_you row says it would take it with reopenable; a build before answers the route 404.";

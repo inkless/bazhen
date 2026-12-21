@@ -86,6 +86,7 @@ const ROUTES: &[(&str, &str, bool)] = &[
         "/v1/attention/attn_1/resend",
         false,
     ),
+    ("ReopenNeedRequest", "/v1/needs/attn_1/reopen", false),
     ("WaitMessagesRequest", "/v1/messages/wait", false),
     ("WaitRequest", "/v1/waits", false),
     ("EnvRefreshRequest", "/v1/daemon/env", false),
