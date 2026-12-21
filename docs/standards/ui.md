@@ -418,6 +418,14 @@ component that takes no props that shows one variant or state, or a few as label
 semantic tokens only, as a screen does. One that needs the scheme it is drawn in reads
 `useScheme()`, never the page's root.
 
+A screen's story draws the screen itself in `FakeApp` (`apps/web/src/screens/app.fixture.tsx`): a
+fake host, and subjects over a client with no daemon that answers each view it opens as `serve`
+says and each action as `answer` says, so the screen is given no props a story alone would use. A
+state only a press reaches, such as an action in flight or refused, is drawn by pressing it:
+`Pressed` in the story kit presses the buttons it names once they have drawn, and is `aria-busy`
+until they are answered. What draws only after a delay, such as a skeleton, is wrapped in
+`ShownOnce`, `aria-busy` until it shows, so it is never shot blank.
+
 The index shows the chosen story twice, in a light pane and a dark pane, each a `color-scheme` of
 its own. _Coarse input_ sets the tokens of `@media (pointer: coarse)` on both, so finger sizes
 can be seen under a mouse. An overlay a story opens, such as a dialog, is portalled to the page's

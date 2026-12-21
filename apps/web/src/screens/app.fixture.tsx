@@ -1,0 +1,32 @@
+import { type ReactNode, useState } from "react";
+import { HostContext } from "../host/hooks.ts";
+import { fakeHost } from "../host/host.fixture.ts";
+import type { NotifyPermission } from "../host/host.ts";
+import { type Serve, fakeSubjects } from "../subjects/subjects.fixture.ts";
+
+export interface FakeAppProps {
+  /** How each view opened is answered; without it every view stays loading. */
+  readonly serve?: Serve;
+  /** What each action is answered with, by its path; a promise that never settles keeps it in flight. */
+  readonly answer?: (path: string) => unknown;
+  /** What the person has let the browser notify. */
+  readonly permission?: NotifyPermission;
+  readonly children: ReactNode;
+}
+
+/**
+ * The app a story draws a screen in: its subjects over a client with no daemon, which answers as
+ * `serve` and `answer` say, and a host with no browser behind it. Each is made once per mount.
+ */
+export function FakeApp({ serve, answer, permission, children }: FakeAppProps) {
+  const [app] = useState(() => ({
+    host: fakeHost(permission).host,
+    subjects: fakeSubjects(answer, serve),
+  }));
+  const { Provide } = app.subjects;
+  return (
+    <HostContext value={app.host}>
+      <Provide>{children}</Provide>
+    </HostContext>
+  );
+}
