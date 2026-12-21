@@ -6,6 +6,9 @@ use super::*;
 const TASK_PATH: &str = "/v1/tasks/task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
 
 /// Each message the layer's routes read, and the path it is posted to.
+/// `POST /v1/roles/{role}/agents` is left out: every case of a launch the edge takes either
+/// names a role, which that route refuses as the path's, or starts a launch, which refuses a
+/// folder that doesn't exist. Its own refusals are in `routes.rs`.
 fn routes() -> Vec<(&'static str, String)> {
     vec![
         ("CreateTaskRequest", "/v1/tasks".to_owned()),
