@@ -60,14 +60,29 @@ fn owned_by(layer: &Layer, table: &str) -> bool {
 }
 
 /// Each foreign key of a layer's table at `path` that points at neither `events` nor a table of
-/// the layer's own, and each name a layer owns that the schema hasn't.
+/// the layer's own; each name a layer owns that the schema hasn't, but those it says are scratch;
+/// and each it says is scratch that it doesn't own, or that the schema holds.
 fn reaching_out(path: &Path, layers: &[Layer]) -> Vec<String> {
     let db = Connection::open(path).unwrap();
     let mut out = Vec::new();
     for layer in layers {
+        for name in layer.scratch {
+            let named = texts(&db, "SELECT name FROM sqlite_master WHERE name = ?1", name);
+            if !layer.owns.contains(name) {
+                out.push(format!(
+                    "layer {} has {name} as scratch, but doesn't own it",
+                    layer.name
+                ));
+            } else if !named.is_empty() {
+                out.push(format!(
+                    "layer {} has {name} as scratch, which is there",
+                    layer.name
+                ));
+            }
+        }
         for table in layer.owns {
             let named = texts(&db, "SELECT name FROM sqlite_master WHERE name = ?1", table);
-            if named.is_empty() {
+            if named.is_empty() && !layer.scratch.contains(table) {
                 out.push(format!(
                     "layer {} owns {table}, which isn't there",
                     layer.name

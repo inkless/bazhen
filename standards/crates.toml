@@ -637,14 +637,8 @@ projections = """\
 [WORKFLOW_TABLES]
 agent_sessions = { columns = ["project", "role"], why = """\
   the project and role labels kept on an agent, which the core will keep only as labels""" }
-assignments = { columns = ["parent_assignment_id", "role", "task_id"], why = """\
-  which agent holds which task, which moves to the work layer""" }
 attention_items = { columns = ["task_id"], why = """\
   the task an escalation or task-done card is about, which become the work layer's kinds""" }
-task_notes = { columns = ["author_role", "handoff", "task_id"], why = """\
-  a task's notes and handoffs, which move to the work layer""" }
-tasks = { columns = ["delegated_from", "parent_task_id"], why = """\
-  tasks, which move to the work layer""" }
 
 # Renames only: a name WORKFLOW_NAMED adds to a crate in place of one main's list holds for it,
 # which it no longer does, `new = { was = "old", why = "…" }`, one new name for each old one. An

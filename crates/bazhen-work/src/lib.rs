@@ -29,6 +29,7 @@ use bazhen_daemon::layer::Layer;
 pub const fn layer() -> Layer {
     Layer {
         owns: migrations::OWNS,
+        scratch: migrations::SCRATCH,
         adopts: migrations::ADOPTS,
         migrations: migrations::MIGRATIONS,
         events: events::EVENTS,

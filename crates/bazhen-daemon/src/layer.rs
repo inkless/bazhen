@@ -58,6 +58,10 @@ pub struct Layer {
     pub name: &'static str,
     /// The tables, views and triggers it made or adopted: its SQL may touch these alone.
     pub owns: &'static [&'static str],
+    /// Which of `owns` no schema holds once its migrations have run: a table a migration builds
+    /// under a name of its own for the while, and a name its reads give a CTE. Every other name it
+    /// owns is in the schema.
+    pub scratch: &'static [&'static str],
     /// The core's tables it takes over, and their indexes, each in `owns`: a core migration made
     /// it, no core table acts on a change to its rows, and none proves or answers a caller, or the
     /// daemon refuses to start. Its first migration rebuilds each without foreign keys into the
@@ -120,6 +124,7 @@ impl Layer {
         Self {
             name,
             owns: &[],
+            scratch: &[],
             adopts: &[],
             migrations: &[],
             events: &[],

@@ -711,16 +711,21 @@ async fn bind_http(startup: &Startup) -> Result<TcpListener, Refused> {
 /// before anything starts or binds, and the agents their handles launch through, which the daemon
 /// sets once it runs them.
 fn layered(startup: &Startup, store: &Writer) -> Result<Layered, Refused> {
+    brought(startup.layers, store, Path::new(&startup.paths.config))
+}
+
+/// What `layers` bring the daemon over `store`, their configuration under `config`, or why it
+/// won't start: what a start does with them once its store is open.
+pub(crate) fn brought(layers: &[Layer], store: &Writer, config: &Path) -> Result<Layered, Refused> {
     let agents = Launcher::default();
     let refused = |clash: String| Refused::Said(format!("bazhen won't start: {clash}"));
-    let config = Path::new(&startup.paths.config);
-    let (routes, open) = layer::routes(store, startup.layers, &agents, config).map_err(refused)?;
-    let waits = layer::wait_kinds(store, startup.layers).map_err(refused)?;
-    let roles = match layer::roles(startup.layers, config).map_err(refused)? {
+    let (routes, open) = layer::routes(store, layers, &agents, config).map_err(refused)?;
+    let waits = layer::wait_kinds(store, layers).map_err(refused)?;
+    let roles = match layer::roles(layers, config).map_err(refused)? {
         Some(read) => Roles::read_by(read),
         None => Roles::none(),
     };
-    let mail = layer::mail(startup.layers, config)
+    let mail = layer::mail(layers, config)
         .map_err(refused)?
         .unwrap_or_else(crate::mail::unworded);
     Ok((routes, open, agents, waits, roles, mail))

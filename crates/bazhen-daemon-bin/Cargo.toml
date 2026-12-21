@@ -17,6 +17,7 @@ bazhen-work = { workspace = true }
 
 [dev-dependencies]
 bazhen-client = { workspace = true }
+bazhen-daemon = { workspace = true, features = ["testing"] }
 bazhen-harness = { workspace = true }
 bazhen-holder-engine = { workspace = true }
 bazhen-holder-proto = { workspace = true }

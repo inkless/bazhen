@@ -32,7 +32,7 @@ pub(crate) const ADOPTS: &[&str] = &[
 
 /// What the layer's SQL may touch: what it adopts, the tables its first migration rebuilds them
 /// in, the tables it makes, and the names its recursive reads give their CTEs, since SQLite names
-/// a CTE as what the reads inside it go through.
+/// a CTE as what the reads inside it go through. Those last are [`SCRATCH`].
 pub(crate) const OWNS: &[&str] = &[
     "tasks",
     "assignments",
@@ -47,6 +47,17 @@ pub(crate) const OWNS: &[&str] = &[
     "assignments_new",
     "task_notes_new",
     "escalations",
+    "work_under",
+    "work_up",
+    "work_down",
+];
+
+/// What of [`OWNS`] no schema holds: the tables the first migration rebuilds the adopted ones in,
+/// then names back, and the names the recursive reads give their CTEs.
+pub(crate) const SCRATCH: &[&str] = &[
+    "tasks_new",
+    "assignments_new",
+    "task_notes_new",
     "work_under",
     "work_up",
     "work_down",
