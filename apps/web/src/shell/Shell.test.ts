@@ -95,6 +95,14 @@ function regions(container: HTMLElement) {
   return found('nav, main, aside, [role="tablist"], [role="tab"], .bz-shell-bar button');
 }
 
+/** Clicks the button in `container` that `selector` finds and `text` names. */
+function press(container: HTMLElement, selector: string, text: string) {
+  const button = [...container.querySelectorAll<HTMLElement>(selector)].find(
+    (element) => element.textContent === text,
+  );
+  button?.click();
+}
+
 describe("the shell's layout", () => {
   it("sets the rail, the centre and Details side by side when large", () => {
     resize(1280, 800);
@@ -108,10 +116,26 @@ describe("the shell's layout", () => {
     expect(regions(container)).toEqual(["nav:Rail", "main:", "button:Details"]);
   });
 
-  it("puts the rail in a drawer too, opened from the centre, when medium", () => {
+  it("puts the rail in a drawer, opened from a strip beside the centre, when medium", () => {
     resize(700, 800);
     const { container } = openShell("/tasks");
-    expect(regions(container)).toEqual(["main:", "button:Fleet", "button:Details"]);
+    const shown = [regions(container)];
+    act(() => press(container, ".bz-shell-strip button", "Fleet"));
+    shown.push(regions(document.body).filter((region) => region === "nav:Rail"));
+    expect(shown).toEqual([["nav:Agents", "main:", "button:Details"], ["nav:Rail"]]);
+  });
+
+  it("hides large's Details from its panel, and shows it again from over the centre", () => {
+    resize(1280, 800);
+    const { container } = openShell("/tasks");
+    act(() => press(container, ".bz-shell-details button", "Hide"));
+    const shown = [regions(container)];
+    act(() => press(container, ".bz-shell-bar button", "Details"));
+    shown.push(regions(container));
+    expect(shown).toEqual([
+      ["nav:Rail", "main:", "button:Details"],
+      ["nav:Rail", "main:", "aside:Details"],
+    ]);
   });
 
   it("shows one region at a time under tabs when compact, the screen first, beside its tabs", () => {

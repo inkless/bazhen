@@ -1,7 +1,8 @@
 /* The regions by size class (docs/app-architecture.md §7), at the mockup's widths: layout
    constants, not tokens. The fleet rail is 340px when large and 312px when expanded; Details
-   beside the work 372px. Under large, Details is a 420px sheet; under expanded, the rail is a
-   344px drawer too; compact is one column of tabs. */
+   beside the work 372px, unless hidden. Below large, Details is a 420px sheet; below expanded,
+   the rail is a 344px drawer too, opened from a 76px strip it sits beside; compact is one column
+   of tabs. */
 /* The page is the part of the window the user sees, and the document never scrolls: a soft
    keyboard shortens it (`--app-top`, `--app-height`, from script) rather than covering it, and
    only a region whose content is longer than it scrolls, inside itself. */
@@ -34,13 +35,22 @@ body {
   grid-template-columns: 340px minmax(0, 1fr) 372px;
 }
 
+.bz-shell[data-size="large"][data-details="hidden"] {
+  grid-template-columns: 340px minmax(0, 1fr);
+}
+
 .bz-shell[data-size="expanded"] {
   grid-template-columns: 312px minmax(0, 1fr);
 }
 
+.bz-shell[data-size="medium"] {
+  grid-template-columns: 76px minmax(0, 1fr);
+}
+
 /* The app's two sheets, whose overlay sits outside the frame: the fleet's drawer, and Details. */
 .sheet[data-position="left"] {
-  width: min(344px, 100%);
+  width: min(344px, calc(100% - 76px));
+  margin-inline-start: 76px;
 }
 
 .sheet[data-position="right"] {
@@ -61,6 +71,47 @@ body {
 
 .bz-shell-details {
   border-inline-start: 1px solid var(--color-border);
+}
+
+.bz-shell-details-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.bz-shell-details-title {
+  margin: 0;
+  font: inherit;
+  font-weight: 650;
+}
+
+.bz-shell-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-8) 0;
+  background: var(--color-surface-rail);
+  border-inline-end: 1px solid var(--color-border);
+}
+
+.bz-shell-lamps {
+  flex: 1;
+}
+
+.bz-shell-strip-needs {
+  display: grid;
+  place-items: center;
+  min-width: 56px;
+  min-height: 44px;
+  border-radius: var(--radius-s);
+  background: var(--color-tone-attention-solid);
+  color: var(--color-tone-attention-on-solid);
+  font-weight: 750;
+  text-decoration: none;
 }
 
 .bz-shell-rail {

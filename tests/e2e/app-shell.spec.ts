@@ -54,3 +54,20 @@ for (const { size, width, height, ...shown } of LAYOUTS) {
       .toEqual({ ...shown, scroll: [0, 0] });
   });
 }
+
+test("a medium window's fleet drawer opens beside its strip, leaving the strip in view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 700, height: 900 });
+  await page.goto(`${appPage()}/tasks`);
+  const strip = page.getByRole("navigation", { name: "Agents" });
+  await strip.getByRole("button", { name: "Fleet" }).click();
+  const drawer = page.getByRole("dialog", { name: "Fleet" });
+  await expect(drawer.getByRole("navigation", { name: "Rail" })).toBeVisible();
+  await expect
+    .poll(async () => ({
+      strip: (await strip.boundingBox())?.width,
+      drawer: await drawer.boundingBox().then((box) => box && [box.x, box.width]),
+    }))
+    .toEqual({ strip: 76, drawer: [76, 344] });
+});
