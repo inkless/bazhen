@@ -1,0 +1,470 @@
+import { HealthStatus, VISIBILITY_HEARTBEAT_MS } from "@bazhen/protocol/web";
+import { describe, expect, it } from "vitest";
+import {
+  type ClientEnv,
+  FIRST_RETRY_MS,
+  LAST_RETRY_MS,
+  POLICY_CLOSE,
+  SLEPT_MS,
+  STEADY_MS,
+  type SocketEvents,
+  THROTTLED_MS,
+  type ViewFrame,
+  WATCH_MS,
+  createClient,
+} from "./client.ts";
+import { ProblemError, UNREACHABLE } from "./http.ts";
+
+const PAGE = "page-protocol";
+/** The codes a socket closes with: the daemon going away, and a connection that failed. */
+const AWAY = 1001;
+const FAILED = 1006;
+
+interface FakeSocket {
+  events: SocketEvents;
+  sent: unknown[];
+  closed: boolean;
+}
+
+/** A page with no network and no real time: timers run when `advance` reaches them. */
+function fakePage(health: () => Response = () => healthOf(PAGE)) {
+  let clock = 1_000;
+  let nextTimer = 0;
+  const timers = new Map<number, { at: number; run: () => void }>();
+  const sockets: FakeSocket[] = [];
+  const requests: { path: string; init: RequestInit | undefined }[] = [];
+  const visibility = new Set<() => void>();
+  const online = new Set<() => void>();
+  const page = { visible: true, routes: new Map<string, () => Response>() };
+  page.routes.set("/v1/health", health);
+  let keys = 0;
+  const env: ClientEnv = {
+    fetch: (path, init) => {
+      requests.push({ path, init });
+      const route = page.routes.get(path);
+      return route === undefined
+        ? Promise.reject(new TypeError("fetch failed"))
+        : Promise.resolve(route());
+    },
+    socket: (path, events) => {
+      expect(path).toBe("/v1/views");
+      const socket: FakeSocket = { events, sent: [], closed: false };
+      sockets.push(socket);
+      return {
+        send: (text) => socket.sent.push(JSON.parse(text)),
+        close: () => {
+          socket.closed = true;
+        },
+      };
+    },
+    now: () => clock,
+    setTimeout: (run, ms) => {
+      timers.set(++nextTimer, { at: clock + ms, run });
+      return nextTimer;
+    },
+    clearTimeout: (timer) => timers.delete(timer),
+    visible: () => page.visible,
+    onVisibility: (listener) => {
+      visibility.add(listener);
+      return () => visibility.delete(listener);
+    },
+    onOnline: (listener) => {
+      online.add(listener);
+      return () => online.delete(listener);
+    },
+    newKey: () => `key-${++keys}`,
+    protocol: PAGE,
+    log: () => undefined,
+  };
+  /** Moves the clock on by `ms`, running each timer that falls due on the way, in order; one already overdue runs late. */
+  const advance = (ms: number) => {
+    const end = clock + ms;
+    for (;;) {
+      const due = [...timers]
+        .filter(([, t]) => t.at <= end)
+        .toSorted(([, a], [, b]) => a.at - b.at)[0];
+      if (due === undefined) break;
+      timers.delete(due[0]);
+      clock = Math.max(clock, due[1].at);
+      due[1].run();
+    }
+    clock = end;
+  };
+  /** Moves the clock on by `ms` with no timer running: the machine slept. */
+  const sleep = (ms: number) => {
+    clock += ms;
+  };
+  const at = (index: number) => {
+    const socket = sockets.at(index);
+    if (socket === undefined) throw new Error(`no socket at ${index}`);
+    return socket;
+  };
+  const last = () => at(-1);
+  return {
+    env,
+    page,
+    sockets,
+    requests,
+    advance,
+    sleep,
+    last,
+    at,
+    show: (visible: boolean) => {
+      page.visible = visible;
+      for (const listener of visibility) listener();
+    },
+    goOnline: () => {
+      for (const listener of online) listener();
+    },
+    timers: () => timers.size,
+  };
+}
+
+function healthOf(protocolId: string): Response {
+  return Response.json({ appVersion: "1", protocolId, runtimes: [], status: "ok" });
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** The problem a request rejected with. */
+async function problemOf(promise: Promise<unknown>) {
+  try {
+    await promise;
+    return null;
+  } catch (err) {
+    return err instanceof ProblemError ? err.problem : err;
+  }
+}
+
+describe("createClient's requests", () => {
+  it("reads a body through its schema, and turns each failure into a problem", async () => {
+    const fake = fakePage();
+    fake.page.routes.set("/v1/a", () => Response.json("ok"));
+    fake.page.routes.set("/v1/b", () =>
+      Response.json({ error: "not_found", message: "no such agent" }, { status: 404 }),
+    );
+    fake.page.routes.set("/v1/c", () => Response.json("sideways"));
+    const client = createClient(fake.env);
+    expect(await client.get("/v1/a", HealthStatus)).toBe("ok");
+    expect(
+      await Promise.all([
+        problemOf(client.get("/v1/b", HealthStatus)),
+        problemOf(client.get("/v1/c", HealthStatus)),
+        problemOf(client.get("/v1/nowhere", HealthStatus)),
+      ]),
+    ).toEqual([
+      { code: "not_found", message: "no such agent", retryable: false },
+      {
+        code: null,
+        message: "the daemon answered in a form this page can't read",
+        retryable: false,
+      },
+      UNREACHABLE,
+    ]);
+  });
+
+  it("posts each action as JSON with the key its caller gives, the same on a retry", async () => {
+    const fake = fakePage();
+    fake.page.routes.set("/v1/act", () => Response.json("ok"));
+    const client = createClient(fake.env);
+    const [first, second] = [client.newKey(), client.newKey()];
+    await client.act("/v1/act", { text: "yes" }, first, HealthStatus);
+    await client.act("/v1/act", { text: "yes", idempotencyKey: "mine" }, first, HealthStatus);
+    await client.act("/v1/act", { text: "no" }, second, HealthStatus);
+    expect(fake.requests.map(({ init }) => [init?.method, init?.body])).toEqual([
+      ["POST", JSON.stringify({ text: "yes", idempotencyKey: "key-1" })],
+      ["POST", JSON.stringify({ text: "yes", idempotencyKey: "key-1" })],
+      ["POST", JSON.stringify({ text: "no", idempotencyKey: "key-2" })],
+    ]);
+  });
+
+  it("tells the unpaired listeners of a 401, and still rejects with the daemon's words", async () => {
+    const fake = fakePage();
+    fake.page.routes.set("/v1/a", () =>
+      Response.json({ error: "unpaired", message: "pair this browser" }, { status: 401 }),
+    );
+    const client = createClient(fake.env);
+    let told = 0;
+    client.onUnpaired(() => told++);
+    expect(await problemOf(client.get("/v1/a", HealthStatus))).toEqual({
+      code: "unpaired",
+      message: "pair this browser",
+      retryable: false,
+    });
+    expect(told).toBe(1);
+  });
+
+  it("asks the daemon's health when a socket closes on policy or never opens, to hear of a 401", async () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    let told = 0;
+    client.onUnpaired(() => told++);
+    client.start();
+    fake.last().events.open();
+    await settle();
+    fake.page.routes.set("/v1/health", () =>
+      Response.json({ error: "unpaired", message: "pair this browser" }, { status: 401 }),
+    );
+    fake.last().events.close(AWAY);
+    await settle();
+    const quiet = told;
+    fake.advance(FIRST_RETRY_MS);
+    fake.last().events.open();
+    fake.last().events.close(POLICY_CLOSE);
+    await settle();
+    const cut = told;
+    fake.advance(LAST_RETRY_MS);
+    fake.last().events.close(FAILED);
+    await settle();
+    expect([quiet, cut, told]).toEqual([0, 2, 3]);
+  });
+});
+
+describe("createClient's build check", () => {
+  it("tells the listeners when the daemon speaks another protocol, at start and on each reconnect", async () => {
+    let protocol = PAGE;
+    const fake = fakePage(() => healthOf(protocol));
+    const client = createClient(fake.env);
+    let told = 0;
+    client.onAnotherBuild(() => told++);
+    client.start();
+    fake.last().events.open();
+    await settle();
+    expect(told).toBe(0);
+    protocol = "another";
+    fake.last().events.close(AWAY);
+    fake.advance(FIRST_RETRY_MS);
+    fake.last().events.open();
+    await settle();
+    expect([told, fake.requests.filter((r) => r.path === "/v1/health").length]).toEqual([1, 2]);
+  });
+});
+
+describe("createClient's views socket", () => {
+  it("sends visibility on open, then open and close frames, and nothing while down", () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    client.start();
+    client.open({ sub: 1, gen: 1, view: "needs_you", args: {} });
+    fake.last().events.open();
+    client.open({ sub: 2, gen: 3, view: "agent", args: { id: "a" } });
+    client.close(2);
+    expect(fake.last().sent).toEqual([
+      { type: "visibility", visible: true },
+      { type: "open", sub: 2, gen: 3, view: "agent", args: { id: "a" } },
+      { type: "close", sub: 2 },
+    ]);
+  });
+
+  it("hands each frame it can read to the listener, and names the subscription of one it can't", () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    const heard: ViewFrame[] = [];
+    client.onFrame((frame) => heard.push(frame));
+    client.start();
+    fake.last().events.open();
+    const changes = { type: "changes", sub: 1, gen: 2, at: 7, ops: [] };
+    fake.last().events.message(JSON.stringify(changes));
+    fake.last().events.message(JSON.stringify({ type: "changes", sub: 4, gen: 2 }));
+    fake.last().events.message("{");
+    expect(heard).toEqual([
+      changes,
+      { type: "unreadable", sub: 4 },
+      { type: "unreadable", sub: null },
+    ]);
+  });
+
+  it("drops a frame that comes before the socket opens", () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    const heard: ViewFrame[] = [];
+    client.onFrame((frame) => heard.push(frame));
+    client.start();
+    const changes = { type: "changes", sub: 1, gen: 2, at: 7, ops: [] };
+    fake.last().events.message(JSON.stringify(changes));
+    fake.last().events.open();
+    fake.last().events.message(JSON.stringify(changes));
+    expect(heard).toEqual([changes]);
+  });
+
+  it("sends visibility as the page is shown or hidden, and as a heartbeat while it is shown", () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    client.start();
+    fake.last().events.open();
+    fake.show(false);
+    fake.advance(VISIBILITY_HEARTBEAT_MS);
+    fake.show(true);
+    fake.advance(VISIBILITY_HEARTBEAT_MS);
+    expect(fake.last().sent).toEqual([
+      { type: "visibility", visible: true },
+      { type: "visibility", visible: false },
+      { type: "visibility", visible: true },
+      { type: "visibility", visible: true },
+    ]);
+  });
+});
+
+describe("createClient's reconnect", () => {
+  it("backs off from 500 ms, doubling to 30 s, and starts again from 500 ms once up for a while", () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    const events: string[] = [];
+    client.onUp(() => events.push("up"));
+    client.onDown(() => events.push("down"));
+    client.start();
+    /** How long the client waits for the next socket after this one closes. */
+    const waitAfterClose = () => {
+      const before = fake.sockets.length;
+      fake.last().events.close(FAILED);
+      let waited = 0;
+      while (fake.sockets.length === before) {
+        fake.advance(100);
+        waited += 100;
+      }
+      return waited;
+    };
+    const waits = Array.from({ length: 9 }, waitAfterClose);
+    fake.last().events.open();
+    const briefly = waitAfterClose();
+    fake.last().events.open();
+    fake.advance(STEADY_MS);
+    const steadily = waitAfterClose();
+    expect([waits, briefly, steadily, events]).toEqual([
+      [500, 1000, 2000, 4000, 8000, 16000, LAST_RETRY_MS, LAST_RETRY_MS, LAST_RETRY_MS],
+      LAST_RETRY_MS,
+      FIRST_RETRY_MS,
+      ["up", "down", "up", "down"],
+    ]);
+  });
+
+  it("tries again from 500 ms after the device comes online, however long the backoff had grown", () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    client.start();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      fake.last().events.close(FAILED);
+      fake.advance(LAST_RETRY_MS);
+    }
+    fake.goOnline();
+    fake.last().events.close(FAILED);
+    const before = fake.sockets.length;
+    fake.advance(FIRST_RETRY_MS);
+    expect(fake.sockets.length - before).toBe(1);
+  });
+
+  it("tries at once when the device comes online or the page is shown, and not while up", () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    client.start();
+    fake.last().events.close(AWAY);
+    fake.goOnline();
+    expect(fake.sockets.length).toBe(2);
+    fake.last().events.close(AWAY);
+    fake.show(false);
+    expect(fake.sockets.length).toBe(2);
+    fake.show(true);
+    expect(fake.sockets.length).toBe(3);
+    fake.last().events.open();
+    fake.goOnline();
+    fake.show(true);
+    expect([fake.sockets.length, fake.sockets.map((s) => s.closed)]).toEqual([
+      3,
+      [false, false, false],
+    ]);
+  });
+
+  it("replaces the socket at once when a watch fires far later than due, as after sleep", () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    const events: string[] = [];
+    client.onUp(() => events.push("up"));
+    client.onDown(() => events.push("down"));
+    client.start();
+    fake.last().events.open();
+    fake.advance(WATCH_MS * 3);
+    expect(fake.sockets.length).toBe(1);
+    fake.sleep(SLEPT_MS * 2);
+    fake.advance(0);
+    const old = fake.at(0);
+    old.events.close(AWAY);
+    fake.last().events.open();
+    expect([fake.sockets.length, old.closed, events]).toEqual([2, true, ["up", "down", "up"]]);
+  });
+
+  it("waits out a browser's throttling of a hidden page before it takes a late watch for sleep", () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    client.start();
+    fake.last().events.open();
+    fake.show(false);
+    for (let minute = 0; minute < 10; minute++) {
+      fake.sleep(60_000 - WATCH_MS);
+      fake.advance(WATCH_MS);
+    }
+    fake.show(true);
+    fake.advance(WATCH_MS);
+    const throttled = fake.sockets.length;
+    fake.show(false);
+    fake.sleep(THROTTLED_MS * 2);
+    fake.show(true);
+    expect([throttled, fake.sockets.length, fake.at(0).closed]).toEqual([1, 2, true]);
+  });
+
+  it("ignores what a socket it replaced says afterwards", () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    const events: string[] = [];
+    const heard: ViewFrame[] = [];
+    client.onUp(() => events.push("up"));
+    client.onDown(() => events.push("down"));
+    client.onFrame((frame) => heard.push(frame));
+    client.start();
+    const old = fake.last();
+    old.events.close(FAILED);
+    fake.goOnline();
+    old.events.open();
+    old.events.message(JSON.stringify({ type: "changes", sub: 1, gen: 2, at: 7, ops: [] }));
+    old.events.close(AWAY);
+    fake.advance(LAST_RETRY_MS);
+    expect([fake.sockets.length, events, heard, client.isUp()]).toEqual([2, [], [], false]);
+  });
+
+  it("tells no listener of a request that answers once it was stopped", async () => {
+    const fake = fakePage(() => healthOf("another"));
+    fake.page.routes.set("/v1/a", () =>
+      Response.json({ error: "unpaired", message: "pair this browser" }, { status: 401 }),
+    );
+    const client = createClient(fake.env);
+    let told = 0;
+    client.onUnpaired(() => told++);
+    client.onAnotherBuild(() => told++);
+    client.start();
+    fake.last().events.open();
+    const pending = problemOf(client.get("/v1/a", HealthStatus));
+    client.stop();
+    await pending;
+    await settle();
+    expect(told).toBe(0);
+  });
+
+  it("stops every timer and closes the socket when stopped", () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    let downs = 0;
+    client.onDown(() => downs++);
+    client.start();
+    fake.last().events.open();
+    client.stop();
+    fake.last().events.close(AWAY);
+    fake.goOnline();
+    fake.advance(LAST_RETRY_MS * 2);
+    expect([fake.timers(), fake.sockets.length, fake.last().closed, downs, client.isUp()]).toEqual([
+      0,
+      1,
+      true,
+      1,
+      false,
+    ]);
+  });
+});

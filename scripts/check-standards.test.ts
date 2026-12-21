@@ -775,6 +775,8 @@ describe("layerStrays", () => {
       "apps/web/src/client/client.test.ts",
       "apps/web/src/screens/inbox/Inbox.tsx",
       "apps/web/src/shell/Shell.tsx",
+      "apps/web/src/shell/shell.css",
+      "apps/web/src/screens/inbox/inbox.css",
       "apps/poc/src/lib/a.ts",
     ];
     const stray = [
@@ -787,6 +789,9 @@ describe("layerStrays", () => {
       "apps/web/src/shell/x.jsx",
       "apps/web/src/client/x.jsx",
       "apps/web/src/client/x.mts",
+      "apps/web/src/client/x.css",
+      "apps/web/src/screens/a.json",
+      "apps/web/src/app.css",
     ];
     expect(layerStrays([...held, ...stray], MATRIX).map((f) => f.split(":")[0])).toEqual(stray);
   });

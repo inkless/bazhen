@@ -907,8 +907,9 @@ function checkStories(): void {
  * The files of an area with layers that the layers don't hold: each file of its `src/` sits in one
  * of the layers' folders, or is its entry, a module that imports the entry, or a test of either.
  * A folder no layer names has no import rule, so through it any folder could reach any other. Its
- * files are `.ts` or `.tsx`, which the rules' globs match, and only `.ts` in a layer that holds no
- * JSX, since JSX brings in React's runtime. `files` are repository-relative.
+ * scripts are `.ts` or `.tsx`, which the rules' globs match, beside the `.css` a layer styles itself
+ * with; a layer that holds no JSX holds only `.ts`, since JSX brings in React's runtime. `files`
+ * are repository-relative.
  */
 export function layerStrays(files: readonly string[], areas: readonly Area[]): string[] {
   const strays: string[] = [];
@@ -949,10 +950,10 @@ export function layerStrays(files: readonly string[], areas: readonly Area[]): s
             "may not import, and the import rules read only .ts and .tsx (docs/app-architecture.md " +
             "§2, §9). Draw it in a layer above.",
         );
-      } else if (!/\.tsx?$/.test(file)) {
+      } else if (!/\.(?:tsx?|css)$/.test(file)) {
         strays.push(
-          `${file}: ${src} holds only .ts and .tsx, the files its import rules read ` +
-            "(docs/app-architecture.md §9). Rename it.",
+          `${file}: ${src} holds only .ts and .tsx, the scripts its import rules read, and .css ` +
+            "(docs/app-architecture.md §9). Rename it, or keep an asset in packages/web-ui.",
         );
       }
     }
