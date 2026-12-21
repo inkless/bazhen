@@ -388,12 +388,19 @@ impl Runner {
         Ok(Ok(files))
     }
 
-    /// `git <args>` in the worktree: what it printed, or `None` when it failed.
-    fn git_if(&self, args: &[&str]) -> Result<Option<String>, Unjudged> {
-        match git(args, &self.dir, &self.env) {
-            Ok(out) => Ok(Some(out)),
-            Err(Unjudged::Refused(_)) => Ok(None),
-            Err(e) => Err(e),
+    /// `git apply --recount <flags> <file>` in the worktree: what it printed, or what it said when
+    /// it refused the patch, which is exit 1. Any other failure is git's own and ends the run.
+    fn git_apply(&self, flags: &[&str], file: &str) -> Result<Result<String, String>, Unjudged> {
+        let mut args = vec!["apply", "--recount"];
+        args.extend(flags);
+        args.push(file);
+        match git_said(&args, &self.dir, &self.env)? {
+            Ok(out) => Ok(Ok(out)),
+            Err((Some(1), said)) => Ok(Err(said)),
+            Err((_, said)) => Err(Unjudged::Refused(format!(
+                "falsify: git {} failed, and not by refusing the patch: {said}",
+                args.join(" ")
+            ))),
         }
     }
 
@@ -411,10 +418,11 @@ impl Runner {
         let patch_file = self.dir.join("falsify-break.patch");
         fs::write(&patch_file, patch)?;
         let file = patch_file.to_string_lossy().into_owned();
-        let ran = match self.git_if(&["apply", "--recount", &file])? {
-            Some(_) => body(),
-            None => Err(Unjudged::Refused(format!(
-                "falsify: couldn't apply the break in {short}"
+        let ran = match self.git_apply(&[], &file)? {
+            Ok(_) => body(),
+            Err(said) => Err(Unjudged::Refused(format!(
+                "falsify: couldn't apply the break in {short}: {}",
+                said.replace('\n', "; ")
             ))),
         };
         let mut undo = vec!["checkout", "--quiet", "--"];
@@ -453,25 +461,18 @@ fn break_paths(runner: &Runner, patch: &str) -> Result<Result<Vec<String>, Strin
     let patch_file = runner.dir.join("falsify-break.patch");
     fs::write(&patch_file, patch)?;
     let file = patch_file.to_string_lossy().into_owned();
-    let read = |flags: &[&str]| {
-        let mut args = vec!["apply", "--recount"];
-        args.extend(flags);
-        args.push(&file);
-        runner.git_if(&args)
+    let read = |flags: &[&str]| runner.git_apply(flags, &file);
+    let (numstat, summary) = match (read(&["--numstat", "-z"])?, read(&["--summary"])?) {
+        (Ok(numstat), Ok(summary)) => (numstat, summary),
+        (Err(said), _) | (_, Err(said)) => {
+            return Ok(Err(format!(
+                "doesn't read as a patch: {}",
+                said.replace('\n', "; ")
+            )));
+        }
     };
-    let (Some(numstat), Some(summary)) = (read(&["--numstat", "-z"])?, read(&["--summary"])?)
-    else {
-        return Ok(Err("doesn't read as a patch".to_owned()));
-    };
-    let check = ["apply", "--recount", "--check", &file];
-    if let Err((code, said)) = git_said(&check, &runner.dir, &runner.env)? {
-        return if code == Some(1) {
-            Ok(Err(unapplied(&said)))
-        } else {
-            Err(Unjudged::Refused(format!(
-                "falsify: git apply --check failed, which isn't the patch not applying: {said}"
-            )))
-        };
+    if let Err(said) = read(&["--check"])? {
+        return Ok(Err(unapplied(&said)));
     }
     Ok(match numstat_paths(&numstat) {
         Some(paths) if !reshapes(&summary) => Ok(paths),
