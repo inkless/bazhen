@@ -56,8 +56,13 @@ const LINE_DEADLINE: Duration = Duration::from_secs(1);
 const DEADLINE: Duration = Duration::from_secs(5);
 
 /// How long the fork waits to post again after a 503, which the daemon answers when it couldn't
-/// read who sent the report in time.
+/// read who sent the report in time, or after a connection the daemon didn't take.
 const LATE_PAUSE: Duration = Duration::from_millis(100);
+
+/// How long the fork goes on posting while the daemon takes no connection: long enough for a
+/// restart to put its socket back, short enough that a fork for each line typed while the daemon
+/// is down doesn't stay for its whole `DEADLINE`.
+const UNREACHABLE_FOR: Duration = Duration::from_secs(1);
 
 /// The longest `shell-prompt` waits for the shell's line editor to take the terminal: a prompt that
 /// takes longer to draw gets no line typed back, which the daemon logs.
@@ -172,18 +177,25 @@ fn send(socket: String, path: String, body: Vec<u8>) {
     });
 }
 
-/// Posts with `post` until the daemon answers anything but 503, the post fails, or `deadline` has
-/// passed by `now`, pausing `LATE_PAUSE` after each 503. `post` sends within the time it is given.
+/// Posts with `post` until the daemon answers anything but 503, the post fails once the daemon took
+/// it, or `deadline` has passed by `now`, pausing `LATE_PAUSE` after each 503. A connection that
+/// failed is tried again the same way only within `UNREACHABLE_FOR` of the first post. A post that
+/// failed after the daemon took it isn't sent again: the daemon may have kept it. `post` sends
+/// within the time it is given.
 fn answered(
     mut post: impl FnMut(Duration) -> Result<Vec<u8>, Error>,
     mut sleep: impl FnMut(Duration),
     now: impl Fn() -> Instant,
     deadline: Duration,
 ) {
-    let by = now() + deadline;
+    let started = now();
+    let by = started + deadline;
     while let Some(left) = by.checked_duration_since(now()).filter(|d| !d.is_zero()) {
         match post(left) {
             Ok(response) if is_late(&response) => sleep(LATE_PAUSE),
+            Err(Error::Unreachable { .. }) if now() < started + UNREACHABLE_FOR => {
+                sleep(LATE_PAUSE);
+            }
             _ => return,
         }
     }
@@ -570,10 +582,40 @@ mod tests {
     }
 
     #[test]
-    fn stops_at_once_when_the_post_fails() {
-        let failed = Err(Error::Truncated);
-        let (given, paused) = posts(vec![failed], Duration::from_secs(30));
-        assert_eq!((given.len(), paused), (1, vec![]));
+    fn stops_at_once_when_the_post_fails_after_the_daemon_took_it() {
+        for failed in [
+            Error::Truncated,
+            Error::Broken(std::io::ErrorKind::BrokenPipe.into()),
+        ] {
+            let (given, paused) = posts(vec![Err(failed)], Duration::from_secs(30));
+            assert_eq!((given.len(), paused), (1, vec![]));
+        }
+    }
+
+    fn unreachable() -> Error {
+        Error::Unreachable {
+            socket: "bazhen.sock".to_owned(),
+            source: std::io::ErrorKind::ConnectionRefused.into(),
+        }
+    }
+
+    #[test]
+    fn posts_again_after_a_connection_that_failed_and_stops_at_the_answer() {
+        let (given, paused) = posts(
+            vec![Err(unreachable()), Err(unreachable()), Ok(status(204))],
+            Duration::from_secs(30),
+        );
+        assert_eq!((given.len(), paused), (3, vec![LATE_PAUSE, LATE_PAUSE]));
+    }
+
+    #[test]
+    fn stops_posting_once_the_daemon_has_taken_no_connection_for_a_while() {
+        let never = (0..100).map(|_| Err(unreachable())).collect();
+        let (given, paused) = posts(never, Duration::from_secs(30));
+        assert_eq!(
+            (paused.iter().sum::<Duration>(), given.len()),
+            (UNREACHABLE_FOR, paused.len() + 1)
+        );
     }
 
     #[test]
