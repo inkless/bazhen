@@ -1173,7 +1173,7 @@ fn said(refusal: &(dyn Any + Send)) -> &str {
 fn joining(store: &Writer, routes: &Routes) -> Result<(), String> {
     let shared = Shared::new("", Stop::default(), store.clone());
     let gate = Gate {
-        allow: crate::guard::allowlists(0, None, &[]),
+        allow: crate::guard::allowlists(0, &[], &[]),
         pairing_required: false,
     };
     let (socket, http) = (routes.clone(), routes.both.clone());
@@ -1704,7 +1704,7 @@ mod tests {
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer.clone())
             .with_agent_open(open);
         let gate = crate::routes::Gate {
-            allow: crate::guard::allowlists(7900, None, &[]),
+            allow: crate::guard::allowlists(7900, &[], &[]),
             pairing_required: false,
         };
         let http =

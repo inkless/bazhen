@@ -18,12 +18,15 @@ fn loopback(port: &str) -> [String; 2] {
     [format!("{LOOPBACK}:{port}"), format!("localhost:{port}")]
 }
 
-/// Who may reach the daemon: its own loopback address; the web dev server's pages, which keep
-/// their origin through its proxy, when the dev scripts name its port; and each external origin
-/// the user configured, as a host and as an origin.
-pub(crate) fn allowlists(port: u16, web_port: Option<&str>, external: &[String]) -> Allowlists {
+/// Who may reach the daemon: its own loopback address; the pages of each web dev server in
+/// `dev_servers`, which keep their origin through its proxy, as origins only; and each external
+/// origin the user configured, as a host and as an origin.
+pub(crate) fn allowlists(port: u16, dev_servers: &[u16], external: &[String]) -> Allowlists {
     let own = loopback(&port.to_string());
-    let web = web_port.map_or_else(Vec::new, |p| loopback(p).to_vec());
+    let web: Vec<String> = dev_servers
+        .iter()
+        .flat_map(|p| loopback(&p.to_string()))
+        .collect();
     // An external origin is canonical (the config checks it), so its host is what follows the
     // scheme, its port included where it isn't the scheme's own.
     let external_hosts = external.iter().map(|origin| {
@@ -228,7 +231,7 @@ mod tests {
     #[test]
     fn admits_the_daemons_own_loopback_address_and_nothing_else_by_default() {
         assert_eq!(
-            allowlists(7900, None, &[]),
+            allowlists(7900, &[], &[]),
             Allowlists {
                 hosts: vec!["127.0.0.1:7900".into(), "localhost:7900".into()],
                 origins: vec![
@@ -242,7 +245,7 @@ mod tests {
     #[test]
     fn lets_the_web_dev_servers_pages_act_through_its_proxy() {
         assert_eq!(
-            allowlists(7900, Some("7901"), &[]).origins,
+            allowlists(7900, &[7901], &[]).origins,
             [
                 "http://127.0.0.1:7900",
                 "http://localhost:7900",
@@ -253,10 +256,41 @@ mod tests {
     }
 
     #[test]
+    fn lets_each_dev_servers_pages_act_on_its_own_port_only_and_never_as_a_host() {
+        let dev = allowlists(7900, &[7901, 7903], &[]);
+        let acting =
+            |host: Option<&str>, origin: &str| refusal(&dev, arrival(host, Some(origin), true));
+        assert_eq!(
+            [
+                acting(HOST, "http://127.0.0.1:7903"),
+                acting(HOST, "http://localhost:7903"),
+                acting(HOST, "http://127.0.0.1:7901"),
+                acting(HOST, "http://127.0.0.1:7904"),
+                acting(HOST, "http://127.0.0.1:7902"),
+                acting(HOST, "https://127.0.0.1:7903"),
+                acting(HOST, "http://evil.example:7903"),
+                acting(HOST, "http://127.0.0.1:79030"),
+                acting(Some("127.0.0.1:7903"), "http://127.0.0.1:7903"),
+            ],
+            [
+                None,
+                None,
+                None,
+                Some(Refusal::OriginNotAllowed),
+                Some(Refusal::OriginNotAllowed),
+                Some(Refusal::OriginNotAllowed),
+                Some(Refusal::OriginNotAllowed),
+                Some(Refusal::OriginNotAllowed),
+                Some(Refusal::HostNotAllowed),
+            ]
+        );
+    }
+
+    #[test]
     fn admits_an_external_origin_as_a_host_and_as_an_origin_exactly_as_configured() {
         let external = allowlists(
             7900,
-            None,
+            &[],
             &[
                 "https://bazhen.example.com".into(),
                 "http://box.ts.net:8080".into(),

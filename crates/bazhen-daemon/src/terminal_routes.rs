@@ -425,7 +425,7 @@ mod tests {
         let (h, id, runtime) = opened();
         let [attachments, leases, events] = uses(&h);
         let gate = Gate {
-            allow: crate::guard::allowlists(7900, None, &[]),
+            allow: crate::guard::allowlists(7900, &[], &[]),
             pairing_required: false,
         };
         let path = format!("/v1/terminals/{id}/screen?history=5");

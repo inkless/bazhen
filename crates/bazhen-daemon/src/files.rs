@@ -284,7 +284,7 @@ mod tests {
 
     fn serving(files: Option<Arc<Tree>>) -> Router {
         let gate = Gate {
-            allow: guard::allowlists(7900, None, &[]),
+            allow: guard::allowlists(7900, &[], &[]),
             pairing_required: false,
         };
         crate::testing::on_an_empty_store(|writer| {

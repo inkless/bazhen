@@ -886,7 +886,7 @@ fn refuses_an_agents_answer_over_http_and_keeps_its_hook_held_for_the_humans() {
     let (by_agent, held, allowed) = runtime().block_on(async {
         let (hook, id) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
         let gate = crate::routes::Gate {
-            allow: crate::guard::allowlists(7900, None, &[]),
+            allow: crate::guard::allowlists(7900, &[], &[]),
             pairing_required: false,
         };
         let http = crate::testing::connected(crate::routes::http_router(f.shared.clone(), gate));
