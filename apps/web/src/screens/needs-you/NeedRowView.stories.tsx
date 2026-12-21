@@ -160,51 +160,53 @@ export const Replying = () => (
 
 /** Closed rows, each with how it closed, and an undo on the one dismissed. */
 export const Closed = () => (
-  <ul className="needs-list">
-    {[
-      needRow("answered", {
-        tone: "neutral",
-        summary: "Install the new lint rules",
-        closeText: "answered here",
-      }),
-      needRow("in-terminal", {
-        agentLabel: "docs",
-        tone: "neutral",
-        summary: "Edit README.md",
-        closeText: "answered in the terminal",
-      }),
-      needRow("dismissed", {
-        kind: "escalation",
-        label: "Escalation",
-        agentLabel: "lead",
-        tone: "neutral",
-        summary: "Should the migration wait for the release?",
-        closeText: "dismissed",
-        reopenable: true,
-      }),
-      needRow("gone", {
-        agentLabel: "agent 3f9a2c",
-        tone: "neutral",
-        summary: "Delete the build cache",
-        closeText: "agent closed",
-      }),
-      needRow("resent", {
-        kind: "undeliverable",
-        label: "Not delivered",
-        tone: "neutral",
-        summary: "Pause after the tests pass",
-        closeText: "sent again",
-      }),
-      needRow("revoked", {
-        source: "notice",
-        label: "New device",
-        tone: "neutral",
-        agentLabel: null,
-        device: DEVICE,
-        closeText: "device revoked",
-      }),
-    ].map((row) => (
-      <ClosedRowView key={row.id} row={row} />
-    ))}
-  </ul>
+  <FakeApp answer={answered}>
+    <ul className="needs-list">
+      {[
+        needRow("answered", {
+          tone: "neutral",
+          summary: "Install the new lint rules",
+          closeText: "answered here",
+        }),
+        needRow("in-terminal", {
+          agentLabel: "docs",
+          tone: "neutral",
+          summary: "Edit README.md",
+          closeText: "answered in the terminal",
+        }),
+        needRow("dismissed", {
+          kind: "escalation",
+          label: "Escalation",
+          agentLabel: "lead",
+          tone: "neutral",
+          summary: "Should the migration wait for the release?",
+          closeText: "dismissed",
+          reopenable: true,
+        }),
+        needRow("gone", {
+          agentLabel: "agent 3f9a2c",
+          tone: "neutral",
+          summary: "Delete the build cache",
+          closeText: "agent closed",
+        }),
+        needRow("resent", {
+          kind: "undeliverable",
+          label: "Not delivered",
+          tone: "neutral",
+          summary: "Pause after the tests pass",
+          closeText: "sent again",
+        }),
+        needRow("revoked", {
+          source: "notice",
+          label: "New device",
+          tone: "neutral",
+          agentLabel: null,
+          device: DEVICE,
+          closeText: "device revoked",
+        }),
+      ].map((row) => (
+        <ClosedRowView key={row.id} row={row} />
+      ))}
+    </ul>
+  </FakeApp>
 );
