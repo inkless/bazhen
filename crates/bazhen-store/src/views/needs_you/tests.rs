@@ -6,8 +6,8 @@ use bazhen_protocol::views::{NeedRow, NeedsYouArgs, NeedsYouView, Tone};
 use crate::attention::raised;
 use crate::testing::TempDir;
 use crate::{
-    AttentionKindSpec, AttentionView, OpenAttention, Reopening, Segment, Store, ViewError, Viewer,
-    ViewerClass,
+    AttentionKindSpec, AttentionView, Dismissal, NewDevice, OpenAttention, Reopening, Segment,
+    Store, ViewError, Viewer, ViewerClass,
 };
 
 const NOTES: &[AttentionKindSpec] = &[AttentionKindSpec {
@@ -566,4 +566,48 @@ fn puts_an_item_opened_again_back_where_it_was_among_the_open_with_its_open_acti
         ),
         (&[AttentionAction::Dismiss][..], false, None)
     );
+}
+
+#[test]
+fn stops_offering_to_open_again_a_dismissed_notice_once_its_device_is_revoked() {
+    let dir = TempDir::new("reopenable-revoked");
+    let mut store = Store::open(&dir.db("views.db")).unwrap();
+    let device = store
+        .pair_device(&NewDevice {
+            name: "Phone".to_owned(),
+            token_hash: "a".repeat(64),
+            secure: true,
+            origin: "http://127.0.0.1:7900".to_owned(),
+            address: None,
+            forwarded: false,
+        })
+        .unwrap()
+        .device_id;
+    let notice: String = store
+        .db
+        .query_row("SELECT id FROM notices", [], |row| row.get(0))
+        .unwrap();
+    store
+        .dismiss_notice(&Dismissal {
+            notice: notice.clone(),
+            key: "d".to_owned(),
+            by: Viewer::OwnerSocket,
+            from_device: None,
+        })
+        .unwrap();
+    let offered = |store: &Store| {
+        let view = store
+            .reads()
+            .needs_you(
+                ViewerClass::Owner,
+                NeedsYouArgs { closed: 20 },
+                &store.kinds(),
+                &Offers,
+            )
+            .unwrap();
+        row(&view.lists.closed, &notice).reopenable
+    };
+    let before = offered(&store);
+    store.revoke_device(device.as_str()).unwrap();
+    assert_eq!((before, offered(&store)), (true, false));
 }

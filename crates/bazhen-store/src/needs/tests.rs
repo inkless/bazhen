@@ -1,4 +1,4 @@
-use bazhen_protocol::events::NoticeReopened;
+use bazhen_protocol::events::{NoticeOpened, NoticeReopened};
 use bazhen_protocol::ids::{AgentId, AttentionId, DeviceId, NoticeId};
 use bazhen_protocol::mail::AttentionKind;
 use bazhen_protocol::mail_events::{ApprovalDecision, AttentionClosedReason};
@@ -426,5 +426,39 @@ fn refuses_to_open_again_a_dismissed_notice_whose_device_was_revoked_since() {
     assert_eq!(
         (latest(&store), notice_row(&store, &notice)[1].as_deref()),
         (before, Some("dismissed"))
+    );
+}
+
+/// A notice no device raised names none, so no revocation can stand in its way.
+#[test]
+fn opens_again_a_dismissed_notice_that_names_no_device() {
+    let dir = TempDir::new("reopen-deviceless");
+    let mut store = Store::open(&dir.db("needs.db")).unwrap();
+    let notice = NoticeId::mint(1, [9; 16]);
+    store
+        .write(|w| {
+            w.append(&NewEvent::NoticeOpened {
+                notice: notice.clone(),
+                payload: NoticeOpened {
+                    kind: "update".to_owned(),
+                    summary: "s".to_owned(),
+                    device: None,
+                },
+            })
+        })
+        .unwrap();
+    store
+        .dismiss_notice(&Dismissal {
+            notice: notice.to_string(),
+            key: "d".to_owned(),
+            by: Viewer::OwnerSocket,
+            from_device: None,
+        })
+        .unwrap();
+    let reopened = store.reopen_need(&reopening("k", notice.as_str(), Viewer::OwnerSocket));
+    assert!(reopened.is_ok(), "{reopened:?}");
+    assert_eq!(
+        notice_row(&store, notice.as_str())[0].as_deref(),
+        Some("open")
     );
 }
