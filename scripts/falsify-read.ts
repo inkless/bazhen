@@ -276,13 +276,30 @@ const escaped = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/g,
 /** What may stand next to a path's segment within one: a longer name or a path around it. */
 const PATH_CHAR = String.raw`\p{L}\p{N}_.@-`;
 
+/**
+ * Before a path that starts where it stands: nothing of a longer name or path, though a relative
+ * path's `./` or `../`, as many `../` as it climbs, may lead to it.
+ */
+const PATH_START = String.raw`(?<=(?:^|[^/${PATH_CHAR}])(?:\.\.?/(?:\.\./)*)?)`;
+
 /** `path` where it stands as whole segments, not inside a longer name or path. */
 const asSegments = (path: string): RegExp =>
-  new RegExp(`(?<![/${PATH_CHAR}])${escaped(path)}(?![${PATH_CHAR}])`, "u");
+  new RegExp(`${PATH_START}${escaped(path)}(?![${PATH_CHAR}])`, "u");
+
+/** After a whole path: no longer name, though a `.` may end the sentence it stands in. */
+const WHOLE_END = `(?:(?![${PATH_CHAR}])|(?=\\.(?![${PATH_CHAR}])))`;
 
 /** `path` where text names it as a path: a folder above a `/`, or, if `whole`, the path itself. */
 const inText = (path: string, whole: boolean): RegExp =>
-  new RegExp(`(?<![/${PATH_CHAR}])${escaped(path)}${whole ? `(?![${PATH_CHAR}])` : "(?=/)"}`, "gu");
+  new RegExp(`${PATH_START}${escaped(path)}${whole ? WHOLE_END : "(?=/)"}`, "gu");
+
+/**
+ * Whether text names `from` as a path where it stands whole. A path of more than one segment
+ * does, and so does a file of the case's with an extension. A single segment otherwise reads as
+ * a word, so it names the path only above a `/`.
+ */
+const namedWhole = (from: string, counted: readonly string[]): boolean =>
+  from.includes("/") || (from.includes(".") && counted.includes(from));
 
 /** A rename of the paths `from` names, `from` itself and the paths below it, to `to`. */
 type Rename = { from: string; to: string; text: RegExp };
@@ -381,7 +398,7 @@ export function pathRenamed(base: CorpusCase, head: CorpusCase): [string, string
       if (pair === undefined) continue;
       const [from, to] = pair;
       if (texts.some((text) => asSegments(to).test(text))) continue;
-      const rename = { from, to, text: inText(from, was.includes(from)) };
+      const rename = { from, to, text: inText(from, namedWhole(from, was)) };
       if (checked(renamedCase(base, rename)) === goal) return pair;
     }
   }
