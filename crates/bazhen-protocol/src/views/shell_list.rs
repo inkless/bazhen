@@ -80,6 +80,9 @@ pub struct ShellListRow {
     pub id: TerminalId,
     pub environment_id: EnvironmentId,
     pub state: TerminalState,
+    /// Which of its PTYs it is on, as a close or a restart of it names, so one pressed on a row
+    /// since replaced is refused.
+    pub generation: u64,
     #[cfg_attr(
         feature = "schema",
         schemars(with = "crate::schema::Required<AgentId>")
@@ -104,6 +107,21 @@ pub struct ShellListRow {
         schemars(with = "crate::schema::Required<crate::schema::Timestamp>")
     )]
     pub opened_at: Option<String>,
+    /// When it began opening, while it is still being opened; null otherwise.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<crate::schema::Timestamp>")
+    )]
+    pub creating_since: Option<String>,
+    /// Whether a holder was ever recorded for it, as [`crate::shells::Shell`] has it: null when
+    /// the daemon doesn't say.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<bool>"))]
+    pub started: Option<bool>,
+    /// Whether Bazhen gave up opening it: it is closing, never having started, on the daemon's
+    /// own finding.
+    pub given_up: bool,
+    /// Whether a restart would type its last command back.
+    pub retypeable: bool,
 }
 
 /// A label holds a folder's name and a command, and a shell its name and folders: this shows

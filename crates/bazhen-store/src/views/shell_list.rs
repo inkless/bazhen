@@ -70,6 +70,7 @@ fn list_row(shell: Shell) -> ShellListRow {
         id: shell.id,
         environment_id: shell.environment_id,
         state: shell.state,
+        generation: shell.generation,
         linked_agent_id: shell.linked_agent_id,
         name: shell.name.as_deref().map(row_text),
         label: row_text(&label),
@@ -78,6 +79,10 @@ fn list_row(shell: Shell) -> ShellListRow {
         current_cwd: shell.current_cwd.as_deref().map(row_text),
         needs_restart: shell.needs_restart.is_some(),
         opened_at: shell.opened_at,
+        creating_since: shell.creating_since,
+        started: shell.started,
+        given_up: shell.given_up,
+        retypeable: shell.retypeable,
     }
 }
 
