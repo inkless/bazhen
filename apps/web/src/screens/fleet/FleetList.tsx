@@ -2,6 +2,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
+import { useRailHead } from "../../shell/RailLists.tsx";
 import type { AgentListGroup } from "../../subjects/fleet.ts";
 import { RenameAgentForm } from "../agent/RenameAgent.tsx";
 import { AgentLine } from "./AgentLine.tsx";
@@ -60,6 +61,7 @@ export function FleetList({
   const shown = useHeldOrder({ groups, agents, complete, ended: ended.lines });
   const listed = [...shown.projects.flatMap(({ lines }) => lines), ...shown.ended];
   const keys = useLineKeys(listed, lineProps.current);
+  const head = useRailHead();
   const more = liveCount === null || agents.length < liveCount;
 
   const lines = (list: readonly FleetRow[], labelledBy: string) => (
@@ -118,6 +120,7 @@ export function FleetList({
         ) : (
           <span className="fleet-list-count">{`${agents.length}${more ? " shown" : " live"}`}</span>
         )}
+        {head}
       </header>
       {shown.projects.map((project) => (
         <section key={project.id} aria-labelledby={`${id}-${project.id}`}>

@@ -50,13 +50,15 @@ export type RouteLinkProps = PropsWithChildren<{
   className?: string;
   /** What it is read out as, where its text isn't enough; it starts with that text. */
   label?: string;
+  /** The id of the element that says more of it, as a button's key hint does. */
+  describedBy?: string | undefined;
 }>;
 
 /**
  * A link to `to`: a real `href`, so it opens in a new tab or window as any link does, and a plain
  * click goes there in place. It is marked the current page while the page is there.
  */
-export function RouteLink({ to, className, label, children }: RouteLinkProps) {
+export function RouteLink({ to, className, label, describedBy, children }: RouteLinkProps) {
   const href = pathOf(to);
   const here = usePath() === href;
   return (
@@ -64,6 +66,7 @@ export function RouteLink({ to, className, label, children }: RouteLinkProps) {
       href={href}
       className={className}
       aria-label={label}
+      aria-describedby={describedBy}
       aria-current={here ? "page" : undefined}
       onClick={(e) => {
         if (!inPlace(e)) return;

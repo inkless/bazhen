@@ -17,10 +17,7 @@ test("the Tasks screen moves a task as an agent takes it and it is finished, and
   const { taskId } = await act("/v1/tasks", { title, brief: "It fails on Node 26." });
 
   await page.goto(appPage());
-  await page
-    .getByRole("navigation", { name: "Rail" })
-    .getByRole("link", { name: "Tasks", exact: true })
-    .click();
+  await page.getByRole("banner").getByRole("link", { name: "Tasks", exact: true }).click();
   await expect(page).toHaveURL(/\/tasks$/);
   const available = page.getByRole("region", { name: "Available" });
   await expect(available).toContainText(title);

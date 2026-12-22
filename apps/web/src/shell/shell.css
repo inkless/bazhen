@@ -31,6 +31,11 @@ body {
   background: var(--color-bg);
 }
 
+/* The top bar's row, over the regions, at every size that has one. */
+.bz-shell:not([data-size="compact"]) {
+  grid-template-rows: 56px minmax(0, 1fr);
+}
+
 .bz-shell[data-size="large"] {
   grid-template-columns: 340px minmax(0, 1fr) 372px;
 }
@@ -68,7 +73,7 @@ body {
   inline-size: min(420px, 100%);
 }
 
-/* The rail fills its drawer, so its lists scroll inside it and its buttons stay in view, as they do
+/* The rail fills its drawer, so its lists scroll inside it and what is over them stays in view, as they do
    where it is a panel. */
 .sheet-body:has(> .bz-shell-rail) {
   display: flex;
@@ -78,6 +83,79 @@ body {
 .sheet-body > .bz-shell-rail {
   flex: 1;
   min-block-size: 0;
+}
+
+.bz-shell-top {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--space-8);
+  padding-inline: 14px;
+  border-block-end: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+
+.bz-shell-mark {
+  display: grid;
+  grid-template-columns: repeat(3, 5px);
+  gap: 2px;
+}
+
+.bz-shell-mark > span {
+  block-size: 5px;
+  background: var(--color-text);
+}
+
+.bz-shell-mark > :nth-child(5) {
+  background: none;
+}
+
+.bz-shell-mark > :nth-child(6) {
+  background: var(--color-tone-attention-solid);
+}
+
+.bz-shell-name {
+  font: var(--typography-heading);
+  letter-spacing: var(--typography-heading-letter-spacing);
+}
+
+/* A medium window at its narrowest has no room for it beside the key hints. */
+.bz-shell[data-size="medium"] .bz-shell-name {
+  display: none;
+}
+
+/* A link drawn as the buttons beside it. */
+.bz-shell-top-link {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: auto;
+  gap: var(--space-10);
+  box-sizing: border-box;
+  min-block-size: var(--size-control);
+  padding-inline: var(--space-12);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-m);
+  color: var(--color-text);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+  text-decoration: none;
+}
+
+.bz-shell-top-link:hover {
+  background: var(--color-surface-hover);
+}
+
+.bz-shell-top-link[aria-current="page"] {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-selected);
+}
+
+/* The room Re-sort's two lines take beside it, so that showing them moves no line. */
+.bz-shell-rail-keys {
+  display: flex;
+  align-items: center;
+  min-block-size: 34px;
+  margin-inline-start: auto;
 }
 
 .bz-shell-bar {

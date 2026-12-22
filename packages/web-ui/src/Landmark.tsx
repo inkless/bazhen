@@ -2,7 +2,7 @@ import { type HTMLAttributes, type ReactNode, type RefObject, useRef } from "rea
 import { type AriaLandmarkRole, mergeProps, useLandmark } from "react-aria";
 
 /** The element a landmark is drawn as: the one whose own role is the landmark's, where there is. */
-export type LandmarkElement = "nav" | "main" | "aside" | "section";
+export type LandmarkElement = "header" | "nav" | "main" | "aside" | "section";
 
 export interface LandmarkProps extends Omit<HTMLAttributes<HTMLElement>, "role"> {
   readonly as: LandmarkElement;
