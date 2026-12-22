@@ -843,6 +843,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   parses nothing itself"""
 "crates/bazhen-store/src/lib.rs::Reader::gated" = "wraps its connection for queries; gates them; reads no bytes"
 "crates/bazhen-store/src/lib.rs::Reader::reads" = "wraps its connection for queries; reads no bytes"
+"crates/bazhen-store/src/snapshot.rs::Reader::snapshot_with_layers" = """\
+  reads the snapshot through its connection as Reads::snapshot_with_agents does, and hands the \
+  layers its transaction, gated; reads no bytes"""
 "crates/bazhen-store/src/views.rs::Reads::as_of" = """\
   runs its caller's reads in one transaction, given the latest event's id as SQLite's integer; \
   parses no bytes"""

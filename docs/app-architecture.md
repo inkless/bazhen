@@ -153,7 +153,12 @@ assignment to the fleet's agent. A pass reads it in a snapshot of its own, so it
 apart from a core view the same pass builds. A pass runs when an event commits, so a write a
 layer's view reads records an event, or the view waits for the pass's tick. Its body's types live
 in the layer's crate, and the schema xtask publishes them with the protocol's, refusing a name both
-define.
+define. A layer fills the sections of `/v1/state` it declares, as the work layer fills the tasks
+and the assignments: it reads their rows through its gate in the snapshot's own transaction, so
+they are as of the snapshot's `event_id`, which a client's stream resumes from, and the core
+places them. It sees and changes none of the core's sections, and a section is filled by one
+layer at most, or the daemon refuses to start. A layer whose rows fail fails `/v1/state`, and
+every wait whose condition reads it.
 
 **The views connection.**
 

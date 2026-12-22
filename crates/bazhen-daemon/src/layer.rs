@@ -24,6 +24,7 @@ use axum::response::Response;
 use axum::routing::MethodRouter;
 use bazhen_harness::Harnesses;
 use bazhen_protocol::agents::LaunchAgentRequest;
+use bazhen_protocol::agents::StateSnapshot;
 pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode};
 use bazhen_protocol::edge::{LAYER_KEY_PREFIX, is_key_length};
 pub use bazhen_protocol::ids::{AgentId, AttentionId};
@@ -112,6 +113,13 @@ pub struct Layer {
     /// The views it serves the human on `/v1/views`, as the core serves its own: each named as
     /// no other layer's is, or the daemon refuses to start.
     pub views: &'static [LayerView],
+    /// What it adds to `/v1/state`: the rows of the sections it fills, read through its gate in
+    /// the snapshot's own transaction, so as of the snapshot's `event_id`, which the core places in
+    /// those sections. It sees and changes none of the core's. Where it fails, or gives rows of a
+    /// section it doesn't fill or a row its section can't take, `/v1/state` answers 500, and so
+    /// does every wait whose condition reads the state. It must not panic, as a view's builder
+    /// must not: the core catches no panic of it, and the daemon aborts on one.
+    pub state: Option<LayerState>,
 }
 
 /// Why a layer's hook on the core's own writes failed, which the daemon's log says.
@@ -145,6 +153,7 @@ impl Layer {
             on_close: None,
             at_start: None,
             views: &[],
+            state: None,
         }
     }
 
@@ -302,6 +311,55 @@ pub(crate) fn views(store: &Writer, layers: &[Layer]) -> Result<Vec<(LayerView, 
     }
     Ok(views)
 }
+
+/// What each of `layers` adds to `/v1/state`, named for it, with what it owns in `store`.
+///
+/// # Errors
+///
+/// A line naming the first section a layer fills that is the core's, or an earlier layer's, or a
+/// layer the store didn't open with.
+pub(crate) fn states(
+    store: &Writer,
+    layers: &[Layer],
+) -> Result<Vec<(&'static str, LayerState, Owner)>, String> {
+    let mut states = Vec::new();
+    let mut filled: Vec<(&str, &str)> = Vec::new();
+    for (layer, owner) in owners(store, layers)? {
+        let Some(state) = layer.state else { continue };
+        for section in state.sections {
+            if !StateSnapshot::LAYER_SECTIONS.contains(section) {
+                return Err(format!(
+                    "layer {} fills {section:?}, which is no section of /v1/state a layer fills",
+                    layer.name
+                ));
+            }
+            if let Some((_, by)) = filled.iter().find(|(given, _)| given == section) {
+                return Err(format!(
+                    "layers {by} and {} both fill the section {section} of /v1/state",
+                    layer.name
+                ));
+            }
+            filled.push((section, layer.name));
+        }
+        states.push((layer.name, state, owner));
+    }
+    Ok(states)
+}
+
+/// What a layer adds to `/v1/state` ([`Layer::state`]).
+#[derive(Debug, Clone, Copy)]
+pub struct LayerState {
+    /// The sections it fills, each one the core leaves to a layer
+    /// ([`StateSnapshot::LAYER_SECTIONS`]) and no other layer fills, or the daemon refuses to
+    /// start.
+    pub sections: &'static [&'static str],
+    /// Its rows of each section it fills, read through its gate, each section's in the order
+    /// `/v1/state` gives them.
+    pub rows: fn(ViewReads<'_, '_>) -> Result<StateRows, ViewError>,
+}
+
+/// A layer's rows of the sections of `/v1/state` it fills, by section.
+pub type StateRows = BTreeMap<&'static str, Vec<JsonObject>>;
 
 /// What gives the words an agent is told at a launch that gives it no prompt of its own, in force
 /// now. What an agent is told is the core's, as it files and replays it; only its words come from
@@ -2392,12 +2450,120 @@ mod tests {
 
     /// `LAYER`'s routes on the socket, with its views served beside the core's.
     fn viewing(writer: &Writer) -> Router {
+        viewing_as(writer, LAYER)
+    }
+
+    /// The same, `layer` in `LAYER`'s place.
+    fn viewing_as(writer: &Writer, layer: Layer) -> Router {
         let (layered, open) =
-            routes(writer, &[LAYER], &Launcher::default(), Path::new("/config")).unwrap();
+            routes(writer, &[layer], &Launcher::default(), Path::new("/config")).unwrap();
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer.clone())
             .with_agent_open(open)
-            .with_views(crate::views::Views::of(writer, &[LAYER]).unwrap());
+            .with_views(crate::views::Views::of(writer, &[layer]).unwrap());
         socket_router_with(shared, layered)
+    }
+
+    /// The id of the task [`noted`] adds.
+    const NOTED: &str = "task_0190000000007000800000000000000a";
+
+    /// One task, titled with how many notes there are, read through the layer's gate.
+    fn noted(reads: ViewReads<'_, '_>) -> Result<StateRows, ViewError> {
+        let count: i64 = reads.query_row("SELECT count(*) FROM notes", (), |row| row.get(0))?;
+        Ok(row_of(
+            "tasks",
+            serde_json::json!({
+                "id": NOTED,
+                "title": format!("{count} notes"),
+                "state": "open",
+                "ownerAgentId": null,
+                "parentTaskId": null,
+            }),
+        ))
+    }
+
+    /// The task [`noted`] adds, and an assignment to it, which a layer filling only the tasks
+    /// gives.
+    fn assigned(reads: ViewReads<'_, '_>) -> Result<StateRows, ViewError> {
+        let mut rows = noted(reads)?;
+        rows.extend(row_of(
+            "assignments",
+            serde_json::json!({
+                "id": "asgn_0190000000007000800000000000000a",
+                "taskId": NOTED,
+                "agentId": "agent_0190000000007000800000000000000a",
+                "role": "lead",
+                "parentAssignmentId": null,
+                "state": "active",
+                "endReason": null,
+            }),
+        ));
+        Ok(rows)
+    }
+
+    /// The task [`noted`] adds, in a state no task is in.
+    fn badly_stated(reads: ViewReads<'_, '_>) -> Result<StateRows, ViewError> {
+        let mut rows = noted(reads)?;
+        for task in rows.values_mut().flatten() {
+            task.insert("state".to_owned(), "pondering".into());
+        }
+        Ok(rows)
+    }
+
+    /// `row`, the one row of `section`.
+    fn row_of(section: &'static str, row: serde_json::Value) -> StateRows {
+        StateRows::from([(section, vec![serde_json::from_value(row).unwrap()])])
+    }
+
+    /// A core table's rows, which the layer doesn't own.
+    fn terminals_counted(reads: ViewReads<'_, '_>) -> Result<StateRows, ViewError> {
+        let _: i64 = reads.query_row("SELECT count(*) FROM terminals", (), |row| row.get(0))?;
+        Ok(StateRows::new())
+    }
+
+    /// `LAYER`, filling `sections` of `/v1/state` with `rows`.
+    const fn filling(sections: &'static [&'static str], rows: StateRead) -> Layer {
+        Layer {
+            state: Some(LayerState { sections, rows }),
+            ..LAYER
+        }
+    }
+
+    type StateRead = fn(ViewReads<'_, '_>) -> Result<StateRows, ViewError>;
+
+    #[test]
+    fn adds_to_v1_state_what_a_layer_reads_of_its_own_and_answers_500_where_it_cant() {
+        let answered = |rows: StateRead| {
+            let dir = TempDir::new("layer-state");
+            let writer = layered_store(&dir);
+            let router = viewing_as(&writer, filling(&["tasks"], rows));
+            runtime().block_on(async {
+                send(&router, "POST", "/v1/notes").await;
+                let (status, body) = send(&router, "GET", "/v1/state").await;
+                let body: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+                (status, body["tasks"].clone())
+            })
+        };
+        let task = serde_json::json!([{
+            "id": NOTED,
+            "title": "1 notes",
+            "state": "open",
+            "ownerAgentId": null,
+            "parentTaskId": null,
+        }]);
+        assert_eq!(
+            [
+                answered(noted),
+                answered(terminals_counted),
+                answered(assigned),
+                answered(badly_stated)
+            ],
+            [
+                (200, task),
+                (500, serde_json::Value::Null),
+                (500, serde_json::Value::Null),
+                (500, serde_json::Value::Null)
+            ]
+        );
     }
 
     #[test]
@@ -2466,6 +2632,40 @@ mod tests {
             [
                 (503, serde_json::json!("unavailable")),
                 (503, serde_json::json!("unavailable")),
+            ]
+        );
+    }
+
+    #[test]
+    fn refuses_a_layer_filling_a_section_of_v1_state_that_is_the_cores_or_an_earlier_layers() {
+        let filled = |layers: &[Layer]| {
+            let dir = TempDir::new("layer-state-sections");
+            states(&two_layered_store(&dir), layers).map(|states| {
+                states
+                    .iter()
+                    .map(|(name, state, _)| (*name, state.sections))
+                    .collect::<Vec<_>>()
+            })
+        };
+        let other = Layer {
+            name: "other",
+            owns: &["others"],
+            migrations: OTHERS,
+            ..filling(&["tasks"], noted)
+        };
+        assert_eq!(
+            [
+                filled(&[filling(&["tasks"], noted)]),
+                filled(&[filling(&["tasks", "agents"], noted)]),
+                filled(&[filling(&["tasks"], noted), other]),
+            ],
+            [
+                Ok(vec![("notes", &["tasks"] as &[&str])]),
+                Err(
+                    "layer notes fills \"agents\", which is no section of /v1/state a layer fills"
+                        .to_owned()
+                ),
+                Err("layers notes and other both fill the section tasks of /v1/state".to_owned()),
             ]
         );
     }

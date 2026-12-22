@@ -24,7 +24,7 @@ use bazhen_protocol::daemon::{
     ErrorCode, ErrorResponse, HealthResponse, HealthStatus, StopResponse, StoreHealth,
 };
 use bazhen_protocol::events::EVENT_FRAME_MAX_BYTES;
-use bazhen_store::{Reads, SnapshotError, SnapshotView};
+use bazhen_store::{LayerReads, Reader, SnapshotError, SnapshotView};
 use tokio_util::sync::CancellationToken;
 
 use crate::accept::Held;
@@ -376,6 +376,8 @@ pub(crate) struct Snapshotter {
     view: SnapshotView,
     agents: Option<Arc<crate::agents::Agents>>,
     inbox: crate::attention::Inbox,
+    /// What the layers add to it.
+    views: Arc<crate::views::Views>,
 }
 
 /// What a snapshot needs of the daemon now: this machine's name, and what `shells` hold of
@@ -398,17 +400,23 @@ impl Snapshotter {
                 Arc::clone(&shared.hooks.approvals),
                 shared.store.kinds(),
             ),
+            views: Arc::clone(&shared.views),
         }
     }
 
-    /// The snapshot, as the owner sees it, read through `reads`, which a caller takes off the
-    /// async thread.
-    pub(crate) fn take(&self, reads: Reads<'_>) -> Result<StateSnapshot, SnapshotError> {
+    /// The snapshot, as the owner sees it, with what the layers add to it, read through
+    /// `reader`, which a caller takes off the async thread.
+    pub(crate) fn take(&self, reader: &Reader) -> Result<StateSnapshot, SnapshotError> {
+        let mut fill =
+            |reads: &LayerReads<'_>, snapshot: &mut StateSnapshot| self.views.fill(reads, snapshot);
         match &self.agents {
-            Some(agents) => {
-                reads.snapshot_with_agents(&self.view, &agents.view(), Some(&self.inbox))
-            }
-            None => reads.snapshot(&self.view),
+            Some(agents) => reader.snapshot_with_layers(
+                &self.view,
+                Some(&agents.view()),
+                Some(&self.inbox),
+                &mut fill,
+            ),
+            None => reader.snapshot_with_layers(&self.view, None, None, &mut fill),
         }
     }
 }
@@ -423,7 +431,7 @@ pub(crate) async fn state(
     let store = shared.store.clone();
     let snapshotter = Snapshotter::of(&shared);
     let read = tokio::task::spawn_blocking(move || -> Result<StateSnapshot, SnapshotError> {
-        snapshotter.take(store.reader()?.reads())
+        snapshotter.take(&store.reader()?)
     })
     .await;
     match read {

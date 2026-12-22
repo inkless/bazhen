@@ -175,7 +175,19 @@ fn snapshots_the_log_as_the_typescript_daemon_does() {
     let store = written_by_typescript(&dir.db("bazhen.db"));
     let snapshot =
         serde_json::to_value(store.reads().snapshot(&crate::testing::view()).unwrap()).unwrap();
-    assert_eq!(snapshot, fixture()["log"]["snapshot"]);
+    let mut want = fixture()["log"]["snapshot"].clone();
+    // The tasks and the assignments are the work layer's, which it adds through the daemon: the
+    // store's own snapshot reads none of its tables.
+    for section in ["tasks", "assignments"] {
+        assert_eq!(snapshot[section], Value::Array(Vec::new()), "the {section}");
+        want[section] = Value::Array(Vec::new());
+    }
+    assert_ne!(
+        fixture()["log"]["snapshot"]["tasks"],
+        Value::Array(Vec::new()),
+        "the fixture's tasks"
+    );
+    assert_eq!(snapshot, want);
 }
 
 #[test]

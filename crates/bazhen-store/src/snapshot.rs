@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 
 use crate::agent_snapshot::{AgentView, AttentionView};
 use crate::events::Reads;
+use crate::gate::{Gate, Gated, Owner};
 
 /// A section of the snapshot a daemon can describe only with a view of its own: each needs what
 /// it knows of harnesses (which themes, what can be resumed, what the human can do now). A
@@ -93,6 +94,9 @@ pub enum SnapshotError {
     /// without it.
     #[error("this daemon can't describe {} yet", .0.join(", "))]
     NeedsView(Vec<&'static str>),
+    /// A layer's part of the snapshot couldn't be read.
+    #[error("a layer's part of the snapshot: {0}")]
+    Layer(String),
     #[error("a stored row doesn't read as the protocol's: {0}")]
     Json(#[from] bazhen_json::Unquoted),
     #[error(transparent)]
@@ -105,6 +109,46 @@ impl From<serde_json::Error> for SnapshotError {
     }
 }
 
+/// What the layers add to a snapshot, given what each owns to read in the snapshot's own
+/// transaction, so that what they add is as of its `event_id`, which a client's stream resumes
+/// from.
+pub type Fill<'f> = &'f mut dyn FnMut(&LayerReads<'_>, &mut StateSnapshot) -> Result<(), String>;
+
+/// The snapshot's transaction, as each layer may read it: only what the layer owns.
+#[derive(Debug)]
+pub struct LayerReads<'t> {
+    db: &'t rusqlite::Connection,
+    gate: &'t Gate,
+}
+
+impl<'t> LayerReads<'t> {
+    /// What `owner` owns, through its gate, in the snapshot's transaction.
+    #[must_use]
+    pub const fn gated(&self, owner: Owner) -> Gated<'t> {
+        Gated::new(self.db, self.gate, owner)
+    }
+}
+
+impl crate::Reader {
+    /// The snapshot as [`Reads::snapshot_with_agents`] reads it, its agents described if
+    /// `agents` is given, and then what the layers add to it by `fill`, in the same transaction.
+    ///
+    /// # Errors
+    ///
+    /// [`SnapshotError::NeedsView`] when the database holds a section whose view isn't given;
+    /// [`SnapshotError::Layer`] when `fill` fails; a stored row that doesn't read as the
+    /// protocol's.
+    pub fn snapshot_with_layers(
+        &self,
+        view: &SnapshotView,
+        agents: Option<&dyn AgentView>,
+        attention: Option<&dyn AttentionView>,
+        fill: Fill<'_>,
+    ) -> Result<StateSnapshot, SnapshotError> {
+        Reads(&self.db).read(view, agents, attention, Some((&self.gate, fill)))
+    }
+}
+
 impl Reads<'_> {
     /// The snapshot, and the cursor after its newest event, for a daemon that can't describe
     /// agents or their items.
@@ -113,7 +157,7 @@ impl Reads<'_> {
     ///
     /// [`SnapshotError::NeedsView`] when the database holds agents or items for the human.
     pub fn snapshot(self, view: &SnapshotView) -> Result<StateSnapshot, SnapshotError> {
-        self.read(view, None, None)
+        self.read(view, None, None, None)
     }
 
     /// The snapshot, and the cursor after its newest event, its agents described as `agents`
@@ -129,7 +173,7 @@ impl Reads<'_> {
         agents: &dyn AgentView,
         attention: Option<&dyn AttentionView>,
     ) -> Result<StateSnapshot, SnapshotError> {
-        self.read(view, Some(agents), attention)
+        self.read(view, Some(agents), attention, None)
     }
 
     fn read(
@@ -137,6 +181,7 @@ impl Reads<'_> {
         view: &SnapshotView,
         agents: Option<&dyn AgentView>,
         attention: Option<&dyn AttentionView>,
+        layers: Option<(&Gate, Fill<'_>)>,
     ) -> Result<StateSnapshot, SnapshotError> {
         let tx = self.0.unchecked_transaction()?;
         let reads = Reads(&tx);
@@ -149,7 +194,7 @@ impl Reads<'_> {
         if !needed.is_empty() {
             return Err(SnapshotError::NeedsView(needed));
         }
-        let snapshot = StateSnapshot {
+        let mut snapshot = StateSnapshot {
             epoch: reads.epoch()?,
             event_id: reads.latest_event_id()?,
             environments: crate::terminals::environments(&tx, &view.host)?,
@@ -167,19 +212,8 @@ impl Reads<'_> {
                 (),
             )?,
             shells: crate::terminals::shells(&tx, view)?,
-            tasks: rows(
-                &tx,
-                "SELECT id, title, state, owner_agent_id AS ownerAgentId,
-                   parent_task_id AS parentTaskId FROM tasks ORDER BY created_event_id",
-                (),
-            )?,
-            assignments: rows(
-                &tx,
-                "SELECT id, task_id AS taskId, agent_session_id AS agentId, role,
-                   parent_assignment_id AS parentAssignmentId, state, end_reason AS endReason
-                 FROM assignments ORDER BY created_event_id",
-                (),
-            )?,
+            tasks: Vec::new(),
+            assignments: Vec::new(),
             notices: notices(&tx)?,
             observed: rows(
                 &tx,
@@ -192,6 +226,9 @@ impl Reads<'_> {
                 [OBSERVED_KEPT],
             )?,
         };
+        if let Some((gate, fill)) = layers {
+            fill(&LayerReads { db: &tx, gate }, &mut snapshot).map_err(SnapshotError::Layer)?;
+        }
         tx.finish()?;
         Ok(snapshot)
     }
