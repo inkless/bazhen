@@ -2,10 +2,10 @@ import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useRef } from "react";
 import { useToast } from "../../shell/toasts.tsx";
+import { refusalOf } from "../../subjects/refusal.ts";
 import { type ShellRow, useShell, useShellActions } from "../../subjects/shells.ts";
 import { useClock } from "../live.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
-import { refusalOf } from "./refusal.ts";
 import { ShellDetails, type ShellDetailsProps } from "./ShellDetails.tsx";
 
 const TICK_MS = 30_000;
@@ -68,9 +68,7 @@ function OneShell({ id, now }: Props) {
           "Rename",
           () => actions.rename(row, actions.newKey(), name),
           (error) =>
-            refusalOf(error, id).code === "invalid_request"
-              ? { answer: failureOf(error) }
-              : undefined,
+            refusalOf(error).code === "invalid_request" ? { answer: failureOf(error) } : undefined,
         )
       }
       onClose={(confirmed) =>
@@ -78,10 +76,11 @@ function OneShell({ id, now }: Props) {
           "Close",
           () => actions.close(row, actions.newKey(), { confirmed }),
           (error) => {
-            const { code, program } = refusalOf(error, id);
+            const { code, busy } = refusalOf(error);
             // Taken, though nothing yet proves the shell ended: its row goes on to say so.
             if (code === "server_unconfirmed") return { answer: null };
-            return code === "busy" && program !== null ? { answer: program } : undefined;
+            const program = busy.find((shell) => shell.terminalId === id)?.program;
+            return code === "busy" && program !== undefined ? { answer: program } : undefined;
           },
         )
       }

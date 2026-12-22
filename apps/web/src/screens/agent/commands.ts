@@ -1,4 +1,4 @@
-import { BusyShell } from "@bazhen/protocol/web";
+import type { BusyShell } from "@bazhen/protocol/web";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "../../shell/toasts.tsx";
 import {
@@ -7,6 +7,7 @@ import {
   type ShellRow,
   useAgentActions,
 } from "../../subjects/agent.ts";
+import { refusalOf } from "../../subjects/refusal.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import type { CloseRequest } from "./CloseAgent.tsx";
 
@@ -14,15 +15,6 @@ type Commanded = Pick<AgentCard, "id" | "name" | "state" | "generation">;
 
 /** Where an agent stands: a command that landed has moved it once this changes. */
 const placeOf = ({ state, generation }: Commanded) => `${state}:${generation}`;
-
-const BusyShells = BusyShell.array();
-
-/** What a refusal is acted on by: the daemon's code, and the programs a `busy` one found running. */
-function refusalOf(error: unknown): { code: unknown; busy: readonly BusyShell[] } {
-  const problem: unknown = Reflect.get(Object(error), "problem");
-  const busy = BusyShells.safeParse(Reflect.get(Object(problem), "busy"));
-  return { code: Reflect.get(Object(problem), "code"), busy: busy.success ? busy.data : [] };
-}
 
 /** The programs refused closes found, and the rows of its shells as the last one was refused. */
 type Found = { generation: number | null; busy: readonly BusyShell[]; rows: readonly ShellRow[] };
