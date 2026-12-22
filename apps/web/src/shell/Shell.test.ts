@@ -2,6 +2,8 @@
 import { type ReactNode, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { fakeHost } from "../host/host.fixture.ts";
+import { HostContext } from "../host/hooks.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
 import { useRailHead } from "./RailLists.tsx";
 import { RAIL_STOP } from "./rail-stop.ts";
@@ -56,9 +58,8 @@ function openShell(path: string, screens = SCREENS, rail?: ReactNode) {
   const root = createRoot(container);
   roots.push(root);
   const fake = fakeSubjects();
-  act(() =>
-    root.render(createElement(fake.Provide, null, createElement(Shell, { screens, rail }))),
-  );
+  const page = createElement(fake.Provide, null, createElement(Shell, { screens, rail }));
+  act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
   /** What the centre shows: the screen's, or the shell's own not-found state. */
   const centre = () =>
     (container.querySelector("main output") ?? container.querySelector("main .empty-state"))
@@ -452,7 +453,14 @@ const anywhere = (name: string) => regions(document.body).filter((region) => reg
 const ONE_AGENT = {
   fields: { liveCount: 1, endedCount: 0 },
   lists: {
-    groups: [],
+    groups: [
+      {
+        id: "grp_lark",
+        environmentId: wireId("env", 1),
+        project: "lark",
+        agentIds: [wireId("agent", 1)],
+      },
+    ],
     agents: [
       {
         id: wireId("agent", 1),

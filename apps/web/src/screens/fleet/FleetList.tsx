@@ -2,8 +2,8 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
+import { projectName } from "../../shell/project.tsx";
 import { useRailHead } from "../../shell/RailLists.tsx";
-import type { AgentListGroup } from "../../subjects/fleet.ts";
 import { RenameAgentForm } from "../agent/RenameAgent.tsx";
 import { AgentLine } from "./AgentLine.tsx";
 import { useHeldOrder } from "./hold.ts";
@@ -11,7 +11,7 @@ import { type FleetRow, changedAt, since } from "./line.ts";
 import { useLineKeys } from "./line-keys.ts";
 import "./fleet.css";
 
-/** The ended agents, the newest first, as far as they are asked for. */
+/** Every project's ended agents, the newest first, as far as they are asked for. */
 export type EndedAgents = {
   /** How many have ended in all; null when that can't be read. */
   count: number | null;
@@ -38,33 +38,36 @@ type LineProps = {
 };
 
 export type FleetListProps = LineProps & {
-  groups: readonly Pick<AgentListGroup, "id" | "project" | "agentIds">[];
+  /** The project they are of; undefined when none is known. */
+  project: string | undefined;
   agents: readonly FleetRow[];
-  /** How many agents are live in all, shown or not; null when that can't be read. */
+  /** How many of all projects' live agents were read, and how many are live; null when that can't be read. */
+  read: number;
   liveCount: number | null;
   ended: EndedAgents;
   /** Gives why the name is refused, or null once `agent` is renamed. */
   onRename: (agent: FleetRow, name: string) => Promise<string | null>;
 };
 
-/** The rail's agents: the live under the project each is of, then the ended on request. */
+/** The rail's agents: one project's live ones, then every project's ended ones on request. */
 export function FleetList({
-  groups,
+  project,
   agents,
+  read,
   liveCount,
   ended,
   onRename,
   ...lineProps
 }: FleetListProps) {
   const id = useId();
-  const complete = agents.length === liveCount;
-  const shown = useHeldOrder({ groups, agents, complete, ended: ended.lines });
-  const listed = [...shown.projects.flatMap(({ lines }) => lines), ...shown.ended];
+  const complete = read === liveCount;
+  const shown = useHeldOrder({ agents, complete, ended: ended.lines });
+  const listed = [...shown.live, ...shown.ended];
   const keys = useLineKeys(listed, lineProps.current);
   const head = useRailHead();
-  const more = liveCount === null || agents.length < liveCount;
+  const more = liveCount === null || read < liveCount;
 
-  const lines = (list: readonly FleetRow[], labelledBy: string) => (
+  const lines = (list: readonly FleetRow[], labelledBy: string, named = false) => (
     <ul aria-labelledby={labelledBy}>
       {list.map((line) => (
         <li key={line.id}>
@@ -81,6 +84,7 @@ export function FleetList({
             <AgentLine
               line={line}
               taskTitle={lineProps.titles.get(line.id)}
+              project={named ? projectName(line.project) : undefined}
               delta={since(changedAt(line), lineProps.now)}
               current={line.id === lineProps.current}
               tabStop={line.id === keys.stop}
@@ -103,7 +107,7 @@ export function FleetList({
       <header className="fleet-list-head">
         {/* What waits takes the head's place, as a row of its own would move the lines. */}
         <h2 id={id} className={shown.updates > 0 ? "visually-hidden" : undefined}>
-          Agents
+          {project ?? "Agents"}
         </h2>
         {shown.updates > 0 ? (
           <Button
@@ -118,36 +122,35 @@ export function FleetList({
             {`${shown.updates} ${shown.updates === 1 ? "update" : "updates"} held while you look · Re-sort`}
           </Button>
         ) : (
-          <span className="fleet-list-count">{`${agents.length}${more ? " shown" : " live"}`}</span>
+          <span className="fleet-list-count">{countOf(agents.length, more)}</span>
         )}
         {head}
       </header>
-      {shown.projects.map((project) => (
-        <section key={project.id} aria-labelledby={`${id}-${project.id}`}>
-          <h3 id={`${id}-${project.id}`} className="fleet-list-project">
-            {project.project}
-          </h3>
-          {lines(project.lines, `${id}-${project.id}`)}
-        </section>
-      ))}
-      {liveCount === 0 && shown.projects.length === 0 && (
-        <p className="fleet-list-note">No agents are running.</p>
+      {shown.live.length > 0 && lines(shown.live, id)}
+      {complete && shown.live.length === 0 && (
+        <p className="fleet-list-note">
+          {liveCount === 0 ? "No agents are running." : "No agents are running in this project."}
+        </p>
       )}
       {more && (
         <p className="fleet-list-note">
           {liveCount === null
             ? "More agents may be live: how many are can't be read."
-            : `${agents.length} of ${liveCount} live agents are shown.`}
+            : `More may be live here: ${read} of all projects' ${liveCount} live agents were read.`}
         </p>
       )}
       {(ended.count !== 0 || ended.asked > 0) && (
         <Ended {...ended} shown={shown.ended.length}>
-          {(labelledBy) => shown.ended.length > 0 && lines(shown.ended, labelledBy)}
+          {(labelledBy) => shown.ended.length > 0 && lines(shown.ended, labelledBy, true)}
         </Ended>
       )}
     </section>
   );
 }
+
+/** How many agents the head counts: those shown, when others may be live. */
+const countOf = (n: number, more: boolean) =>
+  more ? `${n} shown` : `${n} ${n === 1 ? "agent" : "agents"}`;
 
 type EndedProps = Omit<EndedAgents, "lines"> & {
   /** How many lines `children` draws. */
@@ -173,7 +176,9 @@ function Ended({ count, asked, shown, loading, problem, children, ...actions }: 
   return (
     <section ref={box} aria-labelledby={id}>
       <div className="fleet-list-ended">
-        <h3 id={id}>{count === null ? "Ended" : `${count} ended`}</h3>
+        <h3 id={id}>
+          {count === null ? "Ended in all projects" : `${count} ended in all projects`}
+        </h3>
         <Button size="sm" variant="quiet" aria-expanded={asked > 0} onPress={onToggle}>
           {asked === 0 ? "Show ended" : "Hide ended"}
         </Button>

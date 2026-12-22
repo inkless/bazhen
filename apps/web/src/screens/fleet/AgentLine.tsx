@@ -9,6 +9,8 @@ export type AgentLineProps = {
   line: FleetLine;
   /** The title of the task it works on, when it has one to show. */
   taskTitle?: string | undefined;
+  /** Its project, where the list holds more than one's. */
+  project?: string | undefined;
   /** How long since it last said something new, as `since` writes it. */
   delta: string;
   /** The agent open in the centre. */
@@ -22,13 +24,14 @@ export type AgentLineProps = {
 /**
  * One agent in the fleet, at a glance: its lamp, what it works on, how long since it last said
  * something new, its headline, and how full its context is. Its button's label is the title it
- * shows, then the agent and its state in words, so what a speech user reads off the line names it;
+ * shows, then the agent, its project and its state in words, so what a speech user reads off the line names it;
  * the button stretches over the whole line, and the headline and context are its description. The
  * context in words is hidden, as the meter is named on its own; a description still reads it.
  */
 export const AgentLine = memo(function AgentLine({
   line,
   taskTitle: task,
+  project,
   delta,
   current = false,
   tabStop = true,
@@ -38,8 +41,12 @@ export const AgentLine = memo(function AgentLine({
   const { lamp, word } = lampOf(line);
   const role = roleMark(line.role);
   const context = line.contextUsedPercent;
-  const sub = [task === undefined ? null : line.label, role].filter((part) => part !== null);
-  const said = [task === undefined ? null : line.label, word].filter((part) => part !== null);
+  const sub = [task === undefined ? null : line.label, project ?? null, role].filter(
+    (part) => part !== null,
+  );
+  const said = [task === undefined ? null : line.label, project ?? null, word].filter(
+    (part) => part !== null,
+  );
   const described = [
     line.headline === null ? null : `${id}-headline`,
     context === null ? null : `${id}-context`,

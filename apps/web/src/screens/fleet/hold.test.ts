@@ -5,10 +5,9 @@ import type { FleetRow } from "./line.ts";
 
 const rows = (...ids: string[]) => ids.map((id) => fleetLine(id));
 
-/** A fleet whose one project lists `agents`, all that are live, with `ended` after it. */
+/** A list of `agents`, none live left out, with `ended` after them. */
 const fleet = (agents: FleetRow[], ended: FleetRow[] = []): Fleet => ({
   complete: true,
-  groups: [{ id: "g", project: "lark", agentIds: agents.map(({ id }) => id) }],
   agents,
   ended,
 });
@@ -17,8 +16,8 @@ const ids = (lines: readonly FleetRow[]) => lines.map(({ id }) => id).join("");
 
 /** What a list draws of `now` while it holds `held`: its live ids, its ended ids, and its count. */
 function drawn(now: Fleet, held: Fleet | null) {
-  const { projects, ended, updates } = arrange(now, held);
-  return [ids(projects.flatMap(({ lines }) => lines)), ids(ended), updates];
+  const { live, ended, updates } = arrange(now, held);
+  return [ids(live), ids(ended), updates];
 }
 
 describe("changesBetween", () => {
@@ -50,8 +49,8 @@ describe("arrange", () => {
 
   it("says in a held place what the agent says now, ended ones included", () => {
     const now = fleet([fleetLine("a", { needsYou: true })], [fleetLine("b", { state: "closed" })]);
-    const { projects } = arrange(now, fleet(rows("a", "b")));
-    const said = projects.flatMap(({ lines }) => lines.map((l) => [l.id, l.needsYou, l.state]));
+    const { live } = arrange(now, fleet(rows("a", "b")));
+    const said = live.map((l) => [l.id, l.needsYou, l.state]);
     expect(said).toEqual([
       ["a", true, "running"],
       ["b", false, "closed"],
@@ -62,7 +61,7 @@ describe("arrange", () => {
     const held = fleet([fleetLine("a"), fleetLine("b", { needsYou: true })]);
     const now = fleet(rows("a"));
     const states = [now, { ...now, complete: false }].map((one) =>
-      arrange(one, held).projects.flatMap(({ lines }) => lines.map(({ state }) => state)),
+      arrange(one, held).live.map(({ state }) => state),
     );
     expect(states).toEqual([
       ["running", "ended"],

@@ -1,0 +1,122 @@
+/* The mockup's project button and its rows. A long name is cut, so the bar keeps its other ways. */
+.project-switcher {
+  display: flex;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+
+.project-switcher > .button {
+  min-inline-size: 0;
+}
+
+.project-switcher .button-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-inline-size: 0;
+}
+
+.project-switcher-name {
+  overflow: hidden;
+  min-inline-size: 0;
+  max-inline-size: 240px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-switcher-count,
+.project-row-agents {
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.project-needs {
+  flex: none;
+  padding: var(--space-2) var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--color-tone-attention-solid);
+  color: var(--color-tone-attention-on-solid);
+  font: var(--typography-caption-bold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+}
+
+/* On a compact window it heads the rail, across it, and as tall as a finger needs. */
+.bz-shell-rail > .project-switcher > .button {
+  inline-size: 100%;
+  min-block-size: 44px;
+}
+
+.bz-shell-rail > .project-switcher .project-switcher-name {
+  flex: 1;
+  max-inline-size: none;
+  text-align: start;
+}
+
+.project-list {
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.project-list > li + li {
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+}
+
+.project-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 52px;
+  padding: var(--space-8);
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.project-row:hover {
+  background: var(--color-surface-hover);
+}
+
+.project-row[aria-current] {
+  background: var(--color-surface-selected);
+}
+
+.project-row:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.project-row-mark {
+  flex: none;
+  inline-size: 16px;
+  color: var(--color-accent);
+}
+
+.project-row-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+}
+
+.project-none {
+  margin: var(--space-12) 0 0;
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+@media (forced-colors: active) {
+  .project-row:focus-visible {
+    outline-color: Highlight;
+  }
+}

@@ -1,49 +1,31 @@
 import { useState } from "react";
 import { useRailPointed } from "../../shell/RailLists.tsx";
-import type { AgentListGroup } from "../../subjects/fleet.ts";
 import type { FleetRow } from "./line.ts";
 
-type Group = Pick<AgentListGroup, "id" | "project" | "agentIds">;
-
-/** The agents of a list: the live by group, and the ended. */
+/** The agents of a list: the live, in order, and the ended. */
 export type Fleet = {
-  readonly groups: readonly Group[];
   readonly agents: readonly FleetRow[];
-  /** Whether `agents` are all that are live, so that one not among them has ended. */
+  /** Whether no live agent is left out of `agents`, so that one gone from them has ended. */
   readonly complete: boolean;
   readonly ended: readonly FleetRow[];
 };
 
-type Project = Pick<Group, "id" | "project"> & { readonly lines: readonly FleetRow[] };
-
 /** How a list draws a fleet, and how many agents aren't yet where they belong in it. */
 export type Arranged = {
-  readonly projects: readonly Project[];
+  readonly live: readonly FleetRow[];
   readonly ended: readonly FleetRow[];
   readonly updates: number;
 };
 
 const byId = (rows: readonly FleetRow[]) => new Map(rows.map((row) => [row.id, row]));
 
-/** The groups with their agents' rows as `row` gives them, leaving out a group with none. */
-const projectsOf = (groups: readonly Group[], row: (id: string) => FleetRow | undefined) =>
-  groups
-    .map(({ id, project, agentIds }) => ({
-      id,
-      project,
-      lines: agentIds.flatMap((one) => row(one) ?? []),
-    }))
-    .filter(({ lines }) => lines.length > 0);
+const idsOf = (rows: readonly FleetRow[]) => rows.map(({ id }) => id);
 
-/** Each line's place: the group it is in and its agent. */
-const placesOf = (projects: readonly Project[]) =>
-  projects.flatMap(({ id, lines }) => lines.map((line) => `${id} ${line.id}`));
-
-/** The most of `places` that keep their order in `now`: a longest increasing run of positions. */
-function settled(places: readonly string[], now: readonly string[]): number {
-  const at = new Map(now.map((place, i) => [place, i]));
+/** The most of `ids` that keep their order in `now`: a longest increasing run of positions. */
+function settled(ids: readonly string[], now: readonly string[]): number {
+  const at = new Map(now.map((id, i) => [id, i]));
   const ends: number[] = [];
-  for (const position of places.flatMap((place) => at.get(place) ?? [])) {
+  for (const position of ids.flatMap((id) => at.get(id) ?? [])) {
     const found = ends.findIndex((end) => end >= position);
     ends[found === -1 ? ends.length : found] = position;
   }
@@ -53,7 +35,7 @@ function settled(places: readonly string[], now: readonly string[]): number {
 /** How many agents came, went or moved between two orders, one that moved counting once. */
 export function changesBetween(before: readonly string[], now: readonly string[]): number {
   const kept = new Set(now);
-  const both = before.filter((place) => kept.has(place)).length;
+  const both = before.filter((id) => kept.has(id)).length;
   return before.length + now.length - both - settled(before, now);
 }
 
@@ -65,16 +47,11 @@ export function changesBetween(before: readonly string[], now: readonly string[]
  */
 export function arrange(now: Fleet, held: Fleet | null): Arranged {
   const live = byId(now.agents);
-  const current = projectsOf(now.groups, (id) => live.get(id));
-  if (held === null) return { projects: current, ended: now.ended, updates: 0 };
+  if (held === null) return { live: now.agents, ended: now.ended, updates: 0 };
   const past = byId(now.ended);
-  const was = byId(held.agents);
-  const gone = (id: string) => {
-    const row = was.get(id);
-    return row !== undefined && now.complete ? { ...row, state: "ended" as const } : row;
-  };
-  const projects = projectsOf(held.groups, (id) => live.get(id) ?? past.get(id) ?? gone(id));
-  const drawn = new Set(projects.flatMap(({ lines }) => lines.map((line) => line.id)));
+  const gone = (row: FleetRow) => (now.complete ? { ...row, state: "ended" as const } : row);
+  const lines = held.agents.map((row) => live.get(row.id) ?? past.get(row.id) ?? gone(row));
+  const drawn = new Set(idsOf(lines));
   const wasPast = byId(held.ended);
   const last = now.ended.findLastIndex((row) => wasPast.has(row.id));
   const ended = [
@@ -83,13 +60,12 @@ export function arrange(now: Fleet, held: Fleet | null): Arranged {
   ];
   for (const row of ended) drawn.add(row.id);
   const waiting = now.ended.filter((row) => !drawn.has(row.id)).length;
-  const updates = changesBetween(placesOf(projects), placesOf(current)) + waiting;
-  return { projects, ended, updates };
+  const updates = changesBetween(idsOf(lines), idsOf(now.agents)) + waiting;
+  return { live: lines, ended, updates };
 }
 
 /** The order of `fleet`, as text two orders are compared by. */
-const orderOf = ({ groups, ended }: Fleet) =>
-  JSON.stringify([groups.map(({ id, agentIds }) => [id, agentIds]), ended.map(({ id }) => id)]);
+const orderOf = ({ agents, ended }: Fleet) => JSON.stringify([idsOf(agents), idsOf(ended)]);
 
 /**
  * `now` arranged, its order held while a pointer is over the rail, and a way to take the new one.

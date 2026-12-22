@@ -35,11 +35,14 @@ const KEY = "bazhen.project";
 
 const NONE: readonly Project[] = [];
 
+/** What a project is called, as a launch may give it no name. */
+export const projectName = (project: string) => (project === "" ? "No project" : project);
+
 const projectsOf = ({ groups, agents }: Fleet): readonly Project[] => {
   const byId = new Map(agents.map((agent) => [agent.id, agent]));
   return groups.map(({ id, project, agentIds }) => ({
     id,
-    name: project === "" ? "No project" : project,
+    name: projectName(project),
     agents: agentIds.flatMap((agent) => byId.get(agent) ?? []),
   }));
 };

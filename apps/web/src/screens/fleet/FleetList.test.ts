@@ -15,12 +15,6 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-const group = (project: string, ...agentIds: string[]) => ({
-  id: `g-${project}`,
-  project,
-  agentIds,
-});
-
 const TITLES: ReadonlyMap<string, string> = new Map();
 const onOpen = () => undefined;
 const onRename = () => Promise.resolve(null);
@@ -37,20 +31,22 @@ const ended: EndedAgents = {
 
 /** Draws the list, and draws it again with what `show` changes. */
 function draw(
-  props: Pick<FleetListProps, "groups" | "agents"> & Partial<FleetListProps>,
+  props: Pick<FleetListProps, "agents"> & Partial<FleetListProps>,
   head: ReactNode = null,
 ) {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   roots.push(root);
   const show = (over: Partial<FleetListProps> = {}) => {
-    const all = { liveCount: props.agents.length, titles: TITLES, now: NOW, current: undefined };
+    const { agents } = { ...props, ...over };
+    const all = { project: "lark", agents, read: agents.length, liveCount: agents.length };
+    const line = { titles: TITLES, now: NOW, current: undefined, onOpen };
     act(() =>
       root.render(
         createElement(
           RailLists,
           { head },
-          createElement(FleetList, { ...all, ended, onOpen, onRename, ...props, ...over }),
+          createElement(FleetList, { ...all, ...line, ended, onRename, ...props, ...over }),
         ),
       ),
     );
@@ -80,24 +76,41 @@ const marked = (container: HTMLElement) =>
   container.querySelector<HTMLElement>("[data-rail-stop]") ?? container;
 
 describe("FleetList", () => {
-  it("lists each project's agents under it, in the daemon's order", () => {
-    const { container } = draw({
-      groups: [group("wren", "c", "a"), group("lark", "b")],
-      agents: ["a", "b", "c"].map((id) => fleetLine(id)),
+  it("heads its project's agents with its name and how many there are, in the daemon's order", () => {
+    const { show, texts } = draw({ agents: ["c", "a"].map((id) => fleetLine(id)) });
+    const seen = [texts(".fleet-list-head"), texts(".agent-line-title")];
+    show({ agents: [fleetLine("a")] });
+    seen.push(texts(".fleet-list-head"));
+    show({ read: 5, liveCount: 9 });
+    seen.push(texts(".fleet-list-head"));
+    expect(seen).toEqual([["lark2 agents"], ["c", "a"], ["lark1 agent"], ["lark2 shown"]]);
+  });
+
+  it("names the project of each ended agent, and of no live one", () => {
+    const { container, texts } = draw({
+      agents: [fleetLine("a")],
+      ended: {
+        ...ended,
+        count: 2,
+        asked: 20,
+        lines: [
+          fleetLine("b", { state: "closed", project: "wren" }),
+          fleetLine("c", { state: "closed", project: "" }),
+        ],
+      },
     });
-    const listed = [...container.querySelectorAll("section section")].map((section) => [
-      section.querySelector("h3")?.textContent,
-      ...[...section.querySelectorAll(".agent-line-title")].map((e) => e.textContent),
-    ]);
-    expect(listed).toEqual([
-      ["wren", "c", "a"],
-      ["lark", "b"],
+    const names = [...container.querySelectorAll(".agent-line-open")].map((e) =>
+      e.getAttribute("aria-label"),
+    );
+    expect([texts("h3"), names, texts(".agent-line-sub")]).toEqual([
+      ["2 ended in all projects"],
+      ["a, working", "b, wren, closed", "c, No project, closed"],
+      ["wren", "No project"],
     ]);
   });
 
   it("titles an agent by its task where it has one", () => {
     const { texts } = draw({
-      groups: [group("lark", "a", "b")],
       agents: [fleetLine("a"), fleetLine("b")],
       titles: new Map([["b", "Merge the log"]]),
     });
@@ -107,22 +120,24 @@ describe("FleetList", () => {
   it("counts an agent's age from its headline or its lamp, the later", () => {
     const old = { text: "x", at: ago(600) };
     const { texts } = draw({
-      groups: [group("lark", "a", "b")],
       agents: [fleetLine("a"), fleetLine("b", { headline: old })],
     });
     expect(texts(".agent-line-delta")).toEqual(["12s", "4m"]);
   });
 
-  it("says none runs only when it knows that none does", () => {
-    const { show, texts } = draw({ groups: [], agents: [] });
+  it("says none runs only when it knows that none does, and where", () => {
+    const { show, texts } = draw({ agents: [] });
     const said = [texts("p")];
-    show({ liveCount: 2 });
+    show({ read: 2, liveCount: 2 });
+    said.push(texts("p"));
+    show({ read: 1, liveCount: 2 });
     said.push(texts("p"));
     show({ liveCount: null });
     said.push(texts("p"));
     expect(said).toEqual([
       ["No agents are running."],
-      ["0 of 2 live agents are shown."],
+      ["No agents are running in this project."],
+      ["More may be live here: 1 of all projects' 2 live agents were read."],
       ["More agents may be live: how many are can't be read."],
     ]);
   });
@@ -131,7 +146,7 @@ describe("FleetList", () => {
     const drawn: string[] = [];
     const still = { headline: null, stateChangedAt: ago(240) };
     const agents = [fleetLine("a"), fleetLine("b", still)].map((line) => watched(line, drawn));
-    const { show } = draw({ groups: [group("lark", "a", "b")], agents });
+    const { show } = draw({ agents });
     drawn.length = 0;
     show({ now: NOW + 1000 });
     expect([...new Set(drawn)]).toEqual(["a"]);
@@ -141,7 +156,7 @@ describe("FleetList", () => {
     const drawn: string[] = [];
     const a = watched(fleetLine("a"), drawn);
     const b = watched(fleetLine("b"), drawn);
-    const { show } = draw({ groups: [group("lark", "a", "b")], agents: [a, b] });
+    const { show } = draw({ agents: [a, b] });
     drawn.length = 0;
     show({ agents: [a, watched(fleetLine("b", { needsYou: true }), drawn)] });
     expect([...new Set(drawn)]).toEqual(["b"]);
@@ -149,7 +164,6 @@ describe("FleetList", () => {
 
   it("is one tab stop over the live and the ended agents, marked for the fleet's key", () => {
     const { container } = draw({
-      groups: [group("lark", "a", "b")],
       agents: [fleetLine("a"), fleetLine("b")],
       ended: { ...ended, count: 1, asked: 20, lines: [fleetLine("c", { state: "closed" })] },
       current: "c",
@@ -163,13 +177,10 @@ describe("FleetList", () => {
 
   it("keeps what the shell puts in its head, whether or not an order waits there", () => {
     const [a, b] = [fleetLine("a"), fleetLine("b")];
-    const { show, texts, point } = draw(
-      { groups: [group("lark", "a", "b")], agents: [a, b] },
-      createElement("output", null, "Keys"),
-    );
+    const { show, texts, point } = draw({ agents: [a, b] }, createElement("output", null, "Keys"));
     const seen = [texts(".fleet-list-head output")];
     point("pointerover");
-    show({ groups: [group("lark", "b", "a")], agents: [b, a] });
+    show({ agents: [b, a] });
     seen.push(texts(".fleet-list-head :is(button, output)"));
     expect(seen).toEqual([["Keys"], ["1 update held while you look · Re-sort", "Keys"]]);
   });
@@ -177,11 +188,10 @@ describe("FleetList", () => {
   it("holds its order while the rail is pointed at, until Re-sort, which gives focus to a line", () => {
     const [a, b] = [fleetLine("a"), fleetLine("b")];
     const { container, show, texts, point } = draw({
-      groups: [group("lark", "a", "b")],
       agents: [a, b],
     });
     point("pointerover");
-    show({ groups: [group("lark", "b", "a")], agents: [b, a] });
+    show({ agents: [b, a] });
     const button = container.querySelector<HTMLElement>(".fleet-list-head button");
     const seen = [button?.textContent, texts(".agent-line-title")];
     act(() => button?.click());
@@ -201,13 +211,13 @@ describe("FleetList", () => {
 
   it("keeps what it held once the pointer leaves, until the order next changes", () => {
     const [a, b] = [fleetLine("a"), fleetLine("b")];
-    const { show, texts, point } = draw({ groups: [group("lark", "a", "b")], agents: [a, b] });
+    const { show, texts, point } = draw({ agents: [a, b] });
     point("pointerover");
-    show({ groups: [group("lark", "b", "a")], agents: [b, a] });
+    show({ agents: [b, a] });
     point("pointerout");
     const seen = [texts(".agent-line-title"), texts(".fleet-list-head button").length];
     const c = fleetLine("c");
-    show({ groups: [group("lark", "c", "b", "a")], agents: [c, b, a], liveCount: 3 });
+    show({ agents: [c, b, a], liveCount: 3 });
     seen.push(texts(".agent-line-title"), texts(".fleet-list-head button").length);
     expect(seen).toEqual([["a", "b"], 1, ["c", "b", "a"], 0]);
   });

@@ -2,7 +2,11 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { fakeHost } from "../../host/host.fixture.ts";
+import { HostContext } from "../../host/hooks.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
+import { ProjectsProvider } from "../project.tsx";
+import { type Groups, projectsBody } from "../projects.fixture.ts";
 import { navigate } from "../router.tsx";
 import { AgentKeys } from "./AgentKeys.tsx";
 import { AppKeysProvider } from "./AppKeys.tsx";
@@ -15,37 +19,20 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-const wire = (n: number) => ({
-  id: wireId("agent", n),
-  label: `lark-${n}`,
-  name: `lark-${n}`,
-  project: "lark",
-  harness: "claude-code",
-  state: "running",
-  activity: null,
-  needsYou: false,
-  shells: { total: 0, busy: 0 },
-  startOverdueAt: null,
-  headline: null,
-  stateChangedAt: "2026-12-20T10:00:00.000Z",
-  contextUsedPercent: null,
-  role: null,
-});
-
-/** The keys over a fleet of the agents numbered `live`, in that order. */
-function fleet(...live: number[]) {
+/** The keys over the live agents of `groups`. */
+function fleets(...groups: Groups) {
   const fake = fakeSubjects();
   const root = createRoot(document.createElement("div"));
   roots.push(root);
   const keys = createElement(AppKeysProvider, null, createElement(AgentKeys));
-  act(() => root.render(createElement(fake.Provide, null, keys)));
-  act(() =>
-    fake.view(1, {
-      fields: { liveCount: live.length, endedCount: 0 },
-      lists: { groups: [], agents: live.map(wire), ended: [] },
-    }),
-  );
+  const projects = createElement(ProjectsProvider, null, keys);
+  const page = createElement(fake.Provide, null, projects);
+  act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
+  act(() => fake.view(1, projectsBody(groups)));
 }
+
+const fleet = (...live: number[]) =>
+  fleets(...(live.length === 0 ? [] : [["lark", live] as const]));
 
 /** Presses Mod+`key`, giving whether the app took it, and the page's path after. */
 function mod(key: "ArrowUp" | "ArrowDown") {
@@ -63,6 +50,13 @@ describe("AgentKeys", () => {
     act(() => navigate({ name: "agent", id: wireId("agent", 1) }));
     const paths = [mod("ArrowDown"), mod("ArrowDown"), mod("ArrowUp"), mod("ArrowUp")];
     expect(paths.map(([, path]) => path)).toEqual([at(3), at(2), at(3), at(1)]);
+  });
+
+  it("goes round inside the project of the agent open", () => {
+    fleets(["lark", [1, 2]], ["fern", [3, 4]]);
+    act(() => navigate({ name: "agent", id: wireId("agent", 4) }));
+    const paths = [mod("ArrowDown"), mod("ArrowDown"), mod("ArrowUp"), mod("ArrowUp")];
+    expect(paths.map(([, path]) => path)).toEqual([at(3), at(4), at(3), at(4)]);
   });
 
   it("starts at the first going on and the last going back, from a page of no agent", () => {

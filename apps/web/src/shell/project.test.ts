@@ -6,6 +6,7 @@ import { fakeHost } from "../host/host.fixture.ts";
 import { HostContext } from "../host/hooks.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
 import { type Projects, ProjectsProvider, useProjects } from "./project.tsx";
+import { type Groups, projectsBody } from "./projects.fixture.ts";
 import { navigate } from "./router.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -14,40 +15,6 @@ const roots: Root[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) act(() => root.unmount());
   window.history.replaceState(null, "", "/");
-});
-
-const agent = (n: number, project: string) => ({
-  id: wireId("agent", n),
-  label: `${project}-${n}`,
-  name: `${project}-${n}`,
-  project,
-  harness: "claude-code",
-  state: "running",
-  activity: "working",
-  needsYou: false,
-  shells: { total: 0, busy: 0 },
-  startOverdueAt: null,
-  headline: null,
-  stateChangedAt: "2026-12-20T10:00:00.000Z",
-  contextUsedPercent: null,
-  role: null,
-});
-
-type Groups = readonly (readonly [project: string, agents: readonly number[]])[];
-
-/** The fleet view with these projects, in this order, and the agents of each by number. */
-const fleet = (groups: Groups) => ({
-  fields: { liveCount: groups.flatMap(([, ns]) => ns).length, endedCount: 0 },
-  lists: {
-    groups: groups.map(([project, ns]) => ({
-      id: `grp_${project}`,
-      environmentId: wireId("env", 1),
-      project,
-      agentIds: ns.map((n) => wireId("agent", n)),
-    })),
-    agents: groups.flatMap(([project, ns]) => ns.map((n) => agent(n, project))),
-    ended: [],
-  },
 });
 
 /** A page of its own on `host`, which keeps what the person chose from one to the next. */
@@ -75,7 +42,7 @@ function open(host = fakeHost()) {
   );
   return {
     host,
-    show: (...groups: Groups) => act(() => fake.view(1, fleet(groups))),
+    show: (...groups: Groups) => act(() => fake.view(1, projectsBody(groups))),
     pick: (project: string) => act(() => seen.at(-1)?.pick(`grp_${project}`)),
     current: () => seen.at(-1)?.current?.name,
     projects: () => seen.at(-1)?.projects.map(({ name, agents }) => [name, agents.length]),

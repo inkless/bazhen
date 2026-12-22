@@ -1,4 +1,4 @@
-/* The rail's agents: a head, then each project over its lines. */
+/* The rail's agents: the current project's name and count, then its lines. */
 .fleet-list ul {
   margin: 0;
   padding: 0;
@@ -19,21 +19,24 @@
 }
 
 .fleet-list-head h2 {
+  overflow: hidden;
+  min-inline-size: 0;
   margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font: var(--typography-label);
   letter-spacing: var(--typography-label-letter-spacing);
 }
 
-.fleet-list :is(.fleet-list-count, .fleet-list-note, .fleet-list-project, .fleet-list-ended h3) {
+.fleet-list :is(.fleet-list-count, .fleet-list-note, .fleet-list-ended h3) {
   margin: 0;
   color: var(--color-text-muted);
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);
 }
 
-.fleet-list-project {
-  padding: var(--space-8) var(--space-8) var(--space-2);
-  overflow-wrap: anywhere;
+.fleet-list-count {
+  flex: none;
 }
 
 .fleet-list-note {
