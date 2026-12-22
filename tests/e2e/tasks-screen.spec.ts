@@ -26,9 +26,7 @@ test("the Tasks screen moves a task as an agent takes it and it is finished, and
   await expect(available).toContainText(title);
 
   await act(`/v1/tasks/${taskId}/assign`, { agentId, role: "worker" });
-  const held = page
-    .getByRole("main")
-    .getByRole("link", { name: new RegExp(`^${title}\\s*, ${name}, `) });
+  const held = page.getByRole("main").getByRole("link", { name: `${title}, ${name}, ` });
   await expect(held).toBeVisible();
   await expect(available).not.toContainText(title);
   await held.click();

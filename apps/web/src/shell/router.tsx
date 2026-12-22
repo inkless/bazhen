@@ -45,19 +45,25 @@ export function navigateFromHere(): (route: Route) => void {
 const inPlace = (e: MouseEvent) =>
   e.button === 0 && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
-export type RouteLinkProps = PropsWithChildren<{ to: Route; className?: string }>;
+export type RouteLinkProps = PropsWithChildren<{
+  to: Route;
+  className?: string;
+  /** What it is read out as, where its text isn't enough; it starts with that text. */
+  label?: string;
+}>;
 
 /**
  * A link to `to`: a real `href`, so it opens in a new tab or window as any link does, and a plain
  * click goes there in place. It is marked the current page while the page is there.
  */
-export function RouteLink({ to, className, children }: RouteLinkProps) {
+export function RouteLink({ to, className, label, children }: RouteLinkProps) {
   const href = pathOf(to);
   const here = usePath() === href;
   return (
     <a
       href={href}
       className={className}
+      aria-label={label}
       aria-current={here ? "page" : undefined}
       onClick={(e) => {
         if (!inPlace(e)) return;

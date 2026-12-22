@@ -71,7 +71,7 @@ describe("TasksScreen", () => {
     act(() => fake.view(subOf("agents"), FLEET));
     expect([drawn(), errors()]).toEqual([
       [
-        ["Needs you", "Sync, lark-1, needs you"],
+        ["Needs you", "Sync"],
         ["In progress"],
         ["Available", "Import"],
         ["Finished, last 24 hours"],

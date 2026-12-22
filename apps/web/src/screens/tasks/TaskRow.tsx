@@ -23,9 +23,12 @@ export function TaskRow({ row, now, withProject = false }: TaskRowProps) {
       {lead === null ? (
         <span className="task-row-title">{row.title}</span>
       ) : (
-        <RouteLink to={{ name: "agent", id: lead.agentId }} className="task-row-title">
+        <RouteLink
+          to={{ name: "agent", id: lead.agentId }}
+          className="task-row-title"
+          label={`${row.title}, ${who ?? ""}, ${lead.word}`}
+        >
           {row.title}
-          <span className="visually-hidden">{`, ${who ?? ""}, ${lead.word}`}</span>
         </RouteLink>
       )}
       <span className="task-row-under">
