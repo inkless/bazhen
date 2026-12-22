@@ -98,3 +98,25 @@ fn serves_the_human_the_tasks_view_with_a_task_they_finished() -> Res<()> {
     assert_eq!(shown, [(Some(json!(task)), Some(json!("done")))]);
     Ok(())
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn serves_the_human_the_folders_they_used_the_latest_first() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let daemon = Daemon::start()?;
+    daemon.program(&["sh", "-c", "exec sleep 600"])?;
+    daemon.open_shell(json!({ "cwd": "/" }))?;
+    let read: ViewResponse = daemon
+        .call("GET", "/v1/views/recent_folders", None::<&()>)?
+        .json()?;
+    let shown: Vec<_> = read
+        .body
+        .lists()
+        .get("folders")
+        .into_iter()
+        .flatten()
+        .map(|row| row.get("folder").cloned())
+        .collect();
+    assert_eq!(shown, [Some(json!("/")), Some(json!(daemon.work()))]);
+    Ok(())
+}

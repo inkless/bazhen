@@ -34,7 +34,7 @@ impl Reads<'_> {
         for shell in shells.into_iter().skip(shell_count.saturating_sub(shown)) {
             let label = row_text(folder_name(&shell.cwd));
             folders
-                .entry((label, shell.cwd.clone()))
+                .entry((label, trimmed(&shell.cwd).to_owned()))
                 .or_default()
                 .push(shell);
         }
@@ -97,9 +97,18 @@ fn folder_name(cwd: &str) -> &str {
         .unwrap_or(cwd)
 }
 
-/// A folder's id: stable for the whole folder, and saying nothing of it, since ids may be logged.
-fn folder_id(cwd: &str) -> String {
-    Sha256::digest(cwd)
+/// `cwd` with no trailing slash, which names the same folder; only the root is all slash.
+fn trimmed(cwd: &str) -> &str {
+    match cwd.trim_end_matches('/') {
+        "" => "/",
+        folder => folder,
+    }
+}
+
+/// A folder's id: stable for the whole folder, a trailing slash or not, and saying nothing of it,
+/// since ids may be logged.
+pub(super) fn folder_id(cwd: &str) -> String {
+    Sha256::digest(trimmed(cwd))
         .iter()
         .take(8)
         .fold(String::from("dir_"), |mut id, byte| {

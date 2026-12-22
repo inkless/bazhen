@@ -134,6 +134,32 @@ fn lists_every_shell_not_closed_linked_or_not_in_its_folder_the_folders_by_label
 }
 
 #[test]
+fn groups_a_folder_with_a_trailing_slash_as_one_under_the_id_recent_folders_gives_it() {
+    let f = Fixture::new("shells-slash");
+    f.shell(1, "/w/a", "running", false);
+    f.shell(2, "/w/a/", "running", false);
+
+    let shells = f.view(100);
+
+    let recent = f
+        .store
+        .reads()
+        .recent_folders(bazhen_protocol::views::RecentFoldersArgs { shown: 20 })
+        .unwrap();
+    let ids = |folder: &str| {
+        let row = recent.lists.folders.iter().find(|row| row.folder == folder);
+        row.map(|row| (row.id.clone(), 2))
+    };
+    let grouped: Vec<_> = shells
+        .lists
+        .folders
+        .iter()
+        .map(|folder| Some((folder.id.clone(), folder.shell_ids.len())))
+        .collect();
+    assert_eq!(grouped, [ids("/w/a")]);
+}
+
+#[test]
 fn shows_the_newest_opened_as_many_as_shown_and_counts_every_shell() {
     let f = Fixture::new("shells-shown");
     let shells: Vec<String> = (1..=25)

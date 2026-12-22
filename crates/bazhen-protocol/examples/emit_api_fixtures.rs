@@ -69,8 +69,9 @@ use bazhen_protocol::text::{
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentPage, KeysArgs, KeysView, NeedsYouArgs,
-    NeedsYouView, ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView,
-    ShellPage, ViewClientFrame, ViewResponse, ViewServerFrame,
+    NeedsYouView, RecentFoldersArgs, RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse,
+    ShellArgs, ShellListArgs, ShellListView, ShellPage, ViewClientFrame, ViewResponse,
+    ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -202,6 +203,8 @@ const MESSAGES: &[Message] = &[
     message("AgentListView", read::<AgentListView>),
     message("KeysArgs", read::<KeysArgs>),
     message("KeysView", read::<KeysView>),
+    message("RecentFoldersArgs", read::<RecentFoldersArgs>),
+    message("RecentFoldersView", read::<RecentFoldersView>),
     message("ShellArgs", read::<ShellArgs>),
     message("ShellPage", read::<ShellPage>),
     message("ShellListArgs", read::<ShellListArgs>),
