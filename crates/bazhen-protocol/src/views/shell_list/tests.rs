@@ -30,6 +30,7 @@ fn tells_a_row_in_debug_by_its_id_and_state_never_its_name_label_or_folders() {
         "id": "term_019000000000700080000000000000a1",
         "environmentId": "env_019000000000700080000000000000e1",
         "state": "running",
+        "generation": 2,
         "linkedAgentId": null,
         "name": "s3cret",
         "label": "s3cret · s3cret",

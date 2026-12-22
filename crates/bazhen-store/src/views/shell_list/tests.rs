@@ -241,6 +241,25 @@ fn shows_whether_a_shell_is_still_opening_started_given_up_or_can_type_its_line_
 }
 
 #[test]
+fn shows_the_generation_a_close_or_a_restart_of_a_shell_names() {
+    let f = Fixture::new("shells-generation");
+    f.shell(1, "/w", "running", false);
+    let replaced = f.shell(2, "/w", "running", false);
+    f.sql(&format!(
+        "UPDATE terminals SET generation = 3 WHERE id = '{replaced}'"
+    ));
+
+    let generations: Vec<u64> = f
+        .view(100)
+        .lists
+        .shells
+        .iter()
+        .map(|row| row.generation)
+        .collect();
+    assert_eq!(generations, [0, 3]);
+}
+
+#[test]
 fn keeps_a_body_of_the_defaults_within_its_budget_however_many_shells_are_open() {
     let f = Fixture::new("shells-defaults");
     for n in 1..=300 {

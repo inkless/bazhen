@@ -70,6 +70,7 @@ fn list_row(shell: Shell) -> ShellListRow {
         id: shell.id,
         environment_id: shell.environment_id,
         state: shell.state,
+        generation: shell.generation,
         linked_agent_id: shell.linked_agent_id,
         name: shell.name.as_deref().map(row_text),
         label: row_text(&label),

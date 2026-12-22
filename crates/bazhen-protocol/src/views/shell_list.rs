@@ -80,6 +80,9 @@ pub struct ShellListRow {
     pub id: TerminalId,
     pub environment_id: EnvironmentId,
     pub state: TerminalState,
+    /// Which of its PTYs it is on, as a close or a restart of it names, so one pressed on a row
+    /// since replaced is refused.
+    pub generation: u64,
     #[cfg_attr(
         feature = "schema",
         schemars(with = "crate::schema::Required<AgentId>")

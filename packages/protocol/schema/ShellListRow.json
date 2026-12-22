@@ -29,6 +29,12 @@
       "pattern": "^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
       "type": "string"
     },
+    "generation": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
     "givenUp": {
       "type": "boolean"
     },
@@ -93,6 +99,7 @@
     "id",
     "environmentId",
     "state",
+    "generation",
     "linkedAgentId",
     "name",
     "label",
