@@ -48,9 +48,9 @@ export const LongName = () => <Switcher groups={[[LONG, [1]]]} />;
 
 /** Open: three projects, one with no name, the current one marked. */
 export const Open = () => (
-  <Overlaid>
-    <Pressed names={["Project: lark 2 agents 1 needs you"]}>
+  <Pressed names={["Project: lark 2 agents 1 needs you"]} until=".project-filter input:focus">
+    <Overlaid>
       <Switcher groups={THREE} />
-    </Pressed>
-  </Overlaid>
+    </Overlaid>
+  </Pressed>
 );

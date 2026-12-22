@@ -10,8 +10,8 @@ export default {
 
 /** The close asked for, naming what runs in the shells that close with it. */
 export const Asked = () => (
-  <Overlaid>
-    <Pressed names={["Close…"]}>
+  <Pressed names={["Close…"]}>
+    <Overlaid>
       <CloseAgent
         agent={{ name: "lark-3", state: "running" }}
         shells={SHELLS}
@@ -20,6 +20,6 @@ export const Asked = () => (
         isDisabled={false}
         onClose={() => undefined}
       />
-    </Pressed>
-  </Overlaid>
+    </Overlaid>
+  </Pressed>
 );

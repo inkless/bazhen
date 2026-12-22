@@ -486,12 +486,14 @@ fake host, and subjects over a client with no daemon that answers each view it o
 says and each action as `answer` says, so the screen is given no props a story alone would use. A
 state only a press reaches, such as an action in flight or refused, is drawn by pressing it:
 `Pressed` in the story kit presses the buttons it names once they have drawn, and is `aria-busy`
-until a turn after the last press. What draws only after a delay, such as a skeleton, is wrapped in
-`ShownOnce`, `aria-busy` until it shows, so it is never shot blank. So is an answer that draws in a
-render of its own, such as a refusal, which can come after `Pressed` is done. Both boxes are
-`visibility: hidden` while busy, so only the state a story ends in is ever painted. A frame
-painted half-way leaves Chrome re-rastering part of a tile over it, and an edge can then shade one
-way or the other from run to run.
+until a turn after the last press; `until` has it wait for a selector too, such as a dialog's field
+once it has focus, which comes a frame after the dialog draws. What draws only after a delay, such
+as a skeleton, is wrapped in `ShownOnce`, `aria-busy` until it shows, so it is never shot blank. So
+is an answer that draws in a render of its own, such as a refusal, which can come after `Pressed` is
+done. Both boxes are at `opacity: 0` while busy, so only the state a story ends in is ever painted.
+A frame painted half-way leaves Chrome re-rastering part of a tile over it, and an edge can then
+shade one way or the other from run to run. An overlay is hidden with them only if it mounts inside:
+`Overlaid` goes in the box, not around it.
 
 The index shows one group at a time, the stories that share a title, each drawn once at the width
 the sidebar leaves. The address's hash picks it: `#button` is the group, and `#button--variants` the
