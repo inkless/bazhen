@@ -2,20 +2,21 @@
 //! file of the same name replaces one whole.
 
 use crate::role_file::{RoleSource, parse_role};
+use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RoleDefinition;
 
 use crate::template::{Kind, Template};
 
 /// Bazhen's roles, by key, as [`bazhen_protocol::roles::BUILTIN_ROLES`] orders them.
-const ROLES: [(&str, &str); 4] = [
-    (
-        "coordinator",
-        include_str!("../config/roles/coordinator.md"),
-    ),
+const ROLES: [(&str, &str); 3] = [
     ("lead", include_str!("../config/roles/lead.md")),
     ("worker", include_str!("../config/roles/worker.md")),
     ("reviewer", include_str!("../config/roles/reviewer.md")),
 ];
+
+/// The roles Bazhen shipped once under another key, each with its key now: whoever was given one
+/// then holds the role it became.
+const RENAMES: [(&str, &str); 1] = [("coordinator", "lead")];
 
 const PROMPTS: [(Kind, &str); 4] = [
     (Kind::Fleet, include_str!("../config/prompts/fleet.md")),
@@ -43,6 +44,14 @@ pub(crate) fn roles() -> Vec<RoleDefinition> {
         .collect()
 }
 
+/// Bazhen's renamed roles, as a role book takes them.
+pub(crate) fn renames() -> Vec<(Role, Role)> {
+    RENAMES
+        .iter()
+        .filter_map(|(old, now)| Some((Role::parse(old)?, Role::parse(now)?)))
+        .collect()
+}
+
 /// Bazhen's prompt of `kind`. One that doesn't parse is a bug in Bazhen, which a test here
 /// catches: at run time it is logged and says nothing.
 pub(crate) fn prompt(kind: Kind) -> Template {
@@ -64,6 +73,20 @@ mod tests {
     fn ships_every_built_in_role_parsed_in_the_protocol_s_order() {
         let keys: Vec<String> = roles().iter().map(|r| r.key.as_str().to_owned()).collect();
         assert_eq!(keys, bazhen_protocol::roles::BUILTIN_ROLES);
+    }
+
+    #[test]
+    fn renames_only_keys_it_no_longer_ships_each_to_a_role_it_does() {
+        let shipped = bazhen_protocol::roles::BUILTIN_ROLES;
+        let renames = renames();
+        assert_eq!(renames.len(), RENAMES.len());
+        for (old, now) in renames {
+            assert_eq!(
+                [&old, &now].map(|key| shipped.contains(&key.as_str())),
+                [false, true],
+                "{old} to {now}"
+            );
+        }
     }
 
     #[test]

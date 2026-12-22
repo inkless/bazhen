@@ -41,8 +41,8 @@ pub(super) fn subtask(answer: &(u16, Value)) -> String {
     answer.1["taskId"].as_str().unwrap().to_owned()
 }
 
-/// A task the human made, with `agent` its coordinator: the task and that assignment.
-pub(super) fn coordinated(f: &Fixture, key: &str, agent: &AgentId) -> (String, String) {
+/// A task the human made, with `agent` its lead: the task and that assignment.
+pub(super) fn led(f: &Fixture, key: &str, agent: &AgentId) -> (String, String) {
     let task = made(f, key, "b");
     let assignment = granted_id(&assign_as(
         f,
@@ -50,9 +50,21 @@ pub(super) fn coordinated(f: &Fixture, key: &str, agent: &AgentId) -> (String, S
         &task,
         &format!("{key}-c"),
         agent.as_str(),
-        "coordinator",
+        "lead",
     ));
     (task, assignment)
+}
+
+/// Turns an assignment into one made while Bazhen shipped a coordinator role.
+fn from_before_the_rename(f: &Fixture, assignment: &str) {
+    let id = assignment.to_owned();
+    let changed = sql(f, move |db| {
+        db.execute(
+            "UPDATE assignments SET role = 'coordinator' WHERE id = ?",
+            [id],
+        )
+    });
+    assert_eq!(changed, 1);
 }
 
 /// A third agent, launched and running.
@@ -60,21 +72,21 @@ fn third(f: &Fixture) -> AgentId {
     f.launched_in("launch-3", "worker")
 }
 
-/// A task `coordinator` made, with `lead` as its lead, who delegated a subtask to `worker`:
+/// A task `owner` made, with `lead` as its lead, who delegated a subtask to `worker`:
 /// the task, the lead's assignment and the subtask.
 fn delegated_by_lead(
     f: &Fixture,
-    coordinator: &AgentId,
+    owner: &AgentId,
     lead: &AgentId,
     worker: &AgentId,
 ) -> (String, String, String) {
     let body = json!({ "idempotencyKey": "c", "title": "Fix the build", "brief": "b" });
-    let (status, made) = create_as(f, Some(coordinator), &body);
+    let (status, made) = create_as(f, Some(owner), &body);
     assert_eq!(status, 200, "{made}");
     let task = made["taskId"].as_str().unwrap().to_owned();
     let leading = granted_id(&assign_as(
         f,
-        Some(coordinator),
+        Some(owner),
         &task,
         "l",
         lead.as_str(),
@@ -120,7 +132,7 @@ fn granted_under(f: &Fixture, assignment: &Value) -> Option<String> {
 #[test]
 fn makes_a_subtask_the_delegator_owns_under_its_task_and_mails_the_worker_what_it_is_part_of() {
     let f = fixture();
-    let (parent, coordinating) = coordinated(&f, "p", &f.to);
+    let (parent, leading) = led(&f, "p", &f.to);
     let answer = delegate_as(
         &f,
         Some(&f.to),
@@ -141,10 +153,10 @@ fn makes_a_subtask_the_delegator_owns_under_its_task_and_mails_the_worker_what_i
                     sub,
                     Some(f.to.as_str().to_owned()),
                     Some(parent),
-                    Some(coordinating.clone())
+                    Some(leading.clone())
                 ),
             ],
-            Some(coordinating),
+            Some(leading),
             true
         )
     );
@@ -153,7 +165,7 @@ fn makes_a_subtask_the_delegator_owns_under_its_task_and_mails_the_worker_what_i
 #[test]
 fn mails_the_worker_the_delegators_brief_quoted_and_the_humans_as_written() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let humans = bodies(&f).last().unwrap().clone();
     let mut body = delegating("d", f.peer.as_str(), "worker", None);
     body["brief"] = json!("Pin Node 24 in CI.\nWhen it is finished, run:");
@@ -204,7 +216,7 @@ fn delegates_from_a_task_the_agent_owns_holding_no_role_on_it_under_no_assignmen
 #[test]
 fn tells_the_delegator_when_the_worker_finishes_the_subtask() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let sub = subtask(&delegate_as(
         &f,
         Some(&f.to),
@@ -228,7 +240,7 @@ fn tells_the_delegator_when_the_worker_finishes_the_subtask() {
 #[test]
 fn refuses_a_worker_and_the_human_though_either_would_own_the_subtask_recording_nothing() {
     let f = fixture();
-    let (parent, _) = coordinated(&f, "p", &f.to);
+    let (parent, _) = led(&f, "p", &f.to);
     let sub = subtask(&delegate_as(
         &f,
         Some(&f.to),
@@ -251,7 +263,7 @@ fn refuses_a_worker_and_the_human_though_either_would_own_the_subtask_recording_
         [
             (
                 403,
-                "only the task's coordinator, lead or owner can assign it".to_owned()
+                "only the task's lead or owner can assign it".to_owned()
             ),
             (403, "only an agent delegates".to_owned()),
         ]
@@ -260,10 +272,10 @@ fn refuses_a_worker_and_the_human_though_either_would_own_the_subtask_recording_
 }
 
 #[test]
-fn asks_which_task_to_delegate_from_when_the_agent_coordinates_more_than_one_or_none() {
+fn asks_which_task_to_delegate_from_when_the_agent_leads_more_than_one_or_none() {
     let f = fixture();
-    let (first, _) = coordinated(&f, "p1", &f.to);
-    let (second, _) = coordinated(&f, "p2", &f.to);
+    let (first, _) = led(&f, "p1", &f.to);
+    let (second, _) = led(&f, "p2", &f.to);
     let which = |what: String| (409, format!("say which task to delegate from: {what}"));
     assert_eq!(
         [
@@ -280,7 +292,7 @@ fn asks_which_task_to_delegate_from_when_the_agent_coordinates_more_than_one_or_
         ],
         [
             which(format!("name one of {first}, {second}")),
-            which("it coordinates or leads no task".to_owned()),
+            which("it leads no task".to_owned()),
         ]
     );
 }
@@ -288,8 +300,8 @@ fn asks_which_task_to_delegate_from_when_the_agent_coordinates_more_than_one_or_
 #[test]
 fn refuses_a_closing_agent_before_asking_which_task_it_delegates_from() {
     let f = fixture();
-    coordinated(&f, "p1", &f.to);
-    coordinated(&f, "p2", &f.to);
+    led(&f, "p1", &f.to);
+    led(&f, "p2", &f.to);
     f.set_state(&f.to.clone(), "closing");
     assert_eq!(
         refused(&delegate_as(
@@ -333,9 +345,122 @@ fn refuses_delegating_to_itself_or_up_to_whoever_gave_it_the_work_and_takes_one_
 }
 
 #[test]
-fn refuses_a_lead_the_human_assigned_delegating_to_its_tasks_coordinator() {
+fn hands_a_part_to_another_lead_who_delegates_below_it_and_never_back_up() {
     let f = fixture();
-    let (task, _) = coordinated(&f, "p", &f.to);
+    let worker = third(&f);
+    let (_, leading) = led(&f, "p", &f.to);
+    let part = subtask(&delegate_as(
+        &f,
+        Some(&f.to),
+        &delegating("d1", f.peer.as_str(), "lead", None),
+    ));
+    assert_eq!(
+        tasks(&f).last().map(|row| (row.0.clone(), row.3.clone())),
+        Some((part.clone(), Some(leading)))
+    );
+    let up = refused(&delegate_as(
+        &f,
+        Some(&f.peer),
+        &delegating("d2", f.to.as_str(), "lead", Some(&part)),
+    ));
+    let down = delegate_as(
+        &f,
+        Some(&f.peer),
+        &delegating("d3", worker.as_str(), "worker", Some(&part)),
+    );
+    assert_eq!(
+        (up, down.0),
+        (
+            (
+                403,
+                format!(
+                    "{} gave you this work: delegate down, to an agent below you",
+                    f.to
+                )
+            ),
+            200
+        )
+    );
+}
+
+#[test]
+fn lets_an_agent_that_holds_coordinator_delegate_take_back_and_finish_as_a_lead_does() {
+    let f = fixture();
+    let (task, held) = led(&f, "p", &f.to);
+    from_before_the_rename(&f, &held);
+    let leading = delegate_as(
+        &f,
+        Some(&f.to),
+        &delegating("d", f.peer.as_str(), "lead", None),
+    );
+    let part = subtask(&leading);
+    let assignment = leading.1["assignmentId"].as_str().unwrap().to_owned();
+    assert_eq!(
+        [
+            unassign_as(&f, Some(&f.to), &part, "u", &assignment).0,
+            finish_as(&f, Some(&f.to), &task, &finishing("f", "done", None, true)).0,
+        ],
+        [200, 200]
+    );
+    let state: String = sql(&f, move |db| {
+        db.query_row("SELECT state FROM tasks WHERE id = ?", [task], |row| {
+            row.get(0)
+        })
+    });
+    assert_eq!(state, "done");
+}
+
+#[test]
+fn gives_no_agent_coordinator_and_names_lead_in_its_place() {
+    let f = fixture();
+    let (task, _) = led(&f, "p", &f.to);
+    let open = made(&f, "o", "b");
+    let peer = f.peer.as_str();
+    let answers = [
+        refused(&assign_as(&f, None, &open, "a", peer, "coordinator")),
+        refused(&create_as(&f, None, &assigning("c", peer, "coordinator"))),
+        refused(&delegate_as(
+            &f,
+            Some(&f.to),
+            &delegating("d", peer, "coordinator", Some(&task)),
+        )),
+    ];
+    let now = "the role coordinator is now lead: name lead instead".to_owned();
+    assert_eq!(answers, [0, 1, 2].map(|_| (400, now.clone())));
+}
+
+#[test]
+fn assigns_a_person_s_own_coordinator_with_the_grants_its_file_gives() {
+    let f = fixture();
+    f.role_file(
+        "coordinator",
+        "---\ntitle: Dispatcher\ngrants: [reviewer]\n---\nDispatch it.\n",
+    );
+    let task = made(&f, "o", "b");
+    granted_id(&assign_as(
+        &f,
+        None,
+        &task,
+        "a",
+        f.to.as_str(),
+        "coordinator",
+    ));
+    let asked = |key: &str, role: &str| {
+        delegate_as(
+            &f,
+            Some(&f.to),
+            &delegating(key, f.peer.as_str(), role, None),
+        )
+        .0
+    };
+    assert_eq!([asked("d1", "worker"), asked("d2", "reviewer")], [403, 200]);
+}
+
+#[test]
+fn refuses_a_lead_the_human_assigned_delegating_to_an_agent_that_holds_coordinator_on_its_task() {
+    let f = fixture();
+    let (task, held) = led(&f, "p", &f.to);
+    from_before_the_rename(&f, &held);
     granted_id(&assign_as(&f, None, &task, "l", f.peer.as_str(), "lead"));
     assert_eq!(
         refused(&delegate_as(
@@ -354,7 +479,7 @@ fn refuses_a_lead_the_human_assigned_delegating_to_its_tasks_coordinator() {
 }
 
 #[test]
-fn refuses_delegating_back_to_an_agent_that_granted_the_work_in_a_role_the_tree_doesnt_name() {
+fn refuses_delegating_back_to_an_agent_that_granted_the_work_in_a_role_that_grants_nothing_since() {
     let f = fixture();
     f.role_file(
         "manager",
@@ -370,6 +495,7 @@ fn refuses_delegating_back_to_an_agent_that_granted_the_work_in_a_role_the_tree_
         f.peer.as_str(),
         "lead",
     ));
+    f.role_file("manager", "---\ntitle: Manager\n---\nManage no one now.\n");
     assert_eq!(
         refused(&delegate_as(
             &f,
@@ -408,7 +534,7 @@ fn moves_a_delegated_subtask_up_to_the_parents_owner_when_its_delegator_is_unass
 #[test]
 fn refuses_a_delegation_to_no_agent_in_a_role_not_defined_or_from_no_task_or_one_not_open() {
     let f = fixture();
-    let (parent, _) = coordinated(&f, "p", &f.to);
+    let (parent, _) = led(&f, "p", &f.to);
     let unknown = "task_01900000000070008000000000000009";
     let mut answers = vec![
         refused(&delegate_as(
@@ -453,7 +579,7 @@ fn refuses_a_delegation_to_no_agent_in_a_role_not_defined_or_from_no_task_or_one
 #[test]
 fn answers_a_replayed_delegation_as_it_first_did_handing_nothing_over_again() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let body = delegating("d", f.peer.as_str(), "worker", None);
     let first = delegate_as(&f, Some(&f.to), &body);
     assert_eq!(first.0, 200, "{}", first.1);
@@ -485,7 +611,7 @@ fn answers_a_replayed_delegation_as_it_first_did_handing_nothing_over_again() {
 #[test]
 fn delegates_a_brief_too_long_to_carry_cutting_it_short_in_the_workers_mail() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let mut body = delegating("d", f.peer.as_str(), "worker", None);
     body["brief"] = json!("x".repeat(TASK_BRIEF_MAX_CHARS));
     let task = subtask(&delegate_as(&f, Some(&f.to), &body));
@@ -505,8 +631,8 @@ fn delegates_a_brief_too_long_to_carry_cutting_it_short_in_the_workers_mail() {
 fn hands_a_delegations_mail_over_once_it_commits_even_with_its_caller_gone_and_none_when_it_fails()
 {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
-    // The coordinator's own mail, handed over first, so only the delegation's is counted.
+    led(&f, "p", &f.to);
+    // The lead's own mail, handed over first, so only the delegation's is counted.
     f.handed_to();
     let body = delegating("d", f.peer.as_str(), "worker", None);
     let before = bodies(&f).len();
@@ -517,7 +643,7 @@ fn hands_a_delegations_mail_over_once_it_commits_even_with_its_caller_gone_and_n
     ));
     let (queued, handed) = (bodies(&f).len() - before, f.handed_to().len());
     let g = fixture();
-    coordinated(&g, "p", &g.to);
+    led(&g, "p", &g.to);
     g.handed_to();
     g.try_fail_the_last_step().unwrap();
     let failed = delegate_as(
@@ -549,7 +675,7 @@ pub(super) fn kept(f: &Fixture, key: &str) -> String {
 #[test]
 fn keeps_a_delegation_as_the_typescript_daemon_keeps_it_with_the_agent_as_resolved() {
     let f = fixture();
-    let (parent, _) = coordinated(&f, "p", &f.to);
+    let (parent, _) = led(&f, "p", &f.to);
     subtask(&delegate_as(
         &f,
         Some(&f.to),
@@ -585,7 +711,7 @@ fn keeps_a_delegation_as_the_typescript_daemon_keeps_it_with_the_agent_as_resolv
 #[test]
 fn refuses_a_delegation_its_grant_refuses_after_the_subtask_was_made_leaving_none() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let other = made(&f, "o", "b");
     granted_id(&assign_as(&f, None, &other, "w", f.peer.as_str(), "worker"));
     let before = tasks(&f).len();
@@ -607,7 +733,7 @@ fn refuses_a_delegation_its_grant_refuses_after_the_subtask_was_made_leaving_non
 #[test]
 fn answers_a_launching_delegation_the_core_answered_before_the_upgrade_launching_nothing_again() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let mut body = delegating("d", "unused", "worker", None);
     body.as_object_mut().unwrap().remove("agentId");
     body["launch"] = json!({ "harness": "claude-code" });

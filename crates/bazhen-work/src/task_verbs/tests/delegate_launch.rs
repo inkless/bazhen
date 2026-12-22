@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use axum::response::Response;
 
-use super::delegate::{coordinated, delegate_as, delegating, kept, subtask, tasks};
+use super::delegate::{delegate_as, delegating, kept, led, subtask, tasks};
 use bazhen_daemon::testing::HeldCreates;
 
 use super::*;
@@ -168,7 +168,7 @@ async fn until_waiting(f: &Fixture, id: &AgentId, asked: &tokio::task::JoinHandl
 #[test]
 fn launches_one_in_the_delegators_directory_recording_who_launched_it_and_mails_it_the_brief() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let answer = delegate_as(&f, Some(&f.to), &launching("d", "worker", None));
     let worker = assignee(&f, &answer);
     let (by, cwd, _, _) = launched(&f, &worker);
@@ -194,7 +194,7 @@ fn launches_one_in_the_delegators_directory_recording_who_launched_it_and_mails_
 #[test]
 fn launches_and_delegates_once_for_a_repeated_request_the_cap_notwithstanding() {
     let f = limited(1, 3);
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let body = launching("d", "worker", None);
     let first = delegate_as(&f, Some(&f.to), &body);
     assert_eq!(first.0, 200, "{}", first.1);
@@ -208,7 +208,7 @@ fn launches_and_delegates_once_for_a_repeated_request_the_cap_notwithstanding() 
 #[test]
 fn refuses_past_the_cap_of_open_agents_it_launched_until_one_closes() {
     let f = limited(1, 3);
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let first = assignee(
         &f,
         &delegate_as(&f, Some(&f.to), &launching("d1", "worker", None)),
@@ -243,7 +243,7 @@ fn refuses_past_the_cap_of_open_agents_it_launched_until_one_closes() {
 #[test]
 fn refuses_past_the_terminal_budget_launching_and_delegating_nothing() {
     let f = fixture_on(pull(), LaunchLimits::default(), 2);
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let before = (agents(&f), tasks(&f).len());
     let answer = delegate_as(&f, Some(&f.to), &launching("d", "worker", None));
     assert_eq!(
@@ -259,7 +259,7 @@ fn refuses_past_the_terminal_budget_launching_and_delegating_nothing() {
 #[test]
 fn refuses_an_agent_that_was_itself_launched_as_deep_as_launches_may_go() {
     let f = limited(5, 1);
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let answer = delegate_as(&f, Some(&f.to), &launching("d1", "lead", None));
     let lead = assignee(&f, &answer);
     let sub = subtask(&answer);
@@ -281,7 +281,7 @@ fn refuses_an_agent_that_was_itself_launched_as_deep_as_launches_may_go() {
 #[test]
 fn launches_nothing_for_a_delegation_it_would_refuse_anyway() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let count = agents(&f);
     assert_eq!(
         (
@@ -295,7 +295,7 @@ fn launches_nothing_for_a_delegation_it_would_refuse_anyway() {
         (
             (
                 409,
-                "say which task to delegate from: it coordinates or leads no task".to_owned()
+                "say which task to delegate from: it leads no task".to_owned()
             ),
             count
         )
@@ -313,7 +313,7 @@ fn handed_back(f: &Fixture) -> (usize, Option<String>, Option<String>) {
 #[test]
 fn leaves_its_delegator_the_subtask_of_a_launch_that_failed_to_start_its_assignment_ended() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     f.refuse_creates();
     let answer = delegate_as(&f, Some(&f.to), &launching("d", "worker", None));
     assert_eq!(
@@ -333,7 +333,7 @@ fn leaves_its_delegator_the_subtask_of_a_launch_that_failed_to_start_its_assignm
 #[test]
 fn launches_and_delegates_once_for_a_request_repeated_while_its_launch_starts() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let count = agents(&f);
     let held = hold(&f);
     let body = launching("d", "worker", None);
@@ -354,7 +354,7 @@ fn launches_and_delegates_once_for_a_request_repeated_while_its_launch_starts() 
 #[test]
 fn answers_a_request_repeated_while_its_launch_fails_as_failed_too() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let count = agents(&f);
     let held = hold(&f);
     f.refuse_creates();
@@ -377,7 +377,7 @@ fn answers_a_request_repeated_while_its_launch_fails_as_failed_too() {
 #[test]
 fn launches_for_a_brief_whose_mail_is_past_the_limit_cutting_it_short_in_the_mail() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     // The brief's mail to a running agent is as long as the one a launched agent gets.
     subtask(&delegate_as(
         &f,
@@ -420,7 +420,7 @@ fn launches_for_a_brief_whose_mail_is_past_the_limit_cutting_it_short_in_the_mai
 #[test]
 fn holds_the_cap_for_a_launch_still_on_its_way_so_two_at_once_cant_both_pass_it() {
     let f = limited(1, 3);
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let count = agents(&f);
     let held = hold(&f);
     let (first, second) = f.runtime.block_on(async {
@@ -455,7 +455,7 @@ fn holds_the_cap_for_a_launch_still_on_its_way_so_two_at_once_cant_both_pass_it(
 #[test]
 fn counts_a_launch_on_its_way_as_the_one_agent_it_records_not_twice() {
     let f = limited(2, 3);
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let held = hold(&f);
     let to = f.to.as_str().to_owned();
     let (starting, both) = f.runtime.block_on(async {
@@ -495,7 +495,7 @@ fn counts_a_launch_on_its_way_as_the_one_agent_it_records_not_twice() {
 #[test]
 fn launches_the_agent_under_the_name_the_delegation_asks_for() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let mut body = launching("d", "worker", None);
     body["launch"]["name"] = json!("notes");
     let worker = assignee(&f, &delegate_as(&f, Some(&f.to), &body));
@@ -532,7 +532,7 @@ fn delegating_in(f: &Fixture, mode: &str) {
 #[test]
 fn launches_its_agent_in_the_delegators_own_permission_mode_and_in_none_for_one_with_none() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let unmoded = assignee(
         &f,
         &delegate_as(&f, Some(&f.to), &launching("d1", "worker", None)),
@@ -551,7 +551,7 @@ fn launches_its_agent_in_the_delegators_own_permission_mode_and_in_none_for_one_
 #[test]
 fn refuses_a_delegation_to_a_harness_without_the_delegators_permission_mode_launching_nothing() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     delegating_in(&f, "plan");
     let count = agents(&f);
     let mut body = launching("d", "worker", None);
@@ -575,7 +575,7 @@ fn refuses_a_delegation_to_a_harness_without_the_delegators_permission_mode_laun
 #[test]
 fn launches_it_in_the_role_it_is_delegated_so_it_isnt_sent_that_roles_prompt_again() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let before = bodies(&f).len();
     let reviewer = assignee(
         &f,
@@ -597,7 +597,7 @@ fn launches_it_in_the_role_it_is_delegated_so_it_isnt_sent_that_roles_prompt_aga
 #[test]
 fn labels_the_agent_it_launches_with_the_role_and_the_subtask_it_is_delegated() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let answer = delegate_as(&f, Some(&f.to), &launching("d", "reviewer", None));
     let reviewer = assignee(&f, &answer);
     let labels: Vec<String> = sql(&f, move |db| {
@@ -612,7 +612,7 @@ fn labels_the_agent_it_launches_with_the_role_and_the_subtask_it_is_delegated() 
 #[test]
 fn tells_the_human_nothing_of_a_launch_whose_start_is_unknown_and_delegates_on_a_repeat() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     f.answer_creates_unknown();
     let body = launching("d", "worker", None);
     let first = delegate_as(&f, Some(&f.to), &body);
@@ -624,7 +624,7 @@ fn tells_the_human_nothing_of_a_launch_whose_start_is_unknown_and_delegates_on_a
 #[test]
 fn launches_and_delegates_for_a_caller_gone_while_its_agent_started() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let count = agents(&f);
     let held = hold(&f);
     let body = launching("d", "worker", None);
@@ -659,7 +659,7 @@ fn launches_and_delegates_for_a_caller_gone_while_its_agent_started() {
 #[test]
 fn answers_a_repeated_delegation_as_it_first_did_before_any_check() {
     let f = fixture();
-    let (parent, _) = coordinated(&f, "p", &f.to);
+    let (parent, _) = led(&f, "p", &f.to);
     let body = launching("d", "worker", Some(&parent));
     let first = delegate_as(&f, Some(&f.to), &body);
     assert_eq!(first.0, 200, "{}", first.1);
@@ -717,7 +717,7 @@ fn outside(root: &Path, dir: &str) -> (u16, String) {
 #[test]
 fn launches_it_in_the_delegators_directory_or_under_it_recorded_where_a_link_leads() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let root = root_of(&f, &f.to);
     std::fs::create_dir(root.join("sub")).unwrap();
     symlink(root.join("sub"), root.join("into-sub")).unwrap();
@@ -742,7 +742,7 @@ fn launches_it_in_the_delegators_directory_or_under_it_recorded_where_a_link_lea
 #[test]
 fn refuses_a_launch_outside_the_delegators_directory_launching_and_delegating_nothing() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let root = root_of(&f, &f.to);
     let home = root.parent().unwrap().to_owned();
     std::fs::create_dir(root.join("sub")).unwrap();
@@ -786,7 +786,7 @@ fn refuses_a_launch_outside_the_delegators_directory_launching_and_delegating_no
 #[test]
 fn judges_the_delegators_directory_by_where_it_leads_and_refuses_one_that_is_gone() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let root = root_of(&f, &f.to);
     let home = root.parent().unwrap().to_owned();
     std::fs::create_dir(root.join("sub")).unwrap();
@@ -833,7 +833,7 @@ fn judges_the_delegators_directory_by_where_it_leads_and_refuses_one_that_is_gon
 #[test]
 fn holds_an_agent_a_delegator_launched_to_its_own_narrower_directory_when_it_launches() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let root = root_of(&f, &f.to);
     std::fs::create_dir_all(root.join("sub/deeper")).unwrap();
     let child = assignee(
@@ -841,7 +841,7 @@ fn holds_an_agent_a_delegator_launched_to_its_own_narrower_directory_when_it_lau
         &delegate_as(&f, Some(&f.to), &launching_in("d1", &root.join("sub"))),
     );
     f.set_state(&child, "running");
-    coordinated(&f, "c", &child);
+    led(&f, "c", &child);
     let deeper = delegate_as(
         &f,
         Some(&child),
@@ -862,7 +862,7 @@ fn holds_an_agent_a_delegator_launched_to_its_own_narrower_directory_when_it_lau
 #[test]
 fn leaves_a_refused_launchs_key_free_for_one_asked_under_the_delegators_directory() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let root = root_of(&f, &f.to);
     std::fs::create_dir(root.join("sub")).unwrap();
     let wide = refused(&delegate_as(
@@ -915,7 +915,7 @@ fn launches_the_humans_agent_anywhere_recorded_as_asked() {
 #[test]
 fn refuses_a_launch_of_a_harness_not_run_here_launching_and_delegating_nothing() {
     let f = fixture();
-    coordinated(&f, "p", &f.to);
+    led(&f, "p", &f.to);
     let before = (agents(&f), tasks(&f).len());
     let mut codex = launching("d2", "worker", None);
     codex["launch"]["harness"] = json!("codex");

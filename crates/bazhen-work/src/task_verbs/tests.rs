@@ -533,7 +533,7 @@ fn refuses_an_agent_off_the_task_where_the_human_assigns_it() {
         [
             (
                 403,
-                Some("only the task's coordinator, lead or owner can assign it".to_owned())
+                Some("only the task's lead or owner can assign it".to_owned())
             ),
             (200, None)
         ]
@@ -724,11 +724,15 @@ fn grants_an_agents_subtask_under_the_assignment_it_delegates_from_and_its_own_u
 #[test]
 fn refuses_an_agents_subtask_assigning_a_role_its_role_on_the_parent_doesnt_grant() {
     let f = fixture();
+    f.role_file(
+        "manager",
+        "---\ntitle: Manager\ngrants: [worker]\n---\nManage it.\n",
+    );
     let parent = made(&f, "p", "b");
-    let lead = assign_as(&f, None, &parent, "a", f.peer.as_str(), "lead");
-    assert_eq!(lead.0, 200, "{}", lead.1);
+    let manager = assign_as(&f, None, &parent, "a", f.peer.as_str(), "manager");
+    assert_eq!(manager.0, 200, "{}", manager.1);
     f.handed_to();
-    let mut sub = assigning("s", f.to.as_str(), "lead");
+    let mut sub = assigning("s", f.to.as_str(), "reviewer");
     sub["parentTaskId"] = json!(parent);
     assert_eq!(
         (
@@ -736,7 +740,10 @@ fn refuses_an_agents_subtask_assigning_a_role_its_role_on_the_parent_doesnt_gran
             tasks_made(&f).len()
         ),
         (
-            (403, format!("agent {} can't make an agent lead", f.peer)),
+            (
+                403,
+                format!("agent {} can't make an agent reviewer", f.peer)
+            ),
             1
         )
     );
@@ -758,7 +765,7 @@ fn refuses_an_agents_subtask_under_a_task_it_neither_owns_nor_grants_on_making_n
         (
             (
                 403,
-                "only the task's coordinator, lead or owner can assign it".to_owned()
+                "only the task's lead or owner can assign it".to_owned()
             ),
             1
         )
@@ -1882,8 +1889,7 @@ fn refuses_what_it_cant_finish_recording_nothing() {
         [
             (
                 403,
-                "only its owner, coordinator, lead or the human can mark the task cancelled"
-                    .to_owned()
+                "only its owner, lead or the human can mark the task cancelled".to_owned()
             ),
             (409, "the task is already done".to_owned()),
             (
@@ -1987,10 +1993,7 @@ fn refuses_an_agent_that_cant_finish_where_the_human_can() {
         [
             (
                 403,
-                Some(
-                    "only its owner, coordinator, lead or the human can mark the task cancelled"
-                        .to_owned()
-                )
+                Some("only its owner, lead or the human can mark the task cancelled".to_owned())
             ),
             (200, None)
         ]

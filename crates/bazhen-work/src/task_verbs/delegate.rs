@@ -1,4 +1,4 @@
-//! `POST /v1/tasks/delegate`: part of a task an agent coordinates or leads, handed to another
+//! `POST /v1/tasks/delegate`: part of a task an agent leads, handed to another
 //! agent as a subtask the delegating agent owns.
 
 use std::collections::BTreeMap;
@@ -25,7 +25,7 @@ use bazhen_work_config::Snapshot;
 use rusqlite::OptionalExtension as _;
 use serde::Serialize;
 
-use super::{Grant, Granting, Under, answer, brief_of, check_caller, once_in, roles};
+use super::{Grant, Granting, Under, answer, brief_of, check_caller, check_role, once_in, roles};
 use crate::roles::role_labels;
 use crate::store::task_reads::TaskReads;
 use crate::store::tasks::{NewTask, create_task};
@@ -60,7 +60,7 @@ struct KeptDelegate<'a> {
 }
 
 /// `POST /v1/tasks/delegate`: makes a subtask the calling agent owns, under the task it names or
-/// the one task it coordinates or leads, and gives it to the agent named, by name or id, or to
+/// the one task it leads, and gives it to the agent named, by name or id, or to
 /// one it launches for it. Only an agent delegates.
 pub(crate) async fn delegate(
     State(core): State<RouteCore>,
@@ -265,9 +265,7 @@ fn prepare(
     launch: &Launching,
     book: &RoleBook,
 ) -> Result<Prepared, Granting> {
-    if book.get(&req.role).is_none() {
-        return Err(Granting::NoRole(req.role.clone()));
-    }
+    check_role(book, &req.role)?;
     let Delegation { by, parent, .. } =
         check_delegation(gated, caller, req.from_task_id.as_deref(), &req.role, book)?;
     // The subtask as its grant will tell it. Its id is as long as the one it will get, and names
@@ -321,7 +319,7 @@ struct Prepared {
 /// A subtask, as its delegating agent asks for it, and whom it goes to.
 struct Delegating<'a> {
     caller: Option<&'a AgentId>,
-    /// The parent asked for, which is otherwise the one task the caller coordinates or leads.
+    /// The parent asked for, which is otherwise the one task the caller leads.
     from_task: Option<&'a str>,
     /// As resolved, which may still name no agent that can take a task.
     agent: &'a str,
@@ -338,9 +336,7 @@ impl Delegating<'_> {
     /// and grants the role on it, under the assignment the caller delegates from.
     fn record(&self, tx: &LayerTx<'_>) -> Result<CreateTaskResponse, Granting> {
         let book = self.roles.book();
-        if book.get(self.role).is_none() {
-            return Err(Granting::NoRole(self.role.clone()));
-        }
+        check_role(book, self.role)?;
         let Delegation { by, parent, from } =
             check_delegation(tx, self.caller, self.from_task, self.role, book)?;
         if self.agent == by.as_str() {
@@ -354,7 +350,7 @@ impl Delegating<'_> {
             Some(from) => reads.granters(from)?,
             None => Vec::new(),
         };
-        above.extend(reads.above_on_tree(&parent)?);
+        above.extend(reads.above_on_tree(&parent, book)?);
         if above.iter().any(|agent| agent.as_str() == self.agent) {
             return Err(refused(
                 Refusal::Forbidden,
@@ -406,7 +402,7 @@ struct Delegation<'a> {
 }
 
 /// Checks that `caller` may delegate the role from `from_task`, or from the one task it
-/// coordinates or leads. It reads only, so a launch can be refused by it before an agent is
+/// leads. It reads only, so a launch can be refused by it before an agent is
 /// started.
 fn check_delegation<'a>(
     gated: &Gated<'_>,
@@ -445,7 +441,7 @@ fn delegating_task(
     }
     let which = match held.as_slice() {
         [only] => return Ok(only.clone()),
-        [] => "it coordinates or leads no task".to_owned(),
+        [] => "it leads no task".to_owned(),
         more => format!(
             "name one of {}",
             more.iter()

@@ -67,10 +67,7 @@ fn reads_the_user_s_files_again_once_one_changes_and_names_each_problem_from_the
     config.write("roles/notes.txt", "not read");
     let read = Config::new(Some(config.path().to_owned()));
     let first = read.current();
-    assert_eq!(
-        keys(&first),
-        ["coordinator", "lead", "worker", "reviewer", "tester"]
-    );
+    assert_eq!(keys(&first), ["lead", "worker", "reviewer", "tester"]);
     assert_eq!(
         first.problems(),
         [problem(
@@ -91,7 +88,7 @@ fn reads_the_user_s_files_again_once_one_changes_and_names_each_problem_from_the
 fn reads_no_user_files_from_a_folder_that_isn_t_there_and_refuses_what_isn_t_a_file() {
     let config = TempDir::new("absent");
     let read = Config::new(Some(config.path().to_owned()));
-    assert_eq!(keys(&read.current()).len(), 4);
+    assert_eq!(keys(&read.current()).len(), 3);
     std::fs::create_dir_all(config.path().join("roles/lead.md")).unwrap();
     config.write("roles/big.md", &"x".repeat(FILE_MAX + 1));
     assert_eq!(
@@ -187,6 +184,100 @@ fn skips_a_role_file_that_never_parsed_leaving_bazhen_s_own_role_of_its_key() {
                 "grants.0 names a role nothing defines"
             )][..]
         )
+    );
+}
+
+#[test]
+fn takes_a_person_s_own_lead_that_grants_lead_as_bazhen_s_does_but_no_new_role_that_grants_itself()
+{
+    let config = TempDir::new("own-lead");
+    config.write(
+        "roles/lead.md",
+        "---\ntitle: Boss\ngrants: [lead, worker]\n---\nLead it.\n",
+    );
+    config.write(
+        "roles/worker.md",
+        "---\ntitle: Hand\ngrants: [worker]\n---\nDo it.\n",
+    );
+    config.write(
+        "roles/chief.md",
+        "---\ntitle: Chief\ngrants: [chief]\n---\nRun it.\n",
+    );
+    let now = Config::new(Some(config.path().to_owned())).current();
+    let itself = "it grants its own role, which a role can't";
+    assert_eq!(
+        (
+            keys(&now),
+            now.book().get(&role("lead")).map(|r| r.title.as_str()),
+            now.book().get(&role("worker")).map(|r| r.title.as_str()),
+            now.problems()
+        ),
+        (
+            vec!["lead", "worker", "reviewer"],
+            Some("Boss"),
+            Some("Worker"),
+            &[
+                problem("roles/chief.md", itself),
+                problem("roles/worker.md", itself)
+            ][..]
+        )
+    );
+}
+
+#[test]
+fn skips_a_person_s_own_lead_that_another_role_it_grants_could_grant_again() {
+    let config = TempDir::new("lead-loop");
+    config.write(
+        "roles/lead.md",
+        "---\ntitle: Boss\ngrants: [lead, chief]\n---\nLead it.\n",
+    );
+    config.write(
+        "roles/chief.md",
+        "---\ntitle: Chief\ngrants: [lead]\n---\nRun it.\n",
+    );
+    let now = Config::new(Some(config.path().to_owned())).current();
+    let again = "a role it grants could grant it again";
+    assert_eq!(
+        now.problems(),
+        [
+            problem("roles/chief.md", again),
+            problem("roles/lead.md", again)
+        ]
+    );
+}
+
+#[test]
+fn gives_a_holder_of_coordinator_the_lead_s_rules_and_words_without_defining_it() {
+    let now = Config::new(None).current();
+    let old = role("coordinator");
+    assert_eq!(now.book().get(&old), None);
+    assert_eq!(now.book().rules(&old), now.book().rules(&role("lead")));
+    assert_eq!(
+        now.launch_prompt(Some(&old)),
+        now.launch_prompt(Some(&role("lead")))
+    );
+}
+
+#[test]
+fn keeps_a_person_s_own_coordinator_as_they_wrote_it() {
+    let config = TempDir::new("own-coordinator");
+    config.write(
+        "roles/coordinator.md",
+        "---\ntitle: Dispatcher\ngrants: [reviewer]\n---\nDispatch it.\n",
+    );
+    let now = Config::new(Some(config.path().to_owned())).current();
+    let own = role("coordinator");
+    assert_eq!(
+        (keys(&now), now.book().rules(&own).grants, now.problems()),
+        (
+            vec!["lead", "worker", "reviewer", "coordinator"],
+            &[role("reviewer")][..],
+            &[][..]
+        )
+    );
+    assert!(
+        now.launch_prompt(Some(&own))
+            .ends_with("## Your role: Dispatcher\n\nDispatch it.")
     );
 }
 
@@ -376,10 +467,10 @@ fn says_nothing_a_person_typed_in_a_role_or_prompt_file_to_agents_or_the_log() {
     assert!(!words.contains("secret"), "{words}");
 }
 
-/// Each prompt Bazhen's own files compose, by the SHA-256 of its text, as the daemon composed it
-/// before the files: for no role and each built-in role at launch, and each role's mail on a task.
+/// Each prompt Bazhen's own files compose, by the SHA-256 of its text, so none changes unnoticed:
+/// for no role and each built-in role at launch, and each role's mail on a task.
 #[test]
-fn composes_from_bazhen_s_own_files_byte_for_byte_what_the_daemon_composed_before_them() {
+fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
     use sha2::Digest as _;
     use std::fmt::Write as _;
     let hash = |text: &str| -> String {
@@ -406,34 +497,26 @@ fn composes_from_bazhen_s_own_files_byte_for_byte_what_the_daemon_composed_befor
             hash(&now.role_mail(task, definition)),
         ));
     }
-    let before = [
+    let recorded = [
         (
             "launch",
-            "3e9e7439a71a064399c493974cf842ee53bced6eb43dbc8d7856862a3d51a3cb",
-        ),
-        (
-            "launch coordinator",
-            "2bf67002eab2fc97e413324e59597b553cb8f2a5425c440bf2dd08b6d3573f46",
+            "5a2374b502858973e5caf191526d53f57b3184f7ae24075de7620b121989b88c",
         ),
         (
             "launch lead",
-            "0ac8e2dde7b419bdd7b4be56bc0792da36c2e46598c8bf80ed9dc605506ff3cb",
+            "893b9c56b53c7da2630c2f6a77921847d15f3dd2ed5386fbd402684189322315",
         ),
         (
             "launch worker",
-            "ef42d628e856417aff73a0b394a94cb19714010be448287b851aaae14c91ad09",
+            "d03e929a5d485337a9c9c2a780c98357d8e232daac1ad950d5b9b42be039b1c1",
         ),
         (
             "launch reviewer",
-            "1af0f51a5e46dc148d0f5a3269a41f8f82f435ae60b50d31a4b67ecd73002611",
-        ),
-        (
-            "mail coordinator",
-            "73761109ec9756b9273a446ea14145487616209eb776c27c01e395fe3a216395",
+            "83cac8636856246614a8104f8e1e4372ae9012d3d6de10a7cb108209dda446be",
         ),
         (
             "mail lead",
-            "646648f3219f21ffa58326b8875c42e1a4635ca48ce2a75ee920e2edb7eb2f2b",
+            "cdb0cfa65c83fee51516fa24075f3e0e36b827c50cef14b4362c56a3e37a9fc1",
         ),
         (
             "mail worker",
@@ -445,7 +528,7 @@ fn composes_from_bazhen_s_own_files_byte_for_byte_what_the_daemon_composed_befor
         ),
     ]
     .map(|(what, sha)| (what.to_owned(), sha.to_owned()));
-    assert_eq!(composed, before);
+    assert_eq!(composed, recorded);
 }
 
 /// An agent's message to another, worded from Bazhen's own file, as the daemon worded it before

@@ -32,8 +32,7 @@ fn definition(key: &str, grants: &[&str], single: bool, most: Option<u64>) -> Ro
 
 fn roles() -> RoleBook {
     RoleBook::new(vec![
-        definition("coordinator", &["lead", "worker", "reviewer"], true, None),
-        definition("lead", &["worker", "reviewer"], true, None),
+        definition("lead", &["lead", "worker", "reviewer"], true, None),
         definition("worker", &[], false, Some(1)),
         definition("reviewer", &[], false, None),
     ])
@@ -90,18 +89,17 @@ fn grant(
 }
 
 #[test]
-fn lets_a_coordinator_grant_a_lead_a_worker_and_a_reviewer_but_never_another_coordinator() {
-    let [a, b, ..] = agents();
-    let coord = asgn(&a, "coordinator", None);
-    let view = open(vec![coord.clone()], None);
-    let granted = ["lead", "worker", "reviewer"]
-        .map(|key| check_grant(&view, Some(&a), &b, &role(key), &roles(), TasksHeld(0)));
-    assert_eq!(granted, [0, 1, 2].map(|_| Ok(Some(coord.id.clone()))));
-    assert_eq!(grant(&view, Some(&a), &b, "coordinator", 0), "forbidden");
+fn lets_a_lead_delegate_to_another_lead_a_worker_and_a_reviewer() {
+    let [a, ..] = agents();
+    let lead = asgn(&a, "lead", None);
+    let view = open(vec![lead.clone()], None);
+    let from =
+        ["lead", "worker", "reviewer"].map(|key| check_delegate(&view, &a, &role(key), &roles()));
+    assert_eq!(from, [0, 1, 2].map(|_| Ok(Some(lead.id.clone()))));
 }
 
 #[test]
-fn lets_a_lead_grant_no_lead_and_a_worker_nothing() {
+fn lets_a_lead_grant_no_second_lead_on_its_own_task_and_a_worker_nothing() {
     let [a, b, c, _] = agents();
     let view = open(vec![asgn(&a, "lead", None), asgn(&b, "worker", None)], None);
     assert_eq!(
@@ -110,19 +108,19 @@ fn lets_a_lead_grant_no_lead_and_a_worker_nothing() {
             grant(&view, Some(&a), &c, "lead", 0),
             grant(&view, Some(&b), &c, "worker", 0),
         ],
-        ["allowed", "forbidden", "forbidden"]
+        ["allowed", "conflict", "forbidden"]
     );
 }
 
 #[test]
-fn lets_the_agent_that_created_a_task_grant_as_its_coordinator_would_from_no_assignment() {
+fn lets_the_agent_that_created_a_task_grant_as_its_lead_would_from_no_assignment() {
     let [a, b, ..] = agents();
     let view = open(Vec::new(), Some(&a));
     assert_eq!(
         check_grant(&view, Some(&a), &b, &role("lead"), &roles(), TasksHeld(0)),
         Ok(None)
     );
-    assert_eq!(grant(&view, Some(&a), &b, "coordinator", 0), "forbidden");
+    assert_eq!(grant(&view, Some(&a), &b, "auditor", 0), "forbidden");
 }
 
 #[test]
@@ -178,14 +176,14 @@ fn refuses_an_agent_already_on_the_task_in_another_role() {
 }
 
 #[test]
-fn refuses_a_worker_a_second_task_the_most_a_worker_holds_and_limits_no_coordinator() {
+fn refuses_a_worker_a_second_task_the_most_a_worker_holds_and_limits_no_lead() {
     let [a, ..] = agents();
     let view = open(Vec::new(), None);
     assert_eq!(
         [
             grant(&view, None, &a, "worker", 0),
             grant(&view, None, &a, "worker", 1),
-            grant(&view, None, &a, "coordinator", 9),
+            grant(&view, None, &a, "lead", 9),
         ],
         ["allowed", "conflict", "allowed"]
     );
@@ -195,14 +193,11 @@ fn refuses_a_worker_a_second_task_the_most_a_worker_holds_and_limits_no_coordina
 fn hands_on_what_the_holders_definition_grants_not_what_the_builtin_would() {
     let [a, b, c, _] = agents();
     let flat = RoleBook::new(vec![
-        definition("coordinator", &["worker"], false, None),
+        definition("lead", &["worker"], false, None),
         definition("worker", &["worker2"], false, None),
         definition("worker2", &[], false, None),
     ]);
-    let view = open(
-        vec![asgn(&a, "coordinator", None), asgn(&b, "worker", None)],
-        None,
-    );
+    let view = open(vec![asgn(&a, "lead", None), asgn(&b, "worker", None)], None);
     let flat_grant = |caller: &AgentId, key: &str| {
         refusal(check_grant(
             &view,
@@ -289,25 +284,29 @@ fn delegates_from_the_leads_own_assignment_so_the_subtasks_worker_answers_to_it(
 }
 
 #[test]
-fn delegates_from_the_coordinator_assignment_of_an_agent_holding_two_granting_roles() {
+fn delegates_from_the_lead_assignment_of_an_agent_holding_two_granting_roles() {
     let [a, ..] = agents();
+    let book = RoleBook::new(vec![
+        definition("manager", &["worker"], false, None),
+        definition("lead", &["worker"], false, None),
+        definition("worker", &[], false, None),
+    ]);
     let lead = asgn(&a, "lead", None);
-    let coord = asgn(&a, "coordinator", None);
-    let view = open(vec![lead, coord.clone()], None);
+    let view = open(vec![asgn(&a, "manager", None), lead.clone()], None);
     assert_eq!(
-        check_delegate(&view, &a, &role("worker"), &roles()),
-        Ok(Some(coord.id))
+        check_delegate(&view, &a, &role("worker"), &book),
+        Ok(Some(lead.id))
     );
 }
 
 #[test]
-fn lets_a_coordinator_take_back_a_worker_its_lead_granted_and_no_agent_outside_that_line() {
+fn lets_a_lead_take_back_a_worker_a_lead_under_it_granted_and_no_agent_outside_that_line() {
     let [a, b, c, d] = agents();
-    let coord = asgn(&a, "coordinator", None);
-    let lead = asgn(&b, "lead", Some(&coord.id));
+    let above = asgn(&a, "lead", None);
+    let lead = asgn(&b, "lead", Some(&above.id));
     let worker = asgn(&c, "worker", Some(&lead.id));
     let line = [b.clone(), a.clone()];
-    let view = open(vec![coord, lead, worker.clone()], None);
+    let view = open(vec![above, lead, worker.clone()], None);
     assert_eq!(
         [
             refusal(check_unassign(&view, Some(&a), &worker.id, &line)),
@@ -378,9 +377,9 @@ fn refuses_a_worker_that_cancels_and_an_agent_with_no_part_in_the_task() {
 }
 
 #[test]
-fn lets_a_coordinator_mark_the_humans_task_done_but_not_cancel_it() {
+fn lets_a_lead_mark_the_humans_task_done_but_not_cancel_it() {
     let [a, ..] = agents();
-    let view = open(vec![asgn(&a, "coordinator", None)], None);
+    let view = open(vec![asgn(&a, "lead", None)], None);
     let finish = |caller: Caller<'_>, outcome| {
         refusal(check_finish(
             &view,
@@ -477,7 +476,7 @@ fn gives_an_owner_whose_subtask_moved_up_no_say_on_it() {
 }
 
 #[test]
-fn words_each_refusal_as_the_typescript_daemon_does() {
+fn words_each_refusal_naming_the_agents_and_the_role() {
     let [a, b, c, _] = agents();
     let sub = id::<bazhen_protocol::ids::kind::Task>();
     let worker = asgn(&b, "worker", None);
@@ -495,7 +494,17 @@ fn words_each_refusal_as_the_typescript_daemon_does() {
         message(
             check_grant(&view, Some(&c), &c, &role("worker"), &roles(), TasksHeld(0)).map(drop),
         ),
-        message(check_grant(&view, Some(&a), &c, &role("lead"), &roles(), TasksHeld(0)).map(drop)),
+        message(
+            check_grant(
+                &view,
+                Some(&a),
+                &c,
+                &role("auditor"),
+                &roles(),
+                TasksHeld(0),
+            )
+            .map(drop),
+        ),
         message(check_grant(&view, None, &c, &role("auditor"), &roles(), TasksHeld(0)).map(drop)),
         message(check_grant(&view, None, &b, &role("reviewer"), &roles(), TasksHeld(0)).map(drop)),
         message(check_grant(&view, None, &c, &role("lead"), &roles(), TasksHeld(0)).map(drop)),
@@ -549,8 +558,8 @@ fn words_each_refusal_as_the_typescript_daemon_does() {
     assert_eq!(
         said.map(Option::unwrap_or_default),
         [
-            "only the task's coordinator, lead or owner can assign it".to_owned(),
-            format!("agent {a} can't make an agent lead"),
+            "only the task's lead or owner can assign it".to_owned(),
+            format!("agent {a} can't make an agent auditor"),
             "the human can't make an agent auditor".to_owned(),
             format!("{b} is already assigned to the task"),
             format!("{a} is already the task's lead"),
@@ -560,7 +569,7 @@ fn words_each_refusal_as_the_typescript_daemon_does() {
             ),
             "the task is done".to_owned(),
             "only an agent it was granted under, the owner or the human can unassign it".to_owned(),
-            "only its owner, coordinator, lead or the human can mark the task done".to_owned(),
+            "only its owner, lead or the human can mark the task done".to_owned(),
             "the human's task: only the human cancels it".to_owned(),
             "the task is already done".to_owned(),
             format!(
@@ -590,7 +599,7 @@ fn commands() -> impl Strategy<Value = Vec<Command>> {
     let grant = (
         caller.clone(),
         0..4usize,
-        prop::sample::select(vec!["coordinator", "lead", "worker", "reviewer"]),
+        prop::sample::select(vec!["lead", "worker", "reviewer"]),
     )
         .prop_map(|(caller, agent, role)| Command::Grant {
             caller,
@@ -692,23 +701,29 @@ fn each_agent_once(active: &[Granted]) -> bool {
 
 proptest! {
     #[test]
-    fn never_holds_two_coordinators_two_leads_or_one_agent_twice(
+    fn never_holds_two_leads_or_one_agent_twice(
         owned in any::<bool>(),
         list in commands(),
     ) {
         let [a, ..] = agents();
         for active in run(owned.then_some(&a), &list) {
-            prop_assert!(at_most_one(&active, "coordinator"));
             prop_assert!(at_most_one(&active, "lead"));
             prop_assert!(each_agent_once(&active));
         }
     }
 
     #[test]
-    fn makes_coordinators_only_on_the_humans_word(list in commands()) {
+    fn grants_only_on_the_word_of_the_human_the_owner_or_a_lead(list in commands()) {
         let [.., d] = agents();
-        for active in run(Some(&d), &list) {
-            prop_assert!(active.iter().all(|g| g.active.role.as_str() != "coordinator" || g.by.is_none()));
+        let states = run(Some(&d), &list);
+        for (before, after) in states.iter().zip(states.iter().skip(1)) {
+            let leads = |agent: &AgentId| {
+                before.iter().any(|g| g.active.agent_id == *agent && g.active.role.as_str() == "lead")
+            };
+            let granted = after.iter().filter(|g| before.iter().all(|b| b.active.id != g.active.id));
+            for by in granted.filter_map(|g| g.by.as_ref()) {
+                prop_assert!(*by == d || leads(by));
+            }
         }
     }
 }

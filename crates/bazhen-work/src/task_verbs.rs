@@ -34,6 +34,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::attention::TASK_DONE;
+use crate::roles::undefined;
 use crate::store::task_reads::{TaskReadError, TaskReads};
 use crate::store::task_verbs::{
     NewGrant, NewNote, TaskVerbError, end_assignment, finish_task, grant, note_task,
@@ -182,7 +183,8 @@ pub(crate) enum Granting {
     NoTask(String),
     /// The calling agent is gone, or was never there.
     NoCaller(AgentId),
-    NoRole(Role),
+    /// Nothing defines the role; the one that took its place, if it was renamed.
+    NoRole(Role, Option<Role>),
     /// The agent to be given the work is gone, or was never there.
     NoAgent(String),
     Refused(TaskRefused),
@@ -206,7 +208,7 @@ impl Granting {
         match self {
             Self::NoTask(id) => format!("no task {id}"),
             Self::NoCaller(agent) => format!("no agent {agent} that is open"),
-            Self::NoRole(role) => format!("no role is defined as {role}: bazhen roles lists them"),
+            Self::NoRole(role, now) => undefined(role.as_str(), now.as_ref()),
             Self::NoAgent(agent) => format!("no agent {agent} that can take a task"),
             Self::Refused(refused) => refused.to_string(),
             Self::Create(err) => err.to_string(),
@@ -305,7 +307,7 @@ pub(crate) fn granting(err: Granting) -> Response {
         | Granting::Create(CreateTaskError::NoParent(_) | CreateTaskError::NoCaller(_)) => {
             fail(StatusCode::NOT_FOUND, ErrorCode::NotFound, &message)
         }
-        Granting::NoRole(_) => fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, &message),
+        Granting::NoRole(..) => fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, &message),
         Granting::Refused(refused) => {
             let (status, code) = match refused.refusal {
                 Refusal::Forbidden => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
@@ -410,9 +412,7 @@ async fn assigned(
             })?;
             once_in(tx, &req.idempotency_key, &kept, || {
                 check_caller(tx, by.as_ref())?;
-                if roles.book().get(&req.role).is_none() {
-                    return Err(Granting::NoRole(req.role.clone()));
-                }
+                check_role(roles.book(), &req.role)?;
                 Grant {
                     caller: by.as_ref(),
                     task: &task,
@@ -611,9 +611,7 @@ pub(crate) async fn create(
                         event_ids: vec![made.event],
                     });
                 };
-                if roles.book().get(&grant.role).is_none() {
-                    return Err(Granting::NoRole(grant.role.clone()));
-                }
+                check_role(roles.book(), &grant.role)?;
                 let granted = Grant {
                     caller: task.caller.as_ref(),
                     task: &made.task_id,
@@ -1032,6 +1030,15 @@ pub(crate) struct Grant<'a> {
     /// The verb's key, which the mail's keys are derived from.
     pub(crate) key: &'a str,
     pub(crate) under: Under<'a>,
+}
+
+/// Refuses a role nothing defines.
+fn check_role(book: &RoleBook, role: &Role) -> Result<(), Granting> {
+    if book.get(role).is_some() {
+        return Ok(());
+    }
+    let now = book.renamed(role).map(|r| r.key.clone());
+    Err(Granting::NoRole(role.clone(), now))
 }
 
 /// The assignment a grant is made under.

@@ -3,7 +3,7 @@
 Homepage: <https://bazhen.guangda.me/>
 
 Local-first environment for operating a fleet of 20+ concurrent development agents, with native
-coordinator, workstream-lead, and worker roles and fully interactive terminals.
+lead, worker, and reviewer roles and fully interactive terminals.
 
 Early foundation: a local daemon that owns durable terminals, each held by a process of its own
 ([docs/holder.md](docs/holder.md)), and a web client. Agents, tasks, and orchestration come later.
@@ -367,7 +367,7 @@ included, with a 503 saying so, until its process is ended.
 
 ## Tasks
 
-A task is a title and a brief, given to agents as its coordinator, lead or worker. Giving an agent
+A task is a title and a brief, given to agents as its lead, worker or reviewer. Giving an agent
 a task mails it the brief and the commands to answer with:
 
 | Command                                                        | Does                                                                                      |
@@ -388,7 +388,7 @@ a task mails it the brief and the commands to answer with:
 | `bazhen agents wait <agent> idle\|ready\|ended\|<state>`       | Wait until the agent is idle, running, closed or failed, or in a lifecycle state          |
 | `bazhen agents send <agent> <text> --reply`                    | Inside an agent: send, then wait for that agent's reply                                   |
 | `bazhen inbox escalate <question> [--task …]`                  | Inside an agent: put a question or problem in the human's inbox                           |
-| `bazhen tasks delegate <agent> --title … --brief … [--task …]` | Inside an agent: hand part of a task it coordinates or leads to another agent             |
+| `bazhen tasks delegate <agent> --title … --brief … [--task …]` | Inside an agent: hand part of a task it leads to another agent                            |
 | `bazhen tasks delegate --launch <harness> [--dir …] --title …` | The same, to a new agent it starts for the work, in its own directory or `--dir` under it |
 
 `<agent>` is an agent's name or its id. Every agent has a name, unique among those not closed or
@@ -459,12 +459,13 @@ out. `--json` prints the daemon's whole answer. A caller may wait on any agent, 
 can read in `/v1/state`, and is told nothing more than that shows, and may hold up to 64 waits at
 once. `bazhen shells wait <shell> <state>|ended` waits on a shell the same way.
 
-Roles are configuration. Bazhen ships four, coordinator, lead, worker and reviewer, each a
+Roles are configuration. Bazhen ships three, lead, worker and reviewer, each a
 Markdown file whose front matter says which roles it may hand on (`grants`), whether a task has
 only one (`singlePerTask`) and how many tasks an agent may hold in it at once
 (`maxActiveTasks`), and whose body is the role's prompt. A file
 `~/.config/bazhen/roles/<role>.md` replaces the built-in of its name whole, or adds a role, and
-takes effect at its next use. A file that doesn't parse is reported and skipped, and the copy read
+takes effect at its next use. A role can't grant itself, directly or through a role it grants, but
+a file that replaces the built-in lead may grant lead, as the built-in does. A file that doesn't parse is reported and skipped, and the copy read
 before it changed, or the built-in, stands; `bazhen roles` lists both.
 
 What agents are told is configuration too, in `~/.config/bazhen/prompts/`: `fleet.md`, what every
@@ -485,9 +486,11 @@ it in its thread's first item. An edit to the role's file reaches the agent at i
 until then the state snapshot marks its prompt changed. Given a role it wasn't launched in, an
 agent's brief carries that role's prompt the first time.
 
-The human assigns any role. As shipped, a coordinator gives the task to a lead, workers or
-reviewers, a lead to workers or reviewers, and a worker or reviewer to no one; a worker holds one
-task at a time. An agent whose role grants something runs the task: its `done` finishes it. One
+The human assigns any role. As shipped, a lead gives work to workers, reviewers or other leads,
+and a worker or reviewer to no one; a worker holds one task at a time. A task has one lead, so a
+lead hands another lead a part of its task, as a subtask, with `tasks delegate`. `coordinator` is
+an earlier name for lead: an agent that holds it has a lead's say, and no one is given it anew,
+unless a role file of yours defines it. An agent whose role grants something runs the task: its `done` finishes it. One
 whose role grants nothing finishes only its own part, so a role file that drops a role's grants
 also takes away its say over the task. Ending an assignment ends everything granted under it. Every agent
 Bazhen launches is told these commands as it starts, beside its harness's own instructions. When an agent finishes a task you own, or a subtask falls to

@@ -31,6 +31,14 @@ pub(crate) fn role_labels(role: &Role) -> Result<BTreeMap<LabelWord, LabelWord>,
     Ok(BTreeMap::from([(key, value)]))
 }
 
+/// Why `role` can't be given: nothing defines it, though `now` may have taken its place.
+pub(crate) fn undefined(role: &str, now: Option<&Role>) -> String {
+    now.map_or_else(
+        || format!("no role is defined as {role}: bazhen roles lists them"),
+        |now| format!("the role {role} is now {now}: name {now} instead"),
+    )
+}
+
 /// What an agent launched with no prompt of its own is told, from the config folder `config`:
 /// the fleet's words, then its launch's role's, if it recorded one, read again as its files change.
 /// Only an agent launched in a role before the core kept what it was told has one.
@@ -75,12 +83,14 @@ pub(crate) async fn launch(
         Ok(now) => now,
         Err(err) => return internal(&err),
     };
-    let defined = Role::parse(&role).filter(|role| now.book().get(role).is_some());
-    let Some(role) = defined else {
-        return invalid(&format!(
-            "no role is defined as {role}: bazhen roles lists them"
-        ));
+    let Some(named) = Role::parse(&role) else {
+        return invalid(&undefined(&role, None));
     };
+    if now.book().get(&named).is_none() {
+        let took_over = now.book().renamed(&named).map(|r| &r.key);
+        return invalid(&undefined(&role, took_over));
+    }
+    let role = named;
     let labels = match role_labels(&role) {
         Ok(labels) => labels,
         Err(err) => return internal(&err),

@@ -219,7 +219,7 @@ export const TaskCommandResponse = z.object({
 export type TaskCommandResponse = z.infer<typeof TaskCommandResponse>;
 
 /**
- * `POST /v1/tasks/delegate`, an agent's verb: a subtask of a task it coordinates or leads, given
+ * `POST /v1/tasks/delegate`, an agent's verb: a subtask of a task it leads, given
  * to another agent. With no `fromTaskId`, the caller's only such task is the parent.
  */
 export const DelegateTaskRequest = z

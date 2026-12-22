@@ -125,7 +125,7 @@ function NewTask({
   const [title, setTitle] = useState("");
   const [brief, setBrief] = useState("");
   const [agentId, setAgentId] = useState("");
-  const [role, setRole] = useState<Role>("coordinator");
+  const [role, setRole] = useState<Role>("lead");
   const { busy, run } = useOnce(failed);
   const chosen = assignee(state.agents, agentId, false);
   const submit = (e: SubmitEvent) => {

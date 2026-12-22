@@ -13,7 +13,8 @@ pub struct RoleRules<'a> {
 }
 
 /// An assignment can outlive its role's file. A role no definition has any longer gives no
-/// authority and no limit, so its holders keep their work and hand nothing on.
+/// authority and no limit, so its holders keep their work and hand nothing on, unless it was
+/// renamed ([`RoleBook::with_renames`]).
 const UNDEFINED_RULES: RoleRules<'static> = RoleRules {
     grants: &[],
     single_per_task: false,
@@ -24,11 +25,26 @@ const UNDEFINED_RULES: RoleRules<'static> = RoleRules {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoleBook {
     roles: Vec<RoleDefinition>,
+    /// Keys no longer in use, each with the key that took its place.
+    renames: Vec<(Role, Role)>,
 }
 
 impl RoleBook {
     pub fn new(roles: Vec<RoleDefinition>) -> Self {
-        Self { roles }
+        Self {
+            roles,
+            renames: Vec::new(),
+        }
+    }
+
+    /// The same roles, with keys that were renamed, each to the second of its pair. An assignment
+    /// or a launch made under an old key keeps the role that took its place, but the old key is
+    /// not a role to give: [`get`](Self::get) doesn't find it. A definition of the old key comes
+    /// before its rename.
+    #[must_use]
+    pub fn with_renames(mut self, renames: Vec<(Role, Role)>) -> Self {
+        self.renames = renames;
+        self
     }
 
     pub fn roles(&self) -> &[RoleDefinition] {
@@ -39,20 +55,97 @@ impl RoleBook {
         self.find(key.as_str())
     }
 
+    /// The role that took the place of `key`, when nothing defines `key` and it was renamed.
+    pub fn renamed(&self, key: &Role) -> Option<&RoleDefinition> {
+        if self.get(key).is_some() {
+            return None;
+        }
+        let (_, now) = self.renames.iter().find(|(old, _)| old == key)?;
+        self.get(now)
+    }
+
+    /// The role someone given `key` has now: its definition, or that of the role that took its
+    /// place.
+    pub fn held(&self, key: &Role) -> Option<&RoleDefinition> {
+        self.get(key).or_else(|| self.renamed(key))
+    }
+
+    /// The rules for someone who holds `key`.
     pub fn rules(&self, key: &Role) -> RoleRules<'_> {
-        self.rules_of(key.as_str())
+        rules_in(self.held(key))
     }
 
     /// The rules of the role keyed `key`, for a caller that names a role rather than holds one.
     pub fn rules_of(&self, key: &str) -> RoleRules<'_> {
-        self.find(key).map_or(UNDEFINED_RULES, |r| RoleRules {
-            grants: &r.grants,
-            single_per_task: r.single_per_task,
-            max_active_tasks: r.max_active_tasks,
-        })
+        rules_in(self.find(key))
     }
 
     fn find(&self, key: &str) -> Option<&RoleDefinition> {
         self.roles.iter().find(|r| r.key.as_str() == key)
+    }
+}
+
+fn rules_in(role: Option<&RoleDefinition>) -> RoleRules<'_> {
+    role.map_or(UNDEFINED_RULES, |r| RoleRules {
+        grants: &r.grants,
+        single_per_task: r.single_per_task,
+        max_active_tasks: r.max_active_tasks,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use bazhen_protocol::roles::RoleSource;
+
+    use super::*;
+
+    fn key(key: &str) -> Role {
+        Role::parse(key).unwrap()
+    }
+
+    fn definition(name: &str, grants: &[&str]) -> RoleDefinition {
+        RoleDefinition {
+            key: key(name),
+            title: name.to_owned(),
+            description: String::new(),
+            grants: grants.iter().map(|g| key(g)).collect(),
+            single_per_task: true,
+            max_active_tasks: Some(3),
+            prompt: name.to_owned(),
+            source: RoleSource::Builtin,
+        }
+    }
+
+    fn renamed(roles: Vec<RoleDefinition>) -> RoleBook {
+        RoleBook::new(roles).with_renames(vec![(key("chief"), key("lead"))])
+    }
+
+    #[test]
+    fn gives_a_holder_of_a_renamed_role_the_rules_of_the_role_that_took_its_place() {
+        let book = renamed(vec![definition("lead", &["worker"])]);
+        assert_eq!(book.rules(&key("chief")), book.rules(&key("lead")));
+        assert_eq!(book.rules(&key("chief")).grants, [key("worker")]);
+        assert_eq!(book.rules(&key("other")), UNDEFINED_RULES);
+    }
+
+    #[test]
+    fn defines_no_role_under_a_renamed_key_and_says_which_took_its_place() {
+        let book = renamed(vec![definition("lead", &[])]);
+        assert_eq!(book.get(&key("chief")), None);
+        assert_eq!(
+            [key("chief"), key("lead"), key("other")]
+                .map(|k| book.renamed(&k).map(|r| r.key.clone())),
+            [Some(key("lead")), None, None]
+        );
+    }
+
+    #[test]
+    fn takes_a_definition_of_a_renamed_key_before_its_rename() {
+        let book = renamed(vec![
+            definition("lead", &["worker"]),
+            definition("chief", &["reviewer"]),
+        ]);
+        assert_eq!(book.renamed(&key("chief")), None);
+        assert_eq!(book.rules(&key("chief")).grants, [key("reviewer")]);
     }
 }

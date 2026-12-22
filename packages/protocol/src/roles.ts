@@ -12,7 +12,7 @@ export const Role = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/, {
 export type Role = z.infer<typeof Role>;
 
 /** The roles Bazhen ships a definition of. A user's file may replace any, but none goes away. */
-export const BUILTIN_ROLES = ["coordinator", "lead", "worker", "reviewer"] as const;
+export const BUILTIN_ROLES = ["lead", "worker", "reviewer"] as const;
 
 export const RoleSource = z.enum(["builtin", "user"]);
 export type RoleSource = z.infer<typeof RoleSource>;

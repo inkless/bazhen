@@ -6,6 +6,8 @@ use bazhen_core::roles::RoleBook;
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RoleDefinition;
 
+use crate::builtin;
+
 /// A user's role file, read and parsed, named from the config directory (`roles/lead.md`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UserRole {
@@ -38,7 +40,8 @@ impl std::fmt::Debug for Skipped {
 /// The roles in force: the built-ins, each replaced whole by a user file of its key, and the user
 /// files of new keys. A user role is skipped when it grants a key nothing defines, or when it can
 /// be granted back through the roles it grants, which would let an agent promote another to its
-/// own standing. Skipping one can change what another reaches, so the check repeats until nothing
+/// own standing; but a file that replaces a built-in may grant its own role where the built-in
+/// does. Skipping one can change what another reaches, so the check repeats until nothing
 /// changes. A skipped file's built-in, if any, stands.
 pub fn resolve_roles(builtins: &[RoleDefinition], user: &[UserRole]) -> (RoleBook, Vec<Skipped>) {
     let mut problems = Vec::new();
@@ -48,7 +51,7 @@ pub fn resolve_roles(builtins: &[RoleDefinition], user: &[UserRole]) -> (RoleBoo
         let refused: Vec<Skipped> = kept
             .iter()
             .filter_map(|u| {
-                grant_problem(&u.role, &book).map(|(words, served)| Skipped {
+                grant_problem(&u.role, builtins, &book).map(|(words, served)| Skipped {
                     file: u.file.clone(),
                     words,
                     served,
@@ -56,7 +59,7 @@ pub fn resolve_roles(builtins: &[RoleDefinition], user: &[UserRole]) -> (RoleBoo
             })
             .collect();
         if refused.is_empty() {
-            return (book, problems);
+            return (book.with_renames(builtin::renames()), problems);
         }
         let files: HashSet<&str> = refused.iter().map(|r| r.file.as_str()).collect();
         kept.retain(|u| !files.contains(u.file.as_str()));
@@ -68,21 +71,25 @@ fn merged(builtins: &[RoleDefinition], user: &[&UserRole]) -> RoleBook {
     // The last file of a key replaces its built-in, as a map built from them in order would.
     let replaced: HashMap<&Role, &RoleDefinition> =
         user.iter().map(|u| (&u.role.key, &u.role)).collect();
-    let builtin = |key: &Role| builtins.iter().any(|b| b.key == *key);
+    let shipped = |key: &Role| builtins.iter().any(|b| b.key == *key);
     let roles = builtins
         .iter()
         .map(|b| replaced.get(&b.key).copied().unwrap_or(b).clone())
         .chain(
             user.iter()
                 .map(|u| u.role.clone())
-                .filter(|r| !builtin(&r.key)),
+                .filter(|r| !shipped(&r.key)),
         )
         .collect();
     RoleBook::new(roles)
 }
 
 /// Why `role` can't be in force, in words and as served, or None if it can.
-fn grant_problem(role: &RoleDefinition, book: &RoleBook) -> Option<(String, String)> {
+fn grant_problem(
+    role: &RoleDefinition,
+    builtins: &[RoleDefinition],
+    book: &RoleBook,
+) -> Option<(String, String)> {
     let unknown: Vec<(usize, &str)> = role
         .grants
         .iter()
@@ -105,7 +112,10 @@ fn grant_problem(role: &RoleDefinition, book: &RoleBook) -> Option<(String, Stri
             served,
         ));
     }
-    let cycle = path_back(&role.key, book)?;
+    let grants_itself = builtins
+        .iter()
+        .any(|b| b.key == role.key && b.grants.contains(&b.key));
+    let cycle = path_back(&role.key, book, grants_itself)?;
     let key = role.key.as_str();
     Some(if cycle.len() == 2 {
         (
@@ -125,7 +135,8 @@ fn grant_problem(role: &RoleDefinition, book: &RoleBook) -> Option<(String, Stri
 }
 
 /// The shortest path of grants from `key` back to itself, both ends included, or None for none.
-fn path_back<'a>(key: &'a Role, book: &'a RoleBook) -> Option<Vec<&'a Role>> {
+/// With `grants_itself`, its grant of itself is no such path, and only one through another role is.
+fn path_back<'a>(key: &'a Role, book: &'a RoleBook, grants_itself: bool) -> Option<Vec<&'a Role>> {
     let mut parent: HashMap<&Role, &Role> = HashMap::new();
     let mut frontier: VecDeque<&Role> = VecDeque::from([key]);
     while !frontier.is_empty() {
@@ -133,6 +144,9 @@ fn path_back<'a>(key: &'a Role, book: &'a RoleBook) -> Option<Vec<&'a Role>> {
         for at in frontier {
             for granted in book.rules(at).grants {
                 if granted == key {
+                    if grants_itself && at == key {
+                        continue;
+                    }
                     let mut path = trail(&parent, at, key);
                     path.push(key);
                     return Some(path);
