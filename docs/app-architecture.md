@@ -316,7 +316,9 @@ their order, so no line moves under a press; the agents' new one waits behind a 
 **Size classes.** Four, by the `size-class` tokens (`docs/standards/ui.md`): `compact` under 600 px
 wide or 500 tall, `medium` under 840, `expanded` under 1200, `large` from there. One source,
 web-ui's `sizeClass()` in `viewport.ts`, read only by `shell/`, through `useSizeClass()`, which
-decides which regions show and how. Large sets the rail, the centre and Details side by side, and
+decides which regions show and how. At every size but compact a top bar runs over them, with the
+ways to Tasks, Go to and the shortcut list; the drawer covers it, so it has a Keys button too, and
+compact's Fleet tab links to Tasks. Large sets the rail, the centre and Details side by side, and
 Details can be hidden there; expanded puts Details in a sheet; medium puts the rail in a drawer too,
 opened from a strip of the fleet's lamps beside the centre; compact shows one region at a time under
 tabs, an agent's terminal and its Details a segment each. The proof of concept's one-pane layout follows the compact class. Screens get the space
@@ -330,7 +332,7 @@ or contains it. A screen that doesn't fill the centre, such as an empty state, s
 compact window's tab fills the frame under the tabs the same way, and so does the segment shown,
 the screen or its Details.
 
-**Focus, keys and overlays.** `shell/` owns the app's key registry (`shell/keys/`), names the regions (rail,
+**Focus, keys and overlays.** `shell/` owns the app's key registry (`shell/keys/`), names the regions (top bar, rail,
 centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one overlay root and the
 `Toasts` region. Every overlay mounts in the page's `#overlays`, beside the app's `#root`, so
 behind a modal React Aria hides the whole root. Screens register keys with `useAppKey`. While a

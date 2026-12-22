@@ -76,16 +76,16 @@ describe("the shell", () => {
     ]).toEqual(["/needs-you", 0, expect.stringContaining("Needs you")]);
   });
 
-  it("links to Tasks from its rail, marking the link there as the page it is on", () => {
+  it("links to Tasks from its top bar, marking the link there as the page it is on", () => {
     resize(1280, 800);
     const { container } = openShell("/needs-you");
-    const current = () => container.querySelector('nav a[aria-current="page"]')?.textContent;
-    const before = current();
-    act(() => container.querySelector<HTMLElement>('nav a[href="/tasks"]')?.click());
-    expect([before, window.location.pathname, current()]).toEqual([
-      expect.stringContaining("Needs you"),
+    const link = () => container.querySelector<HTMLElement>('.bz-shell-top a[href="/tasks"]');
+    const before = link()?.getAttribute("aria-current");
+    act(() => link()?.click());
+    expect([before, window.location.pathname, link()?.getAttribute("aria-current")]).toEqual([
+      null,
       "/tasks",
-      "Tasks",
+      "page",
     ]);
   });
 
@@ -169,6 +169,54 @@ const inDetails = () => document.querySelector("aside output")?.textContent;
 
 /** What the lists handed to the shell say, where its rail draws them. */
 const inRail = () => document.querySelector('nav[aria-label="Rail"] .lists')?.textContent;
+
+/** The links and buttons `selector` finds in the page, by what each says, its key hint left out. */
+const controls = (selector: string) =>
+  [...document.querySelectorAll(`${selector} :is(a, button)`)].map((element) =>
+    element.tagName === "A" ? (element.firstChild?.textContent ?? "").trim() : said(element),
+  );
+
+describe("the shell's top bar", () => {
+  it("holds Tasks, Go to and Keys at every size but compact, which has no bar", () => {
+    openShell("/settings");
+    const found = [1280, 1000, 700, 390].map((width) => {
+      act(() => resize(width, 844));
+      return controls("header.bz-shell-top");
+    });
+    const all = ["Tasks", "Go to", "Keys"];
+    expect(found).toEqual([all, all, all, []]);
+  });
+
+  it("leaves the rail beside the centre only Needs you", () => {
+    resize(1280, 800);
+    openShell("/settings");
+    expect(controls(".bz-shell-rail")).toEqual(["Needs you"]);
+  });
+
+  it("keeps a Keys button in the drawer, which covers the bar", () => {
+    resize(700, 800);
+    const { container } = openShell("/settings");
+    act(() => press(container, ".bz-shell-strip button", "Fleet"));
+    expect(controls(".bz-shell-rail")).toEqual(["Needs you", "Keys"]);
+  });
+
+  it("leaves Tasks in a compact window's Fleet tab, with no bar to hold it", () => {
+    resize(390, 844);
+    const { container } = openShell("/settings");
+    act(() => press(container, '[role="tab"]', "Fleet"));
+    expect(controls(".bz-shell-rail")).toEqual(["Needs you", "Tasks"]);
+  });
+
+  it("stays when the rail is hidden", () => {
+    resize(1280, 800);
+    const { container } = openShell("/settings");
+    chord("KeyB", "B");
+    expect([regions(container)[0], controls(".bz-shell-top")]).toEqual([
+      "main:",
+      ["Tasks", "Go to", "Keys"],
+    ]);
+  });
+});
 
 describe("the shell's layout", () => {
   it("sets the rail, the centre and Details side by side when large", () => {
@@ -571,19 +619,19 @@ describe("the shell's keys", () => {
     expect([opened?.length, goTo()]).toEqual([6, null]);
   });
 
-  it("opens Go to from the rail's Go to button", () => {
+  it("opens Go to from the top bar's Go to button", () => {
     const { container } = openShell("/tasks");
-    act(() => press(container, ".bz-shell-rail button", "Go to"));
+    act(() => press(container, ".bz-shell-top button", "Go to"));
     expect(goTo()).toContain("Keyboard shortcuts");
   });
 
-  it("gives focus back to the rail's Go to button once a pick after its press closes Go to", () => {
+  it("gives focus back to the top bar's Go to button once a pick after its press closes Go to", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");
     act(() => container.querySelector<HTMLElement>(".bz-shell-rail a")?.focus());
     chord("Slash", "?");
     chord("Slash", "?");
-    const button = [...container.querySelectorAll<HTMLElement>(".bz-shell-rail button")].find(
+    const button = [...container.querySelectorAll<HTMLElement>(".bz-shell-top button")].find(
       (b) => said(b) === "Go to",
     );
     // A press focuses the button in a browser, not in happy-dom.
@@ -643,11 +691,25 @@ describe("the shell's keys", () => {
     expect(sheets()).toEqual(["Keyboard shortcuts"]);
   });
 
-  it("opens the shortcut list from the rail's Keys button", () => {
+  it("opens the shortcut list from the top bar's Keys button", () => {
     const { container } = openShell("/tasks");
-    act(() => press(container, ".bz-shell-rail button", "Keys"));
+    act(() => press(container, ".bz-shell-top button", "Keys"));
     expect(sheets()).toEqual(["Keyboard shortcuts"]);
   });
+
+  it.each([
+    { code: "KeyK", key: "K", button: "Go to" },
+    { code: "Slash", key: "?", button: "Keys" },
+  ])(
+    "gives focus to the top bar's $button button once the key that opened its overlay closes it",
+    ({ code, key, button }) => {
+      resize(700, 800);
+      openShell("/tasks");
+      chord(code, key);
+      chord(code, key);
+      expect(said(document.activeElement)).toBe(button);
+    },
+  );
 });
 
 describe("the shell's page", () => {

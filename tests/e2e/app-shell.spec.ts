@@ -187,6 +187,17 @@ for (const { size, width, height } of LAYOUTS) {
   });
 }
 
+test("the top bar holds all of its controls in a medium window at its narrowest", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 600, height: 900 });
+  await page.goto(`${appPage()}/tasks`);
+  const bar = page.getByRole("banner");
+  await expect(bar.getByRole("button", { name: "Keys" })).toBeInViewport({ ratio: 1 });
+  await expect(bar.getByRole("button", { name: "Go to" })).toBeInViewport({ ratio: 1 });
+  await expect(bar.getByRole("link", { name: "Tasks", exact: true })).toBeInViewport({ ratio: 1 });
+});
+
 test("the new app's keys hide its rail and open its shortcut list, off a Mac", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${appPage()}/tasks`);
@@ -244,19 +255,14 @@ test("the new app's Go to opens on its key, does the action typed, and gives foc
   await expect(goTo).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(list).toHaveCount(0);
-  await expect(
-    page.getByRole("navigation", { name: "Rail" }).getByRole("button", { name: /Go to/ }),
-  ).toBeFocused();
+  await expect(page.getByRole("banner").getByRole("button", { name: "Go to" })).toBeFocused();
 });
 
 test("the new app's Go to narrows to a scope by its prefix, and Backspace leaves it", async ({
   page,
 }) => {
   await page.goto(`${appPage()}/tasks`);
-  await page
-    .getByRole("navigation", { name: "Rail" })
-    .getByRole("button", { name: /Go to/ })
-    .click();
+  await page.getByRole("banner").getByRole("button", { name: "Go to" }).click();
   const goTo = page.getByRole("dialog", { name: "Go to" });
   const field = goTo.getByRole("textbox", { name: "Go to" });
   await field.pressSequentially(">");
@@ -276,9 +282,9 @@ test("the new app's Go to narrows to a scope by its prefix, and Backspace leaves
 async function pressIn(page: Page, key: string): Promise<string> {
   await page.keyboard.press(key);
   return page.evaluate<string>(`(() => {
-    const region = document.activeElement?.closest("nav, main, aside, [role=region]");
+    const region = document.activeElement?.closest("header, nav, main, aside, [role=region]");
     if (!region) return "page";
-    const kind = region.matches("nav, main, aside") ? region.tagName.toLowerCase() : "region";
+    const kind = region.matches("header, nav, main, aside") ? region.tagName.toLowerCase() : "region";
     return kind + ":" + (region.getAttribute("aria-label") ?? "");
   })()`);
 }
@@ -294,9 +300,10 @@ test("F6 and Shift+F6 move focus between the new app's regions, round", async ({
     await pressIn(page, "F6"),
     await pressIn(page, "F6"),
     await pressIn(page, "F6"),
+    await pressIn(page, "F6"),
     await pressIn(page, "Shift+F6"),
   ];
-  expect(seen).toEqual(["main:", "aside:Details", "nav:Rail", "aside:Details"]);
+  expect(seen).toEqual(["main:", "aside:Details", "header:", "nav:Rail", "header:"]);
 });
 
 test.describe("the new app's Details key, and F6 with a toast up", () => {
@@ -343,7 +350,7 @@ test.describe("the new app's Details key, and F6 with a toast up", () => {
       "main:",
       "aside:Details",
       "region:1 notification.",
-      "nav:Rail",
+      "header:",
       "region:1 notification.",
       "aside:Details",
     ]);

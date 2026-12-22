@@ -5,6 +5,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
+import { Kbd } from "@bazhen/web-ui/Kbd.tsx";
 import { Landmark } from "@bazhen/web-ui/Landmark.tsx";
 import { OverlayRoot } from "@bazhen/web-ui/OverlayRoot.tsx";
 import { guardPan } from "@bazhen/web-ui/pan-guard.ts";
@@ -108,48 +109,50 @@ function useHintFor() {
 }
 
 /**
- * What the rail holds: the ways to Needs you, with its count, and to Tasks, until a top bar holds
- * them; the app's `lists`, which scroll; and below them `keys`, the buttons that open Go to and
- * the shortcut list, where the rail has them.
+ * What the rail holds: the way to Needs you, with its count; `top`, what the top bar holds where
+ * it can't be reached; and the app's `lists`, which scroll.
  */
-function RailBody({ lists, keys }: { lists: ReactNode; keys?: ReactNode }) {
+function RailBody({ lists, top }: { lists: ReactNode; top?: ReactNode }) {
   return (
     <>
       <RouteLink to={{ name: "needs-you" }} className="bz-shell-rail-link">
         Needs you <NeedsYouCount />
       </RouteLink>
-      <RouteLink to={{ name: "tasks" }} className="bz-shell-rail-link">
-        Tasks
-      </RouteLink>
+      {top}
       <RailLists>{lists}</RailLists>
-      {keys}
     </>
   );
 }
 
-/** The button that opens Go to, as its key does, until a top bar holds it. */
-function GoToButton({ onPress, button }: { onPress: () => void; button: Ref<HTMLButtonElement> }) {
-  const hintFor = useHintFor();
-  return (
-    <Button ref={button} variant="quiet" icon="search" {...hintFor("goto")} onPress={onPress}>
-      Go to
-    </Button>
-  );
+interface TopBarProps {
+  readonly goTo: RefObject<HTMLButtonElement | null>;
+  readonly keys: RefObject<HTMLButtonElement | null>;
+  readonly openGoTo: () => void;
+  readonly openKeys: () => void;
 }
 
-/** The button that opens the shortcut list, as its key does. */
-function KeysButton({ onPress, button }: { onPress: () => void; button: Ref<HTMLButtonElement> }) {
+/** The bar over the regions, at every size but compact: the ways to Tasks, Go to and the keys. */
+function TopBar({ goTo, keys, openGoTo, openKeys }: TopBarProps) {
   const hintFor = useHintFor();
+  const { kbd: tasksKey } = hintFor("tasks");
   return (
-    <Button
-      ref={button}
-      variant="quiet"
-      icon="keyboard"
-      {...hintFor("shortcuts")}
-      onPress={onPress}
-    >
-      Keys
-    </Button>
+    <Landmark as="header" role="banner" className="bz-shell-top">
+      <span className="bz-shell-name">bazhen</span>
+      <RouteLink to={{ name: "tasks" }} className="bz-shell-top-link">
+        Tasks
+        {tasksKey !== undefined && (
+          <span aria-hidden="true">
+            <Kbd chord={tasksKey} />
+          </span>
+        )}
+      </RouteLink>
+      <Button ref={goTo} icon="search" {...hintFor("goto")} onPress={openGoTo}>
+        Go to
+      </Button>
+      <Button ref={keys} icon="keyboard" {...hintFor("shortcuts")} onPress={openKeys}>
+        Keys
+      </Button>
+    </Landmark>
   );
 }
 
@@ -444,7 +447,7 @@ function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
     () =>
       keysOpen
         ? closeByKey(() => setKeysOpen(false), back)
-        : openByKey(() => setKeysOpen(true), railInDrawer ? stripFleet : keysButton, back),
+        : openByKey(() => setKeysOpen(true), keysButton, back),
     keysOpen,
   );
   const closeGoTo = () => closeByKey(() => setGoToOpen(false), back);
@@ -453,11 +456,7 @@ function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
     () =>
       goToOpen
         ? closeGoTo()
-        : openByKey(
-            () => setGoToOpen(true),
-            compact ? centreRef : railInDrawer ? stripFleet : goToButton,
-            back,
-          ),
+        : openByKey(() => setGoToOpen(true), compact ? centreRef : goToButton, back),
     goToOpen,
   );
   useAppKey("fleet.focus", () => {
@@ -535,7 +534,14 @@ function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
               tabIndex={-1}
               className="bz-shell-rail"
             >
-              <RailBody lists={rail} />
+              <RailBody
+                lists={rail}
+                top={
+                  <RouteLink to={{ name: "tasks" }} className="bz-shell-rail-link">
+                    Tasks
+                  </RouteLink>
+                }
+              />
             </Landmark>
           ) : tab === "screen" && route !== undefined && hasDetails ? (
             <SegmentedControl
@@ -566,15 +572,18 @@ function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
   }
 
   /**
-   * Opens an overlay from a rail button. The drawer closes under it, so focus waits on the strip's
-   * Fleet button, which reopens the drawer, for the overlay to give it back to. That is kept as a
+   * Opens an overlay with focus on `control`, for the overlay to give it back to. That is kept as a
    * key keeps it, so closing the overlay as its key does, as a pick in Go to does, goes back there.
    */
-  const openFromRail = (open: (isOpen: boolean) => void) => {
-    flushSync(() => setRailAsked(false));
-    stripFleet.current?.focus();
-    back.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const openFrom = (control: Landing, open: (isOpen: boolean) => void) => {
+    control.current?.focus();
+    back.current = control.current;
     open(true);
+  };
+  /** The drawer closes under the list, so focus waits on the button that reopens the drawer. */
+  const openKeysFromDrawer = () => {
+    flushSync(() => setRailAsked(false));
+    openFrom(stripFleet, setKeysOpen);
   };
   const railRegion = (
     <Landmark
@@ -587,11 +596,14 @@ function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
     >
       <RailBody
         lists={rail}
-        keys={
-          <>
-            <GoToButton button={goToButton} onPress={() => openFromRail(setGoToOpen)} />
-            <KeysButton button={keysButton} onPress={() => openFromRail(setKeysOpen)} />
-          </>
+        top={
+          railInDrawer && (
+            <div className="bz-shell-rail-keys">
+              <Button size="sm" onPress={openKeysFromDrawer}>
+                Keys
+              </Button>
+            </div>
+          )
         }
       />
     </Landmark>
@@ -604,6 +616,12 @@ function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
       data-rail={railShown ? undefined : "hidden"}
       data-details={detailsShown ? undefined : "hidden"}
     >
+      <TopBar
+        goTo={goToButton}
+        keys={keysButton}
+        openGoTo={() => openFrom(goToButton, setGoToOpen)}
+        openKeys={() => openFrom(keysButton, setKeysOpen)}
+      />
       {railInDrawer && <Strip openFleet={() => setRailAsked(true)} fleet={stripFleet} />}
       {railInDrawer ? (
         <Sheet
