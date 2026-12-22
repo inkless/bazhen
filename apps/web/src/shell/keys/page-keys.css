@@ -1,0 +1,21 @@
+/* What G waits for, over the bottom of the page. */
+.page-keys {
+  position: fixed;
+  inset-block-end: var(--space-20);
+  inset-inline: var(--space-12);
+  z-index: var(--z-toast);
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  pointer-events: none;
+}
+
+.page-keys-line {
+  padding: var(--space-8) var(--space-14);
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-l);
+  background: var(--color-surface-raised);
+  box-shadow: var(--elevation-2-shadow);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}

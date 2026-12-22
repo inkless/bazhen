@@ -32,7 +32,9 @@ import { GoTo } from "./go-to/GoTo.tsx";
 import type { GoToAgent, GoToShell } from "./go-to/sources.ts";
 import { AgentKeys } from "./keys/AgentKeys.tsx";
 import { AppKeysProvider, useAppBindings, useAppKey } from "./keys/AppKeys.tsx";
+import { useEscaping } from "./keys/back-to-terminal.ts";
 import { NOTHING_SERVED } from "./keys/bindings.ts";
+import { PageKeys } from "./keys/PageKeys.tsx";
 import { ShortcutList } from "./keys/ShortcutList.tsx";
 import { type AppAction, chordFor } from "./keys/table.ts";
 import { ProjectsProvider } from "./project.tsx";
@@ -571,6 +573,22 @@ function Frame({
     detailsOpen,
   );
 
+  const backToTerminal = useRef(() => false);
+  const showScreen = () => {
+    setPicked(null);
+    setSegment("centre");
+  };
+  const escaping = useEscaping();
+  /** The drawer covers the page alone, so the Escape that closes it goes to the terminal too. */
+  const openDrawer = (open: boolean) => {
+    if (open || !escaping.current) {
+      setRailAsked(open);
+      return;
+    }
+    flushSync(() => setRailAsked(false));
+    backToTerminal.current();
+  };
+
   const centre =
     route === undefined ? (
       <EmptyState title="Nothing is at this address.">
@@ -590,6 +608,7 @@ function Frame({
   const overlays = (
     <>
       {shortcuts}
+      <PageKeys show={showScreen} backRef={backToTerminal} />
       <GoTo
         isOpen={goToOpen}
         onOpenChange={setGoToOpen}
@@ -734,12 +753,7 @@ function Frame({
       />
       {railInDrawer && <Strip openFleet={() => setRailAsked(true)} fleet={stripFleet} />}
       {railInDrawer ? (
-        <Sheet
-          side="start"
-          title="Fleet"
-          isOpen={railOpen}
-          onOpenChange={(open) => setRailAsked(open)}
-        >
+        <Sheet side="start" title="Fleet" isOpen={railOpen} onOpenChange={openDrawer}>
           {railRegion}
         </Sheet>
       ) : (

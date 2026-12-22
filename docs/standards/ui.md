@@ -425,6 +425,13 @@ runs, only with focus on the row or in it, and ignores a held key's repeats: the
 command, and the next row may have focus by the second. For the same reason a row given focus as
 another left takes none of these keys for half a second, so a double tap can't answer the next one.
 
+Outside a terminal the page has keys of its own (`apps/web/src/shell/keys/page-keys.ts`): G then N
+or T goes where the app keys for Needs you and Tasks do, and Escape goes back to the terminal, the
+page's or, while it is live, the one last shown. While G waits a line at the page's foot says
+for what, and any other key ends the wait. They act in the window's bubble phase, so a widget that takes Escape
+keeps it, and they stand down in a text field and while a modal is open, even one that ignores the
+key. The fleet's drawer alone also goes to the terminal as its Escape closes it.
+
 The new app's shortcut list shows a list's own keys after the app keys of their group, from a table
 of their own, `LIST_KEY_TABLE` in `apps/web/src/shell/keys/table.ts`: keys.toml can't move them,
 and where it gives one of them to an app key, the list says the app takes it first.

@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { appPage, daemonHome, expect, test } from "./page.ts";
+import { launchProbe } from "./probe.ts";
 
 test("the new app's page draws the shell's frame: the rail, the centre and Details", async ({
   page,
@@ -288,6 +289,41 @@ async function pressIn(page: Page, key: string): Promise<string> {
     return kind + ":" + (region.getAttribute("aria-label") ?? "");
   })()`);
 }
+
+test("G then N or T goes to a screen, and Escape back to the terminal, from the fleet's drawer too", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { agentId } = await launchProbe(page);
+  await page.goto(appPage(`/agents/${agentId}`));
+  const terminal = page.getByRole("main").locator(".terminal-host .xterm-helper-textarea");
+  await expect(terminal).toBeAttached();
+  await page.keyboard.press("Control+Shift+E");
+  await expect(terminal).not.toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(terminal).toBeFocused();
+
+  await page.keyboard.press("Control+Shift+E");
+  await page.keyboard.press("g");
+  await page.keyboard.press("n");
+  await expect(page).toHaveURL(/\/needs-you$/);
+  await page.keyboard.press("g");
+  await page.keyboard.press("t");
+  await expect(page).toHaveURL(/\/tasks$/);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
+  await expect(terminal).toBeFocused();
+
+  await page.setViewportSize({ width: 700, height: 900 });
+  // The key hides the rail instead until the page has drawn itself at its new size.
+  await expect(page.getByRole("navigation", { name: "Agents" })).toBeVisible();
+  const drawer = page.getByRole("dialog", { name: "Fleet" });
+  await page.keyboard.press("Control+Shift+B");
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  await expect(terminal).toBeFocused();
+});
 
 test("F6 and Shift+F6 move focus between the new app's regions, round", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
