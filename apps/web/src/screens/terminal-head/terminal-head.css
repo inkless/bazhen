@@ -1,0 +1,74 @@
+/* The mockup's terminal head: 48px, in the terminal's colours. */
+[data-terminal] .terminal-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-10);
+  box-sizing: border-box;
+  block-size: 48px;
+  padding-inline: 14px var(--space-10);
+  border-block-end: var(--stroke-hairline) solid var(--color-terminal-line);
+  background: var(--color-terminal-head);
+  color: var(--color-terminal-text);
+}
+
+[data-terminal] .terminal-head-name {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-terminal-bright);
+  font: var(--typography-body-bold);
+  letter-spacing: var(--typography-body-bold-letter-spacing);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Gives way before the name does. */
+[data-terminal] .terminal-head-sub {
+  flex: 1 1000 0;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-terminal-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-terminal] .terminal-head-driven {
+  flex: none;
+  color: var(--color-terminal-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+  white-space: nowrap;
+}
+
+@media (width < 600px) {
+  [data-terminal] .terminal-head {
+    gap: var(--space-6);
+  }
+}
+
+/* The page may be in the other theme, whose tones are too faint on this one. */
+[data-terminal] .terminal-head .lamp[data-tone="neutral"] {
+  --tone-solid: var(--color-terminal-dim);
+}
+
+[data-terminal] .terminal-head .lamp[data-tone="positive"] {
+  --tone-solid: var(--color-terminal-tone-positive);
+}
+
+[data-terminal] .terminal-head .lamp[data-tone="caution"] {
+  --tone-solid: var(--color-terminal-tone-caution);
+}
+
+[data-terminal] .terminal-head .lamp[data-tone="accent"] {
+  --tone-solid: var(--color-terminal-tone-accent);
+}
+
+/* Attention and danger are one red here; the lamp's shape tells them apart. */
+[data-terminal] .terminal-head .lamp:is([data-tone="attention"], [data-tone="danger"]) {
+  --tone-solid: var(--color-terminal-tone-danger);
+}

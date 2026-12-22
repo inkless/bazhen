@@ -1,4 +1,5 @@
 import type { ShellFolderRow, ShellLineRow } from "./folders.ts";
+import type { OpenShell } from "./notice.ts";
 
 /** The clock the fixtures' times are counted to. */
 export const NOW = Date.parse("2026-12-20T10:05:00Z");
@@ -20,6 +21,27 @@ export const shellRow = (id: string, over: Partial<ShellLineRow> = {}): ShellLin
   givenUp: false,
   needsRestart: false,
   retypeable: false,
+  ...over,
+});
+
+/** A standalone shell at its prompt as the open shell reads it, or what `over` makes of it. */
+export const openShell = (over: Partial<OpenShell> = {}): OpenShell => ({
+  id: "term_story",
+  generation: 1,
+  theme: "dark",
+  label: "larkspur",
+  cwd: "/home/dev/src/larkspur",
+  linkedAgentId: null,
+  state: "running",
+  busy: false,
+  openedAt: ago(3000),
+  creatingSince: null,
+  started: true,
+  givenUp: false,
+  givesUpAt: null,
+  needsRestart: null,
+  retypeable: false,
+  failure: null,
   ...over,
 });
 

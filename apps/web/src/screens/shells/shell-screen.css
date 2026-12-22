@@ -1,0 +1,76 @@
+/* Where a shell has no terminal to show, its head and notice stand over an empty one. */
+.shell-well[data-terminal] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  background: var(--color-terminal-bg);
+}
+
+[data-terminal] .shell-notice {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  background: var(--color-terminal-head);
+  color: var(--color-terminal-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+[data-terminal] .shell-notice[data-tone="caution"] {
+  background: var(--color-terminal-banner-caution-bg);
+  color: var(--color-terminal-banner-caution-text);
+}
+
+[data-terminal] .shell-notice[data-tone="danger"] {
+  background: var(--color-terminal-banner-danger-bg);
+  color: var(--color-terminal-banner-danger-text);
+}
+
+[data-terminal] .shell-notice p {
+  flex: 1;
+  min-inline-size: 180px;
+  margin: 0;
+  overflow-wrap: anywhere;
+  /* A time in it is compared with what ps prints, two spaces and all. */
+  white-space: pre-wrap;
+}
+
+[data-terminal] .shell-notice strong {
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+}
+
+[data-terminal] .shell-notice code {
+  display: block;
+  font: var(--typography-code);
+  font-variant-ligatures: none;
+  letter-spacing: var(--typography-code-letter-spacing);
+}
+
+[data-terminal] .shell-notice-offers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+/* The page may be in the other theme, so its buttons take the strip's colours. */
+[data-terminal] .shell-notice .button {
+  border-color: currentcolor;
+  background: transparent;
+  color: inherit;
+}
+
+[data-terminal] .shell-notice .button-primary {
+  background: var(--color-terminal-banner-caution-text);
+  color: var(--color-terminal-banner-caution-on-text);
+}
+
+[data-terminal] .shell-notice[data-tone="danger"] .button-primary {
+  background: var(--color-terminal-banner-danger-text);
+  color: var(--color-terminal-banner-danger-bg);
+}
