@@ -150,6 +150,7 @@ dependencies = [
  "bazhen-malloc",
  "bazhen-panic",
  "bazhen-peer",
+ "bazhen-pid",
  "bazhen-protocol",
  "bazhen-runtime-holder",
  "bazhen-store",

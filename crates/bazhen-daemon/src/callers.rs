@@ -1,8 +1,6 @@
 //! Who called on the socket: the human, an agent, or refused, from what the request presents and
 //! whose process made it; and the guard that holds each route to its callers.
 
-use std::sync::Arc;
-
 use axum::extract::{OriginalUri, Request, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::middleware::Next;
@@ -480,16 +478,22 @@ pub(crate) fn matches(pattern: &str, path: &str) -> bool {
 }
 
 /// Who called, and how its process is the agent it reads as, or why the store couldn't say.
+/// Beside it, the warns about this caller.
 async fn who(
     shared: &Shared,
     socket: Option<PeerSocket>,
     presented: Presented,
-) -> Result<(Identity, Option<String>), String> {
+) -> (Result<(Identity, Option<String>), String>, peer::Warned) {
     let read = match &socket {
         Some(socket) => Some(shared.peers.read(socket).await),
         None => None,
     };
-    identified_how(shared, read, presented).await
+    let named = socket.as_ref().and_then(PeerSocket::named);
+    let warned = shared.peers.warned().about(read.as_ref(), named);
+    (
+        identified_how(shared, read, presented, &warned).await,
+        warned,
+    )
 }
 
 /// Who called, by `read` of its socket's peer where there is one, or why the store couldn't say.
@@ -498,7 +502,8 @@ pub(crate) async fn identified(
     read: Option<PeerRead>,
     presented: Presented,
 ) -> Result<Identity, String> {
-    Ok(identified_how(shared, read, presented).await?.0)
+    let warned = shared.peers.warned().about(read.as_ref(), None);
+    Ok(identified_how(shared, read, presented, &warned).await?.0)
 }
 
 /// `identified`, with how the caller's process is the agent it reads as, where it is one's. The
@@ -511,13 +516,13 @@ async fn identified_how(
     shared: &Shared,
     read: Option<PeerRead>,
     presented: Presented,
+    warned: &peer::Warned,
 ) -> Result<(Identity, Option<String>), String> {
-    let warned = shared.peers.warned();
     let probes = shared.peers.probes();
     let fresh = {
         let (store, warned, read, presented) = (
             shared.store.clone(),
-            Arc::clone(&warned),
+            warned.clone(),
             read.clone(),
             presented.clone(),
         );
@@ -560,7 +565,7 @@ async fn identified_how(
         }
         Err(closed) => return Err(format!("{unopened}, and {closed}")),
     };
-    let warned_again = Arc::clone(&warned);
+    let warned_again = warned.clone();
     let found = tokio::task::spawn_blocking(move || {
         identify_from(&mut held, read, &presented, &warned_again, probes)
     })
@@ -596,7 +601,22 @@ fn identify_from(
         _ => None,
     };
     let identity = identify(stored, presented, reading.as_ref())?;
+    // A reading that refuses has been said, with why, as it was taken.
+    if let Identity::Refused {
+        reason,
+        retry: false,
+    } = &identity
+        && !matches!(reading, Some(Reading::Refused(_)))
+    {
+        warned.credentials(reason);
+    }
     Ok((identity, how))
+}
+
+/// `forbidden`, to an agent on what isn't open to agents, and said.
+fn closed_to_agents(warned: &peer::Warned, message: &str) -> Response {
+    warned.closed(message);
+    forbidden(message)
 }
 
 fn forbidden(message: &str) -> Response {
@@ -635,10 +655,9 @@ pub(crate) async fn http_guard(
     next: Next,
 ) -> Response {
     if request.extensions().get::<PeerSocket>().is_none() {
-        return closed_if_refusing(
-            upgrading(request.headers()),
-            forbidden("the caller's connection can't be read"),
-        );
+        let why = "the caller's connection can't be read";
+        shared.peers.warned().unconnected(why);
+        return closed_if_refusing(upgrading(request.headers()), forbidden(why));
     }
     guard(State(shared), request, next).await
 }
@@ -665,7 +684,8 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
         return next.run(request).await;
     }
     let socket = request.extensions().get::<PeerSocket>().cloned();
-    let (who, how) = match who(&shared, socket, presented_by(request.headers())).await {
+    let (found, warned) = who(&shared, socket, presented_by(request.headers())).await;
+    let (who, how) = match found {
         Ok(who) => who,
         Err(err) if upgrade => {
             tracing::warn!(
@@ -699,7 +719,10 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
         {
             (Some(None), None)
         }
-        Identity::Unheld => (None, Some(UNHELD.to_owned())),
+        Identity::Unheld => {
+            warned.unpaired(UNHELD);
+            (None, Some(UNHELD.to_owned()))
+        }
     };
     // An agent's refusal says how its process is the agent's, where its reading says.
     let because = |why: Option<&String>| why.map_or_else(String::new, |why| format!(": {why}"));
@@ -707,10 +730,10 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
         return match (caller, refusal) {
             (Some(None), _) => next.run(request).await,
             (_, Some(refusal)) => forbidden(&refusal),
-            _ => forbidden(&format!(
-                "an agent can't open a stream{}",
-                because(how.as_ref())
-            )),
+            _ => closed_to_agents(
+                &warned,
+                &format!("an agent can't open a stream{}", because(how.as_ref())),
+            ),
         };
     }
     if caller != Some(None)
@@ -719,7 +742,13 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
             .find(|(pattern, _)| matches(pattern, &path))
     {
         let why = because(refusal.as_ref().or(how.as_ref()));
-        return forbidden(&format!("an agent can't {what}{why}"));
+        let message = format!("an agent can't {what}{why}");
+        // What refused the caller itself has been said.
+        return if refusal.is_some() {
+            forbidden(&message)
+        } else {
+            closed_to_agents(&warned, &message)
+        };
     }
     if let Some(refusal) = refusal {
         return forbidden(&refusal);
@@ -738,7 +767,10 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
     let caller = caller.unwrap_or(None);
     if caller.is_some() && !open {
         let why = because(how.as_ref());
-        return forbidden(&format!("an agent can't use {method} {path}{why}"));
+        return closed_to_agents(&warned, &format!("an agent can't use {method} {path}{why}"));
+    }
+    if caller.is_some() {
+        request.extensions_mut().insert(warned);
     }
     request.extensions_mut().insert(Caller(caller));
     next.run(request).await
@@ -779,7 +811,9 @@ pub(crate) async fn opened_routes_only(
         .extensions()
         .get::<OriginalUri>()
         .map_or_else(|| request.uri().path(), |original| original.path());
-    forbidden(&format!("an agent can't use {method} {path}"))
+    let message = format!("an agent can't use {method} {path}");
+    let warned = request.extensions().get::<peer::Warned>();
+    closed_to_agents(warned.unwrap_or(&shared.peers.warned()), &message)
 }
 
 /// Whether `pattern`, as the guard matches one, names the route axum matched as `route`: the same
@@ -1604,7 +1638,8 @@ mod tests {
         use tower::ServiceExt as _;
 
         use super::{HUMANS_ONLY, THREAD, TOKEN, agent};
-        use crate::peer::{PeerSocket, Peers, READ, UNPROBED};
+        use crate::callers::{Stored, identify_from};
+        use crate::peer::{PeerRead, PeerSocket, Peers, READ, UNPROBED, Warned};
         use crate::routes::{
             Shared, Stop, http_router, http_router_with, socket_router, socket_router_with,
         };
@@ -2452,6 +2487,54 @@ mod tests {
                     "{path}"
                 );
             }
+            thread.finish();
+        }
+
+        #[test]
+        fn logs_an_agent_refused_a_route_with_why_and_its_pid() {
+            let (_dir, store, thread) = daemon();
+            let said = crate::shells::tests::Said::default();
+            let _logging = said.logging();
+            let agents = || Some(reading(Ok(peer(5000, &[100, 10, 1], None))));
+            for (method, path) in [("POST", "/v1/daemon/stop"), ("GET", "/v1/unknown")] {
+                let (status, body) = ask(router(&store, agents()), method, path, &[], None, true);
+                assert_eq!(status, 403, "{path}");
+                let reason = body["message"].as_str().unwrap();
+                let line = format!("refused a caller: {reason} (the caller: pid 5000)");
+                assert_eq!(said.times(&line), 1, "{line}\nin:\n{}", said.text());
+            }
+            thread.finish();
+        }
+
+        #[test]
+        fn logs_a_caller_refused_for_its_credentials_naming_no_token() {
+            let (_dir, store, thread) = daemon();
+            let said = crate::shells::tests::Said::default();
+            let _logging = said.logging();
+            let presented = super::presents(Some("wr0ng-token"), None, None);
+            let read = PeerRead::Read(peer(5000, &[1], None));
+            let warned = Warned::default().about(Some(&read), None);
+            let (identity, _) = identify_from(
+                &mut Stored::new(&store),
+                Some(read),
+                &presented,
+                &warned,
+                UNPROBED,
+            )
+            .unwrap();
+            assert!(super::is_refused(&identity), "{identity:?}");
+            let logged = said.text();
+            assert_eq!(
+                (
+                    said.times(
+                        "refused a caller: the agent token is no live agent's \
+                         (the caller: pid 5000)"
+                    ),
+                    logged.contains("wr0ng-token")
+                ),
+                (1, false),
+                "{logged}"
+            );
             thread.finish();
         }
 
