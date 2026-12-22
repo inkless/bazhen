@@ -537,7 +537,7 @@ fn holds_a_streams_snapshot_until_it_has_delivered_the_output_before_it() {
     let holders = Holders::default();
     block_on(async {
         let made = holders.keep(runtime.create(running(&id(1), "exec cat")).await.unwrap());
-        let mut attached = runtime.attach(&made, None).await.unwrap();
+        let mut attached = runtime.attach(&made).await.unwrap();
         // Untaken, these fill the stream's events and those queued behind them, so the stream
         // reads no further: the echo the holder sends next waits behind them all.
         for at in 0..2 * EVENTS_QUEUED {
@@ -622,7 +622,7 @@ fn confirms_a_resize_by_the_size_the_readers_holder_reports() {
     let holders = Holders::default();
     block_on(async {
         let made = holders.keep(runtime.create(running(&id(1), "exec cat")).await.unwrap());
-        let mut attached = runtime.attach(&made, None).await.unwrap();
+        let mut attached = runtime.attach(&made).await.unwrap();
         let asked = Size {
             cols: 100.try_into().unwrap(),
             rows: 30.try_into().unwrap(),
@@ -775,7 +775,7 @@ fn closes_a_stream_its_holders_ring_has_run_past_as_behind() {
                 .await
                 .unwrap(),
         );
-        let mut attached = runtime.attach(&made, None).await.unwrap();
+        let mut attached = runtime.attach(&made).await.unwrap();
         // This thread blocked from before the flood, the stream reads nothing past the attach
         // while a connection of the test's own tells the program to flood and waits until the
         // holder's screen shows what the program prints after it, so the holder has read it all.
@@ -837,11 +837,11 @@ fn hands_the_writer_slot_to_the_next_stream_once_the_last_has_closed() {
     let holders = Holders::default();
     block_on(async {
         let made = holders.keep(runtime.create(running(&id(1), "exec cat")).await.unwrap());
-        let first = runtime.attach(&made, None).await.unwrap();
+        let first = runtime.attach(&made).await.unwrap();
         first.stream.write(b"first\n");
         first.stream.snapshot().await.unwrap();
         drop(first);
-        let mut second = runtime.attach(&made, None).await.unwrap();
+        let mut second = runtime.attach(&made).await.unwrap();
         second.stream.write(b"second\n");
         let mut output = Vec::new();
         let deadline = Instant::now() + Duration::from_secs(10);

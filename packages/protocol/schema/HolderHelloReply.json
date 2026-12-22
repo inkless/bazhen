@@ -132,6 +132,9 @@
       ],
       "type": "object"
     },
+    "sized": {
+      "type": "boolean"
+    },
     "tags": {
       "additionalProperties": {
         "type": "string",

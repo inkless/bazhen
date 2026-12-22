@@ -20,6 +20,7 @@ pub enum Said {
     Resize(Size),
     Engage,
     Epoch(u64),
+    Shown(bool),
     Ping,
 }
 
@@ -63,6 +64,7 @@ pub fn read(text: &str) -> Option<Said> {
         StreamClientFrame::Resize { cols, rows } => Said::Resize(size(cols, rows)?),
         StreamClientFrame::Engage => Said::Engage,
         StreamClientFrame::Epoch { epoch } => Said::Epoch(epoch),
+        StreamClientFrame::Shown { shown } => Said::Shown(shown),
         StreamClientFrame::Ping => Said::Ping,
     })
 }
@@ -102,6 +104,25 @@ mod tests {
                 Some(long("é", 64)),
                 Some(long("😀", 32)),
                 None,
+            ]
+        );
+    }
+
+    #[test]
+    fn reads_whether_a_view_is_shown_only_from_a_boolean() {
+        assert_eq!(
+            [
+                r#"{"type":"shown","shown":false}"#,
+                r#"{"type":"shown","shown":true}"#,
+                r#"{"type":"shown"}"#,
+                r#"{"type":"shown","shown":"no"}"#,
+            ]
+            .map(read),
+            [
+                Some(Said::Shown(false)),
+                Some(Said::Shown(true)),
+                None,
+                None
             ]
         );
     }

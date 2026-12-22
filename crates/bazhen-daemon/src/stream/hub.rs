@@ -137,6 +137,9 @@ pub(crate) struct Opened<S, E> {
     /// The size the snapshot was drawn at. The stream's own may have moved on by the time it
     /// is read.
     pub(crate) size: Size,
+    /// Whether a view has ever set the terminal's size: until one has, it is the one it started
+    /// at, which fits no screen in particular.
+    pub(crate) sized: bool,
     /// How much history above its screen the terminal keeps.
     pub(crate) history_lines: u64,
     pub(crate) stream: S,
@@ -149,11 +152,10 @@ pub(crate) trait Runtime: Send + Sync + 'static {
     type Events: TerminalEvents;
     type Error: Display + Send + 'static;
 
-    /// Opens a stream on `terminal`, sized to `size` first if there is one.
+    /// Opens a stream on `terminal`.
     fn attach(
         &self,
         terminal: &TerminalId,
-        size: Option<Size>,
     ) -> impl Future<Output = Result<Opened<Self::Stream, Self::Events>, Self::Error>> + Send;
 }
 
@@ -192,8 +194,8 @@ pub(crate) trait AttachmentLog: Send + Sync + 'static {
 #[derive(Debug)]
 pub(crate) struct Viewer {
     pub(crate) mode: AttachmentMode,
-    /// The name of the paired device the view is on, if it is on one.
-    pub(crate) device_name: Option<String>,
+    /// What the view is on, as the others are told when it drives.
+    pub(crate) seen_on: String,
     pub(crate) outbox: Outbox,
 }
 
@@ -386,6 +388,8 @@ struct State {
     lease: Lease,
     /// The exit of the process running now, once its stream has told it.
     exited: Option<Exited>,
+    /// Whether a view has ever set the terminal's size, as [`Opened::sized`].
+    sized: bool,
     resizing: bool,
     /// The latest size asked for while a resize runs.
     wanted: Option<Size>,
@@ -397,7 +401,9 @@ struct State {
 struct View {
     id: AttachmentId,
     mode: AttachmentMode,
-    device_name: Option<String>,
+    seen_on: String,
+    /// Whether anyone can see it, as it last said. A hidden view never holds the lease.
+    shown: bool,
     outbox: Outbox,
     /// The sha256 of the token that lets this view end this attachment when it comes back.
     resume_digest: String,
@@ -477,9 +483,11 @@ impl<R: Runtime, L: AttachmentLog> Hub<R, L> {
         }
     }
 
-    /// Opens a view on `terminal`, at `size` if it sizes it. `resumes` names the view's own
-    /// earlier attachment, when it comes back after losing its socket; that one is ended before
-    /// the view is told who drives, if the token is the one that attachment was given.
+    /// Opens a view on `terminal`, whose window is `size`. The terminal takes that size only from
+    /// the first interactive view to open one that no view has sized; otherwise opening a view
+    /// leaves the size alone. `resumes` names the view's own earlier attachment, when it comes
+    /// back after losing its socket; that one is ended before the view is told who drives, if the
+    /// token is the one that attachment was given.
     ///
     /// # Errors
     ///
@@ -529,12 +537,27 @@ impl<R: Runtime, L: AttachmentLog> Hub<R, L> {
         });
     }
 
+    /// Whether the view can be seen. Hiding gives up the lease and leaves the size be; showing
+    /// lets the view take the lease again, by engaging as any does.
+    pub(crate) fn show(&self, terminal: &TerminalId, attachment: &AttachmentId, shown: bool) {
+        self.shared.on(terminal, |_, _, state| {
+            let Some(view) = state.view_mut(attachment) else {
+                return;
+            };
+            view.shown = shown;
+            if !shown && state.lease.holder() == Some(attachment) {
+                state.lease = state.lease.release(attachment);
+                announce_lease(state);
+            }
+        });
+    }
+
     /// The view's window is `size`; the terminal takes it if the view sets its size.
     pub(crate) fn resize(&self, terminal: &TerminalId, attachment: &AttachmentId, size: Size) {
         self.shared.on(terminal, |hub, watched, state| {
             if let Some(view) = state.view_mut(attachment) {
                 view.size = size;
-                hub.fit_to(watched, state, None);
+                hub.fit(watched, state);
             }
         });
     }
@@ -580,9 +603,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         size: Size,
         resumes: Option<Resumes>,
     ) -> Result<Attachment, JoinError> {
-        // An observer never sizes the terminal, not even by being the first to open it.
-        let opening = (viewer.mode == AttachmentMode::Interactive).then_some(size);
-        let (watched, opened) = self.watch(terminal, opening).await?;
+        let watched = self.watch(terminal).await?;
         let id = AttachmentId::mint(now_ms(), random()?);
         let resume_token = crate::devices::token_of(random()?);
         let mode = viewer.mode;
@@ -618,7 +639,8 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
             state.views.push(View {
                 id: id.clone(),
                 mode,
-                device_name: viewer.device_name,
+                seen_on: viewer.seen_on,
+                shown: true,
                 outbox: viewer.outbox,
                 resume_digest: crate::devices::hash_token(&resume_token),
                 size,
@@ -628,8 +650,9 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
                 snapshot_bytes: 0,
                 told_dropped: false,
             });
-            if !opened {
-                self.fit_to(&watched, &mut state, replacing.as_ref());
+            // Before its snapshot, which waits a resize out.
+            if !state.sized {
+                self.fit(&watched, &mut state);
             }
             (from, exited, replacing)
         };
@@ -756,28 +779,23 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         Ok(())
     }
 
-    /// The terminal's stream, opened if nobody has it open, and whether this call opened it.
+    /// The terminal's stream, opened if nobody has it open.
     async fn watch(
         self: &Arc<Self>,
         terminal: &TerminalId,
-        size: Option<Size>,
-    ) -> Result<(Arc<Watched<R::Stream>>, bool), JoinError> {
+    ) -> Result<Arc<Watched<R::Stream>>, JoinError> {
         let slot = Arc::clone(lock(&self.watched).entry(terminal.clone()).or_default());
-        let mut opened = false;
         // Every join waiting on an open shares its outcome, as the TypeScript hub's shared
         // promise did: one that failed fails them all, and the slot is forgotten so the next
         // join opens afresh. A waiter that opened again itself would hold a stream no longer in
         // the map, which nothing could reach or close.
         let watched = slot
             .opened
-            .get_or_init(|| {
-                opened = true;
-                self.open(terminal, size)
-            })
+            .get_or_init(|| self.open(terminal))
             .await
             .clone();
         match watched {
-            Ok(watched) if !watched.lock().closed => Ok((watched, opened)),
+            Ok(watched) if !watched.lock().closed => Ok(watched),
             Ok(_) => {
                 self.forget(terminal, &slot);
                 Err(JoinError::Ended)
@@ -792,7 +810,6 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
     async fn open(
         self: &Arc<Self>,
         terminal: &TerminalId,
-        size: Option<Size>,
     ) -> Result<Arc<Watched<R::Stream>>, JoinError> {
         let epoch = self.log.epoch(terminal).await.map_err(|err| {
             JoinError::Open(format!("bazhen can't read who last drove it: {err}"))
@@ -800,12 +817,13 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         let Opened {
             snapshot,
             size: geometry,
+            sized,
             history_lines,
             stream,
             events,
         } = self
             .runtime
-            .attach(terminal, size)
+            .attach(terminal)
             .await
             .map_err(|err| JoinError::Open(err.to_string()))?;
         let watched = Arc::new(Watched {
@@ -817,6 +835,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
                 views: Vec::new(),
                 lease: Lease::released_at(epoch),
                 exited: None,
+                sized,
                 resizing: false,
                 wanted: None,
                 opening: Some(Opening::new(snapshot, geometry)),
@@ -889,6 +908,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
                 self.deliver(watched, &mut state, &Held::Exited(exit));
             }
             StreamEvent::Resized(size) => {
+                state.sized = true;
                 state.opening = None;
                 self.deliver(watched, &mut state, &Held::Geometry(size));
             }
@@ -1243,7 +1263,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         state: &mut State,
         id: &AttachmentId,
     ) -> bool {
-        let Some(view) = state.view(id) else {
+        let Some(view) = state.view(id).filter(|view| view.shown) else {
             return false;
         };
         let next = state.lease.engage(id, view.mode);
@@ -1253,33 +1273,29 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         self.log.granted(&watched.terminal, id, next.epoch());
         state.lease = next;
         announce_lease(state);
-        self.fit_to(watched, state, None);
+        self.fit(watched, state);
         true
     }
 
-    /// The driver's size, or with no driver the newest interactive view's, leaving out a view
-    /// being replaced.
-    fn fit_to(
-        self: &Arc<Self>,
-        watched: &Arc<Watched<R::Stream>>,
-        state: &mut State,
-        replaced: Option<&AttachmentId>,
-    ) {
-        let views = || state.views.iter().filter(|v| Some(&v.id) != replaced);
-        let setter = views()
-            .find(|v| state.lease.holder() == Some(&v.id))
-            .or_else(|| {
-                views()
-                    .rev()
-                    .find(|v| v.mode == AttachmentMode::Interactive)
-            });
+    /// Sizes the terminal to its driver. With no driver its size stays as it is, unless no view
+    /// has set it yet: then the first interactive view open does, as the size a terminal starts
+    /// at fits no screen in particular. An observer never sizes it.
+    fn fit(self: &Arc<Self>, watched: &Arc<Watched<R::Stream>>, state: &mut State) {
+        let driver = state.lease.holder().and_then(|id| state.view(id));
+        let setter = driver.or_else(|| {
+            state
+                .views
+                .iter()
+                .find(|v| !state.sized && v.mode == AttachmentMode::Interactive)
+        });
         if let Some(size) = setter.map(|v| v.size) {
             self.apply_size(watched, state, size);
         }
     }
 
     /// One resize at a time: a dragged window sends many, and only the latest size matters. The
-    /// size the terminal already has is not applied again, since that would redraw every view.
+    /// size the terminal already has is not applied again, since that would redraw every view,
+    /// but for the first a view sets, which its holder is to know was set.
     fn apply_size(
         self: &Arc<Self>,
         watched: &Arc<Watched<R::Stream>>,
@@ -1293,7 +1309,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         let Some(next) = state.wanted.take() else {
             return;
         };
-        if next == watched.stream.size() {
+        if state.sized && next == watched.stream.size() {
             return;
         }
         state.resizing = true;
@@ -1306,6 +1322,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
     async fn resized(self: &Arc<Self>, watched: &Arc<Watched<R::Stream>>, size: Size) {
         let result = watched.stream.resize(size).await;
         let mut state = watched.lock();
+        state.sized |= result.is_ok();
         if let Err(err) = result {
             for view in &state.views {
                 view.outbox.notify(StreamServerFrame::Notice {
@@ -1362,7 +1379,6 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         if was_driver {
             announce_lease(state);
         }
-        self.fit_to(watched, state, None);
     }
 
     /// Keeps a stream whose last view has left until [`HubOptions::linger`] has passed, and lets
@@ -1499,7 +1515,7 @@ fn lease_frame(state: &State, id: &AttachmentId) -> StreamServerFrame {
     let driver_device = holder
         .filter(|_| driven)
         .and_then(|h| state.view(h))
-        .and_then(|v| v.device_name.clone());
+        .map(|v| v.seen_on.clone());
     StreamServerFrame::Lease {
         driver: holder == Some(id),
         epoch: state.lease.epoch().get(),
@@ -1639,6 +1655,8 @@ pub(crate) mod tests {
 
     struct Terminal {
         size: Size,
+        /// Whether a view has set its size.
+        sized: bool,
         /// Lines scrolled off its screen, which a snapshot puts above it.
         history: String,
         history_lines: u64,
@@ -1646,8 +1664,8 @@ pub(crate) mod tests {
         printed: Vec<u8>,
         generation: u64,
         offset: u64,
-        /// Each stream opened on it: what it was asked to open at.
-        attaches: Vec<Option<Size>>,
+        /// How many streams were opened on it.
+        attaches: usize,
         resizes: Vec<Size>,
         written: Vec<String>,
         closes: usize,
@@ -1725,6 +1743,7 @@ pub(crate) mod tests {
         /// Someone else sized the terminal: every stream hears it, as they would from its holder.
         fn sized_elsewhere(&mut self, to: Size) {
             self.size = to;
+            self.sized = true;
             self.tell(&StreamEvent::Resized(to));
         }
 
@@ -1749,12 +1768,13 @@ pub(crate) mod tests {
         pub(crate) fn new(history: &str, history_lines: u64) -> Self {
             Self(Arc::new(Mutex::new(Terminal {
                 size: standard(),
+                sized: true,
                 history: history.to_owned(),
                 history_lines,
                 printed: Vec::new(),
                 generation: 0,
                 offset: 0,
-                attaches: Vec::new(),
+                attaches: 0,
                 resizes: Vec::new(),
                 written: Vec::new(),
                 closes: 0,
@@ -1773,6 +1793,13 @@ pub(crate) mod tests {
                 skew: 0,
                 others: Vec::new(),
             })))
+        }
+
+        /// A terminal no view has sized, still at the size it started at.
+        fn never_sized() -> Self {
+            let fake = Self::new("earlier output", 10_000);
+            fake.terminal().sized = false;
+            fake
         }
 
         /// Another terminal on the same runtime, named `terminal`, with `history` above its screen.
@@ -1910,8 +1937,8 @@ pub(crate) mod tests {
             self.terminal().resizes.clone()
         }
 
-        fn attaches(&self) -> Vec<Option<Size>> {
-            self.terminal().attaches.clone()
+        fn attaches(&self) -> usize {
+            self.terminal().attaches
         }
 
         fn closes(&self) -> usize {
@@ -2040,7 +2067,6 @@ pub(crate) mod tests {
         fn attach(
             &self,
             terminal: &TerminalId,
-            at: Option<Size>,
         ) -> impl Future<Output = Result<Opened<FakeStream, FakeEvents>, String>> + Send {
             let other = self
                 .terminal()
@@ -2048,32 +2074,28 @@ pub(crate) mod tests {
                 .iter()
                 .find(|(id, _)| id == terminal)
                 .map(|(_, other)| other.clone());
-            std::future::ready(Ok(other.unwrap_or_else(|| self.clone()).opened(at)))
+            std::future::ready(Ok(other.unwrap_or_else(|| self.clone()).opened()))
         }
     }
 
     impl Fake {
         /// A stream opened on this terminal.
-        fn opened(&self, at: Option<Size>) -> Opened<FakeStream, FakeEvents> {
+        fn opened(&self) -> Opened<FakeStream, FakeEvents> {
             let mut t = self.terminal();
-            t.attaches.push(at);
-            // A stream sizes the terminal before it subscribes, so its snapshot is drawn at that
-            // size.
-            if let Some(at) = at.filter(|&at| at != t.size) {
-                t.sized_elsewhere(at);
-            }
+            t.attaches += 1;
             let (tx, rx) = mpsc::unbounded_channel();
             let client = t.next_client;
             t.next_client += 1;
             t.clients.push((client, tx));
             let snapshot = t.snapshot_now();
-            let drawn_at = t.size;
+            let (drawn_at, sized) = (t.size, t.sized);
             if let Some(hook) = t.after_attach.take() {
                 hook(&mut t);
             }
             Opened {
                 snapshot,
                 size: drawn_at,
+                sized,
                 history_lines: t.history_lines,
                 stream: FakeStream {
                     terminal: self.clone(),
@@ -2342,7 +2364,7 @@ pub(crate) mod tests {
     struct Ask {
         mode: AttachmentMode,
         size: Size,
-        device_name: Option<String>,
+        seen_on: String,
         /// Whether it declares its epoch as a browser does, or only when the test says.
         declares: bool,
         resumes: Option<Resumes>,
@@ -2359,7 +2381,7 @@ pub(crate) mod tests {
             Self {
                 mode,
                 size: standard(),
-                device_name: None,
+                seen_on: THIS_COMPUTER.to_owned(),
                 declares: true,
                 resumes: None,
                 on_output: None,
@@ -2491,7 +2513,7 @@ pub(crate) mod tests {
             let hub = self.hub.clone();
             let viewer = Viewer {
                 mode: ask.mode,
-                device_name: ask.device_name,
+                seen_on: ask.seen_on,
                 outbox,
             };
             let (at, resumes) = (ask.size, ask.resumes);
@@ -2550,6 +2572,11 @@ pub(crate) mod tests {
 
         async fn resize(&self, view: &V, to: Size) {
             self.hub.resize(&self.terminal, &view.id, to);
+            settle().await;
+        }
+
+        async fn show(&self, view: &V, shown: bool) {
+            self.hub.show(&self.terminal, &view.id, shown);
             settle().await;
         }
 
@@ -2617,12 +2644,15 @@ pub(crate) mod tests {
         }
     }
 
+    /// What every view is on, unless its test says otherwise.
+    const THIS_COMPUTER: &str = "a browser tab";
+
     fn lease(is_driver: bool, driven: bool, epoch: u64) -> StreamServerFrame {
         StreamServerFrame::Lease {
             driver: is_driver,
             epoch,
             driven: Some(driven),
-            driver_device: None,
+            driver_device: driven.then(|| THIS_COMPUTER.to_owned()),
         }
     }
 
@@ -2709,13 +2739,12 @@ pub(crate) mod tests {
         async fn attach(
             &self,
             terminal: &TerminalId,
-            at: Option<Size>,
         ) -> Result<Opened<FakeStream, FakeEvents>, String> {
             yields(8).await;
             if self.fails.swap(false, std::sync::atomic::Ordering::SeqCst) {
                 return Err("the holder went away".to_owned());
             }
-            self.inner.attach(terminal, at).await
+            self.inner.attach(terminal).await
         }
     }
 
@@ -2735,7 +2764,7 @@ pub(crate) mod tests {
         });
         Viewer {
             mode: AttachmentMode::Interactive,
-            device_name: None,
+            seen_on: THIS_COMPUTER.to_owned(),
             outbox,
         }
     }
@@ -2751,11 +2780,7 @@ pub(crate) mod tests {
                 let b = h.observer().await;
                 h.print("out").await;
                 assert_eq!(
-                    (
-                        h.rt.attaches().len(),
-                        a.seen.last_output(),
-                        b.seen.last_output()
-                    ),
+                    (h.rt.attaches(), a.seen.last_output(), b.seen.last_output()),
                     (1, Some("out".to_owned()), Some("out".to_owned()))
                 );
             });
@@ -3109,13 +3134,13 @@ pub(crate) mod tests {
         }
 
         #[test]
-        fn names_the_driving_view_s_device_to_the_others_and_none_it_is_not_on() {
+        fn names_what_the_driving_view_is_on_to_the_others_and_not_to_itself() {
             runtime().block_on(async {
                 let h = H::new();
                 let laptop = h.interactive().await;
                 let phone = h
                     .view(Ask {
-                        device_name: Some("Phone".to_owned()),
+                        seen_on: "Phone".to_owned(),
                         ..Ask::interactive()
                     })
                     .await;
@@ -3223,6 +3248,85 @@ pub(crate) mod tests {
         }
 
         #[test]
+        fn frees_the_lease_of_a_driver_that_hides_tells_every_view_and_leaves_the_size() {
+            runtime().block_on(async {
+                let h = H::new();
+                let desk = h.interactive().await;
+                let phone = h.view(Ask::interactive().at(size(40, 50))).await;
+                h.engage(&desk).await;
+                h.resize(&desk, size(100, 30)).await;
+                let sized = h.rt.resizes();
+                h.show(&desk, false).await;
+                assert_eq!(
+                    (
+                        desk.seen.last_frame(),
+                        phone.seen.leases().last().cloned(),
+                        h.rt.resizes()
+                    ),
+                    (
+                        Some(lease(false, false, 5)),
+                        Some(lease(false, false, 5)),
+                        sized
+                    )
+                );
+            });
+        }
+
+        #[test]
+        fn leaves_the_driver_its_lease_when_another_view_hides() {
+            runtime().block_on(async {
+                let h = H::new();
+                let desk = h.interactive().await;
+                let phone = h.interactive().await;
+                h.engage(&desk).await;
+                let told = phone.seen.leases().len();
+                h.show(&phone, false).await;
+                h.input(&desk, "ls\r").await;
+                assert_eq!(
+                    (h.rt.written(), phone.seen.leases().len()),
+                    (vec!["ls\r".to_owned()], told)
+                );
+            });
+        }
+
+        #[test]
+        fn never_gives_the_lease_to_a_hidden_view_that_engages_or_types() {
+            runtime().block_on(async {
+                let h = H::new();
+                let hidden = h.interactive().await;
+                h.show(&hidden, false).await;
+                h.engage(&hidden).await;
+                h.input(&hidden, "x").await;
+                assert_eq!(
+                    (h.rt.written(), h.log.starting("granted")),
+                    (Vec::<String>::new(), Vec::<String>::new())
+                );
+            });
+        }
+
+        #[test]
+        fn gives_a_view_shown_again_the_lease_at_its_latest_size_only_once_it_types() {
+            runtime().block_on(async {
+                let h = H::new();
+                let desk = h.interactive().await;
+                h.engage(&desk).await;
+                h.show(&desk, false).await;
+                h.resize(&desk, size(100, 30)).await;
+                h.show(&desk, true).await;
+                let shown = h.log.starting("granted").len();
+                h.input(&desk, "x").await;
+                assert_eq!(
+                    (
+                        shown,
+                        desk.seen.leases().last().cloned(),
+                        h.rt.resizes().last().copied()
+                    ),
+                    (1, Some(lease(true, false, 6)), Some(size(100, 30)))
+                );
+            });
+        }
+
+        #[test]
         fn never_gives_the_lease_to_an_observer() {
             runtime().block_on(async {
                 let h = H::new();
@@ -3304,48 +3408,74 @@ pub(crate) mod tests {
         }
 
         #[test]
-        fn never_sizes_the_terminal_from_an_observer_even_the_first_one_to_open_it() {
-            runtime().block_on(async {
-                let h = H::new();
-                h.view(Ask::observer().at(size(40, 60))).await;
-                assert_eq!((h.rt.attaches(), h.rt.resizes()), (vec![None], vec![]));
-            });
-        }
-
-        #[test]
-        fn sizes_the_terminal_from_the_latest_interactive_view_while_nobody_drives() {
-            runtime().block_on(async {
-                let h = H::new();
-                h.observer().await;
-                h.view(Ask::interactive().at(size(120, 40))).await;
-                assert_eq!(h.rt.resizes(), [size(120, 40)]);
-            });
-        }
-
-        #[test]
-        fn hands_the_size_to_the_remaining_view_when_the_driver_leaves_and_tells_it() {
+        fn leaves_the_size_alone_as_views_open_and_the_driver_leaves_and_tells_who_remains() {
             runtime().block_on(async {
                 let h = H::new();
                 let laptop = h.view(Ask::interactive().at(size(200, 50))).await;
                 let phone = h.view(Ask::interactive().at(size(60, 50))).await;
+                let joined = h.rt.resizes();
                 h.engage(&laptop).await;
-                let driving = h.rt.resizes().last().copied();
                 let before = phone.seen.leases().len();
                 h.leave(&laptop).await;
                 assert_eq!(
                     (
-                        driving,
-                        h.rt.resizes().last().copied(),
+                        joined,
+                        h.rt.resizes(),
                         phone.seen.leases().len() - before,
                         phone.seen.leases().last().cloned()
                     ),
-                    (
-                        Some(size(200, 50)),
-                        Some(size(60, 50)),
-                        1,
-                        Some(lease(false, false, 5))
-                    )
+                    (vec![], vec![size(200, 50)], 1, Some(lease(false, false, 5)))
                 );
+            });
+        }
+
+        #[test]
+        fn sizes_a_terminal_no_view_has_sized_to_the_first_interactive_view_before_its_snapshot() {
+            runtime().block_on(async {
+                let h = H::with(Fake::never_sized());
+                let first = h.view(Ask::interactive().at(size(200, 50))).await;
+                h.view(Ask::interactive().at(size(60, 50))).await;
+                assert_eq!(
+                    (first.seen.geometries(), h.rt.resizes()),
+                    (vec![geometry(200, 50)], vec![size(200, 50)])
+                );
+            });
+        }
+
+        #[test]
+        fn sizes_a_terminal_an_observer_opened_to_the_first_interactive_view_after_it() {
+            runtime().block_on(async {
+                let h = H::with(Fake::never_sized());
+                h.view(Ask::observer().at(size(40, 60))).await;
+                let watched = h.rt.resizes();
+                h.view(Ask::interactive().at(size(100, 30))).await;
+                assert_eq!((watched, h.rt.resizes()), (vec![], vec![size(100, 30)]));
+            });
+        }
+
+        /// A view whose window is the size the terminal started at has sized it all the same.
+        #[test]
+        fn keeps_the_size_a_first_view_set_though_it_is_the_one_the_terminal_started_at() {
+            paused().block_on(async {
+                let h = H::with(Fake::never_sized());
+                let first = h.view(Ask::interactive().at(standard())).await;
+                h.leave(&first).await;
+                h.later(2000).await;
+                h.view(Ask::interactive().at(size(60, 50))).await;
+                assert_eq!((h.rt.attaches(), h.rt.resizes()), (2, vec![standard()]));
+            });
+        }
+
+        #[test]
+        fn sizes_a_terminal_to_the_next_view_when_the_first_ones_resize_failed() {
+            runtime().block_on(async {
+                let h = H::with(Fake::never_sized());
+                h.rt.refuse_resizes("writer lost");
+                let first = h.view(Ask::interactive().at(size(200, 50))).await;
+                h.leave(&first).await;
+                h.rt.terminal().refuse_resizes = None;
+                h.view(Ask::interactive().at(size(60, 50))).await;
+                assert_eq!(h.rt.resizes(), [size(60, 50)]);
             });
         }
 
@@ -3376,7 +3506,7 @@ pub(crate) mod tests {
                 let first = h.interactive().await;
                 h.leave(&first).await;
                 let back = h.interactive().await;
-                let counts = || (h.rt.attaches().len(), h.rt.closes());
+                let counts = || (h.rt.attaches(), h.rt.closes());
                 let before_it_sent = counts();
                 h.print("out").await;
                 let once = counts();
@@ -3397,7 +3527,7 @@ pub(crate) mod tests {
                 h.leave(&first).await;
                 let second = h.interactive().await;
                 h.leave(&second).await;
-                let counts = || (h.rt.attaches().len(), h.rt.closes());
+                let counts = || (h.rt.attaches(), h.rt.closes());
                 let both_parked = counts();
                 h.print("the second one's first output").await;
                 let second_sent = counts();
@@ -3416,7 +3546,7 @@ pub(crate) mod tests {
          {
             paused().block_on(async {
                 let h = H::new();
-                let open = || h.rt.attaches().len() - h.rt.closes();
+                let open = || h.rt.attaches() - h.rt.closes();
                 let first = h.interactive().await;
                 h.print("drawn").await;
                 h.leave(&first).await;
@@ -3427,7 +3557,7 @@ pub(crate) mod tests {
                     h.leave(&view).await;
                     most = most.max(open());
                 }
-                let churned = (h.rt.attaches().len(), h.rt.closes());
+                let churned = (h.rt.attaches(), h.rt.closes());
                 h.print("the newest one's first output").await;
                 let newest_sent = open();
                 h.later(2000).await;
@@ -3439,7 +3569,7 @@ pub(crate) mod tests {
         fn lets_nothing_go_for_output_that_reaches_a_stream_after_a_newer_one_parking_let_it_go() {
             paused().block_on(async {
                 let h = H::new();
-                let open = || h.rt.attaches().len() - h.rt.closes();
+                let open = || h.rt.attaches() - h.rt.closes();
                 let first = h.interactive().await;
                 h.print("drawn").await;
                 h.leave(&first).await;
@@ -3528,7 +3658,7 @@ pub(crate) mod tests {
                 settle().await;
                 let failed = Err(JoinError::Open("the holder went away".to_owned()));
                 assert_eq!(
-                    (joined, rt.attaches().len(), rt.closes()),
+                    (joined, rt.attaches(), rt.closes()),
                     (vec![failed.clone(), failed], 1, 1)
                 );
             });
@@ -3660,7 +3790,7 @@ pub(crate) mod tests {
         }
 
         #[test]
-        fn sizes_the_terminal_to_a_driver_that_comes_back_at_another_size_before_its_snapshot() {
+        fn sizes_the_terminal_to_a_driver_that_comes_back_at_another_size_only_once_it_types() {
             runtime().block_on(async {
                 let h = H::new();
                 let laptop = h.interactive().await;
@@ -3673,16 +3803,14 @@ pub(crate) mod tests {
                             .resuming(&laptop.id, token),
                     )
                     .await;
+                let returned = h.rt.resizes();
+                h.engage(&back).await;
                 assert_eq!(
+                    (back.seen.geometries(), returned, h.rt.resizes()),
                     (
-                        back.seen.geometries().first().cloned(),
-                        h.rt.resizes(),
-                        h.rt.asked()
-                    ),
-                    (
-                        Some(geometry(100, 30)),
-                        vec![size(100, 30)],
-                        vec!["resize 100x30".to_owned(), "snapshot".to_owned()]
+                        vec![geometry(80, 24), geometry(100, 30)],
+                        vec![],
+                        vec![size(100, 30)]
                     )
                 );
             });
@@ -4313,7 +4441,8 @@ pub(crate) mod tests {
             runtime().block_on(async {
                 let h = H::new();
                 let first = h.interactive().await;
-                h.view(Ask::interactive().at(size(120, 48))).await;
+                let second = h.view(Ask::interactive().at(size(120, 48))).await;
+                h.engage(&second).await;
                 assert_eq!(
                     first.seen.geometries(),
                     vec![geometry(80, 24), geometry(120, 48)]
@@ -4601,7 +4730,7 @@ pub(crate) mod tests {
                 h.rt.print("while away");
                 let (joined, back) = h.open(Ask::interactive()).await;
                 assert_eq!(
-                    (joined.map(|_| ()), h.rt.attaches().len(), screen_of(&back)),
+                    (joined.map(|_| ()), h.rt.attaches(), screen_of(&back)),
                     (
                         Ok(()),
                         2,
@@ -4793,7 +4922,7 @@ pub(crate) mod tests {
         fn tells_a_view_the_size_applied_not_the_one_it_asked_for_when_a_resize_is_refused() {
             runtime().block_on(async {
                 let h = H::new();
-                h.interactive().await;
+                h.rt.terminal().sized = false;
                 h.rt.refuse_resizes("writer lost");
                 let late = h.view(Ask::interactive().at(size(120, 40))).await;
                 assert_eq!(
@@ -4810,7 +4939,7 @@ pub(crate) mod tests {
         fn waits_out_a_resize_in_flight_before_asking_for_a_snapshot() {
             runtime().block_on(async {
                 let h = H::new();
-                h.interactive().await;
+                h.rt.terminal().sized = false;
                 let gate = h.rt.hold_resizes();
                 let (joined, late) = h.start(Ask::interactive().at(size(120, 40)));
                 settle().await;

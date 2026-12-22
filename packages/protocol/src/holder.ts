@@ -36,7 +36,7 @@ import { ProtocolVersion } from "./version.ts";
  * This is the version this codec implements, and the one its `hello` claims: a test holds it to
  * bazhen-holder-proto's, so a bump there fails until the codec speaks what the bump adds.
  */
-export const HOLDER_PROTOCOL_VERSION = "1.7";
+export const HOLDER_PROTOCOL_VERSION = "1.8";
 
 /**
  * The frame limits, the most history lines and the error codes `error` carries are
@@ -415,6 +415,11 @@ export const HolderHelloReply = z.object({
    * the holder answers no program's queries and serves no `snapshot`. Since 1.2.
    */
   engine: z.boolean().optional(),
+  /**
+   * Whether a writer has set the terminal's size: false while it still has the one it was spawned
+   * at. Since 1.8; a holder before it leaves it out.
+   */
+  sized: z.boolean().optional(),
 });
 export type HolderHelloReply = z.infer<typeof HolderHelloReply>;
 

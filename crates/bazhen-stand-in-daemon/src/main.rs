@@ -273,7 +273,7 @@ async fn each(
 /// Attaches to `terminal` and prints what it sees until the stream closes; false if refused.
 async fn attach_once(runtime: &HolderRuntime, terminal: &HolderRef, out: &Out) -> bool {
     let t = terminal.terminal_id.as_str();
-    let attached = match runtime.attach(terminal, None).await {
+    let attached = match runtime.attach(terminal).await {
         Ok(attached) => attached,
         Err(e) => {
             out.say(t, Event::Refused { error: told(&e) });

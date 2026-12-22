@@ -75,6 +75,11 @@ pub enum StreamClientFrame {
     Epoch {
         epoch: u64,
     },
+    /// Whether anyone can see the view, which starts out shown. A hidden one never drives: hiding
+    /// gives up the lease, and showing again takes none.
+    Shown {
+        shown: bool,
+    },
     Ping,
 }
 
@@ -109,6 +114,8 @@ pub enum StreamServerFrame {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "schema", schemars(with = "bool"))]
         driven: Option<bool>,
+        /// What the view that drives is on, for the others: a paired device's name, or for a view
+        /// on the computer itself, `a browser tab` or `the CLI`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "schema", schemars(with = "String"))]
         driver_device: Option<String>,

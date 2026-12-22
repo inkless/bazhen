@@ -17,6 +17,6 @@ fuzz_target!(|bytes: &[u8]| {
             assert!(resumes.is_none_or(|r| r.token.encode_utf16().count() <= MAX_TOKEN));
         }
         Some(Said::Resize(size)) => assert!(fits(size.cols.get()) && fits(size.rows.get())),
-        Some(Said::Engage | Said::Epoch(_) | Said::Ping) | None => {}
+        Some(Said::Engage | Said::Epoch(_) | Said::Shown(_) | Said::Ping) | None => {}
     }
 });

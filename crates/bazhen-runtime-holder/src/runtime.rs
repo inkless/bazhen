@@ -1689,17 +1689,13 @@ impl HolderRuntime {
     }
 
     /// A stream of the terminal, on a connection of its own, attached on its holder's snapshot:
-    /// resized first to `size` when given, or at the size its holder says. What it sends goes
-    /// through the terminal's control connection, shared by its streams.
+    /// at the size its holder says. What it sends goes through the terminal's control connection,
+    /// shared by its streams.
     ///
     /// # Errors
     ///
-    /// As a verb's, or `Stream` when the resize or the attach fails, which closes the stream.
-    pub async fn attach(
-        &self,
-        terminal: &HolderRef,
-        size: Option<Size>,
-    ) -> Result<Attached, RuntimeError> {
+    /// As a verb's, or `Stream` when the attach fails, which closes the stream.
+    pub async fn attach(&self, terminal: &HolderRef) -> Result<Attached, RuntimeError> {
         let control = self.acquire(terminal)?;
         let (reader, events) = self.holder_of(terminal).await?;
         let watches = &self.watches;
@@ -1707,7 +1703,6 @@ impl HolderRuntime {
             reader,
             events,
             control,
-            size,
             self.options.request,
             &watches.tasks,
             &watches.token,
@@ -3971,7 +3966,7 @@ mod tests {
                     }
                     fixture.runtime.health(&recorded).await
                 });
-                assert_eq!(state.version, "holder/1.7");
+                assert_eq!(state.version, "holder/1.8");
                 (state.state, host.rebound.lock().unwrap().len())
             })
             .collect();

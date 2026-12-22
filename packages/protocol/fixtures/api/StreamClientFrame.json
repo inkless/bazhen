@@ -93,6 +93,28 @@
     }
   },
   {
+    "name": "hidden",
+    "wire": {
+      "type": "shown",
+      "shown": false
+    },
+    "parsed": {
+      "type": "shown",
+      "shown": false
+    }
+  },
+  {
+    "name": "shown again",
+    "wire": {
+      "type": "shown",
+      "shown": true
+    },
+    "parsed": {
+      "type": "shown",
+      "shown": true
+    }
+  },
+  {
     "name": ".(type=hello).mode = \"observe\"",
     "wire": {
       "type": "hello",
@@ -257,6 +279,22 @@
     },
     "parsed": {
       "type": "ping"
+    }
+  },
+  {
+    "name": "hidden, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "shown",
+      "shown": false,
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "shown",
+      "shown": false
     }
   }
 ]

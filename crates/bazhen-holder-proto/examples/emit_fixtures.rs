@@ -543,6 +543,16 @@ const REPLIES: &[Entry] = &[
         Hello(1, &[("engine", Some("false"))]),
     ),
     One(
+        "hello of a terminal no writer has sized",
+        Valid,
+        Hello(1, &[("sized", Some("false"))]),
+    ),
+    One(
+        "hello of a terminal a writer has sized",
+        Valid,
+        Hello(1, &[("sized", Some("true"))]),
+    ),
+    One(
         "snapshot at the largest offset",
         Valid,
         Made(snapshot_at_the_largest_offset),
@@ -770,6 +780,11 @@ const REPLIES: &[Entry] = &[
         "hello with engine null, as optional is never null",
         Refused,
         Hello(30, &[("engine", Some("null"))]),
+    ),
+    One(
+        "hello with sized null, as optional is never null",
+        Refused,
+        Hello(30, &[("sized", Some("null"))]),
     ),
     One(
         "hello with a terminal id that isn't a file name",

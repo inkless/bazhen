@@ -71,7 +71,6 @@ impl Runtime for HolderStreams {
     async fn attach(
         &self,
         terminal: &TerminalId,
-        size: Option<Size>,
     ) -> Result<Opened<HolderStream, StreamEvents>, OpenError> {
         let (runtime, locator) = recorded(&self.store, terminal)
             .await
@@ -86,7 +85,7 @@ impl Runtime for HolderStreams {
             terminal_id: terminal.clone(),
             locator,
         };
-        let attached = self.runtime.attach(&found, size).await?;
+        let attached = self.runtime.attach(&found).await?;
         Ok(Opened {
             snapshot: Snapshot::new(
                 attached.vt().to_vec(),
@@ -96,6 +95,8 @@ impl Runtime for HolderStreams {
                 },
             ),
             size: attached.stream.size(),
+            // A holder that can't say has been open a while, so some view has most likely sized it.
+            sized: attached.sized.unwrap_or(true),
             history_lines: attached.history_lines.get(),
             stream: attached.stream,
             events: attached.events,
