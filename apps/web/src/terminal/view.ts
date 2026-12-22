@@ -1,0 +1,162 @@
+import type { TuiTheme } from "@bazhen/protocol/web";
+import { terminalFont } from "@bazhen/web-ui/font.ts";
+import { isApple } from "@bazhen/web-ui/keys.ts";
+import type { GridSize, StreamEnv, StreamStatus } from "../client/terminal-stream.ts";
+import { FOLLOWING, type Follow } from "./follow.ts";
+import { APPLE_KEY_MAP, DEFAULT_KEY_MAP } from "./keymap.ts";
+import { type Recent, holdRecent } from "./recent.ts";
+import { type Session, openSession } from "./session.ts";
+import { type Sight, WHOLE } from "./sight.ts";
+import type { TerminalKind } from "./wheel.ts";
+
+/** What the widget draws around a terminal's screen. */
+export interface ViewState {
+  readonly status: StreamStatus;
+  readonly grid: GridSize | null;
+  readonly notice: string | null;
+  readonly follow: Follow;
+  readonly sight: Sight;
+}
+
+export const OPENING: ViewState = {
+  status: { kind: "connecting" },
+  grid: null,
+  notice: null,
+  follow: FOLLOWING,
+  sight: WHOLE,
+};
+
+export interface Look {
+  readonly kind: TerminalKind;
+  readonly theme: TuiTheme;
+}
+
+/**
+ * A terminal's view, which outlives the widget that shows it for as long as it is recent. Hidden,
+ * it keeps the lease if it had it, as the daemon has no word for a view that isn't shown: other
+ * devices see it as driven from here until someone types there, and its size may stay the program's.
+ */
+export interface TerminalView {
+  state(): ViewState;
+  /** Calls `changed` after each change of state, until the returned stop. */
+  subscribe(changed: () => void): () => void;
+  look(now: Look): void;
+  session(): Session | null;
+  /** Takes it off the page. The widget that showed it calls this once. */
+  hide(): void;
+}
+
+interface Held extends TerminalView {
+  show(parent: HTMLElement): void;
+  ended(): boolean;
+  shown(): boolean;
+  close(): void;
+}
+
+function openView(env: StreamEnv, terminalId: string, look: Look, gone: () => void): Held {
+  const host = document.createElement("div");
+  host.className = "terminal-host";
+  let state = OPENING;
+  let now = look;
+  let session: Session | null = null;
+  let closed = false;
+  let shown = false;
+  const watchers = new Set<() => void>();
+  const change = (next: Partial<ViewState>) => {
+    state = { ...state, ...next };
+    for (const changed of watchers) changed();
+  };
+  const ended = () => state.status.kind === "ended";
+  /** Opened once it is both on the page, to be measured there, and has its font. */
+  let open: (() => void) | null = null;
+  const font = terminalFont();
+  void font.ready.then((inTime) => {
+    open = () => {
+      open = null;
+      session = openSession(
+        host,
+        env,
+        {
+          terminalId,
+          kind: () => now.kind,
+          theme: now.theme,
+          keyMap: isApple(navigator.userAgent) ? APPLE_KEY_MAP : DEFAULT_KEY_MAP,
+          lateFont: inTime ? null : font.settled,
+        },
+        {
+          status(status) {
+            change(status.kind === "attached" ? { status } : { status, notice: null });
+            if (ended() && !shown) gone();
+          },
+          geometry: (grid) => change({ grid }),
+          notice: (notice) => change({ notice }),
+          follow: (follow) => change({ follow }),
+          sight: (sight) => change({ sight }),
+        },
+      );
+    };
+    if (shown && !closed) open();
+  });
+  return {
+    state: () => state,
+    subscribe(changed) {
+      watchers.add(changed);
+      return () => void watchers.delete(changed);
+    },
+    look(next) {
+      now = next;
+      session?.paint(next.theme);
+    },
+    session: () => session,
+    show(parent) {
+      shown = true;
+      parent.prepend(host);
+      if (session === null) open?.();
+      else session.shown(true);
+    },
+    hide() {
+      shown = false;
+      session?.shown(false);
+      host.remove();
+    },
+    ended,
+    shown: () => shown,
+    close() {
+      closed = true;
+      session?.close();
+    },
+  };
+}
+
+const pools = new WeakMap<StreamEnv, Recent<Held>>();
+
+/**
+ * Shows a terminal in `parent`: the view it was last shown in if that is still held, or a new one.
+ * Hidden, one that has ended is closed, and any other held a while.
+ */
+export function showTerminal(
+  env: StreamEnv,
+  parent: HTMLElement,
+  { terminalId, generation, look }: { terminalId: string; generation: number; look: Look },
+): TerminalView {
+  const recent = pools.get(env) ?? holdRecent<Held>(env);
+  pools.set(env, recent);
+  const key = `${terminalId}:${generation}`;
+  // Its stream would follow the terminal to the program started in it since.
+  recent.dropWhere((held) => held !== key && held.startsWith(`${terminalId}:`));
+  const view = recent.take(key) ?? openView(env, terminalId, look, () => recent.drop(key));
+  view.look(look);
+  view.show(parent);
+  return {
+    ...view,
+    hide() {
+      view.hide();
+      recent.keep(key, view);
+      // Not yet: React may be mounting the same terminal again, as StrictMode does at once.
+      queueMicrotask(() => {
+        if (view.ended() && !view.shown()) recent.drop(key);
+        recent.trim();
+      });
+    },
+  };
+}

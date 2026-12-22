@@ -41,12 +41,19 @@ function Shown({
   kind?: "agent" | "shell";
 }) {
   const [streams] = useState(() => fakeStreams(scene));
+  const [terminalId, setTerminalId] = useState("term_story");
+  const [generation, setGeneration] = useState(1);
+  // A browser test shows another terminal in its place, or starts another program in it.
+  useEffect(() => {
+    Reflect.set(globalThis, "storyShows", setTerminalId);
+    Reflect.set(globalThis, "storyRestarts", () => setGeneration((n) => n + 1));
+  }, []);
   return (
     <StreamsContext value={streams}>
       <div style={{ display: "flex", height: "20rem" }}>
         <Terminal
-          terminalId="term_story"
-          generation={1}
+          terminalId={terminalId}
+          generation={generation}
           kind={kind}
           theme={theme}
           label="api shell"

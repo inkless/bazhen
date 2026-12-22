@@ -18,22 +18,32 @@ export interface Scene {
 
 const typeOf = (data: string): unknown => Reflect.get(Object(parseJson(data)), "type");
 
-const asked = (frame: unknown) => {
+/** Every size asked for, with the path of the stream it was asked on. */
+const rooms: { path: string; room: string }[] = [];
+
+const asked = (path: string, frame: unknown) => {
   const { cols, rows } = Object(frame);
-  Reflect.set(globalThis, "storyRoom", `${cols}x${rows}`);
+  const room = `${cols}x${rows}`;
+  rooms.push({ path, room });
+  Reflect.set(globalThis, "storyRooms", rooms);
+  Reflect.set(globalThis, "storyRoom", room);
 };
 
 /**
  * Streams over a fake daemon, as a real one answers: a hello with a snapshot, an engage with the
  * lease, and what a driver types with its echo. A test reads what a view sent the program, and
- * when it asked for the lease, from `storySent`, the size it last asked for from `storyRoom`, and has the program print with `storyPrints`.
+ * when it asked for the lease, from `storySent`, the size it last asked for from `storyRoom`, and
+ * how many streams were opened and closed from `storyStreams`. `storyPrints` has every program
+ * print.
  */
 export function fakeStreams(scene: Scene): StreamEnv {
-  let opened = 0;
+  const streams = { opened: 0, closed: 0 };
+  const prints = new Set<(text: string) => void>();
   const sent: string[] = [];
   return {
-    socket(_, events) {
+    socket(path, events) {
       Reflect.set(globalThis, "storySent", sent);
+      Reflect.set(globalThis, "storyStreams", streams);
       const say = (...frames: StreamServerFrame[]) => {
         for (const frame of frames) events.message(JSON.stringify(frame));
       };
@@ -47,7 +57,7 @@ export function fakeStreams(scene: Scene): StreamEnv {
         ...(driver ? {} : { driverDevice: scene.drivenFrom }),
       });
       const greet = (hello: unknown) => {
-        asked(hello);
+        asked(path, hello);
         const { cols, rows } = scene.grid ?? {
           cols: Number(Reflect.get(Object(hello), "cols")),
           rows: Number(Reflect.get(Object(hello), "rows")),
@@ -65,11 +75,14 @@ export function fakeStreams(scene: Scene): StreamEnv {
         if (scene.after === "lost") events.close(1006);
         else if (scene.after !== undefined) say(scene.after);
       };
-      Reflect.set(globalThis, "storyPrints", (text: string) =>
-        events.message(new TextEncoder().encode(text)),
-      );
-      // Only the first socket opens: one that was lost is lost for good.
-      if (opened++ === 0) queueMicrotask(() => events.open());
+      const print = (text: string) => events.message(new TextEncoder().encode(text));
+      prints.add(print);
+      Reflect.set(globalThis, "storyPrints", (text: string) => {
+        for (const each of prints) each(text);
+      });
+      streams.opened += 1;
+      // One that was lost is lost for good.
+      if (scene.after !== "lost" || streams.opened === 1) queueMicrotask(() => events.open());
       return {
         send(data) {
           if (typeof data !== "string") {
@@ -79,7 +92,7 @@ export function fakeStreams(scene: Scene): StreamEnv {
           }
           const type = typeOf(data);
           if (type === "hello") greet(parseJson(data));
-          else if (type === "resize") asked(parseJson(data));
+          else if (type === "resize") asked(path, parseJson(data));
           else if (type === "ping") say({ type: "pong" });
           else if (type === "engage") {
             sent.push("<engage>");
@@ -88,7 +101,9 @@ export function fakeStreams(scene: Scene): StreamEnv {
             say(lease());
           }
         },
-        close: () => undefined,
+        close() {
+          if (prints.delete(print)) streams.closed += 1;
+        },
       };
     },
     setTimeout: (run, ms) => window.setTimeout(run, ms),

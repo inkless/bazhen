@@ -1116,11 +1116,118 @@ test("a terminal whose theme changes keeps its place, its stream and the lease",
   await expect(terminal).toHaveAttribute("data-terminal", "light");
   await expect.poll(() => computed(ground, "background-color")).not.toBe(dark);
   await expect(terminal.getByText("Position held")).toBeVisible();
-  // The story's daemon answers no second socket, so a view opened anew would type into nothing.
+  expect(await streams(page)).toEqual({ opened: 1, closed: 0 });
   await terminal.locator(".xterm-helper-textarea").focus();
   await page.keyboard.press("q");
   await expect.poll(() => terminalScreen(page)).toMatch(/line 200q\s*$/);
   expect(await sentInStory(page)).toBe("q");
+});
+
+const streams = (page: Page) => read(page, "globalThis.storyStreams");
+/** Shows another terminal in the story's place, once its stream has drawn it. */
+const showInStory = async (page: Page, terminalId: string) => {
+  await read(page, `globalThis.storyShows("${terminalId}")`);
+  await expect
+    .poll(() => read(page, `globalThis.bazhenViews?.${terminalId}?.screen() ?? ""`))
+    .not.toMatch(/^\s*$/);
+};
+
+test("a terminal shown again soon is as it was left, on the stream it had", async ({ page }) => {
+  await drawn(page, "terminal--scrolled-back", "dark");
+  const terminal = page.getByRole("region", { name: "api shell" });
+  const place = await terminalTop(page);
+  await showInStory(page, "term_other");
+  await expect(terminal.getByText("Following new output")).toBeVisible();
+  await expect(terminal.locator(".terminal-host")).toHaveCount(1);
+  await read(page, "globalThis.storyPrints('\\r\\nmore'.repeat(3))");
+  await showInStory(page, "term_story");
+  await expect(terminal.getByText("Position held")).toBeVisible();
+  await expect(terminal.getByRole("button", { name: /3 new lines/ })).toBeVisible();
+  expect(await terminalTop(page)).toBe(place);
+  await terminal.locator(".xterm-helper-textarea").focus();
+  await page.keyboard.press("q");
+  await expect.poll(() => terminalScreen(page)).toMatch(/moreq\s*$/);
+  expect(await sentInStory(page)).toBe("q");
+  expect(await streams(page)).toEqual({ opened: 2, closed: 0 });
+});
+
+test("a terminal hidden before three others is let go, and opened anew once shown", async ({
+  page,
+}) => {
+  await drawn(page, "terminal--driving", "dark");
+  for (const other of ["term_a", "term_b", "term_c"]) await showInStory(page, other);
+  expect(await streams(page)).toEqual({ opened: 4, closed: 0 });
+  await showInStory(page, "term_d");
+  expect(await streams(page)).toEqual({ opened: 5, closed: 1 });
+  await showInStory(page, "term_story");
+  // Hiding the one it replaced let the next oldest go.
+  expect(await streams(page)).toEqual({ opened: 6, closed: 2 });
+});
+
+test("a terminal that ended isn't kept once hidden", async ({ page }) => {
+  await drawn(page, "terminal--ended", "dark");
+  await showInStory(page, "term_other");
+  await showInStory(page, "term_story");
+  expect(await read(page, "globalThis.storyStreams.opened")).toBe(3);
+});
+
+test("a terminal whose program is started again closes the view of the one before", async ({
+  page,
+}) => {
+  await drawn(page, "terminal--driving", "dark");
+  await read(page, "globalThis.storyRestarts()");
+  await expect.poll(() => streams(page)).toEqual({ opened: 2, closed: 1 });
+  await expect.poll(() => terminalScreen(page)).toMatch(/routes/);
+});
+
+test("a hidden terminal asks for no room", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Drawn in a smaller font, so its room is reckoned and not measured.
+  await drawn(page, "terminal--watching-larger", "dark");
+  await expect.poll(() => fontIn(page)).toBe(10);
+  await read(page, "globalThis.storyRooms.length = 0");
+  await showInStory(page, "term_other");
+  await page.setViewportSize({ width: 360, height: 600 });
+  const askedOn = (id: string) =>
+    read(page, `globalThis.storyRooms.filter(({ path }) => path.includes("${id}")).length`);
+  // Its hello, then the new room once that has held: a hidden one would have asked by then too.
+  await expect.poll(() => askedOn("term_other")).toBe(2);
+  expect(await askedOn("term_story")).toBe(0);
+});
+
+test("only a terminal on the page holds a WebGL context", async ({ page }) => {
+  await page.addInitScript({
+    content: `
+      const contexts = new Set();
+      const { getContext } = HTMLCanvasElement.prototype;
+      HTMLCanvasElement.prototype.getContext = function (...args) {
+        const context = getContext.apply(this, args);
+        if (context instanceof WebGL2RenderingContext) contexts.add(context);
+        return context;
+      };
+      globalThis.storyContexts = () => [...contexts].filter((gl) => !gl.isContextLost()).length;
+    `,
+  });
+  const held = () => read(page, "globalThis.storyContexts()");
+  await drawn(page, "terminal--driving", "dark");
+  await expect.poll(held).toBe(1);
+  for (const id of ["term_a", "term_b", "term_story"]) {
+    await showInStory(page, id);
+    await expect.poll(held).toBe(1);
+    await expect(page.locator(".xterm-screen canvas").first()).toBeAttached();
+  }
+});
+
+test("a terminal shown again asks for the room it has now", async ({ page }) => {
+  await drawn(page, "terminal--driving", "dark");
+  const wide = await roomAsked(page);
+  await showInStory(page, "term_other");
+  await page.setViewportSize({ width: 700, height: 600 });
+  await expect.poll(() => roomAsked(page)).not.toBe(wide);
+  const room = await roomAsked(page);
+  await read(page, "globalThis.storyRoom = null");
+  await showInStory(page, "term_story");
+  await expect.poll(() => roomAsked(page)).toBe(room);
 });
 
 const fontIn = (page: Page) => read(page, "globalThis.bazhenViews.term_story.font()");
@@ -1214,6 +1321,21 @@ test("a view panned sideways while scrolled back stays panned once back at live"
   await terminal.getByRole("button", { name: "Back to live ↓" }).click();
   await expect(terminal.getByText("Following new output")).toBeVisible();
   expect(Object(await pannedTo(page)).left).toBe(left);
+});
+
+test("a view panned by hand is where it was once shown again", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await drawn(page, "terminal--watching-larger", "dark");
+  await page.locator(".terminal-host").hover();
+  await page.mouse.wheel(-90, -40);
+  const follow = page.getByRole("button", { name: "Follow the cursor" });
+  await expect(follow).toBeVisible();
+  const at = await pannedTo(page);
+  await showInStory(page, "term_other");
+  await expect(follow).toHaveCount(0);
+  await showInStory(page, "term_story");
+  await expect(follow).toBeVisible();
+  expect(await pannedTo(page)).toEqual(at);
 });
 
 test("the wheel pans a full-screen program another view drives, and is the program's once this one does", async ({
