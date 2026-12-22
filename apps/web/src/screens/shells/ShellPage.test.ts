@@ -3,8 +3,9 @@ import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { useRoute } from "../../shell/router.tsx";
+import { RailShells } from "./RailShells.tsx";
 import { ShellPage } from "./ShellPage.tsx";
-import { NOW, ago, shellBody, wireId } from "./shells.fixture.ts";
+import { NOW, ago, shellBody, shellsBody, wireId, wireShell } from "./shells.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -106,5 +107,25 @@ describe("ShellPage", () => {
       2,
       1,
     ]);
+  });
+
+  it("reads as closing in the rail too, from the same close", async () => {
+    const { fake, render } = mount(done);
+    const opening = { started: false, openedAt: ago(60) };
+    render([
+      createElement(RailShells, { key: "rail", now: NOW }),
+      createElement(ShellPage, { key: "page", id: ID, now: NOW }),
+    ]);
+    const list = (state: "creating" | "closing") =>
+      shellsBody([wireShell(1, { ...opening, state, creatingSince: ago(60) })]);
+    act(() => fake.view(1, list("creating")));
+    act(() =>
+      fake.view(2, shellBody(1, { ...opening, state: "creating", creatingSince: ago(60) })),
+    );
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>(".shell-notice-offers button")?.click(),
+    );
+    act(() => fake.view(1, list("closing")));
+    expect(document.querySelector(".shell-line-open")?.textContent).toBe("larkspur, closing");
   });
 });

@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { navigateFromHere } from "../../shell/router.tsx";
 import { useToast } from "../../shell/toasts.tsx";
-import { type SeenShell, type ShellActions, useShellActions } from "../../subjects/shells.ts";
+import {
+  type SeenShell,
+  type ShellActions,
+  useCloseTimes,
+  useShellActions,
+} from "../../subjects/shells.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import type { ShellLineRow } from "./folders.ts";
-import { OFFER_LABELS, type ShellOffer } from "./standing.ts";
+import { refusalOf } from "./refusal.ts";
+import { CLOSES_WITHIN_MS, OFFER_LABELS, type ShellOffer } from "./standing.ts";
 
 /** A shell, listed or open, as its offers act on it. */
 export type OfferedShell = Pick<ShellLineRow, "id" | "state" | "label" | "cwd"> & SeenShell;
@@ -18,7 +24,7 @@ async function ask(actions: ShellActions, shell: OfferedShell, offer: ShellOffer
       return actions.close(shell, key);
     case "dismiss":
       // The daemon takes force only of a shell that is closing, which nothing else may ever end.
-      return actions.close(shell, key, shell.state === "closing");
+      return actions.close(shell, key, { force: shell.state === "closing" });
     case "restart":
     case "restart-and-type":
       return goTo(await actions.restart(shell, key, offer === "restart-and-type"));
@@ -29,14 +35,8 @@ async function ask(actions: ShellActions, shell: OfferedShell, offer: ShellOffer
 }
 
 /** Whether a close was taken, but nothing yet proves the shell ended: its row goes on to say so. */
-const unconfirmed = (error: unknown) =>
-  typeof error === "object" &&
-  error !== null &&
-  "problem" in error &&
-  typeof error.problem === "object" &&
-  error.problem !== null &&
-  "code" in error.problem &&
-  error.problem.code === "server_unconfirmed";
+const unconfirmed = (error: unknown, id: string) =>
+  refusalOf(error, id).code === "server_unconfirmed";
 
 /** One try on a shell: in flight until `settled`, and then pending until the shell's row changes. */
 type Try = { shell: OfferedShell; state: "flying" | "landed" | "refused"; toast?: string };
@@ -51,7 +51,7 @@ export function useOffers(shells: readonly OfferedShell[]) {
   const actions = useShellActions();
   const { show, close } = useToast();
   const [tries, setTries] = useState<ReadonlyMap<string, Try>>(new Map());
-  const [closedAt, setClosedAt] = useState<ReadonlyMap<string, number>>(new Map());
+  const { closedAt, keep, forget } = useCloseTimes();
   const latest = useRef({ shells, tries });
   useEffect(() => {
     latest.current = { shells, tries };
@@ -74,7 +74,7 @@ export function useOffers(shells: readonly OfferedShell[]) {
       if (before !== undefined) close(before);
       settle({ shell, state: "flying" });
       // Kept from the send, as the shell reads as closing before its close is answered.
-      if (offer === "force-close") setClosedAt((all) => new Map(all).set(id, Date.now()));
+      if (offer === "force-close") keep(id, Date.now(), CLOSES_WITHIN_MS);
       ask(actions, shell, offer, key).then(
         () => {
           settle({ shell, state: "landed" });
@@ -83,12 +83,12 @@ export function useOffers(shells: readonly OfferedShell[]) {
           if (offer === "force-close") show(`${label} was closed. Its start slot is free.`);
         },
         (error: unknown) => {
-          if (offer === "force-close" && unconfirmed(error)) {
+          if (offer === "force-close" && unconfirmed(error, id)) {
             settle({ shell, state: "landed" });
             return;
           }
           if (offer === "force-close") {
-            setClosedAt((all) => new Map([...all].filter(([closed]) => closed !== id)));
+            forget(id);
           }
           const toast = show(`${OFFER_LABELS[offer]} didn't go through for ${label}.`, {
             failure: true,
@@ -105,7 +105,7 @@ export function useOffers(shells: readonly OfferedShell[]) {
         },
       );
     },
-    [actions, show, close],
+    [actions, show, close, keep, forget],
   );
 
   const pending = new Set(

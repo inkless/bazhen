@@ -6,7 +6,7 @@ import {
   ShellRow,
   type ViewBody,
 } from "@bazhen/protocol/web";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { Async } from "../store/async.ts";
 import { useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
@@ -86,6 +86,23 @@ export function useShell(id: string): Async<ShellRow | null> {
 /** A shell as the person saw it: one since restarted refuses what is asked of it. */
 export type SeenShell = Pick<ShellListRow, "id" | "generation">;
 
+export interface HowClosed {
+  /** Records one that is closing as closed, though it may still run. */
+  readonly force?: boolean;
+  /** The program the person was shown running in it, and chose to end with it. */
+  readonly confirmed?: string | null;
+}
+
+/**
+ * When this page sent each shell's Force close, by id, and what keeps one or forgets it.
+ * The rail and the shell's own page read the same times, so they never disagree on how it stands.
+ */
+export function useCloseTimes() {
+  const { closeTimes } = useStores();
+  const closedAt = useSyncExternalStore(closeTimes.watch, closeTimes.current);
+  return { closedAt, keep: closeTimes.keep, forget: closeTimes.forget };
+}
+
 /**
  * What the person can do to shells. Each posts once under the key given, which a try again gives
  * again so it can't happen twice, and rejects with a ProblemError; the view says what came of it.
@@ -94,8 +111,10 @@ export interface ShellActions {
   newKey(): string;
   /** Opens a standalone shell in `cwd`, or in the home folder, and gives its id. */
   open(key: string, cwd?: string): Promise<string>;
-  /** Closes a shell. `force` records one that is closing as closed, though it may still run. */
-  close(shell: SeenShell, key: string, force?: boolean): Promise<void>;
+  /** Closes a shell; one with a program running that wasn't confirmed is refused as `busy`. */
+  close(shell: SeenShell, key: string, how?: HowClosed): Promise<void>;
+  /** Names a shell, or takes its name away for null. */
+  rename(shell: SeenShell, key: string, name: string | null): Promise<void>;
   /** Puts a new shell in a lost one's place, and gives the new one's id. */
   restart(shell: SeenShell, key: string, retype?: boolean): Promise<string>;
 }
@@ -112,9 +131,16 @@ export function useShellActions(): ShellActions {
     return {
       newKey: () => client.newKey(),
       open: (key, cwd) => post("/v1/shells", cwd === undefined ? {} : { cwd }, key),
-      close: async (shell, key, force = false) => {
-        const { generation } = shell;
-        await post(command(shell, "close"), force ? { generation, force } : { generation }, key);
+      close: async (shell, key, { force = false, confirmed = null } = {}) => {
+        const body = {
+          generation: shell.generation,
+          ...(force ? { force } : {}),
+          ...(confirmed === null ? {} : { confirmedProgram: confirmed }),
+        };
+        await post(command(shell, "close"), body, key);
+      },
+      rename: async (shell, key, name) => {
+        await post(command(shell, "rename"), { name }, key);
       },
       restart: (shell, key, retype = false) => {
         const { generation } = shell;

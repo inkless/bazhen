@@ -1,5 +1,6 @@
 import type { GoneReason, ViewBody, ViewOp } from "@bazhen/protocol/web";
 import type { Client, ViewFrame, ViewRequest } from "../client/client.ts";
+import { createCloseTimes } from "./close-times.ts";
 import { createConnection } from "./connection.ts";
 import type { Stores } from "./hooks.ts";
 import { createViewStores } from "./views.ts";
@@ -103,7 +104,7 @@ export function fakeStores(
     log,
   });
   const connection = createConnection(client);
-  const stores: Stores = { client, views, connection, log };
+  const stores: Stores = { client, views, connection, closeTimes: createCloseTimes(), log };
 
   return {
     client,

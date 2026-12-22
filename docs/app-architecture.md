@@ -11,8 +11,9 @@ host, `createApp`, its first subject, `useNeedsYou()` (§3–§5), and its first
 (`screens/needs-you/`), with its badge and notifier (`NeedsYouSignals`), which `app.tsx` mounts
 once, beside the shell (`shell/`), whose routes (§7) show the screen at `/needs-you`, and whose
 rail lists the open shells (`screens/shells/RailShells.tsx`), each shown at `/shells/:id`
-(`ShellPage.tsx`). An agent is shown at `/agents/:id`, its terminal in the centre and its facts,
-commands and messages in Details (`screens/agent/`).
+(`ShellPage.tsx`), with its name, facts and Close in Details (`ShellPageDetails.tsx`). An agent is
+shown at `/agents/:id`, its terminal in the centre and its facts, commands and messages in Details
+(`screens/agent/`).
 `apps/electron` doesn't exist yet, and every other piece not on main yet is marked _(planned)_
 where it appears, with what stands today.
 
