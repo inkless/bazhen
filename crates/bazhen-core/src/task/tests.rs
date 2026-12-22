@@ -482,6 +482,9 @@ fn words_each_refusal_naming_the_agents_and_the_role() {
     let worker = asgn(&b, "worker", None);
     let view = open(vec![asgn(&a, "lead", None), worker.clone()], None);
     let message = |checked: Result<(), TaskRefused>| checked.err().map(|e| e.to_string());
+    let granting = |view: &TaskView, by: Option<&AgentId>, to: &AgentId, as_role: &str, held| {
+        message(check_grant(view, by, to, &role(as_role), &roles(), TasksHeld(held)).map(drop))
+    };
     let finished = TaskView {
         state: TaskState::Done,
         ..open(Vec::new(), None)
@@ -491,27 +494,13 @@ fn words_each_refusal_naming_the_agents_and_the_role() {
         ..open(Vec::new(), None)
     };
     let said = [
-        message(
-            check_grant(&view, Some(&c), &c, &role("worker"), &roles(), TasksHeld(0)).map(drop),
-        ),
-        message(
-            check_grant(
-                &view,
-                Some(&a),
-                &c,
-                &role("auditor"),
-                &roles(),
-                TasksHeld(0),
-            )
-            .map(drop),
-        ),
-        message(check_grant(&view, None, &c, &role("auditor"), &roles(), TasksHeld(0)).map(drop)),
-        message(check_grant(&view, None, &b, &role("reviewer"), &roles(), TasksHeld(0)).map(drop)),
-        message(check_grant(&view, None, &c, &role("lead"), &roles(), TasksHeld(0)).map(drop)),
-        message(check_grant(&view, None, &c, &role("worker"), &roles(), TasksHeld(1)).map(drop)),
-        message(
-            check_grant(&finished, None, &c, &role("worker"), &roles(), TasksHeld(0)).map(drop),
-        ),
+        granting(&view, Some(&c), &c, "worker", 0),
+        granting(&view, Some(&a), &c, "auditor", 0),
+        granting(&view, None, &c, "auditor", 0),
+        granting(&view, None, &b, "reviewer", 0),
+        granting(&view, None, &c, "lead", 0),
+        granting(&view, None, &c, "worker", 1),
+        granting(&finished, None, &c, "worker", 0),
         message(check_unassign(&view, Some(&c), &worker.id, &[])),
         message(
             check_finish(
