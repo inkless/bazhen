@@ -636,6 +636,26 @@ test("a dialog's long body scrolls inside it, and the page doesn't", async ({ pa
   await expect(page.getByRole("dialog").locator(".dialog-body")).not.toHaveAttribute("tabindex");
 });
 
+test("a need's meta line wraps a project with nowhere to break inside its card, 390 wide", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/gallery.html?frame=need-row--long-project&scheme=light");
+  const metas = page.locator("[data-need] .need-meta");
+  await expect(metas).toHaveCount(2);
+  // How far each part of a meta line reaches past the line's own right edge, in whole pixels.
+  const spills = await metas.evaluateAll((lines) =>
+    lines.map((line) => {
+      const right = line.getBoundingClientRect().right;
+      return [...line.children].map((part) =>
+        Math.max(0, Math.ceil(part.getBoundingClientRect().right - right)),
+      );
+    }),
+  );
+  expect(spills.flat().filter((spill) => spill > 0)).toEqual([]);
+  expect(await read(page, "document.scrollingElement.scrollWidth")).toBeLessThanOrEqual(390);
+});
+
 test("a sheet is named by its heading, and its close button and Escape close it", async ({
   page,
 }) => {

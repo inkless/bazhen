@@ -86,6 +86,28 @@ export const Approvals = () => (
   />
 );
 
+/** A project at the row's bound, 200 bytes with nowhere to break, beside a named and a nameless agent. */
+const LONG_PROJECT = "x".repeat(200);
+
+export const LongProject = () => (
+  <Rows
+    rows={[
+      needRow("named", {
+        ...agentOf("api", LONG_PROJECT),
+        actions: ["allow", "deny"],
+        summary: "Run the migration against staging",
+      }),
+      needRow("nameless", {
+        actions: ["allow", "deny"],
+        agentLabel: `${LONG_PROJECT} (3f9a2c)`,
+        agentShortLabel: "3f9a2c",
+        project: LONG_PROJECT,
+        summary: "Edit a file",
+      }),
+    ]}
+  />
+);
+
 /** A question to reply to, and a message the agent never got. */
 export const Messages = () => (
   <Rows

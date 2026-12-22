@@ -98,6 +98,11 @@
   color: var(--color-text-muted);
 }
 
+/* A project can be 200 bytes with nowhere to break: it wraps inside the card. */
+.need-where {
+  overflow-wrap: anywhere;
+}
+
 .need-waited {
   margin-left: auto;
 }
