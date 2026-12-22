@@ -32,9 +32,10 @@ use crate::terminals::{
     Unanswering,
 };
 
-/// The size a terminal starts at, until a view attaches and sets its own.
-const COLS: u64 = 120;
-const ROWS: u64 = 40;
+/// The size a terminal starts at when its creator gave none. Either way the first view to open it
+/// sets its own.
+const COLS: u16 = 120;
+const ROWS: u16 = 40;
 
 /// Where `make build` puts the holder beside this daemon: `target/release-holder`, beside
 /// `target/release`, which this binary runs from.
@@ -385,8 +386,8 @@ impl Holder {
                 },
             },
             size: Size {
-                cols: Cols::new(COLS).map_err(invalid)?,
-                rows: Rows::new(ROWS).map_err(invalid)?,
+                cols: Cols::new(spec.cols.unwrap_or(COLS).into()).map_err(invalid)?,
+                rows: Rows::new(spec.rows.unwrap_or(ROWS).into()).map_err(invalid)?,
             },
             history_lines: HistoryLines::new(u64::from(self.history_lines)).map_err(invalid)?,
             process: ProcessLaunch {
@@ -1276,6 +1277,46 @@ mod tests {
     }
 
     #[test]
+    fn starts_a_terminal_at_its_creators_size_each_side_left_out_at_120_by_40() {
+        let dir = crate::testing::TempDir::new("holder-size");
+        let uid = rustix::process::getuid().as_raw();
+        let root = bazhen_runtime_holder::HolderRoot::of(&dir.path().join("run"), uid);
+        let holder = Holder::new(
+            HolderRuntime::new(bazhen_runtime_holder::RuntimeOptions::new(root)),
+            1000,
+        );
+        let started = |cols, rows| {
+            let new = NewTerminal {
+                terminal_id: TerminalId::parse("term_01900000000070008000000000000001").unwrap(),
+                kind: Kind::Shell {
+                    linked_agent_id: None,
+                },
+                argv: vec!["/bin/sh".to_owned()],
+                cwd: "/".to_owned(),
+                env: BTreeMap::new(),
+                theme: None,
+                cols,
+                rows,
+                generation: 0,
+            };
+            holder.spec(new).unwrap().size
+        };
+        let size = |cols, rows| Size {
+            cols: Cols::new(cols).unwrap(),
+            rows: Rows::new(rows).unwrap(),
+        };
+        assert_eq!(
+            [
+                started(Some(132), Some(43)),
+                started(Some(132), None),
+                started(None, Some(43)),
+                started(None, None),
+            ],
+            [size(132, 43), size(132, 40), size(120, 43), size(120, 40)]
+        );
+    }
+
+    #[test]
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn forgets_the_process_told_running_in_a_terminal_once_it_is_closed() {
         bazhen_test_signal::require_sandbox().unwrap();
@@ -1439,6 +1480,8 @@ mod tests {
                 linked_agent_id: None,
                 cwd: None,
                 theme: None,
+                cols: None,
+                rows: None,
             }
         }
 
@@ -1543,6 +1586,8 @@ mod tests {
                 cwd: "/".to_owned(),
                 env: std::collections::BTreeMap::new(),
                 theme: None,
+                cols: None,
+                rows: None,
                 generation: 0,
             }
         }

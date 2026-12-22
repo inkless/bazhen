@@ -21,6 +21,8 @@ fn reports_its_holders_passes_doctor_naming_nothing_of_tmux_and_runs_a_shell_on_
         linked_agent_id: None,
         cwd: Some(daemon.work()),
         theme: None,
+        cols: None,
+        rows: None,
     };
     let shell: ShellCommandResponse = daemon
         .call("POST", "/v1/shells", Some(&request))

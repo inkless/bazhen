@@ -1367,6 +1367,8 @@ mod tests {
                     project: None,
                     name: None,
                     theme: None,
+                    cols: None,
+                    rows: None,
                     compact_window_tokens: None,
                     model: None,
                     permission_mode: None,
@@ -1490,6 +1492,8 @@ mod tests {
                     linked_agent_id: None,
                     cwd: None,
                     theme: None,
+                    cols: None,
+                    rows: None,
                 };
                 opened.push(before.open(&req, None).await.unwrap().terminal_id);
             }
@@ -1853,6 +1857,8 @@ mod tests {
                 linked_agent_id: None,
                 cwd: None,
                 theme: None,
+                cols: None,
+                rows: None,
             };
             let id = before.open(&req, None).await.unwrap().terminal_id;
             store

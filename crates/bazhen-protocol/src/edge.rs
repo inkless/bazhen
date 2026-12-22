@@ -28,6 +28,7 @@ use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
     SHELL_NAME_MAX_CHARS, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
 };
+use crate::stream::VIEW_SIDE;
 use crate::tasks::{
     AddTaskNoteRequest, AssignTaskRequest, BroadcastMessageRequest, CreateTaskRequest,
     DelegateTaskRequest, EscalateRequest, FinishTaskRequest, UnassignTaskRequest,
@@ -476,6 +477,13 @@ impl EdgeCheck for ResendAttentionRequest {
     }
 }
 
+/// The size a terminal is asked to start at, held to what a view may ask for.
+fn starts_at(cols: Option<u16>, rows: Option<u16>) -> Result<(), Refused> {
+    let fits = |side: Option<u16>| side.is_none_or(|n| VIEW_SIDE.contains(&n));
+    holds(fits(cols), "cols is from 2 to 1000")?;
+    holds(fits(rows), "rows is from 2 to 1000")
+}
+
 impl EdgeCheck for OpenShellRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
@@ -484,6 +492,7 @@ impl EdgeCheck for OpenShellRequest {
             self.linked_agent_id.is_none() || self.cwd.is_none(),
             "a linked shell opens in its agent's directory, so it takes no cwd",
         )?;
+        starts_at(self.cols, self.rows)?;
         Ok(self)
     }
 }
@@ -536,6 +545,7 @@ impl EdgeCheck for LaunchAgentRequest {
                 .is_none_or(|mode| mode.fits(self.harness)),
             PERMISSION_MODE_RULE,
         )?;
+        starts_at(self.cols, self.rows)?;
         Ok(self)
     }
 }
@@ -1117,6 +1127,52 @@ mod tests {
                 Some(ESCALATION_SUMMARY_RULE.to_owned()),
                 Some(ESCALATION_TASK_RULE.to_owned()),
                 Some(KEY_RULE.to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_new_terminal_starts_at_2_to_1000_columns_and_rows_either_left_out() {
+        let shell = json!({ "idempotencyKey": KEY });
+        let agent = json!({ "idempotencyKey": KEY, "harness": "claude-code", "cwd": "~/r" });
+        let asked = |extra: Value| {
+            let with = |base: &Value| {
+                let mut body = base.clone();
+                body.as_object_mut()
+                    .unwrap()
+                    .extend(extra.as_object().unwrap().clone());
+                body
+            };
+            (
+                verdict::<OpenShellRequest>(&with(&shell)).err(),
+                verdict::<LaunchAgentRequest>(&with(&agent)).err(),
+            )
+        };
+        let both = |why: &str| (Some(why.to_owned()), Some(why.to_owned()));
+        let (cols, rows) = (
+            both("cols is from 2 to 1000"),
+            both("rows is from 2 to 1000"),
+        );
+        assert_eq!(
+            [
+                asked(json!({ "cols": 2, "rows": 1000 })),
+                asked(json!({ "cols": 1000, "rows": 2 })),
+                asked(json!({ "cols": 80 })),
+                asked(json!({ "rows": 24 })),
+                asked(json!({ "cols": 1, "rows": 24 })),
+                asked(json!({ "cols": 1001, "rows": 24 })),
+                asked(json!({ "cols": 80, "rows": 1 })),
+                asked(json!({ "cols": 80, "rows": 1001 })),
+            ],
+            [
+                (None, None),
+                (None, None),
+                (None, None),
+                (None, None),
+                cols.clone(),
+                cols,
+                rows.clone(),
+                rows,
             ]
         );
     }

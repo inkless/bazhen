@@ -190,6 +190,8 @@ impl Daemon {
                 cwd: "~/repo".to_owned(),
                 project: None,
                 theme: None,
+                cols: None,
+                rows: None,
                 name: None,
                 role: None,
                 compact_window_tokens: None,
@@ -595,6 +597,13 @@ impl Daemon {
     /// runtime whose answer was lost.
     pub fn answer_creates_unknown(&self) {
         self.fake.set(|state| state.answers_unknown = true);
+    }
+
+    /// The columns and rows terminal `terminal` was created with, each none where none was given,
+    /// or none if the runtime was asked for no such terminal.
+    #[must_use]
+    pub fn created_at(&self, terminal: &str) -> Option<(Option<u16>, Option<u16>)> {
+        self.fake.created_at(terminal)
     }
 
     /// Whether a command waits for agent `agent`'s turn behind the one holding it.

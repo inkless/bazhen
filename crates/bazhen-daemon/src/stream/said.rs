@@ -2,7 +2,7 @@
 //! a size held to the bounds a view may ask for.
 
 use bazhen_holder_proto::body::{Cols, Rows, Size};
-use bazhen_protocol::stream::{AttachmentMode, Resumes, StreamClientFrame};
+use bazhen_protocol::stream::{AttachmentMode, Resumes, StreamClientFrame, VIEW_SIDE};
 
 /// The longest resume token a view may send, in UTF-16 code units, as `z.string().max(64)`
 /// counts them.
@@ -24,9 +24,9 @@ pub enum Said {
     Ping,
 }
 
-/// A view's size, as a frame may give one: 2 to 1000 columns and rows.
+/// A view's size, as a frame may give one.
 fn size(cols: u16, rows: u16) -> Option<Size> {
-    let fits = |n: u16| (2..=1000).contains(&n);
+    let fits = |n: u16| VIEW_SIDE.contains(&n);
     if !fits(cols) || !fits(rows) {
         return None;
     }

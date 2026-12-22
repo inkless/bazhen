@@ -565,6 +565,8 @@ mod tests {
                 cwd: "/".to_owned(),
                 env: std::collections::BTreeMap::new(),
                 theme: None,
+                cols: None,
+                rows: None,
                 generation: 0,
             };
             self.fake.set(|state| {

@@ -567,6 +567,8 @@ impl Soak {
             linked_agent_id: None,
             cwd: Some(self.daemon.work()),
             theme: None,
+            cols: None,
+            rows: None,
         };
         let opened: ShellCommandResponse = self
             .on_daemon(move |d| d.call(Method::Post, "/v1/shells", Some(&request)))
@@ -624,6 +626,8 @@ impl Soak {
             cwd: self.daemon.work(),
             project: None,
             theme: None,
+            cols: None,
+            rows: None,
             name: None,
             role: None,
             compact_window_tokens: None,

@@ -1086,6 +1086,12 @@ impl Daemon {
             .as_next_shell(argv, || self.open_shell(serde_json::json!({})))
     }
 
+    /// As `shell_program`, the terminal created at `size`.
+    pub(crate) fn shell_program_at(&self, argv: &[&str], size: Size) -> Res<String> {
+        let asked = serde_json::json!({ "cols": size.cols, "rows": size.rows });
+        self.programs.as_next_shell(argv, || self.open_shell(asked))
+    }
+
     /// A view of `terminal` over HTTP, as a browser on the daemon's own page opens it.
     pub(crate) fn view(&self, terminal: &str, mode: AttachmentMode) -> Res<View> {
         self.view_with(terminal, mode, Opening::default())?

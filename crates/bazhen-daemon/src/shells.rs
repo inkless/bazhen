@@ -342,6 +342,8 @@ struct Opening {
     /// The agent it closes with.
     linked_agent_id: Option<AgentId>,
     theme: Option<TuiTheme>,
+    cols: Option<u16>,
+    rows: Option<u16>,
     restart_of: Option<TerminalId>,
     /// The paired device that asked for it, which its environment names.
     opened_by: Option<DeviceId>,
@@ -356,6 +358,8 @@ impl std::fmt::Debug for Opening {
             .field("cwd", &self.cwd)
             .field("linked_agent_id", &self.linked_agent_id)
             .field("theme", &self.theme)
+            .field("cols", &self.cols)
+            .field("rows", &self.rows)
             .field("restart_of", &self.restart_of)
             .field("opened_by", &self.opened_by)
             .field(
@@ -746,7 +750,16 @@ impl Shells {
         req: &OpenShellRequest,
         opened_by: Option<DeviceId>,
     ) -> Result<ShellCommandResponse, ShellError> {
-        let request = asked("open", None, req)?;
+        // Without its size, which a repeat from a window resized since gives anew.
+        let request = asked(
+            "open",
+            None,
+            &OpenShellRequest {
+                cols: None,
+                rows: None,
+                ..req.clone()
+            },
+        )?;
         // In the agent's turn, so a linked shell is opened wholly before or after its agent's
         // close, and that close always sees it.
         let _turn = match &req.linked_agent_id {
@@ -767,6 +780,8 @@ impl Shells {
             cwd,
             linked_agent_id,
             theme: req.theme,
+            cols: req.cols,
+            rows: req.rows,
             restart_of: None,
             opened_by,
             retype: None,
@@ -1008,6 +1023,8 @@ impl Shells {
             cwd: opening.cwd,
             env,
             theme: opening.theme,
+            cols: opening.cols,
+            rows: opening.rows,
             generation: 0,
         }
     }
@@ -1297,6 +1314,8 @@ impl Shells {
             cwd: self.restart_cwd(&found)?,
             linked_agent_id,
             theme: req.theme.or(found.theme),
+            cols: None,
+            rows: None,
             restart_of: Some(found.id.clone()),
             opened_by,
             retype,
@@ -1743,6 +1762,8 @@ pub(crate) mod tests {
             linked_agent_id: None,
             cwd: None,
             theme: None,
+            cols: None,
+            rows: None,
         }
     }
 
@@ -1992,11 +2013,33 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn opens_a_shell_at_the_size_asked_which_a_repeat_of_its_key_may_give_anew() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let sized = |cols, rows| OpenShellRequest {
+                cols: Some(cols),
+                rows: Some(rows),
+                ..opening("k")
+            };
+            let first = h.shells.open(&sized(132, 43), None).await.unwrap();
+            let again = h.shells.open(&sized(80, 24), None).await.unwrap();
+            let spec = h.fake.spec_of(first.terminal_id.as_str());
+            assert_eq!(
+                (again.terminal_id, spec.cols, spec.rows),
+                (first.terminal_id, Some(132), Some(43)),
+                "a window resized between the two asks for the same shell"
+            );
+        });
+    }
+
+    #[test]
     fn an_opening_shows_whether_it_will_type_a_line_but_never_the_line() {
         let opening = |retype: Option<&str>| Opening {
             cwd: "/home/me/project".to_owned(),
             linked_agent_id: None,
             theme: None,
+            cols: None,
+            rows: None,
             restart_of: None,
             opened_by: None,
             retype: retype.map(str::to_owned),
