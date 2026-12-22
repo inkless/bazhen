@@ -32,12 +32,19 @@ pub(crate) const CODEX: &str = concat!(
     "/tests/api/node_modules/.bin/codex"
 );
 
+/// The Codex package that `CODEX` belongs to; its platform's own package is installed beside it.
+const CODEX_PACKAGE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/api/node_modules/@openai/codex"
+);
+
 /// How long a run of the Codex CLI, such as its own stop of its app-server, may take.
 const CLI_WITHIN: Duration = Duration::from_secs(90);
 
 /// How many Codex app-servers the tests start at once, across every test of a run. Each test's home
-/// has a server of its own, and a start slows with how many run at once, not with the CPUs: 16 at
-/// once took up to 24 s each, 2 at once at most 3.5 s.
+/// has a server of its own, and a start slows with how many run at once, not with the CPUs. Measured
+/// when every start copied Codex's package into its home, 16 at once took up to 24 s each, 2 at once
+/// at most 3.5 s. Most tests' homes now skip that copy.
 const STARTS_AT_ONCE: usize = 4;
 
 /// How long a start waits for a slot: past a few rounds of starts each taking a launch's whole wait.
@@ -74,6 +81,45 @@ pub(super) fn codex_home(dir: &Path, trusted: &str) -> Res<Vec<(&'static str, St
         ("CODEX_HOME", dir.display().to_string()),
         (KEY_VAR, "dummy".to_owned()),
     ])
+}
+
+/// The package a Codex app-server runs from, as `pnpm install` unpacked it for this platform.
+fn server_package() -> Res<PathBuf> {
+    let codex = fs::canonicalize(CODEX_PACKAGE).map_err(|e| format!("{CODEX_PACKAGE}: {e}"))?;
+    let beside = codex.parent().ok_or("Codex's package has no parent")?;
+    let mut found = Vec::new();
+    for platform in fs::read_dir(beside)? {
+        let vendor = platform?.path().join("vendor");
+        if !vendor.is_dir() {
+            continue;
+        }
+        for target in fs::read_dir(vendor)? {
+            let package = target?.path();
+            if package.join("codex-package.json").is_file() {
+                found.push(fs::canonicalize(package)?);
+            }
+        }
+    }
+    match found.as_slice() {
+        [package] => Ok(package.clone()),
+        _ => Err(format!(
+            "expected one <platform>/vendor/<target>/codex-package.json under {}, found {found:?}",
+            beside.display()
+        )
+        .into()),
+    }
+}
+
+/// Selects the installed Codex package as the one the app-server of the Codex home `dir` runs
+/// from. With none selected, a home's first start copies the whole package into it, over 400 MB:
+/// several at once on a slow disk outlast the daemon's wait for the start.
+fn select_server_package(dir: &Path) -> Res<()> {
+    let packages = dir.join("packages/app-server-daemon");
+    fs::create_dir_all(&packages)?;
+    Ok(std::os::unix::fs::symlink(
+        server_package()?,
+        packages.join("current"),
+    )?)
 }
 
 /// Writes the Codex home's `config.toml`, on the model provider at `provider`.
@@ -126,17 +172,42 @@ impl Daemon {
         env: &[(&str, &str)],
         toml: &str,
     ) -> Res<Self> {
-        let mut daemon = Self::prepared(env)?;
+        let daemon = Self::prepared(env)?;
+        select_server_package(&daemon.codex_dir())?;
+        daemon.started_on(model, toml)
+    }
+
+    /// As `codex_on`, on a Codex home as a new user's is: its first launch has Codex install its
+    /// app-server's package there.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn codex_on_new_home(model: &FakeResponses, toml: &str) -> Res<Self> {
+        Self::prepared(&[])?.started_on(model, toml)
+    }
+
+    /// Whether the package this home's app-server runs from is one Codex installed in the home:
+    /// `current` names one of its `releases`, which an install cut short leaves without a `current`.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn codex_installed_its_server(&self) -> bool {
+        let packages = self.codex_dir().join("packages/app-server-daemon");
+        let real = |name| fs::canonicalize(packages.join(name));
+        matches!(
+            (real("current"), real("releases")),
+            (Ok(current), Ok(releases)) if current.is_dir() && current.parent() == Some(&releases)
+        )
+    }
+
+    /// This daemon, not yet started, started with Codex on its PATH and on `model`.
+    fn started_on(mut self, model: &FakeResponses, toml: &str) -> Res<Self> {
         // Codex, as a user's PATH would have it, for the daemon to run. Only here: doctor runs
         // the `codex` it finds, which would slow every other daemon's doctor.
-        std::os::unix::fs::symlink(CODEX, daemon.home.join("cli/codex"))?;
+        std::os::unix::fs::symlink(CODEX, self.home.join("cli/codex"))?;
         // The CLI beside the daemon, as an install has it, for each thread's `bazhen mcp` to run.
         // Only here: every other daemon's doctor would then report it.
-        daemon.link_cli_beside()?;
-        write_config(&daemon.codex_dir(), &daemon.work(), model.url())?;
-        daemon.write_config(toml)?;
-        daemon.restart()?;
-        Ok(daemon)
+        self.link_cli_beside()?;
+        write_config(&self.codex_dir(), &self.work(), model.url())?;
+        self.write_config(toml)?;
+        self.restart()?;
+        Ok(self)
     }
 
     /// Launches Codex in the work directory, keyed by `key`, in `role` if one is given, and waits
