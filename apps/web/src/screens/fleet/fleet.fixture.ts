@@ -1,3 +1,5 @@
+import type { AgentListRow, ViewBody } from "@bazhen/protocol/web";
+import { wireId } from "../../subjects/subjects.fixture.ts";
 import type { FleetLine } from "./line.ts";
 
 /** The clock the fixtures' times are counted to. */
@@ -6,19 +8,64 @@ export const NOW = Date.parse("2026-12-20T10:05:00Z");
 /** `seconds` before `NOW`, as the protocol writes a time. */
 export const ago = (seconds: number) => new Date(NOW - seconds * 1000).toISOString();
 
-/** A running agent at work on a task, or what `over` makes of it. */
+/** The title of the task an agent of the fixtures works on. */
+export const TASK = "Sync conflicts resolve without a reload";
+
+/** A running agent at work, or what `over` makes of it. */
 export function fleetLine(id: string, over: Partial<FleetLine> = {}): FleetLine {
   return {
     id,
-    name: id,
+    label: id,
     state: "running",
     activity: "working",
     needsYou: false,
     role: "worker",
-    taskTitle: "Sync conflicts resolve without a reload",
     headline: { text: "Writing the merge step's tests; two of five pass.", at: ago(12) },
     stateChangedAt: ago(240),
     contextUsedPercent: 41,
     ...over,
   };
 }
+
+/** The fleet view's row of `n`th running agent, or what `over` makes of it. */
+export const wireAgent = (n: number, over: Partial<AgentListRow> = {}): AgentListRow => ({
+  ...fleetLine(wireId("agent", n), { label: `lark-${n}` }),
+  name: `lark-${n}`,
+  project: "lark",
+  harness: "claude-code",
+  shells: { total: 0, busy: 0 },
+  startOverdueAt: null,
+  ...over,
+});
+
+/** A body of the fleet view: `agents` by their projects, in the order they come, and `ended`. */
+export function fleetBody(
+  agents: readonly AgentListRow[],
+  ended: readonly AgentListRow[] = [],
+  { liveCount = agents.length, endedCount = ended.length } = {},
+): ViewBody {
+  const projects = [...new Set(agents.map((agent) => agent.project))];
+  const groups = projects.map((project) => ({
+    id: `group_${project}`,
+    environmentId: wireId("env", 1),
+    project,
+    agentIds: agents.filter((agent) => agent.project === project).map((agent) => agent.id),
+  }));
+  return {
+    fields: { liveCount, endedCount },
+    lists: { groups, agents: [...agents], ended: [...ended] },
+  };
+}
+
+/** A body of the work layer's assignments: each agent, by number, with the title of its task. */
+export const tasksBody = (titles: Readonly<Record<number, string>>): ViewBody => {
+  const assignments = Object.entries(titles).map(([n, title]) => ({
+    id: wireId("asgn", Number(n)),
+    agentId: wireId("agent", Number(n)),
+    taskId: wireId("task", Number(n)),
+    title,
+    role: "worker",
+  }));
+  const count = assignments.length;
+  return { fields: { openTasks: count, assignmentCount: count }, lists: { assignments } };
+};

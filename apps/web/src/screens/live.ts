@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
 
-/** The time, moved on every `everyMs`; `fixed` pins it, for a test or a story. */
-export function useClock(everyMs: number, fixed?: number): number {
+/**
+ * The time, moved on every `pace` ms, or as often as `pace` makes of the time it stands at;
+ * `fixed` pins it, for a test or a story.
+ */
+export function useClock(pace: number | ((now: number) => number), fixed?: number): number {
   const [now, setNow] = useState(() => Date.now());
+  const everyMs = typeof pace === "number" ? pace : pace(fixed ?? now);
   useEffect(() => {
     if (fixed !== undefined) return undefined;
     const timer = setInterval(() => setNow(Date.now()), everyMs);

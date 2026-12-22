@@ -1,3 +1,46 @@
+/* The rail's agents: a head, then each project over its lines. */
+.fleet-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fleet-list-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-6) var(--space-4);
+}
+
+.fleet-list-head h2 {
+  margin: 0;
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+}
+
+.fleet-list :is(.fleet-list-count, .fleet-list-note, .fleet-list-project, .fleet-list-ended h3) {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.fleet-list-project {
+  padding: var(--space-8) var(--space-8) var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.fleet-list-note {
+  padding: var(--space-8);
+}
+
+.fleet-list-ended {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-8);
+}
+
 /* The mockup's fleet line: three lines, the headline and the foot indented past the lamp, under
    the title. Only the title is in the button, which a pseudo-element stretches over the whole
    line, so a press anywhere on it opens the agent. */
