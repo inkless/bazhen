@@ -55,10 +55,9 @@ can't tell which of your processes may hold the connection, so it refuses a brow
 (`forbidden`), paired or not.
 
 On the daemon host, run `bazhen devices pair`, and enter the code it prints on the page at
-`http://127.0.0.1:7900`, opened through the forward (the web app has no form for it yet, so only a
-browser already paired gets in). The code works once, for 5 minutes. A browser paired over plain
-HTTP, as this is, stays paired while it is used at least once a day. `bazhen devices` lists paired
-browsers and `bazhen devices revoke <id>` ends one.
+`http://127.0.0.1:7900`, opened through the forward. The code works once, for 5 minutes. A browser
+paired over plain HTTP, as this is, stays paired while it is used at least once a day.
+`bazhen devices` lists paired browsers and `bazhen devices revoke <id>` ends one.
 
 Under the default `web.pairing = "auto"` and with no external origin (setting one makes every
 browser pair), a browser on the daemon host itself isn't asked to pair. If other users can log in to

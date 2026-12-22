@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { createConnection } from "./connection.ts";
 import { fakeStores } from "./stores.fixture.ts";
 
+type Fake = ReturnType<typeof fakeStores>;
+
 /** A connection over a fake client, with what it said after each step. */
-function steps(...say: ((fake: ReturnType<typeof fakeStores>) => void)[]) {
+function steps(...say: ((fake: Fake) => void)[]) {
   const fake = fakeStores();
   const seen = [fake.stores.connection.current()];
   for (const step of say) {
@@ -44,6 +46,14 @@ describe("createConnection", () => {
         (f) => f.up(),
       ),
     ).toEqual([at("up"), at("unpaired"), at("unpaired"), at("up")]);
+  });
+
+  it("is connecting again once an unpaired browser pairs, then up, or unreached if no socket opens", () => {
+    const paired = [(f: Fake) => f.unpair(), (f: Fake) => f.pair()];
+    expect([steps(...paired, (f) => f.up()), steps(...paired, (f) => f.down())]).toEqual([
+      [at("up"), at("unpaired"), at("connecting"), at("up")],
+      [at("up"), at("unpaired"), at("connecting"), at("unreached")],
+    ]);
   });
 
   it("keeps word of another build through every change of the socket", () => {

@@ -5,7 +5,7 @@ import type { Client } from "../client/client.ts";
  * the views socket opened; `unreached` if its first try failed, so the page has heard nothing of
  * the daemon yet; `up` once it opens; `down` when it drops, while the page shows what the daemon
  * last said; `unpaired` once the daemon refuses this browser, until a socket opens
- * again. `anotherBuild`: the daemon speaks another protocol than this page, as after an upgrade,
+ * again, or it pairs, which is `connecting` once more. `anotherBuild`: the daemon speaks another protocol than this page, as after an upgrade,
  * which only a reload mends, so it stays.
  */
 export interface Connection {
@@ -45,6 +45,9 @@ export function createConnection(client: Client): ConnectionStore {
     client.onUp(() => set({ link: "up" })),
     client.onDown(() => set(downFrom(state.link))),
     client.onUnpaired(() => set({ link: "unpaired" })),
+    client.onPaired(() => {
+      if (state.link === "unpaired") set({ link: "connecting" });
+    }),
     client.onAnotherBuild(() => set({ anotherBuild: true })),
   ];
   return {

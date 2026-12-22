@@ -73,14 +73,6 @@ describe("the connection banner", () => {
     act(() => fake.down());
     expect(banner()).toBe("Can't reach Bazhen.");
   });
-
-  it("says this browser isn't paired once the daemon refuses it", () => {
-    const { fake, banner } = open();
-    act(() => fake.unpair());
-    expect(banner()).toBe(
-      "This browser isn't paired with Bazhen. Run bazhen devices pair in a terminal to pair it.",
-    );
-  });
 });
 
 describe("the another-build toast", () => {

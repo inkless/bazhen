@@ -136,6 +136,85 @@ describe("createClient's requests", () => {
   });
 });
 
+/** A started client whose browser the daemon refused, its socket down, and what it told since. */
+async function refusedBrowser() {
+  const fake = fakePage(unpaired);
+  const client = createClient(fake.env);
+  const told: string[] = [];
+  client.onUnpaired(() => told.push("unpaired"));
+  client.onPaired(() => told.push("paired"));
+  client.onUp(() => told.push("up"));
+  client.onDown(() => told.push("down"));
+  client.start();
+  fake.last().events.close(FAILED);
+  await settle();
+  told.length = 0;
+  fake.page.routes.set("/v1/pairing", () =>
+    Response.json({
+      deviceId: `dev_${"0".repeat(12)}7${"0".repeat(3)}8${"0".repeat(15)}`,
+      name: "Phone",
+    }),
+  );
+  return { fake, client, told };
+}
+
+describe("createClient's pairing", () => {
+  it("posts the code with no key, then opens a fresh socket without waiting for the next try", async () => {
+    const { fake, client, told } = await refusedBrowser();
+    const before = fake.sockets.length;
+    await client.pair({ code: "ABCD-EFGH", name: "Phone" });
+    const opened = fake.sockets.length - before;
+    fake.last().events.open();
+    const posted = fake.requests
+      .filter(({ path }) => path === "/v1/pairing")
+      .map(({ init }) => [init?.method, init?.body]);
+    expect({ posted, opened, told }).toEqual({
+      posted: [["POST", JSON.stringify({ code: "ABCD-EFGH", name: "Phone" })]],
+      opened: 1,
+      told: ["paired", "up"],
+    });
+  });
+
+  it("opens no socket for a code the daemon refuses, and rejects with its words", async () => {
+    const { fake, client, told } = await refusedBrowser();
+    fake.page.routes.set("/v1/pairing", () =>
+      Response.json({ error: "pairing_failed", message: "no such code" }, { status: 403 }),
+    );
+    const before = fake.sockets.length;
+    const problem = await problemOf(client.pair({ code: "WRONG" }));
+    expect({ problem, opened: fake.sockets.length - before, told }).toEqual({
+      problem: { code: "pairing_failed", message: "no such code", retryable: false },
+      opened: 0,
+      told: [],
+    });
+  });
+
+  it("tells again that this browser is unpaired when its fresh socket is refused too", async () => {
+    const { fake, client, told } = await refusedBrowser();
+    await client.pair({ code: "ABCD-EFGH" });
+    fake.last().events.close(FAILED);
+    await settle();
+    expect(told).toEqual(["paired", "down", "unpaired"]);
+  });
+
+  it("replaces a socket still open, and never beats on the old one again", async () => {
+    const { fake, client, told } = await refusedBrowser();
+    fake.page.routes.set("/v1/health", () => healthOf(PAGE));
+    fake.advance(LAST_RETRY_MS);
+    const old = fake.last();
+    old.events.open();
+    await client.pair({ code: "ABCD-EFGH" });
+    const sent = old.sent.length;
+    fake.last().events.open();
+    fake.advance(VISIBILITY_HEARTBEAT_MS);
+    expect({ closed: old.closed, more: old.sent.length - sent, told }).toEqual({
+      closed: true,
+      more: 0,
+      told: ["up", "down", "paired", "up"],
+    });
+  });
+});
+
 describe("createClient's build check", () => {
   it("tells the listeners when the daemon speaks another protocol, at start and on each reconnect", async () => {
     let protocol = PAGE;

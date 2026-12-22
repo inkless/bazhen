@@ -387,7 +387,8 @@ type Async<T> =
 Four web-ui pieces draw it, the same way on every screen: a skeleton for `loading` (none under
 300 ms, `Skeleton`), an empty state with what to do next (`EmptyState`), an error with Retry and
 the daemon's words made plain (`ErrorState`), and one app-wide banner over stale data, at the
-head of the centre, while the daemon can't be reached or refuses this browser (`useConnection()`).
+head of the centre, while the daemon can't be reached (`useConnection()`). While the
+daemon refuses this browser as unpaired, a form that pairs it stands in the whole shell's place.
 A daemon of another build gets a toast that stays, with Reload. No screen uses Suspense for the
 daemon's data.
 

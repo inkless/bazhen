@@ -1,5 +1,7 @@
 import {
   HealthResponse,
+  type PairRequest,
+  PairResponse,
   VISIBILITY_HEARTBEAT_MS,
   type ViewClientFrame,
   ViewServerFrame,
@@ -67,6 +69,11 @@ export interface Client {
    * the same action passes the same key, so an action that landed doesn't run twice.
    */
   act<T>(path: string, body: object, key: string, schema: Schema<T>): Promise<T>;
+  /**
+   * Pairs this browser with a code, which works once, so it takes no key; rejects with a
+   * ProblemError. Once paired it starts a fresh socket at once, as the daemon refused the old one.
+   */
+  pair(asked: PairRequest): Promise<void>;
   /** A fresh idempotency key, for a new action. */
   newKey(): string;
   /** Asks the daemon for a view; a no-op while the socket is down, as `onUp` reopens it. */
@@ -83,6 +90,8 @@ export interface Client {
   onDown(listener: () => void): () => void;
   /** The daemon says this browser isn't paired, to a request or once a socket it refused closes. */
   onUnpaired(listener: () => void): () => void;
+  /** This browser was just paired, before its fresh socket opens. */
+  onPaired(listener: () => void): () => void;
   /** The daemon speaks another protocol than this page's, as after an upgrade. */
   onAnotherBuild(listener: () => void): () => void;
   /**
@@ -138,6 +147,7 @@ export function createClient(env: ClientEnv): Client {
   const ups: Listeners<void> = new Set();
   const downs: Listeners<void> = new Set();
   const unpaired: Listeners<void> = new Set();
+  const paired: Listeners<void> = new Set();
   const anotherBuild: Listeners<void> = new Set();
 
   let socket: Socket | null = null;
@@ -293,14 +303,18 @@ export function createClient(env: ClientEnv): Client {
     connect();
   }
 
+  /** Closes a socket that is open, telling the store, as one to be replaced. */
+  function dropOpen(): void {
+    if (!up || socket === null) return;
+    const old = socket;
+    socketId++;
+    lost();
+    old.close();
+  }
+
   /** The machine slept: an open socket may be dead without knowing it, so start a fresh one. */
   function woke(): void {
-    if (up && socket !== null) {
-      const old = socket;
-      socketId++;
-      lost();
-      old.close();
-    }
+    dropOpen();
     now();
   }
 
@@ -339,6 +353,23 @@ export function createClient(env: ClientEnv): Client {
   return {
     get,
     act,
+    async pair(asked) {
+      await request(
+        "/v1/pairing",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(asked),
+        },
+        PairResponse,
+      );
+      if (!running) return;
+      dropOpen();
+      saidDown = probedDown = false;
+      delay = FIRST_RETRY_MS;
+      tell(paired, undefined);
+      connect();
+    },
     newKey: () => env.newKey(),
     open: ({ sub, gen, view, args }) => send({ type: "open", sub, gen, view, args }),
     close: (sub) => send({ type: "close", sub }),
@@ -346,6 +377,7 @@ export function createClient(env: ClientEnv): Client {
     onUp: adder(ups),
     onDown: adder(downs),
     onUnpaired: adder(unpaired),
+    onPaired: adder(paired),
     onAnotherBuild: adder(anotherBuild),
     checkPairing() {
       if (up || !probedDown) probe(!up);

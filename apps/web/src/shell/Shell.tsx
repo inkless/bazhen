@@ -12,7 +12,7 @@ import { Landmark } from "@bazhen/web-ui/Landmark.tsx";
 import { OverlayRoot } from "@bazhen/web-ui/OverlayRoot.tsx";
 import { guardPan } from "@bazhen/web-ui/pan-guard.ts";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
-import { type SizeClass, followViewport } from "@bazhen/web-ui/viewport.ts";
+import type { SizeClass } from "@bazhen/web-ui/viewport.ts";
 import {
   type ComponentType,
   type ReactNode,
@@ -26,7 +26,7 @@ import {
 import { flushSync } from "react-dom";
 import { useKeys } from "../subjects/keys.ts";
 import { useNeedsYou } from "../subjects/needs-you.ts";
-import { inTerminal } from "../terminal/focus.ts";
+import { useAppViewport } from "./app-viewport.ts";
 import { ConnectionBanner, useAnotherBuildToast } from "./Connection.tsx";
 import { LiveGoTo } from "./go-to/LiveGoTo.tsx";
 import { AgentKeys } from "./keys/AgentKeys.tsx";
@@ -85,28 +85,6 @@ function NeedsYouCount() {
   const needs = useNeedsYou(0);
   const count = needs.status === "loading" ? undefined : needs.data?.openCount;
   return count === undefined ? null : <span className="bz-shell-count">{count}</span>;
-}
-
-/**
- * Sizes the page to the part of the window the user sees, as shell.css reads it, so a soft
- * keyboard shortens the page rather than covering its bottom.
- */
-function useAppViewport(): void {
-  useEffect(() => {
-    const root = document.documentElement;
-    const focus = { events: document, inTerminal: () => inTerminal(document.activeElement) };
-    const stop = followViewport(window, focus, (viewport) => {
-      root.style.setProperty("--app-top", `${viewport.top}px`);
-      root.style.setProperty("--app-height", `${viewport.height}px`);
-      root.toggleAttribute("data-keyboard", viewport.keyboard);
-      root.toggleAttribute("data-typing", viewport.typing);
-    });
-    return () => {
-      stop();
-      for (const property of ["--app-top", "--app-height"]) root.style.removeProperty(property);
-      for (const flag of ["data-keyboard", "data-typing"]) root.removeAttribute(flag);
-    };
-  }, []);
 }
 
 /** What each route's screen is called, where the shell names it: a compact window's tab. */

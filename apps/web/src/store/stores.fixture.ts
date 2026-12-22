@@ -1,4 +1,4 @@
-import type { GoneReason, ViewBody, ViewOp } from "@bazhen/protocol/web";
+import { type GoneReason, PairResponse, type ViewBody, type ViewOp } from "@bazhen/protocol/web";
 import type { Client, ViewFrame, ViewRequest } from "../client/client.ts";
 import { createCloseTimes } from "./close-times.ts";
 import { createConnection } from "./connection.ts";
@@ -7,12 +7,13 @@ import type { Stores } from "./hooks.ts";
 import { createShellTries } from "./shell-tries.ts";
 import { createViewStores } from "./views.ts";
 
-/** What a fake client was asked: a view opened or closed, a path read, or an action posted. */
+/** What a fake client was asked: a view opened or closed, a path read, an action posted, or a pairing. */
 export type Sent =
   | ({ type: "open" } & ViewRequest)
   | { type: "close"; sub: number }
   | { type: "get"; path: string }
-  | { type: "act"; path: string; body: object; key: string };
+  | { type: "act"; path: string; body: object; key: string }
+  | { type: "pair"; body: object };
 
 /** What a fake client answers a view's open with: its body, or why it's gone. */
 export type Served = { readonly body: ViewBody } | { readonly gone: GoneReason };
@@ -51,6 +52,7 @@ export function fakeStores(
   const ups = new Set<() => void>();
   const downs = new Set<() => void>();
   const unpaireds = new Set<() => void>();
+  const paireds = new Set<() => void>();
   const builds = new Set<() => void>();
   let keys = 0;
   const client: Client = {
@@ -65,6 +67,11 @@ export function fakeStores(
       return Promise.resolve()
         .then(() => reply(path))
         .then((made) => schema.parse(made));
+    },
+    pair: async (body) => {
+      sent.push({ type: "pair", body });
+      PairResponse.parse(await reply("/v1/pairing"));
+      say(paireds)();
     },
     newKey: () => `key-${++keys}`,
     open: (request) => {
@@ -85,6 +92,7 @@ export function fakeStores(
     onUp: listen(ups),
     onDown: listen(downs),
     onUnpaired: listen(unpaireds),
+    onPaired: listen(paireds),
     onAnotherBuild: listen(builds),
     checkPairing: () => undefined,
     isUp: () => startsUp,
@@ -141,6 +149,8 @@ export function fakeStores(
     down: say(downs),
     /** The daemon refuses this browser, as the client tells. */
     unpair: say(unpaireds),
+    /** This browser was just paired, as the client tells. */
+    pair: say(paireds),
     /** The daemon speaks another protocol, as the client tells. */
     anotherBuild: say(builds),
     /** Sends `ops` for `sub`'s latest open. */
