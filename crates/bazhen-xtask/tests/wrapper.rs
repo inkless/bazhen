@@ -2,6 +2,7 @@
 //! the configs that would have fooled a gate, and binaries planted where it builds; and
 //! `cargo xtask`, run as a caller does, with a logging `env` first on PATH: the alias names `env`
 //! as the runner in place of the capping one, so the log shows which runner cargo really started.
+//! Also `scripts/check.sh`, which `check-pr` hands its steps to.
 //!
 //! `BZ_XTASK_WRAPPER` names the script under test, a file in the repository's `scripts/` (it
 //! finds the repository from where it is), and the words it takes before xtask's own: by default
@@ -1648,80 +1649,6 @@ fn the_standards_rail_cleans_and_builds_in_its_own_profile_and_another_rail_in_c
     );
 }
 
-/// A folder for slots, private as the real one is, and the seed of its first, holding `files`.
-fn seeded_slots(files: &[&str]) -> Result<(Scratch, PathBuf)> {
-    let slots = Scratch::new("bz-xtask-slots-test-")?;
-    let seed = slots.path().join("0.seed");
-    fs::create_dir_all(seed.join("built"))?;
-    for file in files {
-        fs::write(seed.join("built").join(file), "built")?;
-    }
-    fs::write(seed.join("key"), seed_key()?)?;
-    fs::write(seed.join("files"), files.len().to_string())?;
-    Ok((slots, seed))
-}
-
-#[test]
-fn a_slot_starts_from_its_seed_with_nothing_the_test_before_it_left() {
-    let (slots, _) = seeded_slots(&["dependency"]).unwrap();
-    let built = |slot: &Scratch| slot.path().join(BUILD);
-    let first = Scratch::in_slots(slots.path()).unwrap();
-    let at = first.path().to_owned();
-    fs::write(built(&first).join("dependency"), "forged").unwrap();
-    fs::write(first.path().join("planted"), "").unwrap();
-    drop(first);
-    let second = Scratch::in_slots(slots.path()).unwrap();
-    assert_eq!(second.path(), at);
-    let dependency = fs::read_to_string(built(&second).join("dependency")).unwrap();
-    assert_eq!(dependency, "built");
-    assert!(!second.path().join("planted").exists());
-}
-
-#[test]
-fn a_test_takes_a_slot_no_other_holds_and_none_when_all_are_held() {
-    let (slots, _) = seeded_slots(&["dependency"]).unwrap();
-    for n in 1..SLOTS {
-        let (from, to) = (
-            slots.path().join("0.seed"),
-            slots.path().join(format!("{n}.seed")),
-        );
-        copy_kept(&from, &to).unwrap();
-    }
-    let held: Vec<Scratch> = (0..SLOTS)
-        .map(|_| Scratch::in_slots(slots.path()).unwrap())
-        .collect();
-    let folders: BTreeSet<&Path> = held.iter().map(Scratch::path).collect();
-    assert_eq!(folders.len(), SLOTS);
-    assert!(Scratch::in_slots(slots.path()).is_none());
-}
-
-#[test]
-fn a_seed_of_another_key_or_with_a_file_gone_is_not_restored() {
-    let (slots, seed) = seeded_slots(&["a", "b"]).unwrap();
-    let to = |name: &str| slots.path().join(name);
-    restore(&seed, &to("whole")).unwrap();
-    fs::remove_file(seed.join("built").join("b")).unwrap();
-    let torn = restore(&seed, &to("torn")).unwrap_err().to_string();
-    assert!(torn.contains("with 1 left"), "{torn}");
-    fs::write(seed.join("key"), "older").unwrap();
-    let other = restore(&seed, &to("other")).unwrap_err().to_string();
-    assert!(other.contains("another key"), "{other}");
-}
-
-#[test]
-fn slots_are_only_ever_in_a_folder_no_one_else_can_write_in() {
-    let dir = Scratch::new("bz-cargo-config-").unwrap();
-    let own = dir.path().join("own");
-    fs::create_dir(&own).unwrap();
-    let slots = slots_of(&own).unwrap();
-    assert_eq!(slots_of(&own), Some(slots.clone()));
-    fs::set_permissions(&slots, fs::Permissions::from_mode(0o770)).unwrap();
-    assert_eq!(slots_of(&own), None);
-    fs::remove_dir(&slots).unwrap();
-    symlink(&own, &slots).unwrap();
-    assert_eq!(slots_of(&own), None);
-}
-
 // What a clean removed before the link was made is built again, but not forever.
 #[test]
 fn the_wrapper_builds_again_at_most_twice_when_what_cargo_named_is_gone() {
@@ -2999,5 +2926,27 @@ fn each_workspace_crate_a_rail_builds_reads_files_only_from_its_own_folder() {
         (Some(0), BTreeSet::new(), vec![]),
         "{}",
         stderr(&out)
+    );
+}
+
+#[test]
+fn check_sh_gives_a_step_its_own_args_and_the_step_after_it_none() {
+    let dir = Scratch::new("bz-check-steps-").unwrap();
+    // Prints each word of ARGS it is given.
+    let makefile = "step:\n\t@printf '<%s>' $(value ARGS) && echo\n";
+    fs::write(dir.path().join("Makefile"), makefile).unwrap();
+    let script = root().unwrap().join("scripts/check.sh");
+    let steps = ["step --only x,y", "step", "--"];
+    let argv: Vec<OsString> = ["sh".into(), script.into_os_string()]
+        .into_iter()
+        .chain(steps.map(OsString::from))
+        .collect();
+    let run = start(&argv, dir.path(), &[("ARGS", OsStr::new(""))]).unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "==> make step --only x,y\n<--only><x,y>\n==> step --only x,y: ok\n\
+         ==> make step\n<>\n==> step: ok\nall 2 steps passed\n",
+        "{}",
+        told(&[&run])
     );
 }

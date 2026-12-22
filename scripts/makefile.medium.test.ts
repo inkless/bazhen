@@ -104,17 +104,6 @@ describe("the Makefile's settings", () => {
     expect(make(scratch, "a", "ARGS=--only 'x$' y")).toBe("<b><>\n<a><--only><x$><y><b><>\n");
   });
 
-  it("reach a step scripts/check.sh is given with its ARGS, and no step after it", () => {
-    const run = spawnSync("sh", [join(repo, "scripts/check.sh"), "b --only x,y", "b", "--"], {
-      cwd: scratch,
-      encoding: "utf8",
-    });
-    expect(run.stdout).toBe(
-      "==> make b --only x,y\n<b><--only><x,y><>\n==> b --only x,y: ok\n" +
-        "==> make b\n<b><>\n==> b: ok\nall 2 steps passed\n",
-    );
-  });
-
   it("run this make for $(MAKE), not a MAKE the environment sets", () => {
     expect(makeWith({ MAKE: "true" }, scratch, "a")).toBe("<b><>\n<a><b><>\n");
   });

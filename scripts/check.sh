@@ -1,9 +1,10 @@
 #!/bin/sh
 # The runner of `make check`, `make check-pr` and `make test-api`: `scripts/check.sh <step>… --
-# <ARGS>` runs each step as `make <step>`, or, for a step given as one word `<target> <its ARGS>`,
-# as check-pr gives some, `make <target> ARGS=<its ARGS>`, in order, and runs the next one whether the last was green or red, so one
-# red step doesn't hide what the rest find. It ends with the steps that were red, and fails if any
-# was. `check`'s steps are the gates CI runs, which crates/bazhen-standards/src/make.rs holds.
+# <ARGS>` runs each step as `make <step>`, in order, and runs the next one whether the last was
+# green or red, so one red step doesn't hide what the rest find. A step given as one word
+# `<target> <its ARGS>`, as check-pr gives some, runs as `make <target> ARGS=<its ARGS>`. It ends
+# with the steps that were red, and fails if any was. `check`'s steps are the gates CI runs, which
+# crates/bazhen-standards/src/make.rs holds.
 set -u
 
 total=0
