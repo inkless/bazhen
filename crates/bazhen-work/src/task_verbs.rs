@@ -1071,7 +1071,7 @@ impl Grant<'_> {
         let held = reads
             .active_assignments_of(&agent)?
             .iter()
-            .filter(|a| a.role == *self.role)
+            .filter(|a| book.holds(&a.role, self.role))
             .count();
         let held = TasksHeld(u64::try_from(held).unwrap_or(u64::MAX));
         let delegated = match self.under {

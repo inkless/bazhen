@@ -226,7 +226,7 @@ pub fn check_grant(
     if let Some(holder) = view
         .active
         .iter()
-        .find(|a| limits.single_per_task && a.role.as_str() == key)
+        .find(|a| limits.single_per_task && roles.holds(&a.role, role))
     {
         return Err(conflict(format!(
             "{} is already the task's {key}",

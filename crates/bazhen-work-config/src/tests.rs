@@ -259,6 +259,27 @@ fn gives_a_holder_of_coordinator_the_lead_s_rules_and_words_without_defining_it(
 }
 
 #[test]
+fn says_a_person_s_own_coordinator_no_longer_limits_a_task_s_owner() {
+    let config = TempDir::new("noticed-coordinator");
+    let read = Config::new(Some(config.path().to_owned()));
+    assert_eq!(read.current().notices(), []);
+    config.write(
+        "roles/coordinator.md",
+        "---\ntitle: Dispatcher\ngrants: [reviewer]\n---\nDispatch it.\n",
+    );
+    let (now, log) = logged(|| read.current());
+    assert_eq!(
+        now.notices(),
+        [problem(
+            "roles/coordinator.md",
+            "Bazhen's own coordinator is now lead; this file is used as written, but an agent \
+             that owns a task grants what lead grants: to limit that, write roles/lead.md"
+        )]
+    );
+    assert!(log.contains("roles/coordinator.md"), "{log}");
+}
+
+#[test]
 fn keeps_a_person_s_own_coordinator_as_they_wrote_it() {
     let config = TempDir::new("own-coordinator");
     config.write(

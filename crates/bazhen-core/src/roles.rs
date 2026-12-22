@@ -80,6 +80,11 @@ impl RoleBook {
         rules_in(self.find(key))
     }
 
+    /// Whether someone given `key` has the role `now`, under that key or one it replaced.
+    pub fn holds(&self, key: &Role, now: &Role) -> bool {
+        self.held(key).map_or(key, |r| &r.key) == now
+    }
+
     fn find(&self, key: &str) -> Option<&RoleDefinition> {
         self.roles.iter().find(|r| r.key.as_str() == key)
     }

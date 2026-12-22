@@ -159,6 +159,30 @@ fn refuses_a_second_lead_while_one_is_active_but_takes_any_number_of_workers() {
 }
 
 #[test]
+fn refuses_a_lead_on_a_task_whose_lead_holds_the_role_by_its_earlier_key() {
+    let [a, b, ..] = agents();
+    let view = open(vec![asgn(&a, "coordinator", None)], None);
+    let renames = || vec![(role("coordinator"), role("lead"))];
+    let own = [
+        roles().roles(),
+        &[definition("coordinator", &["reviewer"], false, None)],
+    ]
+    .concat();
+    let answers = [
+        roles().with_renames(renames()),
+        RoleBook::new(own).with_renames(renames()),
+    ]
+    .map(|book| {
+        check_grant(&view, None, &b, &role("lead"), &book, TasksHeld(0))
+            .map_err(|refused| refused.to_string())
+    });
+    assert_eq!(
+        answers,
+        [Err(format!("{a} is already the task's lead")), Ok(None)]
+    );
+}
+
+#[test]
 fn refuses_to_assign_anyone_to_a_finished_task() {
     let [a, ..] = agents();
     let view = TaskView {

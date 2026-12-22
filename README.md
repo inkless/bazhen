@@ -490,7 +490,9 @@ The human assigns any role. As shipped, a lead gives work to workers, reviewers 
 and a worker or reviewer to no one; a worker holds one task at a time. A task has one lead, so a
 lead hands another lead a part of its task, as a subtask, with `tasks delegate`. `coordinator` is
 an earlier name for lead: an agent that holds it has a lead's say, and no one is given it anew,
-unless a role file of yours defines it. An agent whose role grants something runs the task: its `done` finishes it. One
+unless a role file of yours defines it. A `coordinator.md` of yours is used as written, but it no
+longer limits an agent that owns a task, which grants what lead grants: to limit that, write
+`lead.md`. `bazhen roles` notes such a file. An agent whose role grants something runs the task: its `done` finishes it. One
 whose role grants nothing finishes only its own part, so a role file that drops a role's grants
 also takes away its say over the task. Ending an assignment ends everything granted under it. Every agent
 Bazhen launches is told these commands as it starts, beside its harness's own instructions. When an agent finishes a task you own, or a subtask falls to

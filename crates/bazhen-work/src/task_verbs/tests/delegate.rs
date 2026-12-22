@@ -55,14 +55,11 @@ pub(super) fn led(f: &Fixture, key: &str, agent: &AgentId) -> (String, String) {
     (task, assignment)
 }
 
-/// Turns an assignment into one made while Bazhen shipped a coordinator role.
-fn from_before_the_rename(f: &Fixture, assignment: &str) {
+/// Turns an assignment into one of `role`, as made while Bazhen shipped a coordinator beside lead.
+fn stored_as(f: &Fixture, assignment: &str, role: &'static str) {
     let id = assignment.to_owned();
     let changed = sql(f, move |db| {
-        db.execute(
-            "UPDATE assignments SET role = 'coordinator' WHERE id = ?",
-            [id],
-        )
+        db.execute("UPDATE assignments SET role = ? WHERE id = ?", [role, &id])
     });
     assert_eq!(changed, 1);
 }
@@ -387,7 +384,7 @@ fn hands_a_part_to_another_lead_who_delegates_below_it_and_never_back_up() {
 fn lets_an_agent_that_holds_coordinator_delegate_take_back_and_finish_as_a_lead_does() {
     let f = fixture();
     let (task, held) = led(&f, "p", &f.to);
-    from_before_the_rename(&f, &held);
+    stored_as(&f, &held, "coordinator");
     let leading = delegate_as(
         &f,
         Some(&f.to),
@@ -408,6 +405,29 @@ fn lets_an_agent_that_holds_coordinator_delegate_take_back_and_finish_as_a_lead_
         })
     });
     assert_eq!(state, "done");
+}
+
+#[test]
+fn counts_a_task_an_agent_holds_as_coordinator_toward_the_most_a_lead_may_hold() {
+    let f = fixture();
+    f.role_file(
+        "lead",
+        "---\ntitle: Lead\ngrants: [worker]\nmaxActiveTasks: 1\n---\nLead it.\n",
+    );
+    let (_, held) = led(&f, "p", &f.to);
+    stored_as(&f, &held, "coordinator");
+    let second = made(&f, "o", "b");
+    assert_eq!(
+        refused(&assign_as(&f, None, &second, "a", f.to.as_str(), "lead")),
+        (
+            409,
+            format!(
+                "{} already works on 1 task as a lead, the most a lead may at once: finish or \
+                 unassign one first",
+                f.to
+            )
+        )
+    );
 }
 
 #[test]
@@ -460,8 +480,9 @@ fn assigns_a_person_s_own_coordinator_with_the_grants_its_file_gives() {
 fn refuses_a_lead_the_human_assigned_delegating_to_an_agent_that_holds_coordinator_on_its_task() {
     let f = fixture();
     let (task, held) = led(&f, "p", &f.to);
-    from_before_the_rename(&f, &held);
-    granted_id(&assign_as(&f, None, &task, "l", f.peer.as_str(), "lead"));
+    stored_as(&f, &held, "coordinator");
+    let under = granted_id(&assign_as(&f, None, &task, "l", f.peer.as_str(), "worker"));
+    stored_as(&f, &under, "lead");
     assert_eq!(
         refused(&delegate_as(
             &f,
