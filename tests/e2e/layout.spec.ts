@@ -251,7 +251,7 @@ async function driveAll(page: Page): Promise<void> {
   const terminals = page.locator('section[aria-label="terminal"]');
   for (const terminal of await terminals.all()) {
     await terminal.locator(".xterm-screen").click({ position: { x: 5, y: 5 } });
-    await expect(status(terminal.locator(".."))).toHaveText("Driving");
+    await expect(terminal.locator('> p[aria-hidden="true"]')).toHaveText("Driving");
   }
 }
 
