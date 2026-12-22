@@ -43,6 +43,9 @@ const KEYS: Readonly<Record<string, readonly Action[]>> = {
 /** The keys that act on the row focus is on or in. */
 export const ROW_KEYS: ReadonlySet<string> = new Set(Object.keys(KEYS));
 
+/** The presses that land where a pointer is; a key's or a screen reader's goes where focus is. */
+const POINTED: ReadonlySet<string> = new Set(["mouse", "touch", "pen"]);
+
 /** What a refusal says when it carries no words of the daemon's. */
 const FAILED = "That didn't go through.";
 
@@ -229,9 +232,8 @@ export const NeedRowView = memo(function NeedRowView({
         notice ? actions.dismissNotice(row.id, key) : actions.dismiss(row.id, key),
       ),
   };
-  // A press by keyboard goes where focus is, not to whatever has moved under a pointer.
   const onPress = (action: Action) => (event: { pointerType: string }) => {
-    if (event.pointerType !== "keyboard" && early(row.id)) return;
+    if (POINTED.has(event.pointerType) && early(row.id)) return;
     press[action]();
   };
   const button = (action: Exclude<Action, "reply">) => (

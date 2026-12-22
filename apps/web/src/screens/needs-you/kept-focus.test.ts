@@ -113,6 +113,10 @@ function pressed() {
   const clock = { at: 1000 };
   vi.spyOn(performance, "now").mockImplementation(() => clock.at);
   const { render, element } = mount();
+  const got: string[] = [];
+  const onKeyDown = (event: KeyboardEvent) => {
+    got.push(event.key);
+  };
   const given: ((id: string) => boolean)[] = [];
   const hook = (early: (id: string) => boolean) => {
     given.push(early);
@@ -122,13 +126,24 @@ function pressed() {
       createElement(Screen, {
         open: ids?.map((id) => needRow(id)),
         loading: ids === undefined,
+        onKeyDown,
         hook,
       }),
     );
   draw(undefined);
+  const pane = element.querySelector<HTMLElement>(".bz-scroll-pane");
+  /** The pane's scroll: `to` is the person's, and setting `top` alone is a draw's, unheard yet. */
+  const scroll = {
+    top: 0,
+    to(top: number) {
+      this.top = top;
+      act(() => void pane?.dispatchEvent(new Event("scroll")));
+    },
+  };
+  Object.defineProperty(pane, "scrollTop", { get: () => scroll.top });
   const show = (...ids: string[]) => draw(ids);
   const held = (...ids: string[]) => ids.filter((id) => given.at(-1)?.(id) === true);
-  return { clock, element, show, held };
+  return { clock, got, scroll, show, held };
 }
 
 describe("useKeptFocus, of clicks and taps", () => {
@@ -183,17 +198,45 @@ describe("useKeptFocus, of clicks and taps", () => {
     expect(held("b", "d")).toEqual(["b", "d"]);
   });
 
-  it("holds every row as one closes with the list scrolled to its end, which pulls them down", () => {
-    const { element, show, held } = pressed();
+  it("holds every row as one closes and the pane scrolls with it, even back to its top", () => {
+    const { scroll, show, held } = pressed();
     show("a", "b", "c");
-    const pane = element.querySelector(".bz-scroll-pane");
-    Object.defineProperties(pane, {
-      scrollTop: { value: 100 },
-      clientHeight: { value: 400 },
-      scrollHeight: { value: 500 },
-    });
+    scroll.to(100);
+    scroll.top = 0;
     show("a", "b");
     expect(held("a", "b")).toEqual(["a", "b"]);
+  });
+
+  it("holds no row above the one that closed in a pane the person had scrolled", () => {
+    const { scroll, show, held } = pressed();
+    show("a", "b", "c");
+    scroll.to(100);
+    show("a", "c");
+    expect(held("a", "c")).toEqual(["c"]);
+  });
+
+  it("restarts the keys' wait by no move and no press it skips", () => {
+    const { clock, got, show, held } = pressed();
+    show("a", "b", "c");
+    focus("a");
+    show("b", "c");
+    const given = clock.at;
+    clock.at += SETTLE_MS - 1;
+    show("urgent", "b");
+    expect(held("b")).toEqual(["b"]);
+    press("a", given + SETTLE_MS);
+    expect(got).toEqual(["a"]);
+  });
+
+  it("restarts the pointer's wait by no key it keeps from a row", () => {
+    const { clock, got, show, held } = pressed();
+    show("a", "b");
+    focus("a");
+    show("b");
+    clock.at += SETTLE_MS - 1;
+    press("a", clock.at);
+    clock.at += 1;
+    expect([got, held("b")]).toEqual([[], []]);
   });
 
   it("goes on holding a moved row as focus goes to it, as a tap's does before it presses", () => {

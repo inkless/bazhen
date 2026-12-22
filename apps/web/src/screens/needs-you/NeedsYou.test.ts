@@ -94,6 +94,19 @@ const posted = (sent: ReturnType<typeof screen>["fake"]["sent"]) =>
 
 const refused = () => ({ refused: true });
 
+/** Presses `button` as a finger, pen or mouse does; `.click()` is a screen reader's press. */
+async function point(button: Element, pointerType = "mouse") {
+  const init = { bubbles: true, cancelable: true, button: 0, detail: 1, pointerType };
+  const contact = { pointerId: 1, width: 1, height: 1 };
+  await act(async () => {
+    button.dispatchEvent(
+      new PointerEvent("pointerdown", { ...init, ...contact, pressure: 0.5, buttons: 1 }),
+    );
+    button.dispatchEvent(new PointerEvent("pointerup", { ...init, ...contact }));
+    button.dispatchEvent(new PointerEvent("click", init));
+  });
+}
+
 /** Presses `key` where focus is, giving the open row focus is on after, if it is on one. */
 function pressKey(key: string, held: KeyboardEventInit = {}) {
   const init = { key, bubbles: true, cancelable: true, ...held };
@@ -222,9 +235,9 @@ describe("NeedsYouScreen", () => {
     const { fake, sub, row } = screen();
     const rows = ["a", "b"].map((id) => needRow(id, { actions: ["allow"] }));
     act(() => fake.view(sub(1), needsBody(rows)));
-    await act(async () => buttonIn(row("a"), "Allow").click());
+    await point(buttonIn(row("a"), "Allow"));
     act(() => fake.view(sub(1), needsBody(rows.slice(1))));
-    await act(async () => buttonIn(row("b"), "Allow").click());
+    await point(buttonIn(row("b"), "Allow"));
     expect(posted(fake.sent)).toEqual([["/v1/attention/a/answer", { decision: "allow" }]]);
   });
 
@@ -233,7 +246,7 @@ describe("NeedsYouScreen", () => {
     const rows = ["a", "b"].map((id) => needRow(id, { actions: ["allow"] }));
     act(() => fake.view(sub(1), needsBody(rows)));
     act(() => fake.view(sub(1), needsBody(rows.slice(0, 1))));
-    await act(async () => buttonIn(row("a"), "Allow").click());
+    await point(buttonIn(row("a"), "Allow"));
     expect(posted(fake.sent)).toEqual([["/v1/attention/a/answer", { decision: "allow" }]]);
   });
 
@@ -242,8 +255,26 @@ describe("NeedsYouScreen", () => {
     const rows = ["a", "b"].map((id) => needRow(id, { actions: ["reply"] }));
     act(() => fake.view(sub(1), needsBody(rows)));
     act(() => fake.view(sub(1), needsBody(rows.slice(1))));
-    await act(async () => buttonIn(row("b"), "Reply").click());
+    await point(buttonIn(row("b"), "Reply"));
     expect(row("b").querySelector("textarea")).toBe(null);
+  });
+
+  it.each(["touch", "pen"])("answers no row that just moved by a %s press", async (pointer) => {
+    const { fake, sub, row } = screen();
+    const rows = ["a", "b"].map((id) => needRow(id, { actions: ["allow"] }));
+    act(() => fake.view(sub(1), needsBody(rows)));
+    act(() => fake.view(sub(1), needsBody(rows.slice(1))));
+    await point(buttonIn(row("b"), "Allow"), pointer);
+    expect(posted(fake.sent)).toEqual([]);
+  });
+
+  it("takes a screen reader's press on a row that just moved, which goes where it reads", async () => {
+    const { fake, sub, row } = screen();
+    const rows = ["a", "b"].map((id) => needRow(id, { actions: ["allow"] }));
+    act(() => fake.view(sub(1), needsBody(rows)));
+    act(() => fake.view(sub(1), needsBody(rows.slice(1))));
+    await act(async () => buttonIn(row("b"), "Allow").click());
+    expect(posted(fake.sent)).toEqual([["/v1/attention/b/answer", { decision: "allow" }]]);
   });
 
   it("takes Enter on a moved row's button, which goes where focus is", async () => {

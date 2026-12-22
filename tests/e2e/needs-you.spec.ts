@@ -135,7 +135,10 @@ test("answers no card that has just moved under the pointer by the second click 
   if (at === null) throw new Error("no Allow to click");
   const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
   await page.mouse.click(x, y);
-  await expect(card(first?.id)).toHaveCount(0);
+  // Polled each frame: an expect's retries could see the card gone only after the wait is over.
+  await page.waitForFunction(`!document.querySelector('[data-need="${first?.id}"]')`, undefined, {
+    polling: "raf",
+  });
   expect(await allow(second?.id).boundingBox()).toEqual(at);
   await page.mouse.click(x, y);
   // Once it has been in place a while the card answers, and by what is pressed then.
