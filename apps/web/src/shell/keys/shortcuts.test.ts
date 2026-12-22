@@ -98,6 +98,7 @@ describe("shortcutGroups", () => {
       [
         ["Previous agent", ["mod+arrowup"]],
         ["Next agent", ["mod+arrowdown"]],
+        ["Back to the last agent", ["mod+;"]],
         ["Rename the selected agent (in the fleet list)", ["f2"]],
       ],
       [

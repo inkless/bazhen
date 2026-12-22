@@ -71,6 +71,12 @@ test("the rail keeps to one project, switched from the top bar and kept over a r
   await expect(line(second)).toBeVisible();
   await expect(line(first)).toHaveCount(0);
 
+  await page.keyboard.press("Control+Shift+Semicolon");
+  await expect(page).toHaveURL(new RegExp(`/agents/${first}$`));
+  await expect(line(first)).toBeVisible();
+  await page.keyboard.press("Control+Shift+Semicolon");
+  await expect(page).toHaveURL(new RegExp(`/agents/${second}$`));
+
   await page.goto(appPage("/needs-you"));
   await expect(switcher).toHaveAccessibleName(new RegExp(`^Project: ${there} 1 agent$`));
   await expect(line(second)).toBeVisible();
