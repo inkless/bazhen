@@ -91,10 +91,12 @@ pub(crate) fn run(base: &str, env: Env, host: &mut impl Host, err: &mut impl Wri
         .chain(steps.iter().map(String::as_str))
         .chain(["--"])
         .collect();
-    // Each step builds and starts rails of its own, which these would name this run to.
+    // Each step builds and starts rails of its own, which the first two would name this run to, and
+    // make reads ARGS from its environment, so each step would take this run's as its own.
     let mut env = env;
-    env.remove(OsStr::new(ROOT_VAR));
-    env.remove(OsStr::new(LINK_VAR));
+    for name in [ROOT_VAR, LINK_VAR, "ARGS"] {
+        env.remove(OsStr::new(name));
+    }
     match host.run(&argv, &env, false) {
         Ok(status) if status.success() => Exit::Done,
         Ok(_) => Exit::Failed,
@@ -215,9 +217,14 @@ mod tests {
             code,
             ran: Vec::new(),
         };
-        let env = [(ROOT_VAR, "/r"), (LINK_VAR, "/r/l"), ("PATH", "/bin")]
-            .map(|(k, v)| (k.into(), v.into()))
-            .into();
+        let env = [
+            (ROOT_VAR, "/r"),
+            (LINK_VAR, "/r/l"),
+            ("ARGS", "--base origin/x"),
+            ("PATH", "/bin"),
+        ]
+        .map(|(k, v)| (k.into(), v.into()))
+        .into();
         let mut err = Vec::new();
         let exit = run(BASE, env, &mut host, &mut err);
         (exit, host, String::from_utf8(err).unwrap())
