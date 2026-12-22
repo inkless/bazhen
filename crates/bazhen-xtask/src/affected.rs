@@ -2424,7 +2424,7 @@ mod tests {
     /// Where a crate's source may name the browser suite, `E2E_SUITE`: `(file, what the line
     /// holds, why)`, an empty hold standing for every line. Each reads nothing of the suite of
     /// this repository but as one of `READERS`.
-    const E2E_MENTIONS: [(&str, &str, &str); 23] = [
+    const E2E_MENTIONS: [(&str, &str, &str); 25] = [
         (
             "crates/bazhen-falsify/src/moved_targets.rs",
             "\"tests/e2e/x.rs\"",
@@ -2449,6 +2449,11 @@ mod tests {
             "crates/bazhen-test-real/src/args.rs",
             "(\"e2e\", \"test-e2e\")",
             "the e2e suite's make target",
+        ),
+        (
+            "crates/bazhen-test-real/src/args.rs",
+            "\"e2e\", \"",
+            "a command line the parse's tests read",
         ),
         (
             "crates/bazhen-test-real/src/context.rs",
@@ -2530,6 +2535,11 @@ mod tests {
             "crates/bazhen-test-real/tests/dry_run.rs",
             "tests/e2e's @playwright/test is not pinned",
             "a message",
+        ),
+        (
+            "crates/bazhen-test-real/tests/dry_run.rs",
+            "\"e2e\",",
+            "a dry run's command line, or its suite's name",
         ),
         (
             "crates/bazhen-test-real/tests/signalled.rs",

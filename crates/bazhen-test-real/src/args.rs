@@ -760,7 +760,7 @@ mod tests {
         let mut args = vec!["e2e", "gallery", "--"];
         args.extend(typed);
         let request = parse(&args).unwrap();
-        let expected: String = typed.iter().map(|word| format!("[{word}]\n")).collect();
+        let expected = format!("[{}]\n", typed.join("]\n["));
         let repository = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
         for (suite, recipe) in [
             (Suite::E2e, "playwright test "),
