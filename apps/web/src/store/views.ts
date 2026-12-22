@@ -1,4 +1,5 @@
 import {
+  type ErrorCode,
   type GoneReason,
   VIEW_SUBS_PER_SOCKET,
   ViewApplyError,
@@ -94,6 +95,12 @@ const PAST_THE_SOCKET: Problem = {
   code: null,
   message: "this page has more views open than the daemon holds at once",
   retryable: false,
+};
+
+/** The daemon's codes for a view that names nothing, which a screen may say in its own words. */
+const GONE_CODES: Partial<Record<GoneReason, ErrorCode>> = {
+  bad_args: "invalid_request",
+  not_found: "not_found",
 };
 
 /** Why the daemon closed a view, as the person reads it. */
@@ -326,7 +333,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
 
   function gone(entry: Entry, reason: GoneReason): void {
     const retryable = reason === "unavailable";
-    entry.problem = { code: null, message: GONE[reason], retryable };
+    entry.problem = { code: GONE_CODES[reason] ?? null, message: GONE[reason], retryable };
     snap(entry);
     wake(entry, [topics.body]);
     if (retryable) later(entry);

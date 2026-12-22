@@ -1,0 +1,110 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { mounted } from "../needs-you/needs.fixture.ts";
+import { useRoute } from "../../shell/router.tsx";
+import { ShellPage } from "./ShellPage.tsx";
+import { NOW, ago, shellBody, wireId } from "./shells.fixture.ts";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { mount, unmount } = mounted();
+afterEach(() => {
+  unmount();
+  window.history.replaceState(null, "", "/");
+});
+
+const ID = wireId("term", 1);
+
+const done = () => ({ eventIds: [], terminalId: wireId("term", 9) });
+
+/** The page of the shell the address names, as the app draws it. */
+function Routed() {
+  const route = useRoute();
+  return route?.name === "shell" ? createElement(ShellPage, { id: route.id, now: NOW }) : null;
+}
+
+/** The page of the shell `ID`, over a client that answers as `answer` says. */
+function page(answer: (path: string) => unknown = done) {
+  window.history.replaceState(null, "", `/shells/${ID}`);
+  const drawn = mount(answer);
+  drawn.render(createElement(Routed));
+  /** Each action posted, with its key. */
+  const posts = () =>
+    drawn.fake.sent.flatMap((s) => (s.type === "act" ? [`${s.path} ${s.key}`] : []));
+  return { ...drawn, posts };
+}
+
+const text = () => document.body.textContent;
+const press = (name: string) =>
+  act(async () =>
+    [...document.querySelectorAll("button")].find((b) => b.textContent === name)?.click(),
+  );
+
+describe("ShellPage", () => {
+  it("draws the shell its address names, and restarts it in the shell it goes to", async () => {
+    const { fake } = page();
+    act(() => fake.view(1, shellBody(1, { state: "lost", label: "sync log" })));
+    const drawn = text();
+    await press("Restart");
+    expect(drawn).toContain("sync log");
+    expect([fake.sent.slice(0, 2), window.location.pathname]).toEqual([
+      [
+        expect.objectContaining({ type: "open", view: "shell", args: { id: ID } }),
+        expect.objectContaining({ path: `/v1/shells/${ID}/restart`, body: { generation: 3 } }),
+      ],
+      `/shells/${wireId("term", 9)}`,
+    ]);
+  });
+
+  it("shows a shell it closed as closing while it may still answer", async () => {
+    const { fake } = page();
+    const opening = { started: false, creatingSince: ago(60), openedAt: ago(60) };
+    act(() => fake.view(1, shellBody(1, { state: "creating", ...opening })));
+    await press("Force close");
+    act(() => fake.view(1, shellBody(1, { state: "closing", ...opening })));
+    expect(text()).toContain("Closing…");
+  });
+
+  it("says a shell that has gone is closed", () => {
+    const { fake } = page();
+    act(() => fake.gone(1, "not_found"));
+    expect(text()).toContain("This shell is closed.");
+  });
+
+  it("says why a shell can't be shown, and not that it is closed", () => {
+    const { fake } = page();
+    act(() => fake.gone(1, "unavailable"));
+    expect(text()).toContain("the daemon can't build this view now");
+  });
+
+  it("still draws the shell under why it can't be read now", () => {
+    const { fake } = page();
+    act(() => fake.view(1, shellBody(1, { state: "lost", label: "sync log" })));
+    act(() => fake.gone(1, "too_large"));
+    const under = [...document.querySelectorAll(".error-state + .shell-well")];
+    expect(under.map((e) => e.textContent)).toEqual([expect.stringContaining("sync log")]);
+  });
+
+  it("says no shell has an address none could have, and not that one is closed", () => {
+    const { fake } = page();
+    act(() => fake.gone(1, "bad_args"));
+    expect(text()).toContain("No shell has this address.");
+  });
+
+  it("keeps the word of a refused dismiss as it goes to the shell Try again opened", async () => {
+    const replies = [done(), Promise.reject(new Error("away")), done()];
+    const { fake, posts } = page(() => replies.shift());
+    act(() => fake.view(1, shellBody(1, { state: "failed", started: false })));
+    await press("Try again");
+    const said = text();
+    await press("Try again");
+    const closes = posts().slice(1);
+    expect(said).toContain("Dismiss didn't go through for larkspur.");
+    expect([window.location.pathname, closes.length, new Set(closes).size]).toEqual([
+      `/shells/${wireId("term", 9)}`,
+      2,
+      1,
+    ]);
+  });
+});

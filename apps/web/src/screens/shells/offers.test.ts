@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { navigate } from "../../shell/router.tsx";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { type OfferedShell, useOffers } from "./offers.ts";
 import { shellRow } from "./shells.fixture.ts";
-import type { ListOffer } from "./standing.ts";
+import type { ShellOffer } from "./standing.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -40,7 +41,7 @@ function offering(row: OfferedShell, answer: (path: string) => unknown = done) {
   };
   const show = (rows: readonly OfferedShell[]) => page.render(createElement(Probe, { rows }));
   show([row]);
-  const press = (offer: ListOffer) => act(async () => seen.at(-1)?.onOffer("s1", offer));
+  const press = (offer: ShellOffer) => act(async () => seen.at(-1)?.onOffer("s1", offer));
   const posts = () =>
     page.fake.sent.flatMap((s) => (s.type === "act" ? [[s.path, s.body, s.key]] : []));
   return {
@@ -80,6 +81,27 @@ describe("useOffers", () => {
     expect([posts()[0]?.slice(0, 2), window.location.pathname]).toEqual([
       ["/v1/shells/s1/restart", { generation: 3, retype: true }],
       `/shells/${NEW}`,
+    ]);
+  });
+
+  it("leaves the person where they have gone while a restart was on its way", async () => {
+    const reply = Promise.withResolvers<unknown>();
+    const { press, posts } = offering(shell("lost"), () => reply.promise);
+    await press("restart");
+    act(() => navigate({ name: "tasks" }));
+    await act(async () => reply.resolve(done()));
+    expect([posts().length, window.location.pathname]).toEqual([1, "/tasks"]);
+  });
+
+  it("dismisses a failed shell only once another is open in its folder", async () => {
+    const opened = Promise.withResolvers<unknown>();
+    const { press, posts } = offering(shell("failed"), answers(opened.promise, done()));
+    await press("try-again");
+    const before = posts().map(([path, body]) => [path, body]);
+    await act(async () => opened.resolve(done()));
+    expect([before, posts().map(([path]) => path)]).toEqual([
+      [["/v1/shells", { cwd: "/srv" }]],
+      ["/v1/shells", "/v1/shells/s1/close"],
     ]);
   });
 

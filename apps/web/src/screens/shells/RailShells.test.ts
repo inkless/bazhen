@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { navigate } from "../../shell/router.tsx";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { RailShells } from "./RailShells.tsx";
 import { NOW, shellsBody as body, wireId, wireShell as wire } from "./shells.fixture.ts";
@@ -64,5 +65,15 @@ describe("RailShells", () => {
     const said = document.querySelector(".toast [role=alert]")?.textContent;
     await press("New shell");
     expect([said?.includes("All start slots are held."), posts().length]).toEqual([true, 2]);
+  });
+
+  it("leaves the person where they have gone while a new shell was opening", async () => {
+    const reply = Promise.withResolvers<unknown>();
+    const { fake, sub, press, posts } = rail(() => reply.promise);
+    act(() => fake.view(sub(1), body([])));
+    await press("New shell");
+    act(() => navigate({ name: "tasks" }));
+    await act(async () => reply.resolve({ eventIds: [], terminalId: wireId("term", 9) }));
+    expect([posts().length, window.location.pathname]).toEqual([1, "/tasks"]);
   });
 });

@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { navigate } from "../../shell/router.tsx";
+import { navigateFromHere } from "../../shell/router.tsx";
 import { useToast } from "../../shell/toasts.tsx";
 import { type SeenShell, type ShellActions, useShellActions } from "../../subjects/shells.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import type { ShellLineRow } from "./folders.ts";
-import { type ListOffer, OFFER_LABELS } from "./standing.ts";
+import { OFFER_LABELS, type ShellOffer } from "./standing.ts";
 
-/** A row of the list, which its offers act on. */
-export type OfferedShell = ShellLineRow & SeenShell;
-
-const goTo = (id: string) => navigate({ name: "shell", id });
+/** A shell, listed or open, as its offers act on it. */
+export type OfferedShell = Pick<ShellLineRow, "id" | "state" | "label" | "cwd"> & SeenShell;
 
 /** Asks the daemon for `offer` on `shell`. */
-async function ask(actions: ShellActions, shell: OfferedShell, offer: ListOffer, key: string) {
+async function ask(actions: ShellActions, shell: OfferedShell, offer: ShellOffer, key: string) {
+  const go = navigateFromHere();
+  const goTo = (id: string) => go({ name: "shell", id });
   switch (offer) {
     case "force-close":
       return actions.close(shell, key);
@@ -22,6 +22,9 @@ async function ask(actions: ShellActions, shell: OfferedShell, offer: ListOffer,
     case "restart":
     case "restart-and-type":
       return goTo(await actions.restart(shell, key, offer === "restart-and-type"));
+    case "try-again":
+      // Only the open shell's page offers this: its folder is whole, where a list row's may not be.
+      return goTo(await actions.open(key, shell.cwd));
   }
 }
 
@@ -39,9 +42,10 @@ const unconfirmed = (error: unknown) =>
 type Try = { shell: OfferedShell; state: "flying" | "landed" | "refused"; toast?: string };
 
 /**
- * Acts on the shells of the list, each once at a time. It gives the shells with an action pending,
- * when this page sent each close, and what to call on a press. A refusal is said in a toast that
- * stays until it is tried again, under the same key, or its shell goes.
+ * Acts on the shells of a list, or on the open one, each once at a time. It gives the shells with
+ * an action pending, when this page sent each close, and what to call on a press. A refusal is said
+ * in a toast that stays until it is tried again, under the same key, or its shell goes while this
+ * is drawn: one refused after the person has left its page is still theirs to read.
  */
 export function useOffers(shells: readonly OfferedShell[]) {
   const actions = useShellActions();
@@ -58,7 +62,7 @@ export function useOffers(shells: readonly OfferedShell[]) {
 
   const flying = useRef(new Set<string>());
   const begin = useCallback(
-    function start(shell: OfferedShell, offer: ListOffer, key: string) {
+    function start(shell: OfferedShell, offer: ShellOffer, key: string) {
       const { id, label } = shell;
       if (flying.current.has(id)) return;
       flying.current.add(id);
@@ -74,6 +78,8 @@ export function useOffers(shells: readonly OfferedShell[]) {
       ask(actions, shell, offer, key).then(
         () => {
           settle({ shell, state: "landed" });
+          // The failed one goes only once there is another, so a refusal loses nothing.
+          if (offer === "try-again") start(shell, "dismiss", actions.newKey());
           if (offer === "force-close") show(`${label} was closed. Its start slot is free.`);
         },
         (error: unknown) => {
@@ -87,7 +93,13 @@ export function useOffers(shells: readonly OfferedShell[]) {
           const toast = show(`${OFFER_LABELS[offer]} didn't go through for ${label}.`, {
             failure: true,
             detail: failureOf(error),
-            action: { label: "Try again", onAction: () => start(shell, offer, key) },
+            action: {
+              label: "Try again",
+              onAction: () => {
+                close(toast);
+                start(shell, offer, key);
+              },
+            },
           });
           settle({ shell, state: "refused", toast });
         },
@@ -102,7 +114,7 @@ export function useOffers(shells: readonly OfferedShell[]) {
     ),
   );
   const onOffer = useCallback(
-    (id: string, offer: ListOffer) => {
+    (id: string, offer: ShellOffer) => {
       const shell = latest.current.shells.find((row) => row.id === id);
       if (shell === undefined) return;
       begin(shell, offer, actions.newKey());

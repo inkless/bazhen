@@ -1,7 +1,7 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useState } from "react";
-import { navigate } from "../../shell/router.tsx";
+import { navigateFromHere } from "../../shell/router.tsx";
 import { useToast } from "../../shell/toasts.tsx";
 import { useShellActions, useShells } from "../../subjects/shells.ts";
 import { useClock, useShown } from "../live.ts";
@@ -32,10 +32,11 @@ export function RailShells({ now }: { now?: number }) {
   const [opening, setOpening] = useState(false);
   const open = () => {
     setOpening(true);
+    const go = navigateFromHere();
     actions
       .open(actions.newKey())
       .then(
-        (id) => navigate({ name: "shell", id }),
+        (id) => go({ name: "shell", id }),
         (error: unknown) =>
           toast.show("No new shell was opened.", { detail: failureOf(error), failure: true }),
       )
