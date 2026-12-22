@@ -3,7 +3,7 @@
 
 use bazhen_protocol::stream::{AttachmentMode, HISTORY_LINES, StreamServerFrame};
 
-use crate::support::{Daemon, Res, Shown, Size, View, replay, wait_until};
+use crate::support::{Daemon, Res, Shown, Size, View, replay, replay_resized, wait_until};
 
 use AttachmentMode::{Interactive, Observe};
 
@@ -16,9 +16,10 @@ fn lines(text: &str) -> Vec<String> {
     text.lines().map(str::to_owned).collect()
 }
 
-/// What `view` has shown, all it has had replayed.
+/// What `view`, opened at `size`, has shown: all it has had replayed, at the sizes it was told.
 fn shown(view: &View, size: Size) -> Res<Shown> {
-    replay(&view.seen()?.output, size)
+    let seen = view.seen()?;
+    replay_resized(&seen.output, size, &seen.resizes)
 }
 
 /// What `view` showed as it opened: its snapshot replayed, with `then` after it.
@@ -72,20 +73,25 @@ fn redraws_a_scroll_region_whole_or_partial_after_a_taller_driver_joins_as_the_h
             .attached_view(&terminal, Interactive, taller)
             .unwrap();
         driver.drive().unwrap();
-        driver.type_text("\r").unwrap();
-        driver
-            .wait_for("the redraw", |seen| seen.text().contains("finished"))
+        // The driver's snapshot is from before it made the terminal taller, this one's from after.
+        let late = daemon.attached_view(&terminal, Observe, taller).unwrap();
+        late.wait_for("the snapshot", |seen| seen.snapshot_end.is_some())
             .unwrap();
-        let view = shown(&driver, taller).unwrap();
-        assert_eq!(
-            (view.screen().to_vec(), view.cursor),
-            (
-                lines(&daemon.screen(&terminal).unwrap()),
-                daemon.holder_shows(&terminal).unwrap().cursor
-            ),
-            "region {region:?}"
-        );
-        drop((first, driver));
+        driver.type_text("\r").unwrap();
+        for (name, view) in [("the driver", &driver), ("the late view", &late)] {
+            view.wait_for("the redraw", |seen| seen.text().contains("finished"))
+                .unwrap();
+            let view = shown(view, taller).unwrap();
+            assert_eq!(
+                (view.screen().to_vec(), view.cursor),
+                (
+                    lines(&daemon.screen(&terminal).unwrap()),
+                    daemon.holder_shows(&terminal).unwrap().cursor
+                ),
+                "{name}, region {region:?}"
+            );
+        }
+        drop((first, driver, late));
     }
 }
 
