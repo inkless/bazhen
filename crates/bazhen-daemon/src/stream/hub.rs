@@ -23,7 +23,9 @@ use bazhen_protocol::agents;
 use bazhen_protocol::events::AttachmentEndReason;
 use bazhen_protocol::ids::{AttachmentId, TerminalId};
 use bazhen_protocol::input::{has_keystrokes, without_replies};
-use bazhen_protocol::stream::{AttachmentMode, EndedReason, Resumes, StreamServerFrame};
+use bazhen_protocol::stream::{
+    AttachmentMode, EndedReason, Resumes, StreamErrorCode, StreamServerFrame,
+};
 use futures_util::future::{Either, select};
 use tokio::sync::{OnceCell, watch};
 use tokio::task::AbortHandle;
@@ -158,7 +160,7 @@ pub(crate) struct Opened<S, E> {
 pub(crate) trait Runtime: Send + Sync + 'static {
     type Stream: TerminalStream;
     type Events: TerminalEvents;
-    type Error: Display + Send + 'static;
+    type Error: Into<JoinError> + Send + 'static;
 
     /// Opens a stream on `terminal`.
     fn attach(
@@ -246,10 +248,28 @@ pub(crate) enum JoinError {
     /// It was turned away, in words for the person who opened it.
     #[error("{0}")]
     Refused(String),
+    /// It was turned away for now, in words for the person who opened it.
+    #[error("{0}")]
+    NotNow(String),
     #[error("bazhen can't open this terminal: {0}")]
     Open(String),
+    /// What runs the terminal can't be reached just now.
+    #[error("bazhen can't open this terminal: {0}")]
+    Unreachable(String),
     #[error("this terminal's screen could not be taken: {0}")]
     Snapshot(String),
+}
+
+impl JoinError {
+    /// Whether the view may be asked for again.
+    pub(crate) fn code(&self) -> StreamErrorCode {
+        match self {
+            Self::Ended | Self::NotNow(_) | Self::Unreachable(_) | Self::Snapshot(_) => {
+                StreamErrorCode::Unavailable
+            }
+            Self::Refused(_) | Self::Open(_) => StreamErrorCode::Refused,
+        }
+    }
 }
 
 /// How far the hub lets views fall behind, how many it serves, and how long it keeps a stream.
@@ -749,7 +769,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         let held = view.queue.take().unwrap_or_default();
         let Some(rest) = seam(held, from, now, taken, queued) else {
             self.end(watched, &mut state, id, AttachmentEndReason::AttachFailed);
-            return Err(JoinError::Refused(
+            return Err(JoinError::NotNow(
                 "this terminal's screen could not be read; reopen it".to_owned(),
             ));
         };
@@ -765,7 +785,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
                 id,
                 AttachmentEndReason::AttachFailed,
             );
-            return Err(JoinError::Refused(
+            return Err(JoinError::NotNow(
                 "too many views are still loading their screens; reopen this terminal in a moment"
                     .to_owned(),
             ));
@@ -834,11 +854,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
             history_lines,
             stream,
             events,
-        } = self
-            .runtime
-            .attach(terminal)
-            .await
-            .map_err(|err| JoinError::Open(err.to_string()))?;
+        } = self.runtime.attach(terminal).await.map_err(Into::into)?;
         let watched = Arc::new(Watched {
             terminal: terminal.clone(),
             stream,
@@ -2775,6 +2791,42 @@ pub(crate) mod tests {
         Err(JoinError::Refused(message.to_owned()))
     }
 
+    fn not_now(message: &str) -> Result<(), JoinError> {
+        Err(JoinError::NotNow(message.to_owned()))
+    }
+
+    impl From<String> for JoinError {
+        fn from(why: String) -> Self {
+            Self::Open(why)
+        }
+    }
+
+    #[test]
+    fn says_a_view_may_be_asked_for_again_only_where_the_next_try_may_open_it() {
+        let why = || "why".to_owned();
+        let coded = [
+            JoinError::Ended,
+            JoinError::NotNow(why()),
+            JoinError::Unreachable(why()),
+            JoinError::Snapshot(why()),
+            JoinError::Refused(why()),
+            JoinError::Open(why()),
+        ]
+        .map(|err| err.code());
+        let (unavailable, refused) = (StreamErrorCode::Unavailable, StreamErrorCode::Refused);
+        assert_eq!(
+            coded,
+            [
+                unavailable,
+                unavailable,
+                unavailable,
+                unavailable,
+                refused,
+                refused
+            ]
+        );
+    }
+
     fn ended_slow() -> StreamServerFrame {
         StreamServerFrame::Ended {
             reason: EndedReason::EvictedSlow,
@@ -4337,7 +4389,7 @@ pub(crate) mod tests {
                         evicted(&h.log),
                         h.log.events().last().map(|e| e.ends_with(" attach_failed"))
                     ),
-                    (refused(STILL_LOADING), 0, Some(true))
+                    (not_now(STILL_LOADING), 0, Some(true))
                 );
             });
         }
@@ -4356,7 +4408,7 @@ pub(crate) mod tests {
                 let (joined, _) = h.open(Ask::observer()).await;
                 assert_eq!(
                     (still_reading, joined.map(|_| ()), evicted(&h.log)),
-                    (1, refused(STILL_LOADING), 0)
+                    (1, not_now(STILL_LOADING), 0)
                 );
             });
         }
@@ -4383,7 +4435,7 @@ pub(crate) mod tests {
                             .any(|f| matches!(f, StreamServerFrame::SnapshotStart { .. }))
                     ),
                     (
-                        refused(STILL_LOADING),
+                        not_now(STILL_LOADING),
                         false,
                         vec![],
                         Some("still driving".to_owned()),
@@ -4453,7 +4505,7 @@ pub(crate) mod tests {
                 let (joined, _) = h.open(Ask::observer().of(&larger)).await;
                 assert_eq!(
                     (joined.map(|_| ()), evicted(&h.log)),
-                    (refused(STILL_LOADING), 0)
+                    (not_now(STILL_LOADING), 0)
                 );
             });
         }
@@ -4501,7 +4553,7 @@ pub(crate) mod tests {
                 let (joined, _) = h.open(Ask::observer()).await;
                 assert_eq!(
                     (joined.map(|_| ()), alone.seen.in_flight(), evicted(&h.log)),
-                    (refused(STILL_LOADING), 1, 0)
+                    (not_now(STILL_LOADING), 1, 0)
                 );
             });
         }
@@ -4708,7 +4760,7 @@ pub(crate) mod tests {
                         attach_failed(&h.log)
                     ),
                     (
-                        refused("this terminal's screen could not be read; reopen it"),
+                        not_now("this terminal's screen could not be read; reopen it"),
                         false,
                         vec![],
                         1

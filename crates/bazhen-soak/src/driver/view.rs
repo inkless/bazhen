@@ -252,7 +252,7 @@ fn read(seen: &Mutex<Seen>, message: Message) -> Option<u64> {
                     seen.ended = Some(format!("was ended: {reason:?}"));
                     None
                 }
-                StreamServerFrame::Error { message } => {
+                StreamServerFrame::Error { message, .. } => {
                     seen.ended = Some(format!("failed: {message}"));
                     None
                 }

@@ -336,7 +336,7 @@ mod tests {
         let mut exited = sent_then_closed(&[r#"{"type":"closed"}"#]);
         let mut refused = sent_then_closed(&[
             r#"{"type":"notice","message":"resize refused"}"#,
-            r#"{"type":"error","message":"no such terminal"}"#,
+            r#"{"type":"error","code":"refused","message":"no such terminal"}"#,
         ]);
         let (_, outcome, _) = outcome_of(&mut exited);
         assert!(

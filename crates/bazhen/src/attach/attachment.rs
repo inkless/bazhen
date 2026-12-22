@@ -293,7 +293,7 @@ impl Attachment {
                 EndedReason::EvictedSlow => Ending::Evicted,
                 EndedReason::Disconnected => Ending::Lost,
             })],
-            StreamServerFrame::Error { message } => vec![Effect::End(Ending::Failed(message))],
+            StreamServerFrame::Error { message, .. } => vec![Effect::End(Ending::Failed(message))],
             StreamServerFrame::Notice { message } => vec![Effect::Note(message)],
             StreamServerFrame::Pong
             | StreamServerFrame::Geometry { .. }
@@ -610,7 +610,10 @@ mod tests {
                 read(&mut s, r#"{"type":"closed"}"#),
                 read(&mut s, r#"{"type":"ended","reason":"evicted_slow"}"#),
                 read(&mut s, r#"{"type":"ended","reason":"disconnected"}"#),
-                read(&mut s, r#"{"type":"error","message":"no such terminal"}"#),
+                read(
+                    &mut s,
+                    r#"{"type":"error","code":"refused","message":"no such terminal"}"#
+                ),
                 read(&mut s, r#"{"type":"notice","message":"resize refused"}"#),
             ],
             [

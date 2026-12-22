@@ -29,7 +29,7 @@ describe("who a terminal is driven from", () => {
     const views = [
       attached({ driving: true, driven: { device: "Phone" } }),
       attached(),
-      { kind: "reconnecting" },
+      { kind: "reconnecting", why: null },
     ] satisfies StreamStatus[];
     expect(views.map((status) => drivenWords(status, GRID))).toEqual([null, null, null]);
   });
@@ -44,6 +44,13 @@ describe("what the well says over the screen", () => {
     expect(wellWords(attached({ driving: true, late: true }))).toBe("Checking the connection…");
   });
 
+  it("is that it reconnects, with the daemon's own words under it once there are any", () => {
+    expect([
+      wellWords({ kind: "reconnecting", why: null }),
+      wellWords({ kind: "reconnecting", why: "its holder can't be reached" }),
+    ]).toEqual(["Reconnecting…", "Reconnecting…\nits holder can't be reached"]);
+  });
+
   it("is why the view ended, with the daemon's own words when it refused", () => {
     expect([
       wellWords({ kind: "ended", why: "closed" }),
@@ -55,10 +62,10 @@ describe("what the well says over the screen", () => {
 describe("what the status row says of a view's place", () => {
   it("is that it follows new output, while attached to get any", () => {
     const now = { following: true, behind: 0 };
-    expect([followWords(attached(), now), followWords({ kind: "reconnecting" }, now)]).toEqual([
-      "Following new output",
-      null,
-    ]);
+    expect([
+      followWords(attached(), now),
+      followWords({ kind: "reconnecting", why: null }, now),
+    ]).toEqual(["Following new output", null]);
   });
 
   it("is that its place is held once scrolled back, and that output came in only if some did", () => {
@@ -84,7 +91,7 @@ const say = (over: object) => gridWords(attached(), GRID, { ...WHOLE, ...over })
 describe("the grid's size in the status row", () => {
   it("is this window's while it drives, and nothing until the view is attached", () => {
     expect(gridWords(attached({ driving: true }), GRID, WHOLE)).toBe("46×31 · this window");
-    expect(gridWords({ kind: "reconnecting" }, GRID, WHOLE)).toBeNull();
+    expect(gridWords({ kind: "reconnecting", why: null }, GRID, WHOLE)).toBeNull();
   });
 
   it("says how another view's grid is shown", () => {

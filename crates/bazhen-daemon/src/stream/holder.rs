@@ -5,12 +5,12 @@ use std::sync::Arc;
 use bazhen_holder_proto::body::Size;
 use bazhen_protocol::ids::TerminalId;
 use bazhen_runtime_holder::{
-    self as holder, HolderLocator, HolderRef, HolderRuntime, HolderStream, RuntimeError,
-    StreamError, StreamEvents,
+    self as holder, HolderLocator, HolderRef, HolderRuntime, HolderStream, RequestError,
+    RuntimeError, StreamError, StreamEvents,
 };
 
 use super::hub::{
-    Applied, Opened, Runtime, StreamEnd, StreamEvent, TerminalEvents, TerminalStream,
+    Applied, JoinError, Opened, Runtime, StreamEnd, StreamEvent, TerminalEvents, TerminalStream,
 };
 use super::screen::Snapshot;
 use super::seam::Position;
@@ -44,6 +44,32 @@ pub(crate) enum OpenError {
     Store(String),
     #[error(transparent)]
     Runtime(#[from] RuntimeError),
+}
+
+impl From<OpenError> for JoinError {
+    fn from(err: OpenError) -> Self {
+        let said = err.to_string();
+        match err {
+            OpenError::Runtime(err) if passes(&err) => Self::Unreachable(said),
+            _ => Self::Open(said),
+        }
+    }
+}
+
+/// Whether the holder that failed an attach may answer the next one: it is late, or its
+/// connection was lost.
+fn passes(err: &RuntimeError) -> bool {
+    match err {
+        RuntimeError::Unreachable { .. } | RuntimeError::Unconfirmed { .. } => true,
+        RuntimeError::Stream { source, .. } => matches!(
+            **source,
+            StreamError::Closed
+                | StreamError::Reader(
+                    RequestError::Disconnected(_) | RequestError::Unanswered { .. }
+                )
+        ),
+        _ => false,
+    }
 }
 
 /// The runtime and locator of the incarnation `terminal` runs in, as the store records it, or
@@ -176,6 +202,13 @@ fn told(event: holder::StreamEvent) -> StreamEvent {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use bazhen_protocol::stream::StreamErrorCode;
+    use bazhen_runtime_holder::{
+        ConnectError, HolderDisconnected, HolderEnd, HolderRefusal, StaleReason,
+    };
+
     use super::*;
     use crate::agents::tests::{request, stubbed};
     use crate::testing::runtime;
@@ -203,6 +236,72 @@ mod tests {
                 )
             }),
             (Some((row.runtime, row.locator.unwrap())), None)
+        );
+    }
+
+    #[test]
+    fn has_a_view_ask_again_only_of_a_holder_late_or_lost_as_it_attached() {
+        let terminal_id = TerminalId::parse("term_0190a1b2c3d47abc8def0123456789a1").unwrap();
+        let late = || ConnectError::Timeout {
+            path: "/run/holders/term.sock".into(),
+            after: Duration::from_secs(2),
+        };
+        let attaching = |source| RuntimeError::Stream {
+            terminal_id: terminal_id.clone(),
+            source: Box::new(source),
+        };
+        let coded = |err| JoinError::from(OpenError::Runtime(err)).code();
+        let again = [
+            RuntimeError::Unreachable {
+                terminal_id: terminal_id.clone(),
+                source: late(),
+            },
+            RuntimeError::Unconfirmed {
+                terminal_id: terminal_id.clone(),
+                source: late(),
+            },
+            attaching(StreamError::Closed),
+            attaching(StreamError::Reader(RequestError::Disconnected(
+                HolderDisconnected {
+                    end: HolderEnd::Eof,
+                },
+            ))),
+            attaching(StreamError::Reader(RequestError::Unanswered {
+                request: "attach",
+                after: Duration::from_secs(10),
+            })),
+        ]
+        .map(coded);
+        let never = [
+            RuntimeError::Stale {
+                terminal_id: terminal_id.clone(),
+                reason: StaleReason::Gone,
+            },
+            RuntimeError::Unservable {
+                terminal_id: terminal_id.clone(),
+                protocol: None,
+                holder_pid: 4242,
+            },
+            attaching(StreamError::Unsnapshotted),
+            attaching(StreamError::Reader(RequestError::Refused(HolderRefusal {
+                code: bazhen_holder_proto::body::ErrorCode::Unavailable,
+                raw_code: "unavailable".to_owned(),
+                request: "attach".to_owned(),
+                reason: "no".to_owned(),
+                protocol: None,
+            }))),
+        ]
+        .map(coded);
+        assert_eq!(
+            (again, never),
+            (
+                [StreamErrorCode::Unavailable; 5],
+                [StreamErrorCode::Refused; 4]
+            )
+        );
+        assert_eq!(
+            JoinError::from(OpenError::NotRunning(terminal_id)).code(),
+            StreamErrorCode::Refused
         );
     }
 }

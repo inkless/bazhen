@@ -6,6 +6,7 @@ import {
   FIRST_REATTACH_MS,
   LAST_REATTACH_MS,
   PING_EVERY_MS,
+  SAY_WHY_AFTER_MS,
   type StreamStatus,
   openTerminalStream,
 } from "./terminal-stream.ts";
@@ -90,10 +91,13 @@ function onTimeAgain() {
   };
 }
 
-/** Loses the latest socket, and answers how long the next one takes to open. */
-function waitAfterLoss(fake: ReturnType<typeof fakePage>): number {
+/** Loses the latest socket, or has `fail` fail it, and answers how long the next one takes to open. */
+function waitAfterLoss(
+  fake: ReturnType<typeof fakePage>,
+  fail = () => fake.last().events.close(1006),
+): number {
   const count = fake.sockets.length;
-  fake.last().events.close(1006);
+  fail();
   let waited = 0;
   while (fake.sockets.length === count && waited < 60_000) {
     fake.advance(FIRST_REATTACH_MS);
@@ -319,7 +323,7 @@ describe("a terminal's stream that is lost", () => {
     attach();
     expect([fake.last().sent, statuses.slice(-2)]).toEqual([
       [{ ...HELLO, resumes: { attachmentId: ATTACHMENT, token: "again" } }],
-      [{ kind: "reconnecting" }, WATCHING],
+      [{ kind: "reconnecting", why: null }, WATCHING],
     ]);
   });
 
@@ -365,10 +369,53 @@ describe("a terminal's stream that is lost", () => {
     fake.at(0).events.message(bytes("stale"));
     fake.advance(FIRST_REATTACH_MS);
     expect([given, status(), fake.sockets.length, drawn.slice(before)]).toEqual([
-      [true, { kind: "reconnecting" }],
-      { kind: "reconnecting" },
+      [true, { kind: "reconnecting", why: null }],
+      { kind: "reconnecting", why: null },
       2,
       [],
+    ]);
+  });
+});
+
+describe("a terminal's stream the daemon can't open just now", () => {
+  const WHY = "its holder can't be reached";
+  const LATE: StreamServerFrame = { type: "error", code: "unavailable", message: WHY };
+
+  it("closes its socket and tries again, and shows its screen once the daemon can", () => {
+    const { fake, say, attach, statuses } = view();
+    fake.last().events.open();
+    say(LATE);
+    fake.advance(FIRST_REATTACH_MS);
+    attach();
+    expect([fake.at(0).closed, fake.sockets.length, statuses]).toEqual([
+      true,
+      2,
+      [{ kind: "connecting" }, { kind: "reconnecting", why: null }, WATCHING],
+    ]);
+  });
+
+  it("is asked for less often after each refusal, up to a limit", () => {
+    const { fake, say } = view();
+    const waits = Array.from({ length: 6 }, () => waitAfterLoss(fake, () => say(LATE)));
+    expect(waits).toEqual([250, 500, 1000, 2000, 4000, LAST_REATTACH_MS]);
+  });
+
+  it("says why only once it has failed for a while, and starts over once it has its screen", () => {
+    const { fake, say, attach, status } = view();
+    const early = new Set<string>();
+    for (let waited = 0; waited < SAY_WHY_AFTER_MS;) {
+      waited += waitAfterLoss(fake, () => say(LATE));
+      early.add(JSON.stringify(status()));
+    }
+    say(LATE);
+    const long = status();
+    fake.advance(LAST_REATTACH_MS);
+    attach();
+    say(LATE);
+    expect([early, long, status()]).toEqual([
+      new Set([JSON.stringify({ kind: "reconnecting", why: null })]),
+      { kind: "reconnecting", why: WHY },
+      { kind: "reconnecting", why: null },
     ]);
   });
 });
@@ -409,7 +456,7 @@ describe("a terminal's stream that ends", () => {
     ["its terminal closed", '{"type":"closed"}', { kind: "ended", why: "closed" }],
     [
       "the daemon refused it",
-      '{"type":"error","message":"no"}',
+      '{"type":"error","code":"refused","message":"no"}',
       { kind: "ended", why: "refused", message: "no" },
     ],
     ["a frame can't be read", '{"type":"sideways"}', { kind: "ended", why: "unreadable" }],

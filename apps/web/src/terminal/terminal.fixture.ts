@@ -1,5 +1,5 @@
 import { type StreamServerFrame, parseJson, withoutEventReports } from "@bazhen/protocol/web";
-import type { StreamEnv } from "../client/terminal-stream.ts";
+import { SAY_WHY_AFTER_MS, type StreamEnv } from "../client/terminal-stream.ts";
 
 const PROTOCOL = "a-story";
 const ATTACHMENT = "att_0123456789ab7000800000000000000a";
@@ -12,7 +12,10 @@ export interface Scene {
   readonly grid?: { readonly cols: number; readonly rows: number };
   /** The device of another view that drives, or null when none does; without it, this view drives. */
   readonly drivenFrom?: string | null;
-  /** What comes after the view has attached: its socket lost for good, or a last frame. */
+  /**
+   * What comes after the view has attached: its socket lost for good, or a last frame, which an
+   * `unavailable` error also answers every later try with.
+   */
   readonly after?: "lost" | StreamServerFrame;
 }
 
@@ -40,6 +43,7 @@ export function fakeStreams(scene: Scene): StreamEnv {
   const streams = { opened: 0, closed: 0 };
   const prints = new Set<(text: string) => void>();
   const sent: string[] = [];
+  let clock = 0;
   return {
     socket(path, events) {
       Reflect.set(globalThis, "storySent", sent);
@@ -61,6 +65,10 @@ export function fakeStreams(scene: Scene): StreamEnv {
       };
       const greet = (hello: unknown) => {
         asked(path, hello);
+        const { after } = scene;
+        if (streams.opened > 1 && typeof after === "object" && after.type === "error") {
+          return say(after);
+        }
         const { cols, rows } = scene.grid ?? {
           cols: Number(Reflect.get(Object(hello), "cols")),
           rows: Number(Reflect.get(Object(hello), "rows")),
@@ -115,6 +123,8 @@ export function fakeStreams(scene: Scene): StreamEnv {
         },
       };
     },
+    // Each look at the clock finds a stuck view's wait over, so a story needn't sit it out.
+    now: () => (clock += SAY_WHY_AFTER_MS),
     setTimeout: (run, ms) => window.setTimeout(run, ms),
     clearTimeout: (timer) => window.clearTimeout(timer),
     visible: () => true,

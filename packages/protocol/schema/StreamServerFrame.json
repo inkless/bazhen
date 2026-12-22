@@ -241,6 +241,18 @@
     },
     {
       "properties": {
+        "code": {
+          "oneOf": [
+            {
+              "const": "unavailable",
+              "type": "string"
+            },
+            {
+              "const": "refused",
+              "type": "string"
+            }
+          ]
+        },
         "message": {
           "type": "string"
         },
@@ -251,6 +263,7 @@
       },
       "required": [
         "type",
+        "code",
         "message"
       ],
       "type": "object"

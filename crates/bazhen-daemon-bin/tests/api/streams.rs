@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use bazhen_protocol::events::EventFrame;
 use bazhen_protocol::shells::TerminalState;
-use bazhen_protocol::stream::{AttachmentMode, EndedReason, StreamServerFrame};
+use bazhen_protocol::stream::{AttachmentMode, EndedReason, StreamErrorCode, StreamServerFrame};
 
 use crate::support::{
     Cursor, Daemon, EventStream, Opening, Refused, Res, Size, Upgrade, View, wait_until,
@@ -261,7 +261,7 @@ fn refuses_a_view_of_a_terminal_whose_holder_is_gone_saying_so() {
     assert!(
         matches!(
             seen.frames.last(),
-            Some(StreamServerFrame::Error { message })
+            Some(StreamServerFrame::Error { code: StreamErrorCode::Refused, message })
                 if message.contains(&format!("terminal {terminal}: gone"))
         ),
         "{:?}",

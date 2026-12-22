@@ -120,6 +120,7 @@
     "name": "example 17",
     "wire": {
       "type": "error",
+      "code": "refused",
       "message": "no such terminal"
     }
   },
@@ -128,6 +129,22 @@
     "wire": {
       "type": "notice",
       "message": "the runtime refused the resize"
+    }
+  },
+  {
+    "name": ".(type=error).code = \"unavailable\"",
+    "wire": {
+      "type": "error",
+      "code": "unavailable",
+      "message": "its holder can't be reached"
+    }
+  },
+  {
+    "name": ".(type=error).code = \"refused\"",
+    "wire": {
+      "type": "error",
+      "code": "refused",
+      "message": "its holder can't be reached"
     }
   },
   {
@@ -319,6 +336,7 @@
     "name": "example 17, with a field no version defines in each of its objects",
     "wire": {
       "type": "error",
+      "code": "refused",
       "message": "no such terminal",
       "fieldFromANewerDaemon": {
         "any": [1]
