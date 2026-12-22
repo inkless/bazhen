@@ -89,8 +89,8 @@ describe("shortcutGroups", () => {
     expect(agent?.rows.map((r) => [r.label, r.chords])).toEqual([
       ["Previous agent", ["mod+arrowup"]],
       ["Next agent", ["mod+arrowdown"]],
-      ["Move down or up (in the fleet list)", ["j", "k", "arrowdown", "arrowup"]],
-      ["Open (in the fleet list)", ["enter"]],
+      ["Move down or up (or ↓ ↑)", ["j", "k"]],
+      ["Open", ["enter"]],
       ["Rename the selected agent (in the fleet list)", ["f2"]],
     ]);
   });

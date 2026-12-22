@@ -132,11 +132,11 @@ export interface ListKeyRow {
 export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
   {
     id: "fleet.move",
-    label: "Move down or up (in the fleet list)",
+    label: "Move down or up (or ↓ ↑)",
     group: "Agent",
-    chords: ["j", "k", "arrowdown", "arrowup"],
+    chords: ["j", "k"],
   },
-  { id: "fleet.open", label: "Open (in the fleet list)", group: "Agent", chords: ["enter"] },
+  { id: "fleet.open", label: "Open", group: "Agent", chords: ["enter"] },
   {
     id: "fleet.rename",
     label: "Rename the selected agent (in the fleet list)",
