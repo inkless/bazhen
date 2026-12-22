@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ShellListRow } from "@bazhen/protocol/web";
+import type { AgentListRow, ShellListRow } from "@bazhen/protocol/web";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { LiveGoTo } from "./LiveGoTo.tsx";
 
@@ -30,6 +30,12 @@ function goTo() {
   draw(false);
   return { fake, open: () => draw(true), close: () => draw(false) };
 }
+
+/** The subscription Go to opened for `view`. */
+const subOf = (fake: ReturnType<typeof goTo>["fake"], view: string) => {
+  const open = fake.sent.find((s) => s.type === "open" && s.view === view);
+  return open?.type === "open" ? open.sub : 0;
+};
 
 /** Types `text` into Go to's field, as a person does. */
 function type(text: string) {
@@ -72,7 +78,38 @@ const shell = (n: number, over: Partial<ShellListRow>): ShellListRow => ({
   ...over,
 });
 
-const BODY = {
+/** The agents view's `n`th row. */
+const agent = (n: number, over: Partial<AgentListRow> = {}): AgentListRow => ({
+  id: wireId("agent", n),
+  label: `lark-${n}`,
+  name: `lark-${n}`,
+  project: "lark",
+  harness: "claude-code",
+  state: "running",
+  activity: "working",
+  needsYou: false,
+  shells: { total: 0, busy: 0 },
+  startOverdueAt: null,
+  headline: null,
+  stateChangedAt: "2026-12-20T10:00:00.000Z",
+  contextUsedPercent: null,
+  role: null,
+  ...over,
+});
+
+const AGENTS = {
+  fields: { liveCount: 2, endedCount: 0 },
+  lists: {
+    groups: [],
+    agents: [
+      agent(2, { headline: { text: "Waiting on CI", at: "2026-12-20T10:00:00.000Z" } }),
+      agent(1),
+    ],
+    ended: [],
+  },
+};
+
+const SHELLS = {
   fields: { shellCount: 2 },
   lists: {
     folders: [],
@@ -92,18 +129,21 @@ describe("LiveGoTo", () => {
     open();
     expect([before, fake.sent]).toEqual([
       0,
-      [expect.objectContaining({ type: "open", view: "shells", args: { shown: 100 } })],
+      [
+        expect.objectContaining({ view: "agents", args: { live: 200, ended: 0 } }),
+        expect.objectContaining({ view: "shells", args: { shown: 100 } }),
+      ],
     ]);
   });
 
   it("lists the shells the daemon shows, and follows a change", () => {
     const { fake, open } = goTo();
     open();
-    act(() => fake.view(fake.opened(1).sub, BODY));
+    act(() => fake.view(subOf(fake, "shells"), SHELLS));
     type("$");
     const first = listed();
     const renamed = shell(1, { label: "journal", cwd: "/srv/notes" });
-    act(() => fake.changes(1, [{ op: "put", list: "shells", row: renamed }]));
+    act(() => fake.changes(subOf(fake, "shells"), [{ op: "put", list: "shells", row: renamed }]));
     expect([first, listed()[0]]).toEqual([
       [
         ["notes", "/srv/notes"],
@@ -113,13 +153,40 @@ describe("LiveGoTo", () => {
     ]);
   });
 
+  it("lists the live agents in the view's order, and goes to the one picked", () => {
+    const { fake, open } = goTo();
+    open();
+    act(() => fake.view(subOf(fake, "agents"), AGENTS));
+    act(() => fake.view(subOf(fake, "shells"), SHELLS));
+    type("@");
+    const agents = listed();
+    pick("lark-2");
+    const path = window.location.pathname;
+    expect([agents, path]).toEqual([
+      [
+        ["lark-2", "lark · Waiting on CI"],
+        ["lark-1", "lark"],
+      ],
+      `/agents/${wireId("agent", 2)}`,
+    ]);
+  });
+
+  it("names the agent a shell was opened for", () => {
+    const { fake, open } = goTo();
+    open();
+    act(() => fake.view(subOf(fake, "agents"), AGENTS));
+    act(() => fake.view(subOf(fake, "shells"), SHELLS));
+    type("$");
+    expect(listed()[1]).toEqual(["tests", "with lark-1"]);
+  });
+
   it.each([
     ["a standalone shell to its own page", "notes", `/shells/${wireId("term", 1)}`],
     ["an agent's shell to that agent", "tests", `/agents/${wireId("agent", 1)}`],
   ])("goes from %s", (_, label, path) => {
     const { fake, open } = goTo();
     open();
-    act(() => fake.view(fake.opened(1).sub, BODY));
+    act(() => fake.view(subOf(fake, "shells"), SHELLS));
     type("$");
     pick(label);
     expect(window.location.pathname).toBe(path);

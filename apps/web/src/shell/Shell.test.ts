@@ -839,6 +839,13 @@ describe("the shell's keys", () => {
     expect([goTo(), sheets()]).toEqual([null, ["Keyboard shortcuts"]]);
   });
 
+  it("finds in Go to the agents the daemon lists", () => {
+    const { fake } = openShell("/tasks");
+    chord("KeyK", "K");
+    listOneAgent(fake);
+    expect(goTo()).toContain("lark-3");
+  });
+
   it("goes where a row picked in Go to leads", () => {
     openShell("/tasks");
     chord("KeyK", "K");
