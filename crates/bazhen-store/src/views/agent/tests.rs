@@ -176,6 +176,59 @@ fn serves_an_ended_agent_as_it_ended_and_none_for_one_the_store_never_had() {
 }
 
 #[test]
+fn calls_its_launcher_what_a_row_calls_it_now() {
+    let f = Fixture::new("agent-launcher");
+    let lead = f.agent(1, "p", "running");
+    let worker = f.agent(2, "p", "running");
+    let label = || f.page(&worker, 0).lists.agent[0].launched_by_label.clone();
+    let mut labels = vec![label()];
+    f.sql(&format!(
+        "UPDATE agent_sessions SET launched_by = '{lead}' WHERE id = '{worker}'"
+    ));
+    labels.push(label());
+    for change in [
+        "name = 'lead'".to_owned(),
+        "state = 'closed'".to_owned(),
+        format!("name = NULL, project = '{}'", "p".repeat(300)),
+    ] {
+        f.sql(&format!(
+            "UPDATE agent_sessions SET {change} WHERE id = '{lead}'"
+        ));
+        labels.push(label());
+    }
+
+    assert_eq!(
+        labels,
+        [
+            None,
+            Some("a1".to_owned()),
+            Some("lead".to_owned()),
+            Some("lead (000001)".to_owned()),
+            Some(format!("{} (000001)", "p".repeat(200))),
+        ]
+    );
+}
+
+#[test]
+fn says_a_launcher_the_store_lacks_by_its_id_with_no_label() {
+    let f = Fixture::new("agent-launcher-gone");
+    let gone = id("agent", 9);
+    let worker = f.agent(1, "p", "running");
+    f.sql("PRAGMA foreign_keys = OFF");
+    f.sql(&format!("UPDATE agent_sessions SET launched_by = '{gone}'"));
+
+    let card = &f.page(&worker, 0).lists.agent[0];
+
+    assert_eq!(
+        (
+            card.launched_by.as_ref().map(AgentId::as_str),
+            card.launched_by_label.as_deref()
+        ),
+        (Some(gone.as_str()), None)
+    );
+}
+
+#[test]
 fn shows_the_newest_messages_either_way_as_many_as_asked_each_once_and_counts_every_one() {
     let f = Fixture::new("agent-observed");
     let one = f.agent(1, "p", "running");
@@ -422,7 +475,7 @@ fn keeps_a_body_with_every_list_full_and_every_field_at_its_longest_under_half_w
     f.store
         .db
         .execute(
-            "UPDATE agent_sessions SET cwd = ?1, external_ref = ?2",
+            "UPDATE agent_sessions SET cwd = ?1, external_ref = ?2, launched_by = ?3",
             [
                 control.repeat(bazhen_protocol::agents::CWD_MAX_BYTES),
                 serde_json::json!({
@@ -431,6 +484,7 @@ fn keeps_a_body_with_every_list_full_and_every_field_at_its_longest_under_half_w
                     "id": "\"".repeat(600_000),
                 })
                 .to_string(),
+                other.clone(),
             ],
         )
         .unwrap();

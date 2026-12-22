@@ -34,6 +34,7 @@ const CARD = {
   resumable: true,
   canOpenShell: true,
   launchedBy: null,
+  launchedByLabel: null,
   headline: null,
   needsRestart: null,
   role: null,

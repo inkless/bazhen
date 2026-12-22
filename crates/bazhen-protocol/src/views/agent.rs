@@ -132,6 +132,11 @@ pub struct AgentCard {
         schemars(with = "crate::schema::Required<AgentId>")
     )]
     pub launched_by: Option<AgentId>,
+    /// What to call the agent that launched it, as [`super::agent_label`] says, its project first
+    /// cut to 200 bytes as JSON writes it. Null when the human launched it, and when the store has
+    /// no agent of `launched_by`'s id.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub launched_by_label: Option<String>,
     #[cfg_attr(
         feature = "schema",
         schemars(with = "crate::schema::Required<Headline>")
@@ -208,9 +213,11 @@ impl fmt::Debug for AgentLive {
     }
 }
 
-/// An agent split as its page shows it: the card, and what changes as it works.
-impl From<Agent> for (AgentCard, AgentLive) {
-    fn from(agent: Agent) -> Self {
+impl AgentCard {
+    /// An agent, whose launcher is called `launched_by_label`, split as its page shows it: the
+    /// card, and what changes as it works.
+    #[must_use]
+    pub fn split(agent: Agent, launched_by_label: Option<String>) -> (Self, AgentLive) {
         let Agent {
             id,
             name,
@@ -249,7 +256,7 @@ impl From<Agent> for (AgentCard, AgentLive) {
             usage,
             listening,
         };
-        let card = AgentCard {
+        let card = Self {
             id,
             name,
             environment_id,
@@ -268,6 +275,7 @@ impl From<Agent> for (AgentCard, AgentLive) {
             resumable,
             can_open_shell,
             launched_by,
+            launched_by_label,
             headline,
             needs_restart,
             role,

@@ -50,7 +50,7 @@ function Panel({ agent, now, gone }: PanelProps) {
   const { card, live, shells, shellCount, messages, messageCount } = agent;
   const clock = useClock(TICK_MS, now);
   const { onRename, ...commands } = useAgentCommands(card, shells);
-  const { launchedBy, generation } = card;
+  const { launchedBy, launchedByLabel, generation } = card;
   return (
     <AgentDetails
       agent={{
@@ -59,7 +59,10 @@ function Panel({ agent, now, gone }: PanelProps) {
         harness: card.harness,
         model: live?.usage?.model ?? card.model,
         role: card.role,
-        startedBy: launchedBy === null ? null : { id: launchedBy, label: "Another agent" },
+        startedBy:
+          launchedBy === null
+            ? null
+            : { id: launchedBy, label: launchedByLabel ?? "Another agent" },
         contextUsedPercent: live?.usage?.contextUsedPercent ?? null,
         lastStartedAt: card.lastStartedAt,
         cwd: card.cwd,

@@ -1,10 +1,13 @@
 //! `agent`: one agent as its page shows it, ended or not, with its shells, its open items and the
 //! messages it sent or was sent, each list bounded so the page is too.
 
+use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::views::{
-    ATTENTION_SHOWN, AgentArgs, AgentCard, AgentLive, AgentPage, AgentPageFields, AgentPageLists,
+    ATTENTION_SHOWN, AgentArgs, AgentCard, AgentPage, AgentPageFields, AgentPageLists,
     CARD_TEXT_MAX_BYTES, ObservedDirection, ObservedRow, SHELLS_SHOWN, ShellRow, agent_label,
+    short_id,
 };
+use rusqlite::OptionalExtension;
 
 use super::agent_list::row_text;
 use super::{ViewError, cut};
@@ -68,7 +71,11 @@ impl Reads<'_> {
         let Some(agent) = agent_of(self.0, sources.snapshot, sources.agents, id)? else {
             return Ok(None);
         };
-        let (mut card, live): (AgentCard, AgentLive) = agent.into();
+        let launcher = match &agent.launched_by {
+            Some(by) => self.label_of(by)?,
+            None => None,
+        };
+        let (mut card, live) = AgentCard::split(agent, launcher);
         card.project = cut(&card.project, CARD_TEXT_MAX_BYTES);
         if let Some(external) = &mut card.external_ref {
             external.id = cut(&external.id, CARD_TEXT_MAX_BYTES);
@@ -113,6 +120,24 @@ impl Reads<'_> {
         }))
     }
 
+    /// What a row calls the agent `id`; none if the store has no such agent.
+    fn label_of(self, id: &AgentId) -> rusqlite::Result<Option<String>> {
+        self.0
+            .query_row(
+                "SELECT coalesce(name, ''), project, state FROM agent_sessions WHERE id = ?1",
+                [id.as_str()],
+                |row| {
+                    Ok(row_label(
+                        id.as_str(),
+                        &row.get::<_, String>(0)?,
+                        &row.get::<_, String>(1)?,
+                        &row.get::<_, String>(2)?,
+                    ))
+                },
+            )
+            .optional()
+    }
+
     fn observed(self, id: &str, shown: u32) -> Result<Vec<ObservedRow>, ViewError> {
         let mut statement = self.0.prepare(OBSERVED)?;
         let rows = statement
@@ -137,13 +162,10 @@ impl Reads<'_> {
                 let sent = from == id;
                 let other_id = if sent { to } else { from };
                 let other_label = match other {
-                    (name, Some(project), Some(state)) => row_text(&agent_label(
-                        &other_id,
-                        name.as_deref().unwrap_or(""),
-                        &project,
-                        ENDED.contains(&state.as_str()),
-                    )),
-                    _ => short(&other_id).to_owned(),
+                    (name, Some(project), Some(state)) => {
+                        row_label(&other_id, name.as_deref().unwrap_or(""), &project, &state)
+                    }
+                    _ => short_id(&other_id).to_owned(),
                 };
                 Ok(ObservedRow {
                     id: word(message)?,
@@ -175,10 +197,9 @@ pub(super) fn shell_row(shell: bazhen_protocol::shells::Shell) -> ShellRow {
     row
 }
 
-/// The last six characters of `id`, as [`agent_label`] shortens one.
-fn short(id: &str) -> &str {
-    let start = id.char_indices().rev().nth(5).map_or(0, |(at, _)| at);
-    id.get(start..).unwrap_or(id)
+/// What a row calls the agent `id`: its project is cut as [`row_text`] cuts, and its short id kept.
+fn row_label(id: &str, name: &str, project: &str, state: &str) -> String {
+    agent_label(id, name, &row_text(project), ENDED.contains(&state))
 }
 
 #[cfg(test)]

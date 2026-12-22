@@ -232,6 +232,12 @@
                   "null"
                 ]
               },
+              "launchedByLabel": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "model": {
                 "anyOf": [
                   {
@@ -380,6 +386,7 @@
               "resumable",
               "canOpenShell",
               "launchedBy",
+              "launchedByLabel",
               "headline",
               "needsRestart",
               "role",

@@ -47,6 +47,21 @@ describe("AgentPanel", () => {
     ]).toEqual([["Keep shell 1 (pnpm dev is running)", "Keep shell 2", "Keep lark"], true]);
   });
 
+  it("names the agent that started it, or says another did when the daemon has no name for it", () => {
+    const said = [{}, { launchedByLabel: null }].map((over) => {
+      panel(agentBody({ card: wireCard(over) }));
+      const link = document.querySelector(".agent-facts a");
+      const seen = [link?.textContent, link?.getAttribute("href")];
+      unmount();
+      return seen;
+    });
+    const href = `/agents/${wireId("agent", 2)}`;
+    expect(said).toEqual([
+      ["lark-lead", href],
+      ["Another agent", href],
+    ]);
+  });
+
   it("offers no command for an agent with no generation to name", () => {
     panel(agentBody({ card: wireCard({ generation: null, terminalId: null }) }));
     expect(named().filter((name) => name !== "Rename")).toEqual(["Agent messages none"]);

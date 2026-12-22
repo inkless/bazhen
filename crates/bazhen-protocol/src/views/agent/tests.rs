@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
 
-use super::{AgentCard, AgentLive, ObservedRow, ShellRow};
+use super::{AgentCard, ObservedRow, ShellRow};
 use crate::agents::Agent;
 use crate::shells::Shell;
 
@@ -36,9 +36,10 @@ fn splits_an_agent_into_a_card_and_its_live_row_with_every_key_of_it_in_one_of_t
         "listening": true
     }))
     .unwrap();
-    let all = keys(&agent);
+    let mut all = keys(&agent);
+    all.insert("launchedByLabel".to_owned());
 
-    let (card, live) = <(AgentCard, AgentLive)>::from(agent.clone());
+    let (card, live) = AgentCard::split(agent, None);
     let (card, live) = (keys(&card), keys(&live));
 
     assert_eq!(&card | &live, all);
