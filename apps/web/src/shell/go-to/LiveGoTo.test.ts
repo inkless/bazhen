@@ -158,18 +158,15 @@ const SHELLS = {
 };
 
 describe("LiveGoTo", () => {
-  it("reads nothing until it is first opened, then reads once however often it opens", () => {
+  it("adds no read to the rail's until it is first opened, then reads once however often it opens", () => {
     const { fake, open, close } = goTo();
-    const before = fake.sent.length;
+    const before = [...fake.sent];
     open();
     close();
     open();
-    expect([before, fake.sent]).toEqual([
-      1,
-      [
-        expect.objectContaining({ view: "agents", args: { live: 200, ended: 0 } }),
-        expect.objectContaining({ view: "shells", args: { shown: 100 } }),
-      ],
+    expect([before, fake.sent.slice(before.length)]).toEqual([
+      [expect.objectContaining({ view: "agents", args: { live: 200, ended: 0 } })],
+      [expect.objectContaining({ view: "shells", args: { shown: 100 } })],
     ]);
   });
 
