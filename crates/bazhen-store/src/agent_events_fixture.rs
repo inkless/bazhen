@@ -347,6 +347,30 @@ fn seed_layer_tables(fixture: &Fixture, store: &Store) {
     }
 }
 
+/// Files each note an agent wrote on a task in the fixture as that agent's note, as the work layer
+/// files one beside each, with the event the note was written with.
+fn note_agents(fixture: &Fixture, store: &mut Store) {
+    let owner = store.owner(FIXTURE_TASKS.name).unwrap();
+    for row in fixture.tables["task_notes"].as_array().unwrap() {
+        let Some(agent) = row["agent_session_id"].as_str() else {
+            continue;
+        };
+        let id = row["event_id"].as_u64().unwrap();
+        let agent = bazhen_protocol::ids::AgentId::parse(agent).unwrap();
+        store
+            .write(|w| {
+                w.note_agent(
+                    owner,
+                    id,
+                    &agent,
+                    row["task_id"].as_str().unwrap(),
+                    row["text"].as_str().unwrap(),
+                )
+            })
+            .unwrap();
+    }
+}
+
 /// Appends each of the fixture's steps, and says of each how it went otherwise than in TypeScript.
 fn replay(fixture: &Fixture, store: &mut Store) -> Vec<String> {
     let mut wrong = Vec::new();
@@ -423,6 +447,7 @@ fn snapshots_agents_and_their_items_as_the_typescript_store_did_under_the_same_v
         .db
         .execute("UPDATE events SET ts = ?", [&want.ts])
         .unwrap();
+    note_agents(&fixture, &mut store);
     let view = SnapshotView {
         host: "fixture-host".to_owned(),
         restart_holders: std::collections::HashMap::new(),

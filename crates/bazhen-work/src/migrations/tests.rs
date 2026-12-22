@@ -327,3 +327,47 @@ fn keeps_each_task_and_assignment_keyed_to_the_layer_s_rows_alone() {
     );
     assert_eq!(rows(&db, "PRAGMA foreign_key_check"), Vec::<Vec<_>>::new());
 }
+
+#[test]
+fn keeps_aside_each_note_an_agent_wrote_at_its_time_its_event_or_its_agent_gone_and_no_human_s() {
+    upgrades_through("2026-12-22-agent-notes-to-file");
+    let dir = TempDir::try_new("notes-aside").unwrap();
+    let path = cores(&dir);
+    let at = work()
+        .migrations
+        .iter()
+        .position(|m| m.name == "2026-12-22-agent-notes-to-file")
+        .unwrap();
+    drop(Store::open_layered(&path, &[work_before(at)]).unwrap());
+    let gone = "agent_0190a7b2c3d47e8f9a0b1c2d3e4f5a6f";
+    let db = Connection::open(&path).unwrap();
+    db.execute(
+        "DELETE FROM events WHERE type = 'task.noted' AND actor = ?",
+        [AGENT],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text, handoff,
+           at) VALUES (90, ?, ?, 'worker', 'Gone.', 1, '2026-12-01T11:00:00.000Z')",
+        (SUBTASK, gone),
+    )
+    .unwrap();
+    drop(db);
+    drop(Store::open_layered(&path, &[work()]).unwrap());
+    let aside = rows(
+        &Connection::open(&path).unwrap(),
+        "SELECT agent_session_id, task_id, text, at FROM agent_notes_to_file ORDER BY event_id",
+    );
+    let row = |agent: &str, text: &str, at: &str| {
+        [agent, SUBTASK, text, at]
+            .map(|s| Some(s.to_owned()))
+            .to_vec()
+    };
+    assert_eq!(
+        aside,
+        [
+            row(AGENT, "Noted.", "2026-12-01T10:00:05.000Z"),
+            row(gone, "Gone.", "2026-12-01T11:00:00.000Z"),
+        ]
+    );
+}

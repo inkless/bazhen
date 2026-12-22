@@ -5,6 +5,7 @@
 mod agent_events;
 #[cfg(test)]
 mod agent_events_fixture;
+mod agent_notes;
 mod agent_snapshot;
 mod agents;
 mod attachments;
@@ -49,6 +50,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 pub use agent_events::AgentChange;
+pub use agent_notes::EarlierNote;
 pub use agent_snapshot::{AgentView, AttentionView, Evidence, Listener, OpenAttention};
 pub use agents::{AgentLaunch, LiveTerminal, Rename, RenameError};
 pub use attention::{Asked, AttentionItem, AttentionKindSpec};

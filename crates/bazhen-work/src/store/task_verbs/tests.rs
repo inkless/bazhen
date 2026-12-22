@@ -131,6 +131,44 @@ fn notes_a_task_with_the_role_its_agent_holds_there_and_none_for_the_human_or_an
 }
 
 #[test]
+fn files_each_note_an_agent_writes_with_the_core_as_its_headline_and_none_of_the_human_s() {
+    let store = holding(&tasks());
+    let answers = [
+        store.note(&note(Some(2), 1, "k1", "tests pass")).unwrap(),
+        store.note(&note(None, 1, "k2", "looks good")).unwrap(),
+        store.note(&note(Some(1), 1, "k3", "ship it")).unwrap(),
+    ];
+    let filed: Vec<(i64, String, String, String)> = on_store(&store.daemon, |store| {
+        store
+            .write(|w| {
+                w.connection()
+                    .prepare(
+                        "SELECT event_id, agent_session_id, about, text FROM agent_notes
+                         ORDER BY event_id",
+                    )?
+                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+                    .collect()
+            })
+            .unwrap()
+    });
+    let filing = |answer: &TaskCommandResponse, by: u8, text: &str| {
+        (
+            i64::try_from(answer.event_ids[0]).unwrap(),
+            agent(by).to_string(),
+            task(1).to_string(),
+            text.to_owned(),
+        )
+    };
+    assert_eq!(
+        filed,
+        [
+            filing(&answers[0], 2, "tests pass"),
+            filing(&answers[2], 1, "ship it"),
+        ]
+    );
+}
+
+#[test]
 fn refuses_a_note_from_an_agent_off_the_task_or_on_a_finished_one_and_records_nothing() {
     let store = holding(&tasks());
     let refused = [

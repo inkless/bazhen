@@ -103,7 +103,8 @@ fn take(daemon: &Daemon, step: &Value) -> Result<u64, AppendError> {
     written.unwrap()
 }
 
-/// Lays down the fixture's row of a core event at its id `base` later, under the daemon's host.
+/// Lays down the fixture's row of a core event at its id `base` later, under the daemon's host,
+/// and the row of the agent an `agent.launched` launched.
 fn lay_down(daemon: &Daemon, row: &Value, base: u64) {
     let row = row.clone();
     let base = i64::try_from(base).unwrap();
@@ -124,7 +125,25 @@ fn lay_down(daemon: &Daemon, row: &Value, base: u64) {
                         row["correlation_id"].as_str(),
                         row["payload"].as_str(),
                     ),
-                )
+                )?;
+                // An agent's launch makes its row, as the core's projection does, so what the
+                // layer files of an agent is of one the store has.
+                if row["type"] == "agent.launched" {
+                    let id = row["id"].as_i64().unwrap() + base;
+                    w.connection().execute(
+                        "INSERT OR IGNORE INTO environments (id, kind, created_event_id)
+                         VALUES ('env_0190000000007000800000000000000f', 'local', ?1)",
+                        [id],
+                    )?;
+                    w.connection().execute(
+                        "INSERT INTO agent_sessions (id, environment_id, harness, project, cwd,
+                           state, created_event_id, updated_event_id)
+                         VALUES (?1, 'env_0190000000007000800000000000000f', 'codex', 'p', '/',
+                           'running', ?2, ?2)",
+                        (row["entity_id"].as_str(), id),
+                    )?;
+                }
+                Ok::<_, rusqlite::Error>(())
             })
             .unwrap();
     });

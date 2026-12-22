@@ -35,8 +35,8 @@ pub use bazhen_protocol::views::JsonObject;
 use bazhen_protocol::views::ViewName;
 use bazhen_protocol::waits::{CORE_WAITS, is_wait_kind};
 pub use bazhen_store::{
-    AppendError, AttentionKindSpec, EventKind, LayerActor, LayerEvent, OnceError, Recorded,
-    ViewError,
+    AppendError, AttentionKindSpec, EarlierNote, EventKind, LayerActor, LayerEvent, OnceError,
+    Recorded, ViewError,
 };
 use bazhen_store::{Gated, Migration, Owner, Segment};
 use serde::Serialize;
@@ -130,7 +130,7 @@ pub type HookError = Box<dyn std::error::Error + Send + Sync>;
 pub type CloseHook = fn(&LayerTx<'_>, &AgentId, u64) -> Result<Vec<u64>, HookError>;
 
 /// A layer's hook on the daemon's start ([`Layer::at_start`]).
-pub type StartHook = fn(&LayerTx<'_>) -> Result<(), HookError>;
+pub type StartHook = fn(&StartTx<'_, '_>) -> Result<(), HookError>;
 
 impl Layer {
     /// A layer named `name` that brings nothing yet.
@@ -1029,6 +1029,36 @@ impl WorkCore {
     }
 }
 
+/// A layer's write transaction at the daemon's start, which only the core makes and only a
+/// layer's hook at start ([`Layer::at_start`]) is given: a [`LayerTx`], and what a layer may do
+/// only once, before the daemon takes any command.
+#[derive(Debug)]
+pub struct StartTx<'t, 'a>(&'t LayerTx<'a>);
+
+impl StartTx<'_, '_> {
+    /// Files the notes agents wrote before the layer filed each with the core, from the layer's
+    /// own record of them, each at the time it kept. It passes over a note on an event that is
+    /// there and isn't one of the layer's types, one whose event has a note already, one whose
+    /// agent the store no longer has, and one about something that isn't an id. Answers how many
+    /// it filed.
+    ///
+    /// # Errors
+    ///
+    /// [`AppendError`]: refused, filing none, for a note on an event after the store's latest;
+    /// `SQLite`'s.
+    pub fn file_earlier_notes(&self, notes: &[EarlierNote]) -> Result<usize, AppendError> {
+        self.0.writer.file_earlier_notes(self.0.owner, notes)
+    }
+}
+
+impl<'a> Deref for StartTx<'_, 'a> {
+    type Target = LayerTx<'a>;
+
+    fn deref(&self) -> &LayerTx<'a> {
+        self.0
+    }
+}
+
 /// A layer's write transaction: its own SQL, and the core's typed reads.
 #[derive(Debug)]
 pub struct LayerTx<'a> {
@@ -1085,6 +1115,25 @@ impl LayerTx<'_> {
         }
         self.writer
             .raise_layer_attention(self.owner, &self.actor, kind, agent, &summary)
+    }
+
+    /// Files `text` as a note `agent` wrote about `about`, an id of the layer's, in this
+    /// transaction, with `noted`, the id of the event the layer appended for it, at that event's
+    /// time. `agent`'s headline is its latest note, cut to one line of a list.
+    ///
+    /// # Errors
+    ///
+    /// [`AppendError`]: refused for an event that isn't one of the layer's types or has a note
+    /// already, an agent the store doesn't have, or an `about` that isn't an id.
+    pub fn note_agent(
+        &self,
+        noted: u64,
+        agent: &AgentId,
+        about: &str,
+        text: &str,
+    ) -> Result<(), AppendError> {
+        self.writer
+            .note_agent(self.owner, noted, agent, about, text)
     }
 
     /// The answer first given to the layer's idempotency `key`, if it was given for `request`,
@@ -1853,7 +1902,10 @@ pub(crate) async fn at_start(
             layer: layer.name,
             agents: Arc::clone(&launcher),
         };
-        match handle.write(LayerActor::System, hook).await {
+        match handle
+            .write(LayerActor::System, move |tx| hook(&StartTx(tx)))
+            .await
+        {
             Ok(Ok(())) => {}
             Ok(Err(_)) => hook_failed(layer.name, Hooked::Start),
             Err(Unavailable) => {
@@ -3283,7 +3335,7 @@ mod tests {
 
     /// Adds a note and tells `START_TOLD` the daemon started, then fails on any start after the
     /// first.
-    fn noting_start(tx: &LayerTx<'_>) -> Result<(), HookError> {
+    fn noting_start(tx: &StartTx<'_, '_>) -> Result<(), HookError> {
         let before: i64 = tx.query_row(
             "SELECT count(*) FROM notes WHERE body = 'started'",
             (),
@@ -3477,7 +3529,7 @@ mod tests {
         ..LAYER
     };
 
-    fn failing_start(_: &LayerTx<'_>) -> Result<(), HookError> {
+    fn failing_start(_: &StartTx<'_, '_>) -> Result<(), HookError> {
         Err("no task \"Fix the build\"".into())
     }
 
@@ -3644,6 +3696,42 @@ mod tests {
         assert_eq!(
             (refused_core_kind, closes, open),
             (true, true, vec!["escalation".to_owned()])
+        );
+    }
+
+    #[test]
+    fn files_an_agent_s_note_with_the_layer_s_own_event_as_its_headline_and_none_with_a_core_one() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let (launched, noted) = runtime()
+            .block_on(core.launch(launch("k-1"), |tx, agent| {
+                let about = "note_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b";
+                let kept = tx.append(&kept())?;
+                // The store's first event is the core's.
+                let core_refused = tx.note_agent(1, agent, about, "on a core event").is_err();
+                tx.note_agent(kept.id, agent, about, "Kept it\nback")
+                    .map(|()| core_refused)
+            }))
+            .unwrap();
+        let rows = f
+            .store
+            .reader()
+            .unwrap()
+            .reads()
+            .agent_list(bazhen_protocol::views::AgentListArgs::default())
+            .unwrap()
+            .lists
+            .agents;
+        let headline: Vec<(String, Option<String>)> = rows
+            .into_iter()
+            .map(|row| (row.id.to_string(), row.headline.map(|h| h.text)))
+            .collect();
+        assert_eq!(
+            (noted.unwrap(), headline),
+            (
+                true,
+                vec![(launched.agent_id.to_string(), Some("Kept it".to_owned()))]
+            )
         );
     }
 

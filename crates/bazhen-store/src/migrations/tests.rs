@@ -460,3 +460,35 @@ fn finds_an_agents_newest_observed_messages_by_an_index_not_by_reading_every_mes
         "{plan:?}"
     );
 }
+
+#[test]
+fn keeps_an_agents_notes_until_it_goes() {
+    crate::fixture::upgrades_through("2026-12-22-agent-notes");
+    let dir = crate::testing::TempDir::new("agent-notes");
+    let path = dir.db("bazhen.db");
+    drop(crate::Store::open(&path).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "PRAGMA foreign_keys = ON;
+         INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+         SELECT 1, id, '2026-11-01T00:00:01.000Z', 'agent.launched', 'agent', 'agent_1',
+           'system', '{}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, created_event_id, updated_event_id)
+         VALUES ('agent_1', 'env_1', 'codex', 'p', '/', 'running', 1, 1),
+           ('agent_2', 'env_1', 'codex', 'p', '/', 'running', 1, 1);
+         INSERT INTO agent_notes (event_id, agent_session_id, about, text, at)
+         VALUES (2, 'agent_1', 'task_1', 'first', 't'), (3, 'agent_2', 'task_1', 'other', 't');
+         DELETE FROM agent_sessions WHERE id = 'agent_1';",
+    )
+    .unwrap();
+    let kept: Vec<(i64, String)> = db
+        .prepare("SELECT event_id, agent_session_id FROM agent_notes ORDER BY event_id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(kept, [(3, "agent_2".to_owned())]);
+}

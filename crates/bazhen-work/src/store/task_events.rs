@@ -244,6 +244,9 @@ pub(crate) fn change_task(
                     &recorded.ts,
                 ),
             )?;
+            if let Some(author) = author {
+                tx.note_agent(recorded.id, author, id, &p.text)?;
+            }
         }
     }
     Ok(event)

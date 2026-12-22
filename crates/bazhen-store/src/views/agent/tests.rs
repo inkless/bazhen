@@ -324,15 +324,11 @@ fn cuts_its_project_and_notes_line_as_json_writes_them_each_control_character_a_
     let one = f.agent(1, &format!("a\u{7}{}", "\"".repeat(600)), "running");
     let event = f.event(0);
     let task = id("task", 1);
-    f.sql(&format!(
-        "INSERT INTO tasks (id, title, brief, state, created_event_id, updated_event_id)
-           VALUES ('{task}', 't', 'b', 'open', {event}, {event})"
-    ));
     f.store
         .db
         .execute(
-            "INSERT INTO task_notes (event_id, task_id, agent_session_id, text, handoff)
-               VALUES (?1, ?2, ?3, ?4, 0)",
+            "INSERT INTO agent_notes (event_id, agent_session_id, about, text, at)
+               SELECT ?1, ?3, ?2, ?4, ts FROM events WHERE id = ?1",
             (
                 event,
                 &task,
@@ -440,15 +436,11 @@ fn keeps_a_body_with_every_list_full_and_every_field_at_its_longest_under_half_w
         .unwrap();
     let event = f.event(0);
     let task = id("task", 1);
-    f.sql(&format!(
-        "INSERT INTO tasks (id, title, brief, state, created_event_id, updated_event_id)
-           VALUES ('{task}', 't', 'b', 'open', {event}, {event})"
-    ));
     f.store
         .db
         .execute(
-            "INSERT INTO task_notes (event_id, task_id, agent_session_id, text, handoff)
-               VALUES (?1, ?2, ?3, ?4, 0)",
+            "INSERT INTO agent_notes (event_id, agent_session_id, about, text, at)
+               SELECT ?1, ?3, ?2, ?4, ts FROM events WHERE id = ?1",
             (event, &task, &one, control.repeat(2000)),
         )
         .unwrap();

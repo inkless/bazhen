@@ -94,6 +94,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-21-observed-by-agent",
         "finds_an_agents_newest_observed_messages_by_an_index_not_by_reading_every_message",
     ),
+    (
+        "2026-12-22-agent-notes",
+        "keeps_an_agents_notes_until_it_goes",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");
