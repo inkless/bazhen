@@ -1,10 +1,41 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import type { Page } from "@playwright/test";
 import { workDir } from "./env.ts";
 import { appPage, expect, screen, test, uniqueName } from "./page.ts";
 import { launchProbe, launchProbeIn } from "./probe.ts";
 
 // The new app's dialog that starts an agent, end to end: the page, the daemon and a holder.
+
+/** Posts to the daemon with the page's Origin, which a paired browser's action needs. */
+async function post(page: Page, path: string, body: object): Promise<object> {
+  const res = await page.request.post(appPage(path), {
+    headers: { origin: new URL(appPage()).origin },
+    data: { idempotencyKey: crypto.randomUUID(), ...body },
+  });
+  expect(res.ok(), await res.text()).toBe(true);
+  return Object(await res.json());
+}
+
+/** The shells a test opened, closed as it ends. */
+const shells = new Set<string>();
+
+async function openShell(page: Page): Promise<void> {
+  const opened = await post(page, "/v1/shells", { cwd: workDir() });
+  shells.add(String(Reflect.get(opened, "terminalId")));
+}
+
+test.afterEach(async ({ page }) => {
+  if (shells.size === 0) return;
+  const state: unknown = await (await page.request.get("/v1/state")).json();
+  const listed: unknown = Reflect.get(Object(state), "shells");
+  for (const shell of Array.isArray(listed) ? listed : []) {
+    const id = String(Reflect.get(Object(shell), "id"));
+    if (!shells.delete(id)) continue;
+    const generation: unknown = Reflect.get(Object(shell), "generation");
+    await post(page, `/v1/shells/${id}/close`, { generation, confirmBusy: true });
+  }
+});
 
 test("an agent is started from another's terminal, through Go to, and its page opens", async ({
   page,
@@ -75,4 +106,35 @@ test("an agent is started in a project, as a Worker, in the folder of its agents
   expect(Reflect.get(Object(started), "agents")).toContainEqual(
     expect.objectContaining({ name, project, cwd: folder, role: "worker" }),
   );
+});
+
+test("Name and the chosen role show as the start dialog opens, on a laptop and a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { agentId } = await launchProbe(page);
+  // Recent offers the folders of open shells, and its row is part of what has to fit.
+  await openShell(page);
+  await page.goto(appPage(`/agents/${agentId}`));
+  await page.getByRole("button", { name: "Start an agent" }).click();
+  const dialog = page.getByRole("dialog", { name: "Start an agent" });
+  // Both arrive after the dialog opens, and each takes room.
+  await expect(dialog.getByRole("group", { name: "Recent" })).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: /^Worker/ })).toBeAttached();
+  const plain = dialog.getByRole("radio", { name: /^Plain/ });
+  await expect(plain).toBeChecked();
+
+  for (const size of [
+    { width: 1280, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toBeInViewport({ ratio: 1 });
+    await expect(plain).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(() =>
+        dialog.locator(".dialog-body").evaluate((body) => body.scrollHeight - body.clientHeight),
+      )
+      .toBe(0);
+  }
 });

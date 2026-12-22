@@ -2,7 +2,7 @@ import type { HarnessId, StartPhase } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
-import { type SubmitEvent, useId, useRef, useState } from "react";
+import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
 import { type Project, useProjects } from "../../shell/project.tsx";
 import { navigateFromHere } from "../../shell/router.tsx";
 import type { Starting } from "../../shell/Shell.tsx";
@@ -320,12 +320,36 @@ interface RoleFieldProps extends ReturnType<typeof useRoleChoice> {
   readonly isDisabled: boolean;
 }
 
+/** Scrolls `list` alone, and no further than it takes to show its checked role whole. */
+function showChecked(list: HTMLElement) {
+  const row = list.querySelector(":checked")?.closest("label");
+  if (row == null) return;
+  const [shown, wanted] = [list.getBoundingClientRect(), row.getBoundingClientRect()];
+  if (wanted.top < shown.top) list.scrollTop -= shown.top - wanted.top;
+  else if (wanted.bottom > shown.bottom) list.scrollTop += wanted.bottom - shown.bottom;
+}
+
+/** The role list's ref, which keeps the role of `key` in view as it is chosen and as the list shrinks. */
+function useCheckedInView(key: string | undefined) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const list = ref.current;
+    if (list === null || key === undefined) return undefined;
+    // It reports once as it starts, which shows the role just chosen.
+    const observer = new ResizeObserver(() => showChecked(list));
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [key]);
+  return ref;
+}
+
 function RoleField({ id, roles, role, why, pick, isDisabled }: RoleFieldProps) {
+  const list = useCheckedInView(role?.key);
   return (
     <>
       <fieldset className="start-agent-roles start-agent-group" disabled={isDisabled}>
         <legend>Role</legend>
-        <div className="start-agent-role-list">
+        <div ref={list} className="start-agent-role-list">
           {roles.map(({ key, title, description }) => (
             <label key={key} className="start-agent-role">
               <input
