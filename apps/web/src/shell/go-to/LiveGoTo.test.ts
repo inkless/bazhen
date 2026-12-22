@@ -1,0 +1,214 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { type Root, createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it } from "vitest";
+import type { AgentListRow, ShellListRow } from "@bazhen/protocol/web";
+import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
+import { LiveGoTo } from "./LiveGoTo.tsx";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const roots: Root[] = [];
+
+afterEach(() => {
+  for (const root of roots.splice(0)) act(() => root.unmount());
+  document.body.replaceChildren();
+  window.history.replaceState(null, "", "/");
+});
+
+const nothing = () => undefined;
+
+/** Go to over fake stores, closed until `open` says otherwise. */
+function goTo() {
+  const fake = fakeSubjects();
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  roots.push(root);
+  const draw = (isOpen: boolean) => {
+    const palette = createElement(LiveGoTo, { isOpen, onOpenChange: nothing, close: nothing });
+    act(() => root.render(createElement(fake.Provide, null, palette)));
+  };
+  draw(false);
+  return { fake, open: () => draw(true), close: () => draw(false) };
+}
+
+/** The subscription Go to opened for `view`. */
+const subOf = (fake: ReturnType<typeof goTo>["fake"], view: string) => {
+  const open = fake.sent.find((s) => s.type === "open" && s.view === view);
+  return open?.type === "open" ? open.sub : 0;
+};
+
+/** Types `text` into Go to's field, as a person does. */
+function type(text: string) {
+  const field = document.querySelector<HTMLInputElement>(".command-palette-input");
+  act(() => {
+    Reflect.set(HTMLInputElement.prototype, "value", text, field);
+    field?.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+const rows = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+const said = (row: HTMLElement, part: string) =>
+  row.querySelector(`.command-palette-${part}`)?.textContent;
+const labels = () => rows().map((row) => said(row, "label"));
+const listed = () => rows().map((row) => [said(row, "label"), said(row, "detail")]);
+const pick = (label: string) =>
+  act(() =>
+    rows()
+      .find((row) => said(row, "label") === label)
+      ?.click(),
+  );
+
+/** The shells view's `n`th row, a standalone shell unless `over` says otherwise. */
+const shell = (n: number, over: Partial<ShellListRow>): ShellListRow => ({
+  id: wireId("term", n),
+  environmentId: wireId("env", 1),
+  state: "running",
+  generation: 1,
+  linkedAgentId: null,
+  name: null,
+  label: "larkspur",
+  busy: false,
+  cwd: "/srv/larkspur",
+  currentCwd: null,
+  needsRestart: false,
+  openedAt: null,
+  creatingSince: null,
+  started: true,
+  givenUp: false,
+  retypeable: false,
+  ...over,
+});
+
+/** The agents view's `n`th row. */
+const agent = (n: number, over: Partial<AgentListRow> = {}): AgentListRow => ({
+  id: wireId("agent", n),
+  label: `lark-${n}`,
+  name: `lark-${n}`,
+  project: "lark",
+  harness: "claude-code",
+  state: "running",
+  activity: "working",
+  needsYou: false,
+  shells: { total: 0, busy: 0 },
+  startOverdueAt: null,
+  headline: null,
+  stateChangedAt: "2026-12-20T10:00:00.000Z",
+  contextUsedPercent: null,
+  role: null,
+  ...over,
+});
+
+const AGENTS = {
+  fields: { liveCount: 2, endedCount: 0 },
+  lists: {
+    groups: [],
+    agents: [
+      agent(2, { headline: { text: "Waiting on CI", at: "2026-12-20T10:00:00.000Z" } }),
+      agent(1),
+    ],
+    ended: [],
+  },
+};
+
+const SHELLS = {
+  fields: { shellCount: 2 },
+  lists: {
+    folders: [],
+    shells: [
+      shell(1, { label: "notes", cwd: "/srv/notes" }),
+      shell(2, { label: "tests", linkedAgentId: wireId("agent", 1) }),
+    ],
+  },
+};
+
+describe("LiveGoTo", () => {
+  it("reads nothing until it is first opened, then reads once however often it opens", () => {
+    const { fake, open, close } = goTo();
+    const before = fake.sent.length;
+    open();
+    close();
+    open();
+    expect([before, fake.sent]).toEqual([
+      0,
+      [
+        expect.objectContaining({ view: "agents", args: { live: 200, ended: 0 } }),
+        expect.objectContaining({ view: "shells", args: { shown: 100 } }),
+      ],
+    ]);
+  });
+
+  it("lists the shells the daemon shows, and follows a change", () => {
+    const { fake, open } = goTo();
+    open();
+    act(() => fake.view(subOf(fake, "shells"), SHELLS));
+    type("$");
+    const first = listed();
+    const renamed = shell(1, { label: "journal", cwd: "/srv/notes" });
+    act(() => fake.changes(subOf(fake, "shells"), [{ op: "put", list: "shells", row: renamed }]));
+    expect([first, listed()[0]]).toEqual([
+      [
+        ["notes", "/srv/notes"],
+        ["tests", "with an agent"],
+      ],
+      ["journal", "/srv/notes"],
+    ]);
+  });
+
+  it("lists the live agents in the view's order, and goes to the one picked", () => {
+    const { fake, open } = goTo();
+    open();
+    act(() => fake.view(subOf(fake, "agents"), AGENTS));
+    act(() => fake.view(subOf(fake, "shells"), SHELLS));
+    type("@");
+    const agents = listed();
+    pick("lark-2");
+    const path = window.location.pathname;
+    expect([agents, path]).toEqual([
+      [
+        ["lark-2", "lark · Waiting on CI"],
+        ["lark-1", "lark"],
+      ],
+      `/agents/${wireId("agent", 2)}`,
+    ]);
+  });
+
+  it("names the agent a shell was opened for", () => {
+    const { fake, open } = goTo();
+    open();
+    act(() => fake.view(subOf(fake, "agents"), AGENTS));
+    act(() => fake.view(subOf(fake, "shells"), SHELLS));
+    type("$");
+    expect(listed()[1]).toEqual(["tests", "with lark-1"]);
+  });
+
+  it("drops an agent that leaves the daemon's list, and a shell that closes", () => {
+    const { fake, open } = goTo();
+    open();
+    act(() => fake.view(subOf(fake, "agents"), AGENTS));
+    act(() => fake.view(subOf(fake, "shells"), SHELLS));
+    type("r");
+    const before = labels();
+    act(() =>
+      fake.changes(subOf(fake, "agents"), [{ op: "drop", list: "agents", id: wireId("agent", 2) }]),
+    );
+    act(() =>
+      fake.changes(subOf(fake, "shells"), [{ op: "drop", list: "shells", id: wireId("term", 1) }]),
+    );
+    expect([before, labels()]).toEqual([
+      ["lark-2", "lark-1", "notes", "tests"],
+      ["lark-1", "tests"],
+    ]);
+  });
+
+  it.each([
+    ["a standalone shell to its own page", "notes", `/shells/${wireId("term", 1)}`],
+    ["an agent's shell to that agent", "tests", `/agents/${wireId("agent", 1)}`],
+  ])("goes from %s", (_, label, path) => {
+    const { fake, open } = goTo();
+    open();
+    act(() => fake.view(subOf(fake, "shells"), SHELLS));
+    type("$");
+    pick(label);
+    expect(window.location.pathname).toBe(path);
+  });
+});
