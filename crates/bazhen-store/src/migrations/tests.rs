@@ -492,3 +492,54 @@ fn keeps_an_agents_notes_until_it_goes() {
         .unwrap();
     assert_eq!(kept, [(3, "agent_2".to_owned())]);
 }
+
+#[test]
+fn labels_each_agent_with_the_role_it_was_launched_in_unless_it_has_that_label() {
+    crate::fixture::upgrades_through("2026-12-22-agent-role-labels");
+    let dir = crate::testing::TempDir::new("agent-role-labels");
+    let path = dir.db("bazhen.db");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-22-agent-role-labels")
+        .unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT 1, id, '2026-11-01T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, role, created_event_id,
+            updated_event_id)
+         VALUES ('agent_1', 'env_1', 'codex', 'p', '/', 'running', 'worker', 1, 1),
+           ('agent_2', 'env_1', 'codex', 'p', '/', 'running', NULL, 1, 1),
+           ('agent_3', 'env_1', 'codex', 'p', '/', 'closed', 'lead', 1, 1),
+           ('agent_4', 'env_1', 'codex', 'p', '/', 'running', 'lead', 1, 1),
+           ('agent_5', 'env_1', 'codex', 'p', '/', 'running', 'two words', 1, 1);
+         INSERT INTO agent_labels (agent_id, key, value)
+         VALUES ('agent_3', 'task', 't-1'), ('agent_4', 'role', 'reviewer');",
+    )
+    .unwrap();
+    drop(db);
+    drop(crate::Store::open(&path).unwrap());
+    let db = Connection::open(&path).unwrap();
+    let labels: Vec<String> = db
+        .prepare(
+            "SELECT agent_id || ' ' || key || '=' || value FROM agent_labels
+             ORDER BY agent_id, key",
+        )
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        labels,
+        [
+            "agent_1 role=worker",
+            "agent_3 role=lead",
+            "agent_3 task=t-1",
+            "agent_4 role=reviewer",
+        ]
+    );
+}

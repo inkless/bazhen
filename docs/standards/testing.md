@@ -1074,7 +1074,9 @@ A test owns everything it touches and leaves nothing behind.
   `crates/bazhen-store/src/commute.rs` runs each named migration after all the others, as
   a database that missed it would, and requires a fresh database's schema, compared by each table's
   columns, keys and checks and each index, trigger and view, not by column order, so two that don't
-  commute fail it. The formatter skips the directory, so a formatter upgrade can't rewrite a shipped
+  commute fail it. One that builds on an older migration is listed with it in that file's
+  `BUILDS_ON`, and runs after it there too; an entry whose migration runs without the older one
+  fails. The formatter skips the directory, so a formatter upgrade can't rewrite a shipped
   migration. The store golden, `packages/protocol/fixtures/store/`, is the TypeScript daemon's
   recorded history: the migrations it ran, the schema and pragmas they left, what its migration with
   code made of a database's rows, and the event log it wrote, frozen when the Rust daemon took over.

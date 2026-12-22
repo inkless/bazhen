@@ -24,6 +24,13 @@ use bazhen_protocol::roles::RolesResponse;
 /// The label key of the role an agent was launched in.
 const ROLE_LABEL: &str = "role";
 
+/// The labels of an agent launched in `role`.
+pub(crate) fn role_labels(role: &Role) -> Result<BTreeMap<LabelWord, LabelWord>, &'static str> {
+    let key = LabelWord::parse(ROLE_LABEL).ok_or("the role's label key isn't a label word")?;
+    let value = LabelWord::parse(role.as_str()).ok_or("the role isn't a label word")?;
+    Ok(BTreeMap::from([(key, value)]))
+}
+
 /// What an agent launched with no prompt of its own is told, from the config folder `config`:
 /// the fleet's words, then its launch's role's, if it recorded one, read again as its files change.
 /// Only an agent launched in a role before the core kept what it was told has one.
@@ -69,13 +76,14 @@ pub(crate) async fn launch(
         Err(err) => return internal(&err),
     };
     let defined = Role::parse(&role).filter(|role| now.book().get(role).is_some());
-    let (Some(role), Some(label)) = (defined, LabelWord::parse(&role)) else {
+    let Some(role) = defined else {
         return invalid(&format!(
             "no role is defined as {role}: bazhen roles lists them"
         ));
     };
-    let Some(key) = LabelWord::parse(ROLE_LABEL) else {
-        return internal(&"the role's label key isn't a label word");
+    let labels = match role_labels(&role) {
+        Ok(labels) => labels,
+        Err(err) => return internal(&err),
     };
     let launch = Launch {
         idempotency_key: req.idempotency_key,
@@ -89,7 +97,7 @@ pub(crate) async fn launch(
         permission_mode: req.permission_mode,
         session: req.session,
         prompt: now.launch_prompt(Some(&role)),
-        labels: BTreeMap::from([(key, label)]),
+        labels,
         by: None,
         role: Some(role),
     };
