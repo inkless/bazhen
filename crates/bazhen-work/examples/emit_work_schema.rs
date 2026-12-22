@@ -1,7 +1,7 @@
-//! Prints the JSON Schema of the work layer's views, as the protocol's `emit_schema` prints its
-//! own: each view's args and body, with each type they name, under `$defs`, and their names under
-//! `x-bazhen-messages`. `cargo xtask schema` publishes them beside the protocol's, refusing a name
-//! the two both define.
+//! Prints the JSON Schema of the work layer's views: each view's args and body, with each type
+//! they name, under `$defs`, and their names under `x-bazhen-messages`. `cargo xtask schema`
+//! publishes them beside what bazhen-protocol's example `emit_schema` prints for the protocol,
+//! refusing a name the two both define.
 
 use std::io::Write;
 use std::process::ExitCode;

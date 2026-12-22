@@ -1,8 +1,9 @@
 //! What Cargo itself says the workspace builds, from `cargo metadata`: every crate in crates/ a
 //! member; every target of a kind the gates build, at Cargo's default place, run by the tests and
 //! needing no feature; no build script or proc macro; every file at a default place a target; no
-//! lib, bin or example name two crates share; and every dependency an exact version, or a path to a crate of ours. Read from Cargo, so no
-//! spelling of a manifest can say one thing to the checks and another to Cargo.
+//! lib, bin or example name two crates share; and every dependency an exact version, or a path to a
+//! crate of ours. Read from Cargo, so no spelling of a manifest can say one thing to the checks and
+//! another to Cargo.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -324,6 +325,9 @@ pub fn rusqlite_feature_failures(meta: &Metadata) -> Vec<Finding> {
         .collect()
 }
 
+/// The kinds `cargo metadata` gives a library target, one for each of its crate types.
+const LIBRARY_KINDS: [&str; 6] = ["lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"];
+
 /// Each lib, bin or example named as another package's: Cargo leaves the package out of the
 /// paths it builds these to, unlike a test's or a bench's.
 fn collision_failures(meta: &Metadata) -> Vec<Finding> {
@@ -332,12 +336,12 @@ fn collision_failures(meta: &Metadata) -> Vec<Finding> {
     for package in &meta.packages {
         let manifest = meta.relative(&package.manifest_path);
         for target in &package.targets {
-            let [kind] = target.kind.as_slice() else {
-                continue;
+            let library = |kind: &String| LIBRARY_KINDS.contains(&kind.as_str());
+            let kind = match target.kind.as_slice() {
+                kinds if kinds.iter().any(library) => "lib",
+                [kind] if kind == "bin" || kind == "example" => kind.as_str(),
+                _ => continue,
             };
-            if !["lib", "bin", "example"].contains(&kind.as_str()) {
-                continue;
-            }
             let name = &target.name;
             if let Some(other) = first.insert((kind, name), manifest) {
                 out.push(Finding::new(
@@ -501,9 +505,8 @@ pub(crate) mod tests {
             ("bin", "e", "src/bin/e.rs"),
             ("example", "b", "examples/b.rs"),
         ];
-        let tree = MemTree::default();
         let shown = |packages| -> Vec<String> {
-            failures(&meta(packages), &tree)
+            collision_failures(&meta(packages))
                 .iter()
                 .map(|f| format!("{} {} {}", f.rule, f.file, f.message))
                 .collect()
@@ -519,6 +522,24 @@ pub(crate) mod tests {
             shown(vec![package("a", &shared), package("c", &apart)]),
             Vec::<String>::new()
         );
+        for kind in ["rlib", "dylib", "cdylib", "staticlib", "proc-macro"] {
+            let mut other = package("c", &[(kind, "l", "src/lib.rs")]);
+            assert_eq!(
+                shown(vec![
+                    package("a", &shared),
+                    package("c", &[(kind, "l", "src/lib.rs")])
+                ])
+                .len(),
+                1,
+                "{kind}"
+            );
+            other.targets[0].kind.push("cdylib".to_owned());
+            assert_eq!(
+                shown(vec![package("a", &shared), other]).len(),
+                1,
+                "{kind} and cdylib"
+            );
+        }
     }
 
     #[test]
