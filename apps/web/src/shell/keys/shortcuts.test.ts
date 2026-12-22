@@ -31,6 +31,7 @@ describe("shortcutGroups", () => {
     expect(groups.map((g) => g.group)).toEqual([
       "Go",
       "Agent",
+      "Shells",
       "View",
       "Outside a terminal: lists and views",
       "In Needs you",
@@ -42,7 +43,11 @@ describe("shortcutGroups", () => {
   });
 
   it("keeps an action whose label holds the filter, whatever its case", () => {
-    expect(labels("SHOW OR", false)).toEqual(["Show or hide the fleet", "Show or hide Details"]);
+    expect(labels("SHOW OR", false)).toEqual([
+      "Show or hide the shell dock",
+      "Show or hide the fleet",
+      "Show or hide Details",
+    ]);
   });
 
   it("keeps an action whose keys, as drawn for the platform shown, hold the filter", () => {

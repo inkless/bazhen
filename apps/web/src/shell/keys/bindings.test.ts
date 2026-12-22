@@ -67,11 +67,11 @@ describe("bindingsFrom", () => {
   });
 
   it("makes an action the app hasn't a problem, named as keys.toml writes it, and frees its key", () => {
-    const app = { "shell.new": ["mod+k"], zoom: ["mod+i"] };
+    const app = { "shell.rename": ["mod+k"], zoom: ["mod+i"] };
     const { problems, problemCount } = bound(app);
     expect([problems.map(({ key, problem: why }) => [key, why]), problemCount]).toEqual([
       [
-        ['app."shell.new"', "this app has no such action"],
+        ['app."shell.rename"', "this app has no such action"],
         ["app.zoom", "this app has no such action"],
       ],
       2,

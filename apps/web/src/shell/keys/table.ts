@@ -12,12 +12,17 @@ export type AppAction =
   | "agent.start"
   | "agent.previous"
   | "agent.next"
-  | "agent.last";
+  | "agent.last"
+  | "shell.previous"
+  | "shell.next"
+  | "shell.new"
+  | "dock.toggle";
 
 /** The shortcut list's groups, in the order it shows them. */
 export const KEY_GROUPS = [
   "Go",
   "Agent",
+  "Shells",
   "View",
   "Outside a terminal: lists and views",
   "In Needs you",
@@ -115,6 +120,45 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     group: "Agent",
     chords: ["mod+;"],
     boundWhile: "once another agent has been shown, while it is live",
+  },
+  {
+    action: "shell.previous",
+    label: "Previous shell",
+    group: "Shells",
+    chords: ["mod+["],
+    repeats: true,
+    boundWhile: "while an agent has another shell to show",
+    caveats: [{ apple: true, reason: "Every browser goes back a page on ⌘[." }],
+  },
+  {
+    action: "shell.next",
+    label: "Next shell",
+    group: "Shells",
+    chords: ["mod+]"],
+    repeats: true,
+    boundWhile: "while an agent has another shell to show",
+    caveats: [{ apple: true, reason: "Every browser goes forward a page on ⌘]." }],
+  },
+  {
+    action: "shell.new",
+    label: "New shell in this agent's worktree",
+    group: "Shells",
+    chords: ["mod+\\"],
+    boundWhile: "while the agent shown can open a shell",
+    caveats: [{ apple: true, reason: "1Password fills a form on ⌘\\ while it is installed." }],
+  },
+  {
+    action: "dock.toggle",
+    label: "Show or hide the shell dock",
+    group: "Shells",
+    chords: ["mod+j"],
+    boundWhile: "while an agent's shells sit beside it",
+    caveats: [
+      {
+        apple: false,
+        reason: "Chrome opens its console on Ctrl+Shift+J, and Firefox its browser console.",
+      },
+    ],
   },
   {
     action: "fleet.toggle",

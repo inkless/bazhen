@@ -76,7 +76,7 @@ terminal/       xterm.js and its stream: a widget the Agent and Shell screens em
 ```
 
 - **`client/`** knows URLs, frames and zod, and nothing of React.
-- **`store/`** holds server state only (§3).
+- **`store/`** holds server state, and what this device keeps of its layout (§3).
 - **`subjects/`** is the only way a screen reads the daemon (§4).
 - **`shell/`** owns where things are: which panes show at this size, which route is open, where
   focus can go, where a dialog or toast mounts, and the app's key registry (§7).
@@ -332,7 +332,8 @@ project switcher and the ways to Tasks, Go to and the shortcut list; the drawer 
 has a Keys button too, and compact's Fleet tab has the switcher and links to Tasks. Large sets the rail, the centre and Details side by side, and
 Details can be hidden there; expanded puts Details in a sheet; medium puts the rail in a drawer too,
 opened from a strip of the fleet's lamps beside the centre; compact shows one region at a time under
-tabs, an agent's terminal and its Details a segment each. The proof of concept's one-pane layout follows the compact class. Screens get the space
+tabs, an agent's terminal and its Details a segment each. The shell hands each screen the class it
+is drawn in, as an agent's shells sit in a dock beside its terminal, or in tabs when compact. The proof of concept's one-pane layout follows the compact class. Screens get the space
 they're given; a component still uses CSS media and container queries to draw itself at a size. The
 page is sized to what the window shows and never scrolls; each region scrolls inside itself. The
 centre is a column: the banner (§8), the bar with Fleet and Details where those are panels, then

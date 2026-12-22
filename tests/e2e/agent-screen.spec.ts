@@ -5,6 +5,9 @@ import { launchProbe } from "./probe.ts";
 // The new app's page of an agent, end to end: the page, the daemon and a holder. The agent's
 // program is the key probe, which logs exactly the bytes it receives.
 
+/** A line that ends at a shell's prompt: xterm pads the rest of the row with blanks. */
+const PROMPT = /[$#%>][\s\u00a0]*$/m;
+
 const hex = (text: string) => Buffer.from(text, "latin1").toString("hex");
 
 /** Opens the page of a new agent that runs the key probe, and focuses its terminal. */
@@ -38,4 +41,73 @@ test("the wheel over an agent's alternate screen sends its program nothing", asy
   await page.keyboard.type("s");
   await expect.poll(() => program.received(since)).toContain(hex("s"));
   expect(program.received(since)).toBe(hex("s"));
+});
+
+/** Presses + Shell here, and answers the new shell's id once its prompt is drawn. */
+async function shellHere(page: Page): Promise<string> {
+  const answered = page.waitForResponse(
+    (res) => res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/shells",
+  );
+  await page.getByRole("button", { name: "+ Shell here" }).click();
+  const body: unknown = await (await answered).json();
+  const id = String(Reflect.get(Object(body), "terminalId"));
+  await expect.poll(() => screen(page, id), { timeout: 15_000 }).toMatch(PROMPT);
+  return id;
+}
+
+test("a shell opened beside an agent takes typing, and keeps its screen while hidden", async ({
+  page,
+}) => {
+  await agent(page);
+  const dock = page.getByRole("complementary", { name: "Shells for this agent" });
+  const id = await shellHere(page);
+  await dock.getByRole("textbox", { name: "Terminal input" }).focus();
+  await page.keyboard.type("echo $((40 + 2))-here");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => screen(page, id)).toContain("42-here");
+  await dock.getByRole("button", { name: "Hide" }).click();
+  await expect(dock).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Shells 1" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => screen(page, id), { timeout: 15_000 }).toContain("42-here");
+});
+
+test("a busy shell beside an agent is asked about before it is closed", async ({ page }) => {
+  await agent(page);
+  const dock = page.getByRole("complementary", { name: "Shells for this agent" });
+  await shellHere(page);
+  await dock.getByRole("textbox", { name: "Terminal input" }).focus();
+  await page.keyboard.type("sleep 300");
+  await page.keyboard.press("Enter");
+  const tab = dock.getByRole("tab");
+  await expect(tab).toContainText("running", { timeout: 15_000 });
+  await tab.focus();
+  await page.keyboard.press("Delete");
+  const question = page.getByRole("alertdialog", { name: /^sleep is still running in / });
+  await question.getByRole("button", { name: "Close it" }).click();
+  await expect(tab).toHaveCount(0, { timeout: 15_000 });
+  await expect(dock.getByRole("button", { name: "+ Shell here" })).toBeFocused();
+});
+
+test("stepping between shells goes on typing in the next, and leaves an agent its own keys", async ({
+  page,
+}) => {
+  const program = await agent(page);
+  const since = program.mark();
+  await page.keyboard.press("Control+j");
+  await page.keyboard.press("Control+\\");
+  await expect.poll(() => program.received(since)).toContain(hex("\n\x1c"));
+  const first = await shellHere(page);
+  await shellHere(page);
+  const dock = page.getByRole("complementary", { name: "Shells for this agent" });
+  await dock.getByRole("textbox", { name: "Terminal input" }).focus();
+  await page.keyboard.press("Control+Shift+BracketLeft");
+  await page.keyboard.type("echo $((40 + 3))-next");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => screen(page, first), { timeout: 15_000 }).toContain("43-next");
+  await page.keyboard.press("Control+Shift+KeyJ");
+  await expect(dock).toHaveCount(0);
+  const hidden = program.mark();
+  await page.keyboard.type("x");
+  await expect.poll(() => program.received(hidden)).toContain(hex("x"));
 });

@@ -79,6 +79,23 @@ describe("matchAppKey", () => {
     ).toEqual([null, null, null, null, null, null]);
   });
 
+  it("takes the shells' keys with Mod alone, leaving a program its own Ctrl keys", () => {
+    const keys: [string, string][] = [
+      ["[", "BracketLeft"],
+      ["]", "BracketRight"],
+      ["\\", "Backslash"],
+      ["j", "KeyJ"],
+    ];
+    const taken = (held: Held, apple: boolean) =>
+      keys.map(([key, code]) => matchAppKey(press(key, code, held), DEFAULT_BINDINGS, apple, true));
+    const actions = ["shell.previous", "shell.next", "shell.new", "dock.toggle"];
+    expect([taken(LINUX_MOD, LINUX), taken(MAC_MOD, MAC)]).toEqual([actions, actions]);
+    expect([taken({ ctrl: true }, LINUX), taken({ ctrl: true }, MAC)]).toEqual([
+      [null, null, null, null],
+      [null, null, null, null],
+    ]);
+  });
+
   it("never matches a chord an app's key map refuses, such as Mod with Shift", () => {
     const refused = [{ action: "needs-you", chords: ["mod+shift+i"] }];
     expect(matchAppKey(press("I", "KeyI", LINUX_MOD), refused, LINUX, false)).toBeNull();

@@ -173,6 +173,18 @@ describe("the shell", () => {
       { name: "settings" },
     ]);
   });
+
+  it("hands the centre's screen the window's size class, as it changes", () => {
+    resize(1280, 800);
+    const { centre } = openShell(
+      "/tasks",
+      everywhere({ centre: (_, size) => createElement("output", null, size) }),
+    );
+    const seen = [centre()];
+    act(() => resize(390, 844));
+    seen.push(centre());
+    expect(seen).toEqual(["large", "compact"]);
+  });
 });
 
 describe("keys.toml's keys in the shell", () => {

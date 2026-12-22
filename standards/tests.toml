@@ -31,6 +31,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/screens/shells/ShellNotice.tsx" = "apps/web/src/screens/shells/ShellScreen.test.ts"
 "apps/web/src/screens/shells/ShellPane.tsx" = "apps/web/src/screens/shells/ShellScreen.test.ts"
 "apps/web/src/screens/terminal-head/TerminalHead.tsx" = "apps/web/src/screens/shells/ShellScreen.test.ts"
+"apps/web/src/subjects/dock.ts" = "apps/web/src/screens/agent/AgentRoom.test.ts"
 "apps/web/src/subjects/subjects.fixture.ts" = "apps/web/src/screens/needs-you/NeedsYou.test.ts"
 "apps/web/src/screens/app.fixture.tsx" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/shell/projects.fixture.ts" = "apps/web/src/shell/project.test.ts"
