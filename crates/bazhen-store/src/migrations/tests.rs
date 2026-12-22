@@ -543,3 +543,27 @@ fn labels_each_agent_with_the_role_it_was_launched_in_unless_it_has_that_label()
         ]
     );
 }
+
+#[test]
+fn reads_a_terminal_from_before_sizes_as_of_a_size_unknown() {
+    crate::fixture::upgrades_through("2026-12-22-terminal-size");
+    let dir = crate::testing::TempDir::new("terminal-size");
+    let path = dir.db("bazhen.db");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-22-terminal-size")
+        .unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT 1, id, '2026-11-01T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+         INSERT INTO terminals
+           (id, host_id, state, generation, kind, created_event_id, updated_event_id)
+           SELECT 'term_1', id, 'lost', 0, 'shell', 1, 1 FROM host;",
+    )
+    .unwrap();
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    assert_eq!(store.reads().terminal_size("term_1").unwrap(), (None, None));
+}
