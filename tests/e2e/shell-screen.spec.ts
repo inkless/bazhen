@@ -1,8 +1,4 @@
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
-import { readKeyLog } from "../support/key-log.ts";
-import { workDir } from "./env.ts";
 import {
   appPage,
   atBottom,
@@ -15,42 +11,19 @@ import {
   test,
   viewportTop,
 } from "./page.ts";
-import { closeOpenedShells, input, PROMPT, run, shell } from "./shell-page.ts";
+import { closeOpenedShells, input, probe, PROMPT, run, shell, size } from "./shell-page.ts";
 import { routeStreams } from "./streams.ts";
 
 // The new app's terminal end to end, on a shell's page: the page, the daemon and a holder. Most
 // tests run the key probe in the shell, which logs exactly the bytes a program receives.
 
-const WORK = workDir();
-const PROBE = fileURLToPath(new URL("../support/key-probe.ts", import.meta.url));
 /** The device every test's browser is paired as. */
 const DRIVEN = /^Driven from e2e · \d+×\d+$/;
 
 const hex = (text: string) => Buffer.from(text, "latin1").toString("hex");
 const well = (page: Page) => page.locator(".terminal-well");
-const size = (page: Page) => page.locator(".terminal-size");
 
 test.afterEach(({ page }) => closeOpenedShells(page));
-
-/** Runs the key probe in a new shell, driven by this page. */
-async function probe(page: Page, ...options: string[]) {
-  const id = await shell(page);
-  const log = join(WORK, `shell-keys-${Date.now().toString(36)}.log`);
-  await run(page, [process.execPath, PROBE, log, ...options].map((arg) => `'${arg}'`).join(" "));
-  await expect.poll(() => screen(page, id), { timeout: 15_000 }).toContain("key-probe ready");
-  await expect(size(page)).toContainText("this window");
-  const all = () =>
-    readKeyLog(log)
-      .map((chunk) => chunk.hex)
-      .join("");
-  return {
-    id,
-    /** How much the program has received so far: a point to read on from. */
-    mark: () => all().length,
-    /** What the program received after `mark`, as hex. */
-    received: (mark: number) => all().slice(mark),
-  };
-}
 
 /** The page's hellos, asks for the lease and input, on the terminal streams it opens from now on. */
 function watchSent(page: Page) {
