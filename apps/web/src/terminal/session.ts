@@ -13,9 +13,11 @@ import {
   openTerminalStream,
 } from "../client/terminal-stream.ts";
 import { type BarKey, barBytes, withCtrl } from "./bar-keys.ts";
+import { guardClose } from "./close-guard.ts";
 import { isDeliberate } from "./deliberate.ts";
 import { keepF6, xtermPlatform } from "./f6.ts";
 import { holdsTerminalFocus } from "./focus.ts";
+import { closeNotice, pageNow } from "./install.ts";
 import { type Follow, watchFollow } from "./follow.ts";
 import { keepInputAtCursor, watchSize } from "./input-at-cursor.ts";
 import { type KeyMap, matchKey } from "./keymap.ts";
@@ -44,6 +46,8 @@ export interface SessionOptions {
   readonly keyMap: KeyMap;
   /** Settles when a font the terminal opened without has arrived; null if it opened with it. */
   readonly lateFont: Promise<void> | null;
+  /** Whether a close of the page asks first while Ctrl is down in it. */
+  readonly guardsClose: boolean;
 }
 
 export interface SessionEvents {
@@ -77,7 +81,7 @@ export interface Session {
 export function openSession(
   host: HTMLElement,
   env: StreamEnv,
-  { terminalId, kind, theme, keyMap, lateFont }: SessionOptions,
+  { terminalId, kind, theme, keyMap, lateFont, guardsClose }: SessionOptions,
   events: SessionEvents,
 ): Session {
   const fontFamily = terminalFontFamily(null);
@@ -214,13 +218,18 @@ export function openSession(
     event.preventDefault();
     return false;
   });
+  const holdsFocus = () => holdsTerminalFocus(term, document.activeElement);
   const releaseF6 = keepF6(
     { window },
-    () => holdsTerminalFocus(term, document.activeElement),
+    holdsFocus,
     () => keyMap,
     () => xtermPlatform(navigator.platform, term.options.macOptionIsMeta === true),
     press,
   );
+
+  const releaseClose = guardsClose
+    ? guardClose({ window, document }, holdsFocus, () => events.notice(closeNotice(pageNow())))
+    : () => {};
 
   // Focus leaving for anything but the bar, the soft keyboard closing say, ends what Ctrl was for.
   const left = ({ relatedTarget }: FocusEvent) => {
@@ -257,6 +266,7 @@ export function openSession(
     scroll.detach();
     room.stop();
     releaseF6();
+    releaseClose();
     host.removeEventListener("focusout", left);
     releaseInput();
     typed.dispose();

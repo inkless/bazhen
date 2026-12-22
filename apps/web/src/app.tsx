@@ -10,7 +10,8 @@ import { type Screens, Shell } from "./shell/Shell.tsx";
 import { createConnection } from "./store/connection.ts";
 import { type Stores, StoresContext } from "./store/hooks.ts";
 import { createViewStores } from "./store/views.ts";
-import { StreamsContext } from "./terminal/streams.ts";
+import { offersInstall, thisPlatform } from "./terminal/install.ts";
+import { GuardsCloseContext, StreamsContext } from "./terminal/streams.ts";
 
 /** The app over one client and one host: what it shows, and how to let its views go. */
 export interface App {
@@ -53,11 +54,14 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     log,
   });
   const connection = createConnection(client);
+  const guardsClose = offersInstall(thisPlatform(host.platform));
   const stores: Stores = { client, views, connection, log };
   const Root = ({ children }: { children?: ReactNode }) => (
     <HostContext value={host}>
       <StoresContext value={stores}>
-        <StreamsContext value={streams}>{children}</StreamsContext>
+        <StreamsContext value={streams}>
+          <GuardsCloseContext value={guardsClose}>{children}</GuardsCloseContext>
+        </StreamsContext>
       </StoresContext>
     </HostContext>
   );

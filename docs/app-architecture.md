@@ -403,8 +403,9 @@ The proof of concept keeps working until the new app covers what it does:
    `host/`, then the shell and its screens, all on `@bazhen/web-ui`, with React Compiler on from
    the start.
 4. Each screen lands as its view does: Needs you first, then the fleet, an agent and shells. The
-   terminal brings the install offer with it: `apps/web` ships its manifest but links it only
-   where a terminal needs the keys an installed window passes on.
+   terminal brings the install offer with it: `apps/web` links its manifest only where a terminal
+   needs the keys an installed window passes on (`terminal/install.ts`), and there a close asks
+   first while Ctrl is down in a terminal (`terminal/close-guard.ts`).
 5. The daemon serves `apps/web`, and `apps/poc` is deleted, its stories leaving the gallery with
    it.
 
