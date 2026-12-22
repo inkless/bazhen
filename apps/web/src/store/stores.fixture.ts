@@ -3,6 +3,7 @@ import type { Client, ViewFrame, ViewRequest } from "../client/client.ts";
 import { createCloseTimes } from "./close-times.ts";
 import { createConnection } from "./connection.ts";
 import type { Stores } from "./hooks.ts";
+import { createShellTries } from "./shell-tries.ts";
 import { createViewStores } from "./views.ts";
 
 /** What a fake client was asked: a view opened or closed, a path read, or an action posted. */
@@ -110,7 +111,14 @@ export function fakeStores(
     log,
   });
   const connection = createConnection(client);
-  const stores: Stores = { client, views, connection, closeTimes: createCloseTimes(), log };
+  const stores: Stores = {
+    client,
+    views,
+    connection,
+    closeTimes: createCloseTimes(),
+    shellTries: createShellTries(),
+    log,
+  };
 
   return {
     client,

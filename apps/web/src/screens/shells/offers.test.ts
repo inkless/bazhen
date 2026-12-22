@@ -4,7 +4,17 @@ import { afterEach, describe, expect, it } from "vitest";
 import { navigate } from "../../shell/router.tsx";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { type OfferedShell, useOffers } from "./offers.ts";
-import { shellRead, shellRow } from "./shells.fixture.ts";
+import { RailShells } from "./RailShells.tsx";
+import { ShellPage } from "./ShellPage.tsx";
+import {
+  NOW,
+  shellBody,
+  shellRead,
+  shellRow,
+  shellsBody,
+  wireId,
+  wireShell,
+} from "./shells.fixture.ts";
 import type { ShellOffer } from "./standing.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -70,6 +80,14 @@ const retry = () =>
       ?.click();
   });
 
+/** Presses Try again in the part of the screen `where` names. */
+const tryIn = (where: string) =>
+  act(async () =>
+    [...document.querySelectorAll<HTMLButtonElement>(`${where} button`)]
+      .find((b) => b.textContent === "Try again")
+      ?.click(),
+  );
+
 describe("useOffers", () => {
   it("dismisses by force only a shell that is closing", async () => {
     const sent = [];
@@ -113,7 +131,7 @@ describe("useOffers", () => {
   });
 
   it("opens in the folder the daemon holds, and dismisses the generation the person saw", async () => {
-    const read = shellRead({ cwd: "/srv/whole", generation: 4 });
+    const read = shellRead({ cwd: "/srv/whole" });
     const { press, posts } = offering(shell("failed"), answers(read, done(), done()));
     await press("try-again");
     expect(posts().map(([path, body]) => [path, body])).toEqual([
@@ -152,6 +170,35 @@ describe("useOffers", () => {
       [0, [expect.stringContaining("Try again didn't go through for larkspur.")]],
       "key-1",
     ]);
+  });
+
+  it.each([
+    ["a newer generation", { generation: 4 }],
+    ["it running", { state: "running", started: true }],
+  ] as const)("opens and dismisses nothing when the read shows %s", async (_, now) => {
+    const { show, press, posts, pending } = offering(shell("failed"), answers(shellRead(now)));
+    await press("try-again");
+    const before = [posts(), toasts(), pending()];
+    show([shell("running")]);
+    expect([before, pending()]).toEqual([
+      [[], [expect.stringContaining("larkspur was already restarted or changed")], true],
+      false,
+    ]);
+  });
+
+  it("takes one Try again between the shell's page and the rail", async () => {
+    const read = Promise.withResolvers<unknown>();
+    const { fake, render } = mount(() => read.promise);
+    render([
+      createElement(RailShells, { key: "rail", now: NOW }),
+      createElement(ShellPage, { key: "page", id: wireId("term", 1), now: NOW }),
+    ]);
+    const failed = { state: "failed", started: false } as const;
+    act(() => fake.view(1, shellsBody([wireShell(1, failed)])));
+    act(() => fake.view(2, shellBody(1, failed)));
+    await tryIn(".shell-notice-offers");
+    await tryIn(".shell-line-notice");
+    expect(fake.sent.filter((s) => s.type === "get")).toHaveLength(1);
   });
 
   it("posts once for two presses, and stays pending until the row changes", async () => {

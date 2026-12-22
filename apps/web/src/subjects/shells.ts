@@ -104,9 +104,20 @@ export function useCloseTimes() {
   return { closedAt, keep: closeTimes.keep, forget: closeTimes.forget };
 }
 
-/** The folder in a read of the `shell` view, which has it whole where a list may not. */
-const folderRead = {
-  parse: (data: unknown) => ShellRow.parse(ViewResponse.parse(data).body.lists.shell?.[0]).cwd,
+/**
+ * The actions on shells, by id, and what takes, lands or drops one. The rail and a shell's own
+ * page read the same ones, so a shell takes one action at a time between them.
+ */
+export function useShellTries() {
+  const { shellTries } = useStores();
+  const tries = useSyncExternalStore(shellTries.watch, shellTries.current);
+  const { take, land, drop } = shellTries;
+  return { tries, take, land, drop };
+}
+
+/** A read of the `shell` view, which has the folder whole where a list may not. */
+const shellRead = {
+  parse: (data: unknown) => ShellRow.parse(ViewResponse.parse(data).body.lists.shell?.[0]),
 };
 
 /**
@@ -115,8 +126,8 @@ const folderRead = {
  */
 export interface ShellActions {
   newKey(): string;
-  /** The folder a shell was opened in, whole; rejects once it is closed. */
-  folderOf(id: string): Promise<string>;
+  /** A shell as it is now, its folder whole; rejects once it is closed. */
+  read(id: string): Promise<ShellRow>;
   /** Opens a standalone shell in `cwd`, or in the home folder, and gives its id. */
   open(key: string, cwd?: string): Promise<string>;
   /** Closes a shell; one with a program running that wasn't confirmed is refused as `busy`. */
@@ -138,7 +149,7 @@ export function useShellActions(): ShellActions {
       `/v1/shells/${encodeURIComponent(id)}/${verb}`;
     return {
       newKey: () => client.newKey(),
-      folderOf: (id) => client.get(`/v1/views/shell?id=${encodeURIComponent(id)}`, folderRead),
+      read: (id) => client.get(`/v1/views/shell?id=${encodeURIComponent(id)}`, shellRead),
       open: (key, cwd) => post("/v1/shells", cwd === undefined ? {} : { cwd }, key),
       close: async (shell, key, { force = false, confirmed = null } = {}) => {
         const body = {

@@ -4,18 +4,20 @@ import type { Client } from "../client/client.ts";
 import type { Async } from "./async.ts";
 import type { CloseTimes } from "./close-times.ts";
 import type { ConnectionStore } from "./connection.ts";
+import type { ShellTries } from "./shell-tries.ts";
 import { type Row, type Topic, type ViewRef, type ViewStores, topics } from "./views.ts";
 
 /**
  * What the subjects reach: the client, for actions, the views, for what they show, the connection,
- * for how the page stands with the daemon, when it sent each close, and the log, for what they
- * can't read.
+ * for how the page stands with the daemon, when it sent each close, the actions on shells, and the
+ * log, for what they can't read.
  */
 export interface Stores {
   readonly client: Client;
   readonly views: ViewStores;
   readonly connection: ConnectionStore;
   readonly closeTimes: CloseTimes;
+  readonly shellTries: ShellTries;
   readonly log: (message: string, detail?: unknown) => void;
 }
 

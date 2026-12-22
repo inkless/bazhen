@@ -116,5 +116,8 @@ export const shellBody = (n: number, over: Partial<ShellRow> = {}): ViewBody => 
   },
 });
 
-/** What a read of the view of one shell answers. */
-export const shellRead = (over: Partial<ShellRow> = {}) => ({ at: 1, body: shellBody(1, over) });
+/** What a read of the view of one failed shell answers, or of what `over` makes of it. */
+export const shellRead = (over: Partial<ShellRow> = {}) => ({
+  at: 1,
+  body: shellBody(1, { state: "failed", started: false, ...over }),
+});
