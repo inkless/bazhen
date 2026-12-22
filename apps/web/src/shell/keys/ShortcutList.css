@@ -48,7 +48,8 @@
   color: var(--color-text-muted);
 }
 
-.shortcut-none {
+.shortcut-none,
+.shortcut-then {
   color: var(--color-text-muted);
 }
 

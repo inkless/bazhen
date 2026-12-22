@@ -19,6 +19,12 @@ const boundRow = (action: string, chords: string[], apple = false) =>
     .flatMap((g) => g.rows)
     .find((r) => r.id === action);
 
+/** The labels of the rows `filter` keeps, off a Mac. */
+const found = (filter: string) =>
+  shortcutGroups(filter, false, DEFAULT_BINDINGS)
+    .flatMap((g) => g.rows)
+    .map((r) => r.label);
+
 describe("shortcutGroups", () => {
   it("lists every action unfiltered, grouped in the table's order, leaving out empty groups", () => {
     const groups = shortcutGroups("", false, DEFAULT_BINDINGS);
@@ -105,6 +111,9 @@ describe("shortcutGroups", () => {
       [
         ["Move down or up (or ↓ ↑)", ["j", "k"]],
         ["Open", ["enter"]],
+        ["Back to the terminal", ["escape"]],
+        ["Go to Needs you", ["g", "n"]],
+        ["Go to Tasks", ["g", "t"]],
       ],
     ]);
   });
@@ -117,6 +126,13 @@ describe("shortcutGroups", () => {
       ["Allow, or approve, the selected card", ["a"]],
       ["Deny", ["d"]],
       ["Reply, or ask for changes", ["r"]],
+    ]);
+  });
+
+  it("finds keys pressed in turn by how they are drawn, not by one of them", () => {
+    expect([found("g then"), found("gthent")]).toEqual([
+      ["Go to Needs you", "Go to Tasks"],
+      ["Go to Tasks"],
     ]);
   });
 

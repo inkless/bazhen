@@ -143,18 +143,23 @@ export interface ListKeyRow {
     | "fleet.rename"
     | "list.move"
     | "list.open"
+    | "page.terminal"
+    | "page.needs-you"
+    | "page.tasks"
     | "need.allow"
     | "need.deny"
     | "need.reply";
   readonly label: string;
   readonly group: KeyGroup;
   readonly chords: readonly string[];
+  /** Its keys are pressed one after the other, as G then N, rather than either one. */
+  readonly inTurn?: true;
 }
 
 /**
  * The keys of the fleet's list (`screens/fleet/line-keys.ts`), of it, Needs you and Tasks
- * (`screens/row-keys.ts`), and of a card in Needs you (`screens/needs-you/NeedRowView.tsx`), which
- * keys.toml doesn't move.
+ * (`screens/row-keys.ts`), and of a card in Needs you (`screens/needs-you/NeedRowView.tsx`), and
+ * the page's own outside a terminal (`page-keys.ts`), which keys.toml doesn't move.
  */
 export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
   {
@@ -174,6 +179,26 @@ export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
     label: "Open",
     group: "Outside a terminal: lists and views",
     chords: ["enter"],
+  },
+  {
+    id: "page.terminal",
+    label: "Back to the terminal",
+    group: "Outside a terminal: lists and views",
+    chords: ["escape"],
+  },
+  {
+    id: "page.needs-you",
+    label: "Go to Needs you",
+    group: "Outside a terminal: lists and views",
+    chords: ["g", "n"],
+    inTurn: true,
+  },
+  {
+    id: "page.tasks",
+    label: "Go to Tasks",
+    group: "Outside a terminal: lists and views",
+    chords: ["g", "t"],
+    inTurn: true,
   },
   {
     id: "need.allow",

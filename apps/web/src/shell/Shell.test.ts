@@ -567,6 +567,36 @@ function chord(code: string, key: string, held: { alt?: boolean } = {}) {
   });
 }
 
+/** Presses the key `name` alone where focus is, or at `element`. */
+function pressKey(name: string, element: Element | null = document.activeElement) {
+  const init = { key: name, code: "", bubbles: true, cancelable: true };
+  act(() => void element?.dispatchEvent(new KeyboardEvent("keydown", init)));
+}
+
+/** A terminal, as far as focus goes. */
+const terminal = () =>
+  createElement(
+    "div",
+    { className: "terminal-host" },
+    createElement("textarea", { className: "xterm-helper-textarea" }),
+  );
+
+/** How many dialogs are open, leaving out one going as it closes. */
+const dialogs = () => document.querySelectorAll("[role=dialog]:not([data-exiting] *)").length;
+
+/** Screens whose agents and shells draw a terminal. */
+const TERMINALS: Screens = {
+  ...SCREENS,
+  agent: { centre: terminal, details: named },
+  shell: { centre: terminal, details: named },
+};
+
+/** The page's path, and whether focus is in a terminal. */
+const place = () => [
+  window.location.pathname,
+  document.activeElement?.classList.contains("xterm-helper-textarea"),
+];
+
 /** The titles of the sheets open in the page, leaving out one sliding away as it closes. */
 const sheets = () =>
   [...document.querySelectorAll(".sheet:not([data-exiting]) [role=dialog]")].map(
@@ -841,6 +871,117 @@ describe("the shell's keys", () => {
       expect(said(document.activeElement)).toBe(button);
     },
   );
+});
+
+describe("the page's own keys", () => {
+  it("goes to Tasks on G then T, and to Needs you on G then N", () => {
+    openShell("/settings");
+    const seen: string[] = [];
+    pressKey("g");
+    pressKey("t");
+    seen.push(window.location.pathname);
+    pressKey("g");
+    pressKey("n");
+    seen.push(window.location.pathname);
+    expect(seen).toEqual(["/tasks", "/needs-you"]);
+  });
+
+  it("puts focus in the page's terminal on Escape from the rail", () => {
+    resize(1280, 800);
+    const { container } = openShell("/agents/a1", TERMINALS);
+    act(() => container.querySelector<HTMLElement>('nav[aria-label="Rail"]')?.focus());
+    const before = place();
+    pressKey("Escape");
+    expect([before, place()]).toEqual([
+      ["/agents/a1", false],
+      ["/agents/a1", true],
+    ]);
+  });
+
+  it("goes back on Escape to the agent last shown, and does nothing before one is", async () => {
+    const { fake } = openShell("/tasks", TERMINALS);
+    listOneAgent(fake);
+    pressKey("Escape");
+    const seen = [place()];
+    act(() => navigate({ name: "agent", id: wireId("agent", 1) }));
+    act(() => navigate({ name: "needs-you" }));
+    pressKey("Escape");
+    await act(async () => {});
+    seen.push(place());
+    expect(seen).toEqual([
+      ["/tasks", false],
+      [`/agents/${wireId("agent", 1)}`, true],
+    ]);
+  });
+
+  it("shows a compact window's screen again on Escape from its Fleet tab", async () => {
+    resize(400, 800);
+    const { container } = openShell("/agents/a1", TERMINALS);
+    act(() => press(container, '[role="tab"]', "Fleet"));
+    const before = container.querySelector(".terminal-host");
+    pressKey("Escape", container.querySelector('nav[aria-label="Rail"]'));
+    await act(async () => {});
+    expect([before, place()]).toEqual([null, ["/agents/a1", true]]);
+  });
+
+  it("closes medium's drawer and goes to the terminal on one Escape", async () => {
+    resize(700, 800);
+    openShell("/agents/a1", TERMINALS);
+    chord("KeyB", "B");
+    const before = sheets();
+    pressKey("Escape", document.querySelector(".sheet [role=dialog]"));
+    await act(async () => {});
+    expect([before, sheets(), place()]).toEqual([["Fleet"], [], ["/agents/a1", true]]);
+  });
+
+  it("only closes medium's drawer on its Close button", async () => {
+    resize(700, 800);
+    openShell("/agents/a1", TERMINALS);
+    chord("KeyB", "B");
+    act(() => press(document.body, ".sheet button", "Close"));
+    await act(async () => {});
+    const closed = [sheets(), place()];
+    pressKey("Escape", document.body);
+    expect([closed, place()]).toEqual([
+      [[], ["/agents/a1", false]],
+      ["/agents/a1", true],
+    ]);
+  });
+
+  it("only closes another sheet on its Escape", async () => {
+    resize(700, 800);
+    openShell("/agents/a1", TERMINALS);
+    chord("Slash", "?");
+    pressKey("Escape", document.querySelector(".sheet [role=dialog]"));
+    await act(async () => {});
+    const closed = [sheets(), place()];
+    // The closed list gives focus back in a browser; in happy-dom its filter keeps it.
+    act(() => document.querySelector<HTMLElement>(".bz-shell-strip button")?.focus());
+    pressKey("Escape");
+    expect([closed, place()]).toEqual([
+      [[], ["/agents/a1", false]],
+      ["/agents/a1", true],
+    ]);
+  });
+
+  it("only closes the project switcher's menu on its Escape, over a compact window's Fleet tab", async () => {
+    resize(400, 800);
+    const { container, fake } = openShell("/agents/a1", TERMINALS);
+    act(() => press(container, '[role="tab"]', "Fleet"));
+    listOneAgent(fake);
+    act(() => container.querySelector<HTMLElement>(".project-switcher button")?.click());
+    const before = dialogs();
+    pressKey("Escape", document.querySelector("[role=dialog]"));
+    await act(async () => {});
+    const closed = [dialogs(), place()];
+    pressKey("Escape", document.body);
+    await act(async () => {});
+    expect([before, closed, place()]).toEqual([
+      1,
+      [0, ["/agents/a1", false]],
+      ["/agents/a1", true],
+    ]);
+  });
 });
 
 describe("the shell's page", () => {
