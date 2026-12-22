@@ -89,7 +89,7 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     group: "Agent",
     chords: ["mod+arrowup"],
     repeats: true,
-    boundWhile: "while agents are live and focus isn't in a text field",
+    boundWhile: "while the current project has live agents and focus isn't in a text field",
   },
   {
     action: "agent.next",
@@ -97,7 +97,7 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     group: "Agent",
     chords: ["mod+arrowdown"],
     repeats: true,
-    boundWhile: "while agents are live and focus isn't in a text field",
+    boundWhile: "while the current project has live agents and focus isn't in a text field",
   },
   {
     action: "fleet.toggle",
