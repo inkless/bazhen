@@ -755,7 +755,22 @@ mod tests {
     #[test]
     fn reaches_playwright_through_the_repositorys_recipes_as_the_same_words() {
         let typed = [
-            "a b", "it's", "\"q\"", "$HOME", "$(id)", "$$", "`id`", "a;b|c&d", "#x", "a\\", "*", "",
+            "a b",
+            "it's",
+            "\"q\"",
+            "$HOME",
+            "$(id)",
+            "$$",
+            "`id`",
+            "a;b|c&d",
+            "#x",
+            "a\\",
+            "*",
+            "",
+            "X=Y",
+            "--grep=a b",
+            "-n",
+            "a\tb",
         ];
         let mut args = vec!["e2e", "gallery", "--"];
         args.extend(typed);
