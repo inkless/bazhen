@@ -90,6 +90,13 @@ describe("useFleet", () => {
     expect([fleet?.agents, fleet?.liveCount, fleet?.endedCount]).toEqual([[agent(1)], null, null]);
   });
 
+  it("leaves out an ended agent it can't read, keeping the daemon's order of the rest", () => {
+    const { fake, seen } = mount(() => useFleet({ live: 0, ended: 20 }));
+    const ended = [agent(5), agent(4, { state: "dreaming" }), agent(3)];
+    act(() => fake.view(1, { ...BODY, lists: { ...BODY.lists, ended } }));
+    expect(fleetOf(seen)?.ended).toEqual([agent(5), agent(3)]);
+  });
+
   it("keeps the agents no change touched the same objects", () => {
     const { fake, seen } = mount(() => useFleet());
     act(() => fake.view(1, BODY));
@@ -124,6 +131,20 @@ describe("useTaskTitles", () => {
       "work.assignments",
       [[wireId("agent", 1), "Sync"]],
     ]);
+  });
+
+  it("names none for the last agent of a list cut short, which may hold more", () => {
+    const { fake, seen } = mount(useTaskTitles);
+    const { lists } = assigned(assignment(1, 1, "Sync"), assignment(2, 2, "Merge"));
+    act(() => fake.view(1, { fields: { openTasks: 3, assignmentCount: 3 }, lists }));
+    expect(entriesOf(seen)).toEqual([[wireId("agent", 1), "Sync"]]);
+  });
+
+  it("names none for an agent with a task it can't read beside the one it can", () => {
+    const { fake, seen } = mount(useTaskTitles);
+    const odd = { ...assignment(2, 1, "Merge"), title: 7 };
+    act(() => fake.view(1, assigned(assignment(1, 1, "Sync"), odd, assignment(3, 2, "Ship"))));
+    expect(entriesOf(seen)).toEqual([[wireId("agent", 2), "Ship"]]);
   });
 
   it("names none while loading or where no layer serves the tasks", () => {

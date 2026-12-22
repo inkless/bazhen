@@ -30,7 +30,7 @@ const groupReader = rowReader(VIEW, AgentListGroup);
 const agentReader = rowReader(VIEW, AgentListRow);
 const countReader = fieldsReader(VIEW, AgentListFields);
 
-/** The most live agents the view shows. */
+/** The most the view shows, not its default of 100: the rail and Go to list every agent they can. */
 const MOST_LIVE = 200;
 
 /**
@@ -66,21 +66,24 @@ const assignmentReader = rowReader(ASSIGNMENTS, TaskAssignmentRow);
 const NO_TITLES: ReadonlyMap<string, string> = new Map();
 
 /**
- * The title of the task each agent holds, by the agent's id. An agent that holds several has none,
- * as one of them would misname its work. Empty while loading, and where no layer serves tasks.
+ * The title of the task each agent holds, by the agent's id. An agent that holds several, or may,
+ * has none, as one of them would misname its work. Empty while loading, and where no layer serves
+ * tasks.
  */
 export function useTaskTitles(): ReadonlyMap<string, string> {
   const stores = useStores();
   const select = useCallback(
     (body: ViewBody): ReadonlyMap<string, string> => {
-      const held = (body.lists.assignments ?? []).flatMap(
-        (raw) => assignmentReader(stores)(raw) ?? [],
-      );
-      const counts = new Map<string, number>();
-      for (const { agentId } of held) counts.set(agentId, (counts.get(agentId) ?? 0) + 1);
+      const { assignments: rows = [] } = body.lists;
+      // Counted before they are read: a row this build can't read is still a task held.
+      const counts = new Map<unknown, number>();
+      for (const { agentId } of rows) counts.set(agentId, (counts.get(agentId) ?? 0) + 1);
+      // The rows come by agent, so a list cut short may lack more tasks of its last one only.
+      const cutAt = body.fields.assignmentCount === rows.length ? undefined : rows.at(-1)?.agentId;
       return new Map(
-        held
-          .filter(({ agentId }) => counts.get(agentId) === 1)
+        rows
+          .filter(({ agentId }) => counts.get(agentId) === 1 && agentId !== cutAt)
+          .flatMap((raw) => assignmentReader(stores)(raw) ?? [])
           .map(({ agentId, title }) => [agentId, title]),
       );
     },
