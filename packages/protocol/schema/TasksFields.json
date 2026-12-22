@@ -1,0 +1,30 @@
+{
+  "$id": "TasksFields",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "availableCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "finishedCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "heldCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "heldCount",
+    "availableCount",
+    "finishedCount"
+  ],
+  "type": "object"
+}

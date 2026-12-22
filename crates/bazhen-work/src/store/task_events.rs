@@ -217,6 +217,7 @@ pub(crate) fn change_task(
                 &[
                     ("state", text(to.as_str())),
                     ("note", optional(p.note.as_deref())),
+                    ("finished_at", text(recorded.ts.as_str())),
                 ],
             )?;
             end_assignments(

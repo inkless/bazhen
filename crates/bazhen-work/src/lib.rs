@@ -28,8 +28,10 @@ mod testing;
 mod views;
 
 pub use views::{
-    ASSIGNMENTS, ASSIGNMENTS_SHOWN, AssignmentsArgs, AssignmentsFields, AssignmentsLists,
-    AssignmentsView, TITLE_MAX_BYTES, TaskAssignmentRow,
+    ASSIGNMENTS, ASSIGNMENTS_SHOWN, AVAILABLE_SHOWN, AssignmentsArgs, AssignmentsFields,
+    AssignmentsLists, AssignmentsView, AvailableTaskRow, FINISHED_SHOWN, FinishedTaskRow,
+    HELD_SHOWN, HOLDERS_SHOWN, HeldTaskRow, TASKS, TITLE_MAX_BYTES, TaskAssignmentRow, TaskHolder,
+    TasksArgs, TasksFields, TasksLists, TasksView,
 };
 
 use bazhen_daemon::layer::Layer;

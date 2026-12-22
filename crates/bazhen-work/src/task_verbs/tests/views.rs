@@ -6,6 +6,8 @@ use super::routes::{router, send};
 use super::*;
 use crate::views::{ASSIGNMENTS_SHOWN, TITLE_MAX_BYTES};
 
+mod tasks;
+
 /// The `work.assignments` view as `GET /v1/views/work.assignments` answers it.
 fn assignments(f: &Fixture) -> (u16, Value) {
     send(

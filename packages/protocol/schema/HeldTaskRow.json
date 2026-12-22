@@ -1,0 +1,46 @@
+{
+  "$id": "HeldTaskRow",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "holderCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "holders": {
+      "items": {
+        "properties": {
+          "agentId": {
+            "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agentId",
+          "role"
+        ],
+        "type": "object"
+      },
+      "maxItems": 3,
+      "type": "array"
+    },
+    "id": {
+      "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "holders",
+    "holderCount"
+  ],
+  "type": "object"
+}

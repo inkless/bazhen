@@ -1,6 +1,10 @@
 //! A time on the wire: an ISO 8601 UTC timestamp, as `z.iso.datetime()` takes one and
 //! `Date.parse` reads it.
 
+/// An instant as zod's `iso.datetime()` takes it: a real date of the Gregorian calendar, then a
+/// time in UTC to the second or any fraction of one, with `Z`.
+pub const TIMESTAMP_PATTERN: &str = r"^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$";
+
 /// The milliseconds since the epoch `text` names, if it is a timestamp the protocol takes:
 /// `YYYY-MM-DDTHH:MM:SS`, any fraction of a second, and `Z`, on a day the calendar has. A fraction
 /// finer than a millisecond is cut, as `Date.parse` cuts it.

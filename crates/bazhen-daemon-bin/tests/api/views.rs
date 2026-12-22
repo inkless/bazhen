@@ -64,3 +64,37 @@ fn sends_an_open_needs_you_view_an_agents_escalation_as_it_changes() -> Res<()> 
     assert!(!refused.text().contains("Pin 24?"), "{}", refused.text());
     Ok(())
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn serves_the_human_the_tasks_view_with_a_task_they_finished() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let daemon = Daemon::start()?;
+    let made: serde_json::Value = daemon
+        .call(
+            "POST",
+            "/v1/tasks",
+            Some(&json!({ "idempotencyKey": "a", "title": "Ship", "brief": "Ship it." })),
+        )?
+        .json()?;
+    let task = made["taskId"].as_str().ok_or("no task id")?;
+    let finished = daemon.call(
+        "POST",
+        &format!("/v1/tasks/{task}/finish"),
+        Some(&json!({ "idempotencyKey": "b", "outcome": "done", "cascade": false })),
+    )?;
+    assert_eq!(finished.status, 200, "{}", finished.text());
+    let read: ViewResponse = daemon
+        .call("GET", "/v1/views/work.tasks", None::<&()>)?
+        .json()?;
+    let shown: Vec<_> = read
+        .body
+        .lists()
+        .get("finished")
+        .into_iter()
+        .flatten()
+        .map(|row| (row.get("id").cloned(), row.get("outcome").cloned()))
+        .collect();
+    assert_eq!(shown, [(Some(json!(task)), Some(json!("done")))]);
+    Ok(())
+}
