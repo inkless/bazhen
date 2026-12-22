@@ -54,3 +54,9 @@ export async function shell(
   await input(page).focus();
   return id;
 }
+
+/** Types `line` at the shell's prompt, and Enter. */
+export async function run(page: Page, line: string): Promise<void> {
+  await page.keyboard.type(line);
+  await page.keyboard.press("Enter");
+}

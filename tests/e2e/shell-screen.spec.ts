@@ -3,8 +3,19 @@ import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
 import { readKeyLog } from "../support/key-log.ts";
 import { workDir } from "./env.ts";
-import { appPage, expect, screen, terminalGrid, test } from "./page.ts";
-import { closeOpenedShells, input, shell } from "./shell-page.ts";
+import {
+  appPage,
+  atBottom,
+  expect,
+  foregrounds,
+  onAlternateScreen,
+  screen,
+  terminalCursor,
+  terminalGrid,
+  test,
+  viewportTop,
+} from "./page.ts";
+import { closeOpenedShells, input, PROMPT, run, shell } from "./shell-page.ts";
 import { routeStreams } from "./streams.ts";
 
 // The new app's terminal end to end, on a shell's page: the page, the daemon and a holder. Most
@@ -20,11 +31,6 @@ const well = (page: Page) => page.locator(".terminal-well");
 const size = (page: Page) => page.locator(".terminal-size");
 
 test.afterEach(({ page }) => closeOpenedShells(page));
-
-async function run(page: Page, line: string): Promise<void> {
-  await page.keyboard.type(line);
-  await page.keyboard.press("Enter");
-}
 
 /** Runs the key probe in a new shell, driven by this page. */
 async function probe(page: Page, ...options: string[]) {
@@ -378,26 +384,84 @@ test("less in a shell's page scrolls with the wheel, and a view opened late has 
   await expect(size(page)).toContainText("this window");
 });
 
+/** A screen's rows, each without the blanks that pad it, and no blank rows after the last. */
+const rows = (text: string) =>
+  text
+    .split("\n")
+    .map((row) => row.trimEnd())
+    .join("\n")
+    .trimEnd();
+
+/** The terminal's screen as its holder has it. */
+async function held(page: Page, id: string): Promise<string> {
+  const response = await page.request.get(`/v1/terminals/${id}/screen`);
+  return rows(String(Reflect.get(Object(await response.json()), "text")));
+}
+
 test("a shell's page that comes back draws the frame drawn while it was away", async ({ page }) => {
   const id = await shell(page);
   // Octal escapes, so the line as typed never shows the words the program draws.
   await run(
     page,
-    "printf '\\141rmed\\n'; sleep 2; printf '\\033[?1049h\\033[2J\\033[H\\106RAME\\033[3;4H\\167hile away'; read -r next",
+    "printf '\\141rmed\\n'; sleep 2; printf '\\033[?1049h\\033[2J\\033[H\\033[38;5;196m\\106RAME\\033[0m'" +
+      " ; printf '\\033[3;4H\\033[38;2;10;200;30m\\164ruecolour\\033[0m\\033[5;9H'; read -r next",
   );
   await expect.poll(() => screen(page, id)).toContain("\narmed");
   await page.goto("about:blank");
-  const held = async () => {
-    const response = await page.request.get(`/v1/terminals/${id}/screen`);
-    return String(Reflect.get(Object(await response.json()), "text"));
-  };
-  await expect.poll(held, { timeout: 15_000 }).toContain("while away");
+  await expect.poll(() => held(page, id), { timeout: 15_000 }).toBe("FRAME\n\n   truecolour");
   await page.goto(appPage(`/shells/${id}`));
-  const rows = async () =>
-    (await screen(page, id))
-      .split("\n")
-      .map((row) => row.trimEnd())
-      .join("\n")
-      .trimEnd();
-  await expect.poll(rows, { timeout: 15_000 }).toBe("FRAME\n\n   while away");
+  await expect
+    .poll(async () => rows(await screen(page, id)), { timeout: 15_000 })
+    .toBe("FRAME\n\n   truecolour");
+  expect(await onAlternateScreen(page, id)).toBe(true);
+  expect(await terminalCursor(page, id)).toEqual([8, 4]);
+  expect((await foregrounds(page)).toSorted()).toEqual(["#0ac81e", "196"]);
+});
+
+test("a watching view of a shell follows wrapped and scrolled cells through its driver's resize", async ({
+  page,
+}) => {
+  const id = await shell(page);
+  await run(page, "echo driven");
+  await expect(size(page)).toContainText("this window");
+  const watching = await secondView(page, id, "driven");
+  await watching.setViewportSize({ width: 600, height: 500 });
+  for (const width of [880, 1050]) {
+    const before = await terminalGrid(page, id);
+    await page.setViewportSize({ width, height: 720 });
+    await expect.poll(() => terminalGrid(page, id)).not.toBe(before);
+    await run(page, "seq 1 100; printf '%0300d\\n' 1; printf '\\033[3;7Hmarker'; read -r next");
+    await expect.poll(() => terminalCursor(watching, id)).toEqual([12, 2]);
+    expect(await terminalGrid(watching, id)).toBe(await terminalGrid(page, id));
+    const top = await viewportTop(watching, id);
+    const shown = (await screen(watching, id)).split("\n").slice(top).join("\n");
+    expect(rows(shown)).toBe(await held(page, id));
+    await page.keyboard.press("Enter");
+    await expect.poll(() => screen(page, id)).toMatch(PROMPT);
+  }
+});
+
+test("a phone watching a shell opens at its live bottom, and scrolls past the grid's edge into history and back", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  const id = await shell(page);
+  await run(page, "seq 1 200");
+  await expect.poll(() => screen(page, id)).toContain("199\n200");
+  const { phone, sent, swipe } = await phoneView(browser, id);
+  await expect.poll(() => screen(phone, id)).toContain("199\n200");
+  await expect.poll(() => atBottom(phone, id)).toBe(true);
+  // The first swipe can end at the grid's top edge; one of the next goes on into the history.
+  await expect(async () => {
+    await swipe(0, 300);
+    expect(await atBottom(phone, id)).toBe(false);
+  }).toPass({ timeout: 10_000 });
+  await expect(async () => {
+    await swipe(0, -300);
+    expect(await atBottom(phone, id)).toBe(true);
+  }).toPass({ timeout: 10_000 });
+  expect(sent()).toEqual(["hello"]);
+  await expect(size(page)).toContainText("this window");
+  await phone.context().close();
 });

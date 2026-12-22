@@ -1,41 +1,14 @@
 import type { Page } from "@playwright/test";
 import { HISTORY_LINES } from "@bazhen/protocol/web";
-import { atBottom, expect, onAlternateScreen, screen, status, test, viewportTop } from "./page.ts";
-import { workDir } from "./env.ts";
+import { atBottom, expect, onAlternateScreen, screen, test, viewportTop } from "./page.ts";
+import { closeOpenedShells, PROMPT, run, shell } from "./shell-page.ts";
 
-// What a person runs in a shell terminal, end to end: the page, the daemon and a holder, with
+// What a person runs in a shell, on its page, end to end: the page, the daemon and a holder, with
 // each program as the distribution ships it. Full-screen programs draw on the alternate screen,
 // where the wheel goes to a program that asked for mouse reports, and otherwise becomes arrow
 // keys, as ordinary terminals do.
 
-const WORK = workDir();
-/** A line that ends at a shell's prompt: xterm pads the rest of the row with blanks. */
-const PROMPT = /[$#%>][\s\u00a0]*$/m;
-
-/** A standalone shell in the work directory, open in the centre and driven by this page. */
-async function shell(page: Page): Promise<string> {
-  await page.goto("/");
-  const shellId = await page.evaluate(async (cwd) => {
-    const res = await fetch("/v1/shells", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ idempotencyKey: crypto.randomUUID(), cwd }),
-    });
-    return String(Reflect.get(Object(await res.json()), "terminalId"));
-  }, WORK);
-  opened.push(shellId);
-  await page.goto(`/#/shell/${shellId}`);
-  const pane = page.getByRole("article", { name: /^shell / });
-  await pane.locator(".xterm-screen").click();
-  await expect(status(pane)).toHaveText("Driving");
-  await expect.poll(() => screen(page, shellId), { timeout: 15_000 }).toMatch(PROMPT);
-  return shellId;
-}
-
-async function run(page: Page, line: string): Promise<void> {
-  await page.keyboard.type(line);
-  await page.keyboard.press("Enter");
-}
+test.afterEach(({ page }) => closeOpenedShells(page));
 
 /**
  * The first line the terminal shows, trimmed: what a scroll moves. Read at the top of the view,
@@ -151,34 +124,11 @@ async function held(page: Page, shellId: string): Promise<string> {
 
 /** The wheel, turned down over the terminal, as a person scrolls. */
 async function wheelDown(page: Page): Promise<void> {
-  const box = await page.locator(".xterm-screen").boundingBox();
+  const box = await page.locator(".terminal-well .xterm-screen").boundingBox();
   if (box === null) throw new Error("no terminal on the page");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, 400);
 }
-
-/** The shells this file opened, closed after each test so the run's other suites see their own. */
-const opened: string[] = [];
-
-test.afterEach(async ({ page }) => {
-  await page.evaluate(async (ids) => {
-    const state: unknown = await (await fetch("/v1/state")).json();
-    const listed: unknown = Reflect.get(Object(state), "shells");
-    for (const found of Array.isArray(listed) ? listed : []) {
-      const id = String(Reflect.get(Object(found), "id"));
-      if (!ids.includes(id)) continue;
-      await fetch(`/v1/shells/${id}/close`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          idempotencyKey: crypto.randomUUID(),
-          generation: Reflect.get(Object(found), "generation"),
-          confirmBusy: true,
-        }),
-      });
-    }
-  }, opened.splice(0));
-});
 
 test("shows a reopened shell every line of history its holder holds, after a burst of output", async ({
   page,
