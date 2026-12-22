@@ -1347,9 +1347,6 @@ pub struct LayerJudged {
     pub subject: Option<String>,
     /// What the subject is named, said quoted before its id; none for no name, or no subject.
     pub named: Option<String>,
-    /// The task the wait is on, which the answer carries as its `task`: for the layer that judges
-    /// the schema's wait on a task done, and none for any other.
-    pub task: Option<bazhen_protocol::tasks::Task>,
 }
 
 /// A layer's wait's verdict: met and can't be, which answer it, or not yet.

@@ -46,7 +46,6 @@ pub(crate) fn task_done(call: &WaitCall<'_>) -> Result<LayerJudged, WaitRefused>
             said,
             subject: Some(id.as_str().to_owned()),
             named: Some(task.title.clone()),
-            task: Some(task.clone()),
         })
     };
     match task.state {

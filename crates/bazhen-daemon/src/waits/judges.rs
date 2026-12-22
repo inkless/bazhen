@@ -49,7 +49,6 @@ fn judged(done: bool, verdict: WaitVerdict, said: String, on: On) -> Judged<Wait
             said,
             agent: on.agent,
             shell: on.shell,
-            task: None,
             reply_id: on.reply_id,
         },
     }

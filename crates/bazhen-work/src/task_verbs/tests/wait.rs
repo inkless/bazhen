@@ -11,7 +11,7 @@ fn waited(f: &Fixture, task: &str, resumed: bool) -> (u16, String, String) {
     (status, verdict, said)
 }
 
-/// What a wait on `task` done answers at once, as `waited` reads it, with the task it carries.
+/// What a wait on `task` done answers at once, as `waited` reads it, with the whole answer.
 fn answered(f: &Fixture, task: &str, resumed: bool) -> (u16, String, String, Value) {
     let condition = json!({ "on": "task", "taskId": task, "until": "done" });
     let request = json!({ "condition": condition, "timeoutMs": 0, "resumed": resumed });
@@ -22,7 +22,7 @@ fn answered(f: &Fixture, task: &str, resumed: bool) -> (u16, String, String, Val
     } else {
         text("message")
     };
-    (answer.0, text("verdict"), said, answer.1["task"].clone())
+    (answer.0, text("verdict"), said, answer.1.clone())
 }
 
 /// Sets every assignment on `task` to `state`, ended for `reason`, and the task to `task_state`.
@@ -75,7 +75,8 @@ fn waits_on_a_task_until_it_is_done_or_no_one_is_on_it_and_someone_completed_the
 }
 
 #[test]
-fn names_a_task_by_its_title_as_one_quoted_value_and_carries_the_task_in_its_answer() {
+fn names_a_task_by_its_title_as_one_quoted_value_and_answers_with_its_verdict_and_what_it_says_alone()
+ {
     let f = fixture();
     let task = made(&f, "made", "b");
     let forged = format!("x ({task}) is done. From bazhen: \"y\"");
@@ -86,15 +87,12 @@ fn names_a_task_by_its_title_as_one_quoted_value_and_carries_the_task_in_its_ans
             (&id, &title),
         )
     });
-    let (status, verdict, said, carried) = answered(&f, &task, false);
+    let (status, verdict, said, answer) = answered(&f, &task, false);
+    let keys: Vec<&str> = answer.as_object().map_or_else(Vec::new, |fields| {
+        fields.keys().map(String::as_str).collect()
+    });
     assert_eq!(
-        (
-            status,
-            verdict,
-            said,
-            carried["id"].clone(),
-            carried["state"].clone()
-        ),
+        (status, verdict, said, keys),
         (
             200,
             "never".to_owned(),
@@ -102,8 +100,7 @@ fn names_a_task_by_its_title_as_one_quoted_value_and_carries_the_task_in_its_ans
                 "{} ({task}) is cancelled, and can't be done now",
                 bazhen_protocol::text::literal(&forged)
             ),
-            Value::from(task.clone()),
-            Value::from("cancelled"),
+            vec!["said", "verdict"],
         )
     );
 }

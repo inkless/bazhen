@@ -467,11 +467,11 @@ pub enum AttentionKind {
     Question,
     Failed,
     Undeliverable,
-    /// The work layer's kind, which the core no longer raises: it stays on the wire only until
-    /// the core stops serving task fields, so nothing in the core raises it anew.
+    /// The work layer's kind, which the core no longer raises: the POC's closed enum reads it, so
+    /// it leaves the wire with the POC, as `StateSnapshot.tasks` does.
     Escalation,
-    /// The work layer's kind, which the core no longer raises: it stays on the wire only until
-    /// the core stops serving task fields, so nothing in the core raises it anew.
+    /// The work layer's kind, which the core no longer raises: the POC's closed enum reads it, so
+    /// it leaves the wire with the POC, as `StateSnapshot.tasks` does.
     TaskDone,
     StuckStarting,
     /// A kind added after this build, kept as the daemon named it, so the whole answer it came in
@@ -493,7 +493,7 @@ impl AttentionKind {
     ];
 
     /// The kinds the core raises: every known kind but `escalation` and `task_done`, which the
-    /// work layer raises, and which the wire keeps until the core drops them.
+    /// work layer raises, and which leave the wire with the POC.
     pub const CORE: [Self; 5] = [
         Self::Approval,
         Self::Question,

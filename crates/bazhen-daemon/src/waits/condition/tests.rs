@@ -380,7 +380,6 @@ fn read_note(call: &crate::layer::WaitCall<'_>) -> Result<LayerJudged, WaitRefus
         said,
         subject: Some(subject),
         named: None,
-        task: None,
     })
 }
 

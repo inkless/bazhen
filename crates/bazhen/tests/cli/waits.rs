@@ -9,7 +9,7 @@ use bazhen::bazhen_protocol::mail::MESSAGE_WAIT_MAX_MS;
 use bazhen::bazhen_protocol::{agents, mail, waits};
 use serde_json::{Value, json};
 
-use crate::support::fixtures::{AGENT, MSG, MSG2, OTHER, TASK, agent, shell, snapshot, task};
+use crate::support::fixtures::{AGENT, MSG, MSG2, OTHER, TASK, agent, shell, snapshot};
 use crate::support::{FakeDaemon, Ran, Res, Scene};
 
 const SH1: &str = "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c71";
@@ -213,7 +213,7 @@ fn waits_on_a_shell_named_and_on_a_task_printing_the_daemons_whole_answer_with_j
         snapshot(json!({ "shells": [shell(SH1, json!({ "name": "build" }))] })),
     )?;
     let closed = json!({ "verdict": "met", "said": "build is closed", "shell": shell(SH1, json!({ "name": "build", "state": "closed" })) });
-    let done = json!({ "verdict": "met", "said": "ship it is done", "task": task(TASK, "ship it", json!({ "state": "done" })) });
+    let done = json!({ "verdict": "met", "said": format!("\"ship it\" ({TASK}) is done") });
     answers(&s, vec![closed.clone(), done.clone()])?;
     let shell_ran = s.bazhen(&["shells", "wait", "BUILD", "ended", "--json"])?;
     let task_ran = s.bazhen(&["tasks", "wait", TASK, "done", "--json"])?;
