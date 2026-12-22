@@ -110,6 +110,13 @@ describe("load", () => {
     expect(tokens?.get("color.text.muted")?.name).toBe("color-text-muted");
   });
 
+  it("says which token an alias ends at, through any it passes, and nothing for an own value", () => {
+    const [light, dark] = [at(source(), "light"), at(source(), "dark")];
+    expect(light?.get("color.text.muted")?.aliasOf).toBe("color.black");
+    expect(dark?.get("color.text.muted")?.aliasOf).toBe("color.white");
+    expect(light?.get("color.white")?.aliasOf).toBeUndefined();
+  });
+
   it("finds nothing wrong in a valid source", () => {
     expect(problems(source())).toEqual([]);
   });

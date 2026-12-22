@@ -319,6 +319,28 @@ function checkWebTokens(): void {
   }
 }
 
+const PRIMITIVES_FILE = "tokens.generated.primitives";
+const DESIGN_STORY = /^packages\/web-ui\/src\/[^/]+\.stories\.tsx$/;
+
+/**
+ * The web's files that name the generated primitives, the design system's stories aside: a screen
+ * or a component that read them could draw a primitive. `sources` are keyed by repository-relative
+ * path.
+ */
+export const primitiveReaders = (sources: Readonly<Record<string, string>>): string[] =>
+  Object.entries(sources)
+    .filter(([file]) => !DESIGN_STORY.test(file))
+    .filter(([, source]) => stripComments(source).includes(PRIMITIVES_FILE))
+    .map(
+      ([file]) =>
+        `${file}: reads ${PRIMITIVES_FILE}.json, which only a story in packages/web-ui/src/ may; ` +
+        "use a semantic token (docs/standards/ui.md).",
+    );
+
+function checkPrimitives(): void {
+  failures.push(...primitiveReaders(sourcesOf(webFiles())));
+}
+
 /** Each size class's custom property, and its width in px, from the token stylesheet. */
 export function sizeClasses(css: string): Map<string, number> {
   return new Map(
@@ -1032,6 +1054,7 @@ function checkSuppressions(): void {
 export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkSiblingTests,
   checkWebTokens,
+  checkPrimitives,
   checkBreakpoints,
   checkFontWeights,
   checkStories,

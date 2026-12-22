@@ -28,7 +28,7 @@ How the app is put together (its layers, state, routes, the host and the desktop
 The tokens live once, in `design/tokens/`, as Design Tokens Community Group (DTCG) 2025.10 JSON,
 because no one platform owns them. Every platform's code is generated from them and never edited
 by hand: `make tokens` writes the web's `packages/web-ui/src/tokens.generated.css` and
-`tokens.generated.json`, and `make check` fails when either isn't what the source makes, when
+`tokens.generated.json`, and `make check` fails when any isn't what the source makes, when
 the source isn't valid DTCG of the part Bazhen reads (`scripts/token-source.ts`), or when a
 colour's `hex` isn't its components'.
 
@@ -38,7 +38,8 @@ colour's `hex` isn't its components'.
   step has a role: 1–2 app backgrounds, 3–5 component backgrounds (normal, hover, selected), 6–8
   borders (subtle, normal, strong), 9–10 solid fills, 11–12 text (low and high contrast). Only
   other tokens alias them (`{color.neutral.12}`); the generated CSS inlines them, so no screen
-  can name one.
+  can name one. `tokens.generated.primitives.json` lists them for the gallery, and only a story in
+  `packages/web-ui/src/` may read it.
 - **Semantic tokens**, `base.tokens.json`: what a colour is for (`color.text`,
   `color.surface.hover`, `color.inverse` for the ink fill of the primary button and the toast), each
   an alias of a primitive, or the mockup's colour itself where it falls between two steps. Screens
@@ -139,9 +140,10 @@ a border or outline (`ui.css`).
 
 A new theme is a new context and its file of overrides; it never touches a screen.
 
-To see every semantic colour in both schemes, open the gallery's _Colour tokens_ story
-(`/gallery.html` on the dev server, under [The gallery](#the-gallery)), and every other token,
-one story a category, in its _Tokens_ stories, which read the list from the generated stylesheet.
+To see every semantic colour in both schemes, the terminal's too, and the primitive step each comes
+from, open the gallery's _Colour tokens_ stories (`/gallery.html` on the dev server, under
+[The gallery](#the-gallery)); _Primitives_ there shows the scales themselves. Every other token is
+in its _Tokens_ stories, one a category, which read the list from the generated stylesheet.
 
 ## Adding a colour
 
