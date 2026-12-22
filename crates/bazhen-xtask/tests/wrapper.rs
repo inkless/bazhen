@@ -1433,6 +1433,50 @@ fn under_fake_cargo_in(
     Ok((run.status.code(), stderr(&run), builds.lines().count()))
 }
 
+/// Each cargo command `rail` runs in a copy of the workspace, by its first word and the profile it
+/// names, less those that ask for a version.
+fn profiles_of(rail: &str) -> Result<Vec<(String, Option<String>)>> {
+    let dir = Scratch::new("bz-cargo-config-")?;
+    let copy = workspace(dir.path())?;
+    let passes = runner(dir.path(), "passes", PASSES)?;
+    let named = serde_json::json!({ "executable": passes });
+    let cargo = dir.path().join("cargo-first");
+    fs::create_dir(&cargo)?;
+    let body = format!(
+        "[ \"$1\" = -V ] && exit 0\necho \"$*\" >> \"{}\"\n[ \"$1\" = clean ] || echo '{named}'",
+        dir.path().join("log").display()
+    );
+    runner(&cargo, "cargo", &body)?;
+    let script = copy.join("scripts").join("xtask.sh").into_os_string();
+    let path = first_on_path(&cargo);
+    let run = start(&[script, rail.into()], &copy, &[("PATH", &path)])?;
+    assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
+    Ok(log_of(dir.path())
+        .lines()
+        .map(|line| {
+            let mut words = line.split(' ');
+            let first = words.next().unwrap_or_default().to_owned();
+            let profile = words.skip_while(|w| *w != "--profile").nth(1);
+            (first, profile.map(str::to_owned))
+        })
+        .collect())
+}
+
+// A clean of another profile than the build's would leave a forged library or binary to be taken
+// for a built one.
+#[test]
+fn the_standards_rail_cleans_and_builds_in_its_own_profile_and_another_rail_in_cargo_s() {
+    let own = Some("standards".to_owned());
+    assert_eq!(
+        profiles_of("standards").unwrap(),
+        [("clean".to_owned(), own.clone()), ("build".to_owned(), own)]
+    );
+    assert_eq!(
+        profiles_of("xtask").unwrap(),
+        [("clean".to_owned(), None), ("build".to_owned(), None)]
+    );
+}
+
 // What a clean removed before the link was made is built again, but not forever.
 #[test]
 fn the_wrapper_builds_again_at_most_twice_when_what_cargo_named_is_gone() {

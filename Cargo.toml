@@ -187,3 +187,10 @@ debug = "line-tables-only"
 # holder is tens of megabytes: unoptimized, that hash is most of a test daemon's start.
 [profile.dev.package.bazhen-client]
 opt-level = 3
+
+# The standards checker's build, which `scripts/xtask.sh standards` alone uses: it parses every
+# source of the repository on one core, over a minute unoptimized. A profile of its own, so no other
+# build optimizes a crate for it: docs/standards/rust.md § Build profiles.
+[profile.standards]
+inherits = "dev"
+opt-level = 1

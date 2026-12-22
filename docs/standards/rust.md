@@ -855,6 +855,11 @@ The root `Cargo.toml` holds the profiles, and `ROOT_TABLES` in
   `cargo test` builds, dependencies too, so a `test` that differs from `dev` makes `cargo build`
   (`make build-holder`, the holder the containment tests start) and the tests build each crate
   twice.
+- **`standards`** is `dev` at opt-level 1, for the standards checker alone: only
+  `scripts/xtask.sh standards` builds with it. The checker parses every source of the repository on
+  one core: 70 s unoptimized, 14 s so. Its first run in a checkout, build included, takes about
+  26 s at 4 jobs, as it shares no dependency with the other rails' `dev` builds. An opt-level in
+  `dev` instead would slow every crate's first build to speed up one tool.
 - **`release`** builds the binaries `make build-*` builds: the ones `make dev` runs, and the ones
   the api, e2e, test-real and falsify suites run. nextest's own test binaries build the `dev`
   profile. `release` uses thin LTO over 16 codegen units, so cross-crate inlining happens with

@@ -57,8 +57,10 @@ pub const LICENSE: &str = "MIT OR Apache-2.0";
 /// at about two thirds of its memory cap; a `test` profile of its own would make `cargo build` and
 /// the tests build every crate twice. bazhen-client is optimized in `dev` too: every daemon start
 /// hashes the whole holder build with bazhen-client's SHA-256, and a debug holder is tens of
-/// megabytes, so unoptimized that hash is most of a test daemon's start. Any other table (a patch,
-/// a test profile) is refused.
+/// megabytes, so unoptimized that hash is most of a test daemon's start. `standards` is this
+/// checker's own, which only its rail builds: a minute quicker to run than in `dev`, whose crates
+/// every other build shares and so stay unoptimized. Any other table (a patch, a test profile) is
+/// refused.
 pub const ROOT_TABLES: &str = r#"
 [workspace]
 members = ["crates/*"]
@@ -90,6 +92,10 @@ debug = "line-tables-only"
 
 [profile.dev.package.bazhen-client]
 opt-level = 3
+
+[profile.standards]
+inherits = "dev"
+opt-level = 1
 "#;
 
 /// The tables a target is declared in, each of which could give it a harness of its own.
