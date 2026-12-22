@@ -52,23 +52,25 @@
 }
 
 /* The page may be in the other theme, whose tones are too faint on this one. */
-[data-terminal] .terminal-head .lamp[data-tone="neutral"] {
+[data-terminal] :is(.terminal-head, .tab-bar) .lamp[data-tone="neutral"] {
   --tone-solid: var(--color-terminal-dim);
 }
 
-[data-terminal] .terminal-head .lamp[data-tone="positive"] {
+[data-terminal] :is(.terminal-head, .tab-bar) .lamp[data-tone="positive"] {
   --tone-solid: var(--color-terminal-tone-positive);
 }
 
-[data-terminal] .terminal-head .lamp[data-tone="caution"] {
+[data-terminal] :is(.terminal-head, .tab-bar) .lamp[data-tone="caution"] {
   --tone-solid: var(--color-terminal-tone-caution);
 }
 
-[data-terminal] .terminal-head .lamp[data-tone="accent"] {
+[data-terminal] :is(.terminal-head, .tab-bar) .lamp[data-tone="accent"] {
   --tone-solid: var(--color-terminal-tone-accent);
 }
 
 /* Attention and danger are one red here; the lamp's shape tells them apart. */
-[data-terminal] .terminal-head .lamp:is([data-tone="attention"], [data-tone="danger"]) {
+[data-terminal]
+  :is(.terminal-head, .tab-bar)
+  .lamp:is([data-tone="attention"], [data-tone="danger"]) {
   --tone-solid: var(--color-terminal-tone-danger);
 }

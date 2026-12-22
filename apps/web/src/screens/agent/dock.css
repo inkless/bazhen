@@ -1,0 +1,201 @@
+/* The room is measured by its own width: Details and the rail take from it, not from the window. */
+.docked-room {
+  display: flex;
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+  container: docked-room / inline-size;
+}
+
+.docked-room-panes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.docked-room-main {
+  display: flex;
+  flex: 1 0 0;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 176px;
+}
+
+.dock[data-terminal] {
+  display: flex;
+  flex: 0 1 38%;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  min-block-size: 0;
+  border-block-start: var(--stroke-hairline) solid var(--color-terminal-line);
+  background: var(--color-terminal-bg);
+  color: var(--color-terminal-text);
+}
+
+.docked-room-panes[data-expanded="true"] > .dock[data-terminal] {
+  flex-basis: 66%;
+}
+
+.dock-move {
+  display: none;
+}
+
+/* Beside each other, neither terminal is usable in less. */
+@container docked-room (width >= 600px) {
+  .dock-move {
+    display: contents;
+  }
+
+  .docked-room-panes[data-position="right"] {
+    flex-direction: row;
+  }
+
+  .docked-room-panes[data-position="right"] > .docked-room-main {
+    min-inline-size: 260px;
+  }
+
+  .docked-room-panes[data-position="right"] > .dock[data-terminal] {
+    flex-basis: 42%;
+    border-block-start: 0;
+    border-inline-start: var(--stroke-hairline) solid var(--color-terminal-line);
+  }
+
+  .docked-room-panes[data-position="right"][data-expanded="true"] > .dock[data-terminal] {
+    flex-basis: 66%;
+  }
+}
+
+.agent-tabs[data-terminal],
+.dock-tabs,
+:is(.dock-tabs, .agent-tabs) > .tabs,
+:is(.dock-tabs, .agent-tabs) > .tabs > .tab-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.agent-tabs[data-terminal] {
+  background: var(--color-terminal-bg);
+}
+
+/* Beside its controls, the tabs would have no width left, so they take a line of their own. */
+.dock {
+  container: dock / inline-size;
+}
+
+@container dock (width < 600px) {
+  .dock-tabs .tab-bar {
+    flex-wrap: wrap;
+    padding-block: var(--space-6);
+  }
+
+  .dock-tabs .tab-bar .tab-list {
+    flex-basis: 100%;
+  }
+}
+
+.dock-tabs:has(+ .dock-empty) {
+  flex: none;
+}
+
+[data-terminal] .tab-bar {
+  flex: none;
+  box-sizing: border-box;
+  min-block-size: 42px;
+  padding-inline: var(--space-8);
+  border-block-end: var(--stroke-hairline) solid var(--color-terminal-line);
+  background: var(--color-terminal-head);
+  color: var(--color-terminal-muted);
+}
+
+[data-terminal] .tab {
+  border-radius: var(--radius-s);
+  color: var(--color-terminal-muted);
+}
+
+[data-terminal] .tab[data-hovered] {
+  background: var(--color-terminal-hover);
+}
+
+[data-terminal] .tab[data-selected],
+[data-terminal] .tab[data-selected][data-hovered] {
+  background: var(--color-terminal-raised);
+  color: var(--color-terminal-bright);
+}
+
+[data-terminal] .tab-close-named {
+  inset-inline-start: var(--space-8);
+  background: var(--color-terminal-head);
+}
+
+/* The page may be in the other theme, so the row's buttons take the terminal's colours. */
+[data-terminal] .tab-bar .button {
+  flex: none;
+  border-color: var(--color-terminal-line-strong);
+  color: var(--color-terminal-text);
+  white-space: nowrap;
+}
+
+[data-terminal] .tab-bar .button-quiet {
+  border-color: transparent;
+}
+
+[data-terminal] .tab-bar .button[data-hovered] {
+  background: var(--color-terminal-hover);
+}
+
+/* A phone's tabs pan rather than shrink: a finger can't read a cut name by resting on it. */
+.agent-tabs .tab-bar .tab-list {
+  flex: 1;
+}
+
+.agent-tabs .tab-bar .tab {
+  flex: none;
+  min-inline-size: 0;
+  max-inline-size: 60%;
+}
+
+.dock-new-slot {
+  flex: none;
+}
+
+.dock-gap {
+  flex: 1;
+}
+
+.dock-unlisted {
+  flex: none;
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+  white-space: nowrap;
+}
+
+[data-terminal] .dock-empty {
+  margin: 0;
+  padding: var(--space-12) 14px;
+  color: var(--color-terminal-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.shells-button {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+[data-terminal] .shells-button .toggle-button {
+  border-color: var(--color-terminal-line-strong);
+  color: var(--color-terminal-text);
+  white-space: nowrap;
+}
+
+[data-terminal] .shells-button .toggle-button[data-selected] {
+  border-color: var(--color-terminal-banner-positive-line);
+  background: var(--color-terminal-banner-positive-bg);
+  color: var(--color-terminal-banner-positive-text);
+}

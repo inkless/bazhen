@@ -4,6 +4,7 @@ import {
   ShellListFields,
   ShellListRow,
   ShellRow,
+  type TuiTheme,
   type ViewBody,
   ViewResponse,
 } from "@bazhen/protocol/web";
@@ -90,6 +91,15 @@ export function useShell(id: string): Async<ShellRow | null> {
 /** A shell as the person saw it: one since restarted refuses what is asked of it. */
 export type SeenShell = Pick<ShellListRow, "id" | "generation">;
 
+/** Where and how a shell opens; what is left out is the daemon's to choose. */
+export interface HowOpened {
+  /** The folder of a standalone one, or else the home folder. */
+  readonly cwd?: string;
+  /** The agent it opens beside, in that agent's folder, and closes with. */
+  readonly linkedAgentId?: string;
+  readonly theme?: TuiTheme;
+}
+
 export interface HowClosed {
   /** Records one that is closing as closed, though it may still run. */
   readonly force?: boolean;
@@ -131,8 +141,8 @@ export interface ShellActions {
   newKey(): string;
   /** A shell as it is now, its folder whole; rejects once it is closed. */
   read(id: string): Promise<ShellRow>;
-  /** Opens a standalone shell in `cwd`, or in the home folder, and gives its id. */
-  open(key: string, cwd?: string): Promise<string>;
+  /** Opens a shell and gives its id. */
+  open(key: string, how?: HowOpened): Promise<string>;
   /** Closes a shell; one with a program running that wasn't confirmed is refused as `busy`. */
   close(shell: SeenShell, key: string, how?: HowClosed): Promise<void>;
   /** Names a shell, or takes its name away for null. */
@@ -153,7 +163,7 @@ export function useShellActions(): ShellActions {
     return {
       newKey: () => client.newKey(),
       read: (id) => client.get(`/v1/views/shell?id=${encodeURIComponent(id)}`, shellRead),
-      open: (key, cwd) => post("/v1/shells", cwd === undefined ? {} : { cwd }, key),
+      open: (key, how = {}) => post("/v1/shells", how, key),
       close: async (shell, key, { force = false, confirmed = null } = {}) => {
         const body = {
           generation: shell.generation,

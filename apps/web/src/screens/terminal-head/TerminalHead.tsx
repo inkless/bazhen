@@ -12,10 +12,19 @@ export type TerminalHeadProps = {
   subtitle: string;
   /** Which other view drives the terminal, as the terminal says it; nothing when this one does. */
   driven?: ReactNode;
+  /** A control at its end. */
+  action?: ReactNode;
 };
 
 /** The strip over a terminal. It takes the terminal's colours, so it is drawn in `data-terminal`. */
-export const TerminalHead = ({ lamp, word, name, subtitle, driven = null }: TerminalHeadProps) => (
+export const TerminalHead = ({
+  lamp,
+  word,
+  name,
+  subtitle,
+  driven = null,
+  action,
+}: TerminalHeadProps) => (
   <header className="terminal-head">
     <Lamp state={lamp} />
     <h1 className="terminal-head-name" aria-label={`${name}, ${word}`}>
@@ -25,5 +34,6 @@ export const TerminalHead = ({ lamp, word, name, subtitle, driven = null }: Term
       {subtitle}
     </p>
     {driven !== null && <span className="terminal-head-driven">{driven}</span>}
+    {action}
   </header>
 );

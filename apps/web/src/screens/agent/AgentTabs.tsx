@@ -1,0 +1,105 @@
+import type { TuiTheme } from "@bazhen/protocol/web";
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
+import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
+import type { ReactNode } from "react";
+import { lampOf } from "../fleet/line.ts";
+import { ShellPane } from "../shells/ShellPane.tsx";
+import type { AgentSummary } from "./agent.ts";
+import { tabNames } from "./dock-shells.ts";
+import { type AgentShellsProps, ShellTab } from "./ShellDock.tsx";
+import "./dock.css";
+
+const AGENT = "agent";
+
+export type AgentTabsProps = Omit<AgentShellsProps, "onPick"> & {
+  agent: AgentSummary;
+  /** The agent's theme, which the tabs are drawn in. */
+  theme: TuiTheme;
+  /** Picks a shell, or the agent with null. */
+  onPick: (id: string | null) => void;
+  /** The agent's own terminal, drawn while no shell of it is picked. */
+  terminal: ReactNode;
+};
+
+/** On a phone: the agent and its shells as tabs, the picked one filling the screen. */
+export function AgentTabs({
+  agent,
+  theme,
+  shells,
+  unlisted,
+  picked,
+  onPick,
+  now,
+  closedAt,
+  pending,
+  onOffer,
+  onNew,
+  opening,
+  terminal,
+}: AgentTabsProps) {
+  // A phone has room for one name, and what runs says more than where.
+  const names = tabNames(
+    shells.map(({ id, label, foreground }) => ({ id, label: foreground?.command ?? label })),
+  );
+  const shown = shells.find(({ id }) => id === picked);
+  const { lamp, word } = lampOf({ ...agent, startPhase: agent.starting?.phase ?? null });
+  const own = (
+    <>
+      <Lamp state={lamp} />
+      <span className="tab-label">{agent.name}</span>
+      <span className="visually-hidden">{`, ${word}`}</span>
+    </>
+  );
+  return (
+    <div className="agent-tabs" data-terminal={theme}>
+      <Tabs
+        label="The agent and its shells"
+        items={[
+          { id: AGENT, label: own },
+          ...shells.map((shell) => ({
+            id: shell.id,
+            label: (
+              <ShellTab
+                shell={shell}
+                name={names.get(shell.id) ?? shell.label}
+                now={now}
+                closedAt={closedAt.get(shell.id)}
+              />
+            ),
+          })),
+        ]}
+        selected={shown?.id ?? AGENT}
+        onSelect={(id) => onPick(id === AGENT ? null : id)}
+        actions={
+          <>
+            {unlisted > 0 && <span className="dock-unlisted">{`${unlisted} more not shown`}</span>}
+            {onNew !== undefined && (
+              <Button
+                size="sm"
+                variant="quiet"
+                aria-label="New shell here"
+                isPending={opening}
+                onPress={onNew}
+              >
+                +
+              </Button>
+            )}
+          </>
+        }
+      >
+        {shown === undefined ? (
+          terminal
+        ) : (
+          <ShellPane
+            shell={shown}
+            now={now}
+            closedAt={closedAt.get(shown.id)}
+            pending={pending.has(shown.id)}
+            onOffer={onOffer}
+          />
+        )}
+      </Tabs>
+    </div>
+  );
+}

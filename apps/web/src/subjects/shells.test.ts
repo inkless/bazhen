@@ -106,7 +106,7 @@ describe("useShellActions", () => {
     const [actions] = seen;
     const shell = { id: "term/1", generation: 3 };
     const opened = await actions?.open("k1");
-    await actions?.open("k2", "/srv");
+    await actions?.open("k2", { cwd: "/srv" });
     await actions?.close(shell, "k3");
     await actions?.close(shell, "k4", { force: true });
     const restarted = await actions?.restart(shell, "k5");
@@ -122,6 +122,15 @@ describe("useShellActions", () => {
         { type: "act", path: path("restart"), body: { generation: 3 }, key: "k5" },
         { type: "act", path: path("restart"), body: { generation: 3, retype: true }, key: "k6" },
       ],
+    ]);
+  });
+
+  it("opens a shell beside an agent, in a theme", async () => {
+    const { fake, seen } = mount<ShellActions>(useShellActions);
+    const how = { linkedAgentId: wireId("agent", 1), theme: "light" } as const;
+    await seen[0]?.open("k1", how);
+    expect(fake.sent.filter((s) => s.type === "act")).toEqual([
+      { type: "act", path: "/v1/shells", body: how, key: "k1" },
     ]);
   });
 

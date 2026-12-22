@@ -315,7 +315,9 @@ segmented control's choice is a raised thumb on a `surface.rail` track instead.
   Under reduced motion it is at its edge as it opens, with no slide.
 - `Tabs` for a list shown one panel at a time, such as an agent's shells in a tabbed dock: arrow
   keys move between tabs, and only the selected tab's panel is drawn, so a hidden terminal never
-  streams.
+  streams. With `onClose` each tab has a × for a pointer; Delete closes the focused tab, once however long it is held, and a button
+  after the list closes the selected one for a screen reader, as a tab may hold no button. `actions`
+  are controls on the tabs' row.
 - `SegmentedControl` for two to five views of one thing, one chosen, each with an optional count.
   As `mode="tabs"` it switches panels and is a tab list, drawing only the selected panel; as
   `mode="radio"` it picks a value or filters a list and is a radio group.
