@@ -1,0 +1,180 @@
+.task-board {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.task-board-head {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  padding: var(--space-10) var(--space-16);
+  border-bottom: var(--stroke-hairline) solid var(--color-border);
+}
+
+.task-board-head h1 {
+  margin: 0;
+  font: var(--typography-display);
+  letter-spacing: var(--typography-display-letter-spacing);
+}
+
+/* As many projects as there are, their names as long as they come: the switch wraps in the head. */
+.task-board-head .segmented {
+  flex-wrap: wrap;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.task-board-head .segment {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.task-board-body {
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-16) var(--space-24);
+  box-sizing: border-box;
+}
+
+.task-section {
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.task-section > p {
+  margin: var(--space-6) var(--space-4) 0;
+}
+
+.task-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-16) var(--space-4) var(--space-6);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.task-section-head h2 {
+  margin: 0;
+  color: var(--color-text);
+  font: var(--typography-body-bold);
+  letter-spacing: var(--typography-body-bold-letter-spacing);
+}
+
+.task-section-count {
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--tone-subtle);
+  color: var(--tone-fg);
+  font: var(--typography-caption-bold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+}
+
+/* A person's to act on, so it stands out from the counts under it. */
+.task-section-count[data-tone="attention"] {
+  background: var(--tone-solid);
+  color: var(--tone-on-solid);
+}
+
+.task-rows {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-l);
+  list-style: none;
+}
+
+.task-rows > li + li {
+  border-top: var(--stroke-hairline) solid var(--color-border);
+}
+
+/* The title is over the line that says more; the age is beside both. Only the title is in the
+   link, which a pseudo-element stretches over the row. */
+.task-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-12);
+  min-height: var(--size-hit-min);
+  padding: var(--space-10) var(--space-12);
+  box-sizing: border-box;
+  background: var(--color-surface-raised);
+}
+
+.task-row:has(a:hover) {
+  background: var(--color-surface-hover);
+}
+
+.task-row:has(a:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.task-row-title {
+  overflow: hidden;
+  color: var(--color-text);
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.task-row-title:focus-visible {
+  outline: none;
+}
+
+a.task-row-title::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.task-row-under {
+  display: flex;
+  flex-wrap: wrap;
+  grid-row: 2;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  min-width: 0;
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.task-row-who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+  overflow-wrap: anywhere;
+}
+
+.task-row-says {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.task-row-age {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  font: var(--typography-caption);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
