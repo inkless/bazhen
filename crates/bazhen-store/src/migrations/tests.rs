@@ -359,3 +359,66 @@ fn finds_the_latest_closed_items_by_an_index_not_by_reading_every_item() {
     let reads_all: Vec<&String> = plan.iter().filter(|s| s.starts_with("SCAN")).collect();
     assert_eq!(reads_all, [] as [&String; 0], "{plan:?}");
 }
+
+#[test]
+fn dates_each_agent_s_last_state_change_from_its_latest_lamp_event_or_its_creation() {
+    crate::fixture::upgrades_through("2026-12-21-agent-state-changed");
+    let dir = crate::testing::TempDir::new("agent-state-changed");
+    let path = dir.db("bazhen.db");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-21-agent-state-changed")
+        .unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    let events = [
+        ("environment.registered", "environment", "env_1"),
+        ("agent.launched", "agent", "agent_1"),
+        ("agent.running", "agent", "agent_1"),
+        ("agent.activity", "agent", "agent_1"),
+        ("agent.renamed", "agent", "agent_1"),
+        ("agent.usage", "agent", "agent_1"),
+        ("agent.launched", "agent", "agent_3"),
+        ("agent.transcript_recorded", "agent", "agent_3"),
+        ("agent.signalled", "agent", "agent_3"),
+        ("agent.launched", "agent", "agent_4"),
+        ("agent.respawn_rejected", "agent", "agent_4"),
+    ];
+    for (id, (kind, entity, entity_id)) in (1_i64..).zip(events) {
+        db.execute(
+            "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+             SELECT ?, id, '2026-11-01T00:00:00.000Z', ?, ?, ?, 'system', '{}' FROM host",
+            (id, kind, entity, entity_id),
+        )
+        .unwrap();
+    }
+    db.execute_batch(
+        "INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, created_event_id, updated_event_id)
+         VALUES ('agent_1', 'env_1', 'codex', 'p', '/', 'running', 2, 6),
+           ('agent_2', 'env_1', 'codex', 'p', '/', 'closed', 1, 1),
+           ('agent_3', 'env_1', 'codex', 'p', '/', 'starting', 7, 9),
+           ('agent_4', 'env_1', 'codex', 'p', '/', 'exited', 10, 11);",
+    )
+    .unwrap();
+    drop(db);
+    drop(crate::Store::open(&path).unwrap());
+    let db = Connection::open(&path).unwrap();
+    let changed: Vec<(String, i64)> = db
+        .prepare("SELECT id, state_changed_event_id FROM agent_sessions ORDER BY id")
+        .unwrap()
+        .query_map((), |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        changed,
+        [
+            ("agent_1".to_owned(), 4),
+            ("agent_2".to_owned(), 1),
+            ("agent_3".to_owned(), 7),
+            ("agent_4".to_owned(), 11),
+        ]
+    );
+}

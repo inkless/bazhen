@@ -17,7 +17,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bazhen_protocol::views::{
-    BodyError, JsonObject, KEYS, KeysArgs, NEEDS_YOU, NeedsYouArgs, ViewBody,
+    AGENT_LIST, AgentListArgs, BodyError, JsonObject, KEYS, KeysArgs, NEEDS_YOU, NeedsYouArgs,
+    ViewBody,
 };
 use bazhen_store::{Kinds, Reads, ViewError, ViewerClass};
 use serde::Serialize;
@@ -74,6 +75,11 @@ const CORE: &[Spec] = &[
         name: KEYS,
         args: canonical::<KeysArgs>,
         build: keys::build,
+    },
+    Spec {
+        name: AGENT_LIST,
+        args: canonical::<AgentListArgs>,
+        build: agent_list,
     },
 ];
 
@@ -187,6 +193,17 @@ fn needs_you(
     let args = serde_json::from_value::<NeedsYouArgs>(Value::Object(args.clone()))
         .map_err(|_| BuildError::Args)?;
     body_of(&reads.needs_you(viewer, args, &inputs.kinds, &inputs.inbox)?)
+}
+
+fn agent_list(
+    reads: Reads<'_>,
+    _: &Inputs,
+    args: &JsonObject,
+    _: ViewerClass,
+) -> Result<ViewBody, BuildError> {
+    let args = serde_json::from_value::<AgentListArgs>(Value::Object(args.clone()))
+        .map_err(|_| BuildError::Args)?;
+    body_of(&reads.agent_list(args)?)
 }
 
 /// What starts a pass when state a view shows changes with no event: one the pass waits on, which

@@ -73,6 +73,7 @@ const COLUMNS_SINCE: &[(&str, &str)] = &[
     ("mailbox", "composed"),
     ("agent_sessions", "model"),
     ("agent_sessions", "permission_mode"),
+    ("agent_sessions", "state_changed_event_id"),
 ];
 const AGENT_FIELDS_SINCE: &[&str] = &["labels", "lastStartedAt", "model", "permissionMode"];
 const ATTENTION_FIELDS_SINCE: &[&str] = &["detail"];

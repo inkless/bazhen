@@ -1,0 +1,30 @@
+{
+  "$id": "AgentListGroup",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "agentIds": {
+      "items": {
+        "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "environmentId": {
+      "pattern": "^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "project": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "environmentId",
+    "project",
+    "agentIds"
+  ],
+  "type": "object"
+}

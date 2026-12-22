@@ -566,6 +566,9 @@ mod tests {
             "/v1/views/needs_you?open=1",
             "/v1/views/keys",
             "/v1/views/keys?closed=0",
+            "/v1/views/agents?ended=20&live=40",
+            "/v1/views/agents?live=30",
+            "/v1/views/agents?ended=220",
             "/v1/views/fleet",
             "/v1/views",
         ] {
@@ -582,6 +585,10 @@ mod tests {
             json!({ "fields": { "closedCount": 0 }, "lists": { "closed": [], "open": [] } });
         let keys =
             json!({ "fields": { "problemCount": 0 }, "lists": { "app": [], "problems": [] } });
+        let agents = json!({
+            "fields": { "endedCount": 0, "liveCount": 0 },
+            "lists": { "agents": [], "ended": [], "groups": [] }
+        });
         let refused = |status, error: &str| (status, Value::Null, json!(error));
         assert_eq!(
             answers,
@@ -591,6 +598,9 @@ mod tests {
                 refused(400, "invalid_request"),
                 refused(400, "invalid_request"),
                 (200, keys, Value::Null),
+                refused(400, "invalid_request"),
+                (200, agents, Value::Null),
+                refused(400, "invalid_request"),
                 refused(400, "invalid_request"),
                 refused(404, "not_found"),
                 (404, Value::Null, Value::Null),

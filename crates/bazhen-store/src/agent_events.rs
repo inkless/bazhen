@@ -168,6 +168,14 @@ pub(crate) fn project(
         ),
         AgentChange::Signalled(_) | AgentChange::Compacted(_) => Ok(()),
         AgentChange::Activity(activity) => {
+            let was: Option<Option<String>> = tx
+                .query_row(
+                    "SELECT json_extract(activity, '$.value') FROM activity_latest
+                     WHERE agent_session_id = ?",
+                    [id],
+                    |row| row.get(0),
+                )
+                .optional()?;
             tx.execute(
                 "INSERT INTO activity_latest (agent_session_id, activity, updated_event_id)
                  VALUES (?, ?, ?)
@@ -175,6 +183,9 @@ pub(crate) fn project(
                    updated_event_id = excluded.updated_event_id",
                 (id, serde_json::to_string(activity)?, int(at.id)?),
             )?;
+            if was.flatten().as_deref() != Some(activity.value.as_str()) {
+                state_changed(tx, at, id)?;
+            }
             Ok(())
         }
         AgentChange::Usage(usage) => {
@@ -200,7 +211,7 @@ pub(crate) fn project(
                 vec![("usage", Value::Null)],
                 vec![],
             )?;
-            forget_activity(tx, id)
+            forget_activity(tx, at, id)
         }
     }
 }
@@ -239,7 +250,7 @@ fn adopted(moving: &Moving<'_, '_>, payload: &AgentProcessAdopted) -> Result<(),
         vec![("usage", Value::Null)],
         columns,
     )?;
-    forget_activity(tx, id)
+    forget_activity(tx, moving.at, id)
 }
 
 fn respawned(moving: &Moving<'_, '_>, payload: &AgentRestarted) -> Result<(), AppendError> {
@@ -259,7 +270,7 @@ fn respawned(moving: &Moving<'_, '_>, payload: &AgentRestarted) -> Result<(), Ap
         agent,
         terminal,
     )?;
-    forget_activity_asked_before(tx, id)
+    forget_activity_asked_before(tx, moving.at, id)
 }
 
 fn relaunched(moving: &Moving<'_, '_>, payload: &AgentRestarted) -> Result<(), AppendError> {
@@ -358,6 +369,7 @@ fn launched(
         )
     };
     set("last_started_event_id", Value::Integer(event))?;
+    set("state_changed_event_id", Value::Integer(event))?;
     if let Some(by) = &payload.launched_by {
         set("launched_by", text(by.as_str()))?;
     }
@@ -441,7 +453,7 @@ fn relaunch_requested(
         ),
     )?;
     created_on(tx, terminal, payload.runtime.as_deref())?;
-    forget_activity(tx, id)
+    forget_activity(tx, at, id)
 }
 
 /// An agent's event being applied, which moves it and the terminal it is on.
@@ -487,7 +499,11 @@ impl Moving<'_, '_> {
         let state = state.ok_or_else(|| refuse(no_agent(id)))?;
         let from: AgentState = serde_json::from_value(serde_json::Value::String(state))?;
         let to = agent::next(from, event).map_err(|e| refuse(e.to_string()))?;
-        let agent = merged(vec![("state", text(to.as_str()))], agent);
+        let mut moved = vec![("state", text(to.as_str()))];
+        if to != from {
+            moved.push(("state_changed_event_id", Value::Integer(int(at.id)?)));
+        }
+        let agent = merged(moved, agent);
         update(tx, at, "agent_sessions", id, &agent)?;
         let Some(step) = step else {
             return Ok(());
@@ -694,18 +710,35 @@ fn delivered_prompt(tx: &Transaction<'_>, id: &str, hash: Option<&str>) -> Resul
 }
 
 /// A new or closed process says nothing yet: the last one's signal goes with it.
-fn forget_activity(tx: &Transaction<'_>, id: &str) -> Result<(), AppendError> {
-    tx.execute(
+fn forget_activity(tx: &Transaction<'_>, at: &At<'_>, id: &str) -> Result<(), AppendError> {
+    let forgot = tx.execute(
         "DELETE FROM activity_latest WHERE agent_session_id = ?",
         [id],
+    )?;
+    if forgot > 0 {
+        state_changed(tx, at, id)?;
+    }
+    Ok(())
+}
+
+/// What a list of agents draws the agent's lamp from changed at `at`: its state, or the value of
+/// what its harness says it is doing.
+fn state_changed(tx: &Transaction<'_>, at: &At<'_>, id: &str) -> Result<(), AppendError> {
+    tx.execute(
+        "UPDATE agent_sessions SET state_changed_event_id = ? WHERE id = ?",
+        (int(at.id)?, id),
     )?;
     Ok(())
 }
 
 /// The last process's signal goes as its respawn is recorded, but what the new process said once
 /// the respawn was asked for stays: its TUI can report before its start is recorded.
-fn forget_activity_asked_before(tx: &Transaction<'_>, id: &str) -> Result<(), AppendError> {
-    tx.execute(
+fn forget_activity_asked_before(
+    tx: &Transaction<'_>,
+    at: &At<'_>,
+    id: &str,
+) -> Result<(), AppendError> {
+    let forgot = tx.execute(
         "DELETE FROM activity_latest WHERE agent_session_id = ?1
            AND updated_event_id < coalesce(
              (SELECT max(id) FROM events
@@ -713,6 +746,9 @@ fn forget_activity_asked_before(tx: &Transaction<'_>, id: &str) -> Result<(), Ap
              updated_event_id + 1)",
         (id, AgentChange::RespawnRequested.name()),
     )?;
+    if forgot > 0 {
+        state_changed(tx, at, id)?;
+    }
     Ok(())
 }
 
