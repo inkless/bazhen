@@ -77,6 +77,8 @@ pub struct Options {
     pub run: Arc<dyn RunPort>,
     /// The daemon's queue, which the channel waits on when it is full.
     pub events: mpsc::Sender<Event>,
+    /// Called as what [`Channel::installing`] says changes.
+    pub installing_changed: Box<dyn Fn() + Send + Sync>,
     /// The first wait before connecting again, [`FIRST_RETRY`] but in tests.
     pub first_retry: Duration,
 }
@@ -97,7 +99,35 @@ struct Shared {
     wanted: Notify,
     /// Each session picked up again, as it is asked and as it ends.
     reloads: mpsc::UnboundedSender<Reload>,
+    installing: std::sync::Mutex<Option<String>>,
+    installing_changed: Box<dyn Fn() + Send + Sync>,
     stop: CancellationToken,
+}
+
+impl Shared {
+    fn installing(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.installing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+/// An install under way, which [`Channel::installing`] tells of until this is dropped.
+struct Installing<'a>(&'a Shared);
+
+impl<'a> Installing<'a> {
+    fn begin(shared: &'a Shared, doing: &str) -> Self {
+        *shared.installing() = Some(doing.to_owned());
+        (shared.installing_changed)();
+        Self(shared)
+    }
+}
+
+impl Drop for Installing<'_> {
+    fn drop(&mut self) {
+        *self.0.installing() = None;
+        (self.0.installing_changed)();
+    }
 }
 
 /// A handle to the channel. It connects on first use, or at once when an agent is bound, and ends
@@ -319,6 +349,8 @@ impl Channel {
             link: watch::Sender::new(Link::default()),
             wanted: Notify::new(),
             reloads,
+            installing: std::sync::Mutex::default(),
+            installing_changed: options.installing_changed,
             stop,
         });
         let driver = Driver {
@@ -342,6 +374,12 @@ impl Channel {
         if !up && !(self.shared.bound)().is_empty() {
             self.shared.wanted.notify_one();
         }
+    }
+
+    /// What the harness's start command installs now, as [`Install::doing`] words it, while a
+    /// start that installs first runs.
+    pub(crate) fn installing(&self) -> Option<String> {
+        self.shared.installing().clone()
     }
 
     /// Whether a connection is up.
@@ -590,6 +628,7 @@ impl Driver {
             }
             None => (START_TIMEOUT, String::new()),
         };
+        let _installing = install.map(|install| Installing::begin(&self.shared, &install.doing));
         let failed = |why: &str| ChannelError {
             kind: ChannelErrorKind::Failed,
             message: format!("`{command}` didn't start the server{during}: {why}"),
@@ -801,7 +840,10 @@ mod tests {
     use serde_json::json;
     use std::collections::VecDeque;
     use std::path::Path;
+    use std::sync::atomic::AtomicUsize;
     use tokio::net::UnixListener;
+    use tokio::sync::Semaphore;
+    use tokio::task::JoinHandle;
     use tokio_tungstenite::tungstenite::Message;
 
     /// Long enough for any test in paused time, where waiting costs nothing.
@@ -933,6 +975,8 @@ mod tests {
     struct Starts {
         ran: std::sync::Mutex<Vec<(Vec<String>, Duration, Instant)>>,
         then: Box<Then>,
+        /// A run ends once it can take a permit: a test takes the one there is to hold it open.
+        ends: Semaphore,
     }
 
     impl RunPort for Starts {
@@ -944,7 +988,10 @@ mod tests {
             let mut ran = self.ran.lock().unwrap();
             ran.push((argv.to_vec(), timeout, Instant::now()));
             let outcome = (self.then)();
-            Box::pin(async move { outcome })
+            Box::pin(async move {
+                let _end = self.ends.acquire().await;
+                outcome
+            })
         }
     }
 
@@ -978,6 +1025,8 @@ mod tests {
         channel: Channel,
         events: mpsc::Receiver<Event>,
         starts: Arc<Starts>,
+        /// How often the channel said that what it installs changed.
+        changes: Arc<AtomicUsize>,
         stop: CancellationToken,
         tasks: TaskTracker,
     }
@@ -1039,7 +1088,10 @@ mod tests {
         let starts = Arc::new(Starts {
             ran: std::sync::Mutex::default(),
             then,
+            ends: Semaphore::new(1),
         });
+        let changes = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&changes);
         let stop = CancellationToken::new();
         let tasks = TaskTracker::new();
         let options = Options {
@@ -1050,6 +1102,9 @@ mod tests {
             bound,
             run: Arc::clone(&starts) as Arc<dyn RunPort>,
             events: sender,
+            installing_changed: Box::new(move || {
+                counted.fetch_add(1, Ordering::Relaxed);
+            }),
             first_retry: FIRST_RETRY,
         };
         let channel = Channel::start(options, &tasks, stop.clone());
@@ -1057,6 +1112,7 @@ mod tests {
             channel,
             events,
             starts,
+            changes,
             stop,
             tasks,
         }
@@ -1240,6 +1296,87 @@ mod tests {
             let broken = |done: &Path| std::os::unix::fs::symlink("gone", done).unwrap();
             let [_, (given, _)] = starts_installing(&dir, broken).await;
             assert_eq!(given, START_TIMEOUT);
+        }));
+    }
+
+    /// A channel whose start command, held open, installs `current` in `dir` first, and what its
+    /// request came to, once the command runs.
+    async fn installing(dir: &TempDir, then: Box<Then>) -> (Rig, JoinHandle<bool>) {
+        let install = Install {
+            done: dir.path().join("current").display().to_string(),
+            within: Duration::from_secs(600),
+            doing: "unpacking it".to_owned(),
+        };
+        let rig = rig_installing(dir, Box::new(Vec::new), then, 64, Some(install));
+        let asked = asked_held(&rig).await;
+        (rig, asked)
+    }
+
+    /// Asks for a connection, holding the command that starts the server open once it runs:
+    /// whether the request was answered.
+    async fn asked_held(rig: &Rig) -> JoinHandle<bool> {
+        assert_eq!(rig.starts.ends.forget_permits(1), 1);
+        let channel = rig.channel.clone();
+        let request = async move { channel.request("work", json!({})).await.is_ok() };
+        let asked = rig.tasks.spawn(request);
+        while rig.ran().is_empty() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        asked
+    }
+
+    /// What the channel says it installs, and how often it said that changed.
+    fn told_installing(rig: &Rig) -> (Option<String>, usize) {
+        (
+            rig.channel.installing(),
+            rig.changes.load(Ordering::Relaxed),
+        )
+    }
+
+    #[test]
+    fn says_what_a_start_installs_until_its_command_ends_however_it_ends() {
+        let dir = TempDir::new("channel-installing");
+        paused().block_on(within(LIMIT, async {
+            for code in [0, 1] {
+                let then = Box::new(move || Ok(exited(Some(code), "")));
+                let (rig, asked) = installing(&dir, then).await;
+                let during = told_installing(&rig);
+                rig.starts.ends.add_permits(1);
+                assert!(!asked.await.unwrap(), "no server listens");
+                assert_eq!(
+                    (during, told_installing(&rig)),
+                    ((Some("unpacking it".to_owned()), 1), (None, 2)),
+                    "exit {code}"
+                );
+            }
+        }));
+    }
+
+    #[test]
+    fn says_it_installs_nothing_once_the_daemon_stops_mid_install() {
+        let dir = TempDir::new("channel-installing-stopped");
+        paused().block_on(within(LIMIT, async {
+            let (rig, asked) = installing(&dir, never_started()).await;
+            let during = told_installing(&rig);
+            rig.stop.cancel();
+            assert!(!asked.await.unwrap());
+            assert_eq!(
+                (during, told_installing(&rig)),
+                ((Some("unpacking it".to_owned()), 1), (None, 2))
+            );
+        }));
+    }
+
+    #[test]
+    fn says_it_installs_nothing_while_a_start_with_nothing_to_install_runs() {
+        let dir = TempDir::new("channel-installing-none");
+        paused().block_on(within(LIMIT, async {
+            let rig = rig(&dir, vec![], never_started());
+            let asked = asked_held(&rig).await;
+            let during = told_installing(&rig);
+            rig.starts.ends.add_permits(1);
+            assert!(!asked.await.unwrap());
+            assert_eq!((during, told_installing(&rig)), ((None, 0), (None, 0)));
         }));
     }
 
@@ -1977,6 +2114,8 @@ mod tests {
                 link: watch::Sender::new(Link::default()),
                 wanted: Notify::new(),
                 reloads: mpsc::unbounded_channel().0,
+                installing: std::sync::Mutex::default(),
+                installing_changed: Box::new(|| {}),
                 stop: CancellationToken::new(),
             });
             let channel = Channel {

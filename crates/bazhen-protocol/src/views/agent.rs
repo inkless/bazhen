@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::{NeedRow, stepped};
 use crate::agents::{
     Activity, Agent, AgentCommand, AgentState, ExitStatus, ExternalRef, HarnessId, Headline,
-    PermissionMode, Usage,
+    PermissionMode, StartDetail, Usage,
 };
 use crate::ids::{AgentId, EnvironmentId, ObservedId, TerminalId};
 use crate::names::{LabelWord, ModelName, Role};
@@ -175,6 +175,11 @@ pub struct AgentCard {
     pub start_requested_at: Option<String>,
     #[cfg_attr(
         feature = "schema",
+        schemars(with = "crate::schema::Required<StartDetail>")
+    )]
+    pub starting: Option<StartDetail>,
+    #[cfg_attr(
+        feature = "schema",
         schemars(with = "crate::schema::Required<crate::schema::Timestamp>")
     )]
     pub last_started_at: Option<String>,
@@ -258,6 +263,7 @@ impl AgentCard {
             labels,
             prompt_changed,
             start_requested_at,
+            starting,
             last_started_at,
         } = agent;
         let live = AgentLive {
@@ -295,6 +301,7 @@ impl AgentCard {
             labels,
             prompt_changed,
             start_requested_at,
+            starting,
             last_started_at,
         };
         (card, live)

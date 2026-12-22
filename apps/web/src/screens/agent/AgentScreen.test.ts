@@ -39,6 +39,17 @@ describe("AgentScreen", () => {
     expect([heading(), text(".agent-well-title")]).toEqual(["lark-3, needs you", "Starting."]);
   });
 
+  it("says what a start installs, and that it can take minutes, in the harness's words", () => {
+    const { fake, text, heading } = screen();
+    const starting = { phase: "installing", doing: "unpacking its server" } as const;
+    act(() => fake.view(1, agentBody({ card: { ...STARTING, starting } })));
+    expect([heading(), text(".agent-well-title"), text(".agent-well-next")]).toEqual([
+      "lark-3, installing",
+      "Installing.",
+      "First it is unpacking its server. That happens once, and can take a few minutes.",
+    ]);
+  });
+
   it("says so for an agent it can't read", () => {
     const { fake, text } = screen();
     const body = agentBody();

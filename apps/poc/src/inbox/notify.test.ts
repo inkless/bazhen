@@ -37,6 +37,7 @@ const reviewer: Agent = {
   promptChanged: false,
   labels: {},
   startRequestedAt: null,
+  starting: null,
   lastStartedAt: null,
   model: null,
   permissionMode: null,

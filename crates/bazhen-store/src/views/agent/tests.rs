@@ -1,4 +1,4 @@
-use bazhen_protocol::agents::HarnessId;
+use bazhen_protocol::agents::{HarnessId, StartDetail, StartPhase};
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::mail::AttentionAction;
 use bazhen_protocol::shells::{TerminalState, TuiTheme};
@@ -31,6 +31,14 @@ impl AgentView for Plain {
 
     fn listening(&self, _: &Listener<'_>) -> bool {
         false
+    }
+
+    /// Only Codex's starts install first.
+    fn starting(&self, harness: HarnessId) -> Option<StartDetail> {
+        (harness == HarnessId::Codex).then(|| StartDetail {
+            phase: StartPhase::Installing,
+            doing: "unpacking it".to_owned(),
+        })
     }
 }
 
@@ -605,4 +613,28 @@ fn keeps_a_body_with_every_list_full_and_every_field_at_its_longest_under_half_w
         .map(|(list, rows)| (list, rows.to_string().len()))
         .collect();
     assert!(bytes < BODY_SERVED_MAX / 2, "{bytes}: {each:?}");
+}
+
+#[test]
+fn says_what_a_start_is_doing_in_its_harnesss_words_until_its_terminal_runs() {
+    let f = Fixture::new("agent-starting");
+    let said = [
+        (1, "codex", "creating"),
+        (2, "codex", "running"),
+        (3, "claude-code", "creating"),
+    ]
+    .map(|(n, harness, terminal)| {
+        let agent = f.agent(n, "p", "starting");
+        let own = f.shell(n, &agent, terminal);
+        f.sql(&format!(
+            "UPDATE agent_sessions SET harness = '{harness}', terminal_id = '{own}'
+               WHERE id = '{agent}'"
+        ));
+        let page = f.page_of(&agent, 0).unwrap();
+        page.lists.agent[0]
+            .starting
+            .as_ref()
+            .map(|s| s.doing.clone())
+    });
+    assert_eq!(said, [Some("unpacking it".to_owned()), None, None]);
 }

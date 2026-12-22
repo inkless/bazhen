@@ -39,6 +39,7 @@
               "total": 0,
               "busy": 0
             },
+            "startPhase": "installing",
             "startOverdueAt": "2026-12-14T10:00:04.000Z",
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -61,6 +62,7 @@
               "total": 1,
               "busy": 1
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -80,6 +82,7 @@
               "total": 2,
               "busy": 0
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -102,6 +105,7 @@
               "total": 0,
               "busy": 1
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -121,6 +125,7 @@
               "total": 1,
               "busy": 0
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -143,6 +148,7 @@
               "total": 2,
               "busy": 1
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -162,6 +168,7 @@
               "total": 0,
               "busy": 0
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -184,6 +191,7 @@
               "total": 1,
               "busy": 1
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -203,6 +211,7 @@
               "total": 2,
               "busy": 0
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -227,6 +236,7 @@
               "total": 0,
               "busy": 0
             },
+            "startPhase": "installing",
             "startOverdueAt": "2026-12-14T10:00:04.000Z",
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -249,6 +259,7 @@
               "total": 1,
               "busy": 1
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -268,6 +279,7 @@
               "total": 2,
               "busy": 0
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -290,6 +302,7 @@
               "total": 0,
               "busy": 1
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -309,6 +322,7 @@
               "total": 1,
               "busy": 0
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -331,6 +345,7 @@
               "total": 2,
               "busy": 1
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -350,6 +365,7 @@
               "total": 0,
               "busy": 0
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -372,6 +388,7 @@
               "total": 1,
               "busy": 1
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -391,6 +408,7 @@
               "total": 2,
               "busy": 0
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -442,6 +460,7 @@
               "busy": 0
             },
             "startOverdueAt": "2026-12-14T10:00:04.000Z",
+            "startPhase": "installing",
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -464,6 +483,7 @@
               "busy": 1
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
@@ -483,6 +503,7 @@
               "busy": 0
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -505,6 +526,7 @@
               "busy": 1
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
@@ -524,6 +546,7 @@
               "busy": 0
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -546,6 +569,7 @@
               "busy": 1
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
@@ -565,6 +589,7 @@
               "busy": 0
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -587,6 +612,7 @@
               "busy": 1
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
@@ -606,6 +632,7 @@
               "busy": 0
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -630,6 +657,7 @@
               "busy": 0
             },
             "startOverdueAt": "2026-12-14T10:00:04.000Z",
+            "startPhase": "installing",
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -652,6 +680,7 @@
               "busy": 1
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
@@ -671,6 +700,7 @@
               "busy": 0
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -693,6 +723,7 @@
               "busy": 1
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
@@ -712,6 +743,7 @@
               "busy": 0
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -734,6 +766,7 @@
               "busy": 1
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
@@ -753,6 +786,7 @@
               "busy": 0
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -775,6 +809,7 @@
               "busy": 1
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
@@ -794,6 +829,7 @@
               "busy": 0
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -861,6 +897,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": "2026-12-14T10:00:04.000Z",
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -898,6 +935,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -927,6 +965,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -964,6 +1003,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -993,6 +1033,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -1030,6 +1071,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -1059,6 +1101,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -1096,6 +1139,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -1125,6 +1169,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -1164,6 +1209,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": "2026-12-14T10:00:04.000Z",
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -1201,6 +1247,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -1230,6 +1277,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -1267,6 +1315,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -1296,6 +1345,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -1333,6 +1383,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -1362,6 +1413,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -1399,6 +1451,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
@@ -1428,6 +1481,7 @@
                 ]
               }
             },
+            "startPhase": null,
             "startOverdueAt": null,
             "headline": {
               "text": "Fleet view: builder and tests",
@@ -1499,6 +1553,7 @@
               "busy": 0
             },
             "startOverdueAt": "2026-12-14T10:00:04.000Z",
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -1521,6 +1576,7 @@
               "busy": 1
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
@@ -1540,6 +1596,7 @@
               "busy": 0
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -1562,6 +1619,7 @@
               "busy": 1
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
@@ -1581,6 +1639,7 @@
               "busy": 0
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -1603,6 +1662,7 @@
               "busy": 1
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
@@ -1622,6 +1682,7 @@
               "busy": 0
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -1644,6 +1705,7 @@
               "busy": 1
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
@@ -1663,6 +1725,7 @@
               "busy": 0
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -1687,6 +1750,7 @@
               "busy": 0
             },
             "startOverdueAt": "2026-12-14T10:00:04.000Z",
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -1709,6 +1773,7 @@
               "busy": 1
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
@@ -1728,6 +1793,7 @@
               "busy": 0
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -1750,6 +1816,7 @@
               "busy": 1
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
@@ -1769,6 +1836,7 @@
               "busy": 0
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -1791,6 +1859,7 @@
               "busy": 1
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
@@ -1810,6 +1879,7 @@
               "busy": 0
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"
@@ -1832,6 +1902,7 @@
               "busy": 1
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
@@ -1851,6 +1922,7 @@
               "busy": 0
             },
             "startOverdueAt": null,
+            "startPhase": null,
             "headline": {
               "text": "Fleet view: builder and tests",
               "at": "2026-12-14T10:00:00.000Z"

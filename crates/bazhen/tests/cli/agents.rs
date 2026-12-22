@@ -97,6 +97,27 @@ fn lists_the_live_agents_each_led_by_its_name_or_its_id_and_says_when_none_runs(
 }
 
 #[test]
+fn says_what_a_start_is_doing_beside_its_state() -> Res<()> {
+    let s = Scene::new()?;
+    let starting = json!({ "phase": "installing", "doing": "unpacking it" });
+    state(
+        &s,
+        json!({ "agents": [
+        agent(AGENT, "dev-27", json!({ "state": "starting", "starting": starting })),
+        agent(OTHER, "dev-28", json!({ "state": "starting" })),
+    ] }),
+    )?;
+    assert_eq!(
+        s.bazhen(&["agents"])?.stdout,
+        format!(
+            "dev-27  {AGENT}  codex  starting (installing)  bazhen  /work\n\
+             dev-28  {OTHER}  codex  starting  bazhen  /work\n"
+        )
+    );
+    Ok(())
+}
+
+#[test]
 fn shows_each_agents_latest_signal_with_its_age_and_its_headline_under_it() -> Res<()> {
     let s = Scene::new()?;
     state(

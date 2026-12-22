@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use bazhen_core::agent::offered_commands;
 use bazhen_protocol::agents::{
-    Activity, ActivityValue, Agent, AgentState, ExitStatus, ExternalRef, HarnessId, Headline, Usage,
+    Activity, ActivityValue, Agent, AgentState, ExitStatus, ExternalRef, HarnessId, Headline,
+    StartDetail, Usage,
 };
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{Attention, AttentionAction, AttentionKind, AttentionState};
@@ -32,6 +33,8 @@ pub trait AgentView {
     fn themes(&self, harness: HarnessId) -> Vec<TuiTheme>;
     /// Whether mail sent to a running agent reaches it now with nothing else happening.
     fn listening(&self, agent: &Listener<'_>) -> bool;
+    /// What a start on `harness` not yet answered is doing now, if it has anything to say.
+    fn starting(&self, harness: HarnessId) -> Option<StartDetail>;
 }
 
 /// What the snapshot of the items for the human needs of the daemon: what the human can do about
@@ -319,6 +322,9 @@ fn agent(
         labels,
         // A restart files again the prompt the agent was launched with, so none differs.
         prompt_changed: false,
+        starting: start_unsettled(state, terminal_state)
+            .then(|| agents.starting(harness))
+            .flatten(),
         start_requested_at,
         last_started_at: row.last_started_at,
         external_ref,

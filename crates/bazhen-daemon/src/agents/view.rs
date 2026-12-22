@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use bazhen_harness::{Harness, Listen};
 use bazhen_protocol::agents::ActivityValue;
-use bazhen_protocol::agents::HarnessId;
+use bazhen_protocol::agents::{HarnessId, StartDetail, StartPhase};
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{AgentView, Evidence, Listener};
 
@@ -68,6 +68,14 @@ impl AgentView for AgentsView {
                 bound: agent.bound,
                 held: hooks.follows.held(agent.id),
             })
+        })
+    }
+
+    fn starting(&self, harness: HarnessId) -> Option<StartDetail> {
+        let doing = self.agents.channel(harness).ok()??.installing()?;
+        Some(StartDetail {
+            phase: StartPhase::Installing,
+            doing,
         })
     }
 }

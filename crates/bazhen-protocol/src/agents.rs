@@ -351,6 +351,33 @@ pub struct Headline {
     pub at: String,
 }
 
+/// What a start is doing before its terminal runs, where that may take minutes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum StartPhase {
+    /// Its harness installs what it runs on first, once for every agent on it.
+    Installing,
+}
+
+impl StartPhase {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Installing => "installing",
+        }
+    }
+}
+
+/// A start's phase, and what its harness is doing in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "StartDetail")]
+pub struct StartDetail {
+    pub phase: StartPhase,
+    /// In the harness's words, as they follow "while".
+    pub doing: String,
+}
+
 fn dark() -> TuiTheme {
     TuiTheme::Dark
 }
@@ -445,6 +472,10 @@ pub struct Agent {
         schemars(with = "Option<crate::schema::Timestamp>")
     )]
     pub start_requested_at: Option<String>,
+    /// What the start it waits on is doing; null for one with nothing to say, and with no such
+    /// start. No event tells of a change.
+    #[serde(default)]
+    pub starting: Option<StartDetail>,
     /// When it last started: its launch, or the answer to its last respawn or relaunch that took,
     /// whichever came last. Not its first launch: a respawn its runtime answered sets it again,
     /// and one refused leaves it. A database upgraded from a daemon older than it dates it from
@@ -930,6 +961,7 @@ crate::object::objects!(
     UsageLimit,
     Usage,
     Headline,
+    StartDetail,
     Agent,
     StateSnapshot,
     FleetSignal,

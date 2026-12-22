@@ -22,7 +22,7 @@ use bazhen_protocol::views::{
     NeedsYouArgs, RECENT_FOLDERS, RecentFoldersArgs, SHELL, SHELL_LIST, ShellArgs, ShellListArgs,
     ViewBody,
 };
-use bazhen_store::{AgentSources, Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
+use bazhen_store::{AgentSources, AgentView, Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -245,6 +245,20 @@ fn build(
     }
 }
 
+/// The core's view `name` with `args`, for the owner.
+#[cfg(test)]
+pub(crate) fn built(
+    reader: &Reader,
+    name: &str,
+    inputs: &Inputs,
+    args: &Value,
+) -> Result<ViewBody, BuildError> {
+    let spec = CORE.iter().find(|spec| spec.name == name);
+    let (spec, args) = spec.zip(args.as_object()).ok_or(BuildError::Args)?;
+    let args = (spec.args)(args).ok_or(BuildError::Args)?;
+    build(reader, *spec, inputs, &args, ViewerClass::Owner)?.1
+}
+
 /// `args` as `A` reads them and writes them back, every field named; none for args it refuses or
 /// one it doesn't take.
 pub(crate) fn canonical<A: DeserializeOwned + Serialize>(args: &JsonObject) -> Option<JsonObject> {
@@ -316,13 +330,14 @@ fn needs_you(
 
 fn agent_list(
     reads: Reads<'_>,
-    _: &Inputs,
+    inputs: &Inputs,
     args: &JsonObject,
     _: ViewerClass,
 ) -> Result<ViewBody, BuildError> {
     let args = serde_json::from_value::<AgentListArgs>(Value::Object(args.clone()))
         .map_err(|_| BuildError::Args)?;
-    body_of(&reads.agent_list(args)?)
+    let agents = inputs.agents.as_ref().map(crate::agents::Agents::view);
+    body_of(&reads.agent_list(args, agents.as_ref().map(|agents| agents as &dyn AgentView))?)
 }
 
 fn agent(

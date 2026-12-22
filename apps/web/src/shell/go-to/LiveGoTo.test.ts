@@ -127,6 +127,7 @@ const agent = (n: number, over: Partial<AgentListRow> = {}): AgentListRow => ({
   needsYou: false,
   shells: { total: 0, busy: 0 },
   startOverdueAt: null,
+  startPhase: null,
   headline: null,
   stateChangedAt: "2026-12-20T10:00:00.000Z",
   contextUsedPercent: null,

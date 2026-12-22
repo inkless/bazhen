@@ -832,6 +832,13 @@ mod tests {
         fn listening(&self, _: &crate::Listener<'_>) -> bool {
             false
         }
+
+        fn starting(
+            &self,
+            _: bazhen_protocol::agents::HarnessId,
+        ) -> Option<bazhen_protocol::agents::StartDetail> {
+            None
+        }
     }
 
     #[test]

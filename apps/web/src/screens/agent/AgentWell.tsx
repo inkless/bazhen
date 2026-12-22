@@ -14,7 +14,7 @@ export type AgentWellProps = Pick<AgentHeadProps, "agent"> & {
 /** An agent's head over its live terminal, or over why there is none to show. */
 export function AgentWell({ agent, theme, terminal }: AgentWellProps) {
   const never = withoutTerminal(agent.state);
-  const without = never ?? noTerminalYet(agent.state);
+  const without = never ?? noTerminalYet(agent);
   const head = (driven: ReactNode) => <AgentHead agent={agent} driven={driven} />;
   if (terminal !== null && never === null) {
     return (

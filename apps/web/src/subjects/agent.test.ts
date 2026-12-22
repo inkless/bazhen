@@ -44,6 +44,7 @@ const CARD = {
   labels: {},
   promptChanged: false,
   startRequestedAt: null,
+  starting: null,
   lastStartedAt: null,
 };
 const LIVE = { id: ID, activity: null, usage: null, listening: false };

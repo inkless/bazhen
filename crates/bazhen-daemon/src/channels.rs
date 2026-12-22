@@ -55,13 +55,14 @@ pub(crate) fn start(
     tracker: &TaskTracker,
     stop: &CancellationToken,
 ) {
-    start_retrying(shared, run, tracker, stop, FIRST_RETRY);
+    let run = Arc::clone(run) as Arc<dyn RunPort>;
+    start_retrying(shared, &run, tracker, stop, FIRST_RETRY);
 }
 
 /// [`start`], each channel first waiting `first_retry` to connect again once a connection ends.
 fn start_retrying(
     shared: &Shared,
-    run: &Arc<Commands>,
+    run: &Arc<dyn RunPort>,
     tracker: &TaskTracker,
     stop: &CancellationToken,
     first_retry: Duration,
@@ -80,11 +81,13 @@ fn start_retrying(
         };
         let (events, told) = mpsc::channel(QUEUE);
         let store = shared.store.clone();
+        let nudge = shared.hooks.approvals.nudge.clone();
         let options = Options {
             session,
             bound: Box::new(move || bound(&store, harness)),
-            run: Arc::clone(run) as Arc<dyn RunPort>,
+            run: Arc::clone(run),
             events,
+            installing_changed: Box::new(move || nudge.nudge()),
             first_retry,
         };
         channels.push((harness, Channel::start(options, tracker, stop.clone())));

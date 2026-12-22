@@ -572,6 +572,33 @@ fn reads_where_a_respawn_or_relaunch_cut_short_left_the_agent() -> Res<()> {
     Ok(())
 }
 
+#[test]
+fn says_what_a_launch_or_respawn_cut_short_is_doing_in_its_harnesss_words() -> Res<()> {
+    let s = Scene::new()?;
+    let starting = agent(
+        AGENT,
+        "reviewer",
+        json!({
+            "state": "starting", "generation": 4, "terminalId": TERM,
+            "startRequestedAt": "2026-12-06T11:00:00Z",
+            "starting": { "phase": "installing", "doing": "unpacking its server" },
+        }),
+    );
+    let respawn = cut_short(&s, "respawn", &[], &starting, Ok(answered()))?;
+    let so_far = json!({ "agentId": AGENT, "terminalId": TERM, "eventIds": [1] });
+    s.daemon
+        .answer_after_cutting::<agents::LaunchAgentResponse>(LAUNCH, so_far)?;
+    s.daemon.answer::<agents::StateSnapshot>(
+        "GET /v1/state",
+        snapshot(json!({ "agents": [starting] })),
+    )?;
+    let launch = s.bazhen(&["agents", "launch", "codex", "--name", "reviewer"])?;
+    let said = starting_still(&format!("reviewer ({AGENT})"))
+        .replace(" still:", " still, unpacking its server:");
+    assert_eq!([respawn.stderr, launch.stderr], [said.clone(), said]);
+    Ok(())
+}
+
 /// Not started again, at the generation it was sent at: it may be queued behind the agent's
 /// turn, or its call broke off before the daemon had it, so it isn't called failed, nor sent
 /// again, which would run a start that failed a second time.

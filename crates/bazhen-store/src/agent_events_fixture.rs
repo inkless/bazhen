@@ -22,7 +22,7 @@ use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 
-use bazhen_protocol::agents::{ActivityValue, HarnessId};
+use bazhen_protocol::agents::{ActivityValue, HarnessId, StartDetail};
 use bazhen_protocol::mail::{AttentionAction, AttentionKind};
 use bazhen_protocol::shells::TuiTheme;
 
@@ -75,7 +75,13 @@ const COLUMNS_SINCE: &[(&str, &str)] = &[
     ("agent_sessions", "permission_mode"),
     ("agent_sessions", "state_changed_event_id"),
 ];
-const AGENT_FIELDS_SINCE: &[&str] = &["labels", "lastStartedAt", "model", "permissionMode"];
+const AGENT_FIELDS_SINCE: &[&str] = &[
+    "labels",
+    "lastStartedAt",
+    "model",
+    "permissionMode",
+    "starting",
+];
 const ATTENTION_FIELDS_SINCE: &[&str] = &["detail"];
 /// The agents' fields that mean otherwise since the TypeScript store answered, each with what every
 /// agent has now: a restart files again the prompt the agent was launched with, so none differs.
@@ -111,6 +117,10 @@ impl AgentView for FixtureView {
 
     fn listening(&self, agent: &Listener<'_>) -> bool {
         agent.activity == Some(ActivityValue::Idle)
+    }
+
+    fn starting(&self, _: HarnessId) -> Option<StartDetail> {
+        None
     }
 }
 
@@ -520,6 +530,10 @@ impl AgentView for Asked {
         let asked = (agent.id.as_str().to_owned(), agent.bound);
         self.0.lock().unwrap().push(asked);
         FixtureView.listening(agent)
+    }
+
+    fn starting(&self, harness: HarnessId) -> Option<StartDetail> {
+        FixtureView.starting(harness)
     }
 }
 

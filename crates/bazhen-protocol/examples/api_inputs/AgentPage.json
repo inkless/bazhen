@@ -51,6 +51,10 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home"
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -196,6 +200,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -309,6 +314,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -410,6 +416,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -509,6 +516,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -608,6 +616,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -719,6 +728,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -830,6 +840,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -913,6 +924,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -996,6 +1008,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -1079,6 +1092,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -1162,6 +1176,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -1257,6 +1272,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -1374,6 +1390,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -1491,6 +1508,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -1608,6 +1626,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -1725,6 +1744,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -1842,6 +1862,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -1962,6 +1983,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -2082,6 +2104,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -2202,6 +2225,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -2325,6 +2349,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -2443,6 +2468,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -2560,6 +2586,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -2674,6 +2701,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -2787,6 +2815,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -2879,6 +2908,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -2971,6 +3001,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -3063,6 +3094,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": "2026-11-16T12:00:00.000Z"
           }
@@ -3155,6 +3187,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null
           }
@@ -3235,6 +3268,7 @@
             "permissionMode": "ask",
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -3293,6 +3327,7 @@
             "permissionMode": "acceptEdits",
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -3351,6 +3386,7 @@
             "permissionMode": "plan",
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -3409,6 +3445,7 @@
             "permissionMode": "auto",
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -3467,6 +3504,7 @@
             "permissionMode": "readOnly",
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -3525,6 +3563,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -3586,6 +3625,7 @@
               "work.role": "dev"
             },
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -3644,6 +3684,7 @@
             "permissionMode": "readOnly",
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null
           }
@@ -3729,6 +3770,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -3922,6 +3970,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -4065,6 +4114,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -4197,6 +4247,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -4320,6 +4371,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -4446,6 +4498,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -4590,6 +4643,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -4734,6 +4788,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -4844,6 +4899,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -4954,6 +5010,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -5064,6 +5121,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -5174,6 +5232,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -5305,6 +5364,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -5470,6 +5536,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -5635,6 +5708,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -5800,6 +5880,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -5965,6 +6052,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -6130,6 +6224,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -6298,6 +6399,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -6466,6 +6574,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -6634,6 +6749,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -6805,6 +6927,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -6968,6 +7097,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -7130,6 +7266,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -7286,6 +7429,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -7441,6 +7591,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -7572,6 +7729,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -7703,6 +7867,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -7834,6 +8005,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": "2026-11-16T12:00:00.000Z",
             "fieldFromANewerDaemon": {
@@ -7965,6 +8143,13 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": true,
+            "starting": {
+              "phase": "installing",
+              "doing": "installing Codex's server into its home",
+              "fieldFromANewerDaemon": {
+                "any": [1]
+              }
+            },
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -8075,6 +8260,7 @@
             "permissionMode": "ask",
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -8151,6 +8337,7 @@
             "permissionMode": "acceptEdits",
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -8227,6 +8414,7 @@
             "permissionMode": "plan",
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -8303,6 +8491,7 @@
             "permissionMode": "auto",
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -8379,6 +8568,7 @@
             "permissionMode": "readOnly",
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -8455,6 +8645,7 @@
             "permissionMode": null,
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -8534,6 +8725,7 @@
               "work.role": "dev"
             },
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {
@@ -8610,6 +8802,7 @@
             "permissionMode": "readOnly",
             "labels": {},
             "promptChanged": false,
+            "starting": null,
             "startRequestedAt": null,
             "lastStartedAt": null,
             "fieldFromANewerDaemon": {

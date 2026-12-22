@@ -6,7 +6,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use super::stepped;
-use crate::agents::{ActivityValue, AgentState, HarnessId};
+use crate::agents::{ActivityValue, AgentState, HarnessId, StartPhase};
 use crate::ids::{AgentId, EnvironmentId};
 use crate::names::Role;
 
@@ -144,6 +144,12 @@ pub struct AgentListRow {
         schemars(with = "crate::schema::Required<crate::schema::Timestamp>")
     )]
     pub start_overdue_at: Option<String>,
+    /// What such a start is doing, if it has anything to say.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<StartPhase>")
+    )]
+    pub start_phase: Option<StartPhase>,
     /// The first line of its latest note.
     #[cfg_attr(
         feature = "schema",

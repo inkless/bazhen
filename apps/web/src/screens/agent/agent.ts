@@ -1,4 +1,4 @@
-import type { AgentState, HarnessId, Role } from "@bazhen/protocol/web";
+import type { AgentState, HarnessId, Role, StartDetail, StartPhase } from "@bazhen/protocol/web";
 import type { AgentDetail } from "../../subjects/agent.ts";
 import type { FleetLine } from "../fleet/line.ts";
 
@@ -10,6 +10,8 @@ export type AgentSummary = Pick<FleetLine, "activity" | "needsYou" | "role"> & {
   project: string | null;
   cwd: string;
   harness: HarnessId;
+  /** What its start is doing, if that is worth saying. */
+  starting: StartDetail | null;
 };
 
 const HARNESSES: Readonly<Record<string, string>> = {
@@ -57,11 +59,27 @@ export const isMissing = (code: string | null) =>
 /** An agent whose own row this build could read. */
 export type ReadAgent = AgentDetail & { card: NonNullable<AgentDetail["card"]> };
 
+/** What is said for an agent whose start is in each phase, in its harness's words. */
+const IN_PHASE: Readonly<Record<StartPhase, (doing: string) => NoTerminal>> = {
+  installing: (doing) => ({
+    title: "Installing.",
+    next: `First it is ${doing}. That happens once, and can take a few minutes.`,
+  }),
+};
+
 /** What is said for an agent in `state` that may have a terminal, but whose terminal isn't there yet. */
-export const noTerminalYet = (state: AgentState): NoTerminal =>
-  state === "starting"
-    ? { title: "Starting.", next: "Its terminal opens here once it runs." }
-    : { title: "No terminal yet.", next: "It opens here once Bazhen has one for it." };
+export function noTerminalYet({
+  state,
+  starting,
+}: Pick<AgentSummary, "state" | "starting">): NoTerminal {
+  if (state !== "starting") {
+    return { title: "No terminal yet.", next: "It opens here once Bazhen has one for it." };
+  }
+  if (starting === null) {
+    return { title: "Starting.", next: "Its terminal opens here once it runs." };
+  }
+  return IN_PHASE[starting.phase](starting.doing);
+}
 
 /**
  * The terminal to open for an agent, if any. One still starting has it from when it runs, as only
@@ -77,13 +95,14 @@ export function openTerminal(card: ReadAgent["card"]): { id: string; generation:
 
 /** What the head says of an agent its view shows. */
 export function summaryOf({ card, live, attentionCount }: ReadAgent): AgentSummary {
-  const { name, state, role, project, cwd, harness } = card;
+  const { name, state, role, project, cwd, harness, starting } = card;
   return {
     name,
     state,
     role,
     cwd,
     harness,
+    starting,
     project: project === "" ? null : project,
     activity: live?.activity?.value ?? null,
     needsYou: (attentionCount ?? 0) > 0,

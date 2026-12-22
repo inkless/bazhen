@@ -1,12 +1,13 @@
-use bazhen_protocol::agents::ActivityValue;
+use bazhen_protocol::agents::{ActivityValue, HarnessId, StartDetail, StartPhase};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
+use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::views::{
     AgentListArgs, AgentListRow, AgentListView, ShellCount, ViewBody, ViewOp, diff,
 };
 
 use crate::agent_events::AgentChange;
 use crate::testing::TempDir;
-use crate::{NewEvent, Store};
+use crate::{AgentView, Evidence, Listener, NewEvent, Store};
 
 fn id(prefix: &str, n: u16) -> String {
     format!("{prefix}_0190000000007000800000000000{n:04}")
@@ -14,6 +15,30 @@ fn id(prefix: &str, n: u16) -> String {
 
 fn at(second: u32) -> String {
     format!("2026-12-01T00:{:02}:{:02}.000Z", second / 60, second % 60)
+}
+
+/// A daemon whose starts on this harness install first.
+struct Installing(HarnessId);
+
+impl AgentView for Installing {
+    fn resumes(&self, _: &Evidence<'_>) -> bool {
+        false
+    }
+
+    fn themes(&self, _: HarnessId) -> Vec<TuiTheme> {
+        Vec::new()
+    }
+
+    fn listening(&self, _: &Listener<'_>) -> bool {
+        false
+    }
+
+    fn starting(&self, harness: HarnessId) -> Option<StartDetail> {
+        (harness == self.0).then(|| StartDetail {
+            phase: StartPhase::Installing,
+            doing: "unpacking it".to_owned(),
+        })
+    }
 }
 
 struct Fixture {
@@ -116,17 +141,20 @@ impl Fixture {
     fn agents(&self, ended: u32) -> AgentListView {
         self.store
             .reads()
-            .agent_list(AgentListArgs {
-                ended,
-                ..AgentListArgs::default()
-            })
+            .agent_list(
+                AgentListArgs {
+                    ended,
+                    ..AgentListArgs::default()
+                },
+                None,
+            )
             .unwrap()
     }
 
     fn live(&self, live: u32) -> AgentListView {
         self.store
             .reads()
-            .agent_list(AgentListArgs { ended: 0, live })
+            .agent_list(AgentListArgs { ended: 0, live }, None)
             .unwrap()
     }
 
@@ -377,10 +405,13 @@ impl Appended {
         let view = self
             .store
             .reads()
-            .agent_list(AgentListArgs {
-                ended: 20,
-                ..AgentListArgs::default()
-            })
+            .agent_list(
+                AgentListArgs {
+                    ended: 20,
+                    ..AgentListArgs::default()
+                },
+                None,
+            )
             .unwrap();
         let mut rows = view.lists.agents.into_iter().chain(view.lists.ended);
         rows.next().unwrap()
@@ -607,10 +638,13 @@ fn keeps_a_body_of_the_most_agents_with_every_field_at_its_longest_under_half_wh
     let view = f
         .store
         .reads()
-        .agent_list(AgentListArgs {
-            ended: 200,
-            live: 200,
-        })
+        .agent_list(
+            AgentListArgs {
+                ended: 200,
+                live: 200,
+            },
+            Some(&Installing(HarnessId::ClaudeCode)),
+        )
         .unwrap();
     let bytes = serde_json::to_vec(&view).unwrap().len();
 
@@ -624,7 +658,7 @@ fn keeps_a_body_of_the_most_agents_with_every_field_at_its_longest_under_half_wh
         (200, 200, 200)
     );
     assert!(
-        row.start_overdue_at.is_some() && row.role.is_some(),
+        row.start_overdue_at.is_some() && row.start_phase.is_some() && row.role.is_some(),
         "{row:?}"
     );
     assert!(bytes <= BODY_SERVED_MAX / 2, "{bytes} bytes");
@@ -702,6 +736,39 @@ fn moves_an_agent_across_the_cut_by_putting_one_dropping_the_stalest_and_countin
             format!("drop agents {stalest}"),
             format!("put agents {launched}"),
             format!("put groups {group}"),
+        ]
+    );
+}
+
+#[test]
+fn says_what_a_start_not_yet_answered_is_doing_only_on_the_harness_that_does_it() {
+    let f = Fixture::new("agents-start-phase");
+    for (n, harness, state, terminal) in [
+        (1, "codex", "starting", "creating"),
+        (2, "codex", "starting", "exited"),
+        (3, "codex", "starting", "running"),
+        (4, "codex", "running", "running"),
+        (5, "claude-code", "starting", "creating"),
+    ] {
+        let agent = f.agent(n, 1, "p", state, 1);
+        let shell = id("term", n);
+        f.shell(n, &agent, terminal, false);
+        f.sql(&format!(
+            "UPDATE agent_sessions SET harness = '{harness}', terminal_id = '{shell}'
+               WHERE id = '{agent}'"
+        ));
+    }
+    let phases = |agents: Option<&dyn AgentView>| -> Vec<Option<StartPhase>> {
+        let args = AgentListArgs::default();
+        let view = f.store.reads().agent_list(args, agents).unwrap();
+        view.lists.agents.iter().map(|a| a.start_phase).collect()
+    };
+    let installing = Some(StartPhase::Installing);
+    assert_eq!(
+        [phases(Some(&Installing(HarnessId::Codex))), phases(None)],
+        [
+            vec![installing, installing, None, None, None],
+            vec![None; 5]
         ]
     );
 }

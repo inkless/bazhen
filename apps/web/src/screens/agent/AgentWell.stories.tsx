@@ -58,10 +58,17 @@ export const Light = () => <Wells wells={LAMPS.map((agent) => ({ agent, theme: "
 export const WithoutTerminal = () => (
   <Wells
     opened={false}
-    wells={(["starting", "lost", "closed", "failed"] as const).map((state) => ({
-      agent: agentSummary({ name: `fern-${state}`, state }),
-      theme: "dark",
-    }))}
+    wells={[
+      ...(["starting", "lost", "closed", "failed"] as const).map((state) =>
+        agentSummary({ name: `fern-${state}`, state }),
+      ),
+      agentSummary({
+        name: "fern-installing",
+        state: "starting",
+        harness: "codex",
+        starting: { phase: "installing", doing: "installing Codex's server into its home" },
+      }),
+    ].map((agent) => ({ agent, theme: "dark" }))}
   />
 );
 

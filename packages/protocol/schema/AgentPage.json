@@ -329,6 +329,33 @@
                   }
                 ]
               },
+              "starting": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "doing": {
+                        "type": "string"
+                      },
+                      "phase": {
+                        "oneOf": [
+                          {
+                            "const": "installing",
+                            "type": "string"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "phase",
+                      "doing"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "state": {
                 "enum": [
                   "starting",
@@ -416,6 +443,7 @@
               "labels",
               "promptChanged",
               "startRequestedAt",
+              "starting",
               "lastStartedAt"
             ],
             "type": "object"

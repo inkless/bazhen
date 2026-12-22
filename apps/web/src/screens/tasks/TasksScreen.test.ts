@@ -27,6 +27,7 @@ const AGENT = {
   harness: "claude-code",
   shells: { total: 0, busy: 0 },
   startOverdueAt: null,
+  startPhase: null,
   contextUsedPercent: null,
   role: "worker",
 };
