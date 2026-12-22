@@ -51,21 +51,28 @@ export function needRow(id: string, over: Partial<NeedRow> = {}): NeedRow {
     kind: "approval",
     label: "Approval",
     openedAt: "2026-12-20T10:00:00Z",
+    openedEvent: 1,
     reopenable: false,
     source: "attention",
     summary: `Allow ${id}`,
+    summaryCut: false,
     tone: "attention",
     ...over,
   };
 }
 
-/** A body of needs_you with these rows. */
+/** A body of needs_you with these rows, `openCount` open in all, opened by `openings`. */
 export function needsBody(
   open: readonly NeedRow[],
   closed: readonly NeedRow[] = [],
   closedCount = closed.length,
+  openCount = open.length,
+  openings = open.filter((row) => row.source === "attention").map((row) => row.openedEvent),
 ): ViewBody {
-  return { fields: { closedCount }, lists: { open: [...open], closed: [...closed] } };
+  return {
+    fields: { closedCount, openCount, openings },
+    lists: { open: [...open], closed: [...closed] },
+  };
 }
 
 /**

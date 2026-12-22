@@ -212,6 +212,18 @@ describe("createViewStores", () => {
     ]);
   });
 
+  it("answers the event a view was read at, null before it comes, moved by each change", () => {
+    const fake = fakeClient();
+    const stores = createViewStores(fake.client, fake.env);
+    stores.watch(NEEDS, topics.body, noop);
+    const read = [stores.at(NEEDS)];
+    fake.view(1, BODY);
+    read.push(stores.at(NEEDS));
+    fake.changes(1, [{ op: "set", field: "count", value: 9 }]);
+    read.push(stores.at(NEEDS));
+    expect(read).toEqual([null, 1, 2]);
+  });
+
   it("drops a frame of a generation but the latest", () => {
     const fake = fakeClient();
     const stores = createViewStores(fake.client, fake.env);

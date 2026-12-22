@@ -39,6 +39,29 @@ pub(crate) fn cut(text: &str, max: usize) -> String {
     cut
 }
 
+/// `text` cut to at most `max` bytes as JSON writes it, at a grapheme's edge, and otherwise as it
+/// is, its lines and control characters kept: what a person decides on must not read as something
+/// else. None when it fits whole.
+pub(crate) fn cut_exact(text: &str, max: usize) -> Option<&str> {
+    let mut written = 0;
+    for (at, grapheme) in text.grapheme_indices(true) {
+        written += grapheme.chars().map(json_bytes).sum::<usize>();
+        if written > max {
+            return text.get(..at);
+        }
+    }
+    None
+}
+
+/// How many bytes JSON writes `c` as, inside a string.
+fn json_bytes(c: char) -> usize {
+    match c {
+        '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
+        '\0'..='\u{1f}' => 6,
+        _ => c.len_utf8(),
+    }
+}
+
 impl crate::Reads<'_> {
     /// `read`, in one transaction, given the id of the latest event as of it: every view `read`
     /// builds is as of that event, and their lists agree.
@@ -68,5 +91,27 @@ pub enum ViewError {
 impl From<serde_json::Error> for ViewError {
     fn from(err: serde_json::Error) -> Self {
         Self::Json(err.into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{cut_exact, json_bytes};
+
+    #[test]
+    fn counts_each_character_as_json_writes_it() {
+        let wrong: Vec<char> = ('\0'..='\u{ff}')
+            .chain(['\u{2028}', '\u{fffd}', '\u{1f600}'])
+            .filter(|c| serde_json::to_string(c).unwrap().len() - 2 != json_bytes(*c))
+            .collect();
+        assert_eq!(wrong, [] as [char; 0]);
+    }
+
+    #[test]
+    fn cuts_at_a_graphemes_edge_and_keeps_lines_and_control_characters() {
+        assert_eq!(cut_exact("a\n\u{1}b", 10), None);
+        assert_eq!(cut_exact("a\n\u{1}b", 9), Some("a\n\u{1}"));
+        assert_eq!(cut_exact("ae\u{301}", 3), Some("a"));
+        assert_eq!(cut_exact("\u{1f600}", 3), Some(""));
     }
 }

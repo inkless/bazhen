@@ -57,11 +57,13 @@ const row = (id: string, summary: string) => ({
   reopenable: false,
   source: "attention",
   summary,
+  summaryCut: false,
+  openedEvent: 5,
   tone: "attention",
 });
 
 const BODY: ViewBody = {
-  fields: { closedCount: 4 },
+  fields: { closedCount: 4, openCount: 7, openings: [9, 5] },
   lists: {
     open: [row("a", "Allow Bash"), row("b", "Allow Edit"), row("c", "Allow Read")],
     closed: [],
@@ -108,7 +110,7 @@ describe("useNeedsYou", () => {
       {
         status: "ready",
         stale: false,
-        data: { closedCount: 4, open: BODY.lists.open, closed: [] },
+        data: { openCount: 7, openings: [9, 5], closedCount: 4, open: BODY.lists.open, closed: [] },
       },
     ]);
   });
@@ -119,7 +121,15 @@ describe("useNeedsYou", () => {
     render(createElement(Seen, { seen, closed: 0 }));
     act(() => fake.view(1, { ...BODY, fields: { closedCount: "4" } }));
     expect([seen.at(-1), fake.logged]).toEqual([
-      expect.objectContaining({ data: { closedCount: null, open: BODY.lists.open, closed: [] } }),
+      expect.objectContaining({
+        data: {
+          openCount: 3,
+          openings: [5, 5, 5],
+          closedCount: null,
+          open: BODY.lists.open,
+          closed: [],
+        },
+      }),
       ["the fields of needs_you couldn't be read"],
     ]);
   });

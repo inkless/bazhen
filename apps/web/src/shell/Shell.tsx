@@ -63,7 +63,7 @@ export interface ShellProps {
 /** How many things need the person, once known. */
 function NeedsYouCount() {
   const needs = useNeedsYou(0);
-  const count = needs.status === "loading" ? undefined : needs.data?.open.length;
+  const count = needs.status === "loading" ? undefined : needs.data?.openCount;
   return count === undefined ? null : <span className="bz-shell-count">{count}</span>;
 }
 

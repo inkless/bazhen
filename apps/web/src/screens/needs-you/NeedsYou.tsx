@@ -14,6 +14,9 @@ import "./needs-you.css";
 /** How many more closed rows each ask shows: the protocol's step for a list's size. */
 export const CLOSED_STEP = 20;
 
+/** The most closed rows the daemon shows; it refuses to be asked for more. */
+export const CLOSED_MAX = 100;
+
 /** How often "how long it waited" moves on, which is as fine as it reads. */
 const TICK_MS = 30_000;
 
@@ -38,8 +41,8 @@ function NotifyControl() {
 }
 
 /**
- * The Needs you screen: every open item and notice in the daemon's order, and the latest closed
- * on request. `now` pins the clock its waits are counted from.
+ * The Needs you screen: the open items and notices in the daemon's order, with how many more there
+ * are than it shows, and the latest closed on request. `now` pins the clock its waits are counted from.
  */
 export function NeedsYouScreen({ now }: { now?: number }) {
   const [closed, setClosed] = useState(0);
@@ -53,7 +56,7 @@ export function NeedsYouScreen({ now }: { now?: number }) {
         <h1 id="needs-you-heading">Needs you</h1>
         {shown !== undefined && (
           <span className="needs-you-count">
-            {shown.open.length}
+            {shown.openCount}
             <span className="visually-hidden"> open</span>
           </span>
         )}
@@ -67,7 +70,7 @@ export function NeedsYouScreen({ now }: { now?: number }) {
             needs.status === "loading" && <Skeleton label="Loading what needs you" />
           ) : (
             <>
-              {shown.open.length === 0 ? (
+              {shown.openCount === 0 ? (
                 <EmptyState title="Nothing needs you." />
               ) : (
                 <ul className="needs-list" aria-label="Open">
@@ -76,12 +79,25 @@ export function NeedsYouScreen({ now }: { now?: number }) {
                   ))}
                 </ul>
               )}
+              <More count={shown.openCount - shown.open.length} />
               <Closed needs={shown} asked={closed} ask={setClosed} />
             </>
           )}
         </div>
       </ScrollPane>
     </section>
+  );
+}
+
+/** How many are open past the rows shown, if any are. */
+function More({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <p className="need-note needs-you-more">
+      {count === 1
+        ? "1 more is open. It shows here as these close."
+        : `${count} more are open. They show here as these close.`}
+    </p>
   );
 }
 
@@ -97,7 +113,11 @@ function Closed({
 }) {
   if (needs.closedCount === 0) return null;
   const { closedCount: count, closed } = needs;
-  const more = asked > 0 && (count === null || closed.length < count) && closed.length >= asked;
+  const more =
+    asked > 0 &&
+    asked < CLOSED_MAX &&
+    (count === null || closed.length < count) &&
+    closed.length >= asked;
   return (
     <>
       {asked > 0 && (

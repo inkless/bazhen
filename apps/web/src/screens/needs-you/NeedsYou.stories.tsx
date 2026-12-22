@@ -120,6 +120,13 @@ export const Open = () => (
   </FakeApp>
 );
 
+/** More open than the view has rows for. */
+export const MoreOpen = () => (
+  <FakeApp permission="denied" serve={() => ({ body: needsBody(OPEN, [], 0, OPEN.length + 12) })}>
+    <NeedsYouScreen now={NOW} />
+  </FakeApp>
+);
+
 /** "Show closed" pressed: the latest closed rows, under the open ones. */
 export const ClosedShown = () => (
   <FakeApp permission="denied" serve={serveOpen}>

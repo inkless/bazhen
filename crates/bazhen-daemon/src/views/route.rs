@@ -329,8 +329,8 @@ mod tests {
     use axum::body::Body;
     use axum::extract::Request;
     use axum::extract::ws::{Message, close_code};
-    use bazhen_protocol::ids::{AgentId, AttentionId, EnvironmentId, Kind as _, kind};
-    use bazhen_store::{AgentChange, AttentionChange, NewEvent, Store, ViewerClass};
+    use bazhen_protocol::views::JsonObject;
+    use bazhen_store::{NewEvent, Store, ViewerClass};
     use serde_json::{Value, json};
     use tokio::sync::mpsc;
     use tokio::time::Instant;
@@ -340,6 +340,7 @@ mod tests {
     use super::{Watching, over};
     use crate::events::Streaming;
     use crate::heartbeat::HEARTBEAT;
+    use crate::layer::{Layer, LayerView};
     use crate::routes::{Shared, Stop, socket_router};
     use crate::socket::closing;
     use crate::testing::{TempDir, runtime};
@@ -431,7 +432,7 @@ mod tests {
             (
                 json!({
                     "type": "view", "sub": 1, "gen": 4, "at": 0,
-                    "body": { "fields": { "closedCount": 0 }, "lists": { "closed": [], "open": [] } },
+                    "body": { "fields": { "closedCount": 0, "openCount": 0, "openings": [] }, "lists": { "closed": [], "open": [] } },
                 }),
                 json!({ "type": "gone", "sub": 2, "gen": 1, "reason": "unknown_view" }),
                 true,
@@ -483,48 +484,30 @@ mod tests {
         runtime().block_on(answers_a_large_get());
     }
 
+    /// A layer serving a view past what a body may be.
+    const LARGE: Layer = Layer {
+        views: &[LayerView {
+            name: "notes.large",
+            args: |args| args.is_empty().then(JsonObject::new),
+            build: |_, _| {
+                let text = "s".repeat(BODY_MAX_BYTES);
+                Ok(json!({ "fields": { "text": text }, "lists": {} }))
+            },
+        }],
+        ..Layer::named("notes")
+    };
+
     async fn answers_a_large_get() {
         let dir = TempDir::new("views-large");
         let path = dir.path().join("bazhen.db");
-        let mut opening = Store::open(&path).unwrap();
-        let id = |prefix: &str| format!("{prefix}_01900000000070008000000000000001");
-        let environment = EnvironmentId::parse(&id(kind::Environment::PREFIX)).unwrap();
-        let agent = AgentId::parse(&id(kind::Agent::PREFIX)).unwrap();
-        let launched = json!({
-            "environmentId": environment, "harness": "claude-code", "project": "bazhen",
-            "cwd": "/", "terminalId": id(kind::Terminal::PREFIX), "name": "dev", "runtime": "holder",
-        });
-        let opened = json!({
-            "agentId": id(kind::Agent::PREFIX), "summary": "s".repeat(BODY_MAX_BYTES),
-            "kind": "approval", "toolUseId": "toolu_1", "mainAgent": true,
-            "detail": { "tool": "Bash", "command": "true", "cwd": "/", "path": null, "cut": [] },
-        });
-        opening
-            .write(|w| {
-                w.append(&NewEvent::EnvironmentRegistered {
-                    environment: environment.clone(),
-                    payload: serde_json::from_value(json!({ "kind": "local" })).unwrap(),
-                })?;
-                w.append(&NewEvent::Agent {
-                    agent: agent.clone(),
-                    actor: "system".into(),
-                    change: AgentChange::Launched(serde_json::from_value(launched).unwrap()),
-                })?;
-                w.append(&NewEvent::Attention {
-                    attention: AttentionId::parse(&id(kind::Attention::PREFIX)).unwrap(),
-                    actor: "system".into(),
-                    change: AttentionChange::Opened(Box::new(
-                        serde_json::from_value(opened).unwrap(),
-                    )),
-                })
-            })
-            .unwrap();
-        drop(opening);
-        let (writer, thread) = crate::writer::start(Store::open(&path).unwrap(), &path).unwrap();
-        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer);
+        let opened = Store::open_layered(&path, &[LARGE.segment()]).unwrap();
+        let (writer, thread) = crate::writer::start(opened, &path).unwrap();
+        let views = Views::of(&writer, &[LARGE]).unwrap();
+        let shared =
+            Shared::new("f".repeat(64).as_str(), Stop::default(), writer).with_views(views);
         let router = crate::testing::connected(socket_router(shared));
         let request = Request::builder()
-            .uri("/v1/views/needs_you")
+            .uri("/v1/views/notes.large")
             .body(Body::empty())
             .unwrap();
         let response = router.oneshot(request).await.unwrap();
@@ -752,8 +735,7 @@ mod tests {
             let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
             answers.push((status, body["body"].clone(), body["error"].clone()));
         }
-        let fields =
-            json!({ "fields": { "closedCount": 0 }, "lists": { "closed": [], "open": [] } });
+        let fields = json!({ "fields": { "closedCount": 0, "openCount": 0, "openings": [] }, "lists": { "closed": [], "open": [] } });
         let keys =
             json!({ "fields": { "problemCount": 0 }, "lists": { "app": [], "problems": [] } });
         let agents = json!({

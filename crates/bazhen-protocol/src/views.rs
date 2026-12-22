@@ -57,6 +57,22 @@ pub const VIEW_SUBS_PER_SOCKET: usize = 64;
 /// The view of what needs the human: attention items and notices.
 pub const NEEDS_YOU: &str = "needs_you";
 
+/// How many open rows `needs_you` shows.
+pub const OPEN_SHOWN: usize = 50;
+
+/// The most closed rows `needs_you` shows.
+pub const CLOSED_MAX: u32 = 100;
+
+/// How long a row's summary may be, in bytes as JSON writes it.
+pub const NEED_SUMMARY_MAX_BYTES: usize = 300;
+
+/// How long each field of a row's detail may be, in bytes as JSON writes it: the tool's name, the
+/// command, and each of the path and the directory. The command is what a person decides on, so its
+/// bound leaves room for the quotes and lines of the longest a harness keeps, 4096 characters.
+pub const DETAIL_TOOL_MAX_BYTES: usize = 64;
+pub const DETAIL_COMMAND_MAX_BYTES: usize = 6144;
+pub const DETAIL_PATH_MAX_BYTES: usize = 256;
+
 /// How far apart the sizes an app asks of a bounded list are, so a few instances of a view serve
 /// every app.
 pub const LIST_STEP: u32 = 20;
@@ -523,11 +539,12 @@ pub enum Tone {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "NeedsYouArgs")]
 pub struct NeedsYouArgs {
-    /// How many closed rows to show: 0 to 200, in steps of [`LIST_STEP`]; read so or refused.
-    #[serde(default, deserialize_with = "stepped::<_, 200>")]
+    /// How many closed rows to show: 0 to [`CLOSED_MAX`], in steps of [`LIST_STEP`]; read so or
+    /// refused.
+    #[serde(default, deserialize_with = "stepped::<_, CLOSED_MAX>")]
     #[cfg_attr(
         feature = "schema",
-        schemars(range(max = 200), extend("x-bazhen-check" = "listStep"))
+        schemars(range(max = CLOSED_MAX), extend("x-bazhen-check" = "listStep"))
     )]
     pub closed: u32,
 }
@@ -545,6 +562,13 @@ pub struct NeedsYouView {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "NeedsYouFields", rename_all = "camelCase")]
 pub struct NeedsYouFields {
+    /// How many items and notices are open, all of them, of which `open` shows the first
+    /// [`OPEN_SHOWN`].
+    pub open_count: u64,
+    /// The `openedEvent` of each of the [`OPEN_SHOWN`] open attention items opened last, the newest
+    /// first, whether or not `open` has a row for it. An app that keeps the highest it has read
+    /// tells by it what has come since, whatever the order, the cap or a clock does to the rows.
+    pub openings: Vec<u64>,
     /// How many items and notices are closed, all of them, of which `closed` shows the newest.
     pub closed_count: u64,
 }
@@ -553,7 +577,7 @@ pub struct NeedsYouFields {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "NeedsYouLists")]
 pub struct NeedsYouLists {
-    /// Everything open, the most urgent first, then the newest.
+    /// What is open, the most urgent first, then the newest, as many as [`OPEN_SHOWN`].
     pub open: Vec<NeedRow>,
     /// The newest closed first, as many as the view's `closed` args.
     pub closed: Vec<NeedRow>,
@@ -598,7 +622,12 @@ pub struct NeedRow {
     /// agent the store no longer has.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub project: Option<String>,
+    /// Cut as [`NEED_SUMMARY_MAX_BYTES`] says.
     pub summary: String,
+    /// The summary here is only the start of it.
+    pub summary_cut: bool,
+    /// The event that opened it: later ones are higher, and opening it again doesn't change it.
+    pub opened_event: u64,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
     pub opened_at: String,
     #[cfg_attr(
@@ -615,7 +644,8 @@ pub struct NeedRow {
     pub reopenable: bool,
     /// An approval or a question the viewer can answer only in the agent's terminal.
     pub answers_in_terminal: bool,
-    /// What an approval asks to do.
+    /// What an open approval asks to do, each field cut as [`DETAIL_COMMAND_MAX_BYTES`] and its
+    /// like say, and named in `cut` where it was; none once closed.
     #[cfg_attr(
         feature = "schema",
         schemars(with = "crate::schema::Required<ApprovalDetail>")
@@ -1234,11 +1264,11 @@ mod tests {
     }
 
     #[test]
-    fn reads_closed_only_in_steps_of_20_up_to_200() {
-        let read = [0, 20, 200, 10, 1, 220]
+    fn reads_closed_only_in_steps_of_20_up_to_100() {
+        let read = [0, 20, 100, 10, 1, 120]
             .map(|closed| serde_json::from_value::<NeedsYouArgs>(json!({ "closed": closed })))
             .map(|args| args.ok().map(|args| args.closed));
-        assert_eq!(read, [Some(0), Some(20), Some(200), None, None, None]);
+        assert_eq!(read, [Some(0), Some(20), Some(100), None, None, None]);
     }
 
     #[test]
@@ -1329,7 +1359,7 @@ mod tests {
             "id": "attn_1", "source": "attention", "kind": "approval", "label": "Approval",
             "tone": "attention", "agentId": null, "agentLabel": "s3cret", "summary": "s3cret",
             "openedAt": "2026-12-14T10:00:00.000Z", "closedAt": null, "closeText": null,
-            "actions": [], "reopenable": false, "answersInTerminal": true, "detail": null, "device": null
+            "actions": [], "reopenable": false, "summaryCut": false, "openedEvent": 1, "answersInTerminal": true, "detail": null, "device": null
         }))
         .unwrap();
         hides_the_secret(&row, &["attn_1", "approval"]);

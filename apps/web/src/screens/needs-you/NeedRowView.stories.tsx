@@ -9,9 +9,12 @@ export default { title: "Need row", component: NeedRowView } satisfies StoryMeta
 
 const NOW = Date.parse("2026-12-20T10:05:00Z");
 
-const bash = (command: string): NeedRow["detail"] => ({
+const bash = (
+  command: string,
+  cut: NonNullable<NeedRow["detail"]>["cut"] = [],
+): NeedRow["detail"] => ({
   command,
-  cut: [],
+  cut,
   cwd: "/home/dev/api",
   path: null,
   tool: "Bash",
@@ -103,6 +106,24 @@ export const LongProject = () => (
         agentShortLabel: "3f9a2c",
         project: LONG_PROJECT,
         summary: "Edit a file",
+      }),
+    ]}
+  />
+);
+
+/** A command too long to show whole, and a summary cut short with nothing else to go by. */
+export const CutShort = () => (
+  <Rows
+    rows={[
+      needRow("command", {
+        actions: ["allow", "deny"],
+        summary: "Seed the staging database",
+        detail: bash(`psql staging -c "${"INSERT INTO t VALUES (1); ".repeat(12)}`, ["command"]),
+      }),
+      needRow("summary", {
+        actions: ["allow", "deny"],
+        summary: "Allow Bash: ".concat("make clean && ".repeat(12)),
+        summaryCut: true,
       }),
     ]}
   />

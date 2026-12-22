@@ -124,8 +124,27 @@ describe("NeedsYouScreen", () => {
     const { fake, text, sub } = screen();
     act(() => fake.view(sub(1), needsBody([needRow("a"), needRow("b")])));
     const before = text(".needs-you-count");
-    act(() => fake.changes(sub(1), [{ op: "drop", list: "open", id: "a" }]));
+    act(() =>
+      fake.changes(sub(1), [
+        { op: "drop", list: "open", id: "a" },
+        { op: "set", field: "openCount", value: 1 },
+      ]),
+    );
     expect([before, text(".needs-you-count")]).toEqual([["2 open"], ["1 open"]]);
+  });
+
+  it("counts every open one in its head, and says how many more there are than its rows", () => {
+    const { fake, text, sub } = screen();
+    const open = [needRow("a"), needRow("b")];
+    const said = [14, 3, 2].map((count) => {
+      act(() => fake.view(sub(1), needsBody(open, [], 0, count)));
+      return [text(".needs-you-count"), text(".needs-you-more")];
+    });
+    expect(said).toEqual([
+      [["14 open"], ["12 more are open. They show here as these close."]],
+      [["3 open"], ["1 more is open. It shows here as these close."]],
+      [["2 open"], []],
+    ]);
   });
 
   it("makes the first action a row offers its primary one, in the order they're drawn", () => {
@@ -295,6 +314,31 @@ describe("NeedsYouScreen", () => {
     ]);
   });
 
+  it("says above an approval's actions that it is cut short, and where all of it is", () => {
+    const { fake, sub, row } = screen();
+    const detail = { tool: "Bash", command: "make", path: null, cwd: null, cut: [] };
+    const actions = ["allow", "deny"] as const;
+    const rows = [
+      needRow("whole", { detail, actions: [...actions] }),
+      needRow("cut", { detail: { ...detail, cut: ["command"] }, actions: [...actions] }),
+      needRow("summary", { summaryCut: true, actions: [...actions] }),
+      needRow("other", { kind: "escalation", summaryCut: true, actions: ["dismiss"] }),
+      needRow("mail", { kind: "undeliverable", summaryCut: true, actions: ["dismiss"] }),
+    ];
+    act(() => fake.view(sub(1), needsBody(rows)));
+    const aboveActions = (id: string) =>
+      row(id).querySelector(".need-cut:has(+ .need-actions)")?.textContent;
+    const told =
+      "This request is cut short here. Read all of it in the agent's terminal before you allow it.";
+    expect(["whole", "cut", "summary", "other", "mail"].map(aboveActions)).toEqual([
+      undefined,
+      told,
+      told,
+      "This is cut short here. Read all of it in the agent's terminal.",
+      "This message is cut short here. Whoever sent it has all of it.",
+    ]);
+  });
+
   it("notes where an approval runs, but not over saying to answer it in the terminal", () => {
     const { fake, sub, text } = screen();
     const detail = { tool: "Bash", command: "make", path: null, cwd: "/home/dev/api", cut: [] };
@@ -366,6 +410,27 @@ describe("NeedsYouScreen", () => {
       1,
       20,
       [{ closed: 0 }, { closed: 20 }, { closed: 40 }],
+    ]);
+  });
+
+  it("stops offering more closed rows once it shows as many as the daemon will", async () => {
+    const { fake, sub, press, text } = screen();
+    const show = (nth: number, shown: number) => {
+      const closed = Array.from({ length: shown }, (_, i) =>
+        needRow(`c${i}`, { closedAt: "2026-12-20T10:01:00Z", closeText: "answered here" }),
+      );
+      act(() => fake.view(sub(nth), needsBody([], closed, 145)));
+    };
+    show(1, 0);
+    await press("Show closed");
+    for (const [i, shown] of [20, 40, 60, 80].entries()) {
+      show(i + 2, shown);
+      await press("Show more");
+    }
+    show(6, 100);
+    expect([text("[data-closed]").length, text(".needs-you-closed button")]).toEqual([
+      100,
+      ["Hide closed"],
     ]);
   });
 

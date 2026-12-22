@@ -306,10 +306,10 @@ export type NeedSource = z.infer<typeof NeedSource>;
 export const NeedsRestart = z.object({ holderPid: z.number().int().min(1).max(9007199254740991).nullable(), served: z.boolean().default(false) });
 export type NeedsRestart = z.infer<typeof NeedsRestart>;
 
-export const NeedsYouArgs = z.object({ closed: z.number().int().min(0).max(200).refine(checks.listStep, checks.listStep.message).default(0) });
+export const NeedsYouArgs = z.object({ closed: z.number().int().min(0).max(100).refine(checks.listStep, checks.listStep.message).default(0) });
 export type NeedsYouArgs = z.infer<typeof NeedsYouArgs>;
 
-export const NeedsYouFields = z.object({ closedCount: z.number().int().min(0).max(9007199254740991) });
+export const NeedsYouFields = z.object({ closedCount: z.number().int().min(0).max(9007199254740991), openCount: z.number().int().min(0).max(9007199254740991), openings: z.array(z.number().int().min(0).max(9007199254740991)) });
 export type NeedsYouFields = z.infer<typeof NeedsYouFields>;
 
 export const NewTaskBrief = z.string().min(1).max(20000).refine(checks.briefText, checks.briefText.message);
@@ -888,7 +888,7 @@ export type HolderHelloReply = z.infer<typeof HolderHelloReply>;
 export const KeysView = z.object({ fields: KeysFields, lists: KeysLists });
 export type KeysView = z.infer<typeof KeysView>;
 
-export const NeedRow = z.object({ actions: z.array(AttentionAction), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), agentLabel: z.string().nullable(), agentShortLabel: z.string().nullable(), answersInTerminal: z.boolean(), closeText: z.string().nullable(), closedAt: Timestamp.nullable(), detail: ApprovalDetail.nullable(), device: NoticeDevice.nullable(), id: z.string(), kind: z.string(), label: z.string(), openedAt: Timestamp, project: z.string().nullable(), reopenable: z.boolean(), source: NeedSource, summary: z.string(), tone: Tone });
+export const NeedRow = z.object({ actions: z.array(AttentionAction), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), agentLabel: z.string().nullable(), agentShortLabel: z.string().nullable(), answersInTerminal: z.boolean(), closeText: z.string().nullable(), closedAt: Timestamp.nullable(), detail: ApprovalDetail.nullable(), device: NoticeDevice.nullable(), id: z.string(), kind: z.string(), label: z.string(), openedAt: Timestamp, openedEvent: z.number().int().min(0).max(9007199254740991), project: z.string().nullable(), reopenable: z.boolean(), source: NeedSource, summary: z.string(), summaryCut: z.boolean(), tone: Tone });
 export type NeedRow = z.infer<typeof NeedRow>;
 
 export const PastSessionsResponse = z.object({ sessions: z.array(PastSession) });

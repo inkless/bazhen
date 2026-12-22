@@ -1,7 +1,7 @@
 use bazhen_protocol::ids::AgentId;
-use bazhen_protocol::mail::{AttentionAction, AttentionKind};
+use bazhen_protocol::mail::{ApprovalDetailField, AttentionAction, AttentionKind};
 use bazhen_protocol::mail_events::AttentionClosedReason;
-use bazhen_protocol::views::{NeedRow, NeedsYouArgs, NeedsYouView, Tone};
+use bazhen_protocol::views::{CLOSED_MAX, NeedRow, NeedsYouArgs, NeedsYouView, OPEN_SHOWN, Tone};
 
 use crate::attention::raised;
 use crate::testing::TempDir;
@@ -680,4 +680,189 @@ fn stops_offering_to_open_again_a_dismissed_notice_once_its_device_is_revoked() 
     let before = offered(&store);
     store.revoke_device(device.as_str()).unwrap();
     assert_eq!((before, offered(&store)), (true, false));
+}
+
+#[test]
+fn shows_the_most_urgent_of_too_many_open_and_counts_them_all_notices_included() {
+    let f = Fixture::new("open-cap");
+    let agent = f.agent(1, Some("lead"), "running");
+    let approval = f.item(1, &agent, "approval", 1);
+    let notice = f.notice(1, "device_paired", None, 2);
+    let oldest = f.item(2, &agent, "escalation", 3);
+    for n in 3..=OPEN_SHOWN {
+        f.item(u16::try_from(n).unwrap(), &agent, "escalation", 4);
+    }
+    let full = f.owner(0);
+    assert_eq!(full.lists.open.len(), OPEN_SHOWN);
+    assert_eq!(full.fields.open_count, 51);
+    let shown = ids(&full.lists.open);
+    assert_eq!(
+        (
+            shown[0],
+            shown.contains(&notice.as_str()),
+            shown.contains(&oldest.as_str())
+        ),
+        (approval.as_str(), false, true)
+    );
+}
+
+#[test]
+fn names_the_items_opened_last_whether_shown_or_not_and_no_notice_or_closed_one() {
+    let f = Fixture::new("openings");
+    let agent = f.agent(1, Some("lead"), "running");
+    for n in 1..=OPEN_SHOWN {
+        f.item(u16::try_from(n).unwrap(), &agent, "approval", 1);
+    }
+    let last = f.item(90, &agent, "escalation", 0);
+    let closed = f.item(91, &agent, "approval", 2);
+    f.close_item(&closed, Some("dismissed"), 3);
+    f.notice(1, "device_paired", None, 4);
+    let opened = |item: &str| -> u64 {
+        let sql = "SELECT created_event_id FROM attention_items WHERE id = ?1";
+        let event: i64 = f.store.db.query_row(sql, [item], |row| row.get(0)).unwrap();
+        event.try_into().unwrap()
+    };
+    let view = f.owner(0);
+    let mut wanted: Vec<u64> = (2..=OPEN_SHOWN)
+        .rev()
+        .map(|n| opened(&id("attn", u16::try_from(n).unwrap())))
+        .collect();
+    wanted.insert(0, opened(&last));
+    assert!(!ids(&view.lists.open).contains(&last.as_str()));
+    assert_eq!(view.fields.openings, wanted);
+    let shown = id("attn", 7);
+    assert_eq!(row(&view.lists.open, &shown).opened_event, opened(&shown));
+}
+
+#[test]
+fn shows_a_detail_within_its_bounds_as_it_was_asked_its_lines_kept() {
+    let f = Fixture::new("detail-whole");
+    let agent = f.agent(1, Some("lead"), "running");
+    let command = format!("cat <<E\n\t\u{1}{}\nE", "x".repeat(4000));
+    let asked = serde_json::json!({
+        "tool": "Bash", "command": command, "path": "/w/a", "cwd": "/w", "cut": ["path"]
+    });
+    let item = f.raise(1, &agent, "approval", 1, None, Some(&asked.to_string()));
+    let view = f.owner(0);
+    let shown = serde_json::to_value(&row(&view.lists.open, &item).detail).unwrap();
+    assert_eq!(shown, asked);
+}
+
+#[test]
+fn cuts_each_field_of_a_detail_by_its_length_in_json_and_names_each_once() {
+    let f = Fixture::new("detail-cut");
+    let agent = f.agent(1, Some("lead"), "running");
+    let long = "\u{1}".repeat(4096);
+    let asked = serde_json::json!({
+        "tool": "\"".repeat(256), "command": long, "path": long, "cwd": long, "cut": ["command"]
+    });
+    let item = f.raise(1, &agent, "approval", 1, None, Some(&asked.to_string()));
+    let view = f.owner(0);
+    let detail = row(&view.lists.open, &item).detail.clone().unwrap();
+    assert_eq!(
+        (
+            detail.tool.len(),
+            detail.command.map(|text| text.len()),
+            detail.path.map(|text| text.len()),
+            detail.cwd.map(|text| text.len()),
+            detail.cut,
+        ),
+        (
+            32,
+            Some(1024),
+            Some(42),
+            Some(42),
+            vec![
+                ApprovalDetailField::Command,
+                ApprovalDetailField::Tool,
+                ApprovalDetailField::Path,
+                ApprovalDetailField::Cwd,
+            ],
+        )
+    );
+}
+
+#[test]
+fn says_when_a_summary_is_only_its_start() {
+    let f = Fixture::new("summary-cut");
+    let agent = f.agent(1, Some("lead"), "running");
+    let (fits, long) = (
+        f.item(1, &agent, "failed", 1),
+        f.item(2, &agent, "failed", 2),
+    );
+    for (item, length) in [(&fits, 300), (&long, 301)] {
+        f.sql(&format!(
+            "UPDATE attention_items SET summary = '{}' WHERE id = '{item}'",
+            "s".repeat(length)
+        ));
+    }
+    let view = f.owner(0);
+    let summary = |item| {
+        let row = row(&view.lists.open, item);
+        (row.summary.len(), row.summary_cut)
+    };
+    assert_eq!(
+        (summary(&fits), summary(&long)),
+        ((300, false), (300, true))
+    );
+}
+
+#[test]
+fn drops_a_closed_items_detail_and_keeps_an_open_ones() {
+    let f = Fixture::new("closed-detail");
+    let agent = f.agent(1, Some("lead"), "running");
+    let asked = r#"{"tool":"Bash","command":"ls","path":null,"cwd":"/w","cut":[]}"#;
+    let open = f.raise(1, &agent, "approval", 1, None, Some(asked));
+    let closed = f.raise(2, &agent, "approval", 2, None, Some(asked));
+    f.close_item(&closed, Some("dismissed"), 3);
+    let view = f.owner(20);
+    assert_eq!(
+        (
+            row(&view.lists.open, &open).detail.is_some(),
+            row(&view.lists.closed, &closed).detail.is_some()
+        ),
+        (true, false)
+    );
+}
+
+/// The most a body may come to: an app gets it whole as it opens the view, over a phone's link too.
+const BODY_BUDGET: usize = 512 * 1024;
+
+#[test]
+fn keeps_a_body_with_both_lists_full_and_every_field_at_its_longest_within_its_budget() {
+    let f = Fixture::new("largest");
+    f.sql(
+        "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT 9000000000000000, id, '2026-12-14T10:00:00.000Z', 'x', 'x', 'x', 'system', '{}'
+             FROM host",
+    );
+    let agent = f.agent(1, None, "closed");
+    let control = "\u{1}".repeat(4096);
+    let detail = serde_json::json!({
+        "tool": control, "command": control, "path": control, "cwd": control, "cut": []
+    })
+    .to_string();
+    for n in 1..=200 {
+        let item = f.raise(n, &agent, "approval", 1, Some("toolu_1"), Some(&detail));
+        if n > 80 {
+            f.close_item(&item, Some("dismissed"), 2);
+        }
+    }
+    f.store
+        .db
+        .execute("UPDATE attention_items SET summary = ?1", [&control])
+        .unwrap();
+    f.store
+        .db
+        .execute(
+            "UPDATE agent_sessions SET project = ?1",
+            ["\"".repeat(4096)],
+        )
+        .unwrap();
+
+    let view = f.owner(CLOSED_MAX);
+    let bytes = serde_json::to_vec(&view).unwrap().len();
+
+    assert_eq!((view.lists.open.len(), view.lists.closed.len()), (50, 100));
+    assert!(bytes <= BODY_BUDGET, "{bytes} bytes");
 }
