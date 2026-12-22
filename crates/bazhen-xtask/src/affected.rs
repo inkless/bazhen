@@ -360,7 +360,8 @@ pub(crate) fn makefile_change(base: &str, head: &str) -> MakefileChange {
     Ok(changed)
 }
 
-/// A test binary that reads files across the repository, outside its crate's folder.
+/// A test binary that reads files across the repository, outside its crate's folder. It starts no
+/// binary of another crate: a run of these alone builds them and nothing else (`gate`).
 pub(crate) struct Reader {
     /// `<crate>::<binary>`: the test binary of `crates/<crate>/tests/<binary>.rs`, which lists
     /// the repository's files.
@@ -668,7 +669,7 @@ pub(crate) enum Rust {
 
 impl Rust {
     /// As a step's output: `all`, `none`, or the names joined by `,`.
-    fn line(&self) -> String {
+    pub(crate) fn line(&self) -> String {
         match self {
             Self::All => "all".to_owned(),
             Self::Only(items) if items.is_empty() => "none".to_owned(),
@@ -696,7 +697,7 @@ pub(crate) struct Selection {
 }
 
 impl Selection {
-    fn full(why: String) -> Self {
+    pub(crate) fn full(why: String) -> Self {
         Self {
             rust: Rust::All,
             api: true,
@@ -1028,6 +1029,27 @@ pub(crate) fn run_job_passed(job: &str, select: &str, runs: &str, err: &mut impl
     if passed { Exit::Done } else { Exit::Failed }
 }
 
+/// What the change from HEAD's merge base with `base` runs as a pull request, or why it can't be
+/// told.
+pub(crate) fn of_pull_request(
+    base: &str,
+    env: &Env,
+    host: &mut impl Host,
+) -> Result<Selection, String> {
+    let (merge_base, changed) = changed(base, env, host)?;
+    let makefile = changed
+        .iter()
+        .any(|p| p == "Makefile")
+        .then(|| makefile_at(&merge_base, env, host));
+    let json = host
+        .output(&METADATA, env)
+        .map_err(|e| e.to_string())?
+        .ok_or("cargo metadata failed")?;
+    let mut graph = graph(&json)?;
+    read_fuzz_crates(&json, &mut graph, env, host)?;
+    Ok(select("pull_request", &changed, &graph, makefile.as_ref()))
+}
+
 /// Prints what a change on `event` runs, as `$GITHUB_OUTPUT` lines on `out` and why on `err`: on a
 /// pull request, the change from its merge base with `base` to HEAD.
 pub(crate) fn run(
@@ -1043,19 +1065,7 @@ pub(crate) fn run(
             let _ = writeln!(err, "affected: a pull request's change needs --base <ref>");
             return Exit::Usage;
         };
-        match changed(base, env, host).and_then(|(merge_base, changed)| {
-            let makefile = changed
-                .iter()
-                .any(|p| p == "Makefile")
-                .then(|| makefile_at(&merge_base, env, host));
-            let json = host
-                .output(&METADATA, env)
-                .map_err(|e| e.to_string())?
-                .ok_or("cargo metadata failed")?;
-            let mut graph = graph(&json)?;
-            read_fuzz_crates(&json, &mut graph, env, host)?;
-            Ok(select(event, &changed, &graph, makefile.as_ref()))
-        }) {
+        match of_pull_request(base, env, host) {
             Ok(selection) => selection,
             Err(why) => {
                 let _ = writeln!(err, "affected: {why}");

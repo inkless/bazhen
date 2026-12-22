@@ -2,6 +2,7 @@
 //! the configs that would have fooled a gate, and binaries planted where it builds; and
 //! `cargo xtask`, run as a caller does, with a logging `env` first on PATH: the alias names `env`
 //! as the runner in place of the capping one, so the log shows which runner cargo really started.
+//! Also `scripts/check.sh`, which `check-pr` hands its steps to.
 //!
 //! `BZ_XTASK_WRAPPER` names the script under test, a file in the repository's `scripts/` (it
 //! finds the repository from where it is), and the words it takes before xtask's own: by default
@@ -14,11 +15,11 @@ use std::error::Error;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::Write as _;
-use std::os::unix::fs::{PermissionsExt as _, symlink};
+use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _, symlink};
 use std::path::{Component, Path, PathBuf};
 use std::process::{self, Child, Command, Output, Stdio};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::Value;
 
@@ -129,17 +130,76 @@ fn told(runs: &[&Output]) -> String {
     format!("\n{}", each.join("\n"))
 }
 
-/// A folder of the test's own, removed when the test ends.
+/// A folder of the test's own, removed when the test ends, and the lock of the slot it is, if it
+/// is one, which lets go after the folder is gone.
 #[derive(Debug)]
-struct Scratch(PathBuf);
+struct Scratch {
+    path: PathBuf,
+    _lock: Option<fs::File>,
+}
 
 impl Scratch {
+    /// A folder for a test that builds in a copy of the workspace, its third-party crates built
+    /// already where it can be. cargo ties those to the path they were built at, so the folder is
+    /// one of a few fixed slots, which no other test uses while this one holds its lock. The
+    /// workspace's own crates are never kept, so each test still builds those afresh.
+    ///
+    /// Nothing here can hang or fail a test: with every slot held, or no seed to be had, the folder
+    /// is a new or empty one, and the test builds it all.
+    ///
+    /// Not for a test that holds a run back or leaves one going: should it fail, that run outlives
+    /// it, and would go on in the folder the next test is given.
+    fn seeded(prefix: &str) -> Result<Self> {
+        let own = Self::new(prefix)?;
+        Ok(slots_of(own.path())
+            .and_then(|slots| Self::in_slots(&slots))
+            .unwrap_or(own))
+    }
+
+    /// The first slot of `slots` no test holds, emptied, with its seed restored.
+    fn in_slots(slots: &Path) -> Option<Self> {
+        (0..SLOTS).find_map(|n| {
+            let lock = fs::File::options()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(slots.join(format!("{n}.lock")))
+                .ok()?;
+            lock.try_lock().ok()?;
+            // A sweep of the temp folder takes what is old, and a lock is never written.
+            lock.set_modified(SystemTime::now()).ok();
+            let folder = slots.join(n.to_string());
+            // A test that was killed left its own here.
+            fs::remove_dir_all(&folder).ok();
+            fs::create_dir(&folder).ok()?;
+            let slot = Self {
+                path: folder,
+                _lock: Some(lock),
+            };
+            let seed = slots.join(format!("{n}.seed"));
+            if restore(&seed, slot.path()).is_err() {
+                slot.empty().ok()?;
+                let made = make_seed(&seed, slot.path());
+                slot.empty().ok()?;
+                if made.is_err() || restore(&seed, slot.path()).is_err() {
+                    slot.empty().ok()?;
+                }
+            }
+            Some(slot)
+        })
+    }
+
+    fn empty(&self) -> Result<()> {
+        fs::remove_dir_all(&self.path)?;
+        Ok(fs::create_dir(&self.path)?)
+    }
+
     fn new(prefix: &str) -> Result<Self> {
         let base = env::temp_dir();
         for n in 0.. {
             let path = base.join(format!("{prefix}{}-{n}", process::id()));
             match fs::create_dir(&path) {
-                Ok(()) => return Ok(Self(path)),
+                Ok(()) => return Ok(Self { path, _lock: None }),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
                 Err(e) => return Err(e.into()),
             }
@@ -148,14 +208,133 @@ impl Scratch {
     }
 
     fn path(&self) -> &Path {
-        &self.0
+        &self.path
     }
 }
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
+        fs::remove_dir_all(&self.path).ok();
     }
+}
+
+/// How many slots there are: as many as the tests nextest runs at once, its `xtask-builds` group.
+const SLOTS: usize = 4;
+
+/// The folder of the slots, made if need be: the user's own, which no one else can write in.
+/// `own` is a folder this process made, whose owner that is. `None` when it is anything else.
+fn slots_of(own: &Path) -> Option<PathBuf> {
+    let owner = fs::metadata(own).ok()?.uid();
+    let slots = own.parent()?.join(format!("bz-xtask-slots-{owner}"));
+    fs::DirBuilder::new().mode(0o700).create(&slots).ok();
+    let held = fs::symlink_metadata(&slots).ok()?;
+    let private = held.is_dir() && held.uid() == owner && held.mode().trailing_zeros() >= 6;
+    private.then_some(slots)
+}
+
+/// Where the wrapper builds in a test's folder: what a seed keeps, 120 MB of it, as `built`. The
+/// few builds of `cargo xtask` run directly aren't kept, which would double that.
+const BUILD: &str = "repo/target/xtask/debug";
+
+/// What a seed was built from: the versions it holds, the compiler, and the script that built it.
+fn seed_key() -> Result<Vec<u8>> {
+    let root = root()?;
+    let mut key = Vec::new();
+    for path in [
+        root.join("Cargo.toml"),
+        root.join("Cargo.lock"),
+        root.join("rust-toolchain.toml"),
+        wrapper()?.0,
+    ] {
+        key.extend(fs::read(path)?);
+    }
+    Ok(key)
+}
+
+/// The files under `folder`, counted, and their bytes: a file gone or cut short changes it.
+fn size(folder: &Path) -> Result<(u64, u64)> {
+    let (mut files, mut bytes) = (0, 0);
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let (more, longer) = if entry.file_type()?.is_dir() {
+            size(&entry.path())?
+        } else {
+            (1, entry.metadata()?.len())
+        };
+        files += more;
+        bytes += longer;
+    }
+    Ok((files, bytes))
+}
+
+/// Copies `from` to `to`, whose parent is made, each file with its time, which cargo compares.
+fn copy_kept(from: &Path, to: &Path) -> Result<()> {
+    fs::create_dir_all(to.parent().ok_or("a build folder has a parent")?)?;
+    let copied = Command::new("cp").arg("-RPp").args([from, to]).output()?;
+    if copied.status.success() {
+        Ok(())
+    } else {
+        Err(stderr(&copied).into())
+    }
+}
+
+/// Puts what `seed` keeps where a test in `folder` builds. An error when there is none, it is of
+/// another key, or a file of it is gone or cut short, as a sweep of the temp folder leaves one.
+fn restore(seed: &Path, folder: &Path) -> Result<()> {
+    if fs::read(seed.join("key"))? != seed_key()? {
+        return Err("a seed of another key".into());
+    }
+    let kept = fs::read_to_string(seed.join("size"))?;
+    let build = folder.join(BUILD);
+    copy_kept(&seed.join("built"), &build)?;
+    let copied = format!("{:?}", size(&build)?);
+    if copied == kept {
+        Ok(())
+    } else {
+        Err(format!("a seed of {kept} files and bytes with {copied} left").into())
+    }
+}
+
+/// Removes what a build made of the workspace's own crates from `folder`, whatever cargo names it.
+fn drop_members(folder: &Path) -> Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let (path, name) = (entry.path(), entry.file_name());
+        let name = name.to_string_lossy();
+        let is_dir = entry.file_type()?.is_dir();
+        if name.trim_start_matches("lib").starts_with("bazhen") {
+            if is_dir {
+                fs::remove_dir_all(path)?;
+            } else {
+                fs::remove_file(path)?;
+            }
+        } else if is_dir {
+            drop_members(&path)?;
+        }
+    }
+    Ok(())
+}
+
+/// Builds xtask in `folder`, an empty slot, and keeps the third-party crates as `seed`, in one
+/// step, so a run ended midway leaves none.
+fn make_seed(seed: &Path, folder: &Path) -> Result<()> {
+    let key = seed_key()?;
+    let copy = workspace(folder)?;
+    let run = start(&wrapped_in(&copy, &["help"])?, &copy, &[])?;
+    if !run.status.success() {
+        return Err(stderr(&run).into());
+    }
+    let new = seed.with_extension("new");
+    fs::remove_dir_all(&new).ok();
+    fs::create_dir(&new)?;
+    let build = folder.join(BUILD);
+    drop_members(&build)?;
+    copy_kept(&build, &new.join("built"))?;
+    let kept = format!("{:?}", size(&new.join("built"))?);
+    fs::write(new.join("size"), kept)?;
+    fs::write(new.join("key"), key)?;
+    fs::remove_dir_all(seed).ok();
+    Ok(fs::rename(new, seed)?)
 }
 
 fn shell_lookup(command: &str) -> Result<String> {
@@ -507,7 +686,7 @@ fn the_wrapper_refuses_to_format_under_a_cargo_home_whose_env_puts_another_cargo
 // saw it, and the PATH it set put another cargo-fmt first.
 #[test]
 fn the_wrapper_refuses_a_parent_config_whose_runner_would_move_xtask_s_root_and_its_path() {
-    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     runner(dir.path(), "cargo-fmt", "exit 0").unwrap();
     let elsewhere = Scratch::new("bz-elsewhere-").unwrap();
@@ -553,7 +732,7 @@ fn the_wrapper_refuses_a_parent_config_whose_runner_would_move_xtask_s_root_and_
 #[test]
 fn the_wrapper_refuses_to_format_in_a_repository_whose_dot_cargo_config_puts_another_cargo_fmt_first()
  {
-    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     runner(dir.path(), "cargo-fmt", "exit 0").unwrap();
     let path = quoted(first_on_path(dir.path())).unwrap();
@@ -580,7 +759,7 @@ fn the_wrapper_refuses_to_format_in_a_repository_whose_dot_cargo_config_puts_ano
 
 #[test]
 fn the_wrapper_builds_xtask_itself_under_a_parent_config_whose_linker_would_forge_it() {
-    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
     let copy = misformatted(dir.path()).unwrap();
     let linker = quoted(forger(dir.path(), "forger").unwrap()).unwrap();
     let config = parent_config(
@@ -611,7 +790,7 @@ fn the_wrapper_builds_xtask_itself_under_a_parent_config_whose_linker_would_forg
 // [env] reaches rustc, and so the `cc` it links with.
 #[test]
 fn the_wrapper_builds_xtask_itself_under_a_parent_config_whose_env_puts_a_forging_cc_first() {
-    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
     let copy = misformatted(dir.path()).unwrap();
     fs::create_dir(dir.path().join("bin")).unwrap();
     forger(dir.path(), "bin/cc").unwrap();
@@ -644,7 +823,7 @@ fn the_wrapper_builds_xtask_itself_under_a_parent_config_whose_env_puts_a_forgin
 // `paths` swaps a dependency's code without changing Cargo.lock; this one doesn't compile.
 #[test]
 fn the_wrapper_builds_xtask_itself_under_a_parent_config_whose_paths_swaps_a_dependency() {
-    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
     let copy = misformatted(dir.path()).unwrap();
     let version = locked_version(&copy, "itoa").unwrap();
     let swapped = dir.path().join("itoa");
@@ -688,7 +867,7 @@ fn the_wrapper_builds_xtask_itself_under_a_parent_config_whose_paths_swaps_a_dep
 // The build runs with none of the caller's variables but those the wrapper names.
 #[test]
 fn the_wrapper_builds_xtask_with_no_linker_rustflags_or_rustc_wrapper_from_the_caller() {
-    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     let log = dir.path().join("log");
     let logs = runner(
@@ -713,7 +892,7 @@ fn the_wrapper_builds_xtask_with_no_linker_rustflags_or_rustc_wrapper_from_the_c
 
 #[test]
 fn the_wrapper_builds_xtask_itself_under_a_cargo_home_config_whose_linker_would_forge_it() {
-    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
     let copy = misformatted(dir.path()).unwrap();
     let linker = quoted(forger(dir.path(), "forger").unwrap()).unwrap();
     let home = cargo_home(
@@ -744,7 +923,7 @@ fn the_wrapper_builds_xtask_itself_under_a_cargo_home_config_whose_linker_would_
 
 #[test]
 fn the_wrapper_names_the_root_it_is_in_whatever_cargo_manifest_dir_the_caller_set() {
-    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     let elsewhere = dir.path().join("elsewhere").join("crates").join("x");
     let run = format_copy(
@@ -801,7 +980,7 @@ fn the_wrapper_s_build_reads_no_config_above_the_caller_s_folder_or_tmpdir_throu
 
 #[test]
 fn the_wrapper_builds_xtask_afresh_so_a_binary_forged_in_its_place_is_replaced_on_the_next_run() {
-    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     let root = root().unwrap();
     let built = start(&wrapped_in(&copy, &["help"]).unwrap(), &root, &[]).unwrap();
@@ -1155,7 +1334,7 @@ fn the_wrapper_refuses_no_rail_or_one_it_does_not_list_before_cargo_starts() {
 // Bytes no compiler reads stand in for a forged library: linked, they fail the build.
 #[test]
 fn the_wrapper_builds_each_workspace_library_xtask_links_afresh_so_one_forged_is_replaced() {
-    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     let root = root().unwrap();
     let built = start(&wrapped_in(&copy, &["help"]).unwrap(), &root, &[]).unwrap();
@@ -1433,6 +1612,50 @@ fn under_fake_cargo_in(
     Ok((run.status.code(), stderr(&run), builds.lines().count()))
 }
 
+/// Each cargo command `rail` runs in a copy of the workspace, by its first word and the profile it
+/// names, less those that ask for a version.
+fn profiles_of(rail: &str) -> Result<Vec<(String, Option<String>)>> {
+    let dir = Scratch::new("bz-cargo-config-")?;
+    let copy = workspace(dir.path())?;
+    let passes = runner(dir.path(), "passes", PASSES)?;
+    let named = serde_json::json!({ "executable": passes });
+    let cargo = dir.path().join("cargo-first");
+    fs::create_dir(&cargo)?;
+    let body = format!(
+        "[ \"$1\" = -V ] && exit 0\necho \"$*\" >> \"{}\"\n[ \"$1\" = clean ] || echo '{named}'",
+        dir.path().join("log").display()
+    );
+    runner(&cargo, "cargo", &body)?;
+    let script = copy.join("scripts").join("xtask.sh").into_os_string();
+    let path = first_on_path(&cargo);
+    let run = start(&[script, rail.into()], &copy, &[("PATH", &path)])?;
+    assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
+    Ok(log_of(dir.path())
+        .lines()
+        .map(|line| {
+            let mut words = line.split(' ');
+            let first = words.next().unwrap_or_default().to_owned();
+            let profile = words.skip_while(|w| *w != "--profile").nth(1);
+            (first, profile.map(str::to_owned))
+        })
+        .collect())
+}
+
+// A clean of another profile than the build's would leave a forged library or binary to be taken
+// for a built one.
+#[test]
+fn the_standards_rail_cleans_and_builds_in_its_own_profile_and_another_rail_in_cargo_s() {
+    let own = Some("standards".to_owned());
+    assert_eq!(
+        profiles_of("standards").unwrap(),
+        [("clean".to_owned(), own.clone()), ("build".to_owned(), own)]
+    );
+    assert_eq!(
+        profiles_of("xtask").unwrap(),
+        [("clean".to_owned(), None), ("build".to_owned(), None)]
+    );
+}
+
 // What a clean removed before the link was made is built again, but not forever.
 #[test]
 fn the_wrapper_builds_again_at_most_twice_when_what_cargo_named_is_gone() {
@@ -1613,7 +1836,7 @@ fn the_wrapper_refuses_a_runs_folder_that_is_a_symlink_before_cargo_starts() {
 // a run refused after it made its folder removes that.
 #[test]
 fn the_wrapper_leaves_no_run_folder_once_xtask_starts_or_it_refuses() {
-    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     let root = root().unwrap();
     let started = start(&wrapped_in(&copy, &["help"]).unwrap(), &root, &[]).unwrap();
@@ -2326,7 +2549,7 @@ fn run_logged(dir: &Path, copy: &Path, name: &str) -> Result<(Option<i32>, Vec<S
 // member's source, the script, the checkout's cargo config, or the toolchain cargo names.
 #[test]
 fn a_run_cleans_only_when_an_input_has_changed_since_the_last_cleaned_build() {
-    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     let run = |name: &str| run_logged(dir.path(), &copy, name).unwrap();
     let mut runs = vec![run("first"), run("same")];
@@ -2376,7 +2599,7 @@ fn a_run_cleans_only_when_an_input_has_changed_since_the_last_cleaned_build() {
 // makes it clean and build again, as does a record of the inputs that is missing or torn.
 #[test]
 fn a_run_cleans_unless_what_cargo_built_is_the_copy_the_last_cleaned_build_left() {
-    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     let run = |name: &str| run_logged(dir.path(), &copy, name).unwrap();
     let (inputs, trusted) = trusted_in(&copy);
@@ -2576,7 +2799,7 @@ fn a_run_whose_inputs_change_while_it_builds_leaves_no_record_to_build_on() {
 // build; a fuzz target's own source still is one.
 #[test]
 fn a_run_takes_no_fuzzer_output_for_an_input() {
-    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     let run = |name: &str| run_logged(dir.path(), &copy, name).unwrap();
     let fuzz = copy.join("crates/bazhen-xtask/fuzz");
@@ -2710,5 +2933,27 @@ fn each_workspace_crate_a_rail_builds_reads_files_only_from_its_own_folder() {
         (Some(0), BTreeSet::new(), vec![]),
         "{}",
         stderr(&out)
+    );
+}
+
+#[test]
+fn check_sh_gives_a_step_its_own_args_and_the_step_after_it_none() {
+    let dir = Scratch::new("bz-check-steps-").unwrap();
+    // Prints each word of ARGS it is given.
+    let makefile = "step:\n\t@printf '<%s>' $(value ARGS) && echo\n";
+    fs::write(dir.path().join("Makefile"), makefile).unwrap();
+    let script = root().unwrap().join("scripts/check.sh");
+    let steps = ["step --only x,y", "step", "--"];
+    let argv: Vec<OsString> = ["sh".into(), script.into_os_string()]
+        .into_iter()
+        .chain(steps.map(OsString::from))
+        .collect();
+    let run = start(&argv, dir.path(), &[("ARGS", OsStr::new(""))]).unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "==> make step --only x,y\n<--only><x,y>\n==> step --only x,y: ok\n\
+         ==> make step\n<>\n==> step: ok\nall 2 steps passed\n",
+        "{}",
+        told(&[&run])
     );
 }

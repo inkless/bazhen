@@ -3,6 +3,7 @@
 //! off (`--cap-lints allow`), whether it comes from the environment, a cargo config in any parent
 //! directory, or an argument, and a cargo alias can stand in for a whole gate.
 
+use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::os::unix::process::ExitStatusExt as _;
@@ -12,6 +13,7 @@ use std::process::ExitStatus;
 use bazhen_rails::cargo_config::{self, Read};
 pub(crate) use bazhen_rails::gate_env::gate_env;
 
+use crate::affected::READERS;
 use crate::cli::Exit;
 use crate::tools;
 
@@ -516,6 +518,27 @@ pub(crate) fn partition(gate: Gate, given: Option<&OsStr>) -> Result<Option<Part
 pub(crate) struct Selected(Vec<String>);
 
 impl Selected {
+    /// What to build in place of the whole workspace, when every name is one of [`READERS`]'
+    /// binaries: those alone. Each reads the repository's files and starts no other crate's
+    /// binary, so it finds nothing missing. Any other test may start one, which only the
+    /// workspace's build makes, with the features the workspace gives it, so `None` keeps that.
+    fn build(&self) -> Option<Vec<&str>> {
+        let reader = |item: &String| READERS.iter().any(|r| r.binary == item);
+        if !self.0.iter().all(reader) {
+            return None;
+        }
+        let named: Vec<(&str, &str)> = self.0.iter().filter_map(|i| i.split_once("::")).collect();
+        let crates: BTreeSet<&str> = named.iter().map(|(name, _)| *name).collect();
+        let packages = crates.into_iter().flat_map(|name| ["-p", name]);
+        let targets = named
+            .iter()
+            .flat_map(|(_, binary)| match binary.strip_prefix("bin/") {
+                Some(bin) => ["--bin", bin],
+                None => ["--test", *binary],
+            });
+        Some(packages.chain(targets).collect())
+    }
+
     /// nextest's filterset for them, and leave to pass a run with no tests in it: a slice of a
     /// narrowed run can hold none. A name that matches nothing still fails, as nextest refuses a
     /// filterset any of whose names matches no crate or binary.
@@ -889,10 +912,15 @@ pub(crate) fn run(
             return exit;
         }
     }
+    let build = slice.select.as_ref().and_then(Selected::build);
     let slice = slice.args();
     for command in gate.commands() {
         let argv: Vec<&str> = command
             .into_iter()
+            .flat_map(|arg| match &build {
+                Some(build) if arg == "--workspace" => build.clone(),
+                _ => vec![arg],
+            })
             .chain(slice.iter().map(String::as_str))
             .chain(report_every_failure.then_some(NO_FAIL_FAST))
             .chain(tests.iter().map(String::as_str))
@@ -1846,6 +1874,62 @@ mod tests {
                 (Exit::Done, &argv),
                 "{name}"
             );
+        }
+    }
+
+    /// The words of the test command `gate` runs, given `select`, before the filterset.
+    fn build_of(gate: &str, select: &str) -> Vec<String> {
+        let places = Places {
+            root: "/a/repo".into(),
+            cargo_home: "/home/u/.cargo".into(),
+        };
+        let gate = Gate::named(gate).unwrap();
+        let slice = Slice {
+            partition: None,
+            select: selected(gate, Some(select.as_ref())).unwrap(),
+        };
+        let mut host = Fake::new(true);
+        let exit = run(
+            gate,
+            &[],
+            &slice,
+            env(&[]),
+            &places,
+            &mut host,
+            &mut Vec::new(),
+        );
+        assert_eq!(exit, Exit::Done);
+        let argv = host.runs.pop().unwrap();
+        argv.into_iter().take_while(|a| a != "-E").collect()
+    }
+
+    #[test]
+    fn builds_only_the_readers_a_selection_names_when_it_names_nothing_else() {
+        let build =
+            "-p bazhen-falsify -p bazhen-xtask --test census --bin bazhen-xtask --test pins";
+        for (name, command) in [("test", TEST), ("test-all", TEST_ALL)] {
+            let want: Vec<&str> = command
+                .iter()
+                .flat_map(|arg| match *arg {
+                    "--workspace" => build.split(' ').collect(),
+                    arg => vec![arg],
+                })
+                .collect();
+            let readers =
+                "bazhen-falsify::census,bazhen-xtask::bin/bazhen-xtask,bazhen-xtask::pins";
+            assert_eq!(build_of(name, readers), want, "{name}");
+        }
+    }
+
+    // Such a test may start another crate's binary, which only the workspace's build makes.
+    #[test]
+    fn builds_the_workspace_for_a_selection_naming_a_crate_or_any_other_test_binary() {
+        for select in [
+            "bazhen-xtask::pins,bazhen-store",
+            "bazhen-daemon-bin::api",
+            "bazhen-xtask::pins,bazhen-xtask::wrapper",
+        ] {
+            assert_eq!(build_of("test", select), TEST, "{select}");
         }
     }
 

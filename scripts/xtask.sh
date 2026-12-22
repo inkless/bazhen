@@ -16,7 +16,9 @@ refuse() {
 }
 [ "$#" -gt 0 ] || refuse "name a rail. The rails: bench-engine, bench-hook, build-notify, capped, falsify, gallery, holder-mutants, standards, test-real, xtask."
 # Each rail's package, its binary, and the workspace members its build links: the package and those
-# in its normal and build dependencies, on every platform. A test holds each list to cargo's.
+# in its normal and build dependencies, on every platform. A test holds each list to cargo's. A rail
+# builds in cargo's `dev` profile unless it names another, which its clean must name too.
+profile=
 case $1 in
   bench-engine)
     package=bazhen-tools
@@ -57,6 +59,7 @@ case $1 in
     package=bazhen-standards
     bin=bazhen-standards
     members="bazhen-standards bazhen-rails"
+    profile=standards
     ;;
   test-real)
     package=bazhen-test-real
@@ -125,7 +128,7 @@ clean() {
   for member in $members; do
     set -- "$@" --package "$member"
   done
-  isolated clean "$@"
+  isolated clean ${profile:+--profile "$profile"} "$@"
 }
 # Each run starts its own hard link to what cargo built, in a folder of its own: another run's
 # clean can remove cargo's path between this build and the exec, but not the file a link holds.
@@ -275,7 +278,7 @@ began=$(cleans_so_far started)
 # A run refused here leaves nothing; exec runs no trap.
 trap 'release; rm -f -- "$link"; rmdir -- "$run"' EXIT
 cargo_build() {
-  isolated build --package "$package" --bin "$bin" --message-format=json-render-diagnostics
+  isolated build ${profile:+--profile "$profile"} --package "$package" --bin "$bin" --message-format=json-render-diagnostics
 }
 # The one executable the build in $built made; a path JSON would escape isn't taken.
 named_exe() {

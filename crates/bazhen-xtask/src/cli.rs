@@ -5,6 +5,7 @@ use clap::error::ErrorKind;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::affected;
+use crate::check_pr;
 use crate::fuzz;
 use crate::gate::{self, Env, Host, Places, Slice};
 use crate::schema;
@@ -71,6 +72,15 @@ fn command() -> Command {
                 .disable_help_flag(true)
                 .arg(Arg::new("event").long("event").required(true))
                 .arg(Arg::new("base").long("base")),
+        )
+        .subcommand(
+            Command::new("check-pr")
+                .about(
+                    "Run the gates CI would run for the pull request of this branch, by its change \
+                     from its merge base with --base to HEAD, less those that need a sandbox",
+                )
+                .disable_help_flag(true)
+                .arg(Arg::new("base").long("base").default_value(check_pr::BASE)),
         )
         .subcommand(
             Command::new("job-passed")
@@ -160,6 +170,12 @@ pub(crate) fn run<H: Host>(
                 out,
                 err,
             );
+        }
+        Some(("check-pr", matches)) => {
+            let base = matches
+                .get_one::<String>("base")
+                .map_or(check_pr::BASE, String::as_str);
+            return check_pr::run(base, world.env, world.host, err);
         }
         Some(("job-passed", matches)) => {
             let given = |flag: &str| matches.get_one::<String>(flag).map_or("", String::as_str);

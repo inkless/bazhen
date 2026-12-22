@@ -1,6 +1,7 @@
 //! The repository's own commands, run as `cargo xtask <command>`.
 
 mod affected;
+mod check_pr;
 mod cli;
 mod fuzz;
 mod gate;

@@ -158,6 +158,7 @@ refuse() {
   exit 1
 }
 [ "$#" -gt 0 ] || refuse "name a rail. The rails: bench-engine, bench-hook, build-notify, capped, falsify, gallery, holder-mutants, standards, test-real, xtask."
+profile=
 case $1 in
   bench-engine)
     package=bazhen-tools
@@ -198,6 +199,7 @@ case $1 in
     package=bazhen-standards
     bin=bazhen-standards
     members="bazhen-standards bazhen-rails"
+    profile=standards
     ;;
   test-real)
     package=bazhen-test-real
@@ -256,7 +258,7 @@ clean() {
   for member in $members; do
     set -- "$@" --package "$member"
   done
-  isolated clean "$@"
+  isolated clean ${profile:+--profile "$profile"} "$@"
 }
 runs=$build/runs
 mkdir -p -- "$runs" || exit 1
@@ -360,7 +362,7 @@ count_clean() {
 began=$(cleans_so_far started)
 trap 'release; rm -f -- "$link"; rmdir -- "$run"' EXIT
 cargo_build() {
-  isolated build --package "$package" --bin "$bin" --message-format=json-render-diagnostics
+  isolated build ${profile:+--profile "$profile"} --package "$package" --bin "$bin" --message-format=json-render-diagnostics
 }
 named_exe() {
   exes=$(printf '%s\n' "$built" | sed -n 's/.*"executable":"\([^"\\]*\)".*/\1/p')

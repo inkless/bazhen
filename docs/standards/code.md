@@ -34,6 +34,12 @@ tests share.
 Each layer has one job:
 
 - `packages/protocol` is the shared types and schemas that cross the network.
+- Client code, the web now and mobile later, depends only on the committed schema in
+  `packages/protocol/schema/` and what `make schema` generates from it, committed too, never on a
+  Rust build: its types, build and tests need no crate compiled, so a change to a client needs no
+  Rust gate. One test is the exception, as it compares the two sides:
+  `packages/protocol/src/gen-protocol.medium.test.ts` reads the corpus `make rust-schema-check`
+  writes among its build's outputs.
 - No TypeScript sends a signal, product or test: Rust does. Rust sends through
   `bazhen-test-signal` in tests, `crates/bazhen-host-guard/src/lib.rs` in the daemon and
   everything else outside the holder, and `crates/bazhen-holder/src/guard.rs` in the holder, which
