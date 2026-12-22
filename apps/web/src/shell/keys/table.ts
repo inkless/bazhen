@@ -120,6 +120,31 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
   },
 ];
 
+/** A key a list handles itself, on its own lines: listed with the app's, and bound nowhere else. */
+export interface ListKeyRow {
+  readonly id: "fleet.move" | "fleet.open" | "fleet.rename";
+  readonly label: string;
+  readonly group: KeyGroup;
+  readonly chords: readonly string[];
+}
+
+/** The keys of the fleet's list (`screens/fleet/line-keys.ts`), which keys.toml doesn't move. */
+export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
+  {
+    id: "fleet.move",
+    label: "Move down or up (in the fleet list)",
+    group: "Agent",
+    chords: ["j", "k", "arrowdown", "arrowup"],
+  },
+  { id: "fleet.open", label: "Open (in the fleet list)", group: "Agent", chords: ["enter"] },
+  {
+    id: "fleet.rename",
+    label: "Rename the selected agent (in the fleet list)",
+    group: "Agent",
+    chords: ["f2"],
+  },
+];
+
 /** The table's keys, as the daemon serves keys.toml's, so its keys can be laid over them. */
 export const DEFAULT_BINDINGS: readonly AppKey[] = APP_KEY_TABLE.map(({ action, chords }) => ({
   action,

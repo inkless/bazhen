@@ -117,7 +117,7 @@ function Group({ group, rows, apple }: ShortcutGroup & { apple: boolean }) {
       <h3 id={heading}>{group}</h3>
       <dl>
         {rows.map((row) => (
-          <div key={row.action} className="shortcut-row">
+          <div key={row.id} className="shortcut-row">
             <dt>{row.label}</dt>
             <dd className="shortcut-keys">
               {row.chords.map((chord) => (
