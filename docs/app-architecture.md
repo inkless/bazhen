@@ -16,6 +16,8 @@ rail lists the current project's agents (`screens/fleet/RailFleet.tsx`) over the
 shown at `/agents/:id`, its terminal in the centre and its facts, commands and messages in Details
 (`screens/agent/`), and started from a dialog (`screens/start-agent/`) that `app.tsx` hands the
 shell, which opens it from the rail's + Agent and from Go to.
+It starts one in a project or none, in a role the daemon defines or none
+(`subjects/launch.ts`).
 `apps/electron` doesn't exist yet, and every other piece not on main yet is marked _(planned)_
 where it appears, with what stands today.
 

@@ -1,0 +1,132 @@
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { Icon } from "@bazhen/web-ui/Icon.tsx";
+import { type KeyboardEvent, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import type { Project } from "../../shell/project.tsx";
+
+/** What may be chosen: a project, or Solo, which is none. */
+export interface ProjectChoice {
+  readonly id: string;
+  readonly name: string;
+  /** Its agents, or what choosing it means. */
+  readonly note: string;
+  readonly project?: Project;
+  /** Whether it can't be chosen, which its note says why. */
+  readonly isOff?: boolean;
+}
+
+export interface ProjectFieldProps {
+  readonly choices: readonly ProjectChoice[];
+  readonly currentId: string;
+  /** What the button says is chosen. */
+  readonly label: string;
+  /** The id of the words that say what is wrong with the choice, if anything is. */
+  readonly describedBy: string | undefined;
+  readonly isDisabled: boolean;
+  readonly onChoose: (choice: ProjectChoice) => void;
+}
+
+/** A button that says the project chosen, and opens the list to choose another under it. */
+export function ProjectField(props: ProjectFieldProps) {
+  const { choices, currentId, label, describedBy, isDisabled, onChoose } = props;
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const [isOpen, setOpen] = useState(false);
+  const close = () => {
+    flushSync(() => setOpen(false));
+    button.current?.focus();
+  };
+  return (
+    <div className="start-agent-field start-agent-project">
+      <span aria-hidden="true">Project</span>
+      <Button
+        ref={button}
+        aria-expanded={isOpen}
+        {...(isOpen ? { "aria-controls": id } : {})}
+        {...(describedBy === undefined ? {} : { "aria-describedby": describedBy })}
+        isDisabled={isDisabled}
+        onPress={() => setOpen(!isOpen)}
+      >
+        <span className="visually-hidden">Project: </span>
+        <span className="start-agent-project-name">{label}</span>
+        <Icon name="chevron-down" size="sm" />
+      </Button>
+      {isOpen && !isDisabled && (
+        <ProjectList
+          id={id}
+          choices={choices}
+          currentId={currentId}
+          onClose={close}
+          onChoose={(choice) => {
+            close();
+            onChoose(choice);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+interface ProjectListProps extends Pick<ProjectFieldProps, "choices" | "currentId" | "onChoose"> {
+  readonly id: string;
+  readonly onClose: () => void;
+}
+
+/** Drawn only while it is open, so each opening starts with no filter. */
+function ProjectList({ id, choices, currentId, onChoose, onClose }: ProjectListProps) {
+  const [filter, setFilter] = useState("");
+  const wanted = filter.trim().toLowerCase();
+  const found = choices.filter(({ name }) => name.toLowerCase().includes(wanted));
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    // Escape closes the list alone, and not the dialog it is in.
+    event.stopPropagation();
+    onClose();
+  };
+  const onFilterKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    // Enter chooses, and doesn't start the agent as it does in the form's other fields.
+    event.preventDefault();
+    const first = found.find(({ isOff }) => isOff !== true);
+    if (first !== undefined) onChoose(first);
+  };
+  return (
+    <div id={id} className="start-agent-projects" onKeyDown={onKeyDown}>
+      <input
+        autoFocus
+        aria-label="Filter projects"
+        placeholder="Filter projects"
+        value={filter}
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        onChange={(event) => setFilter(event.target.value)}
+        onKeyDown={onFilterKeyDown}
+      />
+      {found.length === 0 ? (
+        <p>No project matches.</p>
+      ) : (
+        <ul>
+          {found.map((choice) => (
+            <li key={choice.id}>
+              <button
+                type="button"
+                aria-current={choice.id === currentId ? "true" : undefined}
+                aria-disabled={choice.isOff === true ? "true" : undefined}
+                onClick={() => {
+                  if (choice.isOff !== true) onChoose(choice);
+                }}
+              >
+                <span className="start-agent-project-mark">
+                  {choice.id === currentId && <Icon name="check" size="sm" />}
+                </span>
+                <span className="start-agent-project-row">{choice.name}</span>{" "}
+                <span className="start-agent-project-note">{choice.note}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
