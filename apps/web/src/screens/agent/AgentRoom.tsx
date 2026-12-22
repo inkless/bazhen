@@ -1,4 +1,3 @@
-import type { TuiTheme } from "@bazhen/protocol/web";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useAppKey } from "../../shell/keys/AppKeys.tsx";
@@ -6,9 +5,10 @@ import { navigate } from "../../shell/router.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
 import { useDock } from "../../subjects/dock.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
-import { useShellActions } from "../../subjects/shells.ts";
+import { type HowOpened, useShellActions } from "../../subjects/shells.ts";
 import { inTerminal, terminalInput } from "../../terminal/focus.ts";
 import { useWantsKeyBar } from "../../terminal/KeyBar.tsx";
+import { useLastRoom } from "../../terminal/last-room.ts";
 import { useClock } from "../live.ts";
 import { useShellAttempts, useShellClose } from "../shells/close.ts";
 import { useOffers } from "../shells/offers.ts";
@@ -61,17 +61,18 @@ const UNSURE: ReadonlySet<unknown> = new Set([
 /** Opens shells beside an agent, one at a time, and hands each to `opened`. */
 function useNewShell({ card }: ReadAgent, opened: (id: string) => void) {
   const actions = useShellActions();
+  const lastRoom = useLastRoom();
   const attempt = useShellAttempts();
   const [opening, setOpening] = useState(false);
   // Kept while it isn't known whether it opened one: asked again as it was, it opens no second.
-  const asked = useRef<{ key: string; how: { linkedAgentId: string; theme: TuiTheme } }>(undefined);
+  const asked = useRef<{ key: string; how: HowOpened }>(undefined);
   const open = () => {
     if (opening) return;
     setOpening(true);
     const post = async () => {
       asked.current ??= {
         key: actions.newKey(),
-        how: { linkedAgentId: card.id, theme: card.theme },
+        how: { linkedAgentId: card.id, theme: card.theme, ...lastRoom() },
       };
       const { key, how } = asked.current;
       const id = await actions.open(key, how).catch((error: unknown) => {

@@ -10,6 +10,7 @@ import {
   useShellActions,
   useShellTries,
 } from "../../subjects/shells.ts";
+import { type LastRoom, useLastRoom } from "../../terminal/last-room.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import type { ShellLineRow } from "./folders.ts";
 import { CLOSES_WITHIN_MS, OFFER_LABELS, type ShellOffer, shellStanding } from "./standing.ts";
@@ -39,9 +40,13 @@ function toItsPage() {
   return (id: string) => go({ name: "shell", id });
 }
 
-/** Asks the daemon for `offer` on `shell`, and hands `replaced` the shell opened in its place. */
+/**
+ * Asks the daemon for `offer` on `shell`, and hands `replaced` the shell opened in its place, which
+ * starts at the size of `lastRoom` if it is new.
+ */
 async function ask(
   actions: ShellActions,
+  lastRoom: LastRoom,
   shell: OfferedShell,
   offer: ShellOffer,
   key: string,
@@ -58,7 +63,9 @@ async function ask(
       return replaced(await actions.restart(shell, key, offer === "restart-and-type"));
     case "try-again":
       // Never a row's folder: a list may cut it, which would name another folder.
-      return replaced(await actions.open(key, await howToRetry(actions, shell)));
+      return replaced(
+        await actions.open(key, { ...(await howToRetry(actions, shell)), ...lastRoom() }),
+      );
   }
 }
 
@@ -74,6 +81,7 @@ const unconfirmed = (error: unknown) => refusalOf(error).code === "server_unconf
  */
 export function useOffers(shells: readonly OfferedShell[], onReplaced?: (id: string) => void) {
   const actions = useShellActions();
+  const lastRoom = useLastRoom();
   const { show, close } = useToast();
   const { tries, take, land, drop } = useShellTries();
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
@@ -94,7 +102,7 @@ export function useOffers(shells: readonly OfferedShell[], onReplaced?: (id: str
       if (before !== undefined) close(before);
       // Kept from the send, as the shell reads as closing before its close is answered.
       if (offer === "force-close") keep(id, Date.now(), CLOSES_WITHIN_MS);
-      ask(actions, shell, offer, key, onReplaced ?? toItsPage()).then(
+      ask(actions, lastRoom, shell, offer, key, onReplaced ?? toItsPage()).then(
         () => {
           land(id);
           // The failed one goes only once there is another, so a refusal loses nothing.
@@ -132,7 +140,7 @@ export function useOffers(shells: readonly OfferedShell[], onReplaced?: (id: str
         },
       );
     },
-    [actions, show, close, keep, forget, take, land, drop, onReplaced],
+    [actions, lastRoom, show, close, keep, forget, take, land, drop, onReplaced],
   );
 
   const pending = new Set(
