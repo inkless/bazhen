@@ -1,7 +1,7 @@
 //! Prints what the work layer makes of each of its views' examples, as `{ "<file>": "<text>" }`,
-//! for `cargo xtask schema` to write into `packages/protocol/fixtures/work/`, as the protocol's
-//! `emit_api_fixtures` prints the API's: each example as it arrives on the wire, and what this
-//! crate reads it as and writes back, unknown fields dropped.
+//! for `cargo xtask schema` to write into `packages/protocol/fixtures/work/`: each example as it
+//! arrives on the wire, and what this crate reads it as and writes back, unknown fields dropped.
+//! bazhen-protocol's example `emit_api_fixtures` does the same for the API's messages.
 //!
 //! The inputs are `api_inputs/`, beside this file, written by hand and never generated: one file a
 //! message, a list of `{ "name", "wire" }`. A message's examples must hold every place of its
@@ -122,7 +122,7 @@ fn main() -> ExitCode {
     match written {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            let _ = writeln!(io::stderr(), "emit_api_fixtures: {error}");
+            let _ = writeln!(io::stderr(), "emit_work_fixtures: {error}");
             ExitCode::FAILURE
         }
     }

@@ -556,7 +556,10 @@ mod tests {
             self.calls.push(argv.join(" "));
             Ok(if argv.contains(&"verdicts") {
                 Some("[]".to_owned())
-            } else if !argv.contains(&"emit_schema") {
+            } else if !argv
+                .iter()
+                .any(|arg| ["emit_schema", "emit_work_schema"].contains(arg))
+            {
                 Some(String::new())
             } else {
                 Some(

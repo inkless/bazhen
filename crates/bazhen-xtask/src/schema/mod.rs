@@ -48,7 +48,7 @@ const EMIT_WORK: &[&str] = &[
     "-p",
     "bazhen-work",
     "--example",
-    "emit_schema",
+    "emit_work_schema",
 ];
 
 /// The cases' file, which the example reads for `verdicts`, under `SHADOW`.
@@ -196,7 +196,7 @@ fn with_layers(
         Ok(None) => {
             return Err(
                 "the work layer's schema example failed: `cargo run -p bazhen-work --example \
-                 emit_schema`"
+                 emit_work_schema`"
                     .to_owned(),
             );
         }
