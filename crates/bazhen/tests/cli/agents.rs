@@ -151,6 +151,27 @@ fn shows_each_agents_latest_signal_with_its_age_and_its_headline_under_it() -> R
 }
 
 #[test]
+fn prints_a_dash_for_the_project_of_an_agent_in_none() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon.takes(Some(AGENT))?;
+    state(
+        &s,
+        json!({ "agents": [agent(AGENT, "scratch-1", json!({ "project": "" }))] }),
+    )?;
+    let listed = s.bazhen(&["agents"])?;
+    let whoami = s.bazhen_with(&["agents", "whoami"], AS_AGENT)?;
+    assert_eq!(
+        listed.stdout,
+        format!("scratch-1  {AGENT}  codex  running  -  /work\n")
+    );
+    assert_eq!(
+        whoami.stdout.lines().nth(1),
+        Some("codex  running  -  /work")
+    );
+    Ok(())
+}
+
+#[test]
 fn says_when_a_limited_agents_limit_resets_or_that_its_reset_has_passed() -> Res<()> {
     let s = Scene::new()?;
     let resets_at = ago(-3 * 3600 - 1800);

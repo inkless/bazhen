@@ -24,7 +24,7 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
-use bazhen_protocol::names::{LabelWord, ModelName, PastSessionId, Role};
+use bazhen_protocol::names::{LabelWord, ModelName, NameOrNone, PastSessionId, Role, folder_name};
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{AgentChange, AppendError, NewEvent, OnceError, Writer as StoreWriter};
@@ -188,10 +188,7 @@ impl Asked {
         Self {
             harness: req.harness,
             cwd: req.cwd.clone(),
-            project: req
-                .project
-                .clone()
-                .unwrap_or_else(|| basename(&req.cwd).to_owned()),
+            project: project_of(req.project.as_ref(), &req.cwd),
             name: req.name.as_ref().map(|name| name.as_str().to_owned()),
             role: req.role.as_ref().map(|role| role.as_str().to_owned()),
             model: req.model.as_ref().map(|model| model.as_str().to_owned()),
@@ -225,15 +222,14 @@ async fn spec_of(
     }
 }
 
-/// The project a launch records: the one asked for, or else the resolved folder's last part.
-fn project_of(asked: Option<String>, cwd: &str) -> String {
-    asked.unwrap_or_else(|| basename(cwd).to_owned())
-}
-
-/// The last part of `path`, as Node's `basename` gives it: a trailing slash is no part.
-fn basename(path: &str) -> &str {
-    let trimmed = path.trim_end_matches('/');
-    trimmed.rsplit('/').next().unwrap_or(trimmed)
+/// The project a launch records: the one asked for, none as the empty string, or else the
+/// folder's last part.
+fn project_of(asked: Option<&NameOrNone>, cwd: &str) -> String {
+    match asked {
+        Some(NameOrNone::Name(project)) => project.clone(),
+        Some(NameOrNone::None) => String::new(),
+        None => folder_name(cwd).to_owned(),
+    }
 }
 
 /// `argv` started through `shell` as a login shell, re-reading the user's rc as a new terminal tab
@@ -699,8 +695,8 @@ impl Agents {
             .tracker
             .spawn_blocking(move || {
                 let cwd = resolve_directory(&req.cwd, &home)?;
-                let project = project_of(req.project, &cwd);
-                let (name, _) = store.reader()?.reads().next_default_name(&project)?;
+                let project = project_of(req.project.as_ref(), &cwd);
+                let (name, _) = store.reader()?.reads().next_default_name(&project, &cwd)?;
                 Ok(DefaultAgentNameResponse { name, project })
             })
             .await
@@ -887,7 +883,7 @@ impl Agents {
         })?;
         let channel = self.channel(req.harness)?;
         let cwd = self.launch_folder(req, by).await?;
-        let project = project_of(req.project.clone(), &cwd);
+        let project = project_of(req.project.as_ref(), &cwd);
         let agent: AgentId = minted()?;
         let terminal: TerminalId = minted()?;
         // Written before the launch is recorded, so a write that fails records nothing.
@@ -1214,7 +1210,7 @@ fn record(
     }
     let (name, name_ordinal) = match &asked.name {
         None => {
-            let (name, ordinal) = reads.next_default_name(&launch.project)?;
+            let (name, ordinal) = reads.next_default_name(&launch.project, &launch.cwd)?;
             (name, Some(ordinal))
         }
         Some(name) if reads.live_agent_named(name)?.is_some() => {
@@ -2664,7 +2660,7 @@ pub(crate) mod tests {
             .await
             .unwrap();
             f.launch(LaunchAgentRequest {
-                project: Some("bazhen".to_owned()),
+                project: Some(NameOrNone::Name("bazhen".to_owned())),
                 ..request("k-2")
             })
             .await
@@ -2685,12 +2681,99 @@ pub(crate) mod tests {
         );
         assert_eq!(
             [
-                basename("/"),
-                basename("a/b//"),
-                basename("~"),
-                basename("x")
+                folder_name("/"),
+                folder_name("a/b//"),
+                folder_name("~"),
+                folder_name("x")
             ],
             ["", "b", "~", "x"]
+        );
+    }
+
+    #[test]
+    fn records_no_project_for_a_launch_that_asks_for_none_and_names_it_by_its_folder() {
+        let f = setup();
+        let none = |key: &str| LaunchAgentRequest {
+            project: Some(NameOrNone::None),
+            ..request(key)
+        };
+        let previewed = runtime()
+            .block_on(f.agents.default_name(DefaultAgentNameRequest {
+                cwd: "~/repo".to_owned(),
+                project: Some(NameOrNone::None),
+            }))
+            .unwrap();
+        runtime().block_on(async {
+            f.launch(none("k-1")).await.unwrap();
+            f.launch(request("k-2")).await.unwrap();
+            f.launch(none("k-3")).await.unwrap();
+        });
+        let launched: Vec<_> = f
+            .events()
+            .into_iter()
+            .filter(|(kind, _)| kind == "agent.launched")
+            .map(|(_, p)| (p["project"].clone(), p["name"].clone()))
+            .collect();
+        assert_eq!(
+            (previewed.project.as_str(), previewed.name.as_str()),
+            ("", "repo-1")
+        );
+        assert_eq!(
+            launched,
+            [("", "repo-1"), ("repo", "repo-2"), ("", "repo-3")]
+                .map(|(project, name)| (serde_json::json!(project), serde_json::json!(name)))
+        );
+    }
+
+    #[test]
+    fn never_gives_a_number_again_to_an_agent_in_no_project_once_its_name_is_free() {
+        let f = setup();
+        let next = runtime().block_on(async {
+            f.launch(LaunchAgentRequest {
+                project: Some(NameOrNone::None),
+                ..request("k-1")
+            })
+            .await
+            .unwrap();
+            f.store
+                .run(|store| {
+                    store.write(|w| {
+                        w.connection()
+                            .execute("UPDATE agent_sessions SET name = 'moved'", ())
+                    })
+                })
+                .await
+                .unwrap()
+                .unwrap();
+            f.agents
+                .default_name(DefaultAgentNameRequest {
+                    cwd: "~/repo".to_owned(),
+                    project: Some(NameOrNone::None),
+                })
+                .await
+                .unwrap()
+        });
+        assert_eq!(next.name, "repo-2");
+    }
+
+    #[test]
+    fn answers_a_repeated_launch_in_no_project_and_refuses_its_key_for_one_in_the_folders() {
+        let f = setup();
+        let none = || LaunchAgentRequest {
+            project: Some(NameOrNone::None),
+            ..request("k-1")
+        };
+        let (first, again, other) = runtime().block_on(async {
+            (
+                f.launch(none()).await.unwrap(),
+                f.launch(none()).await.unwrap(),
+                f.launch(request("k-1")).await,
+            )
+        });
+        assert_eq!(first, again);
+        assert!(
+            matches!(other, Err(AgentError::Idempotency(_))),
+            "{other:?}"
         );
     }
 
@@ -2700,7 +2783,7 @@ pub(crate) mod tests {
         let preview = |cwd: &str, project: Option<&str>| {
             let req = DefaultAgentNameRequest {
                 cwd: cwd.to_owned(),
-                project: project.map(str::to_owned),
+                project: project.map(|name| NameOrNone::Name(name.to_owned())),
             };
             let answer = runtime().block_on(f.agents.default_name(req)).unwrap();
             (answer.name, answer.project)

@@ -60,7 +60,7 @@ pub(crate) fn list_agents(s: &StateSnapshot, now_ms: i64) -> String {
             a.harness.as_str(),
             state.as_str(),
             signal.as_str(),
-            a.project.as_str(),
+            named(&a.project),
             a.cwd.as_str(),
         ];
         let given: Vec<&str> = fields.into_iter().filter(|f| !f.is_empty()).collect();
@@ -70,6 +70,11 @@ pub(crate) fn list_agents(s: &StateSnapshot, now_ms: i64) -> String {
         }
     }
     lines.join("\n")
+}
+
+/// `project` as a line shows it: `-` for an agent in none, so the fields after it keep their place.
+fn named(project: &str) -> &str {
+    if project.is_empty() { "-" } else { project }
 }
 
 /// The fleet for a program to read: each agent not ended, with its latest signal and its age,
@@ -200,7 +205,7 @@ pub(crate) fn whoami(s: &StateSnapshot, agent: &str) -> Result<String, NoSuchAge
             "{}  {}  {}  {}",
             me.harness.as_str(),
             me.state.as_str(),
-            me.project,
+            named(&me.project),
             me.cwd
         ),
         format!("launched by {launcher}{role}"),

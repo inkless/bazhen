@@ -226,3 +226,34 @@ fn previews_the_name_the_next_launch_asking_for_none_takes_and_refuses_a_folder_
         (400, ErrorCode::InvalidRequest)
     );
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn launches_an_agent_in_no_project_when_asked_for_none_and_in_its_folders_otherwise() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let daemon = Daemon::start()?;
+    let none = json!({ "none": true });
+    let preview: DefaultAgentNameResponse = daemon
+        .call(
+            "POST",
+            "/v1/agents/default-name",
+            Some(&json!({ "cwd": daemon.work(), "project": none })),
+        )?
+        .json()?;
+    let alone = daemon.launch_agent_with(json!({ "idempotencyKey": "alone", "project": none }))?;
+    let other = daemon.launch_agent("other")?;
+    let state = daemon.state()?;
+    let recorded = [&alone, &other].map(|launched| {
+        let agent = state.agents.iter().find(|a| a.id == launched.agent_id);
+        agent.map(|a| (a.project.clone(), a.name.clone()))
+    });
+    let work = daemon.work();
+    let folder = work.rsplit('/').next().unwrap_or_default();
+    let named = |project: &str, n: u32| Some((project.to_owned(), format!("{folder}-{n}")));
+    assert_eq!(recorded, [named("", 1), named(folder, 2)]);
+    assert_eq!(
+        (preview.project, preview.name),
+        (String::new(), format!("{folder}-1"))
+    );
+    Ok(())
+}

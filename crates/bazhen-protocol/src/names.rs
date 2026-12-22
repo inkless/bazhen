@@ -457,6 +457,70 @@ impl fmt::Display for Role {
     }
 }
 
+/// The name of something asked for, or `{ "none": true }` for none at all: said outright, as a
+/// field left out takes a default and a null could be a client's spelling of one left out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "NameOrNoneWire", into = "NameOrNoneWire")]
+pub enum NameOrNone {
+    Name(String),
+    None,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged, expecting = "expected a name, or {\"none\": true}")]
+enum NameOrNoneWire {
+    Name(String),
+    None(SaidNone),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "SaidNone")]
+struct SaidNone {
+    none: bool,
+}
+
+crate::object::objects!(SaidNone);
+
+impl TryFrom<NameOrNoneWire> for NameOrNone {
+    type Error = &'static str;
+    fn try_from(wire: NameOrNoneWire) -> Result<Self, Self::Error> {
+        match wire {
+            NameOrNoneWire::Name(name) => Ok(Self::Name(name)),
+            NameOrNoneWire::None(SaidNone { none: true }) => Ok(Self::None),
+            NameOrNoneWire::None(SaidNone { none: false }) => Err("none is only ever true"),
+        }
+    }
+}
+
+impl From<NameOrNone> for NameOrNoneWire {
+    fn from(asked: NameOrNone) -> Self {
+        match asked {
+            NameOrNone::Name(name) => Self::Name(name),
+            NameOrNone::None => Self::None(SaidNone { none: true }),
+        }
+    }
+}
+
+#[cfg(feature = "schema")]
+impl schemars::JsonSchema for NameOrNone {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "NameOrNone".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "anyOf": [
+                { "type": "string", "minLength": 1 },
+                {
+                    "type": "object",
+                    "properties": { "none": generator.subschema_for::<crate::schema::OnlyTrue>() },
+                    "required": ["none"],
+                },
+            ]
+        })
+    }
+}
+
 /// The longest base a default name keeps, leaving room within a name's 40 characters for `-` and
 /// a seven-digit number.
 const BASE_MAX: usize = 32;
@@ -486,9 +550,37 @@ pub fn name_base(project: &str) -> String {
     }
 }
 
+/// The start of the default name of an agent in `project`, or in none, when it is empty: its
+/// folder's name then stands in.
+pub fn default_name_base(project: &str, cwd: &str) -> String {
+    name_base(if project.is_empty() {
+        folder_name(cwd)
+    } else {
+        project
+    })
+}
+
+/// The last part of `path`, as Node's `basename` gives it: a trailing slash is no part.
+pub fn folder_name(path: &str) -> &str {
+    let trimmed = path.trim_end_matches('/');
+    trimmed.rsplit('/').next().unwrap_or(trimmed)
+}
+
 #[cfg(test)]
 mod name_base_tests {
-    use super::name_base;
+    use super::{default_name_base, name_base};
+
+    #[test]
+    fn starts_the_default_name_of_an_agent_in_no_project_with_its_folders() {
+        assert_eq!(
+            [
+                default_name_base("bazhen", "/src/scratch"),
+                default_name_base("", "/src/my scratch/"),
+                default_name_base("", "/"),
+            ],
+            ["bazhen", "my-scratch", "agent"]
+        );
+    }
 
     #[test]
     fn makes_a_project_the_start_of_a_default_name_as_typescript_does() {

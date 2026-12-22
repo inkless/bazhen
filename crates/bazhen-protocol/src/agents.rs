@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{AgentId, AssignmentId, AttentionId, EnvironmentId, TaskId, TerminalId};
 use crate::mail::{Attention, AttentionKind, Message, ObservedMessage};
-use crate::names::{AgentName, LabelWord, ModelName, PastSessionId, Role};
+use crate::names::{AgentName, LabelWord, ModelName, NameOrNone, PastSessionId, Role};
 use crate::notices::Notice;
 use crate::shells::{BusyShell, NeedsRestart, Shell, TuiTheme};
 use crate::tasks::{Assignment, Task};
@@ -705,13 +705,15 @@ pub struct LaunchAgentRequest {
     pub harness: HarnessId,
     #[cfg_attr(feature = "schema", schemars(length(min = 1)))]
     pub cwd: String,
+    /// The agent's project, its folder's name when absent. An agent in none has an empty `project`
+    /// in the daemon's messages.
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",
         skip_serializing_if = "Option::is_none"
     )]
-    #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
-    pub project: Option<String>,
+    #[cfg_attr(feature = "schema", schemars(with = "NameOrNone"))]
+    pub project: Option<NameOrNone>,
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",
@@ -798,13 +800,15 @@ pub struct LaunchAgentResponse {
 pub struct DefaultAgentNameRequest {
     #[cfg_attr(feature = "schema", schemars(length(min = 1)))]
     pub cwd: String,
+    /// The agent's project, its folder's name when absent. An agent in none has an empty `project`
+    /// in the daemon's messages.
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",
         skip_serializing_if = "Option::is_none"
     )]
-    #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
-    pub project: Option<String>,
+    #[cfg_attr(feature = "schema", schemars(with = "NameOrNone"))]
+    pub project: Option<NameOrNone>,
 }
 
 /// The name a launch asking for no name would take now, and the project it would record. Nothing
