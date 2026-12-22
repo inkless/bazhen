@@ -14,6 +14,9 @@ use crate::support::{Daemon, Reply, Res, terminal, wait_until};
 /// Past the daemon's server watch tick, and several of its holder process polls.
 const WATCHED: Duration = Duration::from_secs(6);
 
+/// Long enough for a screen read to be refused first, well short of how long it asks again.
+const BRIEFLY: Duration = Duration::from_secs(1);
+
 fn refusal(reply: &Reply) -> Res<(u16, ErrorCode)> {
     Ok((reply.status, reply.error()?.error))
 }
@@ -122,4 +125,32 @@ fn serves_a_view_it_already_has_refuses_a_new_one_and_serves_new_ones_once_reach
     after.attached().unwrap();
     after.close();
     view.close();
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn reads_a_screen_once_its_holder_is_reachable_again_and_fails_while_it_stays_unreachable() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start().unwrap();
+    let shell = daemon.open_shell(json!({})).unwrap();
+    wait_until("the shell running", || {
+        Ok(daemon.shell_of(&shell)?.map(|s| s.state) == Some(TerminalState::Running))
+    })
+    .unwrap();
+    let blocked = daemon.block_holder(&shell).unwrap();
+    let stuck = daemon.screen(&shell).map_err(|e| e.to_string());
+    let again = thread::scope(|scope| {
+        scope.spawn(|| {
+            thread::sleep(BRIEFLY);
+            drop(blocked);
+        });
+        daemon.screen(&shell).map_err(|e| e.to_string())
+    });
+    assert!(
+        stuck
+            .as_ref()
+            .is_err_and(|e| e.contains("answered 503") && e.contains("can't be reached"))
+            && again.is_ok(),
+        "the last answer while its holder stays unreachable, then its screen: {stuck:?}, {again:?}"
+    );
 }

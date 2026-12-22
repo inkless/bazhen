@@ -12,6 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bazhen_host_guard::holder::{HolderProcess, holder_running};
 use bazhen_protocol::agents::{Agent, StateSnapshot};
+use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::mail::HOOK_PROTOCOL_VERSION;
 use bazhen_protocol::notices::{PairRequest, PairingCodeResponse};
 use bazhen_protocol::shells::{Shell, ShellCommandResponse};
@@ -700,7 +701,7 @@ impl Daemon {
     }
 
     /// Where the home's holders keep their sockets.
-    fn holders(&self) -> PathBuf {
+    pub(super) fn holders(&self) -> PathBuf {
         bazhen_client::paths::holders_dir(
             &self.home.join("run"),
             rustix::process::getuid().as_raw(),
@@ -765,13 +766,20 @@ impl Daemon {
         Ok(self.screen_found(terminal, history)?.unwrap_or_default())
     }
 
-    /// As `screen_after`, None once the daemon has no such terminal, where it answers 404.
+    /// As `screen_after`, None once the daemon has no such terminal, where it answers 404. While
+    /// it answers that the holder can't be reached just now, as for one late to say hello, it is
+    /// asked again for up to `BOUND`.
     pub(crate) fn screen_found(&self, terminal: &str, history: u32) -> Res<Option<String>> {
-        let reply = self.call(
-            "GET",
-            &format!("/v1/terminals/{terminal}/screen?history={history}"),
-            None::<&()>,
-        )?;
+        let path = format!("/v1/terminals/{terminal}/screen?history={history}");
+        let started = Instant::now();
+        let mut reply = self.call("GET", &path, None::<&()>)?;
+        while reply.status == 503
+            && reply.error()?.error == ErrorCode::Unavailable
+            && started.elapsed() < BOUND
+        {
+            thread::sleep(Duration::from_millis(100));
+            reply = self.call("GET", &path, None::<&()>)?;
+        }
         match reply.status {
             404 => Ok(None),
             200 => Ok(Some(reply.json::<TerminalScreen>()?.text)),
