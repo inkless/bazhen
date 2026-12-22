@@ -498,3 +498,34 @@ fn refuses_a_launch_in_a_role_none_defines_or_one_its_body_names_launching_nothi
     );
     assert_eq!(agents(), before);
 }
+
+#[test]
+fn refuses_a_launch_in_a_role_with_no_instructions_launching_nothing() {
+    let f = fixture();
+    let socket = router(&f, true);
+    let ask = json!({
+        "idempotencyKey": "l",
+        "harness": "claude-code",
+        "cwd": "~/repo",
+        "instructions": "none",
+    });
+    let agents = || {
+        sql(&f, |db| {
+            db.query_row("SELECT count(*) FROM agent_sessions", (), |row| {
+                row.get::<_, i64>(0)
+            })
+        })
+    };
+    let before = agents();
+    assert_eq!(
+        send(&f, &socket, "POST", "/v1/roles/worker/agents", Some(&ask)),
+        (
+            400,
+            refusal(
+                "invalid_request",
+                "a role is its instructions: a launch in one can't go without them"
+            )
+        )
+    );
+    assert_eq!(agents(), before);
+}

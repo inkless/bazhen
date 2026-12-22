@@ -694,6 +694,16 @@ impl Signal {
 /// The compaction windows a launch may ask for, in tokens.
 pub const COMPACT_WINDOW_TOKENS: std::ops::RangeInclusive<u32> = 100_000..=10_000_000;
 
+/// Which instructions of Bazhen's a launch gives its agent; a launch that names none gives those
+/// an agent is told by default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum LaunchInstructions {
+    /// No instructions, at its launch and at each restart.
+    None,
+}
+
 /// `POST /v1/agents`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -775,6 +785,15 @@ pub struct LaunchAgentRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "PastSessionId"))]
     pub session: Option<PastSessionId>,
+    /// `none` starts the agent with no instructions of Bazhen's; absent, it is told what every
+    /// agent is by default. `POST /v1/roles/{role}/agents` refuses it.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "LaunchInstructions"))]
+    pub instructions: Option<LaunchInstructions>,
 }
 
 /// What a launch produced: the agent, its terminal once it has one, and the events recorded.

@@ -771,6 +771,7 @@ impl Handle {
             model: launch.model,
             permission_mode: launch.permission_mode,
             session: launch.session,
+            instructions: None,
         };
         let (owner, layer) = (self.owner, self.layer);
         let given = Given {

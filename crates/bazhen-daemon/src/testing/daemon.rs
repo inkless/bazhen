@@ -196,6 +196,7 @@ impl Daemon {
                 model: None,
                 permission_mode: None,
                 session: None,
+                instructions: None,
             };
             let launched = runtime
                 .block_on(agents.launch(&request))

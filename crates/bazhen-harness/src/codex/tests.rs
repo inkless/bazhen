@@ -2473,6 +2473,21 @@ fn bound_with(server: &Server) -> String {
 }
 
 #[test]
+fn a_thread_given_no_instructions_is_told_only_whose_it_is() {
+    let request = LaunchRequest {
+        agent: Some(agent()),
+        instructions: None,
+        ..launch_request(&json!({}))
+    };
+    let server = Server::new(fixture("starts.json")[0]["answers"].clone());
+    ready(serving(Some("/opt/bazhen/bin/bazhen")).launch(&request, Some(&server))).unwrap();
+    assert_eq!(
+        bound_with(&server),
+        "This thread belongs to an agent that Bazhen runs."
+    );
+}
+
+#[test]
 fn a_thread_with_the_tools_is_told_to_call_them_and_one_without_hears_nothing_of_them() {
     let request = LaunchRequest {
         permission_mode: Some(PermissionMode::Auto),

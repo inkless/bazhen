@@ -634,13 +634,15 @@ impl Agents {
                     again.launch.harness.as_str()
                 )))
             })?;
+        let instructions_changed =
+            again.launch.prompt_hash.as_deref() != Some(again.prompt.hash.as_str());
+        let (instructions, instructions_file) = again.prompt.handed(again.prompt_file);
         let request = LaunchRequest {
             cwd: again.launch.cwd.clone(),
             theme: again.theme,
-            instructions_changed: again.launch.prompt_hash.as_deref()
-                != Some(again.prompt.hash.as_str()),
-            instructions: Some(again.prompt.text),
-            instructions_file: Some(again.prompt_file),
+            instructions_changed,
+            instructions,
+            instructions_file,
             name: again.launch.name.clone().filter(|name| !name.is_empty()),
             compact_window_tokens: again.launch.compact_window_tokens.map(u64::from),
             model: again.launch.model.clone(),
@@ -1759,6 +1761,41 @@ pub(crate) mod tests {
                 (given.clone(), "Keep the notes short.".to_owned(), false),
                 (given, "Keep the notes short.".to_owned(), false),
             ]
+        );
+    }
+
+    #[test]
+    fn relaunches_an_agent_given_no_instructions_on_none() {
+        let stub = StubHarness::new(pull());
+        let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
+            harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
+            told: crate::layer::Told::new(|_| "the default".to_owned()),
+            ..crate::agents::tests::Setup::default()
+        });
+        let agent = runtime()
+            .block_on(f.launch(LaunchAgentRequest {
+                instructions: Some(bazhen_protocol::agents::LaunchInstructions::None),
+                ..request("k-1")
+            }))
+            .unwrap()
+            .agent_id;
+        f.fake().gone(&f.terminal_of(agent.as_str()));
+        let (f, agent, generation) = ended(f, agent, AgentChange::Lost);
+        runtime()
+            .block_on(f.agents.relaunch(
+                agent.as_str(),
+                &relaunching("r-1", generation, Some(true)),
+                recording(&f, &Calls::default()),
+            ))
+            .unwrap();
+        let again = stub.launches.lock().unwrap()[1].clone();
+        assert_eq!(
+            (
+                again.instructions,
+                again.instructions_file,
+                again.instructions_changed
+            ),
+            (None, None, false)
         );
     }
 

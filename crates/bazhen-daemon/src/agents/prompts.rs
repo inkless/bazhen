@@ -38,6 +38,16 @@ impl Composed {
             hash: hash_of(text),
         }
     }
+
+    /// The text and the file at `file` holding it, as a start hands them to its harness: neither
+    /// for an empty prompt, so the harness starts as it would with no prompt named.
+    pub(crate) fn handed(self, file: String) -> (Option<String>, Option<String>) {
+        if self.text.is_empty() {
+            (None, None)
+        } else {
+            (Some(self.text), Some(file))
+        }
+    }
 }
 
 /// Where agents' prompts are written: a directory made private to `uid` before each write.

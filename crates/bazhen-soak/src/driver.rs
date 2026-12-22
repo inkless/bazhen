@@ -630,6 +630,7 @@ impl Soak {
             model: None,
             permission_mode: None,
             session: None,
+            instructions: None,
         };
         let launched: LaunchAgentResponse = self
             .on_daemon(move |d| d.call(Method::Post, "/v1/agents", Some(&request)))

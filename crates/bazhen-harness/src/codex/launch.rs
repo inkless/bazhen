@@ -77,10 +77,11 @@ pub(super) async fn admission(
 /// developer message makes one without a model call.
 fn binding(instructions: Option<&str>, served: bool) -> Value {
     let mut text = "This thread belongs to an agent that Bazhen runs.".to_owned();
-    if served {
-        text.push_str(SERVED);
-    }
     if let Some(instructions) = instructions {
+        // Said of the commands the instructions name, so a thread given none isn't told it.
+        if served {
+            text.push_str(SERVED);
+        }
         text.push_str("\n\n");
         text.push_str(instructions);
     }

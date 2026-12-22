@@ -108,6 +108,7 @@ fn launch() -> LaunchAgentRequest {
         model: None,
         permission_mode: None,
         session: None,
+        instructions: None,
     }
 }
 
@@ -1445,6 +1446,7 @@ fn with_bob(f: &Fixture) -> AgentId {
             model: None,
             permission_mode: None,
             session: None,
+            instructions: None,
         }))
         .unwrap()
         .agent_id;
