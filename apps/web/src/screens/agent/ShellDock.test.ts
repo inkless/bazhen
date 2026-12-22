@@ -18,12 +18,16 @@ afterEach(() => {
 const nothing = () => undefined;
 
 /**
- * The dock over `shells`. Each close is answered by the next of `answers`, and one answered null
- * takes its shell away.
+ * The dock over `shells`. Each close is answered by the next of `answers`, once `answered`, and one
+ * answered null takes its shell away.
  */
 function dock(
   shells: DockedShell[],
-  { answers = [], ...over }: Partial<ShellDockProps> & { answers?: (string | null)[] } = {},
+  {
+    answers = [],
+    answered = Promise.resolve(),
+    ...over
+  }: Partial<ShellDockProps> & { answers?: (string | null)[]; answered?: Promise<void> } = {},
 ) {
   const closes: unknown[] = [];
   const offers: unknown[] = [];
@@ -45,8 +49,10 @@ function dock(
       onClose: (shell, confirmed) => {
         closes.push([shell.id, confirmed]);
         const answer = answers.shift() ?? null;
-        if (answer === null) setRows((all) => all.filter(({ id }) => id !== shell.id));
-        return Promise.resolve(answer);
+        return answered.then(() => {
+          if (answer === null) setRows((all) => all.filter(({ id }) => id !== shell.id));
+          return answer;
+        });
       },
       position: "bottom",
       onMove: nothing,
@@ -150,6 +156,16 @@ describe("ShellDock", () => {
     await press("Close web");
     await press("Close it");
     expect(focused()).toBe("+ Shell here");
+  });
+
+  it("moves focus to the tab while a close from its question is on its way, then on from it", async () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    dock([busyShell("web", "vim", UNSERVED)], { answered: promise });
+    await press("Close web");
+    await press("Close it");
+    const waiting = document.activeElement?.getAttribute("role");
+    await act(async () => resolve());
+    expect([waiting, focused()]).toEqual(["tab", "+ Shell here"]);
   });
 
   it("says how many shells it doesn't show", () => {
