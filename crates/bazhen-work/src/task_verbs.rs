@@ -13,8 +13,8 @@ use bazhen_core::task::{
     check_finish, check_grant, check_unassign,
 };
 use bazhen_daemon::layer::{
-    AppendError, Caller, LayerTx, OnceError, PathId, Refused, RouteCore, Routes, Unavailable,
-    Undelivered, fail, internal,
+    AppendError, Caller, LabelError, LayerTx, OnceError, PathId, Refused, RouteCore, Routes,
+    Unavailable, Undelivered, fail, internal,
 };
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
@@ -267,6 +267,12 @@ impl From<rusqlite::Error> for Granting {
 
 impl From<AppendError> for Granting {
     fn from(err: AppendError) -> Self {
+        Self::Internal(err.to_string())
+    }
+}
+
+impl From<LabelError> for Granting {
+    fn from(err: LabelError) -> Self {
         Self::Internal(err.to_string())
     }
 }

@@ -595,19 +595,18 @@ fn launches_it_in_the_role_it_is_delegated_so_it_isnt_sent_that_roles_prompt_aga
 }
 
 #[test]
-fn labels_the_agent_it_launches_with_the_role_it_is_delegated() {
+fn labels_the_agent_it_launches_with_the_role_and_the_subtask_it_is_delegated() {
     let f = fixture();
     coordinated(&f, "p", &f.to);
-    let reviewer = assignee(
-        &f,
-        &delegate_as(&f, Some(&f.to), &launching("d", "reviewer", None)),
-    );
+    let answer = delegate_as(&f, Some(&f.to), &launching("d", "reviewer", None));
+    let reviewer = assignee(&f, &answer);
     let labels: Vec<String> = sql(&f, move |db| {
-        db.prepare("SELECT key || '=' || value FROM agent_labels WHERE agent_id = ?")?
+        db.prepare("SELECT key || '=' || value FROM agent_labels WHERE agent_id = ? ORDER BY key")?
             .query_map([reviewer.as_str()], |row| row.get(0))?
             .collect()
     });
-    assert_eq!(labels, ["role=reviewer"]);
+    let task = answer.1["taskId"].as_str().unwrap();
+    assert_eq!(labels, ["role=reviewer".to_owned(), format!("task={task}")]);
 }
 
 #[test]
