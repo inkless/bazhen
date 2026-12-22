@@ -21,8 +21,14 @@ use crate::ids::AgentId;
 use crate::mail::{ApprovalDetail, AttentionAction};
 use crate::notices::NoticeDevice;
 
+mod agent;
 mod agent_list;
 
+pub use agent::{
+    AGENT, ATTENTION_SHOWN, AgentArgs, AgentCard, AgentLive, AgentPage, AgentPageFields,
+    AgentPageLists, CARD_TEXT_MAX_BYTES, OBSERVED_SHOWN, ObservedDirection, ObservedRow,
+    SHELLS_SHOWN, ShellRow,
+};
 pub use agent_list::{
     AGENT_LIST, AgentListArgs, AgentListFields, AgentListGroup, AgentListHeadline, AgentListLists,
     AgentListRow, AgentListView, LIVE_SHOWN, ROW_TEXT_MAX_BYTES, ShellCount,

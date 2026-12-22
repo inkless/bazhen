@@ -18,10 +18,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bazhen_protocol::views::{
-    AGENT_LIST, AgentListArgs, BodyError, JsonObject, KEYS, KeysArgs, NEEDS_YOU, NeedsYouArgs,
-    ViewBody,
+    AGENT, AGENT_LIST, AgentArgs, AgentListArgs, BodyError, JsonObject, KEYS, KeysArgs, NEEDS_YOU,
+    NeedsYouArgs, ViewBody,
 };
-use bazhen_store::{Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
+use bazhen_store::{AgentSources, Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -122,14 +122,23 @@ const CORE: &[Spec] = &[
         args: canonical::<AgentListArgs>,
         build: Build::Core(agent_list),
     },
+    Spec {
+        name: AGENT,
+        args: canonical::<AgentArgs>,
+        build: Build::Core(agent),
+    },
 ];
 
 /// What a builder reads besides the store: what the hooks hold for each open item, the event
-/// types the store's events may have, and the human's key bindings.
+/// types the store's events may have, the human's key bindings, and what the daemon holds of its
+/// agents and shells, read as each view is built.
 pub(crate) struct Inputs {
     inbox: Inbox,
     kinds: Arc<Kinds>,
     keys: Arc<Keys>,
+    host: Arc<str>,
+    shells: Option<Arc<crate::shells::Shells>>,
+    agents: Option<Arc<crate::agents::Agents>>,
 }
 
 /// The inputs by what they are, not what they hold.
@@ -140,12 +149,28 @@ impl std::fmt::Debug for Inputs {
 }
 
 impl Inputs {
+    /// Inputs reading `kinds`, with no item held, no shells and no agents.
+    #[cfg(test)]
+    pub(crate) fn bare(kinds: Arc<Kinds>) -> Self {
+        Self {
+            inbox: Inbox(Arc::default(), Arc::clone(&kinds)),
+            kinds,
+            keys: Arc::new(crate::keys::Keys::new(None)),
+            host: Arc::from("testhost"),
+            shells: None,
+            agents: None,
+        }
+    }
+
     pub(crate) fn of(shared: &Shared) -> Self {
         let kinds = shared.store.kinds();
         Self {
             inbox: Inbox(Arc::clone(&shared.hooks.approvals), Arc::clone(&kinds)),
             kinds,
             keys: Arc::clone(&shared.keys),
+            host: Arc::clone(&shared.host),
+            shells: shared.shells.clone(),
+            agents: shared.agents.clone(),
         }
     }
 }
@@ -167,6 +192,10 @@ pub(crate) enum BuildError {
     /// daemon as it ships aborts on a panic, so a builder must not panic.
     #[error("the layer's builder panicked")]
     Panicked,
+    #[error("the view shows nothing the store has")]
+    NotFound,
+    #[error("the daemon holds no agents to show")]
+    NoAgents,
 }
 
 impl From<rusqlite::Error> for BuildError {
@@ -280,6 +309,27 @@ fn agent_list(
     body_of(&reads.agent_list(args)?)
 }
 
+fn agent(
+    reads: Reads<'_>,
+    inputs: &Inputs,
+    args: &JsonObject,
+    _: ViewerClass,
+) -> Result<ViewBody, BuildError> {
+    let args = serde_json::from_value::<AgentArgs>(Value::Object(args.clone()))
+        .map_err(|_| BuildError::Args)?;
+    let Some(agents) = &inputs.agents else {
+        return Err(BuildError::NoAgents);
+    };
+    let snapshot = crate::routes::snapshot_view(&inputs.host, inputs.shells.as_deref());
+    let sources = AgentSources {
+        snapshot: &snapshot,
+        agents: &agents.view(),
+        kinds: &inputs.kinds,
+        attention: &inputs.inbox,
+    };
+    body_of(&reads.agent(&args, sources)?.ok_or(BuildError::NotFound)?)
+}
+
 /// What starts a pass when state a view shows changes with no event: one the pass waits on, which
 /// anything may nudge. Nudges while a pass runs fold into one more after it.
 #[derive(Debug, Clone, Default)]
@@ -292,6 +342,17 @@ impl Nudge {
 
     pub(crate) async fn nudged(&self) {
         self.0.notified().await;
+    }
+
+    /// Whether this was nudged since it was last asked or awaited.
+    #[cfg(test)]
+    pub(crate) fn was_nudged(&self) -> bool {
+        use std::future::Future as _;
+        let mut nudged = std::pin::pin!(self.nudged());
+        nudged
+            .as_mut()
+            .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+            .is_ready()
     }
 }
 
@@ -307,6 +368,24 @@ mod tests {
             serde_json::Value::Object(object) => object,
             _ => JsonObject::new(),
         }
+    }
+
+    #[test]
+    fn builds_no_agent_page_while_the_daemon_holds_no_agents_as_unavailable_not_not_found() {
+        let dir = crate::testing::TempDir::new("views-no-agents");
+        let store = bazhen_store::Store::open(&dir.path().join("bazhen.db")).unwrap();
+        let inputs = super::Inputs::bare(store.kinds());
+        let args = object(json!({ "id": "agent_0190a1b2c3d47abc8def0123456789a1" }));
+        let built = super::agent(
+            store.reads(),
+            &inputs,
+            &args,
+            bazhen_store::ViewerClass::Owner,
+        );
+        assert!(
+            matches!(built, Err(super::BuildError::NoAgents)),
+            "{built:?}"
+        );
     }
 
     #[test]

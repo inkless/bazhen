@@ -422,3 +422,41 @@ fn dates_each_agent_s_last_state_change_from_its_latest_lamp_event_or_its_creati
         ]
     );
 }
+
+#[test]
+fn finds_an_agents_newest_observed_messages_by_an_index_not_by_reading_every_message() {
+    let upgraded = crate::fixture::upgrades_through("2026-12-21-observed-by-agent");
+    let db = Connection::open(&upgraded.path).unwrap();
+    let plan: Vec<(i64, i64, String)> = db
+        .prepare(&format!(
+            "EXPLAIN QUERY PLAN {}",
+            crate::views::agent::OBSERVED
+        ))
+        .unwrap()
+        .query_map(("agent_01900000000070008000000000000001", 40), |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(3)?))
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    let mut ways: Vec<i64> = plan
+        .iter()
+        .filter(|(_, _, step)| step.starts_with("CO-ROUTINE (subquery-"))
+        .map(|(id, _, _)| *id)
+        .collect();
+    let mut steps = Vec::new();
+    for (id, parent, step) in &plan {
+        if ways.contains(parent) {
+            ways.push(*id);
+            steps.push(step.as_str());
+        }
+    }
+    assert_eq!(
+        steps,
+        [
+            "SEARCH observed_messages USING INDEX observed_messages_from (from_agent_id=?)",
+            "SEARCH observed_messages USING INDEX observed_messages_to (to_agent_id=?)",
+        ],
+        "{plan:?}"
+    );
+}

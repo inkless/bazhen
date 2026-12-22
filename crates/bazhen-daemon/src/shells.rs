@@ -23,7 +23,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use bazhen_protocol::agents::AgentState;
+use bazhen_protocol::agents::{AgentState, CWD_MAX_BYTES};
 use bazhen_protocol::events::{
     RuntimeRefPayload, TerminalClosed, TerminalClosedReason, TerminalFailed, TerminalFailedReason,
     TerminalIncarnation, TerminalOpened, TerminalRenamed,
@@ -218,6 +218,12 @@ pub(crate) fn resolve_directory(requested: &str, home: &str) -> Result<String, S
     if !path.starts_with('/') {
         return Err(ShellError::Invalid(format!(
             "\"{requested}\" is not a full path: start it with / or ~/"
+        )));
+    }
+    if path.len() > CWD_MAX_BYTES {
+        return Err(ShellError::Invalid(format!(
+            "a folder's path is at most {CWD_MAX_BYTES} bytes; this one is {}",
+            path.len()
         )));
     }
     match std::fs::metadata(&path) {
@@ -616,6 +622,14 @@ impl Shells {
     /// Whether new shells report the lines they run, so a lost one's can be typed back.
     pub(crate) fn reports(&self) -> bool {
         self.deps.integration.is_some()
+    }
+
+    /// The same shells, nudging `nudge` as a read proves a holder to end or proves one no more.
+    pub(crate) fn nudging(self, nudge: crate::views::Nudge) -> Self {
+        Self {
+            restarts: crate::restarts::Restarts::nudging(nudge),
+            ..self
+        }
     }
 
     /// Which terminals need a restart, as last read.
@@ -2303,11 +2317,13 @@ pub(crate) mod tests {
         assert_eq!(resolved("~/a/./b/"), Ok(format!("{home}/a/b/")));
         assert_eq!(resolved("~//b"), Ok(format!("{home}/b")));
         assert_eq!(resolved(&format!("{home}/b")), Ok(format!("{home}/b")));
+        let longest = format!("/{}a", "a/".repeat(CWD_MAX_BYTES / 2));
         assert_eq!(
             [
                 resolved("work"),
                 resolved("/no/such/dir"),
-                resolved(&format!("{home}/file"))
+                resolved(&format!("{home}/file")),
+                resolved(&longest),
             ],
             [
                 Err(ShellError::Invalid(
@@ -2318,6 +2334,10 @@ pub(crate) mod tests {
                 )),
                 Err(ShellError::Invalid(format!(
                     "{home}/file is not a directory"
+                ))),
+                Err(ShellError::Invalid(format!(
+                    "a folder's path is at most {CWD_MAX_BYTES} bytes; this one is {}",
+                    CWD_MAX_BYTES + 1
                 ))),
             ]
         );

@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::sync::PoisonError;
 
+use bazhen_protocol::agents::CWD_MAX_BYTES;
 use bazhen_protocol::events::{TerminalCwdChanged, TerminalForegroundChanged};
 use bazhen_protocol::shells::TerminalState;
 use bazhen_store::{Actor, NewEvent, ShellRow, TerminalChange};
@@ -73,7 +74,12 @@ impl Shells {
             if !at_generation(found, shell.generation) {
                 continue;
             }
-            let cwd = found.cwd.clone().filter(|cwd| *cwd != shell.current_cwd);
+            // A folder past the longest a shell opens in is no path the state can carry whole,
+            // and a cut one names another folder: the shell keeps the last it was seen in.
+            let cwd = found
+                .cwd
+                .clone()
+                .filter(|cwd| *cwd != shell.current_cwd && cwd.len() <= CWD_MAX_BYTES);
             let command = found
                 .command
                 .as_deref()
@@ -411,6 +417,28 @@ mod tests {
                     Vec::<String>::new(),
                     Some("/srv/work".to_owned())
                 )
+            );
+        });
+    }
+
+    #[test]
+    fn keeps_the_last_directory_seen_when_one_is_read_past_the_longest_a_shell_opens_in() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let id = h.open("open").await.unwrap();
+            let longest = format!("/{}", "a".repeat(CWD_MAX_BYTES - 1));
+            for cwd in [longest.clone(), format!("{longest}b")] {
+                h.fake.set(|state| {
+                    state.running.get_mut(&id).unwrap().cwd = Some(cwd);
+                });
+                h.shells.refresh_foregrounds().await;
+            }
+            assert_eq!(
+                (
+                    h.payloads("terminal.cwd_changed").len(),
+                    h.listed().into_iter().next().and_then(|s| s.current_cwd)
+                ),
+                (1, Some(longest))
             );
         });
     }

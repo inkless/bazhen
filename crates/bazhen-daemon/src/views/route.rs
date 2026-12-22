@@ -302,6 +302,11 @@ pub(crate) async fn one(
                 "the view is too large to send",
             )
         }
+        Ok(Ok(Err(BuildError::NotFound))) => fail(
+            StatusCode::NOT_FOUND,
+            ErrorCode::NotFound,
+            &format!("the view {name} shows nothing with those args"),
+        ),
         Ok(Ok(Err(err))) => {
             tracing::warn!(view = spec.name, ?viewer, %err, "a view couldn't be built");
             fail(
@@ -333,7 +338,6 @@ mod tests {
     use tower::ServiceExt;
 
     use super::{Watching, over};
-    use crate::attention::Inbox;
     use crate::events::Streaming;
     use crate::heartbeat::HEARTBEAT;
     use crate::routes::{Shared, Stop, socket_router};
@@ -366,11 +370,7 @@ mod tests {
         let kinds = store.kinds();
         let watching = Watching {
             views: Arc::clone(views),
-            inputs: Arc::new(Inputs {
-                inbox: Inbox(Arc::default(), Arc::clone(&kinds)),
-                kinds,
-                keys: Arc::new(crate::keys::Keys::new(None)),
-            }),
+            inputs: Arc::new(Inputs::bare(kinds)),
             viewer: ViewerClass::Owner,
         };
         let (to_peer, gets) = mpsc::unbounded_channel::<Message>();
@@ -542,6 +542,56 @@ mod tests {
             )
         );
         thread.finish();
+    }
+
+    #[test]
+    fn answers_a_get_of_an_agent_it_has_and_not_found_for_one_it_never_had() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let launched = runtime()
+            .block_on(f.launch(crate::agents::tests::request("k-1")))
+            .unwrap();
+        let agent = launched.agent_id.as_str().to_owned();
+        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), f.store.clone())
+            .with_hooks(Arc::clone(f.agents.hooks()))
+            .with_agents(Arc::clone(&f.agents));
+        let router = crate::testing::connected(socket_router(shared));
+        let unknown = "agent_0190a1b2c3d47abc8def0123456789a1";
+        let answers: Vec<(u16, Value, Value)> = runtime().block_on(async {
+            let mut answers = Vec::new();
+            for uri in [
+                format!("/v1/views/agent?id={agent}"),
+                format!("/v1/views/agent?id={unknown}"),
+                format!("/v1/views/agent?id={agent}&observed=100"),
+                format!("/v1/views/agent?id={agent}&observed=30"),
+                format!("/v1/views/agent?id={agent}&observed=120"),
+            ] {
+                let request = Request::builder().uri(uri).body(Body::empty()).unwrap();
+                let response = router.clone().oneshot(request).await.unwrap();
+                let status = response.status().as_u16();
+                let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+                    .await
+                    .unwrap();
+                let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+                answers.push((
+                    status,
+                    body["body"]["lists"]["agent"][0]["id"].clone(),
+                    body["error"].clone(),
+                ));
+            }
+            answers
+        });
+        let refused = |status, error: &str| (status, Value::Null, json!(error));
+        assert_eq!(
+            answers,
+            [
+                (200, json!(agent), Value::Null),
+                refused(404, "not_found"),
+                (200, json!(agent), Value::Null),
+                refused(400, "invalid_request"),
+                refused(400, "invalid_request"),
+            ]
+        );
     }
 
     #[test]

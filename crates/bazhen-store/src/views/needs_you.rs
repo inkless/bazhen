@@ -28,6 +28,18 @@ enum Urgency {
 
 /// Every open item, and the latest closed, as many as asked, each with its agent: by an index on
 /// state and the event that last changed it, not by reading every item there has been.
+/// What each item row reads, as [`ITEM_NEEDS`] does, before the rows it is of.
+const ITEM_COLUMNS: &str = "SELECT i.id, i.agent_session_id, i.state, i.close_reason,
+     i.summary, i.kind, i.task_id, i.message_id, i.tool_use_id, i.main_agent = 1, i.detail,
+     opened.ts, i.created_event_id, shut.ts, i.updated_event_id, a.state, a.name, a.project
+   FROM attention_items i JOIN events opened ON opened.id = i.created_event_id
+     JOIN events shut ON shut.id = i.updated_event_id
+     LEFT JOIN agent_sessions a ON a.id = i.agent_session_id
+   ";
+
+/// Agent `?1`'s open items.
+const AGENT_OPEN: &str = "WHERE i.agent_session_id = ?1 AND i.state = 'open'";
+
 pub(crate) const ITEM_NEEDS: &str = "SELECT i.id, i.agent_session_id, i.state, i.close_reason,
      i.summary, i.kind, i.task_id, i.message_id, i.tool_use_id, i.main_agent = 1, i.detail,
      opened.ts, i.created_event_id, shut.ts, i.updated_event_id, a.state, a.name, a.project
@@ -102,9 +114,32 @@ impl Reads<'_> {
         kinds: &Kinds,
         view: &dyn AttentionView,
     ) -> Result<Vec<Need>, ViewError> {
-        let mut statement = self.0.prepare(ITEM_NEEDS)?;
+        self.item_needs(ITEM_NEEDS, [closed], kinds, view)
+    }
+
+    /// The open items of `agent`, the most urgent first, and as many as the store holds.
+    pub(crate) fn agent_needs(
+        self,
+        agent: &str,
+        kinds: &Kinds,
+        view: &dyn AttentionView,
+    ) -> Result<Vec<NeedRow>, ViewError> {
+        let mut open =
+            self.item_needs(&format!("{ITEM_COLUMNS}{AGENT_OPEN}"), [agent], kinds, view)?;
+        open.sort_by_key(|need| (need.urgency, Reverse(need.event)));
+        Ok(open.into_iter().map(|need| need.row).collect())
+    }
+
+    fn item_needs(
+        self,
+        sql: &str,
+        params: impl rusqlite::Params,
+        kinds: &Kinds,
+        view: &dyn AttentionView,
+    ) -> Result<Vec<Need>, ViewError> {
+        let mut statement = self.0.prepare(sql)?;
         let rows = statement
-            .query_map([closed], |row| {
+            .query_map(params, |row| {
                 Ok(ItemRow {
                     id: row.get(0)?,
                     agent_id: row.get(1)?,

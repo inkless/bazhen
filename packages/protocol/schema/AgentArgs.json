@@ -1,0 +1,22 @@
+{
+  "$id": "AgentArgs",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "id": {
+      "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "type": "string"
+    },
+    "observed": {
+      "default": 40,
+      "format": "uint32",
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer",
+      "x-bazhen-check": "listStep"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "type": "object"
+}

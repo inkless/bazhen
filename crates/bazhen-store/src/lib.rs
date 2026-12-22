@@ -73,6 +73,7 @@ pub use readiness::{STARTS, Waiting};
 pub use shipped::unlike_shipped;
 pub use snapshot::{OpeningGiveUp, SnapshotError, SnapshotView};
 pub use terminals::{AgentTerminal, RuntimeRow, ShellRow, start_unsettled, takes_exit};
+pub use views::agent::AgentSources;
 pub use views::{ViewError, ViewerClass};
 
 /// What `schema_version` holds once migrations are named: past every version a build that

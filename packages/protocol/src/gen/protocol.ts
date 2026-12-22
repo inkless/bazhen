@@ -9,6 +9,9 @@ export type ActivitySource = z.infer<typeof ActivitySource>;
 export const ActivityValue = z.enum(["working", "waiting_input", "needs_approval", "idle", "done", "failed", "limited", "unknown"]);
 export type ActivityValue = z.infer<typeof ActivityValue>;
 
+export const AgentArgs = z.object({ id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), observed: z.number().int().min(0).max(100).refine(checks.listStep, checks.listStep.message).default(40) });
+export type AgentArgs = z.infer<typeof AgentArgs>;
+
 export const AgentCli = z.object({ expected: z.string().nullable(), onPath: z.string().nullable() });
 export type AgentCli = z.infer<typeof AgentCli>;
 
@@ -32,6 +35,9 @@ export type AgentListGroup = z.infer<typeof AgentListGroup>;
 
 export const AgentName = z.string().regex(new RegExp("^(?!(?:host|env|agent|task|asgn|attn|ntc|msg|term|dev|att|lease|obs)_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$)[A-Za-z0-9][A-Za-z0-9_-]{0,39}$"), { message: "a name is 1 to 40 letters, digits, - or _, starts with a letter or digit, and isn't an id" });
 export type AgentName = z.infer<typeof AgentName>;
+
+export const AgentPageFields = z.object({ attentionCount: z.number().int().min(0).max(9007199254740991), observedCount: z.number().int().min(0).max(9007199254740991), shellCount: z.number().int().min(0).max(9007199254740991) });
+export type AgentPageFields = z.infer<typeof AgentPageFields>;
 
 export const AgentShell = z.enum(["direct", "login"]);
 export type AgentShell = z.infer<typeof AgentShell>;
@@ -317,6 +323,9 @@ export type NoticeState = z.infer<typeof NoticeState>;
 
 export const NotificationPermission = z.enum(["allowed", "denied", "notDetermined"]);
 export type NotificationPermission = z.infer<typeof NotificationPermission>;
+
+export const ObservedDirection = z.enum(["sent", "received"]);
+export type ObservedDirection = z.infer<typeof ObservedDirection>;
 
 export const OfferToken = z.string().regex(new RegExp("^msg_[0-9a-f]{32}-[0-9a-z]{1,32}$"));
 export type OfferToken = z.infer<typeof OfferToken>;
@@ -669,6 +678,9 @@ export type Notifications = z.infer<typeof Notifications>;
 export const ObservedMessage = z.object({ accepted: z.boolean(), at: Timestamp, from: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), id: z.string().regex(new RegExp("^obs_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), summary: z.string(), to: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type ObservedMessage = z.infer<typeof ObservedMessage>;
 
+export const ObservedRow = z.object({ accepted: z.boolean(), at: Timestamp, direction: ObservedDirection, id: z.string().regex(new RegExp("^obs_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), otherId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), otherLabel: z.string(), summary: z.string() });
+export type ObservedRow = z.infer<typeof ObservedRow>;
+
 export const OpenShellRequest = z.object({ cwd: z.string().min(1).optional(), idempotencyKey: IdempotencyKey, linkedAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), theme: TuiTheme.optional() }).refine(checks.linkedShellTakesNoCwd, checks.linkedShellTakesNoCwd.message);
 export type OpenShellRequest = z.infer<typeof OpenShellRequest>;
 
@@ -771,6 +783,9 @@ export type ViewOp = z.infer<typeof ViewOp>;
 export const WaitCondition = z.discriminatedUnion("on", [z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), on: z.literal("agent"), until: AgentCondition }), z.object({ on: z.literal("shell"), shellId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), until: ShellCondition }), z.object({ on: z.literal("task"), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), until: TaskCondition }), z.object({ messageId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), on: z.literal("reply") })]);
 export type WaitCondition = z.infer<typeof WaitCondition>;
 
+export const AgentCard = z.object({ attachCommand: z.string().nullable(), canOpenShell: z.boolean(), commands: z.array(AgentCommand), cwd: z.string(), environmentId: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), exit: ExitStatus.nullable(), externalRef: ExternalRef.nullable(), generation: z.number().int().min(0).max(9007199254740991).nullable(), harness: HarnessId, headline: Headline.nullable(), id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), labels: Labels, lastStartedAt: Timestamp.nullable(), launchedBy: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), model: ModelName.nullable(), name: z.string(), needsRestart: NeedsRestart.nullable(), permissionMode: PermissionMode.nullable(), project: z.string(), promptChanged: z.boolean(), resumable: z.boolean(), role: Role.nullable(), startRequestedAt: Timestamp.nullable(), state: AgentState, terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), theme: TuiTheme, themes: z.array(TuiTheme) });
+export type AgentCard = z.infer<typeof AgentCard>;
+
 export const AgentListRow = z.object({ activity: ActivityValue.nullable(), contextUsedPercent: z.number().nullable(), harness: HarnessId, headline: AgentListHeadline.nullable(), id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), label: z.string(), name: z.string(), needsYou: z.boolean(), project: z.string(), role: Role.nullable(), shells: ShellCount, startOverdueAt: Timestamp.nullable(), state: AgentState, stateChangedAt: Timestamp });
 export type AgentListRow = z.infer<typeof AgentListRow>;
 
@@ -825,6 +840,9 @@ export type RolesResponse = z.infer<typeof RolesResponse>;
 export const Shell = z.object({ attachCommand: z.string().nullable(), commands: z.array(ShellCommand), creatingSince: Timestamp.optional(), currentCwd: z.string().nullable().default(null), cwd: z.string(), environmentId: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), failure: ShellFailure.nullable().default(null), foreground: Foreground.nullable().default(null), generation: z.number().int().min(0).max(9007199254740991), givenUp: z.boolean().default(false), givesUpAt: Timestamp.nullable().default(null), id: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), lastCommand: ShellCommandLine.nullable().default(null), linkedAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), name: z.string().nullable().default(null), needsRestart: NeedsRestart.nullable().default(null), openedAt: Timestamp.nullable().default(null), retypeable: z.boolean().default(false), started: z.boolean().nullable().default(null), state: TerminalState, theme: TuiTheme });
 export type Shell = z.infer<typeof Shell>;
 
+export const ShellRow = z.object({ attachCommand: z.string().nullable(), busy: z.boolean(), commands: z.array(ShellCommand), creatingSince: Timestamp.optional(), currentCwd: z.string().nullable().default(null), cwd: z.string(), environmentId: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), failure: ShellFailure.nullable().default(null), foreground: Foreground.nullable().default(null), generation: z.number().int().min(0).max(9007199254740991), givenUp: z.boolean().default(false), givesUpAt: Timestamp.nullable().default(null), id: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), label: z.string(), lastCommand: ShellCommandLine.nullable().default(null), linkedAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), name: z.string().nullable().default(null), needsRestart: NeedsRestart.nullable().default(null), openedAt: Timestamp.nullable().default(null), retypeable: z.boolean().default(false), started: z.boolean().nullable().default(null), state: TerminalState, theme: TuiTheme });
+export type ShellRow = z.infer<typeof ShellRow>;
+
 export const TaskDetail = z.object({ assignments: z.array(Assignment), brief: z.string(), id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), note: z.string().nullable(), notes: z.array(TaskNote).default([]), ownerAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), parentTaskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), state: TaskState, subtasks: z.array(Task), title: z.string() });
 export type TaskDetail = z.infer<typeof TaskDetail>;
 
@@ -848,6 +866,9 @@ export type Agent = z.infer<typeof Agent>;
 
 export const AgentListLists = z.object({ agents: z.array(AgentListRow), ended: z.array(AgentListRow), groups: z.array(AgentListGroup) });
 export type AgentListLists = z.infer<typeof AgentListLists>;
+
+export const AgentLive = z.object({ activity: Activity.nullable(), id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), listening: z.boolean(), usage: Usage.nullable() });
+export type AgentLive = z.infer<typeof AgentLive>;
 
 export const CreateTaskRequest = z.object({ assign: Grant.optional(), brief: NewTaskBrief, idempotencyKey: IdempotencyKey, parentTaskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), title: NewTaskTitle });
 export type CreateTaskRequest = z.infer<typeof CreateTaskRequest>;
@@ -876,6 +897,9 @@ export type ViewServerFrame = z.infer<typeof ViewServerFrame>;
 export const AgentListView = z.object({ fields: AgentListFields, lists: AgentListLists });
 export type AgentListView = z.infer<typeof AgentListView>;
 
+export const AgentPageLists = z.object({ agent: z.array(AgentCard), attention: z.array(NeedRow), live: z.array(AgentLive), observed: z.array(ObservedRow), shells: z.array(ShellRow) });
+export type AgentPageLists = z.infer<typeof AgentPageLists>;
+
 export const EventFrame = z.discriminatedUnion("type", [z.object({ event: Event, type: z.literal("event") }), z.object({ reason: ResetReason, type: z.literal("reset") })]);
 export type EventFrame = z.infer<typeof EventFrame>;
 
@@ -887,6 +911,9 @@ export type StateSnapshot = z.infer<typeof StateSnapshot>;
 
 export const WaitResponse = z.object({ agent: Agent.optional(), replyId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), said: z.string(), shell: Shell.optional(), task: Task.optional(), verdict: WaitVerdict });
 export type WaitResponse = z.infer<typeof WaitResponse>;
+
+export const AgentPage = z.object({ fields: AgentPageFields, lists: AgentPageLists });
+export type AgentPage = z.infer<typeof AgentPage>;
 
 export const EVENTS = {
   "agent.activity": { entity: "agent", payload: z.object({ confidence: z.number().min(0).max(1), detail: z.string().max(200).optional(), observedAt: Timestamp, resetsAt: Timestamp.optional(), source: ActivitySource, value: ActivityValue }) },

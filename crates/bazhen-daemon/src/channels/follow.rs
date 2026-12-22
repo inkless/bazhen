@@ -112,6 +112,7 @@ pub(crate) struct Follows {
     give_up: Duration,
     /// How long a move waits before what it waits on is logged: [`STILL`].
     still: Duration,
+    nudge: crate::views::Nudge,
 }
 
 impl Default for Follows {
@@ -130,7 +131,14 @@ impl Follows {
             first,
             give_up,
             still: STILL,
+            nudge: crate::views::Nudge::default(),
         }
+    }
+
+    /// The same follows, nudging `nudge` as an agent's mail is held or let go, which changes
+    /// whether it is listening.
+    pub(crate) fn nudging(self, nudge: crate::views::Nudge) -> Self {
+        Self { nudge, ..self }
     }
 
     /// The same follows, a move's wait logged once it has waited `still`.
@@ -196,6 +204,7 @@ impl Follows {
     /// title.
     pub(crate) fn boot(&self, agent: &AgentId) {
         self.state().booting.insert(agent.clone());
+        self.nudge.nudge();
     }
 
     /// No TUI of `agent`'s runs in its terminal any longer, as its respawn was refused or it exited,
@@ -203,7 +212,9 @@ impl Follows {
     /// go, and the agent is followed no more.
     pub(crate) fn left(&self, agent: &AgentId) {
         let mut state = self.state();
-        state.booting.remove(agent);
+        if state.booting.remove(agent) {
+            self.nudge.nudge();
+        }
         let Some(follow) = state.follows.get_mut(agent) else {
             return;
         };
@@ -306,6 +317,7 @@ impl Follows {
     fn hold(&self, agent: &AgentId, candidate: &str) {
         if let Some(follow) = self.state().follows.get_mut(agent) {
             follow.moving = true;
+            self.nudge.nudge();
             if follow.candidate.as_deref() != Some(candidate) {
                 follow.restarted = follow.candidate.is_some();
                 follow.candidate = Some(candidate.to_owned());
@@ -317,6 +329,7 @@ impl Follows {
     fn hold_unread(&self, agent: &AgentId) {
         if let Some(follow) = self.state().follows.get_mut(agent) {
             follow.moving = true;
+            self.nudge.nudge();
         }
     }
 
@@ -366,6 +379,7 @@ impl Follows {
         state.follows.remove(agent);
         state.due.remove(agent);
         state.booting.remove(agent);
+        self.nudge.nudge();
         true
     }
 
@@ -385,6 +399,9 @@ impl Follows {
             (follow.candidate, follow.restarted) = (None, false);
             std::mem::take(&mut follow.moving)
         });
+        if booted || moved {
+            self.nudge.nudge();
+        }
         booted || moved
     }
 

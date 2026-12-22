@@ -23,9 +23,19 @@ const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 #[derive(Debug, Default)]
 pub(crate) struct Restarts {
     holders: Mutex<HashMap<String, u64>>,
+    nudge: crate::views::Nudge,
 }
 
 impl Restarts {
+    /// Restarts nudging `nudge` as a read proves a holder to end, or proves one no more, which
+    /// changes what a shell's `needsRestart` shows.
+    pub(crate) fn nudging(nudge: crate::views::Nudge) -> Self {
+        Self {
+            holders: Mutex::default(),
+            nudge,
+        }
+    }
+
     /// The holder to end for each terminal, as the last read proved it, by the terminal's id.
     pub(crate) fn holders(&self) -> HashMap<String, u64> {
         self.holders
@@ -99,8 +109,17 @@ impl Restarts {
                 terminals.vouches(pid, start, mark).then_some((id, pid))
             })
             .collect();
-        *self.holders.lock().unwrap_or_else(PoisonError::into_inner) = holders;
+        self.prove(holders);
         Ok(())
+    }
+
+    /// `holders` as the last read proved them, nudging the views if they changed.
+    fn prove(&self, holders: HashMap<String, u64>) {
+        let mut proved = self.holders.lock().unwrap_or_else(PoisonError::into_inner);
+        if *proved != holders {
+            *proved = holders;
+            self.nudge.nudge();
+        }
     }
 }
 
@@ -133,6 +152,24 @@ mod tests {
     use crate::terminals::Compatibility;
     use crate::terminals::fake::{HOLDER_PID, unreadable};
     use crate::testing::runtime;
+
+    #[test]
+    fn nudges_the_views_as_a_read_proves_a_holder_to_end_or_proves_it_no_more_and_not_for_the_same()
+    {
+        let nudge = crate::views::Nudge::default();
+        let restarts = Restarts::nudging(nudge.clone());
+        let proved = HashMap::from([("term_1".to_owned(), 41)]);
+        let mut seen = vec![nudge.was_nudged()];
+        restarts.prove(proved.clone());
+        seen.push(nudge.was_nudged());
+        restarts.prove(proved);
+        seen.push(nudge.was_nudged());
+        restarts.prove(HashMap::from([("term_1".to_owned(), 42)]));
+        seen.push(nudge.was_nudged());
+        restarts.prove(HashMap::new());
+        seen.push(nudge.was_nudged());
+        assert_eq!(seen, [false, true, false, true, true]);
+    }
 
     impl Harness {
         /// The runtime reads the terminal `id` names as on a holder this build can't serve in

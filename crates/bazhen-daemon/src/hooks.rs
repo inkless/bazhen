@@ -745,19 +745,23 @@ impl Hooks {
 
     /// Hooks whose start wait is `start_wait`, and whose mail's deadlines are `deadlines`.
     pub(crate) fn with_deadlines(start_wait: Duration, deadlines: Deadlines) -> Self {
-        let waiters = Arc::<Waiters>::default();
+        // One nudge for all that changes what the views show with no event.
+        let approvals = Arc::<Approvals>::default();
+        let waiters = Arc::new(Waiters::nudging(approvals.nudge.clone()));
         Self {
             activity: StdMutex::new(Tracker::default()),
             mailbox: Arc::new(Mailbox::new(Arc::clone(&waiters), deadlines)),
             waiters,
-            approvals: Arc::default(),
+            follows: Arc::new(
+                crate::channels::follow::Follows::default().nudging(approvals.nudge.clone()),
+            ),
+            approvals,
             limits: Arc::default(),
             signs: Arc::default(),
             reports: Arc::default(),
             lines: Lines::default(),
             titles: Arc::default(),
             pushers: Arc::default(),
-            follows: Arc::default(),
             order: StdMutex::new(HashMap::new()),
             start_wait,
         }

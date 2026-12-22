@@ -539,6 +539,9 @@ impl Views {
         }
         let built = match made.built {
             Ok(built) => built,
+            Err(BuildError::NotFound) => {
+                return close_all(instances, peers, key, GoneReason::NotFound);
+            }
             Err(err) => {
                 tracing::warn!(view = key.name, args = %key.args, viewer = ?key.viewer, %err, "a view couldn't be built");
                 return close_all(instances, peers, key, GoneReason::Unavailable);
@@ -1138,6 +1141,18 @@ mod tests {
                 ],
                 1
             )
+        );
+    }
+
+    #[test]
+    fn closes_a_view_that_shows_nothing_the_store_has_as_not_found() {
+        let views = Views::default();
+        let peer = views.join();
+        let key = open(&views, &peer, 1, json!({})).unwrap();
+        offer(&views, &key, 3, Err(BuildError::NotFound));
+        assert_eq!(
+            sent(&peer),
+            [json!({ "type": "gone", "sub": 1, "gen": 7, "reason": "not_found" })]
         );
     }
 

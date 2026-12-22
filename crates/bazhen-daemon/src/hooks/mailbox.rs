@@ -196,11 +196,19 @@ impl Mailbox {
     }
 
     fn set_turn(&self, agent: &AgentId, prompt: &str) {
-        self.turns().insert(agent.clone(), prompt.to_owned());
+        if self
+            .turns()
+            .insert(agent.clone(), prompt.to_owned())
+            .is_none()
+        {
+            self.waiters.nudge.nudge();
+        }
     }
 
     fn clear_turn(&self, agent: &AgentId) {
-        self.turns().remove(agent);
+        if self.turns().remove(agent).is_some() {
+            self.waiters.nudge.nudge();
+        }
     }
 
     /// `agent`'s mail, which a step holds from its first read to its last change.

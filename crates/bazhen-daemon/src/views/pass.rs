@@ -187,7 +187,6 @@ mod tests {
     use tokio_util::sync::CancellationToken;
 
     use super::{Schedule, follow, once};
-    use crate::attention::Inbox;
     use crate::routes::{Shared, Stop};
     use crate::testing::{TempDir, paused, runtime};
     use crate::views::{BuildError, Inputs, Nudge, Spec, Views};
@@ -215,11 +214,7 @@ mod tests {
             let path = dir.path().join("bazhen.db");
             let (store, thread) = crate::writer::start(Store::open(&path).unwrap(), &path).unwrap();
             let kinds = store.kinds();
-            let inputs = Arc::new(Inputs {
-                inbox: Inbox(Arc::default(), Arc::clone(&kinds)),
-                kinds,
-                keys: Arc::new(crate::keys::Keys::new(None)),
-            });
+            let inputs = Arc::new(Inputs::bare(kinds));
             let views = Views::default();
             let peer = views.join();
             let args = JsonObject::new();
@@ -288,11 +283,7 @@ mod tests {
             let (store, thread) = crate::writer::start(opened, &path).unwrap();
             let views = Views::of(&store, &[NOTES]).unwrap();
             let kinds = store.kinds();
-            let inputs = Arc::new(Inputs {
-                inbox: Inbox(Arc::default(), Arc::clone(&kinds)),
-                kinds,
-                keys: Arc::new(crate::keys::Keys::new(None)),
-            });
+            let inputs = Arc::new(Inputs::bare(kinds));
             let peer = views.join();
             let sent = || -> Vec<serde_json::Value> {
                 let texts = peer
@@ -359,11 +350,7 @@ mod tests {
             let (store, thread) = crate::writer::start(opened, &path).unwrap();
             let views = Views::of(&store, &[NOTES]).unwrap();
             let kinds = store.kinds();
-            let inputs = Arc::new(Inputs {
-                inbox: Inbox(Arc::default(), Arc::clone(&kinds)),
-                kinds,
-                keys: Arc::new(crate::keys::Keys::new(None)),
-            });
+            let inputs = Arc::new(Inputs::bare(kinds));
             let peer = views.join();
             let args = JsonObject::new();
             let jobs: Vec<_> = [(1, "notes.broken"), (2, "notes.all"), (3, "needs_you")]
