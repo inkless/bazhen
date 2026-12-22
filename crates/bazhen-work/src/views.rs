@@ -53,14 +53,37 @@ pub struct AssignmentsLists {
     pub assignments: Vec<TaskAssignmentRow>,
 }
 
+/// The schema of an id of kind `K`, as the protocol's ids write theirs. The layer's `schema`
+/// feature turns on only schemars, not the protocol's, which no feature may forward to, so a
+/// build of the layer alone with every feature has no schema of the protocol's ids to derive.
+#[cfg(feature = "schema")]
+fn id_schema<K: Kind>(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "type": "string",
+        "pattern": format!("^{}_{}$", K::PREFIX, bazhen_protocol::ids::ID_BODY_PATTERN),
+    })
+}
+
 /// An assignment in force: an agent holding a task in a role.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TaskAssignmentRow {
     /// The assignment's id.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "id_schema::<bazhen_protocol::ids::kind::Assignment>")
+    )]
     pub id: AssignmentId,
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "id_schema::<bazhen_protocol::ids::kind::Agent>")
+    )]
     pub agent_id: AgentId,
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "id_schema::<bazhen_protocol::ids::kind::Task>")
+    )]
     pub task_id: TaskId,
     /// The task's title, cut to [`TITLE_MAX_BYTES`] as [`row_text`] cuts it.
     pub title: String,

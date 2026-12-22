@@ -490,6 +490,46 @@ pub struct StateSnapshot {
     pub observed: Vec<ObservedMessage>,
 }
 
+impl StateSnapshot {
+    /// The sections a layer fills, which the core's own reads leave empty. Every other section is
+    /// the core's.
+    pub const LAYER_SECTIONS: [&'static str; 2] = ["tasks", "assignments"];
+
+    /// Puts `rows` in `section`, one of [`Self::LAYER_SECTIONS`], after the rows it holds.
+    ///
+    /// # Errors
+    ///
+    /// A line saying `section` is none of them, or naming a row it can't take.
+    pub fn place(
+        &mut self,
+        section: &str,
+        rows: Vec<crate::views::JsonObject>,
+    ) -> Result<(), String> {
+        fn typed<T: serde::de::DeserializeOwned>(
+            section: &str,
+            rows: Vec<crate::views::JsonObject>,
+        ) -> Result<Vec<T>, String> {
+            rows.into_iter()
+                .enumerate()
+                .map(|(at, row)| {
+                    serde_json::from_value(serde_json::Value::Object(row))
+                        .map_err(|err| format!("row {at} of {section}: {err}"))
+                })
+                .collect()
+        }
+        match section {
+            "tasks" => self.tasks.extend(typed(section, rows)?),
+            "assignments" => self.assignments.extend(typed(section, rows)?),
+            _ => {
+                return Err(format!(
+                    "{section} is no section of the state a layer fills"
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// What an agent last reported doing, and how long ago, by the clock of the CLI that printed it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

@@ -11,7 +11,7 @@ use axum::extract::ws::Message;
 use bazhen_protocol::views::{
     GoneReason, JsonObject, VIEW_SUBS_PER_SOCKET, ViewBody, ViewOp, ViewServerFrame, diff,
 };
-use bazhen_store::ViewerClass;
+use bazhen_store::{Owner, ViewerClass};
 use tokio::sync::Notify;
 
 use super::{BODY_MAX_BYTES, BuildError, CORE, SOCKET_CAP_BYTES, SOCKET_MAX_BYTES, Spec};
@@ -138,6 +138,8 @@ struct Ready {
 pub(crate) struct Views {
     /// The layers' views, besides the core's.
     layers: Vec<Spec>,
+    /// What the layers add to `/v1/state`, each with what it owns.
+    states: Vec<(&'static str, crate::layer::LayerState, Owner)>,
     hub: StdMutex<Hub>,
 }
 
@@ -379,15 +381,46 @@ impl Views {
     ///
     /// A line naming the first view a layer names as no view of its own, or twice, or a layer the
     /// store didn't open with.
-    pub(crate) fn of(store: &Writer, layers: &[Layer]) -> Result<Self, String> {
-        let layers = crate::layer::views(store, layers)?
+    pub(crate) fn of(store: &Writer, layers_given: &[Layer]) -> Result<Self, String> {
+        let layers = crate::layer::views(store, layers_given)?
             .into_iter()
             .map(|(view, owner)| Spec::layer(view, owner))
             .collect();
         Ok(Self {
             layers,
+            states: crate::layer::states(store, layers_given)?,
             hub: StdMutex::default(),
         })
+    }
+
+    /// Adds to `snapshot` what each layer adds to `/v1/state`, read through its gate in the
+    /// snapshot's transaction, `reads`.
+    ///
+    /// # Errors
+    ///
+    /// A line naming the first layer that fails, or gives rows of a section it doesn't fill, or a
+    /// row its section can't take.
+    pub(crate) fn fill(
+        &self,
+        reads: &bazhen_store::LayerReads<'_>,
+        snapshot: &mut bazhen_protocol::agents::StateSnapshot,
+    ) -> Result<(), String> {
+        for (name, state, owner) in &self.states {
+            let gated = reads.gated(*owner);
+            let rows = (state.rows)(crate::layer::ViewReads::new(&gated))
+                .map_err(|err| format!("layer {name}'s state: {err}"))?;
+            for (section, rows) in rows {
+                if !state.sections.contains(&section) {
+                    return Err(format!(
+                        "layer {name} gave rows of {section}, a section of /v1/state it doesn't fill"
+                    ));
+                }
+                snapshot
+                    .place(section, rows)
+                    .map_err(|err| format!("layer {name}'s state: {err}"))?;
+            }
+        }
+        Ok(())
     }
 
     /// The view named `name`, if this daemon serves one.

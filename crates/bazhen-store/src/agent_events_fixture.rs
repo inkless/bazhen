@@ -456,6 +456,17 @@ fn snapshots_agents_and_their_items_as_the_typescript_store_did_under_the_same_v
             assert!(had.is_some(), "agents' {field}");
         }
     }
+    // The tasks and the assignments are the work layer's, which it adds through the daemon: the
+    // store's own snapshot reads none of its tables.
+    for section in ["tasks", "assignments"] {
+        assert_eq!(got[section], Value::Array(Vec::new()), "the {section}");
+        assert_ne!(
+            want.snapshot[section],
+            Value::Array(Vec::new()),
+            "the fixture's {section}"
+        );
+        want.snapshot[section] = Value::Array(Vec::new());
+    }
     for section in ["agents", "attention"] {
         let (got, want) = (&got[section], &want.snapshot[section]);
         let rows = want.as_array().unwrap();

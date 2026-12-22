@@ -13,6 +13,7 @@ pub mod fuzzed;
 mod mail;
 mod migrations;
 mod roles;
+mod state;
 mod store;
 mod tables;
 mod task_lift;
@@ -50,6 +51,7 @@ pub const fn layer() -> Layer {
         mail: Some(mail::word),
         waits: task_wait::WAITS,
         views: views::VIEWS,
+        state: Some(state::STATE),
         ..Layer::named("work")
     }
 }

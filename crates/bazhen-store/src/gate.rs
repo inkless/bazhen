@@ -463,6 +463,7 @@ impl std::fmt::Debug for LaunchedWith {
 
 #[cfg(test)]
 mod tests {
+    use bazhen_protocol::agents::StateSnapshot;
     use rusqlite::ErrorCode;
 
     use super::*;
@@ -589,6 +590,33 @@ mod tests {
             .unwrap();
         let next = reader.gated(owner, count).unwrap();
         assert_eq!((before, after, next), (0, 0, 1));
+    }
+
+    #[test]
+    fn reads_what_a_layer_adds_to_a_snapshot_in_the_snapshots_transaction_whatever_commits_meanwhile()
+     {
+        let dir = TempDir::new("gate-fill");
+        let (mut store, owner) = layered(&dir);
+        let reader = Reader::open(&dir.db("a.db")).unwrap();
+        let count = |gated: &Gated<'_>| -> rusqlite::Result<i64> {
+            gated.query_row("SELECT count(*) FROM notes", (), |r| r.get(0))
+        };
+        let mut seen = None;
+        let mut fill = |reads: &crate::LayerReads<'_>, _: &mut StateSnapshot| {
+            store
+                .write(|w| {
+                    w.gated(owner)
+                        .execute("INSERT INTO notes (body) VALUES ('a')", ())
+                })
+                .unwrap();
+            seen = Some(count(&reads.gated(owner)).map_err(|e| e.to_string())?);
+            Ok(())
+        };
+        reader
+            .snapshot_with_layers(&crate::testing::view(), None, None, &mut fill)
+            .unwrap();
+        let next = reader.gated(owner, count).unwrap().unwrap();
+        assert_eq!((seen, next), (Some(0), 1));
     }
 
     #[test]

@@ -283,3 +283,33 @@ fn takes_and_refuses_each_task_event_as_the_typescript_store_did_and_leaves_its_
         .collect();
     assert_eq!(events(&daemon, base), want, "the layer's events");
 }
+
+#[test]
+fn adds_to_v1_state_the_tasks_and_assignments_the_typescript_store_snapshotted_of_the_same_events()
+{
+    let fixture = fixture();
+    let daemon = daemon();
+    let base = latest_event(&daemon);
+    let wrong = replay(&daemon, &fixture, base);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let router = daemon.try_socket_router(&[crate::layer()], false).unwrap();
+    let request = axum::http::Request::get("/v1/state")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let (status, state) = daemon.runtime.block_on(async {
+        let response = tower::ServiceExt::oneshot(router, request).await.unwrap();
+        let status = response.status().as_u16();
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (status, serde_json::from_slice::<Value>(&body).unwrap())
+    });
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packages/protocol/fixtures/agents/snapshot.json");
+    let want: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let want = &want["snapshot"];
+    assert_eq!(
+        (status, &state["tasks"], &state["assignments"]),
+        (200, &want["tasks"], &want["assignments"])
+    );
+}

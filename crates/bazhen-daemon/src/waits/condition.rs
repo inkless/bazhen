@@ -21,7 +21,7 @@ use bazhen_protocol::text::literal;
 use bazhen_protocol::waits::{
     AgentCondition, LayerWait, WaitCondition, WaitRequest, WaitResponse, WaitVerdict,
 };
-use bazhen_store::{Reads, Sent, SnapshotError, TurnAfterMail};
+use bazhen_store::{Reader, Reads, Sent, SnapshotError, TurnAfterMail};
 
 use super::judges::{self, Unknown};
 use super::{Judged, On, Registry, Waiter, Waits, Watching};
@@ -213,7 +213,7 @@ impl Drop for Open {
 /// `job` run on a read-only connection opened for it.
 async fn on_a_reader<T: Send + 'static>(
     shared: &Shared,
-    job: impl FnOnce(Reads<'_>) -> Result<T, Unjudged> + Send + 'static,
+    job: impl FnOnce(&Reader) -> Result<T, Unjudged> + Send + 'static,
 ) -> Result<T, Unjudged> {
     #[cfg(test)]
     shared
@@ -222,7 +222,7 @@ async fn on_a_reader<T: Send + 'static>(
         .reads
         .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let store = shared.store.clone();
-    tokio::task::spawn_blocking(move || job(store.reader()?.reads()))
+    tokio::task::spawn_blocking(move || job(&store.reader()?))
         .await
         .map_err(|err| Unjudged::Failed(crate::joined::said(&err)))?
 }
@@ -254,9 +254,9 @@ async fn snapshot_with(
     targets: Vec<Target>,
 ) -> Result<(StateSnapshot, HashMap<Target, Found>), Unjudged> {
     let snapshotter = Snapshotter::of(shared);
-    on_a_reader(shared, move |reads| {
-        let view = snapshotter.take(reads).map_err(Unjudged::Snapshot)?;
-        Ok((view, targets_on(reads, targets)?))
+    on_a_reader(shared, move |reader| {
+        let view = snapshotter.take(reader).map_err(Unjudged::Snapshot)?;
+        Ok((view, targets_on(reader.reads(), targets)?))
     })
     .await
 }
@@ -266,7 +266,7 @@ async fn targets(
     shared: &Shared,
     targets: Vec<Target>,
 ) -> Result<HashMap<Target, Found>, Unjudged> {
-    on_a_reader(shared, move |reads| targets_on(reads, targets)).await
+    on_a_reader(shared, move |reader| targets_on(reader.reads(), targets)).await
 }
 
 /// Where `req`'s condition stands: at its first judgement read alone, refusing a reply waited on

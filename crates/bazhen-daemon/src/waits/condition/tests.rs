@@ -75,7 +75,7 @@ async fn add_shell(shared: &Shared, id: &str, name: &str) {
 /// `agent` as the owner's `/v1/state` names it: its name and its id.
 fn label(f: &Fixture, agent: &AgentId) -> String {
     let reader = f.shared.store.reader().unwrap();
-    let view = Snapshotter::of(&f.shared).take(reader.reads()).unwrap();
+    let view = Snapshotter::of(&f.shared).take(&reader).unwrap();
     let name = &view.agents.iter().find(|a| &a.id == agent).unwrap().name;
     format!("{name} ({agent})")
 }
