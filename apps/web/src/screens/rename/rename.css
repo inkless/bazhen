@@ -1,0 +1,32 @@
+.rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6) var(--space-8);
+}
+
+.rename input {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-inline-size: 110px;
+  max-inline-size: 240px;
+  block-size: var(--size-control);
+  font: var(--typography-code);
+  letter-spacing: var(--typography-code-letter-spacing);
+}
+
+.rename-problem,
+.rename-note {
+  flex-basis: 100%;
+  margin: 0;
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.rename-problem {
+  color: var(--color-tone-danger-fg);
+}
+
+.rename-note {
+  color: var(--color-text-muted);
+}
