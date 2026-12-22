@@ -1,6 +1,7 @@
 //! `POST /v1/tasks/delegate`: part of a task an agent coordinates or leads, handed to another
 //! agent as a subtask the delegating agent owns.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::Extension;
@@ -9,7 +10,9 @@ use axum::extract::State;
 use axum::response::Response;
 use bazhen_core::roles::RoleBook;
 use bazhen_core::task::{Refusal, TaskRefused, check_delegate};
-use bazhen_daemon::layer::{Caller, Launch, LaunchError, LayerTx, RouteCore, Undelivered};
+use bazhen_daemon::layer::{
+    Caller, LabelWord, Launch, LaunchError, LayerTx, RouteCore, Undelivered,
+};
 use bazhen_protocol::agents::{AgentState, PermissionMode};
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
@@ -26,6 +29,18 @@ use super::{Grant, Granting, Under, answer, brief_of, check_caller, once_in, rol
 use crate::roles::role_labels;
 use crate::store::task_reads::TaskReads;
 use crate::store::tasks::{NewTask, create_task};
+
+/// The label key of the task an agent was launched for.
+const TASK_LABEL: &str = "task";
+
+/// The labels of an agent launched for `task`.
+fn task_labels(task: &TaskId) -> Result<BTreeMap<LabelWord, LabelWord>, Granting> {
+    let word = |text: &str| {
+        LabelWord::parse(text)
+            .ok_or_else(|| Granting::Internal(format!("{text} isn't a label word")))
+    };
+    Ok(BTreeMap::from([(word(TASK_LABEL)?, word(task.as_str())?)]))
+}
 
 /// The delegation as the TypeScript daemon kept it under its key: the agent as resolved, and
 /// no agent when it launches one.
@@ -178,7 +193,7 @@ async fn launch_and_delegate(
     let launched = acting
         .launch(agent, move |tx, agent| {
             once_in(tx, &req.idempotency_key, &kept, || {
-                Delegating {
+                let made = Delegating {
                     caller: Some(&by),
                     from_task: req.from_task_id.as_deref(),
                     agent: agent.as_str(),
@@ -188,7 +203,9 @@ async fn launch_and_delegate(
                     roles: &roles,
                     key: &req.idempotency_key,
                 }
-                .record(tx)
+                .record(tx)?;
+                tx.label_launched(&task_labels(&made.task_id)?)?;
+                Ok(made)
             })
         })
         .await;

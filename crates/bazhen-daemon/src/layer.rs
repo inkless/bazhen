@@ -521,7 +521,9 @@ pub struct Launch {
     /// What the agent is labelled with, each label's value by its key, which the snapshot serves
     /// on it so the layer can find its own agents again. Every agent reads every agent's labels,
     /// so a label holds an id or a configuration's name, a task's id or a role's name, and never
-    /// a person's words, not even as a slug.
+    /// a person's words, not even as a slug. The launch's key remembers them, so one that isn't
+    /// the same on a repeat, such as an id minted in the launch's write, is given there instead,
+    /// by [`LayerTx::label_launched`].
     pub labels: BTreeMap<LabelWord, LabelWord>,
     /// The agent that launches it, if one does: the launch is recorded as that agent's, held to
     /// its launch limits, in a folder beneath its own and in its permission mode, and answered
@@ -654,6 +656,16 @@ pub struct WorkCore(Handle);
 #[error("the daemon's store isn't open")]
 pub struct Unavailable;
 
+/// Why [`LayerTx::label_launched`] labelled nothing.
+#[derive(Debug, thiserror::Error)]
+pub enum LabelError {
+    #[error("no agent to label: only the write that launches an agent labels it")]
+    NoLaunch,
+    /// `SQLite`'s, a key's among them for one the agent is already labelled with.
+    #[error("the launched agent can't be labelled: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+}
+
 impl Handle {
     async fn write<T, E>(
         &self,
@@ -676,6 +688,7 @@ impl Handle {
                         owner,
                         layer,
                         actor,
+                        launching: None,
                         harnesses: mailer.as_deref().map(Agents::harnesses),
                         queued: &queued,
                     })
@@ -766,6 +779,7 @@ impl Handle {
                     owner,
                     layer,
                     actor,
+                    launching: Some(agent),
                     harnesses: Some(mailer.harnesses()),
                     queued: &queued,
                 },
@@ -1067,6 +1081,8 @@ pub struct LayerTx<'a> {
     owner: Owner,
     layer: &'static str,
     actor: LayerActor,
+    /// The agent this transaction records the launch of, if it records one.
+    launching: Option<&'a AgentId>,
     /// The harnesses the daemon's agents run, none on a daemon that runs no terminals or before
     /// it runs them.
     harnesses: Option<&'a Harnesses>,
@@ -1086,6 +1102,24 @@ impl LayerTx<'_> {
     /// [`AppendError`]: refused for a type the layer doesn't append.
     pub fn append(&self, event: &LayerEvent) -> Result<Recorded, AppendError> {
         self.writer.append_layer(self.owner, &self.actor, event)
+    }
+
+    /// Labels the agent this transaction launches with each of `labels`, beside those its
+    /// [`Launch`] gave and by the same rule for what a label holds. No other transaction labels an
+    /// agent, so its labels never change once its launch commits. Refused, it writes none of them.
+    ///
+    /// # Errors
+    ///
+    /// [`LabelError`]: a transaction that launches no agent, or a key the agent is already
+    /// labelled with.
+    pub fn label_launched(
+        &self,
+        labels: &BTreeMap<LabelWord, LabelWord>,
+    ) -> Result<(), LabelError> {
+        let agent = self.launching.ok_or(LabelError::NoLaunch)?;
+        self.writer
+            .undoable(|w| w.label(agent.as_str(), labels))??;
+        Ok(())
     }
 
     /// Opens an item for the human of `kind`, one of the layer's kinds, about `agent`, in this
@@ -1834,6 +1868,7 @@ impl OnCloses {
                         owner: hook.owner,
                         layer: hook.layer,
                         actor: LayerActor::System,
+                        launching: None,
                         harnesses: Some(harnesses),
                         queued: &mine,
                     },
@@ -4476,6 +4511,26 @@ mod tests {
             .collect()
     }
 
+    /// The labels the snapshot serves on the agent `id`, none for one it doesn't hold.
+    fn labels_of(f: &Fixture, id: &AgentId) -> Option<BTreeMap<LabelWord, LabelWord>> {
+        let view = bazhen_store::SnapshotView {
+            host: "h".to_owned(),
+            restart_holders: std::collections::HashMap::new(),
+            shells_report: false,
+            opening_give_up: None,
+        };
+        f.store
+            .reader()
+            .unwrap()
+            .reads()
+            .snapshot_with_agents(&view, &f.agents.view(), None)
+            .unwrap()
+            .agents
+            .into_iter()
+            .find(|agent| &agent.id == id)
+            .map(|agent| agent.labels)
+    }
+
     #[test]
     fn labels_the_agent_it_launches_as_given_and_a_human_s_launch_with_none() {
         let stub = StubHarness::new(pull());
@@ -4489,29 +4544,66 @@ mod tests {
         let human = runtime()
             .block_on(f.launch(crate::agents::tests::request("k-2")))
             .unwrap();
-        let view = bazhen_store::SnapshotView {
-            host: "h".to_owned(),
-            restart_holders: std::collections::HashMap::new(),
-            shells_report: false,
-            opening_give_up: None,
-        };
-        let agents = f
-            .store
-            .reader()
-            .unwrap()
-            .reads()
-            .snapshot_with_agents(&view, &f.agents.view(), None)
-            .unwrap()
-            .agents;
-        let labels_of = |id: &AgentId| {
-            agents
-                .iter()
-                .find(|agent| &agent.id == id)
-                .map(|agent| agent.labels.clone())
-        };
         assert_eq!(
-            (labels_of(&ours.agent_id), labels_of(&human.agent_id)),
+            (
+                labels_of(&f, &ours.agent_id),
+                labels_of(&f, &human.agent_id)
+            ),
             (Some(labels), Some(BTreeMap::new()))
+        );
+    }
+
+    #[test]
+    fn labels_the_agent_it_launches_in_the_launch_s_write_beside_those_given() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let asked = Launch {
+            labels: labelled(&[("role", "dev")]),
+            ..launch("k-1")
+        };
+        let (launched, _) = runtime()
+            .block_on(core.launch(asked, |tx, _| {
+                tx.label_launched(&labelled(&[("task", "t-1")]))
+            }))
+            .unwrap();
+        assert_eq!(
+            labels_of(&f, &launched.agent_id),
+            Some(labelled(&[("role", "dev"), ("task", "t-1")]))
+        );
+    }
+
+    #[test]
+    fn writes_none_of_the_labels_it_is_given_where_the_agent_has_one_s_key() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let asked = Launch {
+            labels: labelled(&[("role", "dev")]),
+            ..launch("k-1")
+        };
+        // Its write goes on past the refusal, and the key it has comes last of the three.
+        let (launched, refused) = runtime()
+            .block_on(core.launch(asked, |tx, _| {
+                let given = labelled(&[("area", "web"), ("lane", "a"), ("role", "lead")]);
+                Ok::<_, LabelError>(tx.label_launched(&given).is_err())
+            }))
+            .unwrap();
+        assert_eq!(
+            (refused, labels_of(&f, &launched.agent_id)),
+            (Some(true), Some(labelled(&[("role", "dev")])))
+        );
+    }
+
+    #[test]
+    fn refuses_to_label_in_a_write_that_launches_no_agent() {
+        let stub = StubHarness::new(pull());
+        let (_f, core) = launching(&stub);
+        let refused = runtime()
+            .block_on(core.write(|tx| tx.label_launched(&labelled(&[("task", "t-1")]))))
+            .unwrap()
+            .map_err(|err| err.to_string());
+        assert_eq!(
+            refused,
+            Err("no agent to label: only the write that launches an agent labels it".to_owned())
         );
     }
 
