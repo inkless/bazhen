@@ -103,5 +103,9 @@ A guard's or a control's break and its `Guard:` or `Control:` lines go in a comm
   each test none killed; item 7 checks the break is of the behaviour the test names.
 
 The pre-commit hook is installed by `pnpm install` (husky); never skip it with `--no-verify`.
-Run `make check` yourself before opening a pull request. Don't
+Run `make check-pr` yourself before opening a pull request, with your work committed: it runs what CI
+would for the change, by the same selection (`make affected`), so a change to the web client runs
+no clippy and only the Rust tests that read its files. It names the jobs it leaves to CI. For a
+branch stacked on another, name that one: `make check-pr ARGS="--base origin/<branch>"`.
+`make check` runs every gate whatever changed. Don't
 spend review time on any of these. If one of them is wrong, fix the check.
