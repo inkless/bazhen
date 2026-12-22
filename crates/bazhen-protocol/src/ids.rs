@@ -118,9 +118,10 @@ impl<'de, K: Kind> Deserialize<'de> for Id<K> {
     }
 }
 
-/// What follows an id's prefix and `_`, as a JSON Schema pattern: [`is_id_body`]'s rule.
-#[cfg(feature = "schema")]
-pub(crate) const ID_BODY_PATTERN: &str = "[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}";
+/// What follows an id's prefix and `_`, as a JSON Schema pattern: [`is_id_body`]'s rule. A crate
+/// that derives its schema without this crate's `schema` feature, as the work layer's views do,
+/// writes an id's from it.
+pub const ID_BODY_PATTERN: &str = "[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}";
 
 #[cfg(feature = "schema")]
 impl<K: Kind> schemars::JsonSchema for Id<K> {
