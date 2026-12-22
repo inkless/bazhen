@@ -68,6 +68,18 @@ body {
   inline-size: min(420px, 100%);
 }
 
+/* The rail fills its drawer, so its lists scroll inside it and its buttons stay in view, as they do
+   where it is a panel. */
+.sheet-body:has(> .bz-shell-rail) {
+  display: flex;
+  flex-direction: column;
+}
+
+.sheet-body > .bz-shell-rail {
+  flex: 1;
+  min-block-size: 0;
+}
+
 .bz-shell-bar {
   display: flex;
   justify-content: space-between;
@@ -187,6 +199,12 @@ body {
 .bz-shell-centre {
   display: flex;
   flex-direction: column;
+  overflow: auto;
+}
+
+/* The lists take the height they need, and scroll when that is more than the rail has. */
+.bz-shell-fleet {
+  min-block-size: 0;
   overflow: auto;
 }
 

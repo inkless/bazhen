@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { type ReactNode, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeSubjects } from "../subjects/subjects.fixture.ts";
@@ -45,7 +45,7 @@ afterEach(() => {
 });
 
 /** The shell at `path`, over fake stores, drawn into the document. */
-function openShell(path: string, screens = SCREENS) {
+function openShell(path: string, screens = SCREENS, rail?: ReactNode) {
   window.history.replaceState(null, "", path);
   const entries = window.history.length;
   const container = document.body.appendChild(document.createElement("div"));
@@ -54,7 +54,9 @@ function openShell(path: string, screens = SCREENS) {
   const root = createRoot(container);
   roots.push(root);
   const fake = fakeSubjects();
-  act(() => root.render(createElement(fake.Provide, null, createElement(Shell, { screens }))));
+  act(() =>
+    root.render(createElement(fake.Provide, null, createElement(Shell, { screens, rail }))),
+  );
   /** What the centre shows: the screen's, or the shell's own not-found state. */
   const centre = () =>
     (container.querySelector("main output") ?? container.querySelector("main .empty-state"))
@@ -151,6 +153,9 @@ function press(container: HTMLElement, selector: string, text: string) {
 /** What the screen drew in Details, in its panel or its sheet. */
 const inDetails = () => document.querySelector("aside output")?.textContent;
 
+/** What the lists handed to the shell say, where its rail draws them. */
+const inRail = () => document.querySelector('nav[aria-label="Rail"] .lists')?.textContent;
+
 describe("the shell's layout", () => {
   it("sets the rail, the centre and Details side by side when large", () => {
     resize(1280, 800);
@@ -171,6 +176,24 @@ describe("the shell's layout", () => {
     act(() => press(container, ".bz-shell-strip button", "Fleet"));
     shown.push(regions(document.body).filter((region) => region === "nav:Rail"));
     expect(shown).toEqual([["nav:Agents", "main:", "button:Details"], ["nav:Rail"]]);
+  });
+
+  it("draws the lists it is handed in the rail, the drawer and a compact window's Fleet tab", () => {
+    const lists = createElement("output", { className: "lists" }, "Shells");
+    resize(1280, 800);
+    openShell("/tasks", SCREENS, lists);
+    const drawn = [inRail()];
+    for (const root of roots.splice(0)) act(() => root.unmount());
+    resize(700, 800);
+    const medium = openShell("/tasks", SCREENS, lists);
+    act(() => press(medium.container, ".bz-shell-strip button", "Fleet"));
+    drawn.push(inRail());
+    for (const root of roots.splice(0)) act(() => root.unmount());
+    resize(390, 844);
+    const compact = openShell("/tasks", SCREENS, lists);
+    act(() => press(compact.container, '[role="tab"]', "Fleet"));
+    drawn.push(inRail());
+    expect(drawn).toEqual(["Shells", "Shells", "Shells"]);
   });
 
   it("hides large's Details from its panel, and shows it again from over the centre", () => {

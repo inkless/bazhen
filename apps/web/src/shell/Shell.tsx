@@ -39,6 +39,13 @@ export interface Screen {
 /** Each route's screen, which the app hands the shell: it never imports a screen. */
 export type Screens = Readonly<Record<RouteName, Screen>>;
 
+export interface ShellProps {
+  readonly screens: Screens;
+  /** The lists the rail holds, handed in as the screens are. */
+  readonly rail?: ReactNode;
+  readonly reload?: () => void;
+}
+
 /** How many things need the person, once known. */
 function NeedsYouCount() {
   const needs = useNeedsYou(0);
@@ -98,16 +105,16 @@ function useHintFor() {
 }
 
 /**
- * What the rail holds: the way to Needs you, with its count, the fleet's place, and below them
- * `keys`, the buttons that open Go to and the shortcut list, where the rail has them.
+ * What the rail holds: the way to Needs you, with its count, the app's `lists`, which scroll, and
+ * below them `keys`, the buttons that open Go to and the shortcut list, where the rail has them.
  */
-function RailBody({ keys }: { keys?: ReactNode }) {
+function RailBody({ lists, keys }: { lists: ReactNode; keys?: ReactNode }) {
   return (
     <>
       <RouteLink to={{ name: "needs-you" }} className="bz-shell-rail-link">
         Needs you <NeedsYouCount />
       </RouteLink>
-      <div className="bz-shell-fleet" />
+      <div className="bz-shell-fleet">{lists}</div>
       {keys}
     </>
   );
@@ -185,14 +192,14 @@ const isTab = (id: string): id is Tab => id === "needs-you" || id === "fleet" ||
  * over the centre shows it again. A route whose screen has no Details shows none. The centre shows
  * the screen the page's route names, or says no screen is there.
  */
-export function Shell({ screens, reload = reloadPage }: { screens: Screens; reload?: () => void }) {
+export function Shell({ screens, rail, reload = reloadPage }: ShellProps) {
   const keys = useKeys();
   const served = (keys.status === "loading" ? undefined : keys.data) ?? NOTHING_SERVED;
   return (
     <OverlayRoot container={OVERLAYS}>
       <ToastsProvider>
         <AppKeysProvider served={served}>
-          <Frame screens={screens} reload={reload} />
+          <Frame screens={screens} rail={rail} reload={reload} />
         </AppKeysProvider>
       </ToastsProvider>
     </OverlayRoot>
@@ -337,7 +344,7 @@ function closeByKey(close: () => void, back: Back) {
   back.current?.focus();
 }
 
-function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
+function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
   const hintFor = useHintFor();
   const path = usePath();
   const route = useRoute();
@@ -368,7 +375,7 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
   const [detailsHidden, setDetailsHidden] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
   const [goToOpen, setGoToOpen] = useState(false);
-  const rail = useRef<HTMLElement>(null);
+  const railRef = useRef<HTMLElement>(null);
   const details = useRef<HTMLElement>(null);
   const showRail = useRef<HTMLButtonElement>(null);
   const showDetails = useRef<HTMLButtonElement>(null);
@@ -382,8 +389,8 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
   const hideRail = (hidden: boolean, pressed = false) =>
     toggle(
       () => setRailHidden(hidden),
-      hidden ? rail : showRail,
-      hidden ? showRail : rail,
+      hidden ? railRef : showRail,
+      hidden ? showRail : railRef,
       pressed,
     );
   const hideDetails = (hidden: boolean, pressed = false) =>
@@ -449,7 +456,7 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
     if (railInDrawer) openByKey(() => flushSync(() => setRailAsked(true)), stripFleet, back);
     else if (compact) flushSync(() => setPicked("fleet"));
     else flushSync(() => setRailHidden(false));
-    rail.current?.focus();
+    railRef.current?.focus();
   });
   useAppKey(
     "fleet.toggle",
@@ -514,11 +521,11 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
               as="nav"
               role="navigation"
               label="Rail"
-              ref={rail}
+              ref={railRef}
               tabIndex={-1}
               className="bz-shell-rail"
             >
-              <RailBody />
+              <RailBody lists={rail} />
             </Landmark>
           ) : tab === "screen" && route !== undefined && hasDetails ? (
             <SegmentedControl
@@ -564,11 +571,12 @@ function Frame({ screens, reload }: { screens: Screens; reload: () => void }) {
       as="nav"
       role="navigation"
       label="Rail"
-      ref={rail}
+      ref={railRef}
       tabIndex={-1}
       className="bz-shell-rail"
     >
       <RailBody
+        lists={rail}
         keys={
           <>
             <GoToButton button={goToButton} onPress={() => openFromRail(setGoToOpen)} />

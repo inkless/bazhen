@@ -48,6 +48,15 @@ const LAYOUTS = [
   { size: "large", width: 1280, height: 800, rail: 1, details: 1, tabs: 0 },
 ] as const;
 
+/** Brings the rail into view at each size class. */
+const RAIL_OPENERS = {
+  compact: (page: Page) => page.getByRole("tab", { name: "Fleet" }).click(),
+  medium: (page: Page) =>
+    page.getByRole("navigation", { name: "Agents" }).getByRole("button", { name: "Fleet" }).click(),
+  expanded: () => Promise.resolve(),
+  large: () => Promise.resolve(),
+};
+
 for (const { size, width, height, ...shown } of LAYOUTS) {
   test(`the new app lays out its regions when ${size}, ${width}px wide, with no page scroll`, async ({
     page,
@@ -119,6 +128,35 @@ test("a medium window's fleet drawer opens beside its strip, leaving the strip i
     })
     .toEqual({ beside: true, width: 344, strip: 76 });
 });
+
+for (const { size, width, height } of LAYOUTS) {
+  test(`a list taller than the rail scrolls inside it when ${size}, its links and buttons in view`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${appPage()}/tasks`);
+    const opener = RAIL_OPENERS[size];
+    await opener(page);
+    await expect(page.getByRole("navigation", { name: "Rail" })).toBeVisible();
+    // No list fills the rail yet, so the test makes its place taller than the window.
+    await page.evaluate(`(() => {
+      const lists = document.querySelector(".bz-shell-fleet");
+      lists.appendChild(document.createElement("div")).style.blockSize = "3000px";
+    })()`);
+    const drawn = await page.evaluate<Record<string, boolean>>(`(() => {
+      const scrolls = (el) => el.scrollHeight > el.clientHeight;
+      const rail = document.querySelector(".bz-shell-rail");
+      const { top, bottom } = rail.lastElementChild.getBoundingClientRect();
+      return {
+        lists: scrolls(document.querySelector(".bz-shell-fleet")),
+        rail: scrolls(rail),
+        around: scrolls(rail.parentElement),
+        last: bottom <= window.innerHeight && top >= 0,
+      };
+    })()`);
+    expect(drawn).toEqual({ lists: true, rail: false, around: false, last: true });
+  });
+}
 
 test("the new app's keys hide its rail and open its shortcut list, off a Mac", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
