@@ -197,9 +197,9 @@ pub(super) fn shell_row(shell: bazhen_protocol::shells::Shell) -> ShellRow {
     row
 }
 
-/// What a row calls the agent `id`, cut as [`row_text`] cuts.
+/// What a row calls the agent `id`: its project is cut as [`row_text`] cuts, and its short id kept.
 fn row_label(id: &str, name: &str, project: &str, state: &str) -> String {
-    row_text(&agent_label(id, name, project, ENDED.contains(&state)))
+    agent_label(id, name, &row_text(project), ENDED.contains(&state))
 }
 
 #[cfg(test)]

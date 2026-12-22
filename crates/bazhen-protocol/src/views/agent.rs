@@ -132,9 +132,9 @@ pub struct AgentCard {
         schemars(with = "crate::schema::Required<AgentId>")
     )]
     pub launched_by: Option<AgentId>,
-    /// What to call the agent that launched it: its label, cut as [`super::ROW_TEXT_MAX_BYTES`]
-    /// says. Null when the human launched it, and when the store has no agent of `launched_by`'s
-    /// id.
+    /// What to call the agent that launched it, as [`super::agent_label`] says, its project first
+    /// cut to 200 bytes as JSON writes it. Null when the human launched it, and when the store has
+    /// no agent of `launched_by`'s id.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub launched_by_label: Option<String>,
     #[cfg_attr(

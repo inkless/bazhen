@@ -204,7 +204,7 @@ fn calls_its_launcher_what_a_row_calls_it_now() {
             Some("a1".to_owned()),
             Some("lead".to_owned()),
             Some("lead (000001)".to_owned()),
-            Some("p".repeat(200)),
+            Some(format!("{} (000001)", "p".repeat(200))),
         ]
     );
 }
