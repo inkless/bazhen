@@ -188,6 +188,21 @@ function resizesSent(page: Page): string[] {
   return sent;
 }
 
+/**
+ * How many more rows the terminal has room for than its grid has. A resize the page has yet to
+ * send, as it holds one until the room stops changing, leaves this other than 0.
+ */
+async function rowsToSpare(page: Page): Promise<number> {
+  const rows = Number((await terminalGrid(page))?.split("x")[1]);
+  return page.evaluate<number>(`(() => {
+    const padding = getComputedStyle(document.querySelector(".terminal-host > .xterm"));
+    const room = document.querySelector(".terminal-host").clientHeight -
+      parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
+    const row = document.querySelector(".terminal-well .xterm-screen").clientHeight / ${rows};
+    return Math.floor(room / row) - ${rows};
+  })()`);
+}
+
 for (const { name, options } of SCREENS.slice(0, 2)) {
   test(`a terminal is resized once for the soft keyboard, to above it, on ${name}`, async ({
     browser,
@@ -196,6 +211,15 @@ for (const { name, options } of SCREENS.slice(0, 2)) {
     await softKeyboard(page);
     const sent = resizesSent(page);
     const id = await shell(page);
+    // Nothing for iOS to offer to fill, correct or capitalise in what the terminal types through.
+    for (const [attribute, value] of [
+      ["autocomplete", "off"],
+      ["autocapitalize", "none"],
+      ["autocorrect", "off"],
+      ["spellcheck", "false"],
+    ] as const) {
+      await expect(input(page)).toHaveAttribute(attribute, value);
+    }
     // The dot is in the output alone, so the command as typed can't pass for it.
     await run(page, "clear; seq -f %g. 1 200");
     await expect.poll(() => screen(page, id)).toMatch(/^200\.\s*$/m);
@@ -204,15 +228,18 @@ for (const { name, options } of SCREENS.slice(0, 2)) {
     // Half of a phone on its side: 40% takes only what hiding the page's bars gives back, so the
     // terminal would keep its rows and be sent no resize to count.
     const covered = Math.round(height * (width > height ? 0.5 : 0.4));
-    /** How many resizes go out from now on, once the page has had time to send any more. */
-    const resizesFor = async (change: () => Promise<unknown>) => {
+    const fleet = page.getByRole("tab", { name: "Fleet" });
+    /** How many resizes `change` sends, until the tabs are shown or not and the grid fills its room. */
+    const resizesFor = async (change: () => Promise<unknown>, tabs: boolean) => {
       const since = sent.length;
       await change();
       await expect.poll(() => sent.length).toBeGreaterThan(since);
-      await page.waitForTimeout(600);
+      await expect(fleet).toBeVisible({ visible: tabs });
+      await expect.poll(() => rowsToSpare(page)).toBe(0);
       return sent.length - since;
     };
-    expect(await resizesFor(() => page.evaluate(`bazhenKeyboard(${covered})`))).toBe(1);
+    expect(await resizesFor(() => page.evaluate(`bazhenKeyboard(${covered})`), false)).toBe(1);
+    await expect(size(page)).toBeVisible();
     const bar = await keyBar(page).boundingBox();
     expect(Math.round((bar?.y ?? 0) + (bar?.height ?? height))).toBeLessThanOrEqual(
       height - covered,
@@ -226,7 +253,7 @@ for (const { name, options } of SCREENS.slice(0, 2)) {
       await page.evaluate("document.activeElement.blur()");
       await page.evaluate("bazhenKeyboard(0)");
     };
-    expect(await resizesFor(closing)).toBe(1);
+    expect(await resizesFor(closing, true)).toBe(1);
     await page.context().close();
   });
 }

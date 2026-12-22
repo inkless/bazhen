@@ -84,11 +84,11 @@ async function flick(page: Page, cdp: CDPSession): Promise<void> {
   await send("touchEnd", 11);
 }
 
-/** Checks that the glide has stopped, and that the view stays where it stopped. */
+/** Checks that the glide has stopped: one still going moves the view by a row or more each frame. */
 async function stopped(page: Page, id: string): Promise<void> {
   expect(await gliding(page, id)).toBe(false);
   const top = await viewportTop(page, id);
-  await page.waitForTimeout(300);
+  await twoFrames(page);
   expect(await viewportTop(page, id)).toBe(top);
 }
 
