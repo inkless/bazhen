@@ -1,3 +1,4 @@
+import type { ShellListRow, ViewBody } from "@bazhen/protocol/web";
 import type { ShellFolderRow, ShellLineRow } from "./folders.ts";
 import type { OpenShell } from "./notice.ts";
 import type { ShellDetailsProps } from "./ShellDetails.tsx";
@@ -62,8 +63,32 @@ export const shellDetails = (
 });
 
 /** The folders of `shells`, in the order they come, as the view groups them. */
-export function foldersOf(shells: readonly ShellLineRow[]): ShellFolderRow[] {
+export function foldersOf(shells: readonly Pick<ShellLineRow, "id" | "cwd">[]): ShellFolderRow[] {
   const byPath = new Map<string, string[]>();
   for (const { cwd, id } of shells) byPath.set(cwd, [...(byPath.get(cwd) ?? []), id]);
   return [...byPath.values()].map((shellIds, i) => ({ id: `dir_${i}`, shellIds }));
 }
+
+/** An id of `kind` as the daemon writes one, the same for the same `n`. */
+export const wireId = (kind: string, n: number) =>
+  `${kind}_${"0".repeat(12)}7${"0".repeat(3)}8${String(n).padStart(15, "0")}`;
+
+/** The shells view's row of a standalone shell at its prompt, or what `over` makes of it. */
+export const wireShell = (n: number, over: Partial<ShellListRow> = {}): ShellListRow => ({
+  ...shellRow(wireId("term", n)),
+  creatingSince: null,
+  currentCwd: null,
+  environmentId: wireId("env", 1),
+  generation: 3,
+  name: null,
+  ...over,
+});
+
+/** A body of the shells view with `rows`, one of which another build may have written. */
+export const shellsBody = (
+  rows: readonly (Omit<ShellListRow, "state"> & { state: string })[],
+  shellCount = rows.length,
+): ViewBody => ({
+  fields: { shellCount },
+  lists: { folders: foldersOf(rows).map((f) => ({ ...f, label: "folder" })), shells: [...rows] },
+});

@@ -95,4 +95,13 @@ describe("bindingsFrom", () => {
     ]);
     expect(problems.at(-1)?.key).toBe("app.a");
   });
+
+  it("leaves the count of problems unknown when it can't be read, whatever it finds itself", () => {
+    const app = [{ id: "a", chords: [] }];
+    const { problems, problemCount } = bindingsFrom(
+      { app, problems: [], problemCount: null },
+      LINUX,
+    );
+    expect([problems.length, problemCount]).toEqual([1, null]);
+  });
 });

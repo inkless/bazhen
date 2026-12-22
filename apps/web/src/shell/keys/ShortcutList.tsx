@@ -72,7 +72,7 @@ function Shortcuts(props: { platformChoice: boolean; apple: boolean }) {
           />
         )}
       </div>
-      {bindings.problemCount > 0 && <Problems {...bindings} />}
+      {bindings.problemCount !== 0 && <Problems {...bindings} />}
       {/* Drawn while it is empty too, so a filter that empties the list is read out. */}
       <p className="shortcut-empty" role="status">
         {groups.length === 0 && `No shortcut matches “${filter}”.`}
@@ -86,18 +86,26 @@ function Shortcuts(props: { platformChoice: boolean; apple: boolean }) {
 
 /** What of keys.toml wasn't applied, and why: a key missing from the list may be one of these. */
 function Problems({ problems, problemCount }: AppBindings) {
-  const more = problemCount - problems.length;
+  const more = problemCount === null ? 0 : problemCount - problems.length;
+  const uncounted = problemCount === null;
   return (
     <div className="shortcut-problems">
-      <p>Some of keys.toml was not applied</p>
-      <ul>
-        {problems.map(({ id, key, problem }) => (
-          <li key={id}>
-            {key}: {problem}
-          </li>
-        ))}
-      </ul>
+      <p>
+        {uncounted && problems.length === 0
+          ? "Some of keys.toml may not have been applied: what wasn't can't be read."
+          : "Some of keys.toml was not applied"}
+      </p>
+      {problems.length > 0 && (
+        <ul>
+          {problems.map(({ id, key, problem }) => (
+            <li key={id}>
+              {key}: {problem}
+            </li>
+          ))}
+        </ul>
+      )}
       {more > 0 && <p>And {more} more.</p>}
+      {uncounted && problems.length > 0 && <p>There may be more.</p>}
     </div>
   );
 }

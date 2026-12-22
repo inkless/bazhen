@@ -3,7 +3,7 @@ import { NOW, ago, shellRow } from "./shells.fixture.ts";
 import { type ShellFacts, shellStanding } from "./standing.ts";
 
 const stands = (over: Partial<ShellFacts>, closedAt?: number) => {
-  const { word, offers } = shellStanding(shellRow("a", over), NOW, closedAt);
+  const { word, offers } = shellStanding({ ...shellRow("a"), ...over }, NOW, closedAt);
   return [word, ...offers];
 };
 

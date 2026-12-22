@@ -5,20 +5,23 @@ import {
   DismissNoticeResponse,
   NeedRow,
   ReopenNeedResponse,
+  NeedsYouFields,
   ReplyAttentionResponse,
   ResendAttentionResponse,
   type ViewBody,
 } from "@bazhen/protocol/web";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { Async } from "../store/async.ts";
-import { type Stores, useStores, useView } from "../store/hooks.ts";
-import { type Row, type ViewRef, topics, viewRef } from "../store/views.ts";
+import { useStores, useView } from "../store/hooks.ts";
+import { type ViewRef, topics, viewRef } from "../store/views.ts";
+import { type Read, fieldsReader, rowReader } from "./rows.ts";
 
 export type { NeedRow };
 
 /** What needs the person: the open rows, the closed ones asked for, and how many are closed. */
 export interface NeedsYou {
-  readonly closedCount: number;
+  /** Null when this build can't read it. */
+  readonly closedCount: number | null;
   readonly open: readonly NeedRow[];
   readonly closed: readonly NeedRow[];
 }
@@ -26,42 +29,13 @@ export interface NeedsYou {
 const VIEW = "needs_you";
 const LISTS = ["open", "closed"] as const;
 
-type Read = (raw: Row) => NeedRow | null;
+const readerOf = rowReader(VIEW, NeedRow);
+const countReader = fieldsReader(VIEW, NeedsYouFields);
 
-const readers = new WeakMap<Stores, Read>();
-
-/**
- * How the app of `stores` reads each row the daemon sent, once: a row no change touched stays the
- * same object. A row this build can't read, of a kind from another build say, is logged to that
- * app's log once and left out. The log names the row's id and where it failed, never what it
- * holds: a human typed its summary. Each app keeps its own, so none holds rows for another.
- */
-function readerOf(stores: Stores): Read {
-  const held = readers.get(stores);
-  if (held !== undefined) return held;
-  const read = new WeakMap<Row, NeedRow | null>();
-  const reader: Read = (raw) => {
-    const known = read.get(raw);
-    if (known !== undefined) return known;
-    const parsed = NeedRow.safeParse(raw);
-    const row = parsed.success ? parsed.data : null;
-    if (!parsed.success)
-      stores.log("a row of needs_you couldn't be read; it's left out", {
-        id: typeof raw.id === "string" ? raw.id : undefined,
-        issues: parsed.error.issues.map(({ path, code }) => ({ path, code })),
-      });
-    read.set(raw, row);
-    return row;
-  };
-  readers.set(stores, reader);
-  return reader;
-}
-
-function needsYou(body: ViewBody, read: Read): NeedsYou {
-  const count = body.fields.closedCount;
+function needsYou(body: ViewBody, read: Read<NeedRow>, fields: Read<NeedsYouFields>): NeedsYou {
   const rows = (list: string) => (body.lists[list] ?? []).flatMap((raw) => read(raw) ?? []);
   return {
-    closedCount: typeof count === "number" ? count : 0,
+    closedCount: fields(body.fields)?.closedCount ?? null,
     open: rows("open"),
     closed: rows("closed"),
   };
@@ -74,8 +48,10 @@ function useNeedsYouRef(closed: number): ViewRef {
 
 /** What needs the person, rendering again on each change; its rows keep their identity. */
 export function useNeedsYou(closed = 0): Async<NeedsYou> {
-  const read = readerOf(useStores());
-  const select = useCallback((body: ViewBody) => needsYou(body, read), [read]);
+  const stores = useStores();
+  const read = readerOf(stores);
+  const fields = countReader(stores);
+  const select = useCallback((body: ViewBody) => needsYou(body, read, fields), [read, fields]);
   return useView(useNeedsYouRef(closed), select);
 }
 

@@ -1,14 +1,11 @@
+import type { ShellListRow } from "@bazhen/protocol/web";
 import type { ShellFacts } from "./standing.ts";
 
-/** One shell, as the list draws it: the shells view's row. */
-export type ShellLineRow = ShellFacts & {
-  id: string;
-  /** The agent it was opened for, or null for a standalone shell. */
-  linkedAgentId: string | null;
-  label: string;
-  /** The folder it was opened in. */
-  cwd: string;
-};
+/** One shell, as the list draws it: what it reads of the shells view's row. */
+export type ShellLineRow = Pick<
+  ShellListRow,
+  keyof ShellFacts | "id" | "linkedAgentId" | "label" | "cwd"
+>;
 
 /** The shells opened in one folder, by id, as the view groups them. */
 export type ShellFolderRow = { id: string; shellIds: readonly string[] };

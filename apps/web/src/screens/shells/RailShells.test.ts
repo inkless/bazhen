@@ -1,0 +1,68 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { mounted } from "../needs-you/needs.fixture.ts";
+import { RailShells } from "./RailShells.tsx";
+import { NOW, shellsBody as body, wireId, wireShell as wire } from "./shells.fixture.ts";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const { mount, unmount } = mounted();
+afterEach(() => {
+  unmount();
+  window.history.replaceState(null, "", "/");
+});
+
+function rail(answer?: (path: string) => unknown) {
+  const page = mount(answer);
+  page.render(createElement(RailShells, { now: NOW }));
+  const press = (label: string) =>
+    act(async () => {
+      [...page.element.querySelectorAll("button")].find((b) => b.textContent === label)?.click();
+    });
+  const names = () =>
+    [...page.element.querySelectorAll(".shell-line-open")].map((e) => e.textContent);
+  const posts = () => page.fake.sent.filter((s) => s.type === "act");
+  return { ...page, press, names, posts, sub: (n: number) => page.fake.opened(n).sub };
+}
+
+describe("RailShells", () => {
+  it("lists the shells it can read, leaving out one it can't", () => {
+    const { fake, sub, names } = rail();
+    const odd = { ...wire(2), state: "shimmer" };
+    act(() => fake.view(sub(1), body([wire(1, { label: "api" }), odd])));
+    expect(names()).toEqual(["api, idle"]);
+  });
+
+  it("asks for more on Show more, keeping the list drawn meanwhile", async () => {
+    const { fake, sub, names, press } = rail();
+    act(() => fake.view(sub(1), body([wire(1)], 150)));
+    await press("Show more");
+    expect([fake.opened(2).args, names()]).toEqual([{ shown: 200 }, ["larkspur, idle"]]);
+  });
+
+  it("opens one shell however fast New shell is pressed, and goes to it", async () => {
+    const opened = Promise.withResolvers<unknown>();
+    const { fake, sub, press, posts } = rail(() => opened.promise);
+    act(() => fake.view(sub(1), body([])));
+    await press("New shell");
+    await press("New shell");
+    await act(async () => opened.resolve({ eventIds: [], terminalId: wireId("term", 9) }));
+    expect([posts().map((s) => s.path), window.location.pathname]).toEqual([
+      ["/v1/shells"],
+      `/shells/${wireId("term", 9)}`,
+    ]);
+  });
+
+  it("says why no shell was opened, and lets it be asked again", async () => {
+    const refusal = Object.assign(new Error("no"), {
+      problem: { message: "All start slots are held." },
+    });
+    const { fake, sub, press, posts } = rail(() => Promise.reject(refusal));
+    act(() => fake.view(sub(1), body([])));
+    await press("New shell");
+    const said = document.querySelector(".toast [role=alert]")?.textContent;
+    await press("New shell");
+    expect([said?.includes("All start slots are held."), posts().length]).toEqual([true, 2]);
+  });
+});

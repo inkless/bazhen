@@ -1,27 +1,23 @@
-import type { TerminalState } from "@bazhen/protocol/web";
+import type { ShellListRow } from "@bazhen/protocol/web";
 import type { LampState } from "@bazhen/web-ui/tone.ts";
 
 /** What of a shell its standing is read from. Times are the protocol's timestamps. */
-export type ShellFacts = {
-  state: TerminalState;
-  /** Whether a program runs in its foreground. */
-  busy: boolean;
-  /** When it began opening, while it is still being opened. */
-  creatingSince?: string | null | undefined;
-  /** When it was opened, which its wait is counted from when `creatingSince` can't be read. */
-  openedAt: string | null;
-  /** Whether it ever had a terminal. Null when the daemon doesn't say. */
-  started: boolean | null;
-  /** Whether Bazhen gave up opening it, rather than anyone closing it. */
-  givenUp: boolean;
-  /** Whether it runs on a holder this Bazhen can't fully serve. */
-  needsRestart: boolean;
-  /** Whether a restart can type its last command back. */
-  retypeable: boolean;
+export type ShellFacts = Pick<
+  ShellListRow,
+  "state" | "busy" | "openedAt" | "started" | "givenUp" | "needsRestart" | "retypeable"
+> & {
+  /** When it began opening. A list always says; the open shell's row may leave it out. */
+  creatingSince?: ShellListRow["creatingSince"] | undefined;
 };
 
 /** Something the person can do about a shell that isn't running. */
 export type ShellOffer = "force-close" | "try-again" | "dismiss" | "restart" | "restart-and-type";
+
+/**
+ * What a list offers. A row's folder is one to show, not one to open a shell in: it may be cut, or
+ * have a character changed, so Try again could open a shell in another folder.
+ */
+export type ListOffer = Exclude<ShellOffer, "try-again">;
 
 /** The words on each offer's button. */
 export const OFFER_LABELS: Readonly<Record<ShellOffer, string>> = {

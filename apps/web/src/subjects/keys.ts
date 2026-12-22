@@ -1,8 +1,9 @@
-import { KeyBindingRow, KeyProblemRow, type ViewBody } from "@bazhen/protocol/web";
+import { KeyBindingRow, KeyProblemRow, KeysFields, type ViewBody } from "@bazhen/protocol/web";
 import { useCallback } from "react";
 import type { Async } from "../store/async.ts";
 import { type Stores, useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
+import { type RowSchema, fieldsReader } from "./rows.ts";
 
 /** What keys.toml says of the app's keys, as the daemon serves it. */
 export interface ServedKeys {
@@ -10,19 +11,13 @@ export interface ServedKeys {
   readonly app: readonly KeyBindingRow[];
   /** The first problems found, of `problemCount`. */
   readonly problems: readonly KeyProblemRow[];
-  readonly problemCount: number;
+  /** Null when this build can't read it. */
+  readonly problemCount: number | null;
 }
 
 const KEYS = viewRef("keys", {});
 
-/** What a row's schema answers, as far as reading one goes. */
-interface RowSchema<T> {
-  safeParse(
-    raw: unknown,
-  ):
-    | { success: true; data: T }
-    | { success: false; error: { issues: readonly { path: PropertyKey[]; code?: string }[] } };
-}
+const countReader = fieldsReader("keys", KeysFields);
 
 /**
  * The rows of `list` that `schema` reads. One this build can't read is left out and logged by where
@@ -41,17 +36,16 @@ function rows<T>(body: ViewBody, list: string, schema: RowSchema<T>, log: Stores
 
 /** The person's app keys, rendering again as keys.toml changes. */
 export function useKeys(): Async<ServedKeys> {
-  const { log } = useStores();
+  const stores = useStores();
+  const { log } = stores;
+  const fields = countReader(stores);
   const select = useCallback(
-    (body: ViewBody): ServedKeys => {
-      const count = body.fields.problemCount;
-      return {
-        app: rows(body, "app", KeyBindingRow, log),
-        problems: rows(body, "problems", KeyProblemRow, log),
-        problemCount: typeof count === "number" ? count : 0,
-      };
-    },
-    [log],
+    (body: ViewBody): ServedKeys => ({
+      app: rows(body, "app", KeyBindingRow, log),
+      problems: rows(body, "problems", KeyProblemRow, log),
+      problemCount: fields(body.fields)?.problemCount ?? null,
+    }),
+    [log, fields],
   );
   return useView(KEYS, select);
 }

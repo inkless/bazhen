@@ -64,4 +64,13 @@ describe("useKeys", () => {
       false,
     ]);
   });
+
+  it("gives no problem count for one it can't read, and logs it", () => {
+    const { fake, seen } = mount();
+    act(() => fake.view(1, { ...BODY, fields: { problemCount: "21" } }));
+    expect([seen.at(-1), fake.logged]).toEqual([
+      expect.objectContaining({ data: { app: [GOTO], problems: [PROBLEM], problemCount: null } }),
+      ["the fields of keys couldn't be read"],
+    ]);
+  });
 });
