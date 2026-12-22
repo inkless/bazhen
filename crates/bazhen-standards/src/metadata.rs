@@ -1,7 +1,7 @@
 //! What Cargo itself says the workspace builds, from `cargo metadata`: every crate in crates/ a
 //! member; every target of a kind the gates build, at Cargo's default place, run by the tests and
-//! needing no feature; no build script or proc macro; every file at a default place a target; and
-//! every dependency an exact version, or a path to a crate of ours. Read from Cargo, so no
+//! needing no feature; no build script or proc macro; every file at a default place a target; no
+//! lib, bin or example name two crates share; and every dependency an exact version, or a path to a crate of ours. Read from Cargo, so no
 //! spelling of a manifest can say one thing to the checks and another to Cargo.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -324,6 +324,36 @@ pub fn rusqlite_feature_failures(meta: &Metadata) -> Vec<Finding> {
         .collect()
 }
 
+/// Each lib, bin or example named as another package's: Cargo leaves the package out of the
+/// paths it builds these to, unlike a test's or a bench's.
+fn collision_failures(meta: &Metadata) -> Vec<Finding> {
+    let mut out = Vec::new();
+    let mut first = BTreeMap::new();
+    for package in &meta.packages {
+        let manifest = meta.relative(&package.manifest_path);
+        for target in &package.targets {
+            let [kind] = target.kind.as_slice() else {
+                continue;
+            };
+            if !["lib", "bin", "example"].contains(&kind.as_str()) {
+                continue;
+            }
+            let name = &target.name;
+            if let Some(other) = first.insert((kind, name), manifest) {
+                out.push(Finding::new(
+                    "metadata.target-collision",
+                    manifest,
+                    format!(
+                        "{kind} {name} is also a target of {other}. Cargo builds both to one \
+                         path, so one can run in place of the other. Rename one."
+                    ),
+                ));
+            }
+        }
+    }
+    out
+}
+
 pub fn failures(meta: &Metadata, tree: &dyn Tree) -> Vec<Finding> {
     let mut out = Vec::new();
     let members: BTreeSet<&str> = meta
@@ -370,6 +400,7 @@ pub fn failures(meta: &Metadata, tree: &dyn Tree) -> Vec<Finding> {
             "is where Cargo looks for a target, but no target builds it.",
         ));
     }
+    out.extend(collision_failures(meta));
     out
 }
 
@@ -447,6 +478,48 @@ pub(crate) mod tests {
     }
 
     const NONE: [&str; 0] = [];
+
+    #[test]
+    fn refuses_a_lib_bin_or_example_name_two_packages_share() {
+        let package = |name: &str, targets: &[(&str, &str, &str)]| {
+            let targets = targets
+                .iter()
+                .map(|(kind, target_name, place)| {
+                    target(kind, target_name, &format!("crates/{name}/{place}"))
+                })
+                .collect();
+            pkg(name, targets, Vec::new())
+        };
+        let shared = [
+            ("lib", "l", "src/lib.rs"),
+            ("bin", "b", "src/bin/b.rs"),
+            ("example", "e", "examples/e.rs"),
+            ("test", "t", "tests/t.rs"),
+            ("bench", "h", "benches/h.rs"),
+        ];
+        let apart = [
+            ("bin", "e", "src/bin/e.rs"),
+            ("example", "b", "examples/b.rs"),
+        ];
+        let tree = MemTree::default();
+        let shown = |packages| -> Vec<String> {
+            failures(&meta(packages), &tree)
+                .iter()
+                .map(|f| format!("{} {} {}", f.rule, f.file, f.message))
+                .collect()
+        };
+        let why = "is also a target of crates/a/Cargo.toml. Cargo builds both to one path, so \
+                   one can run in place of the other. Rename one.";
+        assert_eq!(
+            shown(vec![package("a", &shared), package("c", &shared)]),
+            ["lib l", "bin b", "example e"]
+                .map(|t| format!("metadata.target-collision crates/c/Cargo.toml {t} {why}"))
+        );
+        assert_eq!(
+            shown(vec![package("a", &shared), package("c", &apart)]),
+            Vec::<String>::new()
+        );
+    }
 
     #[test]
     fn reads_the_fields_the_checks_need_from_cargos_report_and_refuses_one_without() {

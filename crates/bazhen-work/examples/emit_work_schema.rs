@@ -45,7 +45,7 @@ fn main() -> ExitCode {
     match written {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "emit_schema: {error}");
+            let _ = writeln!(std::io::stderr(), "emit_work_schema: {error}");
             ExitCode::FAILURE
         }
     }

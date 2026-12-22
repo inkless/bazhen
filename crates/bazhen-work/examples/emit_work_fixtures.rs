@@ -122,7 +122,7 @@ fn main() -> ExitCode {
     match written {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            let _ = writeln!(io::stderr(), "emit_api_fixtures: {error}");
+            let _ = writeln!(io::stderr(), "emit_work_fixtures: {error}");
             ExitCode::FAILURE
         }
     }

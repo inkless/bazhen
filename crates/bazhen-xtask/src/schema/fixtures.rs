@@ -92,7 +92,7 @@ pub(super) const EMIT_WORK: &[&str] = &[
     "-p",
     "bazhen-work",
     "--example",
-    "emit_api_fixtures",
+    "emit_work_fixtures",
 ];
 
 /// The example that prints how many cells the holder's engine gives each character, as cargo runs

@@ -277,7 +277,8 @@ test, bench or example, at the place Cargo looks for it by default, run by the t
 no feature, with a target for every file at such a place. A build script (`build.rs`, or a
 `build` key) or a proc macro of ours fails, as does a build dependency: a build script can hand
 the compiler flags and environment no gate sees. Every dependency is an exact version or a crate
-of ours in `crates/`.
+of ours in `crates/`. No two crates name a library, binary or example alike: Cargo builds both to
+one path, warning and no more, so `cargo run` could run the other crate's.
 
 **When a dependency's macro trips a forbidden lint.** An attribute or derive macro from another
 crate that emits an allow of a forbidden lint fails with E0453. `#[tokio::main]` and
