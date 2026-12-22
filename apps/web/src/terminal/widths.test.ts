@@ -10,7 +10,7 @@ const icons = ranges.flatMap(([lo = 0, hi = 0]) =>
   Array.from({ length: hi - lo + 1 }, (_, i) => lo + i),
 );
 
-/** Each cell `text` fills in a terminal with the page's Unicode 11 widths, as [character, width]. */
+/** Each cell `text` fills in a terminal with the page's widths, as [character, width]. */
 async function cells(text: string): Promise<[string, number][]> {
   const term = new headless.Terminal({
     cols: COLS,
@@ -36,7 +36,7 @@ it("gives every icon of the bundled symbols face one cell, the width the font dr
   expect(await cells(chars.join(""))).toEqual(chars.map((c) => [c, 1]));
 });
 
-it("gives an emoji newer than Unicode 6 two cells, its Unicode 11 width", async () => {
+it("gives an emoji newer than Unicode 6 two cells", async () => {
   expect(await cells("🥑a")).toEqual([
     ["🥑", 2],
     ["a", 1],

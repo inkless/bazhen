@@ -3,7 +3,8 @@
 //! the zod and the constants written from it into `packages/protocol/src/gen/`, where the web
 //! reads them; and the schema itself, with the planted corpus (`corpus`) and the daemon edge's
 //! verdict on each case, into `target/protocol-shadow/`; and the fixtures the Rust crates write
-//! for other speakers of the holder protocol and readers of role files (`fixtures`). The work
+//! for other speakers of the holder protocol and readers of role files, and the widths the web
+//! client measures with (`fixtures`). The work
 //! layer's views are published with the protocol's messages, from its own example. With
 //! `--check` it writes nothing into the tree: it fails where a committed file isn't what it would
 //! write, and where the edge's verdict isn't the protocol's, and it holds schemars to the crates'
@@ -724,6 +725,7 @@ mod tests {
             fixtures::EMIT_ROLES.join(" "),
             fixtures::EMIT_VIEWS.join(" "),
             fixtures::EMIT_WORK.join(" "),
+            fixtures::EMIT_WIDTHS.join(" "),
         ];
         let mut host = fake(&defs);
         assert_eq!(ran(&mut host, false), (Exit::Done, String::new()));
@@ -740,6 +742,9 @@ mod tests {
         let views = json!({ "apply.json": "[]\n" }).to_string();
         host.printed
             .insert(fixtures::EMIT_VIEWS.join(" "), Some(views));
+        let widths = json!({ "cells.json": "[]\n" }).to_string();
+        host.printed
+            .insert(fixtures::EMIT_WIDTHS.join(" "), Some(widths));
         let role = r#"[{ "name": "one", "wire": "worker", "parsed": "worker" }]"#;
         let api = json!({ "Role.json": role, "checks.json": "{}" }).to_string();
         host.printed.insert(fixtures::EMIT_API.join(" "), Some(api));
@@ -754,6 +759,7 @@ mod tests {
             ("packages/protocol/fixtures/roles/cases.json", "[]\n"),
             ("packages/protocol/fixtures/views/apply.json", "[]\n"),
             ("packages/protocol/fixtures/work/Count.json", COUNT),
+            ("packages/protocol/widths/cells.json", "[]\n"),
         ] {
             assert_eq!(
                 host.written
@@ -785,6 +791,9 @@ mod tests {
             let views = json!({ "apply.json": "[]\n" }).to_string();
             host.printed
                 .insert(fixtures::EMIT_VIEWS.join(" "), Some(views));
+            let widths = json!({ "cells.json": "[]\n" }).to_string();
+            host.printed
+                .insert(fixtures::EMIT_WIDTHS.join(" "), Some(widths));
             let examples: Vec<serde_json::Value> = wires
                 .iter()
                 .map(|wire| json!({ "name": wire, "wire": wire, "parsed": wire }))

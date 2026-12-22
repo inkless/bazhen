@@ -8,6 +8,7 @@
   },
   "include": [
     "packages/protocol/src/**/*.test.ts",
+    "packages/protocol/widths/sequences.json",
     "tests/support/*.ts",
     "tests/e2e/support/*.ts",
     "scripts/*.ts",

@@ -9,6 +9,7 @@
     "packages/protocol/src/gen/protocol.ts",
     "packages/protocol/src/gen/constants.ts",
     "packages/protocol/fixtures/**",
+    "packages/protocol/widths/**",
     "packages/web-ui/src/icons.generated.tsx",
     "packages/web-ui/src/tokens.generated.*",
     "crates/bazhen-work-config/config/**"

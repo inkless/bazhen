@@ -746,6 +746,12 @@ rather than passing over its places: teach the check the keyword first.
   examples has, and run `make schema`. An input to a check goes in its list in
   `crates/bazhen-protocol/examples/api_inputs/checks.json`.
 
+`make schema` also measures how many cells the holder's engine gives each character
+(`crates/bazhen-holder-engine/examples/emit_widths.rs`) and writes it to `packages/protocol/widths/`.
+The web's terminal takes its widths from there, so the cursor on the page stays where the holder's
+is, and `scripts/terminal-widths.medium.test.ts` holds xterm.js to them. After an upgrade of
+alacritty or `unicode-width`, run `make schema` and commit what changes.
+
 `make schema` also writes the hash of `packages/protocol/schema/` as the protocol id, to
 `crates/bazhen-protocol/src/id.rs` for the Rust crates and to `packages/protocol/src/gen/id.ts` for
 `protocolId()`, so the Rust crates and the web speak one id. `make check` holds both to the schema,
