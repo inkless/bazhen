@@ -7,8 +7,9 @@ import { stepThrough } from "./step.ts";
 
 /**
  * The keys that open the current project's live agent before or after the one open, in the rail's
- * order, and the one that goes back to the agent last shown, of any project. It draws nothing, and is apart from the rail so they work while the rail is hidden, and
- * from the frame so a change of the fleet doesn't draw that again.
+ * order, and the one that goes back to the agent last shown, of any project. It draws nothing, and
+ * is apart from the rail so they work while the rail is hidden, and from the frame so a change of
+ * the fleet doesn't draw that again.
  */
 export function AgentKeys() {
   const { projects, current } = useProjects();
