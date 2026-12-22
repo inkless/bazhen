@@ -318,3 +318,85 @@ fn sends_a_line_again_when_the_daemon_could_not_read_who_sent_it_in_time() {
     );
     assert_eq!((again.path, again.body), (first.path, first.body));
 }
+
+/// What the hook wrote to `file`, each line less its time and pid, once it holds `last`.
+fn steps(file: &Path, last: &str) -> Result<Vec<String>> {
+    let by = Instant::now() + BOUND;
+    loop {
+        let text = fs::read_to_string(file).unwrap_or_default();
+        let steps: Vec<String> = text
+            .lines()
+            .filter_map(|line| Some(line.split_once(": ")?.1.to_owned()))
+            .collect();
+        if steps.iter().any(|step| step.starts_with(last)) {
+            return Ok(steps);
+        }
+        if Instant::now() > by {
+            return Err(format!("no {last:?} within {BOUND:?}, only {steps:?}").into());
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// The hook run as `shell-report`, writing its steps to `file`.
+fn traced(stub: &Stub, file: &Path) -> Result<Child> {
+    Ok(Command::new(BINARY)
+        .arg("shell-report")
+        .env_clear()
+        .env("BAZHEN_TERMINAL_ID", TERMINAL)
+        .env("BAZHEN_SHELL_TOKEN", TOKEN)
+        .env("BAZHEN_SOCKET", stub.socket())
+        .env("BAZHEN_TEST_HOOK_TRACE", file)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?)
+}
+
+#[test]
+fn traces_each_step_of_a_report_naming_neither_the_line_nor_the_token() {
+    let stub = Stub::answering(
+        "traced",
+        Duration::ZERO,
+        &["HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"],
+    )
+    .unwrap();
+    let file = stub.dir.0.join("trace");
+    let mut hook = traced(&stub, &file).unwrap();
+    hook.stdin
+        .take()
+        .unwrap()
+        .write_all(b"echo s3cret")
+        .unwrap();
+    assert_eq!(ended(&mut hook).unwrap().code(), Some(0));
+    let mut steps = steps(&file, "answered").unwrap();
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(!text.contains("s3cret") && !text.contains(TOKEN), "{text}");
+    // The two processes write as they go, so only each one's own steps are in order.
+    let forked = steps.iter().position(|step| step.starts_with("forked "));
+    steps.remove(forked.unwrap());
+    assert_eq!(
+        steps,
+        [
+            "shell-report started",
+            "read the line",
+            "threads: Ok(1)",
+            "the copy left the shell",
+            "posting",
+            "answered Some(403)",
+        ]
+    );
+}
+
+#[test]
+fn traces_no_line_read_when_none_comes() {
+    let stub = Stub::start("unread").unwrap();
+    let file = stub.dir.0.join("trace");
+    let mut hook = traced(&stub, &file).unwrap();
+    let _held_open = hook.stdin.take().unwrap();
+    assert_eq!(ended(&mut hook).unwrap().code(), Some(0));
+    assert_eq!(
+        steps(&file, "shell-report").unwrap(),
+        ["shell-report started"]
+    );
+}

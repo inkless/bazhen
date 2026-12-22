@@ -10,6 +10,7 @@ mod fork;
 mod orphan;
 pub mod shell_report;
 mod statusline;
+mod trace;
 
 use std::env;
 use std::io::{self, Read, Write};
