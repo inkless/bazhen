@@ -51,3 +51,16 @@ it("names each entry of keys.toml that wasn't applied and why, and counts those 
 it("says nothing of keys.toml when all of it was applied", () => {
   expect(drawn(NOTHING_SERVED)(".shortcut-problems")).toEqual([]);
 });
+
+it("says some of keys.toml may not have been applied when how much can't be read", () => {
+  const text = drawn({ ...NOTHING_SERVED, problemCount: null });
+  expect(text(".shortcut-problems > *")).toEqual([
+    "Some of keys.toml may not have been applied: what wasn't can't be read.",
+  ]);
+});
+
+it("says there may be more problems than those named when how many can't be read", () => {
+  const problems = [{ id: "0", key: "app.Goto", problem: "not a name" }];
+  const text = drawn({ app: [], problems, problemCount: null });
+  expect(text(".shortcut-problems > *").at(-1)).toBe("There may be more.");
+});

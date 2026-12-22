@@ -14,7 +14,8 @@ export interface AppBindings {
   /** One entry for each action, the person's before the defaults, as a press is matched. */
   readonly keys: readonly AppKey[];
   readonly problems: readonly KeyProblemRow[];
-  readonly problemCount: number;
+  /** Null when how many there are can't be read. */
+  readonly problemCount: number | null;
 }
 
 /** What Shift types on a US keyboard, by the key it is typed with. */
@@ -73,6 +74,6 @@ export function bindingsFrom(served: ServedKeys, apple: boolean): AppBindings {
   return {
     keys: [...own, ...defaults],
     problems: problems.slice(0, PROBLEMS_SHOWN),
-    problemCount: served.problemCount + unknown.length,
+    problemCount: served.problemCount === null ? null : served.problemCount + unknown.length,
   };
 }
